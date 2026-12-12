@@ -12,6 +12,8 @@ import { sessionContext } from "~/lib/auth/session";
 import { createEntry } from "~/lib/timeline/timeline.sync";
 import { entryContentFromForm, parseUnits } from "../entryFormData";
 import { EntryForm } from "../EntryForm";
+import { addFileToEntry } from "../../entry/useAddEntryFile";
+import { takeFiles } from "../pickedFiles";
 import { Sheet } from "~/components/ui";
 import { useCloseSheet, useTimelineOutlet } from "../sheet";
 import { newSheetGuard } from "../sheetGuard";
@@ -39,14 +41,24 @@ export function clientLoader({ request, params, context }: Route.ClientLoaderArg
   return decision.sheet;
 }
 
-/** The same local write as before sheets had URLs; live queries show it, and PowerSync uploads it. */
+/**
+ * The same local write as before sheets had URLs; live queries show it, and PowerSync uploads it.
+ * The files picked with a symptom are stored here too, not by the form: the sheet may be closed by
+ * now. One that can't be stored says why in a toast; the symptom is saved and the rest go on.
+ */
 export async function clientAction({ request, context }: Route.ClientActionArgs): Promise<ActionResult> {
   const group = getGroup(context);
   const { db } = context.get(sessionContext);
   const form = await request.formData();
   // The units the form displayed, so vitals convert back the way they were typed.
   const units = parseUnits(formString(form, "units"));
-  return createEntry(db, group.id, entryContentFromForm(form, units));
+  const files = takeFiles(formString(form, "pickedFiles"));
+  const entryId = crypto.randomUUID();
+  const saved = await createEntry(db, group.id, entryContentFromForm(form, units), entryId);
+  if (saved.ok)
+    for (const file of files)
+      await addFileToEntry(db, { groupId: group.id, entryId, file, whenOffline: "wait", hold: true });
+  return saved;
 }
 
 export default function NewEntrySheet({ loaderData, params }: Route.ComponentProps) {

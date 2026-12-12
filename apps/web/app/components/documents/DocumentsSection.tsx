@@ -127,23 +127,26 @@ function AddDocument({ groupId }: { groupId: string }) {
  * profile's Documents and an entry's Files; a file is renamed from its sheet. `waiting` (this user's
  * files added offline, `useWaiting`) follow as rows marked waiting, or
  * refused with the reason and Remove; one whose document has arrived is left out.
+ * `onOpen` hears a tap on a row, before its sheet opens.
  */
 export function DocumentList({
   documents,
   waiting = [],
   to,
   state,
+  onOpen,
 }: {
   documents: readonly LocalDocument[];
   waiting?: readonly WaitingEntry[];
   to: (document: LocalDocument) => string;
   state?: unknown;
+  onOpen?: () => void;
 }) {
   const arrived = new Set(documents.map((document) => document.id));
   return (
     <List data-document-list="">
       {documents.map((document) => (
-        <DocumentRow key={document.id} document={document} to={to(document)} state={state} />
+        <DocumentRow key={document.id} document={document} to={to(document)} state={state} onOpen={onOpen} />
       ))}
       {waiting
         .filter((entry) => !arrived.has(entry.id))
@@ -154,7 +157,17 @@ export function DocumentList({
   );
 }
 
-function DocumentRow({ document, to, state }: { document: LocalDocument; to: string; state: unknown }) {
+function DocumentRow({
+  document,
+  to,
+  state,
+  onOpen,
+}: {
+  document: LocalDocument;
+  to: string;
+  state: unknown;
+  onOpen?: () => void;
+}) {
   const t = useText(profilePages);
   const preview = useThumbnail(document);
   const onDevice = useKeptIds().has(document.id);
@@ -163,6 +176,7 @@ function DocumentRow({ document, to, state }: { document: LocalDocument; to: str
       <Link
         to={to}
         state={state}
+        onClick={onOpen}
         preventScrollReset
         className="motion-colors hover:bg-base-200 flex items-center gap-3 px-3 py-2 focus-visible:outline-2 focus-visible:-outline-offset-2"
       >

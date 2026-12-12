@@ -659,8 +659,17 @@ export const futureRefusal = (kind: string, occurredAt: string, now = new Date()
     ? invalid({ issues: [{ path: ["occurredAt"], message: FUTURE_DATE_MESSAGE }] })
     : null;
 
-/** Add an entry on this device. It syncs when the device is online. */
-export const createEntry = async (db: SyncDb, groupId: string, input: unknown): Promise<ActionResult> => {
+/**
+ * Add an entry on this device. It syncs when the device is online. `id` is the
+ * new row's, for a caller that needs it before the write (files picked with a
+ * new symptom); left out, one is made.
+ */
+export const createEntry = async (
+  db: SyncDb,
+  groupId: string,
+  input: unknown,
+  id: string = crypto.randomUUID(),
+): Promise<ActionResult> => {
   const group = await groupFor(db, groupId);
   if (!isLoggerRole(group?.role)) return forbidden;
   if (!group?.recipient) return { ok: false, error: "This care group has no care recipient yet", issues: [] };
@@ -684,7 +693,7 @@ export const createEntry = async (db: SyncDb, groupId: string, input: unknown): 
         : null;
     const stored = withSymptomName(content, symptom);
     await tx.insert(timelineEntries).values({
-      id: crypto.randomUUID(),
+      id,
       groupId,
       recipientId,
       kind: content.kind,
