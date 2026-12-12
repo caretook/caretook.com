@@ -18,6 +18,7 @@ import { useLanguage, useText } from "~/lib/i18n/useText";
 import { cancelledLabel } from "~/lib/appointments/upcomingLabels";
 import { entryLabel, rowDayLabel } from "~/lib/timeline/entryLabels";
 import { EntryOpenTarget } from "./EntryOpenTarget";
+import { FilesMark } from "./FilesMark";
 import { LiveDot } from "./LiveDot";
 import { OpenTodosMark } from "./OpenTodosMark";
 import { CONDENSED_LINE } from "./layout";
@@ -62,6 +63,8 @@ export type EntryViewProps = {
   elsewhere?: boolean;
   /** How many open todos it links: the "1 todo" mark (not in easy mode). */
   openTodos?: number;
+  /** A symptom's files: the "2 files" mark and the list it opens (easy mode too). */
+  files?: { count: number; to: string };
   /**
    * Its tags, from the list's one query: two chips, then "+N", for
    * every role and in the easy view; × and "Add tag" for whoever may tag it
@@ -148,6 +151,7 @@ export function TimelineEntryRow({
   easy,
   elsewhere,
   openTodos,
+  files,
   tags,
   look = "condensed",
   tagsReadOnly,
@@ -200,6 +204,7 @@ export function TimelineEntryRow({
               </p>
             )}
             <OpenTodosMark count={openTodos} />
+            {files && <FilesMark {...files} />}
             <RowTags entry={entry} tags={tags} readOnly={tagsReadOnly} className="mt-0.5" />
           </>
         }

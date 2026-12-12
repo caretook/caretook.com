@@ -3,10 +3,17 @@ import type { DocumentRow } from "./documents.sync";
 import { DatabaseSync } from "node:sqlite";
 import { getTableConfig } from "drizzle-orm/sqlite-core";
 import { describe, expect, it } from "vitest";
-import { recipientDocuments } from "../sync/schema";
+import { recipientDocuments, timelineEntries } from "../sync/schema";
+import type { DeviceRow } from "../sync/schema";
 import type { LocalQuery } from "../timeline/timeline.sync";
 
-import { documentsQuery, entryFilesQuery, toDocument, toDocuments } from "./documents.sync";
+import {
+  documentsQuery,
+  entryFilesQuery,
+  symptomFilesQuery,
+  toDocument,
+  toDocuments,
+} from "./documents.sync";
 
 // The device's documents read from its local copy (the device schema's table
 // in SQLite). Fictional rows: random-looking keys, no files.
@@ -37,9 +44,14 @@ const row = (overrides: Partial<DocumentRow> = {}): DocumentRow => ({
   ...overrides,
 });
 
-const device = (rows: DocumentRow[], q: LocalQuery = documentsQuery("g1")) => {
-  const sqlite = new DatabaseSync(":memory:");
-  const { name, columns } = getTableConfig(recipientDocuments);
+type EntryRow = Pick<DeviceRow<typeof timelineEntries>, "id" | "group_id" | "kind" | "deleted_at">;
+
+const fill = (
+  sqlite: DatabaseSync,
+  table: typeof recipientDocuments | typeof timelineEntries,
+  rows: object[],
+) => {
+  const { name, columns } = getTableConfig(table);
   sqlite.exec(`CREATE TABLE ${name} (${columns.map((c) => c.name).join(", ")})`);
   for (const r of rows) {
     const keys = Object.keys(r);
@@ -47,6 +59,12 @@ const device = (rows: DocumentRow[], q: LocalQuery = documentsQuery("g1")) => {
       .prepare(`INSERT INTO ${name} (${keys.join(", ")}) VALUES (${keys.map(() => "?").join(", ")})`)
       .run(...(Object.values(r) as Value[]));
   }
+};
+
+const device = (rows: DocumentRow[], q: LocalQuery = documentsQuery("g1"), entries: EntryRow[] = []) => {
+  const sqlite = new DatabaseSync(":memory:");
+  fill(sqlite, recipientDocuments, rows);
+  fill(sqlite, timelineEntries, entries);
   return sqlite.prepare(q.sql).all(...(q.params as Value[])) as unknown as DocumentRow[];
 };
 
@@ -86,6 +104,38 @@ describe("documents on the device", () => {
     expect(toDocuments(rows).map((d) => [d.kind, d.entryId])).toEqual([
       ["entry", "e1"],
       ["entry", "e1"],
+    ]);
+  });
+
+  it("finds the ready files on the group's live symptoms, and no other entry's", () => {
+    const file = (id: string, entry: string, overrides: Partial<DocumentRow> = {}) =>
+      row({ id, kind: "entry", entry_id: entry, ...overrides });
+    const files = [
+      file("a", "rash"),
+      file("b", "bruise"),
+      file("gone", "rash", { deleted_at: "2026-11-23T08:00:00.000000Z" }),
+      file("pending", "rash", { state: "pending" }),
+      file("c", "note"),
+      file("d", "deleted"),
+      file("e", "elsewhere", { group_id: "g2" }),
+    ];
+    const entry = (id: string, overrides: Partial<EntryRow> = {}): EntryRow => ({
+      id,
+      group_id: "g1",
+      kind: "symptom",
+      deleted_at: null,
+      ...overrides,
+    });
+    const found = device(files, symptomFilesQuery("g1"), [
+      entry("rash"),
+      entry("bruise"),
+      entry("note", { kind: "note" }),
+      entry("deleted", { deleted_at: "2026-11-23T08:00:00.000000Z" }),
+      entry("elsewhere", { group_id: "g2" }),
+    ]);
+    expect(found.map((r) => [r.id, r.entry_id])).toEqual([
+      ["b", "bruise"],
+      ["a", "rash"],
     ]);
   });
 
