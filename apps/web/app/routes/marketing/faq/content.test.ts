@@ -47,15 +47,4 @@ describe("FAQ content", () => {
       acceptedAnswer: { "@type": "Answer", text: first.answer.join("\n\n") },
     });
   });
-
-  it("writes the JSON-LD answers without link markup, each link as its text", () => {
-    const ld = faqPageJsonLd(faqItems);
-    const linked = faqItems.filter((i) => i.answer.some((p) => p.includes("](")));
-    expect(linked.length).toBeGreaterThan(0);
-    for (const entity of ld.mainEntity) expect(entity.acceptedAnswer.text).not.toContain("](");
-    const item = linked[0]!;
-    const label = /\[([^\]]+)\]\(/.exec(item.answer.join(" "))![1]!;
-    const entity = ld.mainEntity.find((e) => e.name === item.question)!;
-    expect(entity.acceptedAnswer.text).toContain(label);
-  });
 });

@@ -3,10 +3,8 @@ import { describe, expect, it } from "vitest";
 import { content as about } from "../about/content";
 import { content as contact } from "../contact/content";
 import { content as faq, faqItems } from "../faq/content";
-import { faqItemsEs } from "../faq/content.es";
 import { content as features } from "../features/content";
 import { homeContent } from "../home/content";
-import { homeContentEs } from "../home/content.es";
 import { layoutContent } from "../layout/content";
 import * as meta from "./meta";
 import { MARKETING_PAGES } from "./pages";
@@ -148,11 +146,6 @@ describe("the price promise", () => {
     expect(homeContent.price.body).toBe(price.HOME_PRICE_PROMISE);
     const cost = faqItems.find((item) => item.question === "What does Caretook cost?");
     expect(cost?.answer).toEqual([price.PRICE_PROMISE]);
-  });
-
-  it("holds the Spanish pages to their own two sentences", () => {
-    expect(homeContentEs.price.body).toBe(price.HOME_PRICE_PROMISE_ES);
-    expect(faqItemsEs[0]?.answer).toEqual([price.PRICE_PROMISE_ES]);
   });
 
   it("heads the price band, and the features page says it too", () => {

@@ -175,27 +175,24 @@ const PHONE_SIZES = "(max-width: 340px) 100vw, 300px";
 const DESKTOP_SIZES = "(max-width: 600px) 90vw, 500px";
 
 /**
- * One feature at length on its own band: text and points beside its
+ * One feature at length on its own band: text beside its
  * screenshot (alternating sides from `sm`; a desktop picture takes half the
  * row, a phone one a 300 px track). With no screenshot, its icon
  * stands large in the image's column instead (decorative, so hidden from
  * assistive tech; the phone keeps the small tile above the heading). Its
- * heading is an `h2`, or an `h3` (`level` 3) inside a group.
+ * heading is an `h3`, inside a group.
  */
 export function Showcase({
   content,
   flip = false,
   eager = false,
   band = "page",
-  level = 2,
 }: {
   content: ShowcaseContent;
   flip?: boolean;
   eager?: boolean;
   band?: "page" | "alt";
-  level?: 2 | 3;
 }) {
-  const Heading = level === 3 ? "h3" : "h2";
   const aside = flip ? "sm:order-1" : "";
   // The text always takes the flexible track and a phone aside the 300px one, on either side.
   const tracks =
@@ -218,24 +215,14 @@ export function Showcase({
           <span className={`${ICON_TILE} ${content.image ? "" : "sm:hidden"}`}>
             <MarketingIcon name={content.icon} className="size-6" />
           </span>
-          <Heading id={`${content.id}-heading`} className={`mt-4 ${level === 3 ? H3_SECTION : H2}`}>
+          <h3 id={`${content.id}-heading`} className={`mt-4 ${H3_SECTION}`}>
             {content.heading}
-          </Heading>
+          </h3>
           {content.paragraphs.map((p) => (
             <p key={p} className={`mt-4 ${INTRO}`}>
               {p}
             </p>
           ))}
-          {content.points && (
-            <ul className="mt-6 space-y-3">
-              {content.points.map((point) => (
-                <li key={point} className="flex gap-3 text-lg">
-                  <span aria-hidden="true" className="mt-3 size-2 shrink-0 rounded-full bg-primary" />
-                  <span className="leading-relaxed">{point}</span>
-                </li>
-              ))}
-            </ul>
-          )}
         </div>
         {content.image ? (
           <Screenshot image={content.image} eager={eager} className={aside} />
@@ -263,15 +250,7 @@ const bandAt = (place: number) => (place % 2 === 0 ? "alt" : "page");
  * page: `start` is how many come before this run. The page's first screenshot
  * is near the fold on wide screens, so it loads at once.
  */
-export function ShowcaseList({
-  sections,
-  start = 0,
-  level,
-}: {
-  sections: ShowcaseContent[];
-  start?: number;
-  level?: 2 | 3;
-}) {
+function ShowcaseList({ sections, start = 0 }: { sections: ShowcaseContent[]; start?: number }) {
   return sections.map((section, i) => {
     const place = start + i;
     return (
@@ -281,7 +260,6 @@ export function ShowcaseList({
         flip={place % 2 === 1}
         band={bandAt(place)}
         eager={place === 0}
-        level={level}
       />
     );
   });
@@ -302,7 +280,7 @@ export function ShowcaseGroup({ content, start }: { content: ShowcaseGroupConten
           </h2>
         </div>
       </div>
-      <ShowcaseList sections={content.sections} start={start} level={3} />
+      <ShowcaseList sections={content.sections} start={start} />
     </section>
   );
 }

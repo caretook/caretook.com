@@ -24,9 +24,13 @@ const writeServiceWorker: NonNullable<Config["buildEnd"]> = ({
   if (run.status !== 0) throw new Error("writing the service worker (sw.js) failed");
 };
 
+// The web build's directory: build/web, which the servers serve, unless the
+// bundle budget names its own (scripts/build/check.mjs). Native ignores it.
+const webBuildDirectory = process.env.WEB_BUILD_DIR || "build/web";
+
 export default {
   ssr: !isNative,
-  buildDirectory: isNative ? "build/native" : "build/web",
+  buildDirectory: isNative ? "build/native" : webBuildDirectory,
   // The whole route manifest ships with the first page. Lazy discovery would
   // ask the server (/__manifest) before navigating to a path it hasn't seen,
   // such as a note saved offline (/entries/:id), and fail without a network.
