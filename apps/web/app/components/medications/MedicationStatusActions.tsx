@@ -4,10 +4,10 @@ import type { ActionResult } from "~/lib/core/api";
 import type { StatusIntent } from "~/lib/medications/medicationStatusForm";
 import type { LocalMedication } from "~/lib/medications/medications.sync";
 
-import { Ban, CircleCheck, Ellipsis, RotateCcw, Trash2 } from "lucide-react";
+import { Ban, CircleCheck, Ellipsis, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useFetcher } from "react-router";
-import { labelWords, medicationPages, medications } from "@caretook/data/i18n";
+import { common, labelWords, medicationPages, medications } from "@caretook/data/i18n";
 import { stopReason } from "@caretook/data/labels/medications";
 import {
   MEDICATION_LIMITS,
@@ -26,6 +26,7 @@ import {
   SEPARATOR,
   TITLE_SECTION,
 } from "~/components/ui";
+import { useManageTags } from "~/components/tags";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { STATUS_FIELD } from "~/lib/medications/medicationStatusForm";
@@ -50,12 +51,18 @@ const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
  * caller hide these actions, before the write's result arrives.)
  *
  * `layout` "menu" is a ⋯ menu (the medication page's header); "buttons" is a
- * row of buttons under the current status (the edit sheet).
+ * row of buttons under the current status (the edit sheet). The menu leads
+ * with `editHref` (Edit, a link with `editState` as its history state) and
+ * `manageTags` (Manage tags, for whoever may tag it, with its picker sheet),
+ * each only when given.
  */
 export function MedicationStatusActions({
   medication,
   recipientTimeZone,
   layout,
+  editHref,
+  editState,
+  manageTags = false,
   onSubmit,
   onDone,
   onRefused,
@@ -63,12 +70,16 @@ export function MedicationStatusActions({
   medication: LocalMedication;
   recipientTimeZone: string | null;
   layout: "menu" | "buttons";
+  editHref?: string;
+  editState?: unknown;
+  manageTags?: boolean;
   onSubmit?: (intent: StatusIntent) => void;
   onDone?: (intent: StatusIntent) => void;
   onRefused?: (intent: StatusIntent) => void;
 }) {
   const t = useText(medications);
   const pages = useText(medicationPages);
+  const commonText = useText(common);
   const words = useWords();
   const fetcher = useFetcher<ActionResult>();
   const [dialog, setDialog] = useState<Dialog | null>(null);
@@ -116,7 +127,22 @@ export function MedicationStatusActions({
   const otherError = refusal && !reasonError ? (refusal.issues[0]?.message ?? refusal.error) : null;
   const busy = fetcher.state !== "idle";
 
+  const manage = useManageTags({
+    target: "medication",
+    recordId: medication.id,
+    label: title,
+    createdBy: medication.createdBy,
+  });
   const items: MenuEntry[] = [
+    layout === "menu" &&
+      !!editHref && {
+        id: "edit",
+        label: commonText("actions.edit"),
+        icon: Pencil,
+        href: editHref,
+        state: editState,
+      },
+    layout === "menu" && manageTags && manage.item,
     current && {
       id: "complete",
       label: t("status.complete"),
@@ -196,6 +222,8 @@ export function MedicationStatusActions({
           </div>
         </section>
       )}
+
+      {layout === "menu" && manageTags && manage.sheet}
 
       {!shown && otherError && <Message tone="error">{otherError}</Message>}
 

@@ -365,10 +365,9 @@ describe("a row is one target, with Full's contact line above it (B-422, B-940)"
     expect([...bare.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual([
       `${PROVIDERS_URL}/${RUIZ.id}`,
     ]);
-    // The body is just the name line, the details line and, for a writer, Add tag (`QuickTags`).
+    // The body is just the name line and the details line: an untagged row's plain chips show nothing, even for a writer.
     const body = bare.querySelector("[data-provider-name]")?.closest("p")?.parentElement;
-    expect([...(body?.children ?? [])].map((c) => c.tagName)).toEqual(["P", "P", "DIV"]);
-    expect(body?.lastElementChild?.matches("[data-quick-tags]")).toBe(true);
+    expect([...(body?.children ?? [])].map((c) => c.tagName)).toEqual(["P", "P"]);
 
     // A past provider's contact line is muted.
     const past = await rowFor(WHITFORD.id);

@@ -4,14 +4,16 @@ import type { LocalTodo } from "~/lib/todos/todos.sync";
 
 import { todos as todoText } from "@caretook/data/i18n";
 import { ListTodo, UserRound } from "lucide-react";
+import { useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { QuickTags } from "~/components/tags";
 import { TodoClaim } from "./TodoClaim";
 import { TodoMenu } from "./TodoMenu";
+import { mayAddSubtask, TodoQuickAdd } from "./TodoQuickAdd";
 import { TodoRepeatMark } from "./TodoRepeatMark";
 import { TodoTick } from "./TodoTick";
 import { TodoPartOf, TodoProgressMark } from "./TodoTreeMarks";
-import { Badge, Highlight, ViaTag } from "~/components/ui";
+import { afterMenuCloses, Badge, Highlight, ViaTag } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
@@ -31,13 +33,17 @@ import {
  * One todo: its tick (for whoever may complete it), the title (opening the
  * todo's page, for everyone), the due line (red when overdue) or the done
  * line, the repeat mark when it repeats, the assignee chip, and its tags
- * (`tagsOf`, the list's one query) as `QuickTags` (two chips, then "+N";
- * × and Add tag for whoever may tag it; a `context` row's chips only). A parent shows "n of m done" (its tick waits
+ * (`tagsOf`, the list's one query) as `QuickTags` (two chips, then "+N"),
+ * plain chips (`tagsReadOnly`, the default but on a `card`, whose × and Add
+ * tag stay); tagging is the ⋯'s Manage tags. A parent shows "n of m done" (its tick waits
  * on open subtasks); a listed subtask "Part of <parent>".
  * The `context` look is an ancestor shown only to place a
  * branch: dimmed, no tick, still a link to its page. A tree (`TodoTree`)
- * passes `addSubtask` (its inline quick add: its button right-aligned at the
- * end of the title's line, the title wrapping before it; B-980) and `children`
+ * passes a `list` row `subtaskAncestors` (its ⋯'s Add subtask opens the
+ * quick add's field under the title, focus in it; Escape closes it and
+ * focus goes back to the ⋯), another look `addSubtask` (its inline quick
+ * add: its button right-aligned at the end of the title's line, the title
+ * wrapping before it; B-980), and `children`
  * (the nested list, below the row and not dimmed with it). The `card` look
  * is a Planner tree's top row, laid out like an event card; the `easy` look
  * easy mode's (the big tick and large text). With no `onTick` (easy mode's
@@ -45,8 +51,7 @@ import {
  * (the title's matches marked) and a `footer` (its notes snippet, under the
  * due line); `tagsReadOnly` shows chips only, and `data-*` props go on the
  * row's `<li>`. A writer's `list` row ends with the shared ⋯ (`TodoMenu`:
- * Edit, Reopen, Delete; B-1022), right of the add-subtask button with the
- * row's gap between them. Not on a `context` row (it only places a branch),
+ * Add subtask, Edit, Manage tags, Reopen, Delete; B-1022). Not on a `context` row (it only places a branch),
  * nor the `card` and `easy` looks: a card is the Planner's Upcoming, whose
  * events open their own pages to change, and easy roles don't edit. Where
  * rows have ticks (`onTick`), the `list` and `card` looks show `TodoClaim` in
@@ -79,9 +84,10 @@ export function TodoRow({
   parentOf,
   look = "list",
   addSubtask,
+  subtaskAncestors,
   search: match,
   footer,
-  tagsReadOnly,
+  tagsReadOnly = look !== "card",
   children,
   ...data
 }: {
@@ -102,11 +108,13 @@ export function TodoRow({
   look?: TodoRowLook;
   /** The row's quick add (a tree's `inline` one, with `adding`), at the end of the title's line. */
   addSubtask?: ReactNode;
+  /** A `list` row's chain above it (a tree's, with `adding`): its ⋯ offers Add subtask, where one may go. */
+  subtaskAncestors?: readonly unknown[];
   /** Search's parsed text: the title's matches are marked. */
   search?: ParsedSearch;
   /** Under the due line (`list` look): search's notes snippet. */
   footer?: ReactNode;
-  /** Its tags as chips only, whoever's looking (search's easy roles, as on the Planner). */
+  /** Its tags as chips only, whoever's looking: the default, but on a `card`. */
   tagsReadOnly?: boolean;
   /** What goes under the row in its list item: a tree's next level. */
   children?: ReactNode;
@@ -116,6 +124,16 @@ export function TodoRow({
   const words = useWords();
   const { search } = useLocation();
   const context = look === "context";
+  const [addingSubtask, setAddingSubtask] = useState(false);
+  const rowRef = useRef<HTMLDivElement>(null);
+  const mayAdd = !!subtaskAncestors && !context && mayAddSubtask(group.role, subtaskAncestors, todo);
+  // Asked again while open: back to its field once the menu has closed.
+  const addSubtaskHere = () =>
+    addingSubtask
+      ? void afterMenuCloses(() =>
+          rowRef.current?.querySelector<HTMLElement>("[data-subtask-add] input")?.focus(),
+        )
+      : setAddingSubtask(true);
   const mayTick =
     !!onTick && !context && canCompleteTodo({ role: group.role, userId: group.userId, todo: todo });
   const state = todoState(todo, now, timeZone);
@@ -304,6 +322,7 @@ export function TodoRow({
   return (
     <li {...data}>
       <div
+        ref={rowRef}
         className={`flex items-start gap-3 py-2.5 ${context ? "opacity-60" : ""}`}
         data-todo={todo.id}
         data-todo-state={state}
@@ -322,6 +341,19 @@ export function TodoRow({
               {titleText}
             </Link>,
           )}
+          {mayAdd && addingSubtask && (
+            <TodoQuickAdd
+              parent={todo}
+              ancestors={subtaskAncestors}
+              form="compact"
+              open
+              onClose={() => {
+                setAddingSubtask(false);
+                rowRef.current?.querySelector<HTMLElement>("[data-todo-menu]")?.focus();
+              }}
+              className="mt-1"
+            />
+          )}
           <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
             {line && (
               <span className={state === "overdue" ? "text-error-ink" : "text-muted"} data-todo-due>
@@ -338,9 +370,9 @@ export function TodoRow({
           {chips}
         </div>
         {!context && group.canWrite && (
-          // `-my-1` keeps it to the title's line, like the add-subtask button beside it.
+          // `-my-1` keeps it to the title's line.
           <div className="-my-1 flex shrink-0 flex-col items-end" data-todo-actions="">
-            <TodoMenu todo={todo} />
+            <TodoMenu todo={todo} onAddSubtask={mayAdd ? addSubtaskHere : undefined} />
           </div>
         )}
       </div>

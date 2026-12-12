@@ -56,6 +56,7 @@ export function MedicationHeader({
           <>
             {details.join(" · ")}
             <QuickTags
+              readOnly
               target="medication"
               recordId={medication.id}
               label={medicationTitle(medication)}

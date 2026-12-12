@@ -280,35 +280,33 @@ describe("tags on the todo page and its edit sheet", () => {
         [SAMS.id],
       )
     ).map((r) => r.name);
-  /** Add tag in `scope` (the edit sheet's, over the page's subtask rows), then the picker's toggle for `name`. */
-  const pick = async (name: string, scope = "main header") => {
+  /** Add tag in `scope` (the edit sheet's), then the picker's toggle for `name`. */
+  const pick = async (name: string, scope: string) => {
     await userEvent.click(page.getByCss(scope).getByRole("button", { name: "Add tag" }));
     await found(() => document.querySelector("[data-tag-picker]"));
     await userEvent.click(page.getByRole("checkbox", { name }));
   };
 
-  test("a writer untags with one tap and tags through Add tag on the page; ⋯ has no Tags", async () => {
+  test("a writer's page shows plain chips and tags through the ⋯'s Manage tags (no Add subtask there)", async () => {
     const device = await open(pageOf(SAMS.id), "caretaker", tagged());
     await expect.poll(() => chips("[data-todo-tags]")).toBe("Urgent");
-
-    await userEvent.click(page.getByRole("button", { name: "Remove tag Urgent" }));
-    await device.settle();
-    await expect.poll(() => chips("[data-todo-tags]")).toBe("");
-    expect(await linksOf(device)).toEqual([]);
-
-    await pick("Pharmacy");
-    await device.settle();
-    await expect.poll(() => chips("[data-todo-tags]")).toBe("Pharmacy");
-    expect(await linksOf(device)).toEqual(["Pharmacy"]);
-    await userEvent.click(page.getByRole("button", { name: "Done", exact: true }));
+    expect(document.querySelectorAll("[data-todo-tags] button")).toHaveLength(0);
 
     await userEvent.click(page.getByRole("button", { name: "Actions for Fax the form" }));
     await waitUntil(() => document.querySelectorAll("[role=menuitem]").length > 0, "the menu");
     expect([...document.querySelectorAll("[role=menuitem]")].map((m) => m.textContent?.trim())).toEqual([
       "Edit",
+      "Manage tags",
       "Delete",
     ]);
-    await userEvent.keyboard("{Escape}");
+    await userEvent.click(page.getByRole("menuitem", { name: "Manage tags" }));
+    await found(() => document.querySelector("[data-tag-picker]"));
+    await userEvent.click(page.getByRole("checkbox", { name: "Urgent" }));
+    await userEvent.click(page.getByRole("checkbox", { name: "Pharmacy" }));
+    await device.settle();
+    await expect.poll(() => chips("[data-todo-tags]")).toBe("Pharmacy");
+    expect(await linksOf(device)).toEqual(["Pharmacy"]);
+    await userEvent.click(page.getByRole("button", { name: "Done", exact: true }));
 
     // The first words in the notes make the todo's document.
     await expect.element(heading("Fax the form")).toBeInTheDocument();
