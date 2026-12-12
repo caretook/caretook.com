@@ -10,6 +10,7 @@ import { entryLinkPath } from "~/lib/timeline/timelineLinks";
 import { useCopyLink } from "./CopyLinkButton";
 import { EntryActions } from "./EntryActions";
 import { AuthorCircle, AuthorFilterLink } from "./KindIcon";
+import { RowEnd } from "./RowEnd";
 
 type EntryMenuProps = Pick<EntryViewProps, "entry" | "onEdit" | "cancel" | "onRemind" | "onDelete"> & {
   label?: string;
@@ -65,18 +66,21 @@ export function EntryMenu({
 }
 
 /**
- * The column a row's ⋯ menu and author share: the ⋯ over a 24px line (its
- * centre on the row's first text line, with the kind icon), with its 44px tap
- * area (`hitArea`), and the author's 24px avatar under it, just clear of that
- * area (10px below the line). Narrow (32px), so the text gets the width.
+ * The ⋯'s column: the ⋯ over a 24px line (its centre on the row's first text
+ * line, with the kind icon), with its 44px tap area (`hitArea`), at the row's
+ * top right (the grid's first row, third column: `ENTRY_GRID`). Narrow
+ * (32px), so the text gets the width.
  */
-const ASIDE_CLASS = "flex w-8 shrink-0 flex-col items-center gap-2.5";
+const ASIDE_CLASS = "col-start-3 row-start-1 flex w-8 shrink-0 justify-center";
 
 /**
- * A row's right-hand column, the same in both looks of `TimelineEntryRow`
- * and on the pass logs: the ⋯ menu (`EntryMenu`, with a 44px tap area)
- * above the author's avatar. `plain` (easy mode, away from the timeline):
- * the avatar isn't a filter ("By <name>" to a screen reader).
+ * A row's right-hand parts, the same in both looks of `TimelineEntryRow`
+ * and on the pass logs, in a row laid out by `ENTRY_GRID`: the ⋯ menu
+ * (`EntryMenu`, with a 44px tap area) at its top right, and the author's
+ * avatar at its bottom right (`RowEnd`, as on the Planner's cards), on a line
+ * of its own under the text and the ⋯. `plain` (easy mode, away from the
+ * timeline): the avatar isn't a filter ("By <name>" to a screen reader), so
+ * a tap on it opens the row.
  */
 export function EntryAside({
   author,
@@ -88,18 +92,25 @@ export function EntryAside({
 }) {
   const t = useText(entries);
   return (
-    <div className={ASIDE_CLASS} data-entry-aside="">
-      <EntryMenu {...menu} hitArea />
-      {plain ? (
-        <AuthorCircle
-          userId={author.userId}
-          name={author.name}
-          image={author.image}
-          label={t("row.by", { name: author.name })}
-        />
-      ) : (
-        <AuthorFilterLink userId={author.userId} name={author.name} image={author.image} circle />
-      )}
-    </div>
+    <>
+      <div className={ASIDE_CLASS} data-entry-aside="">
+        <EntryMenu {...menu} hitArea />
+      </div>
+      <RowEnd
+        className="col-start-2 col-end-[-1] row-start-2"
+        author={
+          plain ? (
+            <AuthorCircle
+              userId={author.userId}
+              name={author.name}
+              image={author.image}
+              label={t("row.by", { name: author.name })}
+            />
+          ) : (
+            <AuthorFilterLink userId={author.userId} name={author.name} image={author.image} circle />
+          )
+        }
+      />
+    </>
   );
 }

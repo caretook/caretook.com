@@ -3,6 +3,7 @@ import { page, userEvent } from "vitest/browser";
 import { found, waitUntil } from "../../../test/found";
 import { at, fx, medicationPass, newId, recordTag, tag } from "../../../test/fixtures";
 import {
+  chooseEasyMode,
   frames,
   LONG_TEXT,
   openTimeline,
@@ -13,10 +14,12 @@ import {
   world,
 } from "../../routes/app/groups/timeline/timelineWorld";
 
-// A row's right column (`EntryAside`), one component in both looks and on
-// the pass logs: the ⋯ menu above the author's avatar. Condensed centres the
-// kind icon and the ⋯ on the text's first line (a wrapped one's too); the ⋯
-// takes a 44px tap clear of the avatar in both looks.
+// A row's right-hand parts (`EntryAside`), one component in both looks, in
+// easy mode and on the pass logs: the ⋯ menu at the row's top right and the
+// author's avatar at its bottom right (`RowEnd`, as on the Planner's cards).
+// Condensed centres the kind icon and the ⋯ on the text's first line (a
+// wrapped one's too); the ⋯ takes a 44px tap clear of the avatar in both
+// looks.
 
 const TAP = 44;
 const LOG_ID = newId();
@@ -57,7 +60,7 @@ const parts = (li: HTMLElement) => ({
   aside: li.querySelector<HTMLElement>(":scope > [data-entry-aside]")!,
   icon: li.querySelector<HTMLElement>('a[aria-label^="Show only"]:not([data-author])')!,
   menu: li.querySelector<HTMLElement>('[data-entry-aside] button[aria-label^="Actions"]')!,
-  avatar: li.querySelector<HTMLElement>("[data-entry-aside] a[data-author]")!,
+  avatar: li.querySelector<HTMLElement>("[data-row-footer] [data-author]")!,
 });
 
 /** A control's hit area: its `::before`, centred on it, at least the control's own size. */
@@ -79,18 +82,50 @@ const settled = async (el: Element) => {
     top = el.getBoundingClientRect().top;
 };
 
-/** The ⋯ above the avatar, one column, its 44px tap clear of the avatar and reaching to its corners. */
-const expectMenuOverAvatar = async (li: HTMLElement) => {
-  const { aside, menu, avatar } = parts(li);
+/** What a row draws in its own flow: not the open target, a screen-reader label, a closed dialog or the avatar's own parts. */
+const drawn = (li: HTMLElement, avatar: HTMLElement) =>
+  [...li.querySelectorAll<HTMLElement>("*")].filter((el) => {
+    if (el.contains(avatar) || avatar.contains(el)) return false;
+    if (el.closest(".sr-only, dialog")) return false;
+    if (["absolute", "fixed"].includes(getComputedStyle(el).position)) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  });
+
+/**
+ * The ⋯ at the row's top right, the avatar its bottom-right element, under
+ * the ⋯ and clear of its 44px tap, whose corners all reach it.
+ */
+const expectMenuTopAvatarBottom = async (li: HTMLElement) => {
+  const { menu, avatar } = parts(li);
+  // In the viewport's middle, so the taps below land on the page.
+  li.scrollIntoView({ block: "center" });
   await settled(menu);
-  // The ⋯ first, then the author: the column's two parts, nothing else.
-  const [first, second] = [...aside.children];
-  expect(aside.children.length).toBe(2);
-  expect(first?.contains(menu)).toBe(true);
-  expect(second?.contains(avatar)).toBe(true);
   const m = menu.getBoundingClientRect();
   const a = avatar.getBoundingClientRect();
-  expect(Math.abs(m.left + m.width / 2 - (a.left + a.width / 2))).toBeLessThanOrEqual(1);
+  const style = getComputedStyle(li);
+  const row = li.getBoundingClientRect();
+  const contentTop = row.top + parseFloat(style.paddingTop) + parseFloat(style.borderTopWidth);
+  const others = drawn(li, avatar);
+  const what = li.textContent?.slice(0, 30);
+
+  // The ⋯: on the row's first line, nothing further right.
+  expect(m.top - contentTop, what).toBeLessThanOrEqual(4);
+  for (const el of others)
+    expect(el.getBoundingClientRect().right, `${what} ${el.outerHTML.slice(0, 120)}`).toBeLessThanOrEqual(
+      m.right + 0.5,
+    );
+  // The avatar: nothing lower or further right; under the ⋯, right edges lined up.
+  for (const el of others) {
+    const r = el.getBoundingClientRect();
+    expect({ what, el: el.outerHTML.slice(0, 80), bottom: r.bottom <= a.bottom + 0.5 }).toEqual({
+      what,
+      el: el.outerHTML.slice(0, 80),
+      bottom: true,
+    });
+    expect(r.right, what).toBeLessThanOrEqual(a.right + 0.5);
+  }
+  expect(Math.abs(a.right - m.right), what).toBeLessThanOrEqual(4);
 
   const area = hitArea(menu);
   expect(area.width).toBeGreaterThanOrEqual(TAP);
@@ -112,14 +147,14 @@ const expectMenuOverAvatar = async (li: HTMLElement) => {
     expect({ dx, dy, reaches: reaches(menu, cx + dx, cy + dy) }).toEqual({ dx, dy, reaches: true });
 };
 
-describe("the ⋯ above the avatar", () => {
-  test("one column in both looks, on entries and pass logs alike", async () => {
+describe("the ⋯ at the top right, the avatar at the bottom right", () => {
+  test("in both looks, on entries and pass logs alike", async () => {
     await openTimeline({ fixtures: passLog() });
-    await waitUntil(() => !!rowOf("Event") && !!passRow(), "rows");
-    const condensed = [rowOf("Event")!, rowOf("Note")!, passRow()!];
+    await waitUntil(() => !!rowOf("Event") && !!passRow() && !!rowWith(LONG_TEXT.slice(0, 30)), "rows");
+    const condensed = [rowOf("Event")!, rowOf("Note")!, rowWith(LONG_TEXT.slice(0, 30))!, passRow()!];
     for (const li of condensed) expect(li.dataset.look).toBe("condensed");
     const classes = new Set(condensed.map((li) => parts(li).aside.className));
-    for (const li of condensed) await expectMenuOverAvatar(li);
+    for (const li of condensed) await expectMenuTopAvatarBottom(li);
 
     await setView("Full");
     await waitUntil(() => looks().has("full") && looks().size === 1, "the full look");
@@ -127,10 +162,20 @@ describe("the ⋯ above the avatar", () => {
     const full = [rowOf("Event")!, rowOf("Note")!, passRow()!];
     for (const li of full) {
       classes.add(parts(li).aside.className);
-      await expectMenuOverAvatar(li);
+      await expectMenuTopAvatarBottom(li);
     }
     // The same component everywhere: one column class.
     expect(classes.size).toBe(1);
+  });
+
+  test("easy mode's plain avatar, in the same place", async () => {
+    chooseEasyMode();
+    await openTimeline();
+    await waitUntil(() => rows().some((li) => li.dataset.easy !== undefined), "the easy rows");
+    for (const li of rows().filter((r) => r.dataset.easy !== undefined)) {
+      expect(parts(li).avatar.tagName).toBe("SPAN");
+      await expectMenuTopAvatarBottom(li);
+    }
   });
 });
 
@@ -158,12 +203,15 @@ describe("the condensed look's alignment", () => {
     expectCentredOnFirstLine(pass);
   });
 
-  test("the column is no taller than the ⋯'s line, the gap clear of its tap and the avatar", async () => {
+  test("a row is no taller than its text, the gap clear of the ⋯'s tap and the avatar", async () => {
     await openTimeline({ fixtures: passLog() });
     await waitUntil(() => rows().length > 3, "rows");
     for (const li of rows().filter((r) => r.querySelector(":scope > [data-entry-aside]"))) {
-      // 24px line, 10px gap, 24px avatar.
-      expect(parts(li).aside.getBoundingClientRect().height).toBeLessThanOrEqual(58.5);
+      const { aside, avatar } = parts(li);
+      const text = aside.previousElementSibling!.getBoundingClientRect();
+      const top = Math.max(text.bottom, aside.getBoundingClientRect().bottom);
+      // The text (or the ⋯'s line), a 10px gap, the 24px avatar's line.
+      expect(avatar.getBoundingClientRect().bottom - top).toBeLessThanOrEqual(34.5);
     }
   });
 });

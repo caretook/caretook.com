@@ -21,7 +21,7 @@ import { EntryOpenTarget } from "./EntryOpenTarget";
 import { FilesMark } from "./FilesMark";
 import { LiveDot } from "./LiveDot";
 import { OpenTodosMark } from "./OpenTodosMark";
-import { CONDENSED_LINE } from "./layout";
+import { CONDENSED_LINE, ENTRY_COLUMNS, ENTRY_GRID } from "./layout";
 import type { ParsedSearch } from "@caretook/data/domain";
 
 /** What an entry's display shows and does, in either look (`TimelineEntryRow`). */
@@ -114,23 +114,24 @@ export type EntryLook = "full" | "condensed";
  * Everything inside is the same.
  */
 const LOOK_CLASS: Record<EntryLook, string> = {
-  full: "rounded-box border-base-300 bg-base-100 gap-3 border p-3 shadow-sm",
-  condensed: "gap-2.5 px-3 py-2",
+  full: "rounded-box border-base-300 bg-base-100 gap-x-3 border p-3 shadow-sm",
+  condensed: "gap-x-2.5 px-3 py-2",
 };
 
 /**
  * One timeline entry, the same display everywhere (B-1015):
  * the kind icon, the entry's body with its first line beside the time (so
  * the text gets the width; the day over it `elsewhere`), then `EntryAside`:
- * the ⋯ menu (Copy link for every role) above the author's avatar (a
- * filter), the same column in both looks. `look` is the timeline's view:
+ * the ⋯ menu (Copy link for every role) at the top right and the author's
+ * avatar (a filter) at the bottom right, under the text, the same in both
+ * looks (`ENTRY_GRID`). `look` is the timeline's view:
  * Full spaces entries apart and shows all the text (a note's or event's
  * formatted, from `richText`); Condensed (the default, off the timeline too)
  * sits closer, clamps the text to two lines, with "More", and centres the
  * kind icon, the ⋯ and `trailing` on the text's first line. `tagsReadOnly` (true by
  * default) shows its tags as chips only: tags are managed from the ⋯ menu's
  * Manage tags; a caller passes false to keep the editable pills; `trailing` (a todo
- * link's Remove) sits at the row's end, above the open target; `data-*`
+ * link's Remove) sits after the ⋯ on the first line, above the open target; `data-*`
  * props go on the row's `<li>`.
  */
 export function TimelineEntryRow({
@@ -173,7 +174,7 @@ export function TimelineEntryRow({
   return (
     <li
       {...data}
-      className={`relative isolate flex items-start ${LOOK_CLASS[look]} ${removing ? "opacity-50" : ""}`}
+      className={`relative isolate ${ENTRY_GRID} ${trailing ? ENTRY_COLUMNS.trailing : ENTRY_COLUMNS.plain} ${LOOK_CLASS[look]} ${removing ? "opacity-50" : ""}`}
       data-look={look}
       data-easy={easy ? "" : undefined}
       data-cancelled={cancelled ? "" : undefined}
@@ -210,7 +211,7 @@ export function TimelineEntryRow({
           </>
         }
       />
-      {/* The ⋯ menu above the author at the end, so the text gets the width. */}
+      {/* The ⋯ menu at the top right, the author at the bottom right, so the text gets the width. */}
       <EntryAside
         entry={entry}
         onEdit={onEdit}
@@ -222,7 +223,7 @@ export function TimelineEntryRow({
       />
       {trailing && (
         <div
-          className={`relative z-10 flex shrink-0 items-center gap-1 ${full ? "self-center" : CONDENSED_LINE}`}
+          className={`relative z-10 col-start-4 row-start-1 flex shrink-0 items-center gap-1 ${full ? "self-center" : CONDENSED_LINE}`}
           data-entry-trailing=""
         >
           {trailing}
