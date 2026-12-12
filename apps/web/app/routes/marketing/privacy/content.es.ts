@@ -15,7 +15,7 @@ export const contentEs = {
       "Cómo Caretook recopila, usa y protege tu información y la información de salud de tu familia, y las opciones que tienes.",
   },
   heading: "Política de privacidad",
-  lastUpdated: "2026-11-30",
+  lastUpdated: "2026-12-11",
   draft: true,
   intro: [
     "Caretook ayuda a una familia a llevar el registro del cuidado de alguien. Eso significa que nos confías información de salud de una persona que quieres. Esta política explica qué recopilamos, para qué, quién puede verla y qué puedes hacer al respecto.",
@@ -86,7 +86,7 @@ export const contentEs = {
             "cumplir la ley y hacer cumplir nuestros [Términos](/es/terms).",
           ],
         },
-        "No usamos la información de salud para publicidad, para hacerte marketing en nombre de otros ni para crear perfiles para nadie más. El personal de Caretook no navega por los registros de cuidado. Si el equipo de soporte necesita ver los registros de un grupo de cuidado para ayudarte, solo lo hará con el permiso de la familia, y ese acceso queda registrado. Las divulgaciones que exige la ley se describen en [Quién puede ver tu información](#sharing).",
+        "No usamos la información de salud para publicidad, para hacerte marketing en nombre de otros ni para crear perfiles para nadie más. El personal de Caretook no navega por los registros de cuidado. Solo los vemos cuando alguien nos pide ayuda y hace falta verlos para darla, o para investigar un problema de seguridad o un error que pueda haber expuesto o dañado información. Nuestras reglas nos exigen registrar ese acceso y avisar después a los propietarios del grupo de cuidado. Las divulgaciones que exige la ley se describen en [Quién puede ver tu información](#sharing).",
       ],
     },
     {
@@ -161,9 +161,9 @@ export const contentEs = {
       id: "security",
       heading: "Cómo la protegemos",
       summary:
-        "La información se cifra en tránsito y en reposo en nuestros servidores, el acceso se limita por rol, y el personal ve los registros de cuidado solo con el permiso de tu familia, y ese acceso queda registrado. Ningún sistema es perfecto, así que también nos preparamos para lo que pase si algo sale mal.",
+        "La información se cifra en tránsito y en reposo en nuestros servidores, y el acceso se limita por rol. El personal de Caretook no navega por tu información de cuidado. Solo la vemos cuando nos pides ayuda y hace falta verla para dártela, o para investigar un problema de seguridad o un error que pueda haber expuesto o dañado tu información. Ningún sistema es perfecto, así que también nos preparamos para lo que pase si algo sale mal.",
       formal: [
-        "Usamos medidas de protección administrativas, técnicas y físicas adecuadas a la sensibilidad de la información de salud, incluido el cifrado en tránsito (TLS) y el cifrado en reposo de nuestras bases de datos y copias de seguridad, controles de acceso por rol que se verifican en nuestros servidores en cada lectura y en cada cambio, contraseñas guardadas como hash y tokens de acceso de corta duración. El acceso del personal a los registros de cuidado requiere el permiso de la familia y queda registrado.",
+        "Usamos medidas de protección administrativas, técnicas y físicas adecuadas a la sensibilidad de la información de salud, incluido el cifrado en tránsito (TLS) y el cifrado en reposo de nuestras bases de datos y copias de seguridad, controles de acceso por rol que se verifican en nuestros servidores en cada lectura y en cada cambio, contraseñas guardadas como hash y tokens de acceso de corta duración. El acceso del personal a los registros de cuidado se limita a los casos descritos en [Cómo la usamos](#how-we-use-it), y nuestras reglas nos exigen registrarlo y avisar después a los propietarios del grupo de cuidado.",
         "La copia sin conexión de tu dispositivo está protegida por la seguridad del propio dispositivo (como su código de acceso y la protección de su almacenamiento). Al cerrar sesión se borra. Mantén tu dispositivo bloqueado y cierra sesión en los dispositivos compartidos.",
         "Ningún método de transmisión o de almacenamiento es completamente seguro, y no podemos garantizar una seguridad absoluta.",
       ],
@@ -182,11 +182,11 @@ export const contentEs = {
       id: "deletion",
       heading: "Cómo borrar tu información",
       summary:
-        "Mientras Caretook esté en acceso anticipado, borrar tus datos significa escribirnos a [correo de privacidad] o por la página de contacto. Borraremos tu cuenta y lo que esté vinculado a ella, y te confirmaremos cuando esté hecho. En la app ya puedes borrar registros, salir de un grupo o quitar miembros.",
+        "Puedes borrar tu cuenta directamente en la app: abre Configuración y luego Cuenta. También se borra cualquier grupo de cuidado en el que solo estés tú, y los registros que agregaste a grupos compartidos se quedan allí. Si eres el único propietario de un grupo de cuidado con otros miembros, primero haz propietario a otra persona o borra el grupo. También puedes pedirnos que lo hagamos, en [correo de privacidad] o por la página de contacto. En la app también puedes borrar registros, salir de un grupo o quitar miembros.",
       formal: [
-        "Puedes pedirnos que borremos tu cuenta y tu información personal escribiendo a [correo de privacidad] o usando la [página de contacto](/es/contact). Durante el acceso anticipado, esta es la manera de borrar tus datos; todavía no hay un borrado de la cuenta por tu cuenta. Verificaremos tu solicitud, responderemos en un plazo de 45 días (consulta el [Aviso sobre datos de salud del consumidor](/es/health-data-privacy) para ver los detalles) y te confirmaremos cuando el borrado esté hecho.",
+        "Puedes borrar tu cuenta directamente en la app (Configuración, Cuenta) mientras tengas conexión. Esto no se puede deshacer, y cualquier grupo de cuidado en el que solo estés tú se borra con ella. También puedes pedirnos que borremos tu cuenta y tu información personal escribiendo a [correo de privacidad] o usando la [página de contacto](/es/contact). En los dos casos, si eres el único propietario de un grupo de cuidado que tiene otros miembros, primero debes hacer propietario a otro miembro o borrar el grupo. Si nos escribes, verificaremos tu solicitud, responderemos en un plazo de 45 días (consulta el [Aviso sobre datos de salud del consumidor](/es/health-data-privacy) para ver los detalles) y te confirmaremos cuando el borrado esté hecho.",
         "En la app, quienes escriben pueden borrar registros de la cronología, lo que los oculta para todos en el grupo, y cualquier miembro puede salir de un grupo de cuidado. Un registro borrado se elimina de forma permanente de nuestros sistemas cuando se pide el borrado, y de las copias de seguridad en un plazo de [período de conservación de las copias de seguridad].",
-        "Los registros de cuidado pertenecen a un grupo de cuidado, y los demás miembros dependen de ellos. Cuando borras tu cuenta, los registros que agregaste a un grupo de cuidado se quedan con ese grupo, a menos que nos pidas borrarlos también, o que el propietario del grupo nos pida borrar el grupo completo. [Revisión: confirmar esta regla y el trato de un grupo cuyo último propietario borra su cuenta.]",
+        "Los registros de cuidado pertenecen a un grupo de cuidado, y los demás miembros dependen de ellos. Cuando borras tu cuenta, los registros que agregaste a un grupo de cuidado se quedan con ese grupo, a menos que nos pidas borrarlos también, o que un propietario borre el grupo. [Revisión: confirmar esta regla y el trato de un grupo cuyo último propietario borra su cuenta.]",
         "Podemos conservar información limitada cuando la ley lo exija, y te avisaremos si lo hacemos.",
       ],
     },

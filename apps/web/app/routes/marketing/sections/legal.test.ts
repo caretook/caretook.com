@@ -103,6 +103,40 @@ describe("connecting your own AI assistant", () => {
   });
 });
 
+describe("what the app really does", () => {
+  // One row per page; a page's slice adds its row. Patterns of the old claims
+  // that must be gone, never the new sentences.
+  const section = (page: LegalPageContent, id: string) => page.sections.find((s) => s.id === id);
+  const textOf = (s: LegalPageContent["sections"][number] | undefined) => JSON.stringify(s ?? null);
+  const ROWS: { name: string; page: LegalPageContent; deletionId: string | null }[] = [
+    { name: "privacy", page: privacy, deletionId: "deletion" },
+  ];
+
+  it.each(ROWS)("$name: no passage that names staff or support speaks of permission", ({ page }) => {
+    const passages = page.sections.flatMap((s) => [
+      s.summary,
+      ...s.formal.flatMap((b) => (typeof b === "string" ? [b] : "list" in b ? b.list : [])),
+    ]);
+    const staff = passages
+      .flatMap((p) => p.split(/(?<=[.!?])\s+/))
+      .filter((s) => /\b(staff|support)\b/i.test(s));
+    expect(staff.length).toBeGreaterThan(0);
+    for (const sentence of staff) expect(sentence).not.toMatch(/permission/i);
+  });
+
+  it.each(ROWS.filter((r) => r.deletionId))(
+    "$name: deleting names Settings and the privacy email, with no early-access or no-self-service claim",
+    ({ page, deletionId }) => {
+      const text = textOf(section(page, deletionId!));
+      expect(text).toMatch(/Settings/);
+      expect(text).toMatch(/\[privacy email\]/);
+      expect(text).not.toMatch(/early[\s-]*access/i);
+      expect(text).not.toMatch(/no self-service|not self-service/i);
+      expect(text).not.toMatch(/group's owner asks us/i);
+    },
+  );
+});
+
 describe("accessibility statement", () => {
   it("is a site page, not one of the accepted legal documents", () => {
     expect(MARKETING_PAGES.find((p) => p.id === "accessibility")).toMatchObject({
