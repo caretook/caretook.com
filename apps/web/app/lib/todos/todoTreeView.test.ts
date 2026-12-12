@@ -2,7 +2,15 @@ import type { TodoTree, TodoTreeNode, TreeTodo } from "./todoTreeView";
 
 import { describe, expect, it } from "vitest";
 import { todoSections } from "./todoList";
-import { ancestorChain, doneTreePage, splitTrees, todoDayOf, todoDayTrees, todoTrees } from "./todoTreeView";
+import {
+  ancestorChain,
+  doneTreePage,
+  listedMatches,
+  splitTrees,
+  todoDayOf,
+  todoDayTrees,
+  todoTrees,
+} from "./todoTreeView";
 
 // Fictional todos; "now" is Monday 2026-11-23 at noon in Los Angeles.
 const ZONE = "America/Los_Angeles";
@@ -317,5 +325,27 @@ describe("doneTreePage", () => {
     });
     expect(order(trees)).toEqual(["invites", "cake", "list"]);
     expect(trees.every((t) => !t.children.length && !t.context)).toBe(true);
+  });
+});
+
+describe("listedMatches", () => {
+  it("lists the todos that match themselves with an open todo in their subtree", () => {
+    const matching = ["trip", "tickets", "seats", "packed"];
+    const matches = (t: { id: string }) => matching.includes(t.id);
+    const trees = build(
+      [
+        // A match, with a subtask there only because its parent matches and a done one with nothing open.
+        todo("trip"),
+        todo("visa", { parentId: "trip" }),
+        todo("packed", { parentId: "trip", doneAt: DONE }),
+        // Context over a done match that has an open subtask.
+        todo("concert"),
+        todo("tickets", { parentId: "concert", doneAt: DONE }),
+        todo("seats", { parentId: "tickets" }),
+      ],
+      { matches },
+    );
+    const ids = listedMatches(trees, matches, (t) => !t.doneAt).map((t) => t.id);
+    expect(ids.sort()).toEqual(["seats", "tickets", "trip"]);
   });
 });

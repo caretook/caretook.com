@@ -9,8 +9,8 @@ import * as todosRoute from "./route";
 import * as todoPage from "../todo/route";
 import { renderWithDevice } from "../../../../../test/device";
 import { pageHeader } from "../../../../../test/pageHeader";
+import { TEST_NOW } from "../../../../../test/found";
 import {
-  at,
   fx,
   hoursAgo,
   recordTag,
@@ -49,7 +49,7 @@ const ROUTES: DeviceRoute[] = [
 ];
 const LIST = `/app/groups/${TEST_GROUP.id}/todos`;
 
-const today = localDate(new Date(), TEST_TIME_ZONE);
+const today = localDate(new Date(TEST_NOW), TEST_TIME_ZONE);
 const day = (n: number) => addDays(today, n);
 
 const SAM_ID = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f7a02";
@@ -87,7 +87,7 @@ const world = () => [
     title: "Book the eye exam",
     assigneeId: SAM_ID,
     createdAt: hoursAgo(1),
-    doneAt: at(new Date(Date.now() - 60_000)),
+    doneAt: hoursAgo(1 / 60),
     doneBy: SAM_ID,
   }),
 ];
@@ -115,6 +115,11 @@ const openFilters = async () => {
   await userEvent.click(filterButton());
   await expect.element(sheet()).toBeVisible();
   await sheetFits();
+};
+/** A section's choices in the open sheet, in order; null when the section isn't there. */
+const offered = (title: string) => {
+  const list = sheet().getByRole("list", { name: title, exact: true }).query();
+  return list && [...list.querySelectorAll("button")].map((b) => b.textContent?.trim());
 };
 /** The labels of the chips on under the bar. */
 const chips = () =>
@@ -251,6 +256,71 @@ describe("the todo list", () => {
     await expect.poll(openTitles).toEqual(["Call the pharmacy"]);
     await expect.element(filterButton()).toHaveAccessibleName("Filter, 2 on");
     await expect.poll(() => chips()).toEqual([todoWho.mine, "Urgent"]);
+  });
+
+  describe("the tags the sheet offers", () => {
+    const PHARMACY_ID = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f7b01";
+    const EYE_EXAM_ID = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f7b06";
+    const REFILL_ID = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f7b07";
+    const knee = tag("Knee");
+    const urgent = tag("Urgent");
+    /** A subtask of mine: Sam's, tagged Knee; its parent is tagged Urgent. */
+    const withSubtask = (v: Parameters<typeof todo>[0] = {}) => [
+      ...world(),
+      todo({
+        id: REFILL_ID,
+        title: "Ask for a refill",
+        parentId: PHARMACY_ID,
+        assigneeId: SAM_ID,
+        ...v,
+      }),
+      knee,
+      urgent,
+      recordTag(urgent.id, PHARMACY_ID, "todoId"),
+      recordTag(knee.id, REFILL_ID, "todoId"),
+    ];
+
+    test("one on no todo isn't there, one only on a done todo is, and with one on the others in use stay", async () => {
+      await open("owner", LIST, [
+        ...world(),
+        knee,
+        urgent,
+        tag("Spare"),
+        recordTag(urgent.id, PHARMACY_ID, "todoId"),
+        recordTag(knee.id, EYE_EXAM_ID, "todoId"),
+      ]);
+      await openFilters();
+      await expect.poll(() => offered("Tag")).toEqual(["Knee", "Urgent"]);
+      await userEvent.click(choice("Urgent"));
+      await expect.poll(openTitles).toEqual(["Call the pharmacy"]);
+      expect(offered("Tag")).toEqual(["Knee", "Urgent"]);
+    });
+
+    test("with Mine on, one only on someone else's subtask under a todo of mine isn't there", async () => {
+      await open("owner", LIST, withSubtask());
+      await openFilters();
+      await expect.poll(() => offered("Tag")).toEqual(["Knee", "Urgent"]);
+      await userEvent.click(choice(todoWho.mine));
+      await expect.poll(openTitles).toEqual(["Call the pharmacy", "Ask for a refill", "Pick up the walker"]);
+      await expect.poll(() => offered("Tag")).toEqual(["Urgent"]);
+    });
+
+    test("one only on a done subtask of an open parent isn't there in the trees, and is with Subtasks On their own", async () => {
+      await open("owner", LIST, withSubtask({ doneAt: hoursAgo(1), doneBy: SAM_ID }));
+      await openFilters();
+      await expect.poll(() => offered("Tag")).toEqual(["Urgent"]);
+      await userEvent.click(choice("On their own"));
+      await expect.poll(() => offered("Tag")).toEqual(["Knee", "Urgent"]);
+    });
+
+    test("a search that matches nothing leaves Tag out, and Assigned to and Subtasks whole", async () => {
+      await open("owner", `${LIST}?q=zzzz`, withSubtask());
+      await expect.poll(openTitles).toEqual([]);
+      await openFilters();
+      await expect.poll(() => offered("Tag")).toBeNull();
+      expect(offered("Assigned to")).toEqual([todoWho.mine, todoWho.unassigned]);
+      expect(offered("Subtasks")).toEqual(["On their own"]);
+    });
   });
 
   test("Subtasks On their own lists each subtask on its own row with Part of, and a second tap puts it back in its tree", async () => {
