@@ -31,7 +31,7 @@ export const myGroupQuery = (userId: string, groupId: string): LocalQuery => ({
         FROM care_group g
         JOIN care_group_member m ON m.group_id = g.id AND m.user_id = ?
         LEFT JOIN care_recipient r ON r.group_id = g.id
-        WHERE g.id = ?`,
+        WHERE g.id = ? LIMIT 1`,
   params: [userId, groupId],
 });
 
