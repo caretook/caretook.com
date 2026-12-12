@@ -192,7 +192,7 @@ export const contentEs = {
           icon: "print",
           heading: "Una libreta de cuidado, para quien prefiere el papel",
           paragraphs: [
-            "No todas las personas que ayudan quieren una app. Imprime una libreta para la mesa de noche o el refrigerador, con una hoja semanal de dosis para marcar con bolígrafo y una hoja de emergencia con a quién llamar. Si conectas Claude o ChatGPT, una foto de la hoja semanal ya marcada registra esas dosis.",
+            "No todas las personas que ayudan quieren una app. Imprime una libreta para la mesa de noche o el refrigerador, con una hoja semanal de dosis para marcar con bolígrafo y una hoja de emergencia con a quién llamar. Si conectas Claude o ChatGPT, una foto de la hoja semanal ya marcada registra esa información.",
           ],
           image: {
             name: "booklet",
