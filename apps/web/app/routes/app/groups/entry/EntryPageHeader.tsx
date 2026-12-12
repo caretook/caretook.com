@@ -167,6 +167,7 @@ export function EntryPageHeader({
               {stored && <ShareButton title={heading} path={appUrls.entry(groupId, entry.id)} />}
               <EntryActions
                 kind={entry.kind}
+                entry={stored ? { id: entry.id, createdBy: entry.createdBy, label: heading } : undefined}
                 label={t(entry.kind === "event" ? "actionsLabel.event" : "actionsLabel.note")}
                 onAddPeople={canAddPeople ? peopleSheet.open : undefined}
                 onPrepare={canPrepare ? () => prep.ask({ id: entry.id, title: entry.title }) : undefined}
@@ -214,7 +215,7 @@ export function EntryPageHeader({
         editors={editors}
         via={entry.via && <ViaTag via={entry.via} />}
         repeat={<EntryRepeat live={live} />}
-        // Tags: every chip for every role; × and Add tag for whoever may tag it.
+        // Tags: every chip for every role, plain; whoever may tag it does so from the ⋯ menu's Manage tags.
         tags={
           !deleted &&
           stored && (
@@ -224,6 +225,7 @@ export function EntryPageHeader({
               label={heading}
               createdBy={entry.createdBy}
               max={null}
+              readOnly
             />
           )
         }

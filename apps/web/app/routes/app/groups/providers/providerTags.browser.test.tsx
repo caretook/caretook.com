@@ -63,7 +63,7 @@ const sheetChips = () =>
   [...document.querySelectorAll("[role=dialog] [data-provider-edit-tags] [data-tag-chip]")]
     .map((c) => c.textContent?.trim())
     .join(",");
-/** The header's ⋯ (Copy to another group only). */
+/** The header's ⋯ (Edit, Manage tags, and Copy to another group). */
 const ACTIONS = () => document.querySelector<HTMLButtonElement>("main header [data-provider-actions]");
 const params = (device: { location: () => string }) =>
   Object.fromEntries(new URLSearchParams(device.location().split("?")[1] ?? ""));
@@ -74,33 +74,33 @@ const linksOf = async (device: Awaited<ReturnType<typeof open>>, providerId: str
       [providerId],
     )
   ).map((r) => r.name);
-/** The page header's tags. */
-const PAGE_TAGS = 'main header [data-region="details"]';
 /**
- * Add tag in `scope` (the page header's tags, or the edit sheet; the linked
- * entries' rows have their own), then the picker's toggle for `name` (the
+ * Add tag in `scope` (the edit sheet), then the picker's toggle for `name` (the
  * picker stays open).
  */
-const pick = async (name: string, scope: typeof PAGE_TAGS | "[role=dialog]") => {
+const pick = async (name: string, scope: "[role=dialog]") => {
   await userEvent.click(page.getByCss(scope).getByRole("button", { name: "Add tag" }));
   await found(() => document.querySelector("[data-tag-picker]"));
   await userEvent.click(page.getByRole("checkbox", { name }));
 };
 
 describe("tags on a provider", () => {
-  test("a writer untags with one tap and tags through Add tag on the page; the header has no Tags", async () => {
+  test("a writer tags and untags through Manage tags in the page's ⋯; the chips are plain", async () => {
     const device = await open(providerUrl(PATEL.id));
     await expect.poll(pageChips).toBe("Care home move,Heart,Knee");
-    // No ⋯ here (no other group to copy to), so no Tags anywhere in the header.
-    expect(ACTIONS()).toBeNull();
     expect(document.querySelector("main [data-tag-record]")).toBeNull();
+    expect(
+      document.querySelectorAll('main header [data-region="details"] :is(button, [data-quick-tag-add])'),
+    ).toHaveLength(0);
 
-    await userEvent.click(page.getByRole("button", { name: "Remove tag Knee" }));
+    await userEvent.click(await found(ACTIONS));
+    await userEvent.click(page.getByRole("menuitem", { name: "Manage tags" }));
+    await found(() => document.querySelector("[data-tag-picker]"));
+    await userEvent.click(page.getByRole("checkbox", { name: "Knee" }));
     await device.settle();
     await expect.poll(pageChips).toBe("Care home move,Heart");
     expect(await linksOf(device, PATEL.id)).toEqual(["Care home move", "Heart"]);
-
-    await pick("Knee", PAGE_TAGS);
+    await userEvent.click(page.getByRole("checkbox", { name: "Knee" }));
     await device.settle();
     await expect.poll(pageChips).toBe("Care home move,Heart,Knee");
     await userEvent.click(page.getByRole("button", { name: "Done", exact: true }));
@@ -147,28 +147,18 @@ describe("tags on a provider", () => {
     expect(ACTIONS()).toBeNull();
   });
 
-  test("a writer tags and untags from a directory row without opening it; a tap beside the chips opens it", async () => {
+  test("a directory row's chips are plain, with no ⋯; a tap beside the chips opens it", async () => {
     const device = await open(PROVIDERS_URL);
     const row = `main li[data-provider-id="${ALVAREZ.id}"]`;
     await found(() => document.querySelector(row));
-    await userEvent.click(page.getByCss(row).getByRole("button", { name: "Add tag" }));
-    await found(() => document.querySelector("[data-tag-picker]"));
-    await userEvent.click(page.getByRole("checkbox", { name: "Knee" }));
-    await device.settle();
-    await userEvent.keyboard("{Escape}");
-    await expect.poll(() => document.querySelector("[data-tag-picker]")).toBeNull();
-    await expect.poll(() => rowChips(ALVAREZ.id)).toBe("Knee");
-    expect(device.location()).toBe(PROVIDERS_URL);
-
-    await userEvent.click(page.getByCss(row).getByRole("button", { name: "Remove tag Knee" }));
-    await device.settle();
-    await expect.poll(() => rowChips(ALVAREZ.id)).toBe("");
-    expect(await linksOf(device, ALVAREZ.id)).toEqual([]);
+    expect(
+      document.querySelector(`${row} :is([data-quick-tag-add], [data-tag-remove], [data-menu-trigger])`),
+    ).toBeNull();
     expect(device.location()).toBe(PROVIDERS_URL);
 
     // Just beside a row's chips is still the row's open target.
     const patel = document.querySelector<HTMLElement>(`main li[data-provider-id="${PATEL.id}"]`)!;
-    const line = patel.querySelector<HTMLElement>("[data-quick-tags]")!.getBoundingClientRect();
+    const line = patel.querySelector<HTMLElement>("[data-tag-chips]")!.getBoundingClientRect();
     expect(document.elementFromPoint(line.left - 4, line.top + line.height / 2)).toBe(
       patel.querySelector("a[data-provider-name]"),
     );

@@ -13,9 +13,10 @@ import { at, todo, TEST_GROUP, TEST_TIME_ZONE, TEST_USER } from "../../../../../
 import { clearTodoUndo } from "~/lib/todos/todoUndo";
 import { localDate } from "@caretook/data/domain";
 
-// A todo row's ⋯ (B-1022): the shared `TodoMenu` (Edit, Reopen once done,
-// Delete) right of the add-subtask button, on the Planner's Todos tab (open
-// trees and Done) for writers only. Edit opens the edit sheet over the list
+// A todo row's ⋯ (B-1022): the shared `TodoMenu` (Add subtask where one may
+// go, Edit, Manage tags, Reopen once done, Delete, each with its icon), on
+// the Planner's Todos tab (open trees and Done) for writers only; the row's
+// chips are plain. Edit opens the edit sheet over the list
 // and comes back to it, not to the todo's page; Delete acts at once, the
 // row leaves while the list stays, and the toast's Undo brings the tree
 // back. The page's own ⋯ is
@@ -72,6 +73,8 @@ const open = (url = MINE, role: GroupRole = "owner") =>
 const rowOf = (id: string) => getByCss(`main [data-todo="${id}"]`);
 const menuOf = (title: string) => page.getByRole("button", { name: `Actions for ${title}`, exact: true });
 const items = () => [...document.querySelectorAll("[role=menuitem]")].map((m) => m.textContent?.trim());
+const iconless = () =>
+  [...document.querySelectorAll("[role=menuitem]")].filter((m) => !m.querySelector("svg"));
 const openMenu = async (title: string) => {
   await userEvent.click(menuOf(title));
   await expect.element(page.getByRole("menu")).toBeVisible();
@@ -83,18 +86,25 @@ const live = async (device: Awaited<ReturnType<typeof open>>, id: string) =>
 afterEach(() => clearTodoUndo());
 
 describe("a todo row's ⋯", () => {
-  test("a writer's row has ⋯: Edit and Delete, and Reopen once done; Edit from the chip'd list saves back to it; Delete takes every subtask, and Undo brings the tree back", async () => {
+  test("a writer's row has ⋯: Add subtask, Edit, Manage tags and Delete, and Reopen once done; Edit from the chip'd list saves back to it; Delete takes every subtask, and Undo brings the tree back", async () => {
     const device = await open();
     await expect.element(menuOf("Plan the party")).toBeVisible();
     await openMenu("Plan the party");
-    expect(items()).toEqual(["Edit", "Delete"]);
+    expect(items()).toEqual(["Add subtask", "Edit", "Manage tags", "Delete"]);
+    expect(iconless()).toEqual([]);
     await userEvent.keyboard("{Escape}");
     await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+    // No inline add-subtask button or tag control on the rows: their chips are plain.
+    expect(document.querySelector("main [data-todo-quick-add], main [data-quick-tag-add]")).toBeNull();
 
-    // A subtask row has its own; a Done row adds Reopen, and it reopens.
-    await expect.element(menuOf("Buy stamps")).toBeVisible();
+    // A subtask row has its own (the deepest takes no subtask); a Done row adds Reopen, and it reopens.
+    await openMenu("Buy stamps");
+    expect(items()).toEqual(["Edit", "Manage tags", "Delete"]);
+    await userEvent.keyboard("{Escape}");
+    await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
     await openMenu("Book the eye exam");
-    expect(items()).toEqual(["Edit", "Reopen", "Delete"]);
+    expect(items()).toEqual(["Edit", "Manage tags", "Reopen", "Delete"]);
+    expect(iconless()).toEqual([]);
     await userEvent.click(page.getByRole("menuitem", { name: "Reopen" }));
     await expect
       .poll(() => document.querySelector(`[data-todo-section=done] [data-todo="${EYES.id}"]`))
@@ -143,6 +153,15 @@ describe("a todo row's ⋯", () => {
     await expect.element(rowOf(EYES.id)).toBeInTheDocument();
     expect(document.querySelectorAll('main button[aria-label^="Actions for"]')).toHaveLength(0);
     expect(document.querySelectorAll("main [data-todo-actions]")).toHaveLength(0);
+  });
+});
+
+describe("Manage tags from a row", () => {
+  test("opens the tag picker for that todo", async () => {
+    await open();
+    await openMenu("Sort the batteries");
+    await userEvent.click(page.getByRole("menuitem", { name: "Manage tags" }));
+    await expect.element(page.getByRole("dialog", { name: "Tags: Sort the batteries" })).toBeVisible();
   });
 });
 

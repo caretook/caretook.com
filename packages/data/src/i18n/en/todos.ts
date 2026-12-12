@@ -75,7 +75,13 @@ export const todos = defineNamespace("todos", {
     parentReady: "Mark “{{title}}” done too?",
     markDone: "Mark done",
   },
-  menu: { label: "Actions for {{title}}", edit: "Edit", reopen: "Reopen", delete: "Delete" },
+  menu: {
+    label: "Actions for {{title}}",
+    addSubtask: "Add subtask",
+    edit: "Edit",
+    reopen: "Reopen",
+    delete: "Delete",
+  },
   repeatDelete: {
     title: "Delete this repeating todo?",
     message:

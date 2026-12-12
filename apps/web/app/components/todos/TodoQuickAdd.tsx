@@ -3,8 +3,8 @@ import type { LocalTodo, TodoLink } from "~/lib/todos/todos.sync";
 
 import { todos as todoText } from "@caretook/data/i18n";
 import { ListPlus, Plus } from "lucide-react";
-import { useId, useRef, useState } from "react";
-import { Button, Field, IconButton, Message } from "~/components/ui";
+import { useEffect, useId, useRef, useState } from "react";
+import { afterMenuCloses, Button, Field, IconButton, Message } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { getSync } from "~/lib/sync";
@@ -42,7 +42,10 @@ export const mayAddSubtask = (
  * page's band) shows the field with its Add button. `inline` (a compact
  * one on a tree's row, B-980) lays its parts into the row's title line: the
  * closed button at the line's end, the opened field on its own full-width
- * line below. Nothing for a non-writer or a parent that can't take a subtask.
+ * line below. A compact one given `open` (a list row's, opened from its ⋯'s
+ * Add subtask) has no button: the field shows while `open`, takes focus once
+ * the menu has closed, and Escape calls `onClose` (the row puts focus back on
+ * its ⋯). Nothing for a non-writer or a parent that can't take a subtask.
  */
 export function TodoQuickAdd({
   parent,
@@ -50,6 +53,8 @@ export function TodoQuickAdd({
   link,
   form,
   inline = false,
+  open: shown,
+  onClose,
   className = "",
 }: (
   | {
@@ -57,8 +62,19 @@ export function TodoQuickAdd({
       parent: QuickAddParent;
       /** Its button and field are items of the title line it sits in (a wrapping flex row). */
       inline?: boolean;
+      /** Opened from elsewhere (a row's ⋯): no button of its own; the field shows while true. */
+      open?: boolean;
+      /** Escape on an `open` one's field. */
+      onClose?: () => void;
     }
-  | { form: "full"; /** Without one, a top-level todo. */ parent?: QuickAddParent; inline?: never }
+  | {
+      form: "full";
+      /** Without one, a top-level todo. */
+      parent?: QuickAddParent;
+      inline?: never;
+      open?: never;
+      onClose?: never;
+    }
 ) & {
   /** The parent's own chain (its parent, …, up to the top). */
   ancestors?: readonly unknown[];
@@ -69,12 +85,20 @@ export function TodoQuickAdd({
 }) {
   const group = useGroup();
   const t = useText(todoText);
-  const [open, setOpen] = useState(form === "full");
+  const [ownOpen, setOpen] = useState(form === "full");
+  const opened = shown !== undefined;
+  const open = opened ? shown : ownOpen;
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const opener = useRef<HTMLButtonElement>(null);
+  const field = useRef<HTMLInputElement>(null);
   const formId = useId();
+  // Opened from a menu: focus waits for the menu to close and put focus back on its button.
+  useEffect(
+    () => (opened && open ? afterMenuCloses(() => field.current?.focus()) : undefined),
+    [opened, open],
+  );
   if (parent ? !mayAddSubtask(group.role, ancestors, parent) : !mayAddTodo(group.role)) return null;
 
   const submit = (e: FormEvent<HTMLFormElement>) => {
@@ -93,9 +117,10 @@ export function TodoQuickAdd({
   };
 
   const close = () => {
-    setOpen(false);
     setValue("");
     setError(null);
+    if (opened) return onClose?.();
+    setOpen(false);
     opener.current?.focus();
   };
 
@@ -111,7 +136,7 @@ export function TodoQuickAdd({
   return (
     // `contents` when inline: the button and the field join the title line's flex row.
     <div className={inline ? "contents" : `space-y-2 ${className}`} data-todo-quick-add={form}>
-      {compact && (
+      {compact && !opened && (
         // Its own gap from the row's other controls (`ml-1`; inline, the line's gap
         // and `ms-auto` at its end), so a tap lands on it. Inline, `-my-1` keeps the
         // small button to the title's line height, and `z-10` lifts it over a card's link.
@@ -137,11 +162,12 @@ export function TodoQuickAdd({
               {(control) => (
                 <input
                   {...control}
+                  ref={field}
                   type="text"
                   placeholder={t(`quickAdd.${adds}.placeholder`)}
                   // Opened from its button: straight to typing.
                   // eslint-disable-next-line jsx-a11y/no-autofocus -- the person just asked for the field
-                  autoFocus={compact}
+                  autoFocus={compact && !opened}
                   value={value}
                   onChange={(e) => setValue(e.currentTarget.value)}
                   onKeyDown={onKeyDown}
