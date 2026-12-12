@@ -3,10 +3,17 @@ import type { DocumentRow } from "./documents.sync";
 import { DatabaseSync } from "node:sqlite";
 import { getTableConfig } from "drizzle-orm/sqlite-core";
 import { describe, expect, it } from "vitest";
-import { recipientDocuments } from "../sync/schema";
+import { recipientDocuments, timelineEntries } from "../sync/schema";
+import type { DeviceRow } from "../sync/schema";
 import type { LocalQuery } from "../timeline/timeline.sync";
 
-import { documentsQuery, entryFilesQuery, toDocument, toDocuments } from "./documents.sync";
+import {
+  documentsQuery,
+  entryFilesQuery,
+  symptomFileCountsQuery,
+  toDocument,
+  toDocuments,
+} from "./documents.sync";
 
 // The device's documents read from its local copy (the device schema's table
 // in SQLite). Fictional rows: random-looking keys, no files.
@@ -37,9 +44,14 @@ const row = (overrides: Partial<DocumentRow> = {}): DocumentRow => ({
   ...overrides,
 });
 
-const device = (rows: DocumentRow[], q: LocalQuery = documentsQuery("g1")) => {
-  const sqlite = new DatabaseSync(":memory:");
-  const { name, columns } = getTableConfig(recipientDocuments);
+type EntryRow = Pick<DeviceRow<typeof timelineEntries>, "id" | "group_id" | "kind" | "deleted_at">;
+
+const fill = (
+  sqlite: DatabaseSync,
+  table: typeof recipientDocuments | typeof timelineEntries,
+  rows: object[],
+) => {
+  const { name, columns } = getTableConfig(table);
   sqlite.exec(`CREATE TABLE ${name} (${columns.map((c) => c.name).join(", ")})`);
   for (const r of rows) {
     const keys = Object.keys(r);
@@ -47,6 +59,12 @@ const device = (rows: DocumentRow[], q: LocalQuery = documentsQuery("g1")) => {
       .prepare(`INSERT INTO ${name} (${keys.join(", ")}) VALUES (${keys.map(() => "?").join(", ")})`)
       .run(...(Object.values(r) as Value[]));
   }
+};
+
+const device = (rows: DocumentRow[], q: LocalQuery = documentsQuery("g1"), entries: EntryRow[] = []) => {
+  const sqlite = new DatabaseSync(":memory:");
+  fill(sqlite, recipientDocuments, rows);
+  fill(sqlite, timelineEntries, entries);
   return sqlite.prepare(q.sql).all(...(q.params as Value[])) as unknown as DocumentRow[];
 };
 
@@ -87,6 +105,45 @@ describe("documents on the device", () => {
       ["entry", "e1"],
       ["entry", "e1"],
     ]);
+  });
+
+  it("counts a live symptom's files as its list shows them, and no other entry's", () => {
+    const file = (id: string, entry: string, overrides: Partial<DocumentRow> = {}) =>
+      row({ id, kind: "entry", entry_id: entry, ...overrides });
+    const files = [
+      file("a", "rash"),
+      file("b", "rash", { mime: "application/pdf", preview_key: null, preview_bytes: null }),
+      file("gone", "rash", { deleted_at: "2026-11-23T08:00:00.000000Z" }),
+      file("pending", "rash", { state: "pending" }),
+      file("newer-type", "rash", { mime: "video/mp4" }),
+      file("no-name", "rash", { name: null }),
+      file("empty-name", "rash", { name: "" }),
+      file("no-key", "rash", { file_key: null }),
+      file("no-wrapped-key", "rash", { wrapped_key: null }),
+      file("no-bytes", "rash", { file_bytes: 0 }),
+      file("unknown-size", "rash", { file_bytes: null }),
+      file("c", "note"),
+      file("d", "deleted"),
+      file("e", "elsewhere", { group_id: "g2" }),
+      file("f", "bruise", { state: "pending" }),
+    ];
+    const entry = (id: string, overrides: Partial<EntryRow> = {}): EntryRow => ({
+      id,
+      group_id: "g1",
+      kind: "symptom",
+      deleted_at: null,
+      ...overrides,
+    });
+    const counts = device(files, symptomFileCountsQuery("g1"), [
+      entry("rash"),
+      entry("bruise"),
+      entry("note", { kind: "note" }),
+      entry("deleted", { deleted_at: "2026-11-23T08:00:00.000000Z" }),
+      entry("elsewhere", { group_id: "g2" }),
+    ]);
+    const listed = toDocuments(device(files, entryFilesQuery("rash")));
+    expect(listed).toHaveLength(2);
+    expect(counts).toEqual([{ entry_id: "rash", files: listed.length }]);
   });
 
   it("reads a row's timestamps as ISO and a kind from a newer build as Other", () => {

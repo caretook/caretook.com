@@ -13,6 +13,7 @@ apps/web/app/components/entry/TimelineEntryRow.tsx -
 apps/web/app/components/entry/UpcomingEntryCard.tsx -
 apps/web/app/components/entry/useOpenTodoCounts.ts -
 apps/web/app/components/entry/OpenTodosMark.tsx -
+apps/web/app/components/entry/FilesMark.tsx -
 apps/web/app/components/entry/CopyLinkButton.tsx -
 apps/web/app/components/entry/EntryOpenTarget.tsx -
 apps/web/app/components/entry/LiveDot.tsx -

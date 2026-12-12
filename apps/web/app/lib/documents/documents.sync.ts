@@ -4,7 +4,7 @@ import type {
   GroupFileAudiences,
   StoredDocumentKind,
 } from "@caretook/data/domain";
-import type { Computed } from "../sync/deviceRow";
+import type { Computed, Filled } from "../sync/deviceRow";
 import type { SyncDb } from "../sync/index";
 import type { DeviceRow, careGroups, recipientDocuments } from "../sync/schema";
 import type { LocalQuery } from "../timeline/timeline.sync";
@@ -96,12 +96,35 @@ export const documentsQuery = (groupId: string): LocalQuery => ({
   params: [groupId],
 });
 
-/** A note's or event's live, stored files, newest first. */
+/** A note's, event's or symptom's live, stored files, newest first. */
 export const entryFilesQuery = (entryId: string): LocalQuery => ({
   sql: `SELECT * FROM recipient_document
         WHERE entry_id = ? AND deleted_at IS NULL AND state = 'ready'
         ORDER BY created_at DESC, id DESC`,
   params: [entryId],
+});
+
+export type SymptomFileCountRow = Filled<DeviceRow<typeof recipientDocuments, "entry_id">, "entry_id"> & {
+  files: number;
+};
+
+/** The file types this build opens, as SQL literals. */
+const MIMES_SQL = DOCUMENT_MIMES.map((mime) => `'${mime}'`).join(", ");
+
+/**
+ * How many files each live symptom in the group has (symptoms with none are
+ * left out): the rows `entryFilesQuery` finds and `toDocument` keeps, so the
+ * count is what the symptom's list shows.
+ */
+export const symptomFileCountsQuery = (groupId: string): LocalQuery => ({
+  sql: `SELECT d.entry_id, COUNT(*) AS files FROM recipient_document d
+        JOIN timeline_entry e ON e.id = d.entry_id AND e.group_id = d.group_id
+        WHERE d.group_id = ? AND e.kind = 'symptom' AND e.deleted_at IS NULL
+          AND d.deleted_at IS NULL AND d.state = 'ready' AND d.mime IN (${MIMES_SQL})
+          AND d.name <> '' AND d.file_key <> '' AND d.wrapped_key <> '' AND d.file_bytes <> 0
+        GROUP BY d.entry_id
+        ORDER BY d.entry_id`,
+  params: [groupId],
 });
 
 /** Every live, stored document on the device, in every group: what it keeps for offline is chosen from these. */

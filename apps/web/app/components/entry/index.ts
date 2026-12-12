@@ -23,6 +23,7 @@ export type { UpcomingCardExtras, UpcomingPlace } from "./UpcomingEntryCard";
 export { UpcomingEntryCard } from "./UpcomingEntryCard";
 export { useOpenTodoCounts } from "./useOpenTodoCounts";
 export { OpenTodosMark } from "./OpenTodosMark";
+export { useSymptomFileCounts } from "./FilesMark";
 export { CopyLinkButton, useCopyLink } from "./CopyLinkButton";
 export { EntryOpenTarget } from "./EntryOpenTarget";
 export { LiveDot } from "./LiveDot";

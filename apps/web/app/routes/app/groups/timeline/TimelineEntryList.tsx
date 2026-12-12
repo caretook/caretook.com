@@ -25,6 +25,7 @@ import {
   useOpenTodoCounts,
   useRemindMe,
   useSeriesScope,
+  useSymptomFileCounts,
 } from "~/components/entry";
 import { EmptyState, Message, NO_FILTERS, Notice } from "~/components/ui";
 import { canReschedule } from "~/lib/appointments/eventReschedule";
@@ -217,6 +218,8 @@ export function TimelineEntryList({
   const group = useGroup();
   // The open-todo marks: one live query for the group (none in easy mode).
   const openTodos = useOpenTodoCounts(groupId, !easy);
+  // The symptoms' file marks: one live query for the group, easy mode included.
+  const fileCounts = useSymptomFileCounts(groupId);
   // Edit and Delete: writers on every row, an Easy helper on the rows they made (`canChangeEntry`).
   const mayChange = (createdBy: string | null) =>
     canWrite || canChangeEntry({ role: group.role, userId: group.userId, entry: { createdBy } });
@@ -327,6 +330,7 @@ export function TimelineEntryList({
   const parsed = useMemo(() => (searching.q ? parseSearch(searching.q) : undefined), [searching.q]);
   const item = (entry: TimelineEntry, marked = false) => {
     const open = entryOpen({ groupId, entry, canWrite: mayChange(entry.createdBy), search });
+    const files = fileCounts.get(entry.id);
     return (
       <TimelineEntryRow
         key={entry.id}
@@ -360,6 +364,7 @@ export function TimelineEntryList({
         search={marked ? parsed : undefined}
         easy={easy}
         openTodos={canHaveNoteDocument(entry.kind) ? openTodos.get(entry.id) : undefined}
+        files={files ? { count: files, to: appUrls.symptomFiles(groupId, entry.id, { search }) } : undefined}
         tags={entryTags.get(entry.id)}
       />
     );
