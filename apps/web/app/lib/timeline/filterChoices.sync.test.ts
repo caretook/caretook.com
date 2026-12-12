@@ -15,13 +15,11 @@ import {
   SYMPTOM_SECTION,
   TAG_SECTION,
   VITAL_SECTION,
-  WHEN_SECTION,
 } from "./timelineFilterSet";
 
 const GROUP = "5e1d0c2a-7b3f-4a6e-9c11-2d4f6a8b0001";
 const ANA = "5e1d0c2a-7b3f-4a6e-9c11-2d4f6a8b00a1";
 const BEN = "5e1d0c2a-7b3f-4a6e-9c11-2d4f6a8b00b2";
-const CAL = "5e1d0c2a-7b3f-4a6e-9c11-2d4f6a8b00c3";
 const TAG_A = "5e1d0c2a-7b3f-4a6e-9c11-2d4f6a8b0ea1";
 const TAG_B = "5e1d0c2a-7b3f-4a6e-9c11-2d4f6a8b0eb2";
 const NAUSEA = "5e1d0c2a-7b3f-4a6e-9c11-2d4f6a8b05a1";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { tagIdsOf, tagsFilterOf } from "./tagFilter";
+import { tagIdsOf, tagIdsOn, tagsFilterOf } from "./tagFilter";
 
 const URGENT = { id: "6f1c1d1e-0000-4000-8000-000000000001", name: "Urgent" };
 const MOVE = { id: "6f1c1d1e-0000-4000-8000-000000000002", name: "Care home move" };
@@ -24,5 +24,18 @@ describe("the shared ?tag= reader", () => {
     expect(tagIdsOf(`?tag=${URGENT.id}`)).toEqual([URGENT.id]);
     expect(tagIdsOf(new URLSearchParams(`tag= ${MOVE.id} `))).toEqual([MOVE.id]);
     expect(tagIdsOf("")).toEqual([]);
+  });
+});
+
+describe("tagIdsOn", () => {
+  it("collects the tag ids on the given records, once each; a record with none adds nothing", () => {
+    const tags = new Map([
+      ["a", [URGENT, MOVE]],
+      ["b", [URGENT]],
+      ["c", [MOVE]],
+    ]);
+    expect(tagIdsOn(["a", "b", "none"], tags)).toEqual(new Set([URGENT.id, MOVE.id]));
+    expect(tagIdsOn(["b"], tags)).toEqual(new Set([URGENT.id]));
+    expect(tagIdsOn([], tags)).toEqual(new Set());
   });
 });
