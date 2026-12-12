@@ -1,9 +1,9 @@
 import type { Device } from "../../../test/device";
 import type { GroupRole } from "../../../test/fixtures";
 
-import { profilePages } from "@caretook/data/i18n";
+import { common, profilePages } from "@caretook/data/i18n";
 import { useState } from "react";
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import {
   documentHandlers,
@@ -16,6 +16,7 @@ import { renderWithDevice } from "../../../test/device";
 import { newId, TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../test/fixtures";
 import { addEntryFile } from "./addEntryFile";
 import { forgetDeviceFiles, waiting } from "./deviceFiles";
+import { uploadQueued } from "../sync/uploader";
 import { drainOutbox } from "./uploadOutbox";
 
 // A file added to an entry, over the stand-in server: with changes still
@@ -145,6 +146,56 @@ describe("adding a file to an entry", () => {
     await drainOutbox(device.db, TEST_USER.id);
     expect(begins).toEqual([{ id, outbox: [id] }]);
     expect(store.documents).toMatchObject([{ id, state: "ready" }]);
+  });
+
+  test("on an entry set aside after failed uploads, files wait unrefused; once it's sent, each uploads once", async () => {
+    const { device, begins, add } = await start();
+    await logEntry(device);
+    const before = await add();
+    await uploadQueued(
+      device.db.powersync,
+      ({ ops }) =>
+        Promise.resolve({ results: ops.map(({ id }) => ({ id, status: "failed", code: "sync:failed" })) }),
+      { tries: { fail: () => true, acknowledged: () => undefined } },
+    );
+    expect(await device.query("SELECT id FROM ps_crud")).toEqual([]);
+
+    const after = await add();
+    expect(after.waiting).toBe(true);
+    await drainOutbox(device.db, TEST_USER.id);
+    expect(begins).toEqual([]);
+    expect((await waiting(TEST_USER.id)).map((entry) => entry.refused)).toEqual([undefined, undefined]);
+
+    await device.db.powersync.execute("DELETE FROM unsaved_change");
+    await drainOutbox(device.db, TEST_USER.id);
+    await drainOutbox(device.db, TEST_USER.id);
+    expect(begins.map((begin) => begin.id)).toEqual([before.id, after.id]);
+    expect(await waitingIds()).toEqual([]);
+  });
+
+  test("a file the device can't store says the add failed", async () => {
+    const { device } = await start();
+    await logEntry(device);
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- called below with its store as `this`
+    const put = IDBObjectStore.prototype.put;
+    const full = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (
+      this: IDBObjectStore,
+      ...args: Parameters<IDBObjectStore["put"]>
+    ) {
+      if ((args[0] as { addedAt?: number } | undefined)?.addedAt)
+        throw new DOMException("Fictional full disk", "QuotaExceededError");
+      return put.apply(this, args);
+    });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    await addFromBand(1);
+    await expect.poll(() => document.body.textContent).toContain(common.text.errors.generic);
+    expect(logged).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ name: "QuotaExceededError" }),
+    );
+    full.mockRestore();
+    logged.mockRestore();
+    expect(await waitingIds()).toEqual([]);
   });
 
   test("the band promises an upload once back online only when the device is offline", async () => {

@@ -23,7 +23,7 @@ import {
   waitingFileKey,
 } from "./deviceFiles";
 import { FILE_AAD, open, PREVIEW_AAD, seal, wrapFileKey } from "./documentFile";
-import { documentOnDevice, uploadQueueLength } from "./documents.sync";
+import { documentOnDevice, entryOnItsWay } from "./documents.sync";
 import { groupKeyFor } from "./groupKey";
 import { isNetworkError } from "../sync/networkError";
 
@@ -38,8 +38,9 @@ import { isNetworkError } from "../sync/networkError";
 // confirmed entry again. An entry
 // answered `exists` past the server's hold asks `confirm` first, so one whose
 // mark failed after its confirm isn't uploaded again as a second document. A file on
-// a note or event waits until PowerSync's upload queue is empty, so the entry
-// it's on reaches the server first. No connection, a "slow down" (408, 429), a store
+// an entry waits while the entry may still be on its way (`entryOnItsWay`:
+// PowerSync's upload queue isn't empty, or the entry was set aside), so the
+// entry reaches the server first. No connection, a "slow down" (408, 429), a store
 // fault, a store 403 (an expired link; up to `STORE_FORBIDDEN_TRIES`) or a
 // server fault leave the entry for the next drain; any other
 // refusal, the store's 4xx too (`storeRefused`), stays on it (`refused`, its
@@ -221,8 +222,13 @@ const uploadOne = async (db: SyncDb, userId: string, entry: WaitingFile, again =
     }
     // A partial upload the server dropped: the next `begin` starts it afresh.
     if (code === "documentService:sizeMismatch") return "next";
-    // The note or event it's on may still be on its way up.
-    if (code === "documentService:notFound" && (await uploadQueueLength(db)) > 0) return "next";
+    // The entry it's on may still be on its way up.
+    if (
+      code === "documentService:notFound" &&
+      "entryId" in entry.target &&
+      (await entryOnItsWay(db, entry.target.entryId))
+    )
+      return "next";
     console.warn(`Outbox: document ${id} was refused (${code})`);
     await markRefused(userId, id, code);
     return "next";
@@ -237,7 +243,7 @@ const drainOnce = async (db: SyncDb, userId: string) => {
       continue;
     }
     if (entry.refused) continue;
-    if ("entryId" in entry.target && (await uploadQueueLength(db)) > 0) continue;
+    if ("entryId" in entry.target && (await entryOnItsWay(db, entry.target.entryId))) continue;
     // Removed meanwhile (its Remove, or another tab's drain).
     const current = await waitingFile(userId, entry.id);
     if (!current || current.refused || current.confirmed) continue;
