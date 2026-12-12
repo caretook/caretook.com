@@ -207,6 +207,7 @@ export function ComboBox({
         className={`${SURFACE} max-h-72 w-[var(--trigger-width)] min-w-56 overflow-y-auto p-1`}
       >
         <ListBox
+          ref={staysPut}
           className="outline-none"
           renderEmptyState={() => (
             <p className="text-muted px-3 py-2 text-sm">{emptyText ?? t("kit.noMatches")}</p>
@@ -292,6 +293,30 @@ function CloseWhen({ quiet }: { quiet: boolean }) {
   return null;
 }
 
+/**
+ * As an arrow key moves, React Aria calls `scrollIntoView` on the option and, when
+ * that moved it, on the whole list, to center it. Both scroll the page too, and an
+ * open list closes when its page scrolls. The list is already placed on screen, so
+ * the option scrolls only the list's popover, and the list itself stays put.
+ */
+function scrollsItsList(option: HTMLElement | null) {
+  if (!option) return;
+  option.scrollIntoView = () => {
+    // The popover: the option's nearest positioned ancestor, and what scrolls.
+    const box = option.offsetParent;
+    if (!box) return;
+    const top = box.getBoundingClientRect().top + box.clientTop;
+    const { top: start, bottom: end } = option.getBoundingClientRect();
+    if (start < top) box.scrollTop -= top - start;
+    else if (end > top + box.clientHeight) box.scrollTop += end - top - box.clientHeight;
+  };
+}
+
+/** The list half of `scrollsItsList`. */
+function staysPut(list: HTMLElement | null) {
+  if (list) list.scrollIntoView = () => undefined;
+}
+
 function Option({ item }: { item: ComboBoxOption }) {
   // The label stays the item's first child and the description its second,
   // with or without an icon (tests and helpers read the first child as the
@@ -300,6 +325,7 @@ function Option({ item }: { item: ComboBoxOption }) {
   const text = Icon ? " col-start-2" : "";
   return (
     <ListBoxItem
+      ref={scrollsItsList}
       id={item.id}
       textValue={item.label}
       className={`${ITEM} ${Icon ? ICON_ITEM : "flex flex-col"} ${item.id === CREATE ? "text-primary-ink font-medium" : ""}`}
