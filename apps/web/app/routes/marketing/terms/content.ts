@@ -11,7 +11,7 @@ export const content = {
       "The terms for using Caretook: your account, your care group's records, what Caretook is and isn't, and early access.",
   },
   heading: "Terms of use",
-  lastUpdated: "2026-11-18",
+  lastUpdated: "2026-12-11",
   draft: true,
   intro: [
     "These terms are the agreement between you and Caretook when you use the website or the app. Each section starts with a short summary in plain words, followed by the formal text. If the two ever seem to differ, the formal text applies.",
@@ -87,9 +87,9 @@ export const content = {
       id: "early-access",
       heading: "Early access",
       summary:
-        "Caretook is free while in early access. It's still being built, so features may change, and it may sometimes be unavailable.",
+        "Caretook is free for families and stays free. Whatever we add later, families who join now keep everything they have. It's still being built, so features may change, and it may sometimes be unavailable.",
       formal: [
-        "The Service is currently offered free of charge as an early access service. Features may change, be added or be removed. If we introduce paid plans, we will tell you in advance, and you will not be charged without agreeing to pay.",
+        "The Service is free of charge for families and will stay free. Whatever we add later, families who join now keep everything they have, free of charge. This is a promise about price: the Service is still being built, and features may change, be added or be removed. If we ever offer something paid, we will tell you in advance, and you will not be charged without agreeing to pay.",
         "The Service works offline and syncs when you reconnect. When two people change the same record while apart, the most recent change may replace the other. Please don't rely on Caretook as the only copy of information that matters.",
       ],
     },
@@ -97,9 +97,9 @@ export const content = {
       id: "ending",
       heading: "Ending your use",
       summary:
-        "You can stop using Caretook and ask us to delete your account at any time. We may close accounts that break these terms.",
+        "You can stop using Caretook and delete your account at any time. If you're the only owner of a care group with other members, make someone else an owner or delete the group first. We may close accounts that break these terms.",
       formal: [
-        "You may stop using the Service at any time and ask us to delete your account as described in the [Privacy policy](/privacy#deletion). We may suspend or terminate access to the Service if you materially breach these Terms, if required by law, or if we stop offering the Service, in which case we will give reasonable notice where we can and a way to request a copy of your care records.",
+        "You may stop using the Service at any time, and delete your account in the app or ask us to delete it, as described in the [Privacy policy](/privacy#deletion). We may suspend or terminate access to the Service if you materially breach these Terms, if required by law, or if we stop offering the Service, in which case we will give reasonable notice where we can and a way to request a copy of your care records.",
       ],
     },
     {
