@@ -1,3 +1,4 @@
+import { markEnvironment, markerMismatch, readMarker } from "../src/db/environmentMarker";
 import { migrate } from "../src/db/migrate";
 import { isError } from "../src/errors";
 import { backfill } from "../src/services/symptomTypeService";
@@ -10,6 +11,10 @@ import { run } from "./run";
 // (APP_ENV set; the deploy Action), and with DATABASE_URL in development and
 // tests, so the app role is never asked to run DDL. After the SQL, the data
 // steps SQL can't do: the symptom catalog's backfill (idempotent).
+//
+// The database's environment marker brackets it: read first, refusing before
+// any SQL runs when it names another environment than APP_ENV (`local` when
+// unset), and written last when the database has none yet.
 
 loadEnv();
 const conn = migrationsDatabaseUrl(process.env);
@@ -20,6 +25,11 @@ if ("error" in conn) {
 process.env.DATABASE_URL = conn.url;
 
 await run("Database migrated", async () => {
+  const marker = await readMarker();
+  if (isError(marker)) return marker;
+  const mismatch = markerMismatch(marker, process.env.APP_ENV);
+  if (mismatch) return mismatch;
+
   const migrated = await migrate();
   if (isError(migrated)) return migrated;
   const symptoms = await backfill();
@@ -30,5 +40,8 @@ await run("Database migrated", async () => {
   );
   if (unreadable.length)
     console.warn(`Symptom catalog: ${unreadable.length} entry name(s) unreadable: ${unreadable.join(", ")}`);
+
+  const marked = await markEnvironment(process.env.APP_ENV);
+  if (isError(marked)) return marked;
   return migrated;
 });

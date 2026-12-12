@@ -30,4 +30,7 @@ export const AUTH_ERRORS = {
   "authKeys:failed": {
     message: "Failed to rotate the JWT signing keys",
   },
+  "retentionService:purge": {
+    message: "Failed to purge expired sessions, tokens or clients",
+  },
 } as const;

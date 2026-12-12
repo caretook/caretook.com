@@ -1,8 +1,9 @@
 import { eq } from "drizzle-orm";
 import { SYSTEM_USER } from "../../constants";
 import { getDbConfig } from "../../config";
-import { newError } from "../../errors";
+import { isError, newError } from "../../errors";
 import { dbMayFail, getDb } from "../client";
+import { readMarker } from "../environmentMarker";
 import { accountSchema, careGroupSchema, userSchema } from "../schema";
 import { seedPasswordHash } from "./accounts";
 import { seedRefusal } from "./guard";
@@ -57,7 +58,9 @@ export const seed = async () => {
  * the seed guard (`seedRefusal`), so only a local database or staging.
  */
 export const reset = async () => {
-  const refusal = seedRefusal({ ...process.env, DATABASE_URL: getDbConfig().url });
+  const marker = await readMarker();
+  if (isError(marker)) return marker;
+  const refusal = seedRefusal({ ...process.env, marker, DATABASE_URL: getDbConfig().url });
   if (refusal) return newError({ code: refusal });
 
   return dbMayFail(async () => {

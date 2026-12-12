@@ -2,6 +2,7 @@ import { getDbConfig } from "../../config";
 import { isError, newError } from "../../errors";
 import { backfill as backfillSymptomTypes } from "../../services/symptomTypeService";
 import { dbMayFail } from "../client";
+import { readMarker } from "../environmentMarker";
 import * as accessCodes from "./accessCodes";
 import * as accounts from "./accounts";
 import * as appointments from "./appointments";
@@ -48,7 +49,9 @@ import * as entryMembers from "./entryMembers";
  * (`seedNowOf`, now.ts), else the clock; a `SEED_NOW` that is no time refuses.
  */
 export const seed = async () => {
-  const refusal = seedRefusal({ ...process.env, DATABASE_URL: getDbConfig().url });
+  const marker = await readMarker();
+  if (isError(marker)) return marker;
+  const refusal = seedRefusal({ ...process.env, marker, DATABASE_URL: getDbConfig().url });
   if (refusal) return newError({ code: refusal });
   const now = seedNowOf(process.env);
   if (now === null) return newError({ code: "db:seed:now" });
