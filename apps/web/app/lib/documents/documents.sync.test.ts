@@ -10,7 +10,7 @@ import type { LocalQuery } from "../timeline/timeline.sync";
 import {
   documentsQuery,
   entryFilesQuery,
-  symptomFileCountsQuery,
+  symptomFilesQuery,
   toDocument,
   toDocuments,
 } from "./documents.sync";
@@ -107,25 +107,17 @@ describe("documents on the device", () => {
     ]);
   });
 
-  it("counts a live symptom's files as its list shows them, and no other entry's", () => {
+  it("finds the ready files on the group's live symptoms, and no other entry's", () => {
     const file = (id: string, entry: string, overrides: Partial<DocumentRow> = {}) =>
       row({ id, kind: "entry", entry_id: entry, ...overrides });
     const files = [
       file("a", "rash"),
-      file("b", "rash", { mime: "application/pdf", preview_key: null, preview_bytes: null }),
+      file("b", "bruise"),
       file("gone", "rash", { deleted_at: "2026-11-23T08:00:00.000000Z" }),
       file("pending", "rash", { state: "pending" }),
-      file("newer-type", "rash", { mime: "video/mp4" }),
-      file("no-name", "rash", { name: null }),
-      file("empty-name", "rash", { name: "" }),
-      file("no-key", "rash", { file_key: null }),
-      file("no-wrapped-key", "rash", { wrapped_key: null }),
-      file("no-bytes", "rash", { file_bytes: 0 }),
-      file("unknown-size", "rash", { file_bytes: null }),
       file("c", "note"),
       file("d", "deleted"),
       file("e", "elsewhere", { group_id: "g2" }),
-      file("f", "bruise", { state: "pending" }),
     ];
     const entry = (id: string, overrides: Partial<EntryRow> = {}): EntryRow => ({
       id,
@@ -134,16 +126,17 @@ describe("documents on the device", () => {
       deleted_at: null,
       ...overrides,
     });
-    const counts = device(files, symptomFileCountsQuery("g1"), [
+    const found = device(files, symptomFilesQuery("g1"), [
       entry("rash"),
       entry("bruise"),
       entry("note", { kind: "note" }),
       entry("deleted", { deleted_at: "2026-11-23T08:00:00.000000Z" }),
       entry("elsewhere", { group_id: "g2" }),
     ]);
-    const listed = toDocuments(device(files, entryFilesQuery("rash")));
-    expect(listed).toHaveLength(2);
-    expect(counts).toEqual([{ entry_id: "rash", files: listed.length }]);
+    expect(found.map((r) => [r.id, r.entry_id])).toEqual([
+      ["b", "bruise"],
+      ["a", "rash"],
+    ]);
   });
 
   it("reads a row's timestamps as ISO and a kind from a newer build as Other", () => {
