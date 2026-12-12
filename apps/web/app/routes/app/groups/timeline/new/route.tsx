@@ -46,9 +46,7 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
   const form = await request.formData();
   // The units the form displayed, so vitals convert back the way they were typed.
   const units = parseUnits(formString(form, "units"));
-  return createEntry(db, group.id, entryContentFromForm(form, units), {
-    id: newSymptomIdFromForm(form),
-  });
+  return createEntry(db, group.id, entryContentFromForm(form, units), newSymptomIdFromForm(form));
 }
 
 export default function NewEntrySheet({ loaderData, params }: Route.ComponentProps) {

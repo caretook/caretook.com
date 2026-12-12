@@ -668,7 +668,7 @@ export const createEntry = async (
   db: SyncDb,
   groupId: string,
   input: unknown,
-  { id = crypto.randomUUID() }: { id?: string } = {},
+  id: string = crypto.randomUUID(),
 ): Promise<ActionResult> => {
   const group = await groupFor(db, groupId);
   if (!isLoggerRole(group?.role)) return forbidden;
