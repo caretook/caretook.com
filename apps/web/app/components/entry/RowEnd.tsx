@@ -1,0 +1,52 @@
+import type { ReactNode } from "react";
+
+/**
+ * A row's bottom right, the one display for "a row's people at its end":
+ * its people or claim line (`children`: the Planner's `CardPeople`, a
+ * "<Role> needed · I'll take it"), right-aligned, then on the line below
+ * the author's avatar (`author`) in the row's bottom-right corner. `start`
+ * is what shares the avatar's line, on its left (a card's Call and
+ * Directions); with none, the avatar is alone on its line, still at the
+ * right. A row with no author (a todo, whose corner is its claim line) and
+ * no `start` has no footer line: the people line is its bottom right.
+ *
+ * It sits inside a row with a stretched open target (an absolute link over
+ * the row): the people line is lifted above it (`relative z-10`) but lets
+ * taps through, so only its buttons and links take them and the rest opens
+ * the row. `author` and `start` lift their own controls (the author's filter
+ * link does; an easy role's plain avatar doesn't, so a tap there opens the
+ * row). Its parts wrap between themselves on a narrow row, still
+ * right-aligned, so `children` should right-align their own wrapped lines.
+ *
+ * The caller places it (a grid row spanning the text and the ⋯ columns, or
+ * the last block of a row's text column) and passes `className` for its
+ * spacing. An empty `children` (null, or a component rendering nothing)
+ * leaves no gap.
+ */
+export function RowEnd({
+  children,
+  author,
+  start,
+  className = "",
+}: {
+  children?: ReactNode;
+  author?: ReactNode;
+  start?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={`flex min-w-0 flex-col items-end gap-1 ${className}`} data-row-end="">
+      {children && (
+        <div className="pointer-events-none relative z-10 flex max-w-full min-w-0 justify-end empty:hidden [&_a]:pointer-events-auto [&_button]:pointer-events-auto">
+          {children}
+        </div>
+      )}
+      {(author || start) && (
+        <div className="flex w-full min-w-0 items-center justify-end gap-2" data-row-footer="">
+          {start && <div className="me-auto min-w-0">{start}</div>}
+          <span className="flex shrink-0">{author}</span>
+        </div>
+      )}
+    </div>
+  );
+}

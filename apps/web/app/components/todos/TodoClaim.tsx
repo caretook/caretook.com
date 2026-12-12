@@ -23,6 +23,7 @@ export function TodoClaim({
   todo,
   nameOf,
   compact = false,
+  className = "",
   children,
 }: {
   todo: Pick<LocalTodo, "id" | "title" | "assigneeId" | "assigneeName" | "claimed" | "doneAt">;
@@ -30,6 +31,8 @@ export function TodoClaim({
   nameOf: (userId: string) => string;
   /** A list row's size. */
   compact?: boolean;
+  /** Its spacing and alignment where it sits (a row's end right-aligns its wrapped lines). */
+  className?: string;
   /** The assignee, where there's nothing to take or give back. */
   children: ReactNode;
 }) {
@@ -41,7 +44,7 @@ export function TodoClaim({
     <div
       ref={region}
       tabIndex={acted ? -1 : undefined}
-      className="flex max-w-full min-w-0 flex-wrap items-center gap-1.5 outline-none"
+      className={`flex max-w-full min-w-0 flex-wrap items-center gap-1.5 outline-none ${className}`}
       data-todo-claim=""
     >
       {open || mine ? (

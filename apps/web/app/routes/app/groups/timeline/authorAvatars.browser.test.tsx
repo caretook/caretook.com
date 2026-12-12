@@ -79,11 +79,11 @@ describe("on the Timeline", () => {
     await waitUntil(() => avatarIn(passLink)?.dataset.avatarIcon === "bird", "Rosa's look");
     expectRosa(avatarIn(passLink));
 
-    // Cards (B-1015): the same filter link, in the aside.
+    // Cards (B-1015): the same filter link, in the row's footer.
     await setView("Full");
     const cardLink = await found(() =>
       rowWith("Rosa's walk note")?.querySelector<HTMLAnchorElement>(
-        `[data-entry-aside] a[data-author="${ROSA_ID}"]`,
+        `[data-row-footer] a[data-author="${ROSA_ID}"]`,
       ),
     );
     expect(cardLink.getAttribute("aria-label")).toBe("Show only Rosa Delgado's entries");

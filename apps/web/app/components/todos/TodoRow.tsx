@@ -4,6 +4,7 @@ import type { LocalTodo } from "~/lib/todos/todos.sync";
 
 import { useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
+import { RowEnd } from "~/components/entry/RowEnd";
 import { QuickTags } from "~/components/tags";
 import { TodoAssignee } from "./TodoAssignee";
 import { TodoClaim } from "./TodoClaim";
@@ -30,10 +31,12 @@ import {
 /**
  * One todo: its tick (for whoever may complete it), the title (opening the
  * todo's page, for everyone), the due line (red when overdue; its time when
- * it has one) or the done line, the repeat mark when it repeats, the
- * assignee (`TodoAssignee`: the member's avatar, named for them), and its tags
+ * it has one) or the done line, the repeat mark when it repeats, its tags
  * (`tagsOf`, the list's one query) as `QuickTags` (two chips, then "+N"),
- * plain chips unless `tagsReadOnly` is false; tagging is the ⋯'s Manage tags. A parent shows "n of m done" (its tick waits
+ * plain chips unless `tagsReadOnly` is false; tagging is the ⋯'s Manage tags, and
+ * last the assignee (`TodoAssignee`: the member's avatar, named for them) at the
+ * row's bottom right, the shared row end (`RowEnd`) as on the Planner's event
+ * cards, with no author avatar. A parent shows "n of m done" (its tick waits
  * on open subtasks); a listed subtask "Part of <parent>".
  * The `context` look is an ancestor shown only to place a
  * branch: dimmed, no tick, still a link to its page. A tree (`TodoTree`)
@@ -53,7 +56,7 @@ import {
  * and Upcoming's alike. Not on a `context` row (it only places a branch),
  * nor the `easy` look: easy roles don't edit. Where
  * rows have ticks (`onTick`), the `list` look shows `TodoClaim` in
- * the assignee's place, for any role.
+ * the assignee's place, for any role. The ⋯ stays at the top right.
  */
 const NO_TAGS: readonly { id: string; name: string }[] = [];
 
@@ -186,7 +189,7 @@ export function TodoRow({
     );
   const withClaim = (badge: ReactNode) =>
     onTick && !context ? (
-      <TodoClaim todo={todo} nameOf={nameOf} compact>
+      <TodoClaim todo={todo} nameOf={nameOf} compact className="justify-end">
         {badge}
       </TodoClaim>
     ) : (
@@ -239,59 +242,62 @@ export function TodoRow({
     <li {...data}>
       <div
         ref={rowRef}
-        className={`flex items-start gap-3 py-2.5 ${context ? "opacity-60" : ""}`}
+        className={`py-2.5 ${context ? "opacity-60" : ""}`}
         data-todo={todo.id}
         data-planner-todo={planner ? todo.id : undefined}
         data-todo-state={state}
         data-todo-look={look}
       >
-        {tick || <span className="w-6 shrink-0" aria-hidden="true" />}
-        <div className="min-w-0 flex-1">
-          {titleLine(
-            <Link
-              to={appUrls.todo(group.id, todo.id)}
-              // The page's way back keeps the list's chip.
-              state={todoPageState(search)}
-              className={`link-hover block min-w-0 flex-1 font-medium break-words ${todo.doneAt ? "text-faint line-through" : ""}`}
-              data-todo-title
-            >
-              {titleText}
-            </Link>,
-          )}
-          {mayAdd && addingSubtask && (
-            <TodoQuickAdd
-              parent={todo}
-              ancestors={subtaskAncestors}
-              form="compact"
-              open
-              onClose={() => {
-                setAddingSubtask(false);
-                rowRef.current?.querySelector<HTMLElement>("[data-todo-menu]")?.focus();
-              }}
-              className="mt-1"
-            />
-          )}
-          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-            {line && (
-              <span className={state === "overdue" ? "text-error-ink" : "text-muted"} data-todo-due>
-                {line}
-              </span>
+        <div className="flex items-start gap-3">
+          {tick || <span className="w-6 shrink-0" aria-hidden="true" />}
+          <div className="min-w-0 flex-1">
+            {titleLine(
+              <Link
+                to={appUrls.todo(group.id, todo.id)}
+                // The page's way back keeps the list's chip.
+                state={todoPageState(search)}
+                className={`link-hover block min-w-0 flex-1 font-medium break-words ${todo.doneAt ? "text-faint line-through" : ""}`}
+                data-todo-title
+              >
+                {titleText}
+              </Link>,
             )}
-            <TodoRepeatMark todo={todo} className="text-muted" />
-            <TodoProgressMark progress={progress} className="text-muted" />
-            {withClaim(badge)}
-            <ViaTag via={todo.via} />
+            {mayAdd && addingSubtask && (
+              <TodoQuickAdd
+                parent={todo}
+                ancestors={subtaskAncestors}
+                form="compact"
+                open
+                onClose={() => {
+                  setAddingSubtask(false);
+                  rowRef.current?.querySelector<HTMLElement>("[data-todo-menu]")?.focus();
+                }}
+                className="mt-1"
+              />
+            )}
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+              {line && (
+                <span className={state === "overdue" ? "text-error-ink" : "text-muted"} data-todo-due>
+                  {line}
+                </span>
+              )}
+              <TodoRepeatMark todo={todo} className="text-muted" />
+              <TodoProgressMark progress={progress} className="text-muted" />
+              <ViaTag via={todo.via} />
+            </div>
+            {footer}
+            <TodoPartOf groupId={group.id} parent={parent} className="text-muted mt-0.5 block text-sm" />
+            {chips}
           </div>
-          {footer}
-          <TodoPartOf groupId={group.id} parent={parent} className="text-muted mt-0.5 block text-sm" />
-          {chips}
+          {!context && group.canWrite && (
+            // `-my-1` keeps it to the title's line.
+            <div className="-my-1 flex shrink-0 flex-col items-end" data-todo-actions="">
+              <TodoMenu todo={todo} onAddSubtask={mayAdd ? addSubtaskHere : undefined} />
+            </div>
+          )}
         </div>
-        {!context && group.canWrite && (
-          // `-my-1` keeps it to the title's line.
-          <div className="-my-1 flex shrink-0 flex-col items-end" data-todo-actions="">
-            <TodoMenu todo={todo} onAddSubtask={mayAdd ? addSubtaskHere : undefined} />
-          </div>
-        )}
+        {/* The row's bottom right, under the ⋯'s column: the claim, or who has it. */}
+        <RowEnd className="mt-1 ps-9">{withClaim(badge)}</RowEnd>
       </div>
       {children}
     </li>

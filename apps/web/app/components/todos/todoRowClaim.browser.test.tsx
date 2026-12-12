@@ -190,12 +190,14 @@ const show = (
     claimed = 0,
     ticks = true,
     name = "Judy Marsh",
+    tags,
   }: {
     assigneeId?: string | null;
     assigneeName?: string | null;
     claimed?: number;
     ticks?: boolean;
     name?: string;
+    tags?: { id: string; name: string }[];
   } = {},
 ) => {
   const [local] = toTodos([
@@ -210,6 +212,7 @@ const show = (
       timeZone={TEST_TIME_ZONE}
       onTick={ticks ? () => undefined : undefined}
       busy={false}
+      tagsOf={tags && (() => tags)}
     />
   );
   return renderWithDevice({
@@ -250,4 +253,29 @@ describe("a row", () => {
     // A typed name is nobody in the group: the neutral disc.
     expect(!!avatar.querySelector("[data-avatar-neutral]")).toBe(type === "name");
   });
+
+  test.each([
+    ["open, its I'll take it", {}, "[data-claim]"],
+    ["taken by me, my chip", { assigneeId: TEST_USER.id, claimed: 1 }, "[data-chip]"],
+    ["Judy's, her avatar", { assigneeId: id(1) }, "[data-todo-assignee]"],
+  ])(
+    "%s sits at the row's bottom right, under the ⋯ and after the title, due line and tags",
+    async (_, who, css) => {
+      await show("list", { ...who, tags: [{ id: id(20), name: "Errands" }] });
+      const row = await found(() => ROW());
+      const end = await found(() => row.querySelector<HTMLElement>(css));
+      const parts = ["[data-todo-title]", "[data-todo-due]", "[data-tag-chip]", "[data-todo-menu]"].map(
+        (p) => {
+          const el = row.querySelector(p);
+          if (!el) throw new Error(`the row lacks ${p}`);
+          return el.getBoundingClientRect();
+        },
+      );
+      const e = end.getBoundingClientRect();
+      for (const r of parts) expect(r.bottom).toBeLessThanOrEqual(e.top + 0.5);
+      // Right-aligned with the ⋯ above it, at the row's right edge.
+      expect(e.right).toBeCloseTo(parts[3]!.right, 0);
+      expect(e.right).toBeCloseTo(row.getBoundingClientRect().right, 0);
+    },
+  );
 });
