@@ -15,6 +15,7 @@ import {
   LISINOPRIL,
   MEDICATION_ROUTES,
   medicationUrl,
+  pageAction,
   SCHEDULE,
   SHEET,
   world,
@@ -63,7 +64,7 @@ describe("Back on a medication's page", () => {
     expect(back()).toEqual({ label: "Schedule", href: SCHEDULE });
 
     // A sheet over the page, closed again: Back still knows.
-    await userEvent.click(getByCss("main [data-edit-medication]"));
+    await pageAction("Donepezil 5 mg", "Edit");
     await found(SHEET);
     await userEvent.keyboard("{Escape}");
     await expect.poll(device.location).toBe(medicationUrl(DUE.id));

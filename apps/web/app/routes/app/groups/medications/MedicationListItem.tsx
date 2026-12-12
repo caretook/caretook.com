@@ -115,6 +115,7 @@ export function MedicationListItem({
         </p>
       )}
       <QuickTags
+        readOnly
         target="medication"
         recordId={medication.id}
         label={title}

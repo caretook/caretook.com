@@ -3,14 +3,13 @@ import type { ActionResult } from "~/lib/core/api";
 import type { StatusIntent } from "~/lib/medications/medicationStatusForm";
 import type { MedicationRow } from "~/lib/medications/medications.sync";
 
-import { Pencil } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { common, medicationPrint } from "@caretook/data/i18n";
+import { medicationPrint } from "@caretook/data/i18n";
 import { AllergiesRegion, MedicationStatusActions } from "~/components/medications";
 import { EditorAvatars, LiveNotesEditor } from "~/components/notes";
 import { LinkedTodos } from "~/components/todos";
-import { BackLink, Button, Message, Notice, Page, Section, useLostFocus } from "~/components/ui";
+import { BackLink, Message, Notice, Page, Section, useLostFocus } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { textOf } from "~/lib/i18n/text";
@@ -82,7 +81,6 @@ export default function Medication(props: Route.ComponentProps) {
 function MedicationPage({ loaderData, params }: Route.ComponentProps) {
   const { groupId, medicationId } = params;
   const t = useText(medicationPrint);
-  const commonText = useText(common);
   const words = useWords();
   // Live: a role changed on another device shows without a reload.
   const { canWrite, userId } = useGroup();
@@ -144,22 +142,14 @@ function MedicationPage({ loaderData, params }: Route.ComponentProps) {
             canWrite &&
             !deleted && (
               <>
-                <Button
-                  to={appUrls.editMedication(groupId, medicationId, "list")}
-                  // Closing the sheet comes back here.
-                  state={MEDICATION_SHEET_STATE}
-                  prefetch="render"
-                  variant="ghost"
-                  size="sm"
-                  icon={Pencil}
-                  data-edit-medication=""
-                >
-                  {commonText("actions.edit")}
-                </Button>
                 <MedicationStatusActions
                   medication={medication}
                   recipientTimeZone={loaderData.recipientTimeZone}
                   layout="menu"
+                  editHref={appUrls.editMedication(groupId, medicationId, "list")}
+                  // Closing the sheet comes back here.
+                  editState={MEDICATION_SHEET_STATE}
+                  manageTags
                   onSubmit={statusSent}
                   onRefused={statusRefused}
                 />
