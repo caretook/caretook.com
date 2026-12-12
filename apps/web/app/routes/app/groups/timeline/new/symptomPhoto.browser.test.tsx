@@ -8,6 +8,7 @@ import { apiCalls } from "../../../../../../test/api";
 import { TEST_GROUP, TEST_USER } from "../../../../../../test/fixtures";
 import { found } from "../../../../../../test/found";
 import { documentHandlers, drawnJpeg, newDocumentStore } from "../../profile/documentsWorld";
+import { takeFiles } from "../pickedFiles";
 import { chooseEasyMode, openTimeline, TIMELINE_URL } from "../timelineWorld";
 
 // A photo picked while logging a symptom: the symptom saves at once, the photo
@@ -15,12 +16,18 @@ import { chooseEasyMode, openTimeline, TIMELINE_URL } from "../timelineWorld";
 // a symptom takes files. Fictional drawn images only, on the stand-in server.
 
 let online = true;
+/** The files' key as each reading of a form posted it (one submit reads it more than once). */
+let postedKeys: string[] = [];
+const notePosted = (e: FormDataEvent) => postedKeys.push(e.formData.get("pickedFiles") as string);
 beforeEach(async () => {
   online = true;
+  postedKeys = [];
+  document.addEventListener("formdata", notePosted);
   Object.defineProperty(navigator, "onLine", { configurable: true, get: () => online });
   await forgetDeviceFiles();
 });
 afterEach(async () => {
+  document.removeEventListener("formdata", notePosted);
   delete (navigator as { onLine?: boolean }).onLine;
   await forgetDeviceFiles();
 });
@@ -76,6 +83,16 @@ const chooseVitals = async () => {
 const entries = (device: Awaited<ReturnType<typeof open>>["device"]) =>
   device.query<{ id: string; kind: string }>("SELECT id, kind FROM timeline_entry");
 
+/** No file is left in memory under any key a form posted; asking for one again is logged. */
+const expectNoneKept = () => {
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  const keys = postedKeys.filter(Boolean);
+  expect(keys).not.toEqual([]);
+  expect(keys.flatMap(takeFiles)).toEqual([]);
+  expect(logged).toHaveBeenCalledTimes(keys.length);
+  logged.mockRestore();
+};
+
 /** The symptom's waiting files, as a screen lists them. */
 function Waiting({ entryId }: { entryId: string }) {
   const files = useWaiting(TEST_GROUP.id, { entryId });
@@ -91,6 +108,7 @@ describe("a photo picked while logging a symptom", () => {
     await pick(await photo("rash.jpg"));
     await save();
 
+    expectNoneKept();
     const [symptom, ...more] = await entries(device);
     expect(more).toEqual([]);
     await drainOutbox(device.db, TEST_USER.id);
@@ -116,6 +134,7 @@ describe("a photo picked while logging a symptom", () => {
     await found(() => sheet()?.querySelector('[aria-invalid="true"]'));
     await nameIt("Fictional swelling");
     await save();
+    expectNoneKept();
 
     const [symptom] = await entries(device);
     await render(<Waiting entryId={symptom?.id ?? ""} />);

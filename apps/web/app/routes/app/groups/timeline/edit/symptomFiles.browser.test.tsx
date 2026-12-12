@@ -64,6 +64,11 @@ const band = () => panel()?.querySelector<HTMLElement>("[data-region=files]") ??
 const rowOf = (id: string) => band()?.querySelector<HTMLElement>(`[data-document="${id}"]`) ?? null;
 const toggle = () => band()?.querySelector<HTMLButtonElement>("[data-section-toggle]") ?? null;
 const view = () => document.querySelector("[role=dialog] [data-document-view]");
+/**
+ * The file's sheet, once focus is in it, so it hears Escape: after a focus move no press or key made (a
+ * native dialog opening, as in the discard test), React Aria moves focus in only when the fade is over.
+ */
+const opened = () => found(() => panel()?.contains(document.activeElement) && view());
 const asked = () => page.getByRole("heading", { name: "Discard changes?" });
 
 const open = async (entry: { id: string }, url = editUrl(entry.id)) => {
@@ -100,7 +105,7 @@ describe("a symptom's edit sheet", () => {
     await expect.poll(() => band()?.querySelectorAll("[data-document]").length).toBe(2);
 
     await userEvent.click(await found(() => rowOf(FILE.id)?.querySelector("a")));
-    await found(view);
+    await opened();
     expect(device.location()).toBe(fileUrl(FILE.id));
     await userEvent.keyboard("{Escape}");
     await expect.poll(device.location).toBe(editUrl(SYMPTOM.id));
@@ -135,7 +140,7 @@ describe("a symptom's edit sheet", () => {
 
   test("a file's own link closes to the timeline with its filters", async () => {
     const device = await open(SYMPTOM, `${fileUrl(FILE.id)}?kind=symptom`);
-    await found(view);
+    await opened();
     await userEvent.keyboard("{Escape}");
     await expect.poll(device.location).toBe(`${TIMELINE_URL}?kind=symptom`);
   });
