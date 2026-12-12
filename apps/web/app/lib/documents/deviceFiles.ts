@@ -317,11 +317,11 @@ export const replaceWaiting = async (
   userId: string,
   oldId: string,
   entry: WaitingFileIn,
-  { addedAt = Date.now(), begun }: { addedAt?: number; begun?: WaitingFile["begun"] } = {},
+  { addedAt = Date.now() }: { addedAt?: number } = {},
 ) => {
   const since = wipes.length;
   const sealed = await toStored(await ready(), entry);
-  const stored: WaitingFile = { ...sealed, addedAt, ...(begun ? { begun } : {}) };
+  const stored: WaitingFile = { ...sealed, addedAt };
   const db = await ready();
   if (!wipes.slice(since).every((spares) => spares(userId) && spares(stored.userId))) return false;
   const tx = db.transaction(WAITING, "readwrite");
