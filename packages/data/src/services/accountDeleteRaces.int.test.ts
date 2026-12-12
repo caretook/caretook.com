@@ -9,6 +9,7 @@ import { createGroup, createUser, createWorld, ok, system } from "../../test/fix
 import { getDb, withTransaction } from "../db";
 import {
   accessCodeSchema,
+  adminAuditLogSchema,
   careGroupConsentSchema,
   careGroupInviteSchema,
   careGroupJoinRequestSchema,
@@ -414,6 +415,32 @@ describe("deleting an account while its membership changes", () => {
       await expectGone(s.maker);
     });
   }
+});
+
+describe("deleting an account that a deadlock undoes", () => {
+  it("runs again, and deletes it once", async () => {
+    const s = await setup();
+    const userId = s.joiner.user.id;
+    let deletion: Promise<unknown> | undefined;
+    await getDb().transaction(async (tx) => {
+      // This side never looks for a deadlock itself, so the deletion is the one undone.
+      await tx.execute(sql`SET LOCAL deadlock_timeout = '60s'`);
+      const [me] = (await tx.execute<{ pid: number }>(sql`SELECT pg_backend_pid() AS pid`)).rows;
+      expect((await tx.execute(lockMembership(s.elsewhere, s.joiner))).rows).toHaveLength(1);
+      deletion = remove(s.joiner)();
+      await blockedBy(me!.pid);
+      // The deletion holds the account and waits for the membership: this gets the row only once it's undone.
+      const account = await tx.execute(sql`SELECT 1 FROM ${userSchema} WHERE id = ${userId} FOR UPDATE`);
+      expect(account.rows).toHaveLength(1);
+    });
+    expect(codeOf(await deletion)).toBe("ok");
+    await expectGone(s.joiner);
+    const audits = await getDb()
+      .select({ action: adminAuditLogSchema.action })
+      .from(adminAuditLogSchema)
+      .where(eq(adminAuditLogSchema.targetUserId, userId));
+    expect(audits).toEqual([{ action: "user.deleted" }]);
+  });
 });
 
 describe("deleting an account while it uses an access code", () => {

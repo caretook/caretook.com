@@ -7,7 +7,7 @@ import { Plus, X } from "lucide-react";
 import { useId } from "react";
 import { Link } from "react-router";
 import { medications } from "@caretook/data/i18n";
-import { MEDICATION_LIMITS, clockTime, passTimingText } from "@caretook/data/schema";
+import { MEDICATION_LIMITS, clockTime, passLabel, passTimingText } from "@caretook/data/schema";
 import { Button, CheckField, EmptyState, Field, IconButton, LINK, TimeSelect } from "~/components/ui";
 import { currentHourTime } from "~/lib/core/timeOfDay";
 import { useMessageText } from "~/lib/i18n/errorText";
@@ -17,7 +17,7 @@ import { FIELD, passAmountField } from "~/lib/medications/medicationFormData";
 
 const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.path === path)?.message;
 
-/** Ticked live passes by id, each with its amount ("" for the usual dose). */
+/** Ticked passes by id, each with its amount ("" for the usual dose). */
 export type TickedPasses = Record<string, { amount: string }>;
 
 /**
@@ -37,7 +37,7 @@ export function SetTimesFields({
   zone,
   issues,
 }: {
-  /** The group's live passes. */
+  /** The group's live passes, and any ticked one with a clock time deleted since the form opened (unticked, it goes). */
   live: readonly LocalPass[];
   ticked: TickedPasses;
   setTicked: Dispatch<SetStateAction<TickedPasses>>;
@@ -95,7 +95,7 @@ export function SetTimesFields({
                     className="min-h-10 min-w-40 content-center"
                     label={
                       <>
-                        <span className="font-medium">{pass.name}</span>{" "}
+                        <span className="font-medium">{passLabel(pass, words)}</span>{" "}
                         <span className="text-muted">
                           {passTimingText(pass.timing, words) ?? clockTime(pass.time)}
                         </span>
@@ -116,7 +116,7 @@ export function SetTimesFields({
                   />
                   {slot && (
                     <Field
-                      label={t("schedule.passAmount", { pass: pass.name })}
+                      label={t("schedule.passAmount", { pass: passLabel(pass, words) })}
                       labelHidden
                       className="w-44"
                       error={amountError}

@@ -691,6 +691,7 @@ const SCHEMA_EXPORTS = [
   "whenText",
   "withBatchDoses",
   "withManagersChange",
+  "withOwnTime",
   "withTagParam",
   "withUnit",
   "withoutPass",
