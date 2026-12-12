@@ -34,6 +34,9 @@ const SHOW_ALL = () => true;
  */
 const UNFILTERED: readonly object[] = [];
 
+/** The list's tallest, in px; a longer one scrolls. */
+const LIST_MAX_HEIGHT = 288;
+
 const CREATE = "\u0000create";
 const ITEM =
   "rounded-field cursor-pointer px-3 py-2 outline-none data-[focused]:bg-base-200 data-[disabled]:opacity-50";
@@ -204,7 +207,9 @@ export function ComboBox({
       <CloseWhen quiet={quiet} />
       <AriaPopover
         placement="bottom start"
-        className={`${SURFACE} max-h-72 w-[var(--trigger-width)] min-w-56 overflow-y-auto p-1`}
+        // A prop, not a class: React Aria sets the max-height inline (less when there's less room).
+        maxHeight={LIST_MAX_HEIGHT}
+        className={`${SURFACE} w-[var(--trigger-width)] min-w-56 overflow-y-auto p-1`}
       >
         <ListBox
           ref={staysPut}
