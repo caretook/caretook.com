@@ -56,14 +56,18 @@ export function ConfirmDialog({
   const titleId = useId();
   const messageId = useId();
 
-  useShowModal(ref, open);
+  const ownClose = useShowModal(ref, open);
 
   return (
     <dialog
       ref={ref}
       className="modal"
       closedby={busy ? "none" : undefined}
-      onClose={busy && open ? (e) => e.currentTarget.showModal() : onClose}
+      onClose={(e) => {
+        if (ownClose() && open) return;
+        if (busy && open) e.currentTarget.showModal();
+        else onClose();
+      }}
       onKeyDown={(e) => e.key === "Escape" && e.stopPropagation()}
       aria-labelledby={titleId}
       aria-describedby={message ? messageId : undefined}
