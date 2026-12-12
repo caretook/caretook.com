@@ -233,7 +233,8 @@ Members connect their own Google account per care group; Caretook makes a "Caret
    - On staging both Actions make every real account an **owner of each seeded group**, so a new tester sees the fictional data after the next seed without an invite.
 4. **Hand checks on staging:** sign in on two devices as seeded users and see an edit sync; send an invite to an allowlisted address and check it arrives in the inbox with SPF, DKIM and DMARC passing and no tracking; `robots.txt` disallows everything.
    - **Connectors** ([connectors](../docs/domain/connectors.md)): as Dev Family's owner (its switch is seeded on), add `https://<staging host>/mcp` as a custom connector in Claude (Settings → Connectors) and in ChatGPT (Plugins, Add custom MCP server). Each should register, send you to `/connect`, and come back connected. Ask it to read today's timeline, then to log a vital: the client asks before the write, and the entry shows "via <client>". Then disconnect in Settings → Devices, and the next call fails.
-5. Production: the same, by a PR from `staging` into `main`, then Grant staff for the dev keeper's account. No seed.
+5. **Staging only, your step: try Database access** ([`break-glass.md`](break-glass.md)): with a staff account, run **Database access** (`db-access.yml`) with action `grant` for 1 hour, connect with the decrypted string, run `SELECT current_user`, then run it with action `revoke`. The grant sends its random password as plain text over TLS, the only form Neon takes.
+6. Production: the same, by a PR from `staging` into `main`, then Grant staff for the dev keeper's account. No seed.
 
 ## Documents storage
 
