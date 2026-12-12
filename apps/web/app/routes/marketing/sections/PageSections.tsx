@@ -1,8 +1,12 @@
 import { Link } from "react-router";
+import { Notice } from "~/components/ui/plain";
 
+import { FRAME_WORDS } from "../layout/frameWords";
 import type { LayoutContent } from "../layout/content";
+import { useSiteLanguage } from "../site/language";
 import { screenshotFrame, screenshotSize, screenshotSources, type ScreenshotRef } from "../site/screenshots";
 import { MarketingIcon } from "./icons";
+import { Inline } from "./LegalPage";
 import {
   BAND_ALT,
   BAND_PAGE,
@@ -372,6 +376,7 @@ export function Prose({ content, words }: { content: ProseContent; words: Layout
  * what the page shows and its `FAQPage` JSON-LD are the same text.
  */
 export function FaqList({ groups }: { groups: FaqGroup[] }) {
+  const draftTitle = FRAME_WORDS[useSiteLanguage()].legal.draftTitle;
   return (
     <div className={`${CONTAINER} py-10 sm:py-16`}>
       {groups.map((group) => (
@@ -388,9 +393,16 @@ export function FaqList({ groups }: { groups: FaqGroup[] }) {
             {group.items.map((item) => (
               <div key={item.question} className="py-5" data-faq-item>
                 <h3 className={H3}>{item.question}</h3>
+                {item.draft ? (
+                  <div role="note" data-draft className="mt-3">
+                    <Notice tone="warning">
+                      <strong>{draftTitle}</strong>
+                    </Notice>
+                  </div>
+                ) : null}
                 {item.answer.map((p) => (
                   <p key={p} className="mt-2 leading-relaxed text-base-content/80">
-                    {p}
+                    <Inline text={p} />
                   </p>
                 ))}
               </div>

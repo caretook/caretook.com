@@ -1,4 +1,5 @@
-import type { FaqGroup, PageIntroContent, PageMeta } from "../sections/types";
+import type { FaqGroup, FaqItem, PageIntroContent, PageMeta } from "../sections/types";
+import { foundersPath, pagePath } from "../site/pages";
 import { PRICE_PROMISE } from "../site/price";
 
 /**
@@ -39,6 +40,12 @@ export const content = {
           question: "Who is Caretook for?",
           answer: [
             "Families and friends looking after someone together: adult children caring for a parent, spouses, siblings, and anyone else helping out. It's built for the people doing the caring, not for clinics or agencies.",
+          ],
+        },
+        {
+          question: "Who's behind Caretook?",
+          answer: [
+            `Bo and Tedder, partners who built it after caring for their fathers. [Read why we built it](${foundersPath()}).`,
           ],
         },
         {
@@ -85,6 +92,13 @@ export const content = {
           answer: [
             "Your information is encrypted when it travels between your phone and our servers, and encrypted where it's stored. Access is checked on our servers for every read and every change, so a person only ever gets what their role allows.",
             "Each phone keeps a copy of its care groups so the app works offline. Signing out removes that copy from the phone.",
+          ],
+        },
+        {
+          question: "Is Caretook covered by HIPAA?",
+          draft: true,
+          answer: [
+            `No. HIPAA applies to health care providers, insurers and the companies that work for them. Caretook is a tool families use for themselves, so it falls outside it. Other privacy laws do apply to us, and our own commitments are in the [privacy policy](${pagePath("privacy")}) and the [consumer health data notice](${pagePath("health-data-privacy")}).`,
           ],
         },
         {
@@ -150,6 +164,6 @@ export const content = {
 };
 
 /** Every question, in page order (for the JSON-LD and tests). */
-export const faqItems = content.groups.flatMap((g) => g.items);
+export const faqItems: FaqItem[] = content.groups.flatMap((g) => g.items);
 
 export type FaqContent = typeof content;
