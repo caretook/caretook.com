@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from "react";
+import type { ComponentProps, CSSProperties, ReactNode } from "react";
 
 import { X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -37,6 +37,25 @@ function useMeasuredHeight(on: boolean) {
     [on],
   );
   return [height, ref] as const;
+}
+
+/**
+ * React Aria's `Dialog`, with focus inside it as soon as it mounts. After a
+ * focus move with no press or key (a dialog that just closed) or a screen
+ * reader's press, React Aria holds focus back until every transition ends, so
+ * VoiceOver doesn't scroll to a panel still off screen; an Escape before that
+ * went to the page body and was lost. A sheet only fades in place, so there is
+ * nothing to wait for. This effect is the parent's, so it runs after React
+ * Aria's own: a field that took focus keeps it, and React Aria still focuses
+ * the dialog again half a second on, for VoiceOver to read its title.
+ */
+function FocusedDialog(props: ComponentProps<typeof Dialog>) {
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    if (dialog && !dialog.contains(document.activeElement)) dialog.focus({ preventScroll: true });
+  }, []);
+  return <Dialog {...props} ref={ref} />;
 }
 
 // The mask: a dark tint of primary over a light blur (`--sheet-scrim`, app.css).
@@ -144,7 +163,7 @@ export function Sheet({
   const [contentHeight, contentRef] = useMeasuredHeight(center && isOpen);
 
   const body = (
-    <Dialog className="outline-none">
+    <FocusedDialog className="outline-none">
       {({ close }) => (
         <>
           <div className={center ? CENTER_HEADER : FULL_HEADER}>
@@ -177,7 +196,7 @@ export function Sheet({
           )}
         </>
       )}
-    </Dialog>
+    </FocusedDialog>
   );
 
   return (

@@ -1,15 +1,16 @@
 import type { DeviceRoute } from "../../../../../test/device";
 import type { GroupRole } from "../../../../../test/fixtures";
 
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import * as editSheet from "./edit/route";
 import * as newSheet from "./new/route";
 import * as todosRoute from "./route";
+import { TICK_HOLD_MS } from "./useHeldRows";
 import * as todoPage from "../todo/route";
 import { renderWithDevice } from "../../../../../test/device";
 import { pageHeader } from "../../../../../test/pageHeader";
-import { TEST_NOW } from "../../../../../test/found";
+import { found, TEST_NOW } from "../../../../../test/found";
 import {
   fx,
   hoursAgo,
@@ -136,16 +137,11 @@ const openTitles = () =>
 const undoToast = (message: string) => page.getByRole("alertdialog", { name: message });
 const undoIn = (message: string) => undoToast(message).getByRole("button", { name: "Undo" });
 const TOAST = () => document.querySelector("[data-todo-undo-toast]");
-/**
- * A ticked todo's row has moved to Done. The toast comes with the write, before the lists' own queries
- * move the rows: a click on another row before that can land on the one that took its place.
- */
-const movedToDone = async (title: string) => {
-  await expect.poll(() => openTitles()).not.toContain(title);
-  await expect.poll(() => titles("done")).toContain(title);
-};
 
-afterEach(() => clearTodoUndo());
+afterEach(() => {
+  vi.restoreAllMocks();
+  clearTodoUndo();
+});
 
 describe("the todo list", () => {
   test("opens on Everyone even with open todos of my own, in sections, with no count and no chip", async () => {
@@ -421,10 +417,8 @@ describe("the todo list", () => {
     await expect.element(page.getByRole("checkbox", { name: `Mark “${names[0]}” done` })).toBeInTheDocument();
     await userEvent.click(page.getByRole("checkbox", { name: `Mark “${names[0]}” done` }));
     await expect.element(undoToast(`Done: ${names[0]}`)).toBeInTheDocument();
-    await movedToDone(names[0]!);
     await userEvent.click(page.getByRole("checkbox", { name: `Mark “${names[1]}” done` }));
     await expect.element(undoToast("Done: 2 to-dos")).toBeInTheDocument();
-    await movedToDone(names[1]!);
     await userEvent.click(page.getByRole("checkbox", { name: `Mark “${names[2]}” done` }));
     await expect.element(undoToast("Done: 3 to-dos")).toBeInTheDocument();
     // It replaced the earlier toasts rather than stacking behind them.
@@ -444,6 +438,70 @@ describe("the todo list", () => {
         ),
       )
       .toEqual([{ done: 0 }, { done: 0 }, { done: 0 }]);
+  });
+
+  test("ticks at the same points down the list land on their own rows while the lists catch up, and the rows then move together", async () => {
+    // The hold's timers, run by the test alone.
+    const holds = new Map<number, () => void>();
+    const start = window.setTimeout.bind(window);
+    const stop = window.clearTimeout.bind(window);
+    vi.spyOn(window, "setTimeout").mockImplementation(((run: () => void, ms?: number, ...args: unknown[]) => {
+      if (ms !== TICK_HOLD_MS) return start(run, ms, ...args);
+      const id = -1 - holds.size;
+      holds.set(id, run);
+      return id;
+    }) as typeof setTimeout);
+    vi.spyOn(window, "clearTimeout").mockImplementation((id) => {
+      if (!holds.delete(id as number)) stop(id);
+    });
+    const device = await open();
+    const names = ["Call the pharmacy", "Pick up the walker", "Drive to physio"];
+    const points = names.map((name) => {
+      const box = page.getByRole("checkbox", { name: `Mark “${name}” done` }).element();
+      const { x, y, width, height } = box.getBoundingClientRect();
+      return [x + width / 2, y + height / 2] as const;
+    });
+    const before = openTitles();
+    const doneTodos = async () =>
+      (
+        await device.query<{ title: string }>(
+          "SELECT title FROM todo WHERE done_at IS NOT NULL ORDER BY title",
+        )
+      ).map((row) => row.title);
+
+    for (const [i, [x, y]] of points.entries()) {
+      await userEvent.click(await found(() => document.elementFromPoint(x, y)));
+      // The write and both lists' queries have answered: without the hold the rows have moved by now.
+      await expect.poll(async () => (await doneTodos()).length).toBe(i + 2);
+      await device.settle();
+    }
+    expect(await doneTodos()).toEqual(["Book the eye exam", ...names].sort());
+    expect(openTitles()).toEqual(before);
+    for (const name of names)
+      await expect.element(page.getByRole("checkbox", { name: `Reopen “${name}”` })).toBeChecked();
+
+    // Each tick ended the one before's wait: only the last one's is left.
+    expect(holds.size).toBe(1);
+    holds.forEach((run) => run());
+    await expect.poll(() => titles("done")).toHaveLength(4);
+    expect(openTitles()).toEqual(["Fax the form", "Sort the batteries"]);
+  });
+
+  test("a reopened todo leaves the toast's count, with the parent it reopens; the last one out closes it", async () => {
+    const refill = todo({
+      title: "Ask for a refill",
+      parentId: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f7b01",
+    });
+    await open("owner", LIST, [...world(), refill]);
+    await userEvent.click(page.getByRole("checkbox", { name: "Mark “Pick up the walker” done" }));
+    await expect.element(undoToast("Done: Pick up the walker")).toBeInTheDocument();
+    await userEvent.click(page.getByRole("checkbox", { name: "Mark “Call the pharmacy” done" }));
+    await expect.element(undoToast("Done: 3 to-dos")).toBeInTheDocument();
+
+    await userEvent.click(page.getByRole("checkbox", { name: "Reopen “Ask for a refill”" }));
+    await expect.element(undoToast("Done: Pick up the walker")).toBeInTheDocument();
+    await userEvent.click(page.getByRole("checkbox", { name: "Reopen “Pick up the walker”" }));
+    await expect.poll(TOAST).toBeNull();
   });
 
   test("Done lists finished todos newest first; unticking one reopens it", async () => {

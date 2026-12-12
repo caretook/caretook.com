@@ -1,15 +1,19 @@
 import { common, profilePages } from "@caretook/data/i18n";
+import { DEFAULT_UNITS } from "@caretook/data/schema";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { forgetDeviceFiles, waiting } from "~/lib/documents/deviceFiles";
 import { drainOutbox, useWaiting } from "~/lib/documents/uploadOutbox";
 import { apiCalls } from "../../../../../../test/api";
-import { TEST_GROUP, TEST_USER } from "../../../../../../test/fixtures";
+import { renderWithDevice } from "../../../../../../test/device";
+import { symptomType, TEST_GROUP, TEST_USER } from "../../../../../../test/fixtures";
 import { found } from "../../../../../../test/found";
 import { documentHandlers, drawnJpeg, newDocumentStore } from "../../profile/documentsWorld";
+import { EntryForm } from "../EntryForm";
 import { takeFiles } from "../pickedFiles";
 import { chooseEasyMode, openTimeline, TIMELINE_URL } from "../timelineWorld";
+import { clientAction } from "./route";
 
 // A photo picked while logging a symptom: the symptom saves at once, the photo
 // waits on the device under its id and uploads once the symptom is sent. Only
@@ -203,4 +207,43 @@ describe("a photo picked while logging a symptom", () => {
     expect(await entries(device)).toMatchObject([{ kind: "vital" }]);
     expect(await waiting(TEST_USER.id)).toEqual([]);
   });
+});
+
+/** The form with nothing to close it: after a save it's empty, for the next entry. */
+const StaysOpen = () => <EntryForm units={DEFAULT_UNITS} />;
+
+test("a double click on Save writes one symptom; a stopped, refused or finished save lets the next through", async () => {
+  const device = await renderWithDevice({
+    route: {
+      path: "/app/groups/:groupId/timeline/new/:kind",
+      module: { default: StaysOpen, clientAction },
+    },
+    url: `${TIMELINE_URL}/new/symptom`,
+    fixtures: [symptomType("Nausea")],
+  });
+  const name = await found(() => document.querySelector<HTMLInputElement>("input[name=symptomName]"));
+  const button = await found(() => name.form?.querySelector<HTMLElement>("button[type=submit]"));
+  const saved = async () =>
+    (
+      await device.query<{ name: string }>(
+        "SELECT json_extract(details, '$.name') AS name FROM timeline_entry ORDER BY name",
+      )
+    ).map((row) => row.name);
+
+  // Stopped by the similar-name check, then refused without a name.
+  await userEvent.fill(name, "Nausia");
+  await userEvent.click(button);
+  await found(() => document.querySelector("[data-symptom-gate]"));
+  await userEvent.clear(name);
+  await userEvent.click(button);
+  await expect.poll(() => name.getAttribute("aria-invalid")).toBe("true");
+
+  for (const symptom of ["Fictional itch", "Fictional rash"]) {
+    await userEvent.fill(name, symptom);
+    // The second press comes once the first is being written, before the button is off.
+    await userEvent.dblClick(button);
+    await expect.poll(() => name.value).toBe("");
+  }
+  await device.settle();
+  expect(await saved()).toEqual(["Fictional itch", "Fictional rash"]);
 });

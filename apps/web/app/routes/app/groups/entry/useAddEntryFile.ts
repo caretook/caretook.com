@@ -23,7 +23,7 @@ type AddOptions = {
  * Adds a file to a note, event or symptom under its own name: the new file's
  * id, or null when it was refused, the refusal shown as a toast in the
  * profile's words. With `whenOffline: "wait"` the file may wait on the device
- * (`addEntryFile`), a toast saying so when offline, and nothing is thrown. For
+ * (`addEntryFile`), a toast saying so when the server can't be reached, and nothing is thrown. For
  * a route's action; a component uses `useAddEntryFile`.
  */
 export async function addFileToEntry(
@@ -40,17 +40,20 @@ export async function addFileToEntry(
   const name = file.name.trim().slice(0, DOCUMENT_NAME_MAX).trim() || t("documents.kinds.other");
   const add = { groupId, name, file, forUser: db.userId };
   const added = whenOffline
-    ? await addEntryFile(db, { ...add, entryId, hold }).catch((error: unknown): AddDocumentResult => {
+    ? await addEntryFile(db, {
+        ...add,
+        entryId,
+        hold,
+        // Connected, it uploads by itself shortly; its row in the band says it waits.
+        onUnreachable: () => toast({ message: t("documents.waiting.saved") }),
+      }).catch((error: unknown): AddDocumentResult => {
         // The device couldn't store it (its storage full or blocked).
         console.error("Couldn't store a file to upload later", error);
         return { ok: false, refusal: "failed", error };
       })
     : await addDocument(db, { ...add, target: { entryId } });
   if (added.ok) {
-    if (added.waiting) {
-      // Online it uploads by itself shortly; its row in the band says it waits.
-      if (!navigator.onLine) toast({ message: t("documents.waiting.saved") });
-    } else if (!added.arrived) toast({ message: t("documents.sheet.notYetHere") });
+    if (!added.waiting && !added.arrived) toast({ message: t("documents.sheet.notYetHere") });
     return added.id;
   }
   if (added.refusal === "failed") {

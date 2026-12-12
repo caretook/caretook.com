@@ -43,9 +43,9 @@
 
 ## On the device (`lib/todos/todos.sync.ts`)
 
-- `todosQuery`/`todoQuery` read; `createTodo`, `updateTodo`, `completeTodo`, `reopenTodo`, `removeTodo` write. An unflagged done PATCH maps to `complete` or `reopen`.
+- An unflagged done PATCH maps to `complete` or `reopen`.
 - `dueTodosQuery`, `dueTodosThrough`: the Today card; `linkedTodosQuery`, `linkOf`, `TodoLink`: provider and medication links.
-- `todoDisplay.ts`, `todoList.ts`; Undo: [app-shell](app-shell.md).
+- Undo: [app-shell](app-shell.md).
 
 ## Screens
 
@@ -54,7 +54,7 @@
 - **One todo menu** (`TodoMenu`, B-1022): writers' ⋯ (Edit, Reopen once done, Delete) on `list`-look rows and the page header.
 - **The todo page** (`routes/app/groups/todo/`), banded: `TodoHeader` (writers' `TodoMenu`), Details, Linked to (shared displays; writers' `LinkToBox`, Remove; a deleted provider or medication is `RemovedLinkRow`), Status (`TodoCompletion`), Notes (`useTodoNotes`, live); missing or deleted: 404.
 - **Claim** (`TodoClaim`) wherever a row ticks, and on the page: "I'll take it", my chip with ×, else children. `useClaimMoves`: claim focus and Undo. Row filtered out: `focusNearTodo`/`focusNearRow`; refusals toast.
-- **The tick** (`TodoTick`, `useTodoTick`). **Easy roles:** the Planner (read-only), a todo's page (no edit or delete); tick their own, claim open ones.
+- **The tick** (`TodoTick`, `useTodoTick`). The tab's rows keep their places until 500 ms after the last (`useHeldRows`); a reopened todo leaves its toast. **Easy roles:** the Planner (read-only), a todo's page (no edit or delete); tick their own, claim open ones.
 - **Links and backlinks:** **Link to box** (`LinkToBox`; `linkSearch.sync.ts`, pure `linkOptions.ts`): site search's device index, `compareHits` order, linked ones out; type chips, a type word (`linkTypeWord`). Empty or a type word: `linkSuggestions`. `LinkedTodos` (provider, medication pages): open ones; writers' `TodoQuickAdd`.
 - **An entry's Todos** (`entry/EntryTodos.tsx`): open, done (newest 20); writers' add, link, Remove.
 

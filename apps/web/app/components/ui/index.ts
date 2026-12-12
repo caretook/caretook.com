@@ -50,6 +50,7 @@ export { ComboBox } from "./ComboBox";
 export type { ComboBoxOption, ComboBoxSection } from "./ComboBox";
 export { Highlight, MARK_CLASS } from "./Highlight";
 export { ViaTag } from "./ViaTag";
+export { useLatestSearch } from "./useLatestSearch";
 export { useShowModal } from "./useShowModal";
 export { PageHeader } from "./PageHeader";
 export { TabNav } from "./TabNav";

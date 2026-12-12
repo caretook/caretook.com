@@ -3,7 +3,7 @@ import { page, userEvent } from "vitest/browser";
 import { at, fx } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
 import { dayKeyIn } from "~/lib/timeline/timelineDays";
-import { chooseEasyMode, frames, openTimeline, rows, rowWith, world } from "./timelineWorld";
+import { activeChip, chooseEasyMode, frames, openTimeline, rows, rowWith, world } from "./timelineWorld";
 
 // The date button: the toolbar's popover and the one beside Back to today.
 
@@ -101,5 +101,32 @@ describe("the timeline's date picker", () => {
     expect(params.get("kind")).toBe("symptom");
     expect(params.get("day")).toBe(key(45));
     expect(params.has("q")).toBe(false);
+  });
+
+  test("a filter taken off while the jump loads, and typing the jump overtakes, leave its day in the URL", async () => {
+    const device = await openTimeline({ fixtures: farWorld(), query: "?kind=symptom&q=back", search: true });
+    const formFor = async (name: string, day: string) => {
+      await userEvent.click(page.getByRole("button", { name, exact: true }));
+      const input = await found(dateInput);
+      await userEvent.fill(input, day);
+      return input.form;
+    };
+    const form = await formFor("Go to a day", key(40));
+    const chip = await found(() => activeChip("kind:symptom"));
+    // In one task, so the chip's change always lands while the jump's loader runs.
+    form?.requestSubmit();
+    chip.click();
+    await waitUntil(() => !activeChip("kind:symptom"), "the kind chip to go");
+    expect([...paramsOf(device.location())]).toEqual([["day", key(40)]]);
+
+    const again = await formFor("Go to another day", key(50));
+    const field = await found(() => document.querySelector<HTMLInputElement>("[data-search-field]"));
+    // In one task again: the jump comes before the typing's pause is over.
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(field, "fifty");
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    again?.requestSubmit();
+    await waitUntil(() => field.value === "", "the overtaken typing to go");
+    await landedOn("Fifty days back");
+    expect([...paramsOf(device.location())]).toEqual([["day", key(50)]]);
   });
 });

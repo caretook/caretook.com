@@ -24,7 +24,8 @@ import { drainOutbox, settleArrived } from "./uploadOutbox";
 // A file the store answers 404 or 410 for (deleted, or an upload refused or
 // never finished) is skipped without a warning until its row names another
 // file; a pass while a file's fetch runs doesn't queue it again. Before its downloads it drains the outbox (`uploadOutbox`): on start, on
-// going online and each time PowerSync's upload queue empties. As ready rows
+// going online, each time PowerSync's upload queue empties and each time its
+// connection comes up (a server out of reach sends no `online`). As ready rows
 // arrive it settles the outbox's confirmed entries among them.
 // Logs name the document id only, never a key or byte.
 
@@ -216,7 +217,7 @@ export const runKeptFiles = (db: SyncDb, userId: string): KeptFilesRun => {
   };
 
   // The outbox drains first: a pass waits for the drain under way.
-  let drained: Promise<void> = Promise.resolve();
+  let drained: Promise<unknown> = Promise.resolve();
   const drain = () => {
     if (signal.aborted || !navigator.onLine) return;
     drained = drainOutbox(db, userId);
@@ -239,7 +240,15 @@ export const runKeptFiles = (db: SyncDb, userId: string): KeptFilesRun => {
       })
       .catch((error: unknown) => console.warn("Kept files: couldn't count the upload queue", error));
   };
-  const unlisten = db.powersync.registerListener({ statusChanged: countQueue });
+  let connected = db.powersync.currentStatus.connected;
+  const unlisten = db.powersync.registerListener({
+    statusChanged: (status) => {
+      const cameUp = status.connected && !connected;
+      connected = status.connected;
+      if (cameUp) drain();
+      countQueue();
+    },
+  });
   countQueue();
 
   // One pass at a time, in order; the first once the rows and the keep list are both read.
@@ -298,7 +307,7 @@ export const runKeptFiles = (db: SyncDb, userId: string): KeptFilesRun => {
     settled: async () => {
       await read;
       let seen: Promise<void> | null = null;
-      let drainSeen: Promise<void> | null = null;
+      let drainSeen: Promise<unknown> | null = null;
       while (seen !== passes || drainSeen !== drained) {
         seen = passes;
         drainSeen = drained;
