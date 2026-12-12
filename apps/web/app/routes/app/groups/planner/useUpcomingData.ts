@@ -58,7 +58,13 @@ import { plannerEntryFilters, showsEntry, upcomingEntryFilters } from "./upcomin
 import { useCurrentRows } from "./useCurrentRows";
 import { contactsByEntry } from "./upcomingContact";
 import { pastSections, upcomingSections } from "~/lib/appointments/upcomingDays";
-import { isPlannerTree, plannerDayTrees, showsTodos, withDueTodos } from "~/lib/todos/plannerTodos";
+import {
+  isPlannerDay,
+  isPlannerTree,
+  plannerDayTrees,
+  showsTodos,
+  withDueTodos,
+} from "~/lib/todos/plannerTodos";
 import {
   inUpcomingHorizon,
   pastDocumentsQuery,
@@ -364,10 +370,9 @@ export function useUpcomingData({
   const availableTags = () => {
     const events = upcomingSections(anyTag, at, zone).flatMap((section) => section.items);
     const placed = withTodos
-      ? listedMatches(treesOf(whoAndTextMatch), whoAndTextMatch, (t) => {
-          const day = todoDayOf(t, at, todoZone);
-          return !!day && (day === "overdue" || day <= through);
-        })
+      ? listedMatches(treesOf(whoAndTextMatch), whoAndTextMatch, (t) =>
+          isPlannerDay(todoDayOf(t, at, todoZone), through),
+        )
       : [];
     return new Set([
       ...tagIdsOn(
