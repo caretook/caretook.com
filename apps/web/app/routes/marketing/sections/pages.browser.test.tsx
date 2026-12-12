@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import { BRAND } from "~/components/brand";
 import { faqItems } from "../faq/content";
+import { faqItemsEs } from "../faq/content.es";
 import * as faq from "../faq/route";
 import { content as features, featureSections } from "../features/content";
 import { homeContent } from "../home/content";
@@ -275,21 +276,17 @@ test("on /faq a link written in an answer is drawn as that link, and no answer s
     expect(item.textContent).not.toContain("](");
 });
 
-test("the FAQ marks exactly the draft items, and the Spanish one marks none", async () => {
-  const { screen } = await openMarketing("/faq");
+test.each([
+  ["/faq", faqItems],
+  ["/es/faq", faqItemsEs],
+])("the FAQ marks exactly the draft items (%s)", async (path, items) => {
+  const { screen } = await openMarketing(path);
   await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
   const marked = [...document.querySelectorAll("[data-faq-item]")]
     .filter((item) => item.querySelector("[data-draft]"))
     .map((item) => item.querySelector("h3")?.textContent?.trim());
   expect(marked.length).toBeGreaterThan(0);
-  expect(marked).toEqual(faqItems.filter((item) => item.draft).map((item) => item.question));
-});
-
-test("the Spanish FAQ has no draft mark", async () => {
-  const { screen } = await openMarketing("/es/faq");
-  await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
-  expect(document.querySelectorAll("[data-faq-item]").length).toBeGreaterThan(0);
-  expect(document.querySelector("[data-draft]")).toBeNull();
+  expect(marked).toEqual(items.filter((item) => "draft" in item && item.draft).map((item) => item.question));
 });
 
 describe.each(["light", "dark"] as const)("every primary icon in %s", (theme) => {
