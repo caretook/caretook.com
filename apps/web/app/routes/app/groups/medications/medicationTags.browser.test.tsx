@@ -13,6 +13,7 @@ import {
   MEDICATION_ROUTES,
   medicationUrl,
   METFORMIN,
+  pageAction,
   world,
 } from "./medicationWorld";
 
@@ -88,21 +89,23 @@ const filterChips = () =>
   );
 
 describe("tags on a medication", () => {
-  test("a writer untags with one tap and tags through Add tag on the page", async () => {
+  test("a writer's page chips are plain; Manage tags in the ⋯ opens the picker to untag and tag", async () => {
     const device = await open(medicationUrl(LISINOPRIL.id));
     await expect.poll(pageChips).toBe("Care home move,Heart,Knee");
+    expect(document.querySelector('main [data-region="details"] button')).toBeNull();
+    expect(document.querySelector("main [data-quick-tag-add]")).toBeNull();
 
-    await userEvent.click(page.getByRole("button", { name: "Remove tag Heart" }));
+    await pageAction("Lisinopril 10 mg", "Manage tags");
+    await found(() => document.querySelector("[data-tag-picker]"));
+    await userEvent.click(page.getByRole("checkbox", { name: "Heart" }));
     await device.settle();
     await expect.poll(pageChips).toBe("Care home move,Knee");
     expect(await linksOf(device, LISINOPRIL.id)).toEqual(["Care home move", "Knee"]);
-
-    await pick("Heart", "main header:has([data-medication-name])");
+    await userEvent.click(page.getByRole("checkbox", { name: "Heart" }));
     await device.settle();
     await expect.poll(pageChips).toBe("Care home move,Heart,Knee");
     await userEvent.click(page.getByRole("button", { name: "Done", exact: true }));
     await expect.poll(() => document.querySelector("[data-tag-picker]")).toBeNull();
-    expect(await linksOf(device, LISINOPRIL.id)).toEqual(["Care home move", "Heart", "Knee"]);
     // Each tap its own write: nothing touched the medication.
     expect((await device.queued()).filter((w) => w.type === "medication")).toEqual([]);
   });
@@ -131,23 +134,12 @@ describe("tags on a medication", () => {
     expect((await device.queued()).filter((w) => w.type === "medication")).toEqual([]);
   });
 
-  test("a writer tags and untags from a list row without opening it", async () => {
-    const device = await open(LIST);
-    await found(() => document.querySelector(row(METFORMIN.id)));
-    await userEvent.click(page.getByCss(row(METFORMIN.id)).getByRole("button", { name: "Add tag" }));
-    await found(() => document.querySelector("[data-tag-picker]"));
-    await userEvent.click(page.getByRole("checkbox", { name: "Knee" }));
-    await device.settle();
-    await userEvent.keyboard("{Escape}");
-    await expect.poll(() => document.querySelector("[data-tag-picker]")).toBeNull();
-    await expect.poll(() => rowChips(METFORMIN.id)).toBe("Knee");
-    expect(device.location()).toBe(LIST);
-
-    await userEvent.click(page.getByCss(row(METFORMIN.id)).getByRole("button", { name: "Remove tag Knee" }));
-    await device.settle();
-    await expect.poll(() => rowChips(METFORMIN.id)).toBe("");
-    expect(await linksOf(device, METFORMIN.id)).toEqual([]);
-    expect(device.location()).toBe(LIST);
+  test("a writer's list row chips are plain, with no ⋯", async () => {
+    await open(LIST);
+    await expect.poll(() => rowChips(LISINOPRIL.id)).toBe("Care home move,Heart,+1");
+    expect(document.querySelector(`${row(LISINOPRIL.id)} button[aria-label^="Remove tag"]`)).toBeNull();
+    expect(document.querySelector(`${row(METFORMIN.id)} [data-quick-tag-add]`)).toBeNull();
+    expect(document.querySelector(`${row(LISINOPRIL.id)} button[aria-haspopup]`)).toBeNull();
   });
 
   test("a viewer sees two chips then +N on the rows, every chip on the page, and nothing to press", async () => {

@@ -31,6 +31,7 @@ import {
   submit,
   times,
   openAddMedication,
+  pageAction,
 } from "./medicationWorld";
 import { pickTime } from "../../../../../test/timeSelect";
 
@@ -174,8 +175,7 @@ describe("a schedule by passes", () => {
       .poll(() => medPage().rows.schedule ?? "")
       .toMatch(new RegExp(`^${BY_PASS.replace(/[()]/g, "\\$&")}`));
 
-    await waitUntil(() => !!document.querySelector<HTMLElement>("main [data-edit-medication]"), "Edit");
-    await userEvent.click(getByCss("main [data-edit-medication]"));
+    await pageAction("Metoprolol", "Edit");
     await waitUntil(() => !!FORM() && !!passAmount(MORNING.id), "the edit sheet");
     // Saved set times show as the summary, with the slots behind Edit times.
     expect(scheduleSummary()).toBe(BY_PASS);

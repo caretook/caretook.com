@@ -338,8 +338,7 @@ describe("adding", () => {
 
 describe("editing", () => {
   const openEdit = async (device: Awaited<ReturnType<typeof open>>) => {
-    await waitUntil(() => !!document.querySelector<HTMLElement>("main [data-edit-medication]"), "Edit");
-    await userEvent.click(getByCss("main [data-edit-medication]"));
+    await pageAction(TITLE, "Edit");
     await waitUntil(() => !!FORM(), "the edit sheet");
     expect(device.location()).toBe(`${LIST}/${LOSARTAN.id}/edit`);
   };
@@ -582,8 +581,7 @@ describe("the status actions", () => {
       "stopped",
     ]);
 
-    await waitUntil(() => !!document.querySelector<HTMLElement>("main [data-edit-medication]"), "Edit");
-    await userEvent.click(getByCss("main [data-edit-medication]"));
+    await pageAction(TITLE, "Edit");
     await waitUntil(() => !!SHEET()?.querySelector("[data-status-actions]"), "the sheet's status actions");
     const restart = [...SHEET()!.querySelectorAll<HTMLButtonElement>("[data-status-actions] button")].find(
       (b) => b.textContent?.trim() === "Restart",
@@ -698,7 +696,7 @@ describe("deleting, whichever comes first", () => {
     const device = await open(medicationUrl(LOSARTAN.id), { route: routes });
     if (on === "page") await pageAction(TITLE, "Delete");
     else {
-      await userEvent.click(getByCss("main [data-edit-medication]"));
+      await pageAction(TITLE, "Edit");
       await waitUntil(() => !!FORM(), "the edit sheet");
       await userEvent.fill(await found(() => field("dose")), "2 tablets");
       await userEvent.click(
@@ -874,7 +872,7 @@ describe("a viewer", () => {
       "the page",
     );
     expect(document.querySelector<HTMLElement>('main header [data-region="actions"]')).toBeNull();
-    expect(document.querySelector<HTMLElement>("[data-edit-medication]")).toBeNull();
+    expect(document.querySelector<HTMLElement>('main button[aria-label^="Actions for"]')).toBeNull();
   });
 });
 
