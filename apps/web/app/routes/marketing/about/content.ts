@@ -40,13 +40,13 @@ export const content = {
     },
     {
       id: "who",
-      heading: "Why we built Caretook",
+      heading: "Our story",
       paragraphs: [
         "We're Bo and Tedder, partners in Mars Hill, North Carolina, and we've both been family caregivers.",
         "In early 2025, Tedder's father was diagnosed with stage IV lung cancer and died within a few months. Bo's father lived with multiple sclerosis for decades. Bo and his mother cared for him nearly full time through his last two years, until he died in hospice in the fall of 2026.",
-        "The illnesses were different, but the work was the same. We kept medical details straight, tracked medications, kept doctors and family on the same page, and made hard decisions without all the facts. The timeline, printable medication sheets and visit notes we pieced together with the help of Tedder's kid turned out to be the most useful things we had. Bringing all of it to an AI assistant helped us make sense of everything and keep up with the constant choices.",
+        "The illnesses were different, but the work was the same. We kept medical details straight, tracked medications, kept doctors and family on the same page, and made hard decisions without all the facts. The timeline, printable medication sheets and visit notes we pieced together with the help of Tedder's kid turned out to be the most useful things we had. When decision fatigue set in, bringing those notes to an AI assistant helped us think through the next choice.",
         "We came to it from different directions. Tedder brought clinical and disaster resilience training to the hard conversations and the crises. Bo brought twenty years of building software and the habit of turning a mess into a system. Between us, we could see how those rough tools could become something better, for families who don't have the time to build their own.",
-        "We cared for each other through both losses. Caretook is the tool we wish we'd had the energy to build while we were in the middle of it, made for any family managing long-term care, so the next family doesn't have to start from scratch.",
+        "We cared for each other through both losses. Caretook is the tool we wish we'd had the energy to build while we were in the middle of it. It's for any family managing long-term care, so the next one doesn't have to start from scratch.",
       ],
     },
     {

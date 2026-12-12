@@ -11,11 +11,12 @@ import {
   GROUP_ROLE_NAMES,
   isError,
   easyTilesZSchema,
+  exportService,
   userService,
 } from "@caretook/data";
 import { FILE_AUDIENCES } from "@caretook/data/domain";
 import { unwrap } from "../errors";
-import { authedProcedure, ensureTwoFactor, managerProcedure } from "../procedures";
+import { authedProcedure, ensureTwoFactor, limitedProcedure, managerProcedure } from "../procedures";
 import { profileCareGroup } from "../profiles/profiles";
 import { createCareGroup } from "./groups";
 
@@ -253,6 +254,15 @@ export const careGroup = {
   delete: managerProcedure
     .input(z.object({ groupId: id, confirmName: z.string().max(200) }))
     .handler(async ({ context, input }) => unwrap(await careGroupService.remove(context, input))),
+
+  /**
+   * Everything the caller can read in one group, as one file's content: that
+   * group's part of `account.export`, whose hourly limit it shares. Any
+   * member; a non-member gets a 404.
+   */
+  export: limitedProcedure("export")
+    .input(z.object({ groupId: id }))
+    .handler(async ({ context, input }) => unwrap(await exportService.forGroup(context, input.groupId))),
 
   /** Start a care group with its recipient; the creator is its owner (groups.ts). */
   create: createCareGroup,

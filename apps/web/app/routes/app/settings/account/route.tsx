@@ -13,7 +13,7 @@ import { settingsMeta } from "../settingsTitle";
 import { AvatarCard } from "./AvatarCard";
 import { DeleteAccountCard } from "./DeleteAccountCard";
 import { EmailCard } from "./EmailCard";
-import { ExportCard } from "./ExportCard";
+import { ExportCard } from "~/components/export";
 import { NameCard } from "./NameCard";
 import { PasswordCard } from "./PasswordCard";
 import { TwoFactorCard } from "./TwoFactorCard";
@@ -44,7 +44,7 @@ export default function AccountSettings({ loaderData }: Route.ComponentProps) {
     <SettingsPage key={userId} title={ts("pages.account.label")}>
       <AvatarCard userId={userId} name={name} email={email} />
       <NameCard userId={userId} name={name} />
-      <ExportCard userId={userId} />
+      <ExportCard scope="person" userId={userId} />
       <StorageUsage scope="person" />
       <PasswordCard userId={userId} />
       <TwoFactorCard userId={userId} enabled={twoFactorEnabled} />

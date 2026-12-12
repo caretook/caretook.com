@@ -21,7 +21,8 @@
       "tier": "full",
       "why": "the web build and its budget"
     },
-    { "match": "^scripts/build/", "tier": "unit", "why": "a build script (unit-tested)" }
+    { "match": "^scripts/build/", "tier": "unit", "why": "a build script (unit-tested)" },
+    { "match": "^scripts/deploy/", "tier": "unit", "why": "a deploy script (unit-tested)" }
   ],
   "browserHarness": {
     "tier": "integration",

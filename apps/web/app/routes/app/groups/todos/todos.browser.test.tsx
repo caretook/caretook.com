@@ -1,16 +1,17 @@
 import type { DeviceRoute } from "../../../../../test/device";
 import type { GroupRole } from "../../../../../test/fixtures";
 
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import * as editSheet from "./edit/route";
 import * as newSheet from "./new/route";
 import * as todosRoute from "./route";
+import { TICK_HOLD_MS } from "./useHeldRows";
 import * as todoPage from "../todo/route";
 import { renderWithDevice } from "../../../../../test/device";
 import { pageHeader } from "../../../../../test/pageHeader";
+import { found, TEST_NOW } from "../../../../../test/found";
 import {
-  at,
   fx,
   hoursAgo,
   recordTag,
@@ -49,7 +50,7 @@ const ROUTES: DeviceRoute[] = [
 ];
 const LIST = `/app/groups/${TEST_GROUP.id}/todos`;
 
-const today = localDate(new Date(), TEST_TIME_ZONE);
+const today = localDate(new Date(TEST_NOW), TEST_TIME_ZONE);
 const day = (n: number) => addDays(today, n);
 
 const SAM_ID = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f7a02";
@@ -87,7 +88,7 @@ const world = () => [
     title: "Book the eye exam",
     assigneeId: SAM_ID,
     createdAt: hoursAgo(1),
-    doneAt: at(new Date(Date.now() - 60_000)),
+    doneAt: hoursAgo(1 / 60),
     doneBy: SAM_ID,
   }),
 ];
@@ -116,6 +117,11 @@ const openFilters = async () => {
   await expect.element(sheet()).toBeVisible();
   await sheetFits();
 };
+/** A section's choices in the open sheet, in order; null when the section isn't there. */
+const offered = (title: string) => {
+  const list = sheet().getByRole("list", { name: title, exact: true }).query();
+  return list && [...list.querySelectorAll("button")].map((b) => b.textContent?.trim());
+};
 /** The labels of the chips on under the bar. */
 const chips = () =>
   [...document.querySelectorAll("main [data-active-filter]")].map((c) => c.textContent?.trim());
@@ -132,7 +138,10 @@ const undoToast = (message: string) => page.getByRole("alertdialog", { name: mes
 const undoIn = (message: string) => undoToast(message).getByRole("button", { name: "Undo" });
 const TOAST = () => document.querySelector("[data-todo-undo-toast]");
 
-afterEach(() => clearTodoUndo());
+afterEach(() => {
+  vi.restoreAllMocks();
+  clearTodoUndo();
+});
 
 describe("the todo list", () => {
   test("opens on Everyone even with open todos of my own, in sections, with no count and no chip", async () => {
@@ -253,6 +262,71 @@ describe("the todo list", () => {
     await expect.poll(() => chips()).toEqual([todoWho.mine, "Urgent"]);
   });
 
+  describe("the tags the sheet offers", () => {
+    const PHARMACY_ID = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f7b01";
+    const EYE_EXAM_ID = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f7b06";
+    const REFILL_ID = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f7b07";
+    const knee = tag("Knee");
+    const urgent = tag("Urgent");
+    /** A subtask of mine: Sam's, tagged Knee; its parent is tagged Urgent. */
+    const withSubtask = (v: Parameters<typeof todo>[0] = {}) => [
+      ...world(),
+      todo({
+        id: REFILL_ID,
+        title: "Ask for a refill",
+        parentId: PHARMACY_ID,
+        assigneeId: SAM_ID,
+        ...v,
+      }),
+      knee,
+      urgent,
+      recordTag(urgent.id, PHARMACY_ID, "todoId"),
+      recordTag(knee.id, REFILL_ID, "todoId"),
+    ];
+
+    test("one on no todo isn't there, one only on a done todo is, and with one on the others in use stay", async () => {
+      await open("owner", LIST, [
+        ...world(),
+        knee,
+        urgent,
+        tag("Spare"),
+        recordTag(urgent.id, PHARMACY_ID, "todoId"),
+        recordTag(knee.id, EYE_EXAM_ID, "todoId"),
+      ]);
+      await openFilters();
+      await expect.poll(() => offered("Tag")).toEqual(["Knee", "Urgent"]);
+      await userEvent.click(choice("Urgent"));
+      await expect.poll(openTitles).toEqual(["Call the pharmacy"]);
+      expect(offered("Tag")).toEqual(["Knee", "Urgent"]);
+    });
+
+    test("with Mine on, one only on someone else's subtask under a todo of mine isn't there", async () => {
+      await open("owner", LIST, withSubtask());
+      await openFilters();
+      await expect.poll(() => offered("Tag")).toEqual(["Knee", "Urgent"]);
+      await userEvent.click(choice(todoWho.mine));
+      await expect.poll(openTitles).toEqual(["Call the pharmacy", "Ask for a refill", "Pick up the walker"]);
+      await expect.poll(() => offered("Tag")).toEqual(["Urgent"]);
+    });
+
+    test("one only on a done subtask of an open parent isn't there in the trees, and is with Subtasks On their own", async () => {
+      await open("owner", LIST, withSubtask({ doneAt: hoursAgo(1), doneBy: SAM_ID }));
+      await openFilters();
+      await expect.poll(() => offered("Tag")).toEqual(["Urgent"]);
+      await userEvent.click(choice("On their own"));
+      await expect.poll(() => offered("Tag")).toEqual(["Knee", "Urgent"]);
+    });
+
+    test("a search that matches nothing leaves Tag out, and Assigned to and Subtasks whole", async () => {
+      await open("owner", `${LIST}?q=zzzz`, withSubtask());
+      await expect.poll(openTitles).toEqual([]);
+      await openFilters();
+      await expect.poll(() => offered("Tag")).toBeNull();
+      expect(offered("Assigned to")).toEqual([todoWho.mine, todoWho.unassigned]);
+      expect(offered("Subtasks")).toEqual(["On their own"]);
+    });
+  });
+
   test("Subtasks On their own lists each subtask on its own row with Part of, and a second tap puts it back in its tree", async () => {
     const SUBTASK = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f7b07";
     const subtask = todo({
@@ -364,6 +438,70 @@ describe("the todo list", () => {
         ),
       )
       .toEqual([{ done: 0 }, { done: 0 }, { done: 0 }]);
+  });
+
+  test("ticks at the same points down the list land on their own rows while the lists catch up, and the rows then move together", async () => {
+    // The hold's timers, run by the test alone.
+    const holds = new Map<number, () => void>();
+    const start = window.setTimeout.bind(window);
+    const stop = window.clearTimeout.bind(window);
+    vi.spyOn(window, "setTimeout").mockImplementation(((run: () => void, ms?: number, ...args: unknown[]) => {
+      if (ms !== TICK_HOLD_MS) return start(run, ms, ...args);
+      const id = -1 - holds.size;
+      holds.set(id, run);
+      return id;
+    }) as typeof setTimeout);
+    vi.spyOn(window, "clearTimeout").mockImplementation((id) => {
+      if (!holds.delete(id as number)) stop(id);
+    });
+    const device = await open();
+    const names = ["Call the pharmacy", "Pick up the walker", "Drive to physio"];
+    const points = names.map((name) => {
+      const box = page.getByRole("checkbox", { name: `Mark “${name}” done` }).element();
+      const { x, y, width, height } = box.getBoundingClientRect();
+      return [x + width / 2, y + height / 2] as const;
+    });
+    const before = openTitles();
+    const doneTodos = async () =>
+      (
+        await device.query<{ title: string }>(
+          "SELECT title FROM todo WHERE done_at IS NOT NULL ORDER BY title",
+        )
+      ).map((row) => row.title);
+
+    for (const [i, [x, y]] of points.entries()) {
+      await userEvent.click(await found(() => document.elementFromPoint(x, y)));
+      // The write and both lists' queries have answered: without the hold the rows have moved by now.
+      await expect.poll(async () => (await doneTodos()).length).toBe(i + 2);
+      await device.settle();
+    }
+    expect(await doneTodos()).toEqual(["Book the eye exam", ...names].sort());
+    expect(openTitles()).toEqual(before);
+    for (const name of names)
+      await expect.element(page.getByRole("checkbox", { name: `Reopen “${name}”` })).toBeChecked();
+
+    // Each tick ended the one before's wait: only the last one's is left.
+    expect(holds.size).toBe(1);
+    holds.forEach((run) => run());
+    await expect.poll(() => titles("done")).toHaveLength(4);
+    expect(openTitles()).toEqual(["Fax the form", "Sort the batteries"]);
+  });
+
+  test("a reopened todo leaves the toast's count, with the parent it reopens; the last one out closes it", async () => {
+    const refill = todo({
+      title: "Ask for a refill",
+      parentId: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f7b01",
+    });
+    await open("owner", LIST, [...world(), refill]);
+    await userEvent.click(page.getByRole("checkbox", { name: "Mark “Pick up the walker” done" }));
+    await expect.element(undoToast("Done: Pick up the walker")).toBeInTheDocument();
+    await userEvent.click(page.getByRole("checkbox", { name: "Mark “Call the pharmacy” done" }));
+    await expect.element(undoToast("Done: 3 to-dos")).toBeInTheDocument();
+
+    await userEvent.click(page.getByRole("checkbox", { name: "Reopen “Ask for a refill”" }));
+    await expect.element(undoToast("Done: Pick up the walker")).toBeInTheDocument();
+    await userEvent.click(page.getByRole("checkbox", { name: "Reopen “Pick up the walker”" }));
+    await expect.poll(TOAST).toBeNull();
   });
 
   test("Done lists finished todos newest first; unticking one reopens it", async () => {

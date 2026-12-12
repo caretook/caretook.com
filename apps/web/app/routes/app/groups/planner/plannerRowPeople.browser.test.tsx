@@ -6,7 +6,7 @@ import { entryMembers as words } from "@caretook/data/i18n";
 import { PowerSyncDatabase } from "@powersync/web";
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { entryMember, entryNeed, fx, recordTag, tag, TEST_USER } from "../../../../../test/fixtures";
+import { entryMember, entryNeed, fx, TEST_USER } from "../../../../../test/fixtures";
 import { fixClock, found, waitUntil } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import { recordReads } from "../../../../../test/reads";
@@ -25,6 +25,7 @@ import {
   SAM,
   THERAPY,
 } from "./plannerWorld";
+import { UPCOMING_TICK_MS } from "./useUpcomingData";
 
 // The people on the Planner's event cards, and the roles they need, on one
 // line: the summaries, the one control for the open roles (a button for one,
@@ -221,37 +222,41 @@ describe("while rows arrive", () => {
     expect(opened()).toBe(false);
   });
 
-  // The tag filter's tag goes: the queries change, and no loader runs.
+  // The window's UTC day turns: the queries change, and no loader runs. The horizon's far end moves with
+  // it, so two events come into the list whose people and needs no earlier query read.
   test.each([
     ["people", PEOPLE],
     ["needs", NEEDS],
   ])("a new query's %s not in yet: nothing needed, then only what nobody fills", async (_, table) => {
-    const TAG = tag("Urgent");
+    // 90 days out at 7 PM: past the horizon at 10 AM, inside it at 10 PM.
+    const filled = fx.event({ title: "Foot clinic", occurredAt: laTime(90, 19) });
+    const open = fx.event({ title: "Hearing aid fitting", occurredAt: laTime(90, 19, 30) });
     const live = holdWatches(table);
-    const device = await openPlanner({
+    await openPlanner({
       role: "viewer",
-      url: `${PLANNER_URL}?tag=${TAG.id}`,
       extra: [
-        TAG,
-        recordTag(TAG.id, THERAPY.id),
-        entryNeed(THERAPY.id, "driver"),
+        filled,
+        open,
         NEEDS_DRIVER,
-        sams(CARDIOLOGY.id, "driver"),
-        entryNeed(RIDE.id, "driver"),
+        entryNeed(filled.id, "driver"),
+        sams(filled.id, "driver"),
+        entryNeed(open.id, "driver"),
       ],
     });
-    await found(() => CLAIM(THERAPY.id));
-    expect(itemEl(CARDIOLOGY.id)).toBeNull();
-    const opened = everOpen(CARDIOLOGY.id);
+    await found(CLAIM);
+    expect(itemEl(filled.id)).toBeNull();
+    const opened = everOpen(filled.id);
     live.hold();
-    await device.unsync([TAG]);
-    await found(() => itemEl(CARDIOLOGY.id));
+    // 10 PM in Los Angeles is 06:00 the next UTC day; the list rereads the clock on its tick.
+    vi.setSystemTime(new Date("2026-11-19T06:00:00.000Z"));
+    await vi.advanceTimersByTimeAsync(UPCOMING_TICK_MS);
+    await found(() => itemEl(filled.id));
     await waitUntil(() => live.held() > 0, "the rows held");
     await waitUntil(() => !document.querySelector("[data-open-need]"), "nothing needed");
     live.pass();
-    await found(() => CLAIM(RIDE.id));
-    await found(() => CLAIM(THERAPY.id));
-    expect(NAMES()).toContain("Sam Okafor");
+    await found(() => CLAIM(open.id));
+    await found(CLAIM);
+    expect(NAMES(filled.id)).toContain("Sam Okafor");
     expect(opened()).toBe(false);
   });
 });

@@ -30,6 +30,12 @@ describe("FAQ content", () => {
     expect(new Set(questions).size).toBe(questions.length);
   });
 
+  it("puts the question on connecting your own assistant right after the one on Caretook using AI", () => {
+    const group = content.groups.find((g) => g.items.some((i) => /use AI on/.test(i.question)))!;
+    const at = group.items.findIndex((i) => /use AI on/.test(i.question));
+    expect(group.items[at + 1]?.question).toMatch(/connect my own AI/);
+  });
+
   it("builds FAQPage JSON-LD with exactly the visible questions and answers, in order", () => {
     const ld = faqPageJsonLd(faqItems);
     expect(ld["@type"]).toBe("FAQPage");
@@ -40,15 +46,5 @@ describe("FAQ content", () => {
       name: first.question,
       acceptedAnswer: { "@type": "Answer", text: first.answer.join("\n\n") },
     });
-  });
-
-  it("places the no-apps question right after the audience question in getting-started", () => {
-    const group = content.groups.find((g) => g.id === "getting-started")!;
-    const at = group.items.findIndex((i) => i.question === "Who is Caretook for?");
-    expect(at).toBeGreaterThanOrEqual(0);
-    const next = group.items[at + 1];
-    expect(next).toBeDefined();
-    expect(next!.question).toMatch(/apps\?$/);
-    expect(next!.answer).toHaveLength(2);
   });
 });

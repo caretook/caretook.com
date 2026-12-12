@@ -39,7 +39,8 @@ import {
   todoTreesQuery,
   toTodos,
 } from "~/lib/todos/todos.sync";
-import { splitTrees, todoTrees } from "~/lib/todos/todoTreeView";
+import { tagIdsOn } from "~/lib/tags/tagFilter";
+import { listedMatches, splitTrees, todoDayOf, todoTrees } from "~/lib/todos/todoTreeView";
 import { toPreviews } from "~/lib/live-notes/notes.sync";
 import {
   fromLocalTimestamp,
@@ -57,9 +58,16 @@ import { plannerEntryFilters, showsEntry, upcomingEntryFilters } from "./upcomin
 import { useCurrentRows } from "./useCurrentRows";
 import { contactsByEntry } from "./upcomingContact";
 import { pastSections, upcomingSections } from "~/lib/appointments/upcomingDays";
-import { isPlannerTree, plannerDayTrees, showsTodos, withDueTodos } from "~/lib/todos/plannerTodos";
+import {
+  isPlannerDay,
+  isPlannerTree,
+  plannerDayTrees,
+  showsTodos,
+  withDueTodos,
+} from "~/lib/todos/plannerTodos";
 import {
   inUpcomingHorizon,
+  pastAuthors,
   pastDocumentsQuery,
   pastQueries,
   pastTextCondition,
@@ -124,6 +132,7 @@ function useListTags(groupId: string, initial: TagRows, asked: readonly string[]
   return {
     tags,
     chosen: asked.flatMap((id) => activeTag(id, tags) ?? []),
+    entryTags,
     todoTags,
     tagsOf: (target: "entry" | "todo", id: string) => (target === "todo" ? todoTags : entryTags).get(id),
   };
@@ -261,14 +270,14 @@ const countListed = (sections: readonly UpcomingSection<UpcomingListItem>[]) => 
  * Everything Upcoming shows, live. `q` (the search box) keeps the entries
  * whose title, place or text and the todos whose title or assignee has every
  * word typed; Upcoming isn't paged, so it filters what it has. `authors` and
- * `tags` (`?author=`, `?tag=`) are each any of: events in their queries
- * (`upcomingEntryFilters`, as `loadUpcoming` reads them), todos here by the
- * tags the group has; an author hides the todos, as Events (`show`) does,
+ * `tags` (`?author=`, `?tag=`) are each any of: the authors in the events'
+ * queries (`upcomingEntryFilters`, as `loadUpcoming` reads them), the tags the
+ * group has here, on events and todos alike; an author hides the todos, as Events (`show`) does,
  * and Todos hides the events. `who` (`?who=`) narrows both by who is on them
  * or assigned (`showsEntry`, `showsTodo`). `view` (`?subtasks=`) `own` lists
  * each dated todo on its own (`splitTrees`), placed by its own due, with a
  * `parentOf` for its "Part of" from the tree rows. `count` is the events and
- * todos listed (the result line's).
+ * todos listed (the result line's), `availableTags` the tags the open sheet offers.
  */
 export function useUpcomingData({
   groupId,
@@ -287,14 +296,21 @@ export function useUpcomingData({
   /** The tag filters in effect: the group's tags among `?tag=`, in the order written. */
   chosenTags: TagRow[];
   count: number;
+  /**
+   * The tags that would show an event or a todo, given the other filters and the text (not the tags
+   * chosen): those on a listed event, or on a todo that places a day's tree. Only the open sheet calls it.
+   */
+  availableTags: () => Set<string>;
 } {
   const { userId } = useGroup();
   const now = useNow(UPCOMING_TICK_MS);
   const tagging = useListTags(groupId, initial, tags);
-  const filters = upcomingEntryFilters(
-    { show, authors, tags },
-    tagging.tags.map((t) => t.id),
-  );
+  const { chosen, entryTags, todoTags } = tagging;
+  const chosenIds = new Set(chosen.map((t) => t.id));
+  /** Whether a record with these tags passes the tag filter: any chosen tag, or none chosen. */
+  const tagged = (on: readonly GroupTagRow[] | undefined) =>
+    !chosen.length || !!on?.some((l) => chosenIds.has(l.id));
+  const filters = upcomingEntryFilters({ show, authors });
   const queries = upcomingQueries(groupId, filters, now);
   const entryRows = useLiveQuery<EntryRow>(queries.entries.sql, queries.entries.params, initial.entryRows);
   const contactRows = useLiveQuery<ContactRow>(
@@ -315,7 +331,8 @@ export function useUpcomingData({
   const roleRows = useLiveQuery<GroupRoleRow>(queries.roles.sql, queries.roles.params, initial.roleRows);
   const roleNames = useMemo(() => roleNamesOf(roleRows), [roleRows]);
   const zone = localTimeZone();
-  const shown =
+  // The events before the tag test: the list and the tag choices both start from them.
+  const anyTag =
     show === "todos"
       ? []
       : support
@@ -326,32 +343,49 @@ export function useUpcomingData({
               matchesText(tokens, e.title, e.place, e.body) &&
               showsEntry(who, peopleOf(e), userId),
           );
-  const sections = upcomingSections(shown, at, zone);
+  const sections = upcomingSections(
+    anyTag.filter((e) => tagged(entryTags.get(e.id))),
+    at,
+    zone,
+  );
   // The trees: the trees' one query, cut per day through
   // Upcoming's last day (`plannerDayTrees`), live: completing a todo drops it out.
   const treesSql = todoTreesQuery(groupId);
   const treeRows = useLiveQuery<TodoRow>(treesSql.sql, treesSql.params, initial.todoRows);
   const treeTodos = useMemo(() => toTodos(treeRows), [treeRows]);
-  const { chosen, todoTags } = tagging;
-  const chosenIds = new Set(chosen.map((t) => t.id));
   // Who, the tags and the text pick todos; a match keeps its subtree and its ancestors as context.
+  const whoAndTextMatch = (t: LocalTodo) =>
+    showsTodo(who, t, userId) &&
+    matchesText(tokens, t.title, t.assigneeName, t.assigneeId ? support.nameOf(t.assigneeId) : null);
   const matches =
     who !== "everyone" || chosen.length || tokens.length
-      ? (t: LocalTodo) =>
-          showsTodo(who, t, userId) &&
-          (!chosen.length || !!todoTags.get(t.id)?.some((l) => chosenIds.has(l.id))) &&
-          matchesText(tokens, t.title, t.assigneeName, t.assigneeId ? support.nameOf(t.assigneeId) : null)
+      ? (t: LocalTodo) => tagged(todoTags.get(t.id)) && whoAndTextMatch(t)
       : undefined;
   const own = view === "own";
+  const treesOf = (matching?: (t: LocalTodo) => boolean) =>
+    (own ? splitTrees : todoTrees)(treeTodos, { now: at, timeZone: todoZone, matches: matching });
+  const through = dueTodosThrough(at, todoZone, UPCOMING_HORIZON_DAYS);
   // Any author hides the todos (an author is who wrote an entry).
-  const todos = showsTodos({ kind: filters.kind, author: authors[0] ?? null })
-    ? plannerDayTrees(
-        (own ? splitTrees : todoTrees)(treeTodos, { now: at, timeZone: todoZone, matches }),
-        at,
-        todoZone,
-        { through: dueTodosThrough(at, todoZone, UPCOMING_HORIZON_DAYS) },
-      )
-    : [];
+  const withTodos = showsTodos({ kind: filters.kind, author: authors[0] ?? null });
+  const todos = withTodos ? plannerDayTrees(treesOf(matches), at, todoZone, { through }) : [];
+  const availableTags = () => {
+    const events = upcomingSections(anyTag, at, zone).flatMap((section) => section.items);
+    const placed = withTodos
+      ? listedMatches(treesOf(whoAndTextMatch), whoAndTextMatch, (t) =>
+          isPlannerDay(todoDayOf(t, at, todoZone), through),
+        )
+      : [];
+    return new Set([
+      ...tagIdsOn(
+        events.map((e) => e.id),
+        entryTags,
+      ),
+      ...tagIdsOn(
+        placed.map((t) => t.id),
+        todoTags,
+      ),
+    ]);
+  };
   // On their own, a subtask's "Part of" (and its quick add's chain): its parent among the tree rows.
   const byId = useMemo(() => (own ? new Map(treeTodos.map((t) => [t.id, t])) : null), [own, treeTodos]);
   const tree = useSubtaskProgress(groupId, initial.progressRows);
@@ -371,6 +405,7 @@ export function useUpcomingData({
     tags: tagging.tags,
     chosenTags: chosen,
     count: countListed(listed),
+    availableTags,
     tagsOf: tagging.tagsOf,
     progressOf: tree.progressOf,
     parentOf: byId ? (parentId: string) => byId.get(parentId) : undefined,
@@ -382,6 +417,11 @@ export type PastData = UpcomingListData & {
   pastTags: TagRow[];
   /** How many past events match, every page (the result line's count). */
   count: number;
+  /**
+   * Who logged a past event the tab would list, given the text and the carried tags (not the people
+   * chosen), as lower-cased ids. Only the open sheet calls it.
+   */
+  availableAuthors: () => Set<string>;
   hasOlder: boolean;
   loadingOlder: boolean;
   loadOlder: () => void;
@@ -394,7 +434,8 @@ export type PastData = UpcomingListData & {
  * (`plannerEntryFilters`, as `loadPast` reads them). `q` (the search box) is
  * matched over every past event's text (`pastTextCondition`), and the
  * matching ids go into the paged local query, so an event older than the
- * loaded page is found too; `count` is every match the list shows.
+ * loaded page is found too; `count` is every match the list shows. The text
+ * is read for every author, and the authors narrow only the paged query and the count.
  */
 export function usePastEvents({
   groupId,
@@ -412,28 +453,30 @@ export function usePastEvents({
   const now = useNow(UPCOMING_TICK_MS);
   const tagging = useListTags(groupId, initial, tags);
   const pastTags = tagging.chosen;
-  const filters = plannerEntryFilters(
-    authors,
-    tags,
-    tagging.tags.map((t) => t.id),
-  );
+  const filtersBy = (people: readonly string[]) =>
+    plannerEntryFilters(
+      people,
+      tags,
+      tagging.tags.map((t) => t.id),
+    );
+  const anyAuthor = filtersBy([]);
   const filterKey = `${authors.join(",")}\n${pastTags.map((t) => t.id).join(",")}\n${q.trim()}`;
   const [paging, setPaging] = useState({ filterKey, limit: PAGE_SIZE });
   const requested = paging.filterKey === filterKey ? paging.limit : PAGE_SIZE;
 
   const previews = useDocumentPreviews(
-    pastDocumentsQuery(groupId, filters, initial.cutoff),
+    pastDocumentsQuery(groupId, anyAuthor, initial.cutoff),
     initial.documentRows,
   );
-  const textSql = pastTextQuery(groupId, filters, initial.cutoff);
+  const textSql = pastTextQuery(groupId, anyAuthor, initial.cutoff);
   const textRows = useLiveQuery<PastTextRow>(textSql.sql, textSql.params, initial.textRows);
   const match = useMemo(() => pastTextCondition(textRows, previews, q), [textRows, previews, q]);
   const count = useMemo(
-    () => pastTextCount(textRows, previews, q, new Date(now)),
-    [textRows, previews, q, now],
+    () => pastTextCount(textRows, previews, q, new Date(now), authors),
+    [textRows, previews, q, now, authors],
   );
 
-  const queries = pastQueries(groupId, { ...filters, match }, requested, initial.cutoff);
+  const queries = pastQueries(groupId, { ...filtersBy(authors), match }, requested, initial.cutoff);
   const entries = useLiveRows<EntryRow>(queries.entries.sql, queries.entries.params, initial.entryRows);
   const contacts = useLiveRows<ContactRow>(
     queries.contacts.sql,
@@ -461,6 +504,7 @@ export function usePastEvents({
     tags: tagging.tags,
     pastTags,
     count,
+    availableAuthors: () => pastAuthors(textRows, previews, q, at),
     tagsOf: tagging.tagsOf,
     hasOlder: page.hasOlder,
     loadingOlder: page.loading,

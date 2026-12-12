@@ -1,8 +1,12 @@
 import { Link } from "react-router";
+import { Notice } from "~/components/ui/plain";
 
+import { FRAME_WORDS } from "../layout/frameWords";
 import type { LayoutContent } from "../layout/content";
+import { useSiteLanguage } from "../site/language";
 import { screenshotFrame, screenshotSize, screenshotSources, type ScreenshotRef } from "../site/screenshots";
 import { MarketingIcon } from "./icons";
+import { Inline } from "./LegalPage";
 import {
   BAND_ALT,
   BAND_PAGE,
@@ -11,13 +15,21 @@ import {
   H1,
   H2,
   H3,
+  H3_SECTION,
   ICON_TILE,
   INTRO,
   LEAD,
   OPENING,
   SECTION,
 } from "./look";
-import type { FaqGroup, GalleryContent, PageIntroContent, ProseContent, ShowcaseContent } from "./types";
+import type {
+  FaqGroup,
+  GalleryContent,
+  PageIntroContent,
+  ProseContent,
+  ShowcaseContent,
+  ShowcaseGroupContent,
+} from "./types";
 
 /**
  * Section components for the inner pages (features, FAQ, about), beside the
@@ -30,9 +42,6 @@ export function PageIntro({ content }: { content: PageIntroContent }) {
   return (
     <section aria-labelledby="page-heading" className={OPENING}>
       <div className={`${CONTAINER} ${SECTION}`}>
-        {content.eyebrow && (
-          <p className="badge badge-soft badge-primary badge-lg mb-5 font-medium">{content.eyebrow}</p>
-        )}
         <h1 id="page-heading" className={`max-w-3xl ${H1}`}>
           {content.heading}
         </h1>
@@ -166,11 +175,12 @@ const PHONE_SIZES = "(max-width: 340px) 100vw, 300px";
 const DESKTOP_SIZES = "(max-width: 600px) 90vw, 500px";
 
 /**
- * One feature at length on its own band: text and points beside its
+ * One feature at length on its own band: text beside its
  * screenshot (alternating sides from `sm`; a desktop picture takes half the
  * row, a phone one a 300 px track). With no screenshot, its icon
  * stands large in the image's column instead (decorative, so hidden from
- * assistive tech; the phone keeps the small tile above the heading).
+ * assistive tech; the phone keeps the small tile above the heading). Its
+ * heading is an `h3`, inside a group.
  */
 export function Showcase({
   content,
@@ -197,29 +207,22 @@ export function Showcase({
       aria-labelledby={`${content.id}-heading`}
       className={`${band === "alt" ? BAND_ALT : BAND_PAGE} scroll-mt-16`}
     >
+      {content.alsoAt?.map((id) => (
+        <span key={id} id={id} className="block scroll-mt-16" />
+      ))}
       <div className={`${CONTAINER} ${SECTION} grid items-center gap-10 sm:gap-14 ${tracks}`}>
         <div className={flip ? "sm:order-2" : ""}>
           <span className={`${ICON_TILE} ${content.image ? "" : "sm:hidden"}`}>
             <MarketingIcon name={content.icon} className="size-6" />
           </span>
-          <h2 id={`${content.id}-heading`} className={`mt-4 ${H2}`}>
+          <h3 id={`${content.id}-heading`} className={`mt-4 ${H3_SECTION}`}>
             {content.heading}
-          </h2>
+          </h3>
           {content.paragraphs.map((p) => (
             <p key={p} className={`mt-4 ${INTRO}`}>
               {p}
             </p>
           ))}
-          {content.points && (
-            <ul className="mt-6 space-y-3">
-              {content.points.map((point) => (
-                <li key={point} className="flex gap-3 text-lg">
-                  <span aria-hidden="true" className="mt-3 size-2 shrink-0 rounded-full bg-primary" />
-                  <span className="leading-relaxed">{point}</span>
-                </li>
-              ))}
-            </ul>
-          )}
         </div>
         {content.image ? (
           <Screenshot image={content.image} eager={eager} className={aside} />
@@ -235,6 +238,49 @@ export function Showcase({
           </div>
         )}
       </div>
+    </section>
+  );
+}
+
+/** The band of the section at this place on the page, the first set apart from the jump links. */
+const bandAt = (place: number) => (place % 2 === 0 ? "alt" : "page");
+
+/**
+ * A run of showcases, alternating sides and bands by each one's place on the
+ * page: `start` is how many come before this run. The page's first screenshot
+ * is near the fold on wide screens, so it loads at once.
+ */
+function ShowcaseList({ sections, start = 0 }: { sections: ShowcaseContent[]; start?: number }) {
+  return sections.map((section, i) => {
+    const place = start + i;
+    return (
+      <Showcase
+        key={section.id}
+        content={section}
+        flip={place % 2 === 1}
+        band={bandAt(place)}
+        eager={place === 0}
+      />
+    );
+  });
+}
+
+/**
+ * Features that belong together: the group's `h2` on its first section's
+ * band, then each section under an `h3`. `start` is how many sections come
+ * before the group on the page.
+ */
+export function ShowcaseGroup({ content, start }: { content: ShowcaseGroupContent; start: number }) {
+  return (
+    <section id={content.id} aria-labelledby={`${content.id}-heading`} className="scroll-mt-16">
+      <div className={bandAt(start) === "alt" ? BAND_ALT : BAND_PAGE}>
+        <div className={`${CONTAINER} pt-16 sm:pt-24`}>
+          <h2 id={`${content.id}-heading`} className={H2}>
+            {content.heading}
+          </h2>
+        </div>
+      </div>
+      <ShowcaseList sections={content.sections} start={start} />
     </section>
   );
 }
@@ -305,6 +351,7 @@ export function Prose({ content, words }: { content: ProseContent; words: Layout
  * what the page shows and its `FAQPage` JSON-LD are the same text.
  */
 export function FaqList({ groups }: { groups: FaqGroup[] }) {
+  const draftTitle = FRAME_WORDS[useSiteLanguage()].legal.draftTitle;
   return (
     <div className={`${CONTAINER} py-10 sm:py-16`}>
       {groups.map((group) => (
@@ -321,9 +368,16 @@ export function FaqList({ groups }: { groups: FaqGroup[] }) {
             {group.items.map((item) => (
               <div key={item.question} className="py-5" data-faq-item>
                 <h3 className={H3}>{item.question}</h3>
+                {item.draft ? (
+                  <div role="note" data-draft className="mt-3">
+                    <Notice tone="warning">
+                      <strong>{draftTitle}</strong>
+                    </Notice>
+                  </div>
+                ) : null}
                 {item.answer.map((p) => (
                   <p key={p} className="mt-2 leading-relaxed text-base-content/80">
-                    {p}
+                    <Inline text={p} />
                   </p>
                 ))}
               </div>

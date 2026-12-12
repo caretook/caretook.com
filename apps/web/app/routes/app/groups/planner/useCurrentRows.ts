@@ -5,8 +5,8 @@ import { useState } from "react";
 /**
  * Whether rows from `useLiveRows` are `query`'s own: the watch has answered
  * it (`fresh`), or they're still the loader's and the query is the one they
- * came with. False while a query that changed on its own (a deleted tag, the
- * day) still shows the rows of the one before it.
+ * came with. False while a query that changed on its own (the day turned)
+ * still shows the rows of the one before it.
  */
 export const useCurrentRows = <T>(
   query: LocalQuery,

@@ -96,12 +96,22 @@ export const documentsQuery = (groupId: string): LocalQuery => ({
   params: [groupId],
 });
 
-/** A note's or event's live, stored files, newest first. */
+/** A note's, event's or symptom's live, stored files, newest first. */
 export const entryFilesQuery = (entryId: string): LocalQuery => ({
   sql: `SELECT * FROM recipient_document
         WHERE entry_id = ? AND deleted_at IS NULL AND state = 'ready'
         ORDER BY created_at DESC, id DESC`,
   params: [entryId],
+});
+
+/** The live, stored files on the group's live symptoms, newest first (`entryFilesQuery`'s rows, for them all). */
+export const symptomFilesQuery = (groupId: string): LocalQuery => ({
+  sql: `SELECT d.* FROM recipient_document d
+        JOIN timeline_entry e ON e.id = d.entry_id AND e.group_id = d.group_id
+        WHERE d.group_id = ? AND e.kind = 'symptom' AND e.deleted_at IS NULL
+          AND d.deleted_at IS NULL AND d.state = 'ready'
+        ORDER BY d.created_at DESC, d.id DESC`,
+  params: [groupId],
 });
 
 /** Every live, stored document on the device, in every group: what it keeps for offline is chosen from these. */
@@ -200,3 +210,22 @@ export const documentOnDevice = async (db: SyncDb, id: string) =>
 /** How many changes wait in PowerSync's upload queue (`ps_crud`). */
 export const uploadQueueLength = (db: SyncDb) =>
   db.powersync.get<Computed<{ n: number }>>("SELECT count(*) AS n FROM ps_crud").then((row) => Number(row.n));
+
+/**
+ * Whether entry `entryId` may still reach the server from this device: changes
+ * wait in the upload queue, or the one that creates the entry was set aside
+ * ("Changes not saved", where Try again can send it). One statement, so a
+ * change the uploader is moving from the queue to the list is seen in one of
+ * them. A refused or dismissed create is never coming; with a later change set
+ * aside, the server has the entry.
+ */
+export const entryOnItsWay = async (db: SyncDb, entryId: string): Promise<boolean> => {
+  const row = await db.powersync.get<Computed<{ waits: number }>>(
+    `SELECT EXISTS (SELECT 1 FROM ps_crud) OR EXISTS (
+       SELECT 1 FROM unsaved_change
+       WHERE table_name = 'timeline_entry' AND row_id = ? AND op = 'PUT' AND outcome = 'set_aside'
+     ) AS waits`,
+    [entryId],
+  );
+  return Boolean(row.waits);
+};

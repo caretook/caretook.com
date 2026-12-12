@@ -23,12 +23,12 @@ import {
   waitingFileKey,
 } from "./deviceFiles";
 import { FILE_AAD, open, PREVIEW_AAD, seal, wrapFileKey } from "./documentFile";
-import { documentOnDevice, uploadQueueLength } from "./documents.sync";
+import { documentOnDevice, entryOnItsWay } from "./documents.sync";
 import { groupKeyFor } from "./groupKey";
 import { isNetworkError } from "../sync/networkError";
 
-// The outbox: files added offline (`addDocument`'s `whenOffline: "wait"`),
-// stored sealed in `deviceFiles` until they upload. The drain takes the open
+// The outbox: files added offline (`addDocument`'s `whenOffline: "wait"`), or
+// held while their entry is on its way up (`addEntryFile`), stored sealed in `deviceFiles` until they upload. The drain takes the open
 // user's entries oldest first: the group key, the file key wrapped under it
 // (once, kept with the entry, so a repeat `begin` is the same document's),
 // `begin`, the PUTs, `confirm`, then the entry is marked confirmed and stays,
@@ -38,8 +38,9 @@ import { isNetworkError } from "../sync/networkError";
 // confirmed entry again. An entry
 // answered `exists` past the server's hold asks `confirm` first, so one whose
 // mark failed after its confirm isn't uploaded again as a second document. A file on
-// a note or event waits until PowerSync's upload queue is empty, so the entry
-// it's on reaches the server first. No connection, a "slow down" (408, 429), a store
+// an entry waits while the entry may still be on its way (`entryOnItsWay`:
+// PowerSync's upload queue isn't empty, or the entry was set aside), so the
+// entry reaches the server first. No connection, a "slow down" (408, 429), a store
 // fault, a store 403 (an expired link; up to `STORE_FORBIDDEN_TRIES`) or a
 // server fault leave the entry for the next drain; any other
 // refusal, the store's 4xx too (`storeRefused`), stays on it (`refused`, its
@@ -146,8 +147,11 @@ const readyOnServer = async (id: string, userId: string): Promise<boolean | null
   }
 };
 
-/** What became of one entry: `stop` ends the drain (no connection), `next` goes on to the next entry. */
-type Outcome = "stop" | "next";
+/**
+ * What became of one entry: `next` goes on to the next entry; `unreachable`
+ * (no connection) and `stop` (no session, a "slow down") end the drain.
+ */
+type Outcome = "unreachable" | "stop" | "next";
 
 const uploadOne = async (db: SyncDb, userId: string, entry: WaitingFile, again = true): Promise<Outcome> => {
   const { id, groupId } = entry;
@@ -194,10 +198,10 @@ const uploadOne = async (db: SyncDb, userId: string, entry: WaitingFile, again =
     const code = refusalCode(error);
     if (!code) {
       // No connection, no session or a "slow down": nothing else gets through either.
-      const blocked =
-        isNetworkError(error) ||
-        (error instanceof ORPCError && (error.code === "UNAUTHORIZED" || SLOW_DOWN.has(error.status)));
       console.warn(`Outbox: document ${id} waits for the next drain`, error);
+      if (isNetworkError(error)) return "unreachable";
+      const blocked =
+        error instanceof ORPCError && (error.code === "UNAUTHORIZED" || SLOW_DOWN.has(error.status));
       return blocked ? "stop" : "next";
     }
     if (code === "documentService:exists") {
@@ -221,51 +225,63 @@ const uploadOne = async (db: SyncDb, userId: string, entry: WaitingFile, again =
     }
     // A partial upload the server dropped: the next `begin` starts it afresh.
     if (code === "documentService:sizeMismatch") return "next";
-    // The note or event it's on may still be on its way up.
-    if (code === "documentService:notFound" && (await uploadQueueLength(db)) > 0) return "next";
+    // The entry it's on may still be on its way up.
+    if (
+      code === "documentService:notFound" &&
+      "entryId" in entry.target &&
+      (await entryOnItsWay(db, entry.target.entryId))
+    )
+      return "next";
     console.warn(`Outbox: document ${id} was refused (${code})`);
     await markRefused(userId, id, code);
     return "next";
   }
 };
 
-const drainOnce = async (db: SyncDb, userId: string) => {
+/** One pass over `userId`'s waiting files; false when it ended for want of a connection. */
+const drainOnce = async (db: SyncDb, userId: string): Promise<boolean> => {
   for (const entry of await waiting(userId)) {
-    if (!navigator.onLine || syncUserId() !== userId) return;
+    if (syncUserId() !== userId) return true;
+    if (!navigator.onLine) return false;
     if (entry.confirmed) {
       await settleIfArrived(db, userId, entry.id, entry.confirmed);
       continue;
     }
     if (entry.refused) continue;
-    if ("entryId" in entry.target && (await uploadQueueLength(db)) > 0) continue;
+    if ("entryId" in entry.target && (await entryOnItsWay(db, entry.target.entryId))) continue;
     // Removed meanwhile (its Remove, or another tab's drain).
     const current = await waitingFile(userId, entry.id);
     if (!current || current.refused || current.confirmed) continue;
-    if ((await uploadOne(db, userId, current)) === "stop") return;
+    const outcome = await uploadOne(db, userId, current);
+    if (outcome !== "next") return outcome !== "unreachable";
   }
+  return true;
 };
 
 /** One drain at a time across this device's tabs, where the browser can say so. */
-const oneAtATime = async (work: () => Promise<void>): Promise<void> => {
-  if (typeof navigator.locks?.request === "function") await navigator.locks.request("caretook-outbox", work);
-  else await work();
-};
+const oneAtATime = async (work: () => Promise<boolean>): Promise<boolean> =>
+  typeof navigator.locks?.request === "function" ? navigator.locks.request("caretook-outbox", work) : work();
 
-let tail: Promise<void> = Promise.resolve();
-let next: Promise<void> | null = null;
+let tail: Promise<unknown> = Promise.resolve();
+let next: Promise<boolean> | null = null;
 
 /**
  * Upload `userId`'s waiting files, oldest first. One drain runs at a time;
  * asked while one runs, one more follows it (asks meanwhile share it).
+ * Resolves to false when it ended because the server or store couldn't be
+ * reached.
  */
-export const drainOutbox = (db: SyncDb, userId: string): Promise<void> => {
+export const drainOutbox = (db: SyncDb, userId: string): Promise<boolean> => {
   if (next) return next;
   const drain = tail
     .then(() => {
       next = null;
       return oneAtATime(() => drainOnce(db, userId));
     })
-    .catch((error: unknown) => console.warn("Outbox: the drain failed", error));
+    .catch((error: unknown) => {
+      console.warn("Outbox: the drain failed", error);
+      return true;
+    });
   next = drain;
   tail = drain;
   return drain;

@@ -1,24 +1,20 @@
-import { useCallback, useEffect, useRef } from "react";
-import { useLocation, useNavigate } from "react-router";
+import { useCallback } from "react";
+import { useNavigate } from "react-router";
+import { useLatestSearch } from "~/components/ui";
 
 /**
- * Changes the timeline's search string from the one in the URL at the
- * moment of the call (an Undo seconds later sees what changed since),
- * replacing the history entry and keeping the scroll, as every filter does.
+ * Changes the timeline's search string from the router's at the moment of
+ * the call, a pending one first (an Undo seconds later sees what changed
+ * since; a chip's x right after a day jump keeps the day), replacing the
+ * history entry and keeping the scroll, as every filter does.
  */
 export function useSearchWriter() {
-  const { search } = useLocation();
+  const latestSearch = useLatestSearch();
   const navigate = useNavigate();
-  const latest = useRef(search);
-  useEffect(() => {
-    latest.current = search;
-  }, [search]);
   return useCallback(
     (change: (search: string) => string) => {
-      const next = change(latest.current);
-      latest.current = next;
-      void navigate({ search: next }, { replace: true, preventScrollReset: true });
+      void navigate({ search: change(latestSearch()) }, { replace: true, preventScrollReset: true });
     },
-    [navigate],
+    [latestSearch, navigate],
   );
 }

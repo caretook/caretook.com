@@ -42,21 +42,16 @@ const shared = (db: SyncDb, groupId: string, documents: LocalQuery) =>
 
 /**
  * The Planner tab's rows at `now`, with the recipient (whose zone the due
- * todos are worked out in). `asked` filters as `useUpcomingData` does
- * (`upcomingEntryFilters`: a tag the group doesn't have is no filter).
+ * todos are worked out in). `asked` filters the window as `useUpcomingData`
+ * does (`upcomingEntryFilters`); the tags are the hook's to apply.
  */
 export const loadUpcoming = async (
   db: SyncDb,
   groupId: string,
-  asked: Pick<UpcomingFilters, "show" | "authors" | "tags">,
+  asked: Pick<UpcomingFilters, "show" | "authors">,
   now = new Date(),
 ) => {
-  const tagRows = await readRows<TagRow>(db, tagsQuery(groupId));
-  const filters = upcomingEntryFilters(
-    asked,
-    tagRows.map((t) => t.id),
-  );
-  const queries = upcomingQueries(groupId, filters, now);
+  const queries = upcomingQueries(groupId, upcomingEntryFilters(asked), now);
   const [
     entryRows,
     contactRows,
@@ -68,6 +63,7 @@ export const loadUpcoming = async (
     peopleRows,
     needRows,
     roleRows,
+    tagRows,
   ] = await Promise.all([
     readRows<EntryRow>(db, queries.entries),
     readRows<ContactRow>(db, queries.contacts),
@@ -81,6 +77,7 @@ export const loadUpcoming = async (
     readRows<EntryMemberRow>(db, queries.people),
     readRows<WindowNeedRow>(db, queries.needs),
     readRows<GroupRoleRow>(db, queries.roles),
+    readRows<TagRow>(db, tagsQuery(groupId)),
   ]);
   return {
     entryRows,
@@ -107,7 +104,8 @@ export type UpcomingRows = Awaited<ReturnType<typeof loadUpcoming>>;
  * for the visit, so a growing page never waits on a moving query; an event
  * that starts while you look shows on the next visit. `authors` and `tags`
  * filter as `usePastEvents` does (`plannerEntryFilters`); with the search
- * box's text `q`, only the matching events (`pastTextCondition`).
+ * box's text `q`, only the matching events (`pastTextCondition`). The text
+ * and documents are every author's, as the hook reads them.
  */
 export const loadPast = async (
   db: SyncDb,
@@ -118,17 +116,19 @@ export const loadPast = async (
 ) => {
   const cutoff = historyCutoff(now);
   const tagRows = await readRows<TagRow>(db, tagsQuery(groupId));
-  const filters = plannerEntryFilters(
-    authors,
-    tags,
-    tagRows.map((t) => t.id),
-  );
+  const filtersBy = (people: readonly string[]) =>
+    plannerEntryFilters(
+      people,
+      tags,
+      tagRows.map((t) => t.id),
+    );
+  const anyAuthor = filtersBy([]);
   const [textRows, [memberRows, documentRows, targetRows, entryTagRows]] = await Promise.all([
-    readRows<PastTextRow>(db, pastTextQuery(groupId, filters, cutoff)),
-    shared(db, groupId, pastDocumentsQuery(groupId, filters, cutoff)),
+    readRows<PastTextRow>(db, pastTextQuery(groupId, anyAuthor, cutoff)),
+    shared(db, groupId, pastDocumentsQuery(groupId, anyAuthor, cutoff)),
   ]);
   const match = pastTextCondition(textRows, toPreviews(documentRows), q);
-  const queries = pastQueries(groupId, { ...filters, match }, PAGE_SIZE, cutoff);
+  const queries = pastQueries(groupId, { ...filtersBy(authors), match }, PAGE_SIZE, cutoff);
   const [entryRows, contactRows] = await Promise.all([
     readRows<EntryRow>(db, queries.entries),
     readRows<ContactRow>(db, queries.contacts),

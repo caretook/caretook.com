@@ -1,11 +1,15 @@
 import { describe, expect, test } from "vitest";
+import { userEvent } from "vitest/browser";
 import { BRAND } from "~/components/brand";
+import { faqItems } from "../faq/content";
+import { faqItemsEs } from "../faq/content.es";
 import * as faq from "../faq/route";
-import { content as features } from "../features/content";
+import { content as features, featureSections } from "../features/content";
 import { homeContent } from "../home/content";
 import { homeContentEs } from "../home/content.es";
 import { contentEs as featuresEs } from "../features/content.es";
 import { layoutContentEs } from "../layout/content.es";
+import { inlineParts } from "./legal";
 import { Showcase } from "./PageSections";
 import type { ShowcaseContent } from "./types";
 import { textContrast } from "../../../../test/contrast";
@@ -86,14 +90,68 @@ test.each([360, 1280])(
   },
 );
 
+// The descriptor's clause after its comma links to About's founders' story.
+describe("the hero's founders link", () => {
+  const clause = (text: string) => text.slice(text.indexOf(", ") + 2).replace(/\.$/, "");
+  const link = (screen: Awaited<ReturnType<typeof openMarketing>>["screen"], text: string) =>
+    screen.getByRole("link", { name: clause(text), exact: true });
+
+  test("at /: a link in the primary colour, not underlined, that opens About at its who section", async () => {
+    const { screen, location } = await openMarketing("/", { width: 1280, scrolls: true });
+    const { descriptor } = homeContent.hero.lockup;
+    const a = link(screen, descriptor);
+    await expect.element(a).toBeVisible();
+    const paragraph = document.querySelector('[data-lockup-part="descriptor"]');
+    expect(paragraph?.textContent).toBe(descriptor);
+    expect(a.element().closest('[data-lockup-part="descriptor"]')).toBe(paragraph);
+    const style = getComputedStyle(a.element());
+    expect(style.textDecorationLine).toBe("none");
+    // The tagline above wears the same primary ink.
+    const tagline = document.querySelector('[data-lockup] [data-logo-part="tagline"]');
+    expect(style.color).toBe(getComputedStyle(tagline as Element).color);
+    expect(style.color).not.toBe(getComputedStyle(paragraph as Element).color);
+    // Focused by keyboard it shows an outline.
+    for (let i = 0; i < 20 && document.activeElement !== a.element(); i++) await userEvent.tab();
+    await expect.element(a).toHaveFocus();
+    expect(getComputedStyle(a.element()).outlineStyle, "focus is visible").not.toBe("none");
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => location()).toBe("/about");
+    await expect.poll(() => document.getElementById("who-heading")).not.toBeNull();
+    const heading = document.getElementById("who-heading") as HTMLElement;
+    expect(heading.closest("section")?.id).toBe("who");
+    await expect.poll(() => heading.getBoundingClientRect().top).toBeLessThan(window.innerHeight / 2);
+  });
+
+  test("at /es: the link's address is the Spanish About page's #who", async () => {
+    const { screen } = await openMarketing("/es", { width: 1280 });
+    const a = link(screen, homeContentEs.hero.lockup.descriptor);
+    await expect.element(a).toBeVisible();
+    expect(
+      new URL((a.element() as HTMLAnchorElement).href).pathname +
+        new URL((a.element() as HTMLAnchorElement).href).hash,
+    ).toBe("/es/about#who");
+  });
+
+  test("at 375 wide the hero's two buttons end within the first screen", async () => {
+    const { screen } = await openMarketing("/", { width: 375 });
+    await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
+    const { primary, secondary } = homeContent.hero;
+    const section = document.querySelector("#hero-heading")?.closest("section");
+    for (const label of [primary.label, secondary?.label ?? ""]) {
+      const button = [...(section?.querySelectorAll("a") ?? [])].find((el) => el.textContent === label);
+      expect(button?.getBoundingClientRect().bottom ?? Infinity, label).toBeLessThanOrEqual(667);
+    }
+  });
+});
+
 describe("the features page's jump links", () => {
-  test.each([420, 1280])("at %i: one On this page nav, a link to each block, one h2 each", async (width) => {
+  test.each([420, 1280])("at %i: one On this page nav, a link to each group, one h2 each", async (width) => {
     const { screen } = await openMarketing("/features", { width });
     const nav = screen.getByRole("navigation", { name: "On this page" });
     await expect.element(nav).toBeVisible();
     expect(document.querySelectorAll("h1")).toHaveLength(1);
     const links = [...nav.element().querySelectorAll("a")];
-    expect(links).toHaveLength(features.showcases.length);
+    expect(links).toHaveLength(features.groups.length);
     for (const link of links) {
       const id = decodeURIComponent(new URL(link.href).hash.slice(1));
       const block = document.getElementById(id);
@@ -105,6 +163,58 @@ describe("the features page's jump links", () => {
     if (width === 420) expect(row && row.scrollWidth > row.clientWidth, "row scrolls sideways").toBe(true);
     expect(scrollsSideways(), "no horizontal scroll").toBe(false);
   });
+
+  test("on /es/features: a link to each group, in order, each headed by its h2", async () => {
+    const { screen } = await openMarketing("/es/features", { width: 1280 });
+    const nav = screen.getByRole("navigation", { name: layoutContentEs.sections.onThisPage });
+    await expect.element(nav).toBeVisible();
+    const links = [...nav.element().querySelectorAll("a")];
+    expect(links.map((a) => decodeURIComponent(new URL(a.href).hash.slice(1)))).toEqual(
+      featuresEs.groups.map((g) => g.id),
+    );
+    for (const { id, heading } of featuresEs.groups) {
+      const block = document.getElementById(id);
+      expect(block?.tagName, `block #${id}`).toBe("SECTION");
+      expect(
+        [...(block?.querySelectorAll("h2") ?? [])].map((h) => h.textContent),
+        `#${id}`,
+      ).toEqual([heading]);
+    }
+  });
+});
+
+test("/features: headings never skip a level going down, and each section's is an h3", async () => {
+  const { screen } = await openMarketing("/features", { width: 1280 });
+  await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
+  let above = 0;
+  for (const heading of document.querySelectorAll("h1, h2, h3, h4, h5, h6")) {
+    const level = Number(heading.tagName.slice(1));
+    expect(level, `"${heading.textContent}" after an h${above}`).toBeLessThanOrEqual(above + 1);
+    above = level;
+  }
+  for (const { id } of featureSections) {
+    expect(document.getElementById(`${id}-heading`)?.tagName, id).toBe("H3");
+  }
+});
+
+test("/features: a merged section's old id is an anchor inside it, with its scroll offset, and no section has a list", async () => {
+  const { screen } = await openMarketing("/features", { width: 1280 });
+  await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
+  const merged = featureSections.filter((s) => s.alsoAt?.length);
+  expect(merged.length).toBeGreaterThan(0);
+  for (const section of merged) {
+    const block = document.getElementById(section.id);
+    for (const id of section.alsoAt ?? []) {
+      const anchor = document.getElementById(id);
+      expect(anchor?.closest("section"), `#${id} inside #${section.id}`).toBe(block);
+      const offset = (el: Element | null) => (el ? getComputedStyle(el).scrollMarginTop : "none");
+      expect(offset(anchor), `#${id} offset`).toBe(offset(block));
+      expect(offset(block)).not.toBe("none");
+    }
+  }
+  for (const group of features.groups) {
+    expect(document.getElementById(group.id)?.querySelectorAll("ul, ol"), group.id).toHaveLength(0);
+  }
 });
 
 // A showcase with no picture shows its icon large instead, hidden from assistive
@@ -122,7 +232,7 @@ describe.each(["light", "dark"] as const)("a showcase without a picture in %s", 
     expect(panel?.getAttribute("aria-hidden")).toBe("true");
     const width = panel?.getBoundingClientRect().width ?? 0;
     expect(width, "icon column").toBeGreaterThan(200);
-    const text = document.querySelector("#bare h2")?.parentElement;
+    const text = document.querySelector("#bare h3")?.parentElement;
     expect(text?.getBoundingClientRect().width ?? 0, "text wider than the icon panel").toBeGreaterThan(width);
     const icon = panel?.querySelector("svg");
     if (!icon) throw new Error("no large icon");
@@ -148,6 +258,35 @@ test("the FAQ's JSON-LD matches its visible questions and answers", async () => 
   const faqPage = ld.find((d) => d["@type"] === "FAQPage");
   expect(visible.length).toBeGreaterThan(0);
   expect(faqPage?.mainEntity?.map((e) => ({ q: e.name, a: e.acceptedAnswer.text }))).toEqual(visible);
+});
+
+test("on /faq a link written in an answer is drawn as that link, and no answer shows its markup", async () => {
+  const { screen } = await openMarketing("/faq");
+  await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
+  const links = faqItems.flatMap((item) =>
+    item.answer.flatMap((p) => inlineParts(p).filter((part) => typeof part !== "string")),
+  );
+  expect(links.length).toBeGreaterThan(0);
+  const drawn = [...document.querySelectorAll("[data-faq-item] a")].map((a) => ({
+    text: a.textContent?.trim(),
+    href: a.getAttribute("href"),
+  }));
+  for (const link of links) expect(drawn).toContainEqual({ text: link.text, href: link.href });
+  for (const item of document.querySelectorAll("[data-faq-item]"))
+    expect(item.textContent).not.toContain("](");
+});
+
+test.each([
+  ["/faq", faqItems],
+  ["/es/faq", faqItemsEs],
+])("%s draws every item and marks as drafts exactly the ones flagged as drafts", async (path, items) => {
+  const { screen } = await openMarketing(path);
+  await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
+  const marked = [...document.querySelectorAll("[data-faq-item]")]
+    .filter((item) => item.querySelector("[data-draft]"))
+    .map((item) => item.querySelector("h3")?.textContent?.trim());
+  expect(document.querySelectorAll("[data-faq-item]").length).toBe(items.length);
+  expect(marked).toEqual(items.filter((item) => "draft" in item && item.draft).map((item) => item.question));
 });
 
 describe.each(["light", "dark"] as const)("every primary icon in %s", (theme) => {

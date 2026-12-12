@@ -54,6 +54,12 @@ describe("timelineUrls", () => {
       "/app/groups/g/timeline/e1/edit?kind=symptom",
     );
   });
+
+  it("builds a symptom's file's path, carrying the timeline's filters", () => {
+    expect(appUrls.symptomFile("g", "e 1/x", "d 1", { search: "?kind=symptom&type=spo2" })).toBe(
+      "/app/groups/g/timeline/e%201%2Fx/files/d%201?kind=symptom",
+    );
+  });
 });
 
 describe("appUrls.newDose", () => {

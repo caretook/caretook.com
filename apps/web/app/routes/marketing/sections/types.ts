@@ -20,7 +20,7 @@ export type Cta = { label: string; href: string };
  */
 export type HeroLockup = { descriptor: string };
 
-type HeroCopy = { eyebrow?: string; lead: string; primary: Cta; secondary?: Cta };
+type HeroCopy = { lead: string; primary: Cta; secondary?: Cta };
 
 /** A hero leads with either home's lockup or the page's own `h1` heading. */
 export type HeroContent = HeroCopy &
@@ -60,7 +60,6 @@ export type CtaBandContent = {
 
 /** A page's opening: its only `h1` and a lead, with no calls to action. */
 export type PageIntroContent = {
-  eyebrow?: string;
   heading: string;
   lead: string;
 };
@@ -71,10 +70,13 @@ export type ShowcaseContent = {
   icon: MarketingIconName;
   heading: string;
   paragraphs: string[];
-  /** Short points under the text. */
-  points?: string[];
+  /** Ids of sections merged into this one: each stays a link target, drawn as an empty anchor. */
+  alsoAt?: string[];
   image?: ScreenshotRef;
 };
+
+/** Features that belong together, under a heading of their own. */
+export type ShowcaseGroupContent = { id: string; heading: string; sections: ShowcaseContent[] };
 
 /** A row of app screenshots with a heading. */
 export type GalleryContent = {
@@ -97,8 +99,10 @@ export type ProseContent = {
 
 export type FaqItem = {
   question: string;
-  /** One or more paragraphs. */
+  /** One or more paragraphs; a paragraph may hold `[text](/path)` links. */
   answer: string[];
+  /** True until legal review: the page marks the answer as a draft. */
+  draft?: boolean;
 };
 
 export type FaqGroup = {

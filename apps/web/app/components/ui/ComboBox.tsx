@@ -21,11 +21,18 @@ import { useText } from "~/lib/i18n/useText";
 /** One choice in a combo box: `description` is a second, dimmer line; `icon` says what it is (decorative). */
 export type ComboBoxOption = { id: string; label: string; description?: string; icon?: LucideIcon };
 
-/** A titled run of choices after the plain ones (ids unique across the whole list). */
+/** A titled run of choices after the plain ones (ids unique across the whole list); with none, it isn't shown. */
 export type ComboBoxSection = { id: string; heading: string; options: readonly ComboBoxOption[] };
 
 /** Every choice is shown as given: the caller filters. */
 const SHOW_ALL = () => true;
+
+/**
+ * Given as React Aria's `items` so it filters nothing itself (the choices are the list's
+ * children): its filter swaps the sections' nodes for copies once the text changes, and React's
+ * development build, comparing the two, reads a field that throws ("childNodes is not supported").
+ */
+const UNFILTERED: readonly object[] = [];
 
 const CREATE = "\u0000create";
 const ITEM =
@@ -65,7 +72,7 @@ export function ComboBox({
   label,
   placeholder,
   options,
-  sections = [],
+  sections,
   inputValue,
   onInputChange,
   onSelect,
@@ -113,6 +120,7 @@ export function ComboBox({
     setLastReopen(() => reopenOn);
     setPlacing({ opens: true });
   }
+  const titled = (sections ?? []).filter((section) => section.options.length > 0);
   const typed = inputValue.trim();
   const create = onCreate && typed ? { id: CREATE, label: createLabel ? createLabel(typed) : typed } : null;
   // Typing mode: an empty field has no list, so React Aria closes it (and
@@ -135,6 +143,8 @@ export function ComboBox({
     <AriaComboBox
       aria-label={label}
       defaultFilter={SHOW_ALL}
+      // Only with sections: React Aria opens a list with `items` even when it's empty.
+      items={sections && UNFILTERED}
       inputValue={inputValue}
       onInputChange={(text) => {
         if (text !== picked) setPicked(null);
@@ -151,7 +161,7 @@ export function ComboBox({
         if (key === CREATE) onCreate?.(typed);
         else {
           const label =
-            [...options, ...sections.flatMap((s) => s.options)].find((o) => o.id === key)?.label ?? null;
+            [...options, ...titled.flatMap((s) => s.options)].find((o) => o.id === key)?.label ?? null;
           if (opensOn === "typing") setPicked(label);
           else {
             pickedLabel.current = label;
@@ -197,6 +207,7 @@ export function ComboBox({
         className={`${SURFACE} max-h-72 w-[var(--trigger-width)] min-w-56 overflow-y-auto p-1`}
       >
         <ListBox
+          ref={staysPut}
           className="outline-none"
           renderEmptyState={() => (
             <p className="text-muted px-3 py-2 text-sm">{emptyText ?? t("kit.noMatches")}</p>
@@ -204,7 +215,7 @@ export function ComboBox({
         >
           {listed && options.map((item) => <Option key={item.id} item={item} />)}
           {listed &&
-            sections.map((section) => (
+            titled.map((section) => (
               <ListBoxSection key={section.id} id={section.id} className="border-base-300 mt-1 border-t pt-1">
                 <Header className="text-muted px-3 pt-1 pb-0.5 text-xs font-semibold">
                   {section.heading}
@@ -282,6 +293,30 @@ function CloseWhen({ quiet }: { quiet: boolean }) {
   return null;
 }
 
+/**
+ * As an arrow key moves, React Aria calls `scrollIntoView` on the option and, when
+ * that moved it, on the whole list, to center it. Both scroll the page too, and an
+ * open list closes when its page scrolls. The list is already placed on screen, so
+ * the option scrolls only the list's popover, and the list itself stays put.
+ */
+function scrollsItsList(option: HTMLElement | null) {
+  if (!option) return;
+  option.scrollIntoView = () => {
+    // The popover: the option's nearest positioned ancestor, and what scrolls.
+    const box = option.offsetParent;
+    if (!box) return;
+    const top = box.getBoundingClientRect().top + box.clientTop;
+    const { top: start, bottom: end } = option.getBoundingClientRect();
+    if (start < top) box.scrollTop -= top - start;
+    else if (end > top + box.clientHeight) box.scrollTop += end - top - box.clientHeight;
+  };
+}
+
+/** The list half of `scrollsItsList`. */
+function staysPut(list: HTMLElement | null) {
+  if (list) list.scrollIntoView = () => undefined;
+}
+
 function Option({ item }: { item: ComboBoxOption }) {
   // The label stays the item's first child and the description its second,
   // with or without an icon (tests and helpers read the first child as the
@@ -290,6 +325,7 @@ function Option({ item }: { item: ComboBoxOption }) {
   const text = Icon ? " col-start-2" : "";
   return (
     <ListBoxItem
+      ref={scrollsItsList}
       id={item.id}
       textValue={item.label}
       className={`${ITEM} ${Icon ? ICON_ITEM : "flex flex-col"} ${item.id === CREATE ? "text-primary-ink font-medium" : ""}`}

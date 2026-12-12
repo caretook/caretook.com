@@ -15,7 +15,7 @@ export const contentEs = {
       "Qué datos de salud del consumidor recopila Caretook, para qué, con quién se comparten y cómo ejercer tus derechos según la ley My Health My Data Act de Washington.",
   },
   heading: "Aviso de privacidad sobre datos de salud del consumidor",
-  lastUpdated: "2026-11-29",
+  lastUpdated: "2026-12-11",
   draft: true,
   intro: [
     "Caretook está hecho para guardar información de salud de alguien a quien cuidas. La ley My Health My Data Act de Washington, y leyes similares de otros estados, dan a las personas derechos específicos sobre ese tipo de información. Este aviso explica cómo funcionan esos derechos en Caretook.",
@@ -109,9 +109,9 @@ export const contentEs = {
       id: "security",
       heading: "Cómo los protegemos",
       summary:
-        "Los datos de salud se cifran en tránsito y donde se almacenan. El personal de Caretook ve los registros de un grupo de cuidado solo con el permiso de la familia, y ese acceso queda registrado.",
+        "Los datos de salud se cifran en tránsito y donde se almacenan. El personal de Caretook no navega por tu información de cuidado. Solo la vemos cuando nos pides ayuda y hace falta verla para dártela, o para investigar un problema de seguridad o un error que pueda haber expuesto o dañado tu información.",
       formal: [
-        "Ciframos los datos de salud del consumidor en tránsito y en reposo, y verificamos el acceso en nuestros servidores en cada lectura y en cada cambio, de modo que cada miembro reciba solo lo que su rol permite. El personal de Caretook no navega por los registros de cuidado; si el equipo de soporte necesita verlos para ayudarte, solo lo hace con el permiso de la familia, y el acceso queda registrado. Hay más detalles en la [Política de privacidad](/es/privacy#security).",
+        "Ciframos los datos de salud del consumidor en tránsito y en reposo, y verificamos el acceso en nuestros servidores en cada lectura y en cada cambio, de modo que cada miembro reciba solo lo que su rol permite. El personal de Caretook no navega por los registros de cuidado. Solo los vemos cuando alguien nos pide ayuda y hace falta verlos para darla, o para investigar un problema de seguridad o un error que pueda haber expuesto o dañado información. Nuestras reglas nos exigen registrar ese acceso y avisar después a los propietarios del grupo de cuidado. Hay más detalles en la [Política de privacidad](/es/privacy#security).",
       ],
     },
     {
@@ -136,7 +136,7 @@ export const contentEs = {
             "confirmar si recopilamos, compartimos o vendemos tus datos de salud del consumidor, y acceder a esos datos;",
             "recibir una lista de todos los terceros y filiales con quienes los hemos compartido o vendido, y un correo electrónico activo u otro medio de contacto de cada uno;",
             "retirar tu consentimiento para que los recopilemos y compartamos;",
-            "pedir que se borren. Durante el acceso anticipado, el borrado es por solicitud (consulta [Cómo hacer una solicitud](#requests)); los borraremos de nuestros registros, incluidos los archivos y las copias de seguridad (en un plazo de [período de conservación de las copias de seguridad]), y les pediremos a nuestros encargados del tratamiento que también los borren;",
+            "pedir que se borren. Puedes borrar tu cuenta directamente en la app (Configuración, Cuenta). Los registros que agregaste a un grupo de cuidado compartido se quedan con ese grupo, a menos que nos pidas borrarlos también. Si eres el único propietario de un grupo de cuidado con otros miembros, primero haz propietario a otro miembro o borra el grupo. También puedes pedirnos que borremos tus datos (consulta [Cómo hacer una solicitud](#requests)); los borraremos de nuestros registros, incluidos los archivos y las copias de seguridad (en un plazo de [período de conservación de las copias de seguridad]), y les pediremos a nuestros encargados del tratamiento que también los borren;",
             "que no se te discrimine por ejercer estos derechos.",
           ],
         },

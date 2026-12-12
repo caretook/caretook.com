@@ -51,6 +51,8 @@ export const OPENING =
 /** Heading sizes. */
 export const H1 = "text-4xl leading-tight font-bold tracking-tight text-balance sm:text-5xl lg:text-6xl";
 export const H2 = "text-3xl leading-tight font-semibold tracking-tight text-balance sm:text-4xl";
+/** A section's heading inside a group, between the group's `H2` and an `H3`. */
+export const H3_SECTION = "text-2xl leading-tight font-semibold tracking-tight text-balance sm:text-3xl";
 export const H3 = "text-xl font-semibold";
 
 /** The lead under a page's `h1`, and the quieter intro under an `h2`. */

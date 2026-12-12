@@ -5,6 +5,7 @@ import type { ShouldRevalidateFunctionArgs } from "react-router";
 import type { LocalTodo, SubtaskProgressRow, TodoRow } from "~/lib/todos/todos.sync";
 import type { MemberRow } from "~/lib/timeline/timeline.sync";
 
+import { TAG_PARAM } from "@caretook/data/schema";
 import { useCallback, useState } from "react";
 import { Outlet, useLocation } from "react-router";
 import { useTodoTick } from "~/components/todos";
@@ -31,7 +32,8 @@ import { useTodoList } from "./useTodoList";
 // (`?q=`) keeps, as trees (a subtask shows only in its tree,
 // with a quick add on each row for writers; or, with `?subtasks=own`, each on
 // its own row with "Part of") in sections by due, then Done (trees too). A tick
-// completes a todo on the device, with Undo. The add and edit sheets render
+// completes a todo on the device, with Undo; its row keeps its place until
+// just after the last of a run of ticks. The add and edit sheets render
 // over it (the header's Add menu opens the add sheet).
 
 export const meta = () => [{ title: pageTitle(textOf(todoPages)("list.title")) }];
@@ -76,9 +78,10 @@ export default function Todos({ loaderData, params }: Route.ComponentProps) {
   const [text, setText] = useState(urlQuery);
   const list = useTodoList(params.groupId, loaderData, text);
   const { complete, reopen, busy, error } = useTodoTick(params.groupId);
+  const { holdFor } = list;
   const onTick = useCallback(
-    (todo: LocalTodo, done: boolean) => void (done ? complete(todo) : reopen(todo)),
-    [complete, reopen],
+    (todo: LocalTodo, done: boolean) => void holdFor(done, () => (done ? complete(todo) : reopen(todo))),
+    [holdFor, complete, reopen],
   );
   const tagsOf = useCallback((todoId: string) => list.tagsOf.get(todoId), [list.tagsOf]);
   const row = {
@@ -101,6 +104,7 @@ export default function Todos({ loaderData, params }: Route.ComponentProps) {
           tags: list.tags,
           chosenTags: list.chosenTags,
           count: list.shown,
+          available: () => ({ [TAG_PARAM]: list.availableTags() }),
           value: text,
           urlQuery,
           onChange: setText,

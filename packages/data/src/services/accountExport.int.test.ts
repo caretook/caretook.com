@@ -16,7 +16,7 @@ import {
   timelineEntryService,
   todoService,
 } from ".";
-import { EXPORT_SPEC, forAccount } from "./exportService";
+import { EXPORT_SPEC, forAccount, forGroup } from "./exportService";
 
 // The "Download my data" file, at the service: what a member's file holds and
 // leaves out. The spec's cover of the schema is exportSpec.test.ts's. Names,
@@ -250,6 +250,33 @@ describe("exportService.forAccount", () => {
     expect(codeOf(await forAccount(system))).toBe("permissions:unauthorized");
     expect(codeOf(await forAccount({ authUser: null }))).toBe("permissions:unauthenticated");
   });
+
+  describe("forGroup", () => {
+    it("gives one group's part of the same file, and nothing of the other group or the account", async () => {
+      const [asked, other] = [groups[0]!, groups[1]!];
+      const one = ok(await forGroup(me.ctx, asked.id));
+      expect(one).toEqual({
+        format: file.format,
+        version: file.version,
+        exportedAt: expect.any(String) as unknown,
+        groups: [partFor(file, asked.id)],
+      });
+      const text = JSON.stringify(one);
+      expect(text).not.toContain(other.id);
+      expect(text).not.toContain(other.marker);
+    });
+
+    it("answers a group they're not in as one that doesn't exist", async () => {
+      for (const id of [outside.group.id, randomUUID()])
+        expect(await forGroup(me.ctx, id)).toMatchObject({ code: "careGroupService:notFound" });
+    });
+
+    it("refuses the system and a signed-out caller, as the account's file does", async () => {
+      const { id } = groups[0]!;
+      expect(await forGroup(system, id)).toMatchObject({ code: "permissions:unauthorized" });
+      expect(await forGroup({ authUser: null }, id)).toMatchObject({ code: "permissions:unauthenticated" });
+    });
+  });
 });
 
 describe("deleted rows", () => {
@@ -377,6 +404,16 @@ describe("a role", () => {
       expect(view.rest, role).toEqual(whole.rest);
       expect(view.details, role).toEqual(details ? whole.details : []);
     }
+  });
+
+  it("gets no more from one group's file: a viewer's has no details", async () => {
+    const owner = await createUser("ex-one-owner");
+    const viewer = await createUser("ex-one-viewer");
+    const { group, recipient } = await createGroup(owner, [{ user: viewer.user, role: "viewer" }]);
+    await fill(owner, group, recipient, "Willow");
+    const one = ok(await forGroup(viewer.ctx, group.id));
+    expect(one.groups).toEqual([partFor(await exportOf(viewer), group.id)]);
+    expect(one.groups[0]!.tables.careRecipientDetailsSchema).toEqual([]);
   });
 });
 

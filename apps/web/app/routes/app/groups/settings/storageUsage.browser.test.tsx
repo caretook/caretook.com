@@ -1,7 +1,7 @@
 import type { DeviceRoute } from "../../../../../test/device";
 
 import { describe, expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import * as account from "~/routes/app/settings/account/route";
 import * as settingsLayoutAccount from "~/routes/app/settings/layout/route";
 import * as details from "./details/route";
@@ -22,6 +22,8 @@ const GROUP_ROUTES: DeviceRoute[] = [
     module: settingsLayout,
     children: [{ path: `${BASE}/details`, module: details }],
   },
+  // Where deleting the group goes.
+  { path: "/app", module: { default: () => null } },
 ];
 const ACCOUNT_ROUTES: DeviceRoute[] = [
   {
@@ -81,6 +83,46 @@ describe("storage used", () => {
     await expect.poll(() => reported.mock.calls.length).toBeGreaterThan(0);
     expect(calls.of("documents.usage")).toHaveLength(1);
     expect(document.querySelector("[data-storage-used]")).toBeNull();
+    reported.mockRestore();
+  });
+
+  // Delete needs only the API, the card the sync connection: one that comes
+  // up while the page waits for the deleted group to leave the device asks
+  // the server for a group it no longer has.
+  test("connecting after the group was deleted: no card, and no error reported", async () => {
+    const reported = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const calls = apiCalls();
+    const device = await renderWithDevice({
+      route: GROUP_ROUTES,
+      url: `/app/groups/${TEST_GROUP.id}/settings/details`,
+      role: "owner",
+      api: calls.record({
+        "documents.usage": () => refusal("documentService:notFound"),
+        "careGroup.recipient": () => ({ id: "r", name: "June Moreno", preferredName: "Grandma June" }),
+        "careGroup.delete": () => ({ groupId: TEST_GROUP.id }),
+      }),
+    });
+    await userEvent.click(page.getByRole("button", { name: "Delete care group" }).first());
+    await userEvent.type(
+      page.getByRole("textbox", { name: `Type ${TEST_GROUP.name} to confirm` }),
+      TEST_GROUP.name,
+    );
+    await userEvent.click(page.getByRole("dialog").getByRole("button", { name: "Delete care group" }));
+    await expect.poll(() => calls.of("careGroup.delete")).toHaveLength(1);
+    expect(calls.of("documents.usage")).toEqual([]);
+
+    device.connect(true);
+    await expect.poll(() => calls.of("documents.usage")).toHaveLength(1);
+    await device.settle();
+    expect(document.querySelector("[data-storage-used]")).toBeNull();
+
+    // The sync takes the group off the device, and the page moves on.
+    const [mine] = await device.query<{ id: string }>("SELECT id FROM care_group_member WHERE user_id = ?", [
+      TEST_USER.id,
+    ]);
+    await device.unsync([{ table: "care_group_member", id: mine!.id }]);
+    await expect.poll(device.location).toBe("/app");
+    expect(reported).not.toHaveBeenCalled();
     reported.mockRestore();
   });
 

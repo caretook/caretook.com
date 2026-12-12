@@ -1,5 +1,9 @@
 import type { ListChoiceSpec, SearchFilterBarProps } from "~/components/ui";
-import type { FilterSheetSection, FilterState } from "../../../../components/ui/filterModel";
+import type {
+  AvailableChoices,
+  FilterSheetSection,
+  FilterState,
+} from "../../../../components/ui/filterModel";
 import type { TodoWho } from "~/lib/todos/todoList";
 import type { TodoView } from "~/lib/todos/todoView";
 import type { Words } from "@caretook/data/i18n";
@@ -24,6 +28,7 @@ export const todoFilterBar = ({
   tags,
   chosenTags,
   count,
+  available,
   value,
   urlQuery,
   onChange,
@@ -37,6 +42,8 @@ export const todoFilterBar = ({
   chosenTags: readonly { id: string }[];
   /** How many todos the list shows: the result line. */
   count: number;
+  /** The choices that would show something; the open sheet calls it. */
+  available?: () => AvailableChoices;
   value: string;
   urlQuery: string;
   onChange: (value: string) => void;
@@ -54,6 +61,7 @@ export const todoFilterBar = ({
     state: todoSheetState(who, chosenTags, view),
     count,
     noun: "todos",
+    available,
   },
 });
 

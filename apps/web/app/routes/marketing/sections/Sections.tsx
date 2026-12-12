@@ -1,8 +1,10 @@
 import type { ButtonVariant } from "~/components/ui/plain";
 
+import { Link } from "react-router";
 import { FullLogo } from "~/components/brand";
 import { Button } from "~/components/ui/plain";
-import { MARKETING_LINKS } from "../site/pages";
+import { useSiteLanguage } from "../site/language";
+import { foundersPath, MARKETING_LINKS } from "../site/pages";
 import { MarketingIcon } from "./icons";
 import {
   BAND_ACCENT,
@@ -65,13 +67,31 @@ export const CTA_ON_ACCENT = "bg-base-100 text-base-content";
 /** Both hero buttons share one row from 360 px up: smaller on a phone, never wrapping their label. */
 const HERO_CTA = "whitespace-nowrap max-sm:h-11 max-sm:min-h-0 max-sm:px-3 max-sm:text-sm";
 
+/**
+ * The descriptor: the words after its first comma (less the closing full stop) link to the founders' story.
+ * The one link in running text with no underline, the user's choice (B-1972): don't copy it elsewhere.
+ */
+function Descriptor({ text }: { text: string }) {
+  const language = useSiteLanguage();
+  const comma = text.indexOf(", ");
+  if (comma < 0) return text;
+  const clause = text.slice(comma + 2).replace(/\.$/, "");
+  const tail = text.slice(comma + 2 + clause.length);
+  return (
+    <>
+      {text.slice(0, comma + 2)}
+      <Link to={foundersPath(language)} className="link text-primary-ink no-underline">
+        {clause}
+      </Link>
+      {tail}
+    </>
+  );
+}
+
 export function Hero({ content }: { content: HeroContent }) {
   return (
     <section aria-labelledby="hero-heading" className={OPENING}>
       <div className={`${CONTAINER} ${SECTION}`}>
-        {content.eyebrow && (
-          <p className="badge badge-soft badge-primary badge-lg mb-5 font-medium">{content.eyebrow}</p>
-        )}
         {content.lockup ? (
           <>
             <h1 id="hero-heading" data-lockup>
@@ -81,7 +101,7 @@ export function Hero({ content }: { content: HeroContent }) {
               className="mt-6 max-w-2xl text-xl font-semibold text-balance sm:text-2xl"
               data-lockup-part="descriptor"
             >
-              {content.lockup.descriptor}
+              <Descriptor text={content.lockup.descriptor} />
             </p>
           </>
         ) : (

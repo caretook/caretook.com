@@ -11,7 +11,7 @@ import type {
   WaitlistBandContent,
 } from "../sections/types";
 import { MARKETING_LINKS } from "../site/pages";
-import { PRICE_HEADLINE, PRICE_PROMISE } from "../site/price";
+import { HOME_PRICE_PROMISE, PRICE_HEADLINE } from "../site/price";
 
 /**
  * Home page copy (draft: the user edits it). Change the words here; the
@@ -25,14 +25,13 @@ export const homeContent = {
   } satisfies PageMeta,
 
   hero: {
-    eyebrow: PRICE_HEADLINE,
     // The lockup: the full logo (name and tagline, from `BRAND`) is the h1 and
     // the descriptor sits under it. The share image (public/og-default.svg)
     // and its alt (site/meta.ts) say the same words.
     lockup: {
       descriptor: "A shared care journal, made by caregivers who've been there.",
     },
-    lead: "Signal or not, caretakers can add today's notes, medications, visits and doctors' numbers, and it reaches everyone in the care group.",
+    lead: "How they slept, what the doctor said, which medication changed: write it down once and everyone helping can see it. Nobody has to retell the story three times.",
     primary: { label: "Join the waitlist", href: MARKETING_LINKS.waitlist },
     secondary: { label: "Have an access code?", href: MARKETING_LINKS.join },
   } satisfies HeroContent,
@@ -50,7 +49,7 @@ export const homeContent = {
       {
         icon: "quickEntry",
         title: "Just jot it down",
-        body: 'Log entries in a few words, typed or spoken with the dictation already built into your phone. Jot "bp 130/85, gave metformin, pain 4 left knee" and Caretook sorts it into a reading, a dose and a symptom for you to check and save.',
+        body: 'On a hard day, one line is enough. Type or say "walked to the mailbox, bp 128/76" and Caretook saves a note and a reading.',
       },
       {
         icon: "notes",
@@ -65,12 +64,12 @@ export const homeContent = {
       {
         icon: "planner",
         title: "A planner you share",
-        body: "Events and todos in one planner, with who's doing what. See them in your own calendar, with a reminder email if you want one.",
+        body: 'Appointments and todos, each with a name on it. If one still needs someone, there\'s an "I\'ll take it" button. When someone asks "How can I help?", you can tell them where to look.',
       },
       {
         icon: "print",
         title: "On paper, too",
-        body: "Print a care booklet for anyone who'd rather use a pen: medications, a weekly dose chart, contacts and todos. Connect your own AI assistant, and a photo of the marked chart logs those doses for you.",
+        body: "Print a care booklet with a weekly dose chart for anyone who'd rather use a pen. If you connect Claude or ChatGPT, a photo of the filled-in chart logs that information.",
       },
     ],
   } satisfies FeatureGridContent,
@@ -119,7 +118,7 @@ export const homeContent = {
   promise: {
     id: "privacy-promise",
     heading: "Our privacy promise",
-    lead: "Your family's health information belongs to your family. The person being cared for comes first.",
+    lead: "Your family's health information belongs to your family.",
     items: [
       { icon: "noAds", title: "No ads", body: "We never show ads, and never will." },
       { icon: "notSold", title: "Never sold", body: "We don't sell or rent your information to anyone." },
@@ -131,21 +130,21 @@ export const homeContent = {
       {
         icon: "noAiTraining",
         title: "Not for AI training",
-        body: "Caretook itself doesn't use AI on your information today. If you connect your own assistant (Claude or ChatGPT), what it reads goes to the AI vendor you chose. If we add AI features, their providers will not keep your data or train on it.",
+        body: "Caretook doesn't use AI on your information or train on it. If you connect your own assistant, what it reads goes to the company you chose, under its terms.",
       },
       {
         icon: "delete",
         title: "Yours to delete",
-        body: "Delete your account and what's tied to it yourself, any time, in Settings. Records you added to a shared care group stay with the group.",
+        body: "Delete your account yourself, any time. What you added to a shared care group stays with the group.",
       },
     ],
   } satisfies PromiseContent,
 
-  // The price band: the same sentence as the FAQ's cost answer (site/price.ts).
+  // The price band: home's own promise, `HOME_PRICE_PROMISE` (site/price.ts); the FAQ's cost answer reads `PRICE_PROMISE`.
   price: {
     id: "free-for-families",
     heading: PRICE_HEADLINE,
-    body: PRICE_PROMISE,
+    body: HOME_PRICE_PROMISE,
     actions: [],
   } satisfies CtaBandContent,
 

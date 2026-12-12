@@ -82,6 +82,33 @@ function DismissHarness({ onChange }: { onChange: (open: boolean, at: number) =>
   );
 }
 
+/**
+ * A dialog that opens a sheet as it closes. The test closes it by code, so no press or key comes before, and
+ * its own fade (`modal`) is still running as the sheet mounts: React Aria alone waits for that and the sheet's.
+ */
+function AfterDialogHarness({ onChange }: { onChange: (open: boolean) => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button">Before</button>
+      <dialog className="modal" data-first onClose={() => setOpen(true)}>
+        <button type="button">Discard</button>
+      </dialog>
+      <Sheet
+        guardChanges
+        isOpen={open}
+        onOpenChange={(next) => {
+          onChange(next);
+          setOpen(next);
+        }}
+        title="Next sheet"
+      >
+        <input name="what" aria-label="What" />
+      </Sheet>
+    </>
+  );
+}
+
 /** A route sheet at `/sheet` over a page at `/`, closing by navigating. */
 function RouteHarness({ onChange }: { onChange?: (open: boolean) => void }) {
   const { pathname, search } = useLocation();
@@ -159,6 +186,36 @@ describe.each(DISMISSALS)("dismissed by $way", ({ act }) => {
     expect(waited).toBeLessThanOrEqual(MOTION_MS + 100);
     await expect.poll(() => document.activeElement).toBe(opener.element());
   });
+});
+
+test("Escape works at once in a sheet that opens right after a dialog closes (B-1976)", async () => {
+  const onChange = vi.fn();
+  const { screen } = await renderInRouter(<AfterDialogHarness onChange={onChange} />, { width: 800 });
+  const before = screen.getByRole("button", { name: "Before" });
+  await userEvent.click(before);
+  const openAfterDialog = async () => {
+    const first = await found(() => document.querySelector<HTMLDialogElement>("dialog[data-first]"));
+    first.showModal();
+    await nextFrame();
+    first.close();
+    const what = await found(() => panel()?.querySelector<HTMLInputElement>("[name=what]"));
+    await nextFrame();
+    return what;
+  };
+
+  await openAfterDialog();
+  await userEvent.keyboard("{Escape}");
+  await expect.poll(overlay).toBeNull();
+  expect(onChange).toHaveBeenCalledExactlyOnceWith(false);
+  await expect.poll(() => document.activeElement).toBe(before.element());
+
+  // Changed (with focus left where it is), it asks first.
+  const what = await openAfterDialog();
+  what.value = "Fictional";
+  what.dispatchEvent(new Event("input", { bubbles: true }));
+  await userEvent.keyboard("{Escape}");
+  await expect.poll(() => panel()?.querySelector("dialog[open]")).toBeTruthy();
+  expect(onChange).toHaveBeenCalledOnce();
 });
 
 test("with reduced motion a dismissal closes in the next frame, with no transition or animation", async () => {

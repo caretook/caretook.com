@@ -1,14 +1,25 @@
 import type { TFunction } from "i18next";
 import type { Words } from "@caretook/data/i18n";
 import type { MedicationStatus, MedicationType } from "@caretook/data/schema";
-import type { FilterSheetSection, FilterState, ListChoiceSpec } from "~/components/ui/filterModel";
+import type {
+  AvailableChoices,
+  FilterSheetSection,
+  FilterState,
+  ListChoiceSpec,
+} from "~/components/ui/filterModel";
 
 import { labelWords, medicationPages } from "@caretook/data/i18n";
 import { medicationStatus } from "@caretook/data/labels/medications";
 import { medicationType } from "@caretook/data/labels/medicationTypes";
 import { MEDICATION_STATUSES, TAG_PARAM } from "@caretook/data/schema";
 import { SearchFilterBar } from "~/components/ui";
-import { setQuery, STATUS_PARAM, TYPE_PARAM } from "~/lib/medications/medicationList";
+import {
+  setQuery,
+  STATUS_PARAM,
+  TAG_SECTION,
+  TYPE_PARAM,
+  TYPE_SECTION,
+} from "~/lib/medications/medicationList";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { MEDICATION_TYPES } from "@caretook/data/domain";
@@ -16,8 +27,6 @@ import { MEDICATION_TYPES } from "@caretook/data/domain";
 type Tag = { id: string; name: string };
 
 const STATUS_SECTION = "status";
-const TYPE_SECTION = "type";
-const TAG_SECTION = "tag";
 
 /** Where each section lives in the URL: Status one (`?status=`), Type and Tag any (repeated `?type=`, `?tag=`). */
 const specs = (tags: readonly Tag[]): ListChoiceSpec[] => [
@@ -71,6 +80,7 @@ export function MedicationFilterRow({
   tags = [],
   groupTags = [],
   count,
+  available,
 }: {
   value: string;
   urlQuery: string;
@@ -83,6 +93,8 @@ export function MedicationFilterRow({
   groupTags?: readonly Tag[];
   /** The medications listed (current and stopped). */
   count: number;
+  /** The choices that would show something; the open sheet calls it. */
+  available?: () => AvailableChoices;
 }) {
   const t = useText(medicationPages);
   const words = useWords();
@@ -107,6 +119,7 @@ export function MedicationFilterRow({
         state,
         count,
         noun: "medications",
+        available,
       }}
     />
   );

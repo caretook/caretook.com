@@ -19,10 +19,11 @@ import {
 } from "~/lib/todos/todos.sync";
 import { membersQuery } from "~/lib/timeline/timeline.sync";
 import { matchesText, textTokens } from "~/lib/core/textFilter";
-import { tagsFilterOf } from "~/lib/tags/tagFilter";
+import { tagIdsOn, tagsFilterOf } from "~/lib/tags/tagFilter";
 import { showsTodo, todoSections, whoOf } from "~/lib/todos/todoList";
-import { doneTreePage, splitTrees, todoTrees } from "~/lib/todos/todoTreeView";
+import { doneTreePage, listedMatches, splitTrees, todoTrees } from "~/lib/todos/todoTreeView";
 import { todoViewOf } from "~/lib/todos/todoView";
+import { useHeldRows } from "./useHeldRows";
 
 /** The todos a tree shows: its own and its subtasks', not the ancestors kept as context. */
 const shownIn = (node: TodoTreeNode<LocalTodo>): number =>
@@ -68,7 +69,8 @@ export type TodoListRows = {
  * done". With `?subtasks=own` each open matching todo is its
  * own row (`splitTrees`, no context rows), Done lists every done todo (no
  * `doneListed`) on its own row, and `parentOf` gives a subtask's "Part of"
- * from the open and done rows read.
+ * from the open and done rows read. A row
+ * just ticked keeps its place for a moment (`holdFor`, `useHeldRows`).
  */
 export function useTodoList(groupId: string, initial: TodoListRows, text = "") {
   const group = useGroup();
@@ -80,7 +82,7 @@ export function useTodoList(groupId: string, initial: TodoListRows, text = "") {
 
   const openQuery = todoTreesQuery(groupId);
   const openRows = useLiveQuery<TodoRow>(openQuery.sql, openQuery.params, initial.openRows);
-  const open = useMemo(() => toTodos(openRows), [openRows]);
+  const liveOpen = useMemo(() => toTodos(openRows), [openRows]);
 
   const progressQuery = subtaskProgressQuery(groupId);
   const progressRows = useLiveQuery<SubtaskProgressRow>(
@@ -124,25 +126,29 @@ export function useTodoList(groupId: string, initial: TodoListRows, text = "") {
   // are the trees' match, as in the open list, so a page of the table would cut trees and miss matches).
   const doneQuery = todosQuery(groupId, { done: true, doneListed });
   const doneRows = useLiveQuery<TodoRow>(doneQuery.sql, doneQuery.params, initial.doneRows);
-  const doneAll = useMemo(() => toTodos(doneRows), [doneRows]);
+  const liveDone = useMemo(() => toTodos(doneRows), [doneRows]);
+  // While a tick's hold lasts, the lists are placed by the rows as they were, each shown as it is now.
+  const { open, done: doneAll, asNow, holdFor } = useHeldRows(groupId, liveOpen, liveDone);
+  const whoAndTextMatch = useCallback(
+    (t: LocalTodo) => showsTodo(who, t, group.userId) && matches(t),
+    [who, group.userId, matches],
+  );
   const listMatches = useCallback(
     (t: LocalTodo) =>
-      showsTodo(who, t, group.userId) &&
-      (!chosenTags.length || !!tagsOf.get(t.id)?.some((l) => chosenTags.some((c) => c.id === l.id))) &&
-      matches(t),
-    [who, group.userId, chosenTags, tagsOf, matches],
+      whoAndTextMatch(t) &&
+      (!chosenTags.length || !!tagsOf.get(t.id)?.some((l) => chosenTags.some((c) => c.id === l.id))),
+    [whoAndTextMatch, chosenTags, tagsOf],
   );
-  const donePage = useMemo(
-    () =>
-      doneTreePage(doneAll, {
-        now,
-        timeZone,
-        matches: listMatches,
-        split: view === "own",
-        limit: doneLimit,
-      }),
-    [doneAll, now, timeZone, listMatches, view, doneLimit],
-  );
+  const donePage = useMemo(() => {
+    const { trees, more } = doneTreePage(doneAll, {
+      now,
+      timeZone,
+      matches: listMatches,
+      split: view === "own",
+      limit: doneLimit,
+    });
+    return { trees: asNow(trees), more };
+  }, [doneAll, now, timeZone, listMatches, view, doneLimit, asNow]);
   // The React Compiler memoizes it.
   const showMoreDone = () => setDoneLimit((n) => n + DONE_PAGE);
 
@@ -157,9 +163,29 @@ export function useTodoList(groupId: string, initial: TodoListRows, text = "") {
         now,
         timeZone,
         words,
-      ),
-    [view, open, listMatches, now, timeZone, words],
+      ).map((section) => ({ ...section, trees: asNow(section.trees) })),
+    [view, open, listMatches, now, timeZone, words, asNow],
   );
+
+  /**
+   * The tags that would show a todo, given who and the text (not the tags chosen): those on an open
+   * tree's listed matches or on any done todo, past the page too. Only the open sheet calls it.
+   */
+  const availableTags = () => {
+    const trees = (view === "own" ? splitTrees : todoTrees)(open, {
+      now,
+      timeZone,
+      matches: whoAndTextMatch,
+    });
+    const listed = [
+      ...listedMatches(trees, whoAndTextMatch, (t) => !t.doneAt),
+      ...doneAll.filter(whoAndTextMatch),
+    ];
+    return tagIdsOn(
+      listed.map((t) => t.id),
+      tagsOf,
+    );
+  };
 
   // On their own, a subtask's "Part of": its parent among the rows read (a parent in neither shows no line).
   const parents = useMemo(
@@ -187,6 +213,7 @@ export function useTodoList(groupId: string, initial: TodoListRows, text = "") {
     tags,
     chosenTags,
     tagsOf,
+    availableTags,
     sections,
     done: donePage.trees,
     moreDone: donePage.more,
@@ -194,6 +221,7 @@ export function useTodoList(groupId: string, initial: TodoListRows, text = "") {
     nameOf,
     progressOf,
     parentOf,
+    holdFor,
     now,
     timeZone,
   };

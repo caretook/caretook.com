@@ -3,6 +3,7 @@ import type { RecordInput, UndoOutcome } from "./recentActions";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  amendAction,
   clearRecentActions,
   dropAction,
   RECENT_ACTION_CAP,
@@ -235,6 +236,19 @@ describe("recentActions", () => {
     record("Morning logged", "g", { quiet: true, join: { key: "todo-tick", merge: (p) => p } });
     expect(labels()).toEqual(["Morning logged", "Done: Call the pharmacy"]);
     expect(messages()).toEqual(["Done: Call the pharmacy"]);
+  });
+
+  it("an amended action's toast says the new label and is still joined; one whose toast went gets none", () => {
+    tick("a");
+    const { id } = tick("b");
+    amendAction(id, { label: "Done: b", data: ["b"], undo: ok });
+    expect(messages()).toEqual(["Done: b"]);
+    expect(tick("c").data).toEqual(["b", "c"]);
+
+    close(onlyToast()[0]);
+    amendAction(id, { label: "Done: c", data: ["c"], undo: ok });
+    expect(labels()).toEqual(["Done: c"]);
+    expect(messages()).toEqual([]);
   });
 
   it("drops an action without undoing it, closing its toast", async () => {

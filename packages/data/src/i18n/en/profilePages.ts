@@ -107,7 +107,7 @@ export const profilePages = defineNamespace("profilePages", {
       insurance: "Insurance card",
       directive: "DNR or advance directive",
       other: "Other",
-      entry: "Note or event file",
+      entry: "Note, event or symptom file",
     },
     pdf: "PDF",
     photo: "Photo",
@@ -172,7 +172,7 @@ export const profilePages = defineNamespace("profilePages", {
       refused: {
         groupFull: "Not uploaded: this care group's storage is full.",
         personFull: "Not uploaded: you've used all your storage.",
-        notFound: "Not uploaded: the note or event it was on is gone.",
+        notFound: "Not uploaded: the entry it was on is gone.",
         notAllowed: "Not uploaded: you can no longer add files here.",
         other: "Not uploaded: it was refused.",
       },

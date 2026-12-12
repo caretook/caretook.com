@@ -4,7 +4,7 @@ import type { TagsByRecord } from "../providers/providerDirectory";
 
 import { MEDICATION_STATUSES } from "@caretook/data/schema";
 import { fold, hasTag, queryTokens } from "../providers/providerDirectory";
-import { tagIdsOf } from "../tags/tagFilter";
+import { tagIdsOf, tagIdsOn } from "../tags/tagFilter";
 import { MEDICATION_TYPES } from "@caretook/data/domain";
 
 // The medication list: its filters in the URL (`?q=`, `?status=`, `?type=`, `?tag=`), the
@@ -25,6 +25,10 @@ export type MedicationFilters = {
   /** The tag ids chosen (any of them). Whether the group has them is the screen's to check (`activeTag`). */
   tags?: readonly string[];
 };
+
+/** The filter sheet's sections' ids. */
+export const TYPE_SECTION = "type";
+export const TAG_SECTION = "tag";
 
 export const QUERY_PARAM = "q";
 export const STATUS_PARAM = "status";
@@ -123,4 +127,25 @@ export const medicationList = <M extends ListedMedication>(
     current: matching.filter((m) => m.status === "current"),
     stopped: matching.filter((m) => m.status !== "current"),
   };
+};
+
+/**
+ * The choices that would show something, per section: the types of the
+ * medications the other filters (status, tags, search) leave, and the tags
+ * on the ones the types, status and search leave. Current and stopped rows
+ * both count; a section ignores its own choices.
+ */
+export const medicationChoices = (
+  medications: readonly ListedMedication[],
+  filters: MedicationFilters,
+  tags?: TagsByRecord,
+): { [TYPE_SECTION]: Set<string>; [TAG_SECTION]: Set<string> } => {
+  const listed = (f: MedicationFilters) => {
+    const { current, stopped } = medicationList(medications, f, tags);
+    return [...current, ...stopped];
+  };
+  const types = new Set<string>();
+  for (const m of listed({ ...filters, types: [] })) if (m.type) types.add(m.type);
+  const onTags = listed({ ...filters, tags: [] }).map((m) => m.id);
+  return { [TYPE_SECTION]: types, [TAG_SECTION]: tagIdsOn(onTags, tags ?? new Map()) };
 };

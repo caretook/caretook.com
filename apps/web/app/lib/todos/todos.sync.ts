@@ -1084,6 +1084,15 @@ const laterInChain = async (tx: Tx, todo: LocalTodo) => {
   return row ? toTodo(row) : null;
 };
 
+/** Which of `ids` are open todos on this device now. */
+export const openTodoIds = async (db: SyncDb, ids: readonly string[]) =>
+  (
+    await readRows<DeviceRow<typeof todos, "id">>(db, {
+      sql: "SELECT id FROM todo WHERE id IN (SELECT value FROM json_each(?)) AND done_at IS NULL ORDER BY id",
+      params: [JSON.stringify(ids)],
+    })
+  ).map((r) => r.id);
+
 /**
  * Reopen a done todo, or undo a tick (the same people as `completeTodo`).
  * A repeating todo's next occurrence goes when nobody has touched it (open,

@@ -3,6 +3,9 @@ import type { DeviceRoute } from "../../../../../test/device";
 
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { forgetDeviceFiles, wait } from "~/lib/documents/deviceFiles";
+import { newFileKey } from "~/lib/documents/documentFile";
+import { documentHandlers, newDocumentStore } from "../../groups/profile/documentsWorld";
 import * as settingsLayout from "../layout/route";
 import * as notSaved from "./route";
 import { apiCalls } from "../../../../../test/api";
@@ -202,6 +205,48 @@ describe("a set-aside change (B-286)", () => {
       { ops: [{ op: "PATCH", table: "medication", id: MEDICATION, data: { dose: "20 mg" } }] },
     ]);
     expect(await device.query("SELECT id FROM unsaved_change WHERE table_name = 'medication'")).toEqual([]);
+  });
+
+  test("Try again, once it sends a set-aside entry, uploads the file waiting for it", async () => {
+    const entryId = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c0f01";
+    const fileId = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c0f02";
+    await forgetDeviceFiles();
+    const store = newDocumentStore();
+    store.entries = [{ id: entryId, createdBy: TEST_USER.id }];
+    const calls = apiCalls();
+    const { db } = await renderWithDevice({
+      route: ROUTES,
+      url: URL,
+      connected: true,
+      api: calls.record({
+        ...documentHandlers(store, "owner", () => Promise.resolve()),
+        "sync.upload": () => ({ results: [{ id: entryId, status: "applied" }] }),
+      }),
+    });
+    await wait({
+      userId: TEST_USER.id,
+      id: fileId,
+      groupId: TEST_GROUP.id,
+      mime: "image/jpeg",
+      target: { entryId },
+      name: "Fictional rash",
+      file: new Uint8Array(64),
+      preview: null,
+      fileKey: newFileKey(),
+    });
+    await record(db, {
+      at: "2027-06-09T09:00:00.000Z",
+      table: "timeline_entry",
+      rowId: entryId,
+      op: "PUT",
+      data: { kind: "note", title: "Fictional walk" },
+      code: "sync:failed",
+      outcome: "set_aside",
+    });
+    await userEvent.click(page.getByRole("button", { name: "Try again" }));
+    await expect.poll(() => store.documents).toMatchObject([{ id: fileId, entryId, state: "ready" }]);
+    expect(calls.of("documents.begin")).toHaveLength(1);
+    await forgetDeviceFiles();
   });
 
   test("Try again keeps the line, with the new reason, when the server refuses it", async () => {

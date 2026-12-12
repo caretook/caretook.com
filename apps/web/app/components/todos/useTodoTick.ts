@@ -5,12 +5,12 @@ import type { ParentReady } from "~/lib/todos/todos.sync";
 
 import { todos as todoText } from "@caretook/data/i18n";
 import { useCallback, useState } from "react";
-import { recordAction } from "~/lib/app-shell/recentActions";
+import { amendAction, dropAction, recentActions, recordAction } from "~/lib/app-shell/recentActions";
 import { textOf } from "~/lib/i18n/text";
 import { activeWords } from "~/lib/i18n/useWords";
 import { todoUndoLabel } from "~/lib/todos/todoUndo";
 import { getSync } from "~/lib/sync";
-import { completeTodo, reopenTodo } from "~/lib/todos/todos.sync";
+import { completeTodo, openTodoIds, reopenTodo } from "~/lib/todos/todos.sync";
 
 const writeFailed = () => textOf(todoText)("writeFailed");
 
@@ -31,6 +31,13 @@ const TOAST_DATA = { "data-todo-undo-toast": "" } as const;
 /** What a tick's toast offers for the parent it left ready: "Mark “Pack the bag” done too?" and Mark done. */
 type ParentOffer = { prompt: string; action: ToastAction };
 
+/** What a recent action for `ticks` says, holds and undoes. */
+const fields = (ticks: readonly TodoTicked[]) => ({
+  label: todoUndoLabel(ticks, activeWords()),
+  data: ticks,
+  undo: () => reopenTicks(ticks),
+});
+
 /**
  * Record a tick in the recent-actions store: its toast "Done: Call the
  * pharmacy · Undo"; a tick while that toast is up joins it ("Done: 3
@@ -47,11 +54,6 @@ function recordTick(
   { own = false, offer }: { own?: boolean; offer?: ParentOffer },
 ) {
   const ids = new Set(ticks.map((t) => t.todoId));
-  const fields = (ticks: readonly TodoTicked[]) => ({
-    label: todoUndoLabel(ticks, activeWords()),
-    data: ticks,
-    undo: () => reopenTicks(ticks),
-  });
   recordAction<readonly TodoTicked[]>({
     groupId,
     ...fields(ticks),
@@ -66,6 +68,34 @@ function recordTick(
   });
 }
 
+const isTicks = (data: unknown): data is readonly TodoTicked[] =>
+  Array.isArray(data) &&
+  data.length > 0 &&
+  data.every((t: unknown) => typeof t === "object" && t !== null && "todoId" in t);
+
+/**
+ * Take the ticked todos that are open again (one reopened, and the parents
+ * that reopened with it) out of their actions: the toast counts, and its
+ * Undo reopens, only those still done. An action with none left goes, its
+ * toast with it.
+ */
+async function forgetReopened(groupId: string) {
+  const ticked = recentActions(groupId).flatMap((a) => (isTicks(a.data) ? a.data : []));
+  if (!ticked.length) return;
+  const open = new Set(
+    await openTodoIds(
+      getSync(),
+      ticked.map((t) => t.todoId),
+    ),
+  );
+  for (const { id, data } of recentActions(groupId)) {
+    if (!isTicks(data)) continue;
+    const left = data.filter((t) => !open.has(t.todoId));
+    if (!left.length) dropAction(id);
+    else if (left.length < data.length) amendAction(id, fields(left));
+  }
+}
+
 /**
  * Ticking todos done and reopening them: the one path for every todo tick
  * (the list, the page, Upcoming, the easy card, `LinkedTodos`). Local
@@ -77,7 +107,8 @@ function recordTick(
  * its parent ready (`parentReady`: every live subtask done, and this member
  * may tick it) asks "Mark “…” done too?": its Mark done ticks the parent
  * through this same complete, as an action of its own, while the toast's
- * Undo reopens the subtask. Each control has its own, so `busy` and `error`
+ * Undo reopens the subtask. Reopening a todo a toast counts takes it out
+ * (`forgetReopened`). Each control has its own, so `busy` and `error`
  * are its own.
  */
 export function useTodoTick(groupId: string) {
@@ -121,9 +152,15 @@ export function useTodoTick(groupId: string) {
     (todo: { id: string }) =>
       run(async () => {
         const result = await reopenTodo(getSync(), todo.id);
+        if (result.ok) {
+          // The todo is reopened whatever comes of this: a failed read only leaves it counted.
+          await forgetReopened(groupId).catch((e: unknown) =>
+            console.error("Couldn't update the tick's Undo", e),
+          );
+        }
         return result;
       }),
-    [run],
+    [groupId, run],
   );
 
   return { complete, reopen, busy, error };
