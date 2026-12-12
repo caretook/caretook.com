@@ -17,11 +17,13 @@ import { newId, TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../test/fixt
 import { addEntryFile } from "./addEntryFile";
 import { forgetDeviceFiles, waiting } from "./deviceFiles";
 import { uploadQueued } from "../sync/uploader";
+import { runKeptFiles } from "./keptFiles";
 import { drainOutbox } from "./uploadOutbox";
 
 // A file added to an entry, over the stand-in server: with changes still
 // queued on the device it waits in the outbox, online too, and uploads once
 // they're sent; with none it uploads at once, or through the outbox when held.
+// With the server out of reach it waits too, and says so.
 // Fictional drawn images only.
 
 const ROLE: GroupRole = "owner";
@@ -66,12 +68,30 @@ const addFromBand = async (nth: number) => {
   await expect.poll(() => band()?.dataset.done).toBe(String(nth));
 };
 
-/** A device whose confirmed uploads sync back; `begins` has each id asked and what the outbox held then. */
+/** How many toasts say a file is saved here and uploads later. */
+const promises = () =>
+  (document.body.textContent ?? "").split(profilePages.text.documents.waiting.saved).length - 1;
+
+/** Put `errors` in PowerSync's status, as a failed try to connect or to send a change does. */
+const failSync = (device: Device, errors: { downloadError?: Error; uploadError?: Error }) => {
+  const powersync = device.db.powersync as unknown as {
+    currentStatus: { core: unknown; jsState: object; constructor: unknown };
+  };
+  const now = powersync.currentStatus;
+  const Snapshot = now.constructor as new (core: unknown, jsState: object) => typeof now;
+  powersync.currentStatus = new Snapshot(now.core, { ...now.jsState, ...errors });
+};
+
+/**
+ * A device whose confirmed uploads sync back; `begins` has each id asked and
+ * what the outbox held then. While `server.down`, `begin` finds no connection.
+ */
 const start = async () => {
   const store = newDocumentStore();
   store.entries = [{ id: ENTRY_ID, createdBy: TEST_USER.id }];
   const synced: { device?: Device } = {};
   const begins: { id: string; outbox: string[] }[] = [];
+  const server = { down: false };
   const handlers = documentHandlers(store, ROLE, async () => {
     await synced.device?.sync(documentRows(store, ROLE));
   });
@@ -82,6 +102,7 @@ const start = async () => {
     api: {
       ...handlers,
       "documents.begin": async (input: unknown) => {
+        if (server.down) throw new TypeError("Failed to fetch (a fictional outage)");
         begins.push({ id: (input as { id: string }).id, outbox: await waitingIds() });
         return handlers["documents.begin"](input);
       },
@@ -100,7 +121,7 @@ const start = async () => {
     if (!added.ok) throw new Error(`Refused: ${added.refusal}`);
     return added;
   };
-  return { device, store, begins, add };
+  return { device, store, server, begins, add };
 };
 
 /** Log the entry on this device, its change queued for upload. */
@@ -198,18 +219,48 @@ describe("adding a file to an entry", () => {
     expect(await waitingIds()).toEqual([]);
   });
 
-  test("the band promises an upload once back online only when the device is offline", async () => {
+  test("the band promises a later upload only when the device is offline or can't connect", async () => {
     const { device } = await start();
     await logEntry(device);
-    const { saved } = profilePages.text.documents.waiting;
-    const promises = () => (document.body.textContent ?? "").split(saved).length - 1;
 
+    // Its first connection still being made.
     await addFromBand(1);
     online = false;
     await addFromBand(2);
     // Toasts show together, newest first: once the offline add's is up, an online one would be too.
     await expect.poll(promises).toBeGreaterThan(0);
     expect(promises()).toBe(1);
-    expect(await waitingIds()).toHaveLength(2);
+
+    online = true;
+    failSync(device, { downloadError: new Error("Fictional connection failure") });
+    await addFromBand(3);
+    await expect.poll(promises).toBe(2);
+    // The stream up, the server behind the uploads down.
+    device.connect(true);
+    failSync(device, { uploadError: new TypeError("Failed to fetch (a fictional outage)") });
+    await addFromBand(4);
+    await expect.poll(promises).toBe(3);
+    expect(await waitingIds()).toHaveLength(4);
+  });
+
+  test("online with the server out of reach, the band says the file waits; reconnected, it uploads by itself", async () => {
+    const { device, store, server } = await start();
+    const run = runKeptFiles(device.db, TEST_USER.id);
+    try {
+      await run.settled();
+      server.down = true;
+      await addFromBand(1);
+      await expect.poll(promises).toBe(1);
+      await drainOutbox(device.db, TEST_USER.id);
+      expect(await waitingIds()).toHaveLength(1);
+
+      server.down = false;
+      device.connect(true);
+      await expect.poll(waitingIds).toEqual([]);
+      expect(store.documents).toMatchObject([{ entryId: ENTRY_ID, state: "ready" }]);
+      expect(promises()).toBe(1);
+    } finally {
+      run.stop();
+    }
   });
 });
