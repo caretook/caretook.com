@@ -294,7 +294,7 @@ describe("a condensed row's two lines (B-1179)", () => {
   });
 
   test.each([320])(
-    "at %ipx a todo's link keeps its label above the name and Remove at the end, every target 44px",
+    "at %ipx a todo's link keeps its label above the name and Remove at the end, plain chips, every target 44px",
     async (width) => {
       const device = await renderWithDevice({
         route: TODO_ROUTES,
@@ -309,7 +309,7 @@ describe("a condensed row's two lines (B-1179)", () => {
       expect(box(row.querySelector("[data-todo-link-remove]")).left).toBeGreaterThanOrEqual(
         box(extras(row)).right,
       );
-      expect(expectFullTargets(row)).toBe(row.querySelectorAll("[data-contact-actions] a").length + 2);
+      expect(expectFullTargets(row)).toBe(row.querySelectorAll("[data-contact-actions] a").length + 1);
       for (const el of [row, document.documentElement])
         expect(el.scrollWidth).toBeLessThanOrEqual(el.clientWidth);
       const here = device.location();
