@@ -39,8 +39,6 @@ const fixtures = [
   recordTag(KNEE.id, SAMS_NOTE.id),
 ];
 
-const addOf = (text: string) =>
-  rowWith(text)?.querySelector<HTMLButtonElement>("[data-quick-tag-add]") ?? null;
 const chipsOf = (text: string) =>
   [...(rowWith(text)?.querySelectorAll("[data-tag-chip]") ?? [])].map((c) => c.textContent?.trim()).join(",");
 const PICKER = () => document.querySelector<HTMLFormElement>("[data-tag-picker]");
@@ -60,7 +58,10 @@ const DIALOG = () => document.querySelector<HTMLDialogElement>("dialog[open]");
 const open = (role: GroupRole) => openTimeline({ role, fixtures });
 const ready = () => waitUntil(() => rows().length >= 3, "the rows");
 const openPicker = async (text: string) => {
-  await userEvent.click(await found(() => addOf(text)));
+  await userEvent.click(
+    await found(() => rowWith(text)?.querySelector<HTMLElement>('button[aria-label^="Actions for"]')),
+  );
+  await userEvent.click(page.getByRole("menuitem", { name: "Manage tags" }));
   await found(PICKER);
 };
 const startRename = async (name: string) => {
