@@ -11,7 +11,7 @@ import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
 import { loadAllergies, useAllergies } from "~/lib/medications/allergies.sync";
 import { useDueDoses } from "~/lib/medications/dueDoses.sync";
-import { medicationList, parseMedicationFilters } from "~/lib/medications/medicationList";
+import { medicationChoices, medicationList, parseMedicationFilters } from "~/lib/medications/medicationList";
 import { loadSchedulePasses, useSchedulePasses } from "~/lib/medications/medicationPasses.sync";
 import { onlyMedicationSheetChanged } from "~/lib/medications/medicationSheets";
 import { medicationsQuery, toMedications } from "~/lib/medications/medications.sync";
@@ -78,11 +78,8 @@ export default function MedicationListTab({ loaderData, params }: Route.Componen
 
   // The box filters as you type; the URL follows (see `SearchFilterBar`).
   const [text, setText] = useState(filters.q);
-  const list = medicationList(
-    medications,
-    { q: text, status: filters.status, types: filters.types, tags: chosenTags },
-    recordTags,
-  );
+  const listFilters = { q: text, status: filters.status, types: filters.types, tags: chosenTags };
+  const list = medicationList(medications, listFilters, recordTags);
 
   return (
     <>
@@ -97,6 +94,7 @@ export default function MedicationListTab({ loaderData, params }: Route.Componen
         tags={chosenTags}
         groupTags={tags}
         count={list.current.length + list.stopped.length}
+        available={() => medicationChoices(medications, listFilters, recordTags)}
       />
 
       <MedicationList
