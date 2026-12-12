@@ -171,6 +171,38 @@ test("a titled section that loses a choice as you type keeps its name, and the r
   expect(onSelect.mock.calls).toEqual([["ada"]]);
 });
 
+test("on a page that scrolls, the arrow keys reach both ends of a long list without moving the page", async () => {
+  const onSelect = vi.fn();
+  const many = Array.from({ length: 40 }, (_, i) => ({ id: `p${i}`, label: `Person ${i}` }));
+  await renderInRouter(
+    <div style={{ paddingTop: 100, paddingBottom: 2000 }}>
+      <Person options={many} onSelect={onSelect} />
+    </div>,
+  );
+  const active = () => document.getElementById(FIELD()?.getAttribute("aria-activedescendant") ?? "");
+  /** Presses `key`: the option `label` is the active one, in view in the list, and the page hasn't moved. */
+  const moves = async (key: string, label: string) => {
+    await userEvent.keyboard(key);
+    await expect.poll(() => active()?.textContent).toBe(label);
+    await frames();
+    expect(window.scrollY).toBe(0);
+    const at = active()?.getBoundingClientRect();
+    const box = LIST()?.parentElement?.getBoundingClientRect();
+    expect(at?.top).toBeGreaterThanOrEqual(box?.top ?? Infinity);
+    expect(at?.bottom).toBeLessThanOrEqual(box?.bottom ?? 0);
+  };
+  await userEvent.click(page.getByRole("combobox", { name: "Person" }));
+  await moves("{ArrowUp}", "Person 39");
+  // A scroll by the person still closes it.
+  window.scrollBy(0, 40);
+  await expect.poll(LIST).toBeNull();
+  window.scrollTo(0, 0);
+  await frames();
+  await moves("{ArrowDown}", "Person 0");
+  await userEvent.keyboard("{Enter}");
+  expect(onSelect.mock.calls).toEqual([["p0"]]);
+});
+
 describe("left before its list shows", () => {
   /** Acts as soon as the field has focus, before the next frame. */
   const onFocus = (act: (field: HTMLElement) => void) =>
