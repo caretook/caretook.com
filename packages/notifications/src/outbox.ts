@@ -23,6 +23,7 @@ import {
   notificationOutboxSchema as outbox,
   rateLimitService,
   resolveLanguagePreference,
+  retentionService,
   txOrDb,
   userSchema,
 } from "@caretook/data";
@@ -490,8 +491,9 @@ export const purgeSent = async ({
   }, "notify:deliver");
 
 /**
- * One cron run: deliver what's due, then purge old sent rows and old
- * rate-limit rows (ours and Better Auth's).
+ * One cron run: deliver what's due, then purge old sent rows, old
+ * rate-limit rows (ours and Better Auth's), and expired sessions, OAuth
+ * tokens and unused OAuth clients (retentionService).
  */
 export const sweepOutbox = async (opts: { sender?: Sender; limit?: number } = {}) => {
   const delivered = await deliverDue(opts);
@@ -500,5 +502,13 @@ export const sweepOutbox = async (opts: { sender?: Sender; limit?: number } = {}
   if (isError(purged)) return purged;
   const rateLimits = await rateLimitService.purge();
   if (isError(rateLimits)) return rateLimits;
-  return { ...delivered, purged, rateLimitsPurged: rateLimits.hits + rateLimits.authCounters };
+  const retention = await retentionService.purge();
+  if (isError(retention)) return retention;
+  return {
+    ...delivered,
+    purged,
+    rateLimitsPurged: rateLimits.hits + rateLimits.authCounters,
+    retentionPurged:
+      retention.sessions + retention.accessTokens + retention.refreshTokens + retention.clients,
+  };
 };
