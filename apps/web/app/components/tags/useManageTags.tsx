@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { TagTarget } from "@caretook/data/schema";
 import type { MenuItem } from "~/components/ui";
 
@@ -26,7 +27,7 @@ export function useManageTags({
   label: string;
   /** Who created the record (`canTagRecord`: an Easy helper tags their own entries). */
   createdBy: string | null | undefined;
-}): { item: MenuItem | null; sheet: React.ReactNode } {
+}): { item: MenuItem | null; sheet: ReactNode } {
   const group = useGroup();
   const t = useText(tagText);
   const picker = useTagPicker();

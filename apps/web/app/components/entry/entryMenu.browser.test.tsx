@@ -1,0 +1,55 @@
+import { describe, expect, test } from "vitest";
+import { userEvent } from "vitest/browser";
+import { found, waitUntil } from "../../../test/found";
+import { fx, hoursAgo } from "../../../test/fixtures";
+import { openTimeline, rows, rowWith, SAM } from "../../routes/app/groups/timeline/timelineWorld";
+
+// An entry's ⋯ (`EntryMenu`): every action has an icon, and Manage tags
+// (for whoever `canTagRecord` allows) comes right after Edit and opens the
+// tag picker for that entry.
+
+const MINE = fx.symptom({ name: "Dizzy", occurredAt: hoursAgo(1) });
+const SAMS = fx.symptom({ name: "Cough", occurredAt: hoursAgo(2), createdBy: SAM.id });
+
+const items = () => [...document.querySelectorAll<HTMLElement>("[role=menuitem]")];
+const names = () => items().map((m) => m.textContent?.trim());
+const openMenu = async (text: string) => {
+  await userEvent.click(
+    await found(() => rowWith(text)?.querySelector<HTMLElement>('button[aria-label^="Actions for"]')),
+  );
+  await waitUntil(() => items().length > 0, "the ⋯ menu");
+};
+const closeMenu = async () => {
+  await userEvent.keyboard("{Escape}");
+  await waitUntil(() => !document.querySelector("[role=menu]"), "the menu closed");
+};
+
+describe("an entry's ⋯ menu", () => {
+  test("a writer's items all have icons, and Manage tags follows Edit and opens the picker", async () => {
+    await openTimeline({ role: "caretaker", fixtures: [SAM, MINE, SAMS] });
+    await waitUntil(() => rows().length === 2, "two rows");
+    await openMenu("Cough");
+    expect(names().slice(0, 2)).toEqual(["Edit", "Manage tags"]);
+    for (const item of items()) expect(item.querySelector("svg"), item.textContent ?? "").not.toBeNull();
+    await userEvent.click(items()[1]!);
+    await waitUntil(() => !!document.querySelector("dialog[open]"), "the tag picker");
+    expect(document.querySelector("dialog[open]")?.textContent).toContain("Cough");
+  });
+
+  test("a viewer has no Manage tags", async () => {
+    await openTimeline({ role: "viewer", fixtures: [SAM, MINE, SAMS] });
+    await waitUntil(() => rows().length === 2, "two rows");
+    await openMenu("Cough");
+    expect(names()).not.toContain("Manage tags");
+  });
+
+  test("an Easy helper has it on their own entry only", async () => {
+    await openTimeline({ role: "easy_helper", fixtures: [SAM, MINE, SAMS] });
+    await waitUntil(() => rows().length === 2, "two rows");
+    await openMenu("Cough");
+    expect(names()).not.toContain("Manage tags");
+    await closeMenu();
+    await openMenu("Dizzy");
+    expect(names()).toContain("Manage tags");
+  });
+});
