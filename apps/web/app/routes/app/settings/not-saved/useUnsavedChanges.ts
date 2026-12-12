@@ -8,6 +8,7 @@ import {
   retryUnsaved,
   UNSAVED_SQL,
 } from "~/lib/app-shell/unsavedChanges.sync";
+import { drainOutbox } from "~/lib/documents/uploadOutbox";
 import { getSync, useLiveQuery } from "~/lib/sync";
 import { uploadFor } from "~/lib/sync/ownCopy";
 
@@ -29,6 +30,8 @@ export const useUnsavedChanges = (initial: UnsavedRecord[]) => {
       const db = getSync();
       await retryUnsaved(db, line.ids, uploadFor(db.userId));
       mark(null);
+      // A file waiting for an entry just sent can go up now.
+      void drainOutbox(db, db.userId);
     } catch {
       mark("unreachable");
     }

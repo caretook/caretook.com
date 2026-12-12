@@ -1,3 +1,5 @@
+import type { AddDocumentResult } from "~/lib/documents/addDocument";
+
 import { profilePages } from "@caretook/data/i18n";
 import { DOCUMENT_NAME_MAX } from "@caretook/data/schema";
 import { useCallback } from "react";
@@ -27,7 +29,11 @@ export function useAddEntryFile(entryId: string, { whenOffline }: { whenOffline?
       const name = file.name.trim().slice(0, DOCUMENT_NAME_MAX).trim() || t("documents.kinds.other");
       const add = { groupId, name, file, forUser: db.userId };
       const added = whenOffline
-        ? await addEntryFile(db, { ...add, entryId })
+        ? await addEntryFile(db, { ...add, entryId }).catch((error: unknown): AddDocumentResult => {
+            // The device couldn't store it (its storage full or blocked).
+            console.error("Couldn't store a file to upload later", error);
+            return { ok: false, refusal: "failed", error };
+          })
         : await addDocument(db, { ...add, target: { entryId } });
       if (added.ok) {
         if (added.waiting) {

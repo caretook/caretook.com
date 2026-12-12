@@ -200,3 +200,22 @@ export const documentOnDevice = async (db: SyncDb, id: string) =>
 /** How many changes wait in PowerSync's upload queue (`ps_crud`). */
 export const uploadQueueLength = (db: SyncDb) =>
   db.powersync.get<Computed<{ n: number }>>("SELECT count(*) AS n FROM ps_crud").then((row) => Number(row.n));
+
+/**
+ * Whether entry `entryId` may still reach the server from this device: changes
+ * wait in the upload queue, or the one that creates the entry was set aside
+ * ("Changes not saved", where Try again can send it). One statement, so a
+ * change the uploader is moving from the queue to the list is seen in one of
+ * them. A refused or dismissed create is never coming; with a later change set
+ * aside, the server has the entry.
+ */
+export const entryOnItsWay = async (db: SyncDb, entryId: string): Promise<boolean> => {
+  const row = await db.powersync.get<Computed<{ waits: number }>>(
+    `SELECT EXISTS (SELECT 1 FROM ps_crud) OR EXISTS (
+       SELECT 1 FROM unsaved_change
+       WHERE table_name = 'timeline_entry' AND row_id = ? AND op = 'PUT' AND outcome = 'set_aside'
+     ) AS waits`,
+    [entryId],
+  );
+  return Boolean(row.waits);
+};
