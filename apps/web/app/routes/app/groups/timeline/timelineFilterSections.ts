@@ -8,9 +8,9 @@ import { filterName } from "@caretook/data/labels/filters";
 import { entryKinds } from "@caretook/data/labels/timeline";
 import { vital } from "@caretook/data/labels/vitals";
 import { VITAL_TYPES } from "@caretook/data/schema";
+import { keepAvailable } from "~/components/ui/filterModel";
 import { choiceText } from "~/lib/care-periods/periodSearch";
 import { activeWords } from "~/lib/i18n/useWords";
-import { keepAvailable } from "~/lib/timeline/filterChoices.sync";
 import { WHEN_PRESETS } from "~/lib/timeline/timelineFilterQuery.sync";
 import { TIMELINE_KINDS } from "~/lib/timeline/timelineFilters";
 import {

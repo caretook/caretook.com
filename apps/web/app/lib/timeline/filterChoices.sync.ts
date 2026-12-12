@@ -1,4 +1,4 @@
-import type { FilterSheetSection, FilterState } from "~/components/ui/filterModel";
+import type { FilterState } from "~/components/ui/filterModel";
 import type { LocalQuery } from "./timeline.sync";
 import type { Computed } from "~/lib/sync/deviceRow";
 
@@ -141,34 +141,4 @@ export function useAvailableChoices(query: LocalQuery | null): AvailableChoices 
   const { sql, params } = query ?? NOTHING;
   const [row] = useLiveQuery<ChoiceRow>(sql, params, UNANSWERED);
   return query && row ? availableFromRow(row) : null;
-}
-
-/**
- * `sections` without the choices `available` rules out: in the checked
- * sections (nested ones included) an option with no entries goes unless it
- * is on, and a checked section left with no option goes too. Kind and When,
- * and every section before the answer (`available` null), stay as they are.
- */
-export function keepAvailable(
-  sections: readonly FilterSheetSection[],
-  available: AvailableChoices | null,
-  state: FilterState,
-): FilterSheetSection[] {
-  if (!available) return [...sections];
-  const prune = (section: FilterSheetSection): FilterSheetSection | null => {
-    const has = (CHECKED_SECTIONS as readonly string[]).includes(section.id)
-      ? available[section.id as CheckedSection]
-      : undefined;
-    const on = state.chosen[section.id] ?? [];
-    const options = section.options
-      .filter((o) => !has || has.has(o.id) || on.includes(o.id))
-      .map((o) => {
-        if (!o.sub) return o;
-        const { sub, ...rest } = o;
-        const kept = prune(sub);
-        return kept ? { ...rest, sub: kept } : rest;
-      });
-    return has && !options.length ? null : { ...section, options };
-  };
-  return sections.flatMap((s) => prune(s) ?? []);
 }
