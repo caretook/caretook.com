@@ -36,7 +36,7 @@ Stack: no · Reads: docs/agents/loop.md, docs/domain/sync.md · Tests: unit, e2e
 
 Acceptance criteria name the tests, and each slice names the behaviours it keeps tests for: test volume is decided here, and a loop's tests beyond that list go back like scope creep. Screens get component tests ([components](../domain/components.md#component-tests)), pure modules unit tests, services integration tests. End-to-end steps only for flows across the server and sync, added to the lean check that owns the flow ([the checks](loop.md#browser-checks)), never a new check per feature ([loop](loop.md#tests)).
 
-A bundle criterion names `pnpm build:budget` alone: it builds first, so never `pnpm build` before it (`--no-build` checks the build already there).
+A bundle criterion names `pnpm build:budget` alone: it builds first, so never `pnpm build` before it (`--no-build` checks its last build, in `apps/web/build/budget`, not `pnpm build`'s).
 
 ## Landing a plan branch
 

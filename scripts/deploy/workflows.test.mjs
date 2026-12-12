@@ -414,9 +414,11 @@ describe("the deploy workflows", () => {
     expect(run("env")).toBe('node scripts/ci/env.mjs build >> "$GITHUB_ENV"');
     expect(run("budget")).toBe("pnpm build:budget");
     expect(run("native")).toBe("pnpm build:native");
-    for (const dir of ["apps/web/build/web/client", "apps/web/build/native/client"])
+    for (const dir of ["apps/web/build/budget/client", "apps/web/build/native/client"])
       expect(run("grep")).toContain(dir);
     expect(run("grep")).toContain("caretookSync");
+    // grep on a missing directory finds nothing, which would pass.
+    expect(run("grep")).toContain('test -d "$dir" ||');
   });
 
   it("runs the browser suite on the Docker stack, against a check build it serves itself", () => {
