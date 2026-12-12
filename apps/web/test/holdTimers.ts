@@ -7,7 +7,8 @@ import { vi } from "vitest";
  */
 export function holdTimers(ms: number) {
   const holds = new Map<number, () => void>();
-  const { setTimeout: start, clearTimeout: stop } = window;
+  const start = window.setTimeout.bind(window);
+  const stop = window.clearTimeout.bind(window);
   let last = 0;
   vi.spyOn(window, "setTimeout").mockImplementation(((run: () => void, wait?: number, ...args: unknown[]) => {
     if (wait !== ms) return start(run, wait, ...args);

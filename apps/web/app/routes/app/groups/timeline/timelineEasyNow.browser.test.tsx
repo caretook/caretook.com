@@ -134,8 +134,8 @@ describe("the Upcoming block", () => {
     const holds = holdTimers(HOLD_MS);
     const due = ["First", "Second", "Third"].flatMap((name, sortOrder) => {
       const pass = medicationPass({ name, time: dueTime(), sortOrder });
-      const schedule = { type: "scheduled", slots: [{ passId: pass.id }] } as const;
-      return [pass, fx.medication({ name: `${name} tablet`, schedule })];
+      const slots = [{ passId: pass.id }];
+      return [pass, fx.medication({ name: `${name} tablet`, schedule: { type: "scheduled", slots } })];
     });
     const device = await open("easy_helper", due);
     await waitUntil(() => give().length === 3, "the due passes");
