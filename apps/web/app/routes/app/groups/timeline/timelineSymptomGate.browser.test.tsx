@@ -162,6 +162,31 @@ describe("the Easy feelings form", () => {
     expect(await savedSymptoms(device)).toEqual([{ name: "Fever", symptom_type_id: typeId("Fever") }]);
   });
 
+  test("a double click on Save opens the prompt, not the photo picker it moves Add Image under; a click of its own does", async () => {
+    const device = await openEasy();
+    await pickFeeling("5");
+    // Counts the file picker's openings, and keeps the browser's own from opening.
+    const input = await found(() => SHEET()?.querySelector<HTMLInputElement>("[data-file-input]") ?? null);
+    let picks = 0;
+    input.addEventListener("click", (event) => {
+      picks++;
+      event.preventDefault();
+    });
+    await userEvent.fill(await found(NAME), "Feverr");
+    await userEvent.dblClick(await found(SUBMIT));
+    await expect.poll(gateChoices).toEqual(["Use Fever", "Add new"]);
+    const addImage = await found(
+      () => SHEET()?.querySelector<HTMLButtonElement>("[data-add-document]") ?? null,
+    );
+    // The second press landing on Add Image as the prompt moves it (a synthetic click: only `detail` tells it apart).
+    addImage.dispatchEvent(new MouseEvent("click", { detail: 2, bubbles: true, cancelable: true }));
+    await device.settle();
+    expect(picks).toBe(0);
+    expect(await savedSymptoms(device)).toEqual([]);
+    await userEvent.click(addImage);
+    await expect.poll(() => picks).toBe(1);
+  });
+
   test('saves "Feeling" with no prompt when nothing is typed', async () => {
     const device = await openEasy();
     await pickFeeling("4");

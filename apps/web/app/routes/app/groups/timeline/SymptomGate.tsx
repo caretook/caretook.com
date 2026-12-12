@@ -1,23 +1,9 @@
-import type { KeyboardEvent, MouseEvent } from "react";
 import type { SymptomGateState } from "./useSymptomGate";
 
 import { useEffect, useId, useRef } from "react";
 import { timelineForms } from "@caretook/data/i18n";
-import { Button } from "~/components/ui";
+import { Button, ownPress } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
-
-/**
- * A choice is a press of its own: the rest of the double click (a click's `detail` counts its
- * presses) or of the held Enter that opened the gate picks nothing, as nobody has read it.
- */
-const ownPress = (choose: () => void) => ({
-  onClick: (event: MouseEvent) => {
-    if (event.detail < 2) choose();
-  },
-  onKeyDown: (event: KeyboardEvent) => {
-    if (event.repeat && event.key === "Enter") event.preventDefault();
-  },
-});
 
 /**
  * The inline choice before a new symptom name is added:
