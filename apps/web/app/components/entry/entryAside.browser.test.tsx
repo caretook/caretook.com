@@ -115,7 +115,7 @@ const expectMenuTopAvatarBottom = async (li: HTMLElement) => {
     expect(el.getBoundingClientRect().right, `${what} ${el.outerHTML.slice(0, 120)}`).toBeLessThanOrEqual(
       m.right + 0.5,
     );
-  // The avatar: nothing lower or further right; under the ⋯, right edges lined up.
+  // The avatar: nothing lower, nothing but the ⋯'s column further right; centred under the ⋯.
   for (const el of others) {
     const r = el.getBoundingClientRect();
     expect({ what, el: el.outerHTML.slice(0, 80), bottom: r.bottom <= a.bottom + 0.5 }).toEqual({
@@ -123,9 +123,9 @@ const expectMenuTopAvatarBottom = async (li: HTMLElement) => {
       el: el.outerHTML.slice(0, 80),
       bottom: true,
     });
-    expect(r.right, what).toBeLessThanOrEqual(a.right + 0.5);
+    if (!el.closest("[data-entry-aside]")) expect(r.right, what).toBeLessThanOrEqual(a.right + 0.5);
   }
-  expect(Math.abs(a.right - m.right), what).toBeLessThanOrEqual(4);
+  expect(a.left + a.width / 2, what).toBeCloseTo(m.left + m.width / 2, 0);
 
   const area = hitArea(menu);
   expect(area.width).toBeGreaterThanOrEqual(TAP);

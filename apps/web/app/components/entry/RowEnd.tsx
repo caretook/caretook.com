@@ -1,6 +1,13 @@
 import type { ReactNode } from "react";
 
 /**
+ * A lone avatar's cell at a row's end (the author's; a todo's assignee): with
+ * `RowEnd`'s 4px end inset, a 24px cell whose centre is the 32px ⋯'s, so the
+ * avatar sits right under the ⋯ whatever its size.
+ */
+export const ROW_END_AVATAR = "flex w-6 shrink-0 justify-center";
+
+/**
  * A row's bottom right, the one display for "a row's people at its end":
  * its people or claim line (`children`: the Planner's `CardPeople`, a
  * "<Role> needed · I'll take it"), right-aligned, then on the line below
@@ -17,6 +24,10 @@ import type { ReactNode } from "react";
  * link does; an easy role's plain avatar doesn't, so a tap there opens the
  * row). Its parts wrap between themselves on a narrow row, still
  * right-aligned, so `children` should right-align their own wrapped lines.
+ *
+ * Its right edge is the ⋯'s, inset 4px (`pe-1`): the author's avatar
+ * (`ROW_END_AVATAR`) is centred under the ⋯, and the people line ends on the
+ * avatar's right edge, so both line up with the ⋯.
  *
  * The caller places it (a grid row spanning the text and the ⋯ columns, or
  * the last block of a row's text column) and passes `className` for its
@@ -35,7 +46,7 @@ export function RowEnd({
   className?: string;
 }) {
   return (
-    <div className={`flex min-w-0 flex-col items-end gap-1 ${className}`} data-row-end="">
+    <div className={`flex min-w-0 flex-col items-end gap-1 pe-1 ${className}`} data-row-end="">
       {children && (
         <div className="pointer-events-none relative z-10 flex max-w-full min-w-0 justify-end empty:hidden [&_a]:pointer-events-auto [&_button]:pointer-events-auto">
           {children}
@@ -44,7 +55,7 @@ export function RowEnd({
       {(author || start) && (
         <div className="flex w-full min-w-0 items-center justify-end gap-2" data-row-footer="">
           {start && <div className="me-auto min-w-0">{start}</div>}
-          <span className="flex shrink-0">{author}</span>
+          {author && <span className={ROW_END_AVATAR}>{author}</span>}
         </div>
       )}
     </div>
