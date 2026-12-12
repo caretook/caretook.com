@@ -2,7 +2,7 @@ import type { ProviderStatus, ProviderType } from "@caretook/data/schema";
 import type { ListChoiceSpec } from "../../components/ui/filterModel";
 
 import { PROVIDER_TYPES, TAG_PARAM } from "@caretook/data/schema";
-import { tagIdsOf } from "../tags/tagFilter";
+import { tagIdsOf, tagIdsOn } from "../tags/tagFilter";
 
 // The provider directory's list: its filters in the URL (`?q=`, then `?type=`
 // and `?tag=`, each repeated for any of several, where the filter sheet's
@@ -153,5 +153,28 @@ export const directoryList = <P extends ListedProvider>(
   return {
     current: matching.filter((p) => p.status !== "past"),
     past: matching.filter((p) => p.status === "past"),
+  };
+};
+
+/**
+ * The filter sheet's choices that would show something: each section's from
+ * the list with that section's own choices cleared (the search and the other
+ * section still count; current and past both do).
+ */
+export const directoryChoices = (
+  providers: readonly ListedProvider[],
+  filters: DirectoryFilters,
+  tags?: TagsByRecord,
+): { [TYPE_SECTION]: Set<string>; [TAG_SECTION]: Set<string> } => {
+  const all = (f: DirectoryFilters) => {
+    const { current, past } = directoryList(providers, f, tags);
+    return [...current, ...past];
+  };
+  return {
+    [TYPE_SECTION]: new Set(all({ ...filters, types: [] }).map((p) => p.type)),
+    [TAG_SECTION]: tagIdsOn(
+      all({ ...filters, tags: [] }).map((p) => p.id),
+      tags ?? new Map(),
+    ),
   };
 };

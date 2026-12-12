@@ -17,7 +17,7 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { sectionAccent } from "~/lib/app-shell/sectionAccents";
-import { directoryList, parseDirectoryFilters } from "~/lib/providers/providerDirectory";
+import { directoryChoices, directoryList, parseDirectoryFilters } from "~/lib/providers/providerDirectory";
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
 import { PROVIDER_SHEET_STATE } from "~/lib/providers/providerSheetLink";
@@ -96,7 +96,8 @@ export default function Providers({ loaderData, params }: Route.ComponentProps) 
 
   // The box filters as you type; the URL follows (see `SearchFilterBar`).
   const [text, setText] = useState(filters.q);
-  const list = directoryList(providers, { q: text, types: filters.types, tags: chosenTags }, recordTags);
+  const shown = { q: text, types: filters.types, tags: chosenTags };
+  const list = directoryList(providers, shown, recordTags);
 
   return (
     <Page>
@@ -141,6 +142,7 @@ export default function Providers({ loaderData, params }: Route.ComponentProps) 
         tags={chosenTags}
         groupTags={tags}
         count={list.current.length + list.past.length}
+        available={() => directoryChoices(providers, shown, recordTags)}
       />
 
       <DirectoryResults
