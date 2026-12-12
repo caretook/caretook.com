@@ -1,9 +1,11 @@
 # Deploy (hosting slice 5): a push to `staging` deploys staging, a push to
 # `main` deploys production. Vercel's own Git deploys are off
 # (apps/web/vercel.json), so this is the only way code goes live. In order:
-# env check → migrate → roles SQL → PowerSync sync config → Vercel
-# (pull, build, deploy --prod) → smoke. A failed step stops the run, and the
-# previous deploy stays live; GitHub emails the pusher.
+# env check → Vercel pull and build → migrate → roles SQL → PowerSync sync
+# config → Vercel deploy --prod and promote → smoke. A build failure stops the
+# run before the database changes. A failed step stops the run, and the
+# previous deploy stays live; a smoke failure rolls the domain back. GitHub
+# emails the pusher.
 #
 # Secrets (GitHub environment secrets, set in both `staging` and `production`):
 #   APP_URL, BETTER_AUTH_SECRET, BETTER_AUTH_URL, DATABASE_URL, POWERSYNC_URL,
@@ -87,6 +89,19 @@ jobs:
           FILES_AWS_ROLE_ARN: ${{ secrets.FILES_AWS_ROLE_ARN }}
         run: pnpm deploy:env "$DEPLOY_TARGET"
 
+      # Each environment is its own Vercel project, so both deploy --prod.
+      - id: vercel-pull
+        name: Vercel pull
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: pnpm dlx "$VERCEL_CLI" pull --yes --environment=production --token="$VERCEL_TOKEN"
+
+      - id: vercel-build
+        name: Vercel build
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: pnpm dlx "$VERCEL_CLI" build --prod --token="$VERCEL_TOKEN"
+
       - id: migrate
         name: Migrate (the migrations role)
         env:
@@ -115,24 +130,17 @@ jobs:
           cp powersync/sync-config.yaml "$dir/"
           pnpm dlx "$POWERSYNC_CLI" deploy sync-config --directory "$dir" --instance-id "$POWERSYNC_INSTANCE_ID"
 
-      # Each environment is its own Vercel project, so both deploy --prod.
-      - id: vercel-pull
-        name: Vercel pull
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-        run: pnpm dlx "$VERCEL_CLI" pull --yes --environment=production --token="$VERCEL_TOKEN"
-
-      - id: vercel-build
-        name: Vercel build
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-        run: pnpm dlx "$VERCEL_CLI" build --prod --token="$VERCEL_TOKEN"
-
+      # The URL the deploy printed is promoted explicitly: a rollback turns off
+      # Vercel's automatic domain assignment, so without this the next deploy
+      # would leave the old one live.
       - id: vercel-deploy
-        name: Vercel deploy
+        name: Vercel deploy and promote
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-        run: pnpm dlx "$VERCEL_CLI" deploy --prebuilt --prod --token="$VERCEL_TOKEN"
+        run: |
+          url=$(pnpm dlx "$VERCEL_CLI" deploy --prebuilt --prod --token="$VERCEL_TOKEN")
+          echo "Deployed $url"
+          pnpm dlx "$VERCEL_CLI" promote "$url" --yes --token="$VERCEL_TOKEN"
 
       - id: smoke
         name: Smoke check
@@ -140,3 +148,15 @@ jobs:
           APP_URL: ${{ secrets.APP_URL }}
           POWERSYNC_URL: ${{ secrets.POWERSYNC_URL }}
         run: pnpm deploy:smoke "$DEPLOY_TARGET"
+
+      # A step after a successful deploy failed (the smoke check): put the
+      # domain back on the previous deploy. The migration stays applied; the
+      # job still fails.
+      - id: rollback
+        name: Roll back
+        if: failure() && steps.vercel-deploy.outcome == 'success'
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          pnpm dlx "$VERCEL_CLI" rollback --yes --token="$VERCEL_TOKEN"
+          exit 1
