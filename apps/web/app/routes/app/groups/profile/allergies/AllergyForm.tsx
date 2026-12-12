@@ -7,6 +7,7 @@ import { ALLERGY_LIMITS, ALLERGY_SEVERITIES } from "@caretook/data/schema";
 import { useEffect, useRef, useState } from "react";
 import { useFetcher } from "react-router";
 import { ChoiceGroup, ComboBox, Field, FormFooter, Message } from "~/components/ui";
+import { useSaveOnce } from "~/lib/core/useSaveOnce";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { reactionSuggestions, substanceSuggestions } from "~/lib/medications/allergySuggestions";
@@ -44,6 +45,7 @@ export function AllergyForm({
       value === "unknown" ? t("allergies.severityUnknown") : labelWords({ allergySeverity }, value, words),
   }));
   const fetcher = useFetcher<ActionResult>();
+  const { submitOnce } = useSaveOnce(fetcher.state, fetcher.data);
   const formRef = useRef<HTMLFormElement>(null);
   const result = fetcher.state === "idle" ? fetcher.data : undefined;
   const issues = result && !result.ok ? result.issues : [];
@@ -67,6 +69,7 @@ export function AllergyForm({
       ref={formRef}
       className="space-y-1"
       noValidate
+      onSubmit={submitOnce()}
       data-allergy-form={allergy ? "edit" : "add"}
     >
       <input type="hidden" name={ALLERGY_FIELD.intent} value={allergy ? "update" : "create"} />

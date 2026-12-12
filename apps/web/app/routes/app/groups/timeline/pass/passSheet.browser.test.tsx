@@ -135,7 +135,8 @@ describe("a pass log", () => {
     await openSheet(device);
     const select = SHEET()!.querySelector<HTMLSelectElement>("[data-pass-log-add] select")!;
     await userEvent.selectOptions(select, QD.id);
-    await userEvent.click(
+    // A double click still logs one.
+    await userEvent.dblClick(
       await found(() => SHEET()?.querySelector<HTMLElement>('[data-pass-log-add] button[type="submit"]')),
     );
     await expect.poll(fieldsets).toBe(4);
