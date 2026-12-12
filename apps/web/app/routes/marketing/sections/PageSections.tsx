@@ -42,9 +42,6 @@ export function PageIntro({ content }: { content: PageIntroContent }) {
   return (
     <section aria-labelledby="page-heading" className={OPENING}>
       <div className={`${CONTAINER} ${SECTION}`}>
-        {content.eyebrow && (
-          <p className="badge badge-soft badge-primary badge-lg mb-5 font-medium">{content.eyebrow}</p>
-        )}
         <h1 id="page-heading" className={`max-w-3xl ${H1}`}>
           {content.heading}
         </h1>

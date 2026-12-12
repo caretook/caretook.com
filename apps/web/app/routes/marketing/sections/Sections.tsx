@@ -92,9 +92,6 @@ export function Hero({ content }: { content: HeroContent }) {
   return (
     <section aria-labelledby="hero-heading" className={OPENING}>
       <div className={`${CONTAINER} ${SECTION}`}>
-        {content.eyebrow && (
-          <p className="badge badge-soft badge-primary badge-lg mb-5 font-medium">{content.eyebrow}</p>
-        )}
         {content.lockup ? (
           <>
             <h1 id="hero-heading" data-lockup>

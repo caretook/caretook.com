@@ -2,7 +2,6 @@ import type { ShowcaseContent, Translated } from "../sections/types";
 import type { FeaturesContent } from "./content";
 
 import { waitlistPath, MARKETING_LINKS } from "../site/pages";
-import { PRICE_HEADLINE_ES } from "../site/price";
 
 /**
  * Features in Spanish (neutral Latin American, "tú"; the glossary in
@@ -20,7 +19,6 @@ export const contentEs = {
   },
 
   intro: {
-    eyebrow: PRICE_HEADLINE_ES,
     heading: "Todo lo que tu familia necesita para llevar el registro, en un solo lugar",
     lead: "Caretook reúne en un solo lugar compartido el cuidado de un ser querido: lo que pasó hoy, sus medicamentos y mediciones, lo que viene y las notas de cada visita. Así funciona cada parte.",
   },

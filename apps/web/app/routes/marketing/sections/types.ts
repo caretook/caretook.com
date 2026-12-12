@@ -20,7 +20,7 @@ export type Cta = { label: string; href: string };
  */
 export type HeroLockup = { descriptor: string };
 
-type HeroCopy = { eyebrow?: string; lead: string; primary: Cta; secondary?: Cta };
+type HeroCopy = { lead: string; primary: Cta; secondary?: Cta };
 
 /** A hero leads with either home's lockup or the page's own `h1` heading. */
 export type HeroContent = HeroCopy &
@@ -60,7 +60,6 @@ export type CtaBandContent = {
 
 /** A page's opening: its only `h1` and a lead, with no calls to action. */
 export type PageIntroContent = {
-  eyebrow?: string;
   heading: string;
   lead: string;
 };

@@ -25,7 +25,6 @@ export const homeContent = {
   } satisfies PageMeta,
 
   hero: {
-    eyebrow: PRICE_HEADLINE,
     // The lockup: the full logo (name and tagline, from `BRAND`) is the h1 and
     // the descriptor sits under it. The share image (public/og-default.svg)
     // and its alt (site/meta.ts) say the same words.

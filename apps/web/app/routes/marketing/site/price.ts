@@ -1,6 +1,6 @@
 /**
  * The price promise, in one place so the pages can't drift: the headline is
- * the hero and features eyebrows and the price band's heading. Two English
+ * the price band's heading. Two English
  * promises, both the user's words (2026-12-11) and both promising future
  * features to families who join now: `HOME_PRICE_PROMISE` is the home price
  * band's body, `PRICE_PROMISE` the FAQ's cost answer. The Spanish sentence,

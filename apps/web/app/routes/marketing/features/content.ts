@@ -6,7 +6,6 @@ import type {
   ShowcaseGroupContent,
 } from "../sections/types";
 import { MARKETING_LINKS } from "../site/pages";
-import { PRICE_HEADLINE } from "../site/price";
 
 /**
  * Features page copy. The words are the user's (2026-12-11, B-1773): copy them
@@ -26,7 +25,6 @@ export const content = {
   } satisfies PageMeta,
 
   intro: {
-    eyebrow: PRICE_HEADLINE,
     heading: "Everything your family needs to track, in one place",
     lead: "One shared place for what happened today, what they take and what's coming up, so everyone helping is working from the same facts.",
   } satisfies PageIntroContent,

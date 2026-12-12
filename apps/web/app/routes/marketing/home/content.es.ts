@@ -19,7 +19,6 @@ export const homeContentEs = {
   },
 
   hero: {
-    eyebrow: PRICE_HEADLINE_ES,
     lockup: {
       descriptor: "Un diario de cuidado compartido, hecho por quienes han cuidado antes.",
     },

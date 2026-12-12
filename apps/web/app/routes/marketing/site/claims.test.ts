@@ -148,10 +148,8 @@ describe("the price promise", () => {
     expect(cost?.answer).toEqual([price.PRICE_PROMISE]);
   });
 
-  it("heads the hero, the features page and the price band", () => {
+  it("heads the price band, and the features page says it too", () => {
     expect(price.PRICE_HEADLINE).toBe("Free for families");
-    expect(homeContent.hero.eyebrow).toBe(price.PRICE_HEADLINE);
-    expect(features.intro.eyebrow).toBe(price.PRICE_HEADLINE);
     expect(homeContent.price.heading).toBe(price.PRICE_HEADLINE);
     expect(features.cta.body).toMatch(/free for families/i);
   });
