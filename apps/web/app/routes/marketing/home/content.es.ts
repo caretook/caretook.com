@@ -3,7 +3,7 @@ import { BRAND } from "../../../components/brand/name";
 import type { Translated } from "../sections/types";
 import type { HomeContent } from "./content";
 import { MARKETING_LINKS, waitlistPath } from "../site/pages";
-import { HOME_PRICE_PROMISE_ES, PRICE_HEADLINE_ES } from "../site/price";
+import { PRICE_HEADLINE_ES, PRICE_PROMISE_ES } from "../site/price";
 
 /**
  * Home in Spanish (neutral Latin American, "tú"; the glossary in
@@ -22,7 +22,7 @@ export const homeContentEs = {
     lockup: {
       descriptor: "Un diario de cuidado compartido, hecho por quienes han cuidado antes.",
     },
-    lead: "Cómo durmió, qué dijo el médico, qué medicamento cambió: anótalo una vez y todas las personas que ayudan pueden verlo. Nadie tiene que contar la historia tres veces.",
+    lead: "Con señal o sin ella, quienes cuidan pueden agregar las notas de hoy, los medicamentos, las visitas y los teléfonos de los médicos, y todo le llega a cada persona del grupo de cuidado.",
     primary: { label: "Únete a la lista de espera", href: waitlistPath("es") },
     secondary: { label: "¿Tienes un código de acceso?", href: MARKETING_LINKS.join },
   },
@@ -38,11 +38,9 @@ export const homeContentEs = {
         body: "Anota lo que pasó hoy: un síntoma, una medición o una visita, en unos pocos toques. Toda la familia ve la misma cronología, en orden.",
       },
       {
-        // Differs from the English on purpose: outside English, Jot saves one
-        // plain note (`jotMode`).
         icon: "quickEntry",
         title: "Solo anótalo",
-        body: "En un día difícil, una sola línea basta. Escríbela o dila, y Caretook la guarda como una nota. Si usas la app en inglés, “walked to the mailbox, bp 128/76” se guarda como una nota y una medición.",
+        body: 'Registra en pocas palabras, escritas o dichas con el dictado que ya trae tu teléfono. Anota "bp 130/85, gave metformin, pain 4 left knee" y Caretook lo separa en una medición, una dosis y un síntoma para que los revises y los guardes.',
       },
       {
         icon: "notes",
@@ -57,12 +55,12 @@ export const homeContentEs = {
       {
         icon: "planner",
         title: "Un planificador compartido",
-        body: "Citas y tareas, cada una con el nombre de quien se encarga. Antes de una visita, Caretook reúne lo que cambió desde la última.",
+        body: "Eventos y tareas en un solo planificador, con quién hace qué. Míralos en tu propio calendario, con un correo de recordatorio si quieres.",
       },
       {
         icon: "print",
         title: "Y también en papel",
-        body: "Imprime una libreta de cuidado con una hoja semanal de dosis para quien prefiere un bolígrafo. Si conectas Claude o ChatGPT, una foto de la hoja ya marcada registra esas dosis.",
+        body: "Imprime una libreta de cuidado para quien prefiere un bolígrafo: medicamentos, una hoja semanal de dosis, contactos y tareas. Conecta tu propio asistente de IA, y la foto de la hoja ya marcada registra esa información por ti.",
       },
     ],
   },
@@ -111,7 +109,7 @@ export const homeContentEs = {
   promise: {
     id: "privacy-promise",
     heading: "Nuestra promesa de privacidad",
-    lead: "La información de salud de tu familia le pertenece a tu familia.",
+    lead: "La información de salud de tu familia le pertenece a tu familia. La persona que recibe el cuidado va primero.",
     items: [
       { icon: "noAds", title: "Sin anuncios", body: "Nunca mostramos anuncios, y nunca lo haremos." },
       {
@@ -127,12 +125,12 @@ export const homeContentEs = {
       {
         icon: "noAiTraining",
         title: "No se usa para entrenar IA",
-        body: "Caretook no usa IA con tu información ni entrena IA con ella. Si conectas tu propio asistente, lo que lee va a la empresa que elegiste, bajo sus términos.",
+        body: "Caretook no usa IA con tu información hoy. Si conectas tu propio asistente (Claude o ChatGPT), lo que lee va al proveedor de IA que elegiste. Si agregamos funciones de IA, sus proveedores no conservarán tus datos ni entrenarán con ellos.",
       },
       {
         icon: "delete",
         title: "Tuyo para eliminar",
-        body: "Elimina tu cuenta cuando quieras, sin pedírselo a nadie. Lo que agregaste a un grupo de cuidado compartido se queda con el grupo.",
+        body: "Elimina tu cuenta y lo que está vinculado a ella directamente, cuando quieras, en Configuración. Los registros que agregaste a un grupo de cuidado compartido se quedan con el grupo.",
       },
     ],
   },
@@ -140,7 +138,7 @@ export const homeContentEs = {
   price: {
     id: "free-for-families",
     heading: PRICE_HEADLINE_ES,
-    body: HOME_PRICE_PROMISE_ES,
+    body: PRICE_PROMISE_ES,
     actions: [],
   },
 
