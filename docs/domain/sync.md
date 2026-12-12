@@ -29,7 +29,7 @@
     - `fetchCredentials` calls `/api/auth/token` (the live session: auth.md). A 401 to it or an upload asks about the session (`askAfterRefusal`): only signed out rechecks.
   - Tile cache: `useRememberedQuery` (memory; `closeSync` clears it).
   - `pageCache.ts`: a cached page holds PowerSync 2.7's page locks; freed on `pagehide`, reload on `pageshow`.
-  - `resumeCheck.ts`: page shown again, a read fails twice or takes 8 s: reload (one per 5 min), or `stuckDatabase` if busy or refused.
+  - `resumeCheck.ts`: shown again, a read fails twice or takes 8 s: reload (one per 5 min), or `stuckDatabase` if busy or refused.
   - `index.ts`: `getSync`, `closeSync`, `countWaiting` (`ps_crud`), `openSync`, `useLiveQuery` (loader data keeps live rows; one watch per SQL+params), `useSyncState`.
   - **First sync:** `waitForFirstSync(db)` waits ≤ 1 s for `isFirstSyncDone(db)` (`useFirstSyncDone()`).
     - A loader whose group isn't on the device throws `notOnDevice(db)`: a 404 after the first sync, else a 503 shown as `FirstSyncPending` (reruns loaders when it lands).
