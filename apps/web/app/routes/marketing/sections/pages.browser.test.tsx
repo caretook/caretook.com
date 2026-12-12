@@ -95,7 +95,7 @@ describe("the hero's founders link", () => {
   const link = (screen: Awaited<ReturnType<typeof openMarketing>>["screen"], text: string) =>
     screen.getByRole("link", { name: clause(text), exact: true });
 
-  test("at /: an underlined link in the paragraph's colour that opens About at its who section", async () => {
+  test("at /: a link in the primary colour, not underlined, that opens About at its who section", async () => {
     const { screen, location } = await openMarketing("/", { width: 1280, scrolls: true });
     const { descriptor } = homeContent.hero.lockup;
     const a = link(screen, descriptor);
@@ -104,8 +104,11 @@ describe("the hero's founders link", () => {
     expect(paragraph?.textContent).toBe(descriptor);
     expect(a.element().closest('[data-lockup-part="descriptor"]')).toBe(paragraph);
     const style = getComputedStyle(a.element());
-    expect(style.textDecorationLine).toContain("underline");
-    expect(style.color).toBe(getComputedStyle(paragraph as Element).color);
+    expect(style.textDecorationLine).toBe("none");
+    // The tagline above wears the same primary ink.
+    const tagline = document.querySelector('[data-lockup] [data-logo-part="tagline"]');
+    expect(style.color).toBe(getComputedStyle(tagline as Element).color);
+    expect(style.color).not.toBe(getComputedStyle(paragraph as Element).color);
     // Focused by keyboard it shows an outline.
     for (let i = 0; i < 20 && document.activeElement !== a.element(); i++) await userEvent.tab();
     await expect.element(a).toHaveFocus();
