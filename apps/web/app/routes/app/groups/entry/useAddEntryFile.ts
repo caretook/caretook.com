@@ -18,9 +18,13 @@ import { getSync } from "~/lib/sync";
  * `whenOffline: "wait"` (the Files band's) keeps a file added with no
  * connection, or while the device still has changes to send, to upload later
  * (`addEntryFile`), a toast saying so when offline; the add-photo leaves it
- * out, so a photo is placed in a note online only.
+ * out, so a photo is placed in a note online only. With it, `hold` stores the
+ * file on the device first, online too: for an entry logged a moment ago.
  */
-export function useAddEntryFile(entryId: string, { whenOffline }: { whenOffline?: "wait" } = {}) {
+export function useAddEntryFile(
+  entryId: string,
+  { whenOffline, hold }: { whenOffline?: "wait"; hold?: boolean } = {},
+) {
   const t = useText(profilePages);
   const { id: groupId } = useGroup();
   return useCallback(
@@ -29,7 +33,7 @@ export function useAddEntryFile(entryId: string, { whenOffline }: { whenOffline?
       const name = file.name.trim().slice(0, DOCUMENT_NAME_MAX).trim() || t("documents.kinds.other");
       const add = { groupId, name, file, forUser: db.userId };
       const added = whenOffline
-        ? await addEntryFile(db, { ...add, entryId }).catch((error: unknown): AddDocumentResult => {
+        ? await addEntryFile(db, { ...add, entryId, hold }).catch((error: unknown): AddDocumentResult => {
             // The device couldn't store it (its storage full or blocked).
             console.error("Couldn't store a file to upload later", error);
             return { ok: false, refusal: "failed", error };
@@ -51,6 +55,6 @@ export function useAddEntryFile(entryId: string, { whenOffline }: { whenOffline?
       }
       return null;
     },
-    [t, groupId, entryId, whenOffline],
+    [t, groupId, entryId, whenOffline, hold],
   );
 }
