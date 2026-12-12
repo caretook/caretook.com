@@ -201,10 +201,12 @@ export default {
       chatgpt: {
         help: "Ayuda de ChatGPT sobre conectores",
         steps: {
-          open: "En ChatGPT en la web, abre Configuración, luego Apps y conectores, y activa el modo de desarrollador en Configuración avanzada.",
-          create: "Elige Crear, ponle el nombre Caretook, pega la dirección de arriba y elige OAuth.",
-          signIn: "Inicia sesión en Caretook, elige el grupo de cuidado y acepta.",
-          ask: "En un chat, agrega Caretook desde el menú + y pregunta lo que quieras.",
+          add: "En ChatGPT en la web, abre Plugins, pulsa el botón más y elige Add custom MCP server.",
+          create:
+            "Ponle el nombre Caretook, pega la dirección de arriba, elige OAuth, marca la casilla de que lo entiendes y elige Create as a plugin.",
+          install:
+            "Instala el plugin, inicia sesión en Caretook cuando se te pida, elige el grupo de cuidado y acepta.",
+          ask: "En un chat nuevo, escribe @ y elige Caretook. Hazlo otra vez en cada mensaje que lo necesite.",
         },
       },
     },
