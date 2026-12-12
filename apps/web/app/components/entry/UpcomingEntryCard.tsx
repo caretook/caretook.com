@@ -23,7 +23,7 @@ export type UpcomingCardExtras = {
   now: Date;
   /** Opens visit prep (the ⋯ menu's Prepare; writers, upcoming events). */
   onPrepare?: () => void;
-  /** The easy roles' Planner: no ⋯ menu or filter links, tags as chips only. */
+  /** The easy roles' Planner: no ⋯ menu (so no Manage tags) or filter links. */
   readOnly?: boolean;
   /** Its place, already on one line. */
   place?: UpcomingPlace | null;
@@ -43,7 +43,7 @@ export type UpcomingCardExtras = {
  * the left and the ⋯ menu (`EntryMenu`, Copy link for every role) on the
  * right. Between them its time on one line ("10:30 AM–11:15 AM", "All day",
  * or "Now · until 11:15 AM") with the repeat mark, the entry's body with its
- * "with …" line, its place, its tags (`RowTags`), its people (the entry page's order) and "Cancelled" with
+ * "with …" line, its place, its tags (`RowTags`, plain pills: Manage tags is in the ⋯), its people (the entry page's order) and "Cancelled" with
  * the rescheduled link. A `footer` (Call and Directions) has the author's avatar
  * (the timeline's: a filter) on its right; with none, the avatar ends the
  * last line, under the menu. The whole card opens the entry's page with
@@ -130,7 +130,7 @@ export function UpcomingEntryCard({
             )}
           </p>
         )}
-        <RowTags entry={entry} tags={tags} readOnly={readOnly} className="mt-2" />
+        <RowTags entry={entry} tags={tags} readOnly className="mt-2" />
         {people && (
           <div className="pointer-events-none relative z-10 mt-2 mb-1.5 empty:hidden [&_button]:pointer-events-auto">
             {people}
