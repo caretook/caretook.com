@@ -45,7 +45,7 @@ export function PassLogForm({
   const t = useText(timelineForms);
   const kit = useText(common);
   const words = useWords();
-  const { Form, formRef, busy, result, issues } = useEntryFormSave({ adding: false, onDone });
+  const { Form, submitOnce, formRef, busy, result, issues } = useEntryFormSave({ adding: false, onDone });
   const issueFor = (path: string) => issueForIn(words, issues, path);
   const adder = useFetcher<{ ok: boolean; error?: string }>();
   const remover = useFetcher<{ ok: boolean; error?: string }>();
@@ -61,7 +61,14 @@ export function PassLogForm({
 
   return (
     <div className="space-y-4">
-      <Form method="post" ref={formRef} className="space-y-3" noValidate data-pass-log-form>
+      <Form
+        method="post"
+        ref={formRef}
+        className="space-y-3"
+        noValidate
+        onSubmit={submitOnce()}
+        data-pass-log-form
+      >
         <input type="hidden" name="intent" value="save" />
         {doses.map((dose) => (
           <fieldset

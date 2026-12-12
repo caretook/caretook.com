@@ -67,7 +67,7 @@ export function DoseForm(props: Props) {
   const t = useText(timelineForms);
   const kit = useText(common);
   const words = useWords();
-  const { Form, formRef, busy, result, issues } = useEntryFormSave({ adding: !entry, onDone });
+  const { Form, submitOnce, formRef, busy, result, issues } = useEntryFormSave({ adding: !entry, onDone });
   const issueFor = (...paths: string[]) => issueForIn(words, issues, ...paths);
   const stored: DoseDetails | undefined = isDoseDetails(entry?.details) ? entry.details : undefined;
   const options = props.options ?? [];
@@ -132,7 +132,7 @@ export function DoseForm(props: Props) {
   };
 
   return (
-    <Form method="post" ref={formRef} className="space-y-1" noValidate onSubmit={checkWarnings}>
+    <Form method="post" ref={formRef} className="space-y-1" noValidate onSubmit={submitOnce(checkWarnings)}>
       {entry ? (
         <p className="font-semibold" data-dose-medication>
           {props.medicationName}
