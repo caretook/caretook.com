@@ -126,7 +126,7 @@ beforeEach(async () => {
   );
   location = { href: TIMELINE, origin: "https://caretook.invalid", assign: vi.fn() };
   vi.stubGlobal("window", { location });
-  vi.stubGlobal("document", { body: { hidden: false }, title: "" });
+  vi.stubGlobal("document", Object.assign(new EventTarget(), { body: { hidden: false }, title: "" }));
   vi.stubGlobal("fetch", () =>
     uploadStatus === "offline"
       ? Promise.reject(new TypeError("Failed to fetch"))
