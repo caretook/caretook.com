@@ -67,8 +67,8 @@ export type EntryViewProps = {
   files?: { count: number; to: string };
   /**
    * Its tags, from the list's one query: two chips, then "+N", for
-   * every role and in the easy view; × and "Add tag" for whoever may tag it
-   * (`RowTags`).
+   * every role and in the easy view, as chips only unless `tagsReadOnly` is
+   * false (`RowTags`); whoever may tag it does so from the ⋯ menu.
    */
   tags?: readonly { id: string; name: string; color?: string | null }[];
 };
@@ -127,8 +127,9 @@ const LOOK_CLASS: Record<EntryLook, string> = {
  * Full spaces entries apart and shows all the text (a note's or event's
  * formatted, from `richText`); Condensed (the default, off the timeline too)
  * sits closer, clamps the text to two lines, with "More", and centres the
- * kind icon, the ⋯ and `trailing` on the text's first line. `tagsReadOnly` shows its tags
- * as chips only (search's easy roles, as on the Planner); `trailing` (a todo
+ * kind icon, the ⋯ and `trailing` on the text's first line. `tagsReadOnly` (true by
+ * default) shows its tags as chips only: tags are managed from the ⋯ menu's
+ * Manage tags; a caller passes false to keep the editable pills; `trailing` (a todo
  * link's Remove) sits at the row's end, above the open target; `data-*`
  * props go on the row's `<li>`.
  */
@@ -154,7 +155,7 @@ export function TimelineEntryRow({
   files,
   tags,
   look = "condensed",
-  tagsReadOnly,
+  tagsReadOnly = true,
   trailing,
   ...data
 }: EntryViewProps & {
