@@ -4,4 +4,3 @@
 #
 # One test per line, three tab-separated fields:
 # <repo-relative test file><TAB><full test name><TAB><backlog item>
-apps/web/app/routes/app/groups/layout/setupRedirect.browser.test.tsx	an invited member's first open with storage refusing writes, Next still reaches the Timeline	B-1961
