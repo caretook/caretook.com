@@ -133,6 +133,7 @@ describe("cancel and undo", () => {
     const device = await openPlanner({ role: "caretaker" });
     const items = await openMenu(rowActions(CARDIOLOGY.id));
     expect(items).toEqual([
+      "Manage tags",
       "Prepare for this visit",
       "Reschedule",
       "Cancel event",
@@ -316,7 +317,13 @@ describe("reschedule", () => {
     await device.screen.unmount();
 
     await openPlanner({ extra: [NOTED_OLD] });
-    expect(await openMenu(rowActions(EYES_OLD.id))).toEqual(["Undo cancel", "Print", "Copy link", "Delete"]);
+    expect(await openMenu(rowActions(EYES_OLD.id))).toEqual([
+      "Manage tags",
+      "Undo cancel",
+      "Print",
+      "Copy link",
+      "Delete",
+    ]);
     await userEvent.keyboard("{Escape}");
   });
 

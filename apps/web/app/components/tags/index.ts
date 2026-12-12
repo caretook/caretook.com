@@ -4,6 +4,7 @@ export { TagChips } from "./TagChips";
 export type { TagPickerTarget } from "./TagPickerSheet";
 export { TagPickerSheet } from "./TagPickerSheet";
 export { TagSwatch } from "./TagSwatch";
+export { useManageTags } from "./useManageTags";
 export { useTagPicker } from "./useTagPicker";
 export { useGroupRecordTags, useGroupTags, useRecordTags } from "./useTags";
 // The Tags page in group settings shares the editor, the delete confirm and one counts query.
