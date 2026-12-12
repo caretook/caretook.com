@@ -85,7 +85,13 @@ export default {
       parentReady: "¿Marcar también “{{title}}” como hecha?",
       markDone: "Marcar como hecha",
     },
-    menu: { label: "Acciones para {{title}}", edit: "Editar", reopen: "Reabrir", delete: "Eliminar" },
+    menu: {
+      label: "Acciones para {{title}}",
+      addSubtask: "Agregar subtarea",
+      edit: "Editar",
+      reopen: "Reabrir",
+      delete: "Eliminar",
+    },
     repeatDelete: {
       title: "¿Eliminar esta tarea que se repite?",
       message:
