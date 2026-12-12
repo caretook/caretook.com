@@ -1,6 +1,6 @@
 import type { DocumentRow } from "~/lib/documents/documents.sync";
 
-import { entrySections as sectionText } from "@caretook/data/i18n";
+import { entryMembers, entrySections as sectionText } from "@caretook/data/i18n";
 import { ImagePlus } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router";
@@ -36,12 +36,16 @@ export function EntryFiles({
   entryId,
   canAdd,
   to,
+  bare = false,
 }: {
   entryId: string;
   canAdd: boolean;
   to?: (documentId: string) => string;
+  /** Just Add and the list, with no band around them (a sheet of its own), and "None" when empty. */
+  bare?: boolean;
 }) {
   const t = useText(sectionText);
+  const members = useText(entryMembers);
   const group = useGroup();
   const query = entryFilesQuery(entryId);
   const { rows } = useLiveRows<DocumentRow>(query.sql, query.params, NO_ROWS);
@@ -50,13 +54,29 @@ export function EntryFiles({
   const picker = useFilePicker(entryId);
   const { returned, leaving } = useReturnFromFile(group, entryId);
   const any = files.length > 0 || waiting.length > 0;
-  if (!any && !canAdd) return null;
+  if (!any && !canAdd && !bare) return null;
   const add = (compact: boolean) => (
     <div className="flex items-center gap-2" data-add-file="">
       {picker.input}
       <AddFileButton compact={compact} disabled={picker.busy} onClick={picker.open} />
     </div>
   );
+  if (bare)
+    return (
+      <div className="space-y-1.5" data-region="files">
+        {canAdd && add(false)}
+        {any ? (
+          <DocumentList
+            documents={files}
+            waiting={waiting}
+            to={(file) => to?.(file.id) ?? appUrls.entryFile(group.id, entryId, file.id)}
+            state={ENTRY_FILE_STATE}
+          />
+        ) : (
+          <p className="text-faint text-sm">{members("sections.none")}</p>
+        )}
+      </div>
+    );
   return (
     <EntrySection
       region="files"
