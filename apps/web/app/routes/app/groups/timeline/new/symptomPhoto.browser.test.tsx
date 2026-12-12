@@ -144,17 +144,17 @@ describe("a photo picked while logging a symptom", () => {
     const { device } = await open();
     const { drizzle } = device.db;
     const write = drizzle.transaction.bind(drizzle);
-    const held = Promise.withResolvers<void>();
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
     const transaction = vi
       .spyOn(drizzle, "transaction")
-      .mockImplementationOnce(((...args: Parameters<typeof write>) =>
-        held.promise.then(() => write(...args))) as typeof write);
+      .mockImplementationOnce((...args: Parameters<typeof write>) => held.then(() => write(...args)));
     await nameIt("Fictional rash");
     await pick(await photo("rash.jpg"));
     await submit();
     await expect.poll(() => transaction.mock.calls.length).toBe(1);
     await meanwhile();
-    held.resolve();
+    release();
 
     await expect.poll(() => entries(device)).toMatchObject([{ kind: "symptom" }]);
     const [symptom] = await entries(device);
