@@ -13,6 +13,7 @@ import { formatOrList } from "~/lib/core/format";
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
+import { AUTHOR_PARAM } from "~/lib/timeline/timelineFilters";
 import { loadPast } from "../loadUpcoming";
 import { PlannerHeader } from "../PlannerHeader";
 import { pastFilterBar } from "../plannerFilters";
@@ -78,6 +79,7 @@ export default function PastEvents({ loaderData, params }: Route.ComponentProps)
     chosen,
     data.pastTags,
     data.count,
+    () => ({ [AUTHOR_PARAM]: data.availableAuthors() }),
     words,
   );
 
