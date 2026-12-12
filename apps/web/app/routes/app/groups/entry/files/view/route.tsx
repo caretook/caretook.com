@@ -5,7 +5,7 @@ import type { ProfileSaved } from "~/lib/profiles/profileSave";
 
 import { audienceChoices, canChangeEntry, canChangeEntryText } from "@caretook/data/domain";
 import { profilePages } from "@caretook/data/i18n";
-import { redirect } from "react-router";
+import { redirect, useLocation } from "react-router";
 import { Sheet } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
@@ -21,6 +21,7 @@ import { useLiveQuery } from "~/lib/sync";
 import { useOnline } from "~/lib/sync/useOnline";
 import { entrySql, readEntryRows } from "~/lib/timeline/entryPage.sync";
 import { readRows, toTimelineEntry } from "~/lib/timeline/timeline.sync";
+import { withoutSheetParams } from "~/lib/timeline/urls";
 import {
   changeAudience,
   DocumentGone,
@@ -38,11 +39,11 @@ import { failedProfileSave } from "~/lib/profiles/profileSave";
 
 // Shared by web + native. `…/entries/:entryId/files/:documentId`: one file of a
 // note or event in a sheet (the profile's document view), for everyone who
-// sees the entry. Whoever may change the entry's files (not once it is
+// sees the entry; a symptom's is `timeline/:entryId/files/:documentId`. Whoever may change the entry's files (not once it is
 // rescheduled) renames and removes it (both gated here too), and marks a photo disturbing or clears the mark,
 // online, with Undo.
 // A missing or removed file, another entry's, or a deleted entry lands on the
-// entry's page.
+// entry's page; over the timeline, on the timeline, as anything but a symptom does.
 
 /**
  * Whether someone may rename or remove the entry's files: as Add, whoever may change the
@@ -56,7 +57,17 @@ const mayRemoveFile = (
   !!entry &&
   canChangeEntryText({ mayChange: canChangeEntry({ role, userId, entry }), deleted: false, entry });
 
-export async function clientLoader({ params, context }: Route.ClientLoaderArgs) {
+/** Whether the sheet is over the group's timeline (a symptom's file), not the entry's page. */
+const overTimeline = (groupId: string, { pathname }: { pathname: string }) =>
+  pathname.startsWith(`${appUrls.timeline(groupId)}/`);
+
+/** The page under the sheet: the timeline with its filters, or the entry's. */
+const homeOf = (groupId: string, entryId: string, at: { pathname: string; search: string }) =>
+  overTimeline(groupId, at)
+    ? appUrls.timeline(groupId, withoutSheetParams(at.search))
+    : appUrls.entry(groupId, entryId);
+
+export async function clientLoader({ request, params, context }: Route.ClientLoaderArgs) {
   const group = getGroup(context);
   const { db, user } = context.get(sessionContext);
   const [entryRows, rows] = await Promise.all([
@@ -64,7 +75,9 @@ export async function clientLoader({ params, context }: Route.ClientLoaderArgs) 
     readRows<DocumentRow>(db, entryFilesQuery(params.entryId)),
   ]);
   const document = toDocuments(rows).find((d) => d.id === params.documentId);
-  if (!entryRows.length || !document) throw redirect(appUrls.entry(group.id, params.entryId));
+  const url = new URL(request.url);
+  const misplaced = overTimeline(group.id, url) && entryRows[0]?.kind !== "symptom";
+  if (!entryRows.length || !document || misplaced) throw redirect(homeOf(group.id, params.entryId, url));
   return { entryRows, rows, userId: user.id };
 }
 
@@ -104,8 +117,8 @@ export default function EntryFileSheet({ loaderData, params }: Route.ComponentPr
   const group = useGroup();
   const online = useOnline();
   const { entryId, documentId } = params;
-  // Back to the page it was opened from; opened by a link or a reload, the entry's page replaces it.
-  const close = useCloseSheet(openedFromEntry, appUrls.entry(group.id, entryId));
+  // Back to the page it was opened from; opened by a link or a reload, the page under it replaces it.
+  const close = useCloseSheet(openedFromEntry, homeOf(group.id, entryId, useLocation()));
   const entryRows = useLiveQuery(entrySql, [entryId, group.id], loaderData.entryRows);
   const entry = entryRows[0] ? toTimelineEntry(entryRows[0]) : null;
   const canRemove = mayRemoveFile(group.role, group.userId, entry);

@@ -4,13 +4,15 @@ import type { MedicationRow } from "~/lib/medications/medications.sync";
 import type { EntryRow } from "~/lib/timeline/timeline.sync";
 
 import { useEffect, useMemo } from "react";
-import { redirect } from "react-router";
+import { redirect, useLocation } from "react-router";
 import { EntryPeople } from "~/components/members/people";
 import { QuickTags } from "~/components/tags";
 import { timelineForms } from "@caretook/data/i18n";
 import { useText } from "~/lib/i18n/useText";
 import { formString } from "~/lib/core/form";
-import { getGroup } from "~/lib/app-shell/group";
+import { getGroup, useGroup } from "~/lib/app-shell/group";
+import { appUrls } from "~/lib/app-shell/appUrls";
+import { EntryFiles } from "../../entry/EntryFiles";
 import { changedPrior, recordEdit } from "~/lib/app-shell/editUndo";
 import { sessionContext } from "~/lib/auth/session";
 import { medicationIdOf, medicationLabel } from "~/lib/medications/medicationEntries";
@@ -31,7 +33,7 @@ import { entryLabel } from "~/lib/timeline/entryLabels";
 import { Sheet } from "~/components/ui";
 import { useCloseSheet, useTimelineOutlet } from "../sheet";
 import { editSheetGuard } from "../sheetGuard";
-import { canChangeEntry } from "@caretook/data/domain";
+import { canChangeEntry, canHaveFiles } from "@caretook/data/domain";
 import { isSymptomDetails } from "@caretook/data/schema";
 
 // Shared by web + native. `timeline/:entryId/edit`: a symptom's, vital's or
@@ -39,7 +41,8 @@ import { isSymptomDetails } from "@caretook/data/schema";
 // medication change, a missing, deleted or other group's entry, or a viewer,
 // lands on the timeline. A dose's or vital's people (`EntryPeople`) and the
 // tags (`QuickTags`) sit under the form: each tap is its own local write,
-// never part of Save. A symptom's or vital's save offers Undo (`recordEdit`).
+// never part of Save. A symptom's files (`EntryFiles`) sit there too, each
+// opening over the timeline. A symptom's or vital's save offers Undo (`recordEdit`).
 
 export async function clientLoader({ request, params, context }: Route.ClientLoaderArgs) {
   const group = getGroup(context);
@@ -114,6 +117,8 @@ export default function EditEntrySheet({ loaderData, params }: Route.ComponentPr
   const { units } = useTimelineOutlet();
   const t = useText(timelineForms);
   const close = useCloseSheet();
+  const group = useGroup();
+  const { search } = useLocation();
 
   // Deleted on another device (or this one) while open: close, and show the timeline.
   // (`initial` must keep its identity across renders, or the hook resets on each one.)
@@ -159,6 +164,20 @@ export default function EditEntrySheet({ loaderData, params }: Route.ComponentPr
           data-entry-edit-people=""
         >
           <EntryPeople key={entry.id} entry={now} />
+        </div>
+      )}
+      {!gone && canHaveFiles(entry.kind) && (
+        <div
+          className="border-base-300 mt-4 border-t pt-4 empty:hidden"
+          data-sheet-aside=""
+          data-entry-edit-files=""
+        >
+          <EntryFiles
+            key={entry.id}
+            entryId={entry.id}
+            canAdd={canChangeEntry({ role: group.role, userId: group.userId, entry: now })}
+            to={(id) => appUrls.symptomFile(group.id, entry.id, id, { search })}
+          />
         </div>
       )}
       {!gone && (
