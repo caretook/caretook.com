@@ -275,13 +275,13 @@ test("on /faq a link written in an answer is drawn as that link, and no answer s
     expect(item.textContent).not.toContain("](");
 });
 
-test("the FAQ marks exactly the draft items, and the Spanish one marks none", async () => {
+test("the FAQ draws every item and marks as drafts exactly the ones flagged as drafts", async () => {
   const { screen } = await openMarketing("/faq");
   await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
   const marked = [...document.querySelectorAll("[data-faq-item]")]
     .filter((item) => item.querySelector("[data-draft]"))
     .map((item) => item.querySelector("h3")?.textContent?.trim());
-  expect(marked.length).toBeGreaterThan(0);
+  expect(document.querySelectorAll("[data-faq-item]").length).toBe(faqItems.length);
   expect(marked).toEqual(faqItems.filter((item) => item.draft).map((item) => item.question));
 });
 
