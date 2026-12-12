@@ -1,4 +1,5 @@
 import type { GroupRoleName } from "../../constants/roles";
+import type { TimelineEntryKind } from "../../db/schema/timeline/timelineEntry";
 
 import { isManagerRole, isWriterRole } from "../../constants/roles";
 
@@ -13,8 +14,18 @@ import { canReadRecipient } from "../profiles/profileVisibility";
 export const DOCUMENT_KINDS = ["id", "insurance", "directive", "other"] as const;
 export type DocumentKind = (typeof DOCUMENT_KINDS)[number];
 
-/** The stored kind of a file on a note or event (not one of the profile's kinds). */
+/** The stored kind of a file on a timeline entry (not one of the profile's kinds). */
 export const ENTRY_FILE_KIND = "entry";
+
+/**
+ * The timeline entries files go on. Apart from the kinds with live text
+ * (`NOTE_DOCUMENT_KINDS`): a symptom takes files but has no live document.
+ */
+export const ENTRY_FILE_KINDS = ["note", "event", "symptom"] as const satisfies readonly TimelineEntryKind[];
+
+/** Whether an entry of `kind` may have files. */
+export const canHaveFiles = (kind: string): kind is (typeof ENTRY_FILE_KINDS)[number] =>
+  ENTRY_FILE_KINDS.some((k) => k === kind);
 
 /** Every kind a stored document has: the profile's kinds and an entry's file. */
 export const STORED_DOCUMENT_KINDS = [...DOCUMENT_KINDS, ENTRY_FILE_KIND] as const;

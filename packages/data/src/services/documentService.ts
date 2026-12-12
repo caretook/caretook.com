@@ -6,9 +6,10 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { dbMayFail, withTransaction } from "../db";
-import { canHaveNoteDocument, DOCUMENT_NAME_MAX, groupFileKeySchema } from "../db/schema";
+import { DOCUMENT_NAME_MAX, groupFileKeySchema } from "../db/schema";
 import {
   audienceChoices,
+  canHaveFiles,
   defaultAudienceFor,
   DISTURBING_REASON_MAX,
   DOCUMENT_MIMES,
@@ -35,10 +36,12 @@ import { invalid } from "./invalid";
 // (begin, the device's upload, confirm), download links, rename, the
 // disturbing mark and the audience, remove and its Undo, and storage used.
 // Every read goes through the model, which hides a file whose kind or
-// audience leaves the actor out (`fileVisibleTo`). A file on a note or event (kind `entry`) is added and
-// removed by whoever may change the entry, and hidden while it is deleted. The device seals each file with its own key and wraps that
-// key with the group's; the server keeps the group's key wrapped by the key
-// service and never sees a file's bytes or key. Storage keys are random ids.
+// audience leaves the actor out (`fileVisibleTo`). A file on a note, event or
+// symptom (`canHaveFiles`; the file's kind is `entry`) is added and removed by
+// whoever may change the entry, and hidden while it is deleted. The device
+// seals each file with its own key and wraps that key with the group's; the
+// server keeps the group's key wrapped by the key service and never sees a
+// file's bytes or key. Storage keys are random ids.
 // Deployed without a file store or key service, adding and opening are
 // refused (`storageUnavailable`).
 
@@ -73,11 +76,11 @@ const audienceRefusal = (
     ? null
     : newError({ code: "documentService:audienceNotAllowed" });
 
-/** The live note or event `entryId` the actor reads, else not-found (in `groupId` when given). */
+/** The live note, event or symptom `entryId` the actor reads, else not-found (in `groupId` when given). */
 const liveEntry = async (ctx: ServiceContext, entryId: string, tx?: Tx, groupId?: string) => {
   const entry = await timelineEntryModel.getById(entryId, { ...ctx, tx });
   if (isError(entry)) return entry;
-  if (!entry || !canHaveNoteDocument(entry.kind) || (groupId && entry.groupId !== groupId)) return notFound();
+  if (!entry || !canHaveFiles(entry.kind) || (groupId && entry.groupId !== groupId)) return notFound();
   return entry;
 };
 
@@ -190,7 +193,7 @@ export const documentBeginZSchema = z
     id: z.uuid(),
     groupId: z.uuid(),
     kind: z.enum(STORED_DOCUMENT_KINDS),
-    /** The note or event a file of kind `entry` is on; only with that kind. */
+    /** The note, event or symptom a file of kind `entry` is on; only with that kind. */
     entryId: z.uuid().nullish(),
     name: z.string().trim().min(1).max(DOCUMENT_NAME_MAX),
     /** Checked against the list here, so a type off it gets its own refusal. */

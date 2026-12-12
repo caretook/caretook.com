@@ -302,7 +302,7 @@ describe("the data export", () => {
   });
 });
 
-describe("files on a note", () => {
+describe("files on an entry", () => {
   const entryWorld = async () => {
     const w = await createWorld({ members: ["caretaker", "viewer", "easy_helper"] });
     const api = (key: keyof typeof w.u) => clientFor(w.u[key].ctx.authUser);
@@ -316,9 +316,24 @@ describe("files on a note", () => {
           timeZone: "America/Los_Angeles",
         }),
       )!.id;
+    const log = async (
+      by: keyof typeof w.u,
+      entry: Pick<Parameters<typeof timelineEntryService.create>[1], "kind" | "details">,
+    ) =>
+      ok(
+        await timelineEntryService.create(w.u[by].ctx, {
+          groupId: w.groupId,
+          occurredAt: "2026-11-17T12:00:00.000Z",
+          timeZone: "America/Los_Angeles",
+          ...entry,
+        }),
+      )!.id;
+    const symptom = (by: keyof typeof w.u) => log(by, { kind: "symptom", details: { name: "Rash" } });
     return {
       ...w,
       note,
+      log,
+      symptom,
       owner: api("owner"),
       caretaker: api("caretaker"),
       viewer: api("viewer"),
@@ -416,6 +431,42 @@ describe("files on a note", () => {
   it("hides a deleted note's files from links", async () => {
     const w = await entryWorld();
     const entryId = await w.note("caretaker");
+    const file = await addOn(w.caretaker, w.groupId, entryId);
+    ok(await timelineEntryService.remove(w.u.caretaker.ctx, entryId));
+    expect(await codesOf(w.caretaker.documents.links({ id: file.id }))).toBe(
+      "NOT_FOUND:documentService:notFound",
+    );
+  });
+
+  it("lets a writer add to a symptom; a viewer gets its links but may not remove it", async () => {
+    const w = await entryWorld();
+    const entryId = await w.symptom("caretaker");
+    const file = await addOn(w.caretaker, w.groupId, entryId);
+    expect(file).toMatchObject({ kind: "entry", entryId, state: "ready" });
+    expect(await codesOf(w.viewer.documents.links({ id: file.id }))).toBe("ok");
+    expect(await codesOf(w.viewer.documents.remove({ id: file.id }))).toBe(
+      "FORBIDDEN:documentService:notAllowed",
+    );
+  });
+
+  it("lets an Easy helper add to a symptom they logged, never to another member's", async () => {
+    const w = await entryWorld();
+    const own = await w.symptom("easy_helper");
+    expect(await addOn(w.helper, w.groupId, own)).toMatchObject({ entryId: own, state: "ready" });
+    expect(await codesOf(beginOn(w.helper, w.groupId, await w.symptom("caretaker")))).toBe(
+      "FORBIDDEN:documentService:notAllowed",
+    );
+  });
+
+  it("refuses a vital, and hides a deleted symptom's files from links", async () => {
+    const w = await entryWorld();
+    const vital = await w.log("caretaker", {
+      kind: "vital",
+      details: { readings: [{ type: "heartRate", value: 72 }] },
+    });
+    expect(await codesOf(beginOn(w.caretaker, w.groupId, vital))).toBe("NOT_FOUND:documentService:notFound");
+
+    const entryId = await w.symptom("caretaker");
     const file = await addOn(w.caretaker, w.groupId, entryId);
     ok(await timelineEntryService.remove(w.u.caretaker.ctx, entryId));
     expect(await codesOf(w.caretaker.documents.links({ id: file.id }))).toBe(
