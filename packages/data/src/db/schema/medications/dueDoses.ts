@@ -189,8 +189,11 @@ const storedSchedules = (medications: readonly DueMedication[], passes: readonly
 
 const isActive = (m: DueMedication) => m.status === "current" && !m.deletedAt;
 
+// One collator: `localeCompare` with options makes its own at every call.
+const nameOrder = new Intl.Collator(undefined, { sensitivity: "base" });
+
 const byName = (a: DueMedication, b: DueMedication) =>
-  a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) || a.id.localeCompare(b.id);
+  nameOrder.compare(a.name, b.name) || a.id.localeCompare(b.id);
 
 /** Whether a medication has slots on `day`: not before it started, nor before the day it was added. */
 const scheduledOn = (m: DueMedication, day: string, timeZone: string) => {
@@ -649,7 +652,16 @@ const sharedRoundSlots = (medications: readonly DueMedication[], input: Interval
       return [...earlier, ...recent].filter(inSpan(span));
     });
     const rule = ruleFrom(members[0]!.span.rule, members[0]!.span.from);
-    const rounds = intervalRounds({ rule, doses: doses.flat(), timeZone: input.timeZone });
+    // Each round's moment is read once, not again for every medication in it.
+    const rounds = intervalRounds({ rule, doses: doses.flat(), timeZone: input.timeZone }).map((round) => {
+      const at = new Date(round.ms);
+      return {
+        ...round,
+        at: at.toISOString(),
+        day: dayInZone(at, input.timeZone),
+        time: timeInZone(at, input.timeZone),
+      };
+    });
     return members.flatMap(({ medication, span }, m) => {
       if (!shown.has(medication.id)) return [];
       const ended = span.to <= nowMs;
@@ -672,14 +684,13 @@ const sharedRoundSlots = (medications: readonly DueMedication[], input: Interval
         // Before the range: only one still open, or answered within it.
         if (round.ms < fromMs && !isOpenState(state) && !(dose && msOf(dose.occurredAt) >= fromMs)) continue;
         if (state === "upcoming" && slots.some((s) => s.state === "upcoming")) continue;
-        const at = new Date(round.ms);
         slots.push({
           medication: asRead(medication, span.rule),
-          day: dayInZone(at, input.timeZone),
-          time: timeInZone(at, input.timeZone),
+          day: round.day,
+          time: round.time,
           passId: span.rule.passId ?? null,
           amount: slotAmount({ dose: input.doseAt(medication, round.ms) }, { amount: span.rule.amount }),
-          at: at.toISOString(),
+          at: round.at,
           state,
           dose,
           extra: [],

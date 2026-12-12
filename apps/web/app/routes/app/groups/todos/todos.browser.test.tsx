@@ -6,9 +6,10 @@ import { page, userEvent } from "vitest/browser";
 import * as editSheet from "./edit/route";
 import * as newSheet from "./new/route";
 import * as todosRoute from "./route";
-import { TICK_HOLD_MS } from "./useHeldRows";
 import * as todoPage from "../todo/route";
 import { renderWithDevice } from "../../../../../test/device";
+import { holdTimers } from "../../../../../test/holdTimers";
+import { HOLD_MS } from "~/lib/core/useHold";
 import { pageHeader } from "../../../../../test/pageHeader";
 import { found, TEST_NOW } from "../../../../../test/found";
 import {
@@ -441,19 +442,7 @@ describe("the todo list", () => {
   });
 
   test("ticks at the same points down the list land on their own rows while the lists catch up, and the rows then move together", async () => {
-    // The hold's timers, run by the test alone.
-    const holds = new Map<number, () => void>();
-    const start = window.setTimeout.bind(window);
-    const stop = window.clearTimeout.bind(window);
-    vi.spyOn(window, "setTimeout").mockImplementation(((run: () => void, ms?: number, ...args: unknown[]) => {
-      if (ms !== TICK_HOLD_MS) return start(run, ms, ...args);
-      const id = -1 - holds.size;
-      holds.set(id, run);
-      return id;
-    }) as typeof setTimeout);
-    vi.spyOn(window, "clearTimeout").mockImplementation((id) => {
-      if (!holds.delete(id as number)) stop(id);
-    });
+    const holds = holdTimers(HOLD_MS);
     const device = await open();
     const names = ["Call the pharmacy", "Pick up the walker", "Drive to physio"];
     const points = names.map((name) => {
@@ -481,8 +470,8 @@ describe("the todo list", () => {
       await expect.element(page.getByRole("checkbox", { name: `Reopen “${name}”` })).toBeChecked();
 
     // Each tick ended the one before's wait: only the last one's is left.
-    expect(holds.size).toBe(1);
-    holds.forEach((run) => run());
+    expect(holds.size()).toBe(1);
+    holds.run();
     await expect.poll(() => titles("done")).toHaveLength(4);
     expect(openTitles()).toEqual(["Fax the form", "Sort the batteries"]);
   });

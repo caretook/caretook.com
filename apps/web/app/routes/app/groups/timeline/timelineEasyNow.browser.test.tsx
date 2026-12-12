@@ -1,8 +1,9 @@
 import type { DeviceRoute } from "../../../../../test/device";
 import type { Fixture, GroupRole } from "../../../../../test/fixtures";
 
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { holdTimers } from "../../../../../test/holdTimers";
 import { renderWithDevice } from "../../../../../test/device";
 import {
   at,
@@ -14,6 +15,7 @@ import {
   TEST_USER,
 } from "../../../../../test/fixtures";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { HOLD_MS } from "~/lib/core/useHold";
 import { clearUndo } from "~/lib/medications/passUndo";
 import { forgetRecentLines, recordLine } from "~/lib/assistant/recentLines";
 import * as timeline from "./route";
@@ -71,6 +73,7 @@ const doses = async (device: Awaited<ReturnType<typeof open>>) =>
   device.query<{ id: string }>("SELECT id FROM timeline_entry WHERE kind = 'dose' AND deleted_at IS NULL");
 
 afterEach(() => {
+  vi.restoreAllMocks();
   clearUndo();
   forgetRecentLines();
 });
@@ -126,6 +129,36 @@ describe("the Upcoming block", () => {
       await waitUntil(() => give().length === 0, "the pass to be done");
     },
   );
+
+  test("quick taps on two passes log both; the rest of a double click never logs the one that takes their place", async () => {
+    const holds = holdTimers(HOLD_MS);
+    const due = ["First", "Second", "Third"].flatMap((name, sortOrder) => {
+      const pass = medicationPass({ name, time: dueTime(), sortOrder });
+      const slots = [{ passId: pass.id }];
+      return [pass, fx.medication({ name: `${name} tablet`, schedule: { type: "scheduled", slots } })];
+    });
+    const device = await open("easy_helper", due);
+    await waitUntil(() => give().length === 3, "the due passes");
+    const keys = give().map((button) => button.dataset.easyGive);
+
+    // The second tap comes while the first one's write is out.
+    give()[0]?.click();
+    give()[1]?.click();
+    await expect.poll(async () => (await doses(device)).length).toBe(2);
+    // The list's queries have answered: the rest of a slow double click lands now.
+    await device.settle();
+    give()[0]?.click();
+    give()[1]?.click();
+    await device.settle();
+    expect(await doses(device)).toHaveLength(2);
+    expect(give().map((button) => button.dataset.easyGive)).toEqual(keys);
+
+    holds.run();
+    await expect.poll(() => give().map((button) => button.dataset.easyGive)).toEqual([keys[2]]);
+    // A press of its own gives that pass.
+    await userEvent.click(await found(() => give()[0]));
+    await expect.poll(async () => (await doses(device)).length).toBe(3);
+  });
 
   test.each(["viewer", "easy_viewer"] as const)(
     "a %s: the due pass and the next appointment as text, no Given all",

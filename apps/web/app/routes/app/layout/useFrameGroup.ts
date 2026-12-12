@@ -1,12 +1,12 @@
 import type { GroupContext } from "~/lib/app-shell/groupContext";
-import type { GroupRow } from "~/lib/timeline/timeline.sync";
+import type { GroupRow } from "~/lib/care-groups/myGroups.sync";
 
 import { useEffect, useMemo } from "react";
 import { useParams, useRouteLoaderData } from "react-router";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { rememberedGroup, rememberGroup } from "~/lib/app-shell/lastGroup";
 import { useLiveQuery } from "~/lib/sync";
-import { myGroupsQuery } from "~/lib/timeline/timeline.sync";
+import { myGroupsQuery } from "~/lib/care-groups/myGroups.sync";
 
 /** The groups before the device has answered. One array for every render: `useLiveQuery` treats a new `initial` as new loader data. */
 export const NO_GROUPS: GroupRow[] = [];

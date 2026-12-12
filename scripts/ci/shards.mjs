@@ -28,7 +28,10 @@
 // The refresh also ratchets the component tier's ceiling (ceilings.json, which the
 // verdict judges the tier's total by): it lowers it to the new `web:components` total
 // plus 3%, rounded up to 10 s, when that is lower, and never raises it (raising it is
-// the user's word, by hand). When the total rose since the previous table and sits
+// the user's word, by hand). Both totals are the table's, not a run's measured one: the
+// verdict books tabled files at table seconds too, so a refresh moves its booked total
+// along with the ceiling, and a total booked from the old table says nothing about the
+// new ceiling. When the total rose since the previous table and sits
 // within 1% of the ceiling or over it, it files one prune item, unless an open item
 // in either blocking backlog topic (PRUNE_BLOCKERS) already stands.
 //
@@ -370,11 +373,15 @@ function ratchet(
   const total = tierTotal(table);
   const previousTotal = previous[CEILING_TIER] ? tierTotal(previous) : null;
   const next = ratchetCeiling({ total, previousTotal, ceiling });
+  const totals = `the table's total is ${total} s, was ${previousTotal === null ? "none" : `${previousTotal} s`}`;
   if (next.lowered) {
     io.write(`${JSON.stringify({ ...ceilings, [CEILING_TIER]: next.ceiling }, null, 2)}\n`);
-    log(`lowered the ${CEILING_TIER} ceiling from ${ceiling} s to ${next.ceiling} s (total ${total} s)`);
-  } else
-    log(`the ${CEILING_TIER} ceiling stays ${ceiling} s (total ${total} s, was ${previousTotal ?? "none"})`);
+    log(`lowered the ${CEILING_TIER} ceiling from ${ceiling} s to ${next.ceiling} s (${totals})`);
+  } else log(`the ${CEILING_TIER} ceiling stays ${ceiling} s (${totals})`);
+  log(
+    "the verdict books tabled files at the table's seconds, so its next total falls or rises with this one; " +
+      "a total an earlier run booked came from the old table",
+  );
   if (next.prune)
     log(
       io.filePrune({ total, ceiling: next.ceiling })
