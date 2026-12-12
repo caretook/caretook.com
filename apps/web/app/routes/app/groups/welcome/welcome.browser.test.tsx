@@ -56,6 +56,8 @@ const onWelcome = () => document.querySelector("[data-welcome-page]");
 const heading = () => document.querySelector("h1")?.textContent;
 const tryJot = () => document.querySelector("[data-try-jot]");
 const anyNudge = () => document.querySelector("[data-setup-nudge]");
+// Try Jot's line comes once the device has answered, and moves Next down: a click aimed before it misses.
+const tryLine = () => document.querySelector("[data-try-line]");
 const next = () => userEvent.click(page.getByRole("link", { name: "Next" }));
 
 const READERS = GROUP_ROLE_NAMES.filter((role) => !isLoggerRole(role));
@@ -148,6 +150,7 @@ describe("the install page", () => {
     if (!isLoggerRole(role)) return;
     await expect.poll(device.location).toBe(JOT_PAGE);
     await expect.poll(tryJot).not.toBeNull();
+    await expect.poll(tryLine).not.toBeNull();
     await next();
   };
 
@@ -171,6 +174,7 @@ describe("the install page", () => {
         const hint = getByCss("[data-try-jot]").getByText(jotText.text.box.dictationHint);
         if (role === "easy_helper") await expect.element(hint).toBeVisible();
         else expect(hint.query()).toBeNull();
+        await expect.poll(tryLine).not.toBeNull();
         await next();
       }
       await expect.poll(device.location).toBe(INSTALL_PAGE);
@@ -247,6 +251,7 @@ describe("the nudges", () => {
     expect(anyNudge()).toBeNull();
     await next();
     await expect.poll(tryJot).not.toBeNull();
+    await expect.poll(tryLine).not.toBeNull();
     await device.settle();
     expect(anyNudge()).toBeNull();
     await next();
