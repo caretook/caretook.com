@@ -50,14 +50,17 @@ export function ChoiceDialog<Id extends string>({
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const messageId = useId();
-  useShowModal(ref, open);
+  const ownClose = useShowModal(ref, open);
 
   return (
     <dialog
       {...data}
       ref={ref}
       className="modal"
-      onClose={onClose}
+      onClose={() => {
+        if (ownClose() && open) return;
+        onClose();
+      }}
       onKeyDown={(e) => e.key === "Escape" && e.stopPropagation()}
       aria-labelledby={titleId}
       aria-describedby={messageId}
