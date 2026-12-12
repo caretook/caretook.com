@@ -101,6 +101,7 @@ export default {
     },
     quickAdd: {
       addTo: "Agregar una subtarea a {{title}}",
+      close: "Dejar de agregar subtareas a {{title}}",
       todo: { label: "Nueva tarea", placeholder: "Agrega una tarea", add: "Agregar tarea" },
       subtask: { label: "Nueva subtarea", placeholder: "Agrega una subtarea", add: "Agregar subtarea" },
       adding: "Agregando…",
