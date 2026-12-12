@@ -87,10 +87,20 @@ describe("the symptom sheet's similar-name check", () => {
     expect(await queuedTypes(device)).toEqual([]);
   });
 
-  test('"Add new" saves the name as typed, its catalog row in the same write', async () => {
+  test('the rest of the press that opened the gate picks nothing; "Add new" then saves the name as typed, its catalog row in the same write', async () => {
     const device = await openAdd();
-    await typeAndSave("Left knee pain");
-    await userEvent.click(page.getByRole("button", { name: "Add new" }));
+    await userEvent.fill(await found(NAME), "Left knee pain");
+    // Enter held in the name: its repeats land on the first choice, focused as the gate opens.
+    await userEvent.keyboard("{Enter>5/}");
+    expect(gateChoices()).toEqual(["Use Knee pain", "Add new"]);
+    // A double click's second press, landing on a choice (a synthetic click: only `detail` tells it apart).
+    for (const choice of GATE()?.querySelectorAll("button") ?? []) {
+      choice.dispatchEvent(new MouseEvent("click", { detail: 2, bubbles: true, cancelable: true }));
+      expect(gateChoices()).toEqual(["Use Knee pain", "Add new"]);
+    }
+    expect(document.activeElement?.textContent?.trim()).toBe("Use Knee pain");
+    // A press of its own, by keyboard.
+    await userEvent.keyboard("{Tab}{Enter}");
     await expect.poll(SHEET).toBeNull();
     await expect.poll(() => rowWith("Left knee pain")).toBeTruthy();
     expect(await savedSymptoms(device)).toEqual([
