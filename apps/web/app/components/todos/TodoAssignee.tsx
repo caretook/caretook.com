@@ -1,5 +1,6 @@
 import type { AssigneeLabel } from "@caretook/data/domain";
 
+import { ROW_END_AVATAR } from "~/components/entry/RowEnd";
 import { MemberAvatar } from "~/components/members";
 import { Badge } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
@@ -11,6 +12,8 @@ import { MyAvatar } from "./MyAvatar";
  * name with no member the neutral initials of that name. Its label (the
  * member's name, "you", the typed name) is its accessible name and title.
  * An unassigned todo keeps its "Unassigned" badge: there's nobody to show.
+ * The avatar sits in the row end's avatar cell (`ROW_END_AVATAR`), centred
+ * under the row's ⋯.
  */
 export function TodoAssignee({
   assignee,
@@ -35,7 +38,7 @@ export function TodoAssignee({
       aria-label={assignee.label}
       title={assignee.label}
       // Its name on hover, also in a row end that lets taps through.
-      className="pointer-events-auto inline-flex shrink-0"
+      className={`pointer-events-auto ${ROW_END_AVATAR}`}
       data-todo-assignee={assignee.type}
     >
       {member === userId ? (

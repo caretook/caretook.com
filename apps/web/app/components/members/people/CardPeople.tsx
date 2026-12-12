@@ -24,9 +24,10 @@ const partOf = (read: EntryPeopleRead, keep: (role: EntryRole) => boolean): Entr
 });
 
 /**
- * A card's people, on one line: the caretakers' avatars and count ("Going 2",
- * a note's "With 1"), then on an event the roles' holders and "Roles 1 of 3"
- * (`PeopleStack`, compact), then the one control for the open roles. With one
+ * A card's people, on one line: the caretakers' count and avatars ("Going 2
+ * [avatars]", a note's "With 1"), then on an event "Roles 1 of 3" and the
+ * roles' holders (`PeopleStack`, compact, avatars last as the line is
+ * right-aligned), then the one control for the open roles. With one
  * open, it is "<Role> needed · I'll take it" (`ClaimControl`), taking it in
  * one tap; with more, "N needed" opens a menu of them, each with I'll take
  * it. Taken, the role shows only in the counts: giving it back is on the
@@ -73,6 +74,7 @@ export function CardPeople({
         read={caretakers}
         members={members}
         compact
+        avatarsLast
         label={roleWord(event ? "going" : "with")}
       />
     ),
@@ -83,6 +85,7 @@ export function CardPeople({
         members={members}
         count="roles"
         compact
+        avatarsLast
         needed={false}
         label={t("sections.roles")}
       />

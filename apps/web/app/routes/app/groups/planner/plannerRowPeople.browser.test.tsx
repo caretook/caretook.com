@@ -147,6 +147,16 @@ test("a cancelled event: its people's counts, and nothing to press", async () =>
   expect(REGION(DENTIST.id)?.querySelectorAll("button")).toHaveLength(0);
 });
 
+test("each count reads before its avatars, the line ending on them at the card's right", async () => {
+  await openPlanner({ role: "viewer", extra: [mine(CARDIOLOGY.id), sams(CARDIOLOGY.id, "going")] });
+  await found(() => REGION()?.querySelector("[data-people-stack=roles] [role=group]"));
+  for (const part of ["people", "roles"] as const) {
+    const summary = REGION()?.querySelector(`[data-people-stack=${part}]`);
+    expect(summary?.lastElementChild?.getAttribute("role"), part).toBe("group");
+    expect(summary?.firstElementChild?.matches("[role=group]"), part).toBe(false);
+  }
+});
+
 test("the 'with …' line shows each provider's type icon", async () => {
   await openPlanner({ role: "viewer" });
   const icon = (id: string) => itemEl(id)?.querySelector("[data-with] [data-provider-type]") ?? null;

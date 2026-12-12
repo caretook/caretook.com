@@ -273,9 +273,11 @@ describe("a row", () => {
       );
       const e = end.getBoundingClientRect();
       for (const r of parts) expect(r.bottom).toBeLessThanOrEqual(e.top + 0.5);
-      // Right-aligned with the ⋯ above it, at the row's right edge.
-      expect(e.right).toBeCloseTo(parts[3]!.right, 0);
-      expect(e.right).toBeCloseTo(row.getBoundingClientRect().right, 0);
+      // Right-aligned under the ⋯ (at the row's right edge), inset 4px; a lone avatar centred under it.
+      const m = parts[3]!;
+      expect(m.right).toBeCloseTo(row.getBoundingClientRect().right, 0);
+      expect(e.right).toBeCloseTo(m.right - 4, 0);
+      if (css === "[data-todo-assignee]") expect(e.left + e.width / 2).toBeCloseTo(m.left + m.width / 2, 0);
     },
   );
 });

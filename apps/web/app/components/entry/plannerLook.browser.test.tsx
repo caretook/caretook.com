@@ -89,15 +89,18 @@ describe("a writer's card", () => {
       const a = avatar.getBoundingClientRect();
       expect(c.bottom).toBeLessThanOrEqual(a.top);
       expect(c.right).toBeCloseTo(a.right, 0);
-      // The ⋯ stays at the top right, over the avatar's column.
-      expect(menu.getBoundingClientRect().bottom).toBeLessThanOrEqual(c.top);
-      expect(menu.getBoundingClientRect().right).toBeCloseTo(a.right, 0);
+      // The ⋯ stays at the top right, the avatar centred under it.
+      const m = menu.getBoundingClientRect();
+      expect(m.bottom).toBeLessThanOrEqual(c.top);
+      expect(a.left + a.width / 2).toBeCloseTo(m.left + m.width / 2, 0);
       // Nothing shown in the card (but the open link that covers it) reaches below or right of the
       // avatar; on its line, Call and Directions sit to its left.
       for (const el of card?.querySelectorAll<HTMLElement>(":scope > :not(a) *") ?? []) {
         const r = el.getBoundingClientRect();
         const hidden = !el.checkVisibility({ visibilityProperty: true });
         if (hidden || r.width < 2 || el.contains(avatar) || avatar.contains(el)) continue;
+        // The ⋯'s own column ends 4px further right: the avatar is centred under it.
+        if (el.contains(menu) || menu.contains(el)) continue;
         const what = el.outerHTML.slice(0, 80);
         if (el.closest("[data-row-footer]")) expect(r.right, what).toBeLessThanOrEqual(a.left);
         else expect(r.bottom, what).toBeLessThanOrEqual(a.top);
