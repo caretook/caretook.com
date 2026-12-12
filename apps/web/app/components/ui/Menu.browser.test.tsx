@@ -52,7 +52,7 @@ describe("a long menu", () => {
     );
     await userEvent.click(page.getByRole("button", { name: "Pick" }));
     await expect.element(page.getByRole("menuitem", { name: "Item 19" })).toBeInTheDocument();
-    const menu = page.getByRole("menu").element();
+    const menu = page.getByRole("menu").element() as HTMLElement;
     return { menu, box: menu.parentElement as HTMLElement };
   };
 
