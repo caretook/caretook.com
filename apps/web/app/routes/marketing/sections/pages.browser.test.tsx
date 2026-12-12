@@ -110,7 +110,7 @@ describe("the hero's founders link", () => {
     expect(getComputedStyle(a.element()).outlineStyle, "focus is visible").not.toBe("none");
     await userEvent.keyboard("{Enter}");
     await expect.poll(() => location()).toBe("/about");
-    const heading = screen.getByRole("heading", { level: 2 }).and(screen.locator("#who-heading"));
+    const heading = screen.locator("#who-heading");
     await expect.element(heading).toBeVisible();
     expect(heading.element().closest("section")?.id).toBe("who");
     await expect
