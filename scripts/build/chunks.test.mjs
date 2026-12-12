@@ -98,10 +98,17 @@ describe("iconGroup", () => {
     [app("routes/marketing/sections/icons.tsx")]: { importers: [route("routes/marketing/home/route.tsx")] },
   });
 
-  it("puts an icon only the app reaches in `icons`", () => {
-    expect(iconGroup([route("routes/app/groups/timeline/route.tsx")], get)).toBe("icons");
+  it("puts an icon the first /app load reaches in `icons`", () => {
+    const settings = route("routes/app/settings/units/route.tsx");
+    expect(iconGroup([settings, route("routes/app/groups/timeline/route.tsx")], get)).toBe("icons");
+    // The frame's lazy parts load with it.
+    expect(iconGroup([app("routes/app/layout/GroupMenuPeriod.tsx")], get)).toBe("icons");
+  });
+
+  it("puts an icon only the app's other pages reach in `icons-pages`", () => {
+    expect(iconGroup([route("routes/app/settings/units/route.tsx")], get)).toBe("icons-pages");
     // Imported by nothing the build kept: nobody public loads it.
-    expect(iconGroup([], get)).toBe("icons");
+    expect(iconGroup([], get)).toBe("icons-pages");
   });
 
   it("keeps the public pages' icons out of `icons`", () => {
@@ -162,7 +169,7 @@ describe("clientChunks (B-966)", () => {
     const order = clientChunks()
       .codeSplitting.groups.toSorted((a, b) => b.priority - a.priority)
       .map((g) => g.debugName ?? g.name);
-    expect(order).toEqual(["react", "icons-public", "icons-marketing", "icons", "labels", "labels-pages", "app-helpers", "landing-helpers"]);
+    expect(order).toEqual(["react", "icons-public", "icons-marketing", "icons", "icons-pages", "labels", "labels-pages", "app-helpers", "landing-helpers"]);
   });
 
   it("leaves everything else to the automatic split", () => {
