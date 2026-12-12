@@ -1,6 +1,7 @@
 import type { Language } from "@caretook/data/language";
 import type { Route } from "./+types/route";
 
+import type { FaqItem } from "../sections/types";
 import { FaqList, PageIntro } from "../sections/PageSections";
 import { metaLanguage, useSiteLanguage } from "../site/language";
 import { faqPageJsonLd, marketingMeta, pageMeta, siteUrlFrom } from "../site/meta";
@@ -8,7 +9,7 @@ import { content, faqItems } from "./content";
 import { contentEs, faqItemsEs } from "./content.es";
 
 /** The page in each language; the route (`/faq` or `/es/faq`) says which. */
-const CONTENT: Record<Language, { page: typeof contentEs; items: typeof faqItemsEs }> = {
+const CONTENT: Record<Language, { page: typeof contentEs; items: FaqItem[] }> = {
   en: { page: content, items: faqItems },
   es: { page: contentEs, items: faqItemsEs },
 };
