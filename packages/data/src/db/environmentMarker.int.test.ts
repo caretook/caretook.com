@@ -10,7 +10,7 @@ import { databaseEnvironmentSchema } from "./schema";
 // The database's environment marker against the worker's test database, which
 // starts each test with an empty marker table.
 
-const rows = () => getDb().select().from(databaseEnvironmentSchema);
+const rows = () => getDb().select().from(databaseEnvironmentSchema).orderBy(databaseEnvironmentSchema.name);
 const empty = () => getDb().delete(databaseEnvironmentSchema);
 
 describe("the database environment marker", () => {
