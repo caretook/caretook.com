@@ -189,13 +189,11 @@ describe("Manage tags on a round", () => {
       ],
     });
     const row = await found(passRow);
-    await userEvent.click(
-      row.querySelector<HTMLElement>('[data-entry-aside] button[aria-label^="Actions"]')!,
-    );
+    await userEvent.click(await found(() => parts(row).menu));
     await userEvent.click(page.getByRole("menuitem", { name: "Manage tags" }));
     await found(() => document.querySelector("[data-tag-picker]"));
     // The round's name and time, not its first dose's.
-    const time = row.querySelector("time")!.textContent!;
+    const time = row.querySelector("time")!.textContent;
     const sheet = page.getByRole("dialog").filter({ has: page.getByRole("searchbox") });
     await expect.element(sheet).toHaveAccessibleName(new RegExp(`${PASS}.*${time}`));
     await expect.element(sheet).not.toHaveAccessibleName(new RegExp(LISINOPRIL));
