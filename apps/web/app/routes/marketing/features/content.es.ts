@@ -40,7 +40,7 @@ export const contentEs = {
         {
           id: "quick-entry",
           icon: "quickEntry",
-          // Differs from the English on purpose (`jotMode`): the Spanish says what Jot does in an English app.
+          // Differs from the English on purpose: outside English, Jot saves one plain note (`jotMode`).
           heading: "Anótalo con Jot, escrito o hablado",
           paragraphs: [
             "En un día difícil, una sola línea basta. Escríbela o dila como la mandarías en un mensaje, y Caretook la guarda como una nota. Si usas la app en inglés, la convierte en los registros que corresponden, para que los revises y los guardes. Funciona en tu teléfono, así que nada de lo que anotas se envía a un servicio de IA.",
