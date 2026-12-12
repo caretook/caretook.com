@@ -229,7 +229,8 @@ describe("a condensed row's two lines (B-1179)", () => {
       const line = box(row.querySelector("[data-provider-name]")?.closest("p") ?? null);
       // Only the type icon and the row's padding beside it.
       expect(box(row).width - line.width).toBeLessThanOrEqual(68);
-      expect(expectFullTargets(row)).toBe(2);
+      // The tags are plain now: just the contact action is a target.
+      expect(expectFullTargets(row)).toBe(1);
       for (const el of [row, document.documentElement])
         expect(el.scrollWidth).toBeLessThanOrEqual(el.clientWidth);
     },

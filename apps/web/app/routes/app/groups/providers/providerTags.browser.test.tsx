@@ -158,7 +158,7 @@ describe("tags on a provider", () => {
 
     // Just beside a row's chips is still the row's open target.
     const patel = document.querySelector<HTMLElement>(`main li[data-provider-id="${PATEL.id}"]`)!;
-    const line = patel.querySelector<HTMLElement>("[data-quick-tags]")!.getBoundingClientRect();
+    const line = patel.querySelector<HTMLElement>("[data-tag-chips]")!.getBoundingClientRect();
     expect(document.elementFromPoint(line.left - 4, line.top + line.height / 2)).toBe(
       patel.querySelector("a[data-provider-name]"),
     );

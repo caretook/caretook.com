@@ -114,8 +114,8 @@ describe("the page", () => {
     // Edit is in the ⋯ (with an icon), not a button beside it; so are Manage tags and Copy.
     expect(document.querySelector("main header a[data-edit-provider]")).toBeNull();
     await openActions();
-    expect(menuItems()).toEqual(["Edit", "Manage tags"]);
-    expect(document.querySelectorAll("[role=menuitem] svg")).toHaveLength(2);
+    expect(menuItems()).toEqual(["Edit", "Manage tags", "Copy to another group"]);
+    expect(document.querySelectorAll("[role=menuitem] svg")).toHaveLength(3);
     // The page's chips are plain.
     expect(
       document.querySelector("main header [data-quick-tag-add], main header [data-tag-remove]"),
@@ -376,7 +376,7 @@ describe("Copy to another group", () => {
     expect(await secondNames(device.db)).toEqual(["dr. samuel  patel", "Dr. Grace Lindqvist"].sort());
   });
 
-  test("hidden for a viewer here, with no other group, and when every other group is a viewer role", async () => {
+  test("no ⋯ for a viewer; without another group to write in, the ⋯ lacks Copy", async () => {
     let device = await open(providerUrl(PATEL.id), { role: "viewer" });
     await waitUntil(() => !!NOTES(), "the page");
     expect(ACTIONS()).toBeNull();
@@ -397,7 +397,8 @@ describe("Copy to another group", () => {
     });
     await waitUntil(() => !!NOTES(), "the page");
     await device.settle();
-    expect(ACTIONS()).toBeNull();
+    await openActions();
+    expect(menuItems()).toEqual(["Edit", "Manage tags"]);
   });
 });
 
