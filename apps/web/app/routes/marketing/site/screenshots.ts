@@ -24,6 +24,7 @@ export const SCREENSHOTS = {
   "timeline-rows": { label: "The timeline" },
   "timeline-cards": { label: "The timeline as cards" },
   vitals: { label: "Every latest vital" },
+  symptoms: { label: "The timeline's symptoms" },
   "live-now": { label: "Someone writing a note" },
   "live-note": { label: "A note written together" },
   "note-full": { label: "A note written together, full screen" },

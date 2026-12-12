@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { featureSections } from "../features/content";
+import { featureSections, content } from "../features/content";
+import { contentEs } from "../features/content.es";
 import { homeContent } from "../home/content";
 import { SCREENSHOT_MANIFEST, SCREENSHOT_ORIGIN } from "./screenshotManifest";
 import {
@@ -77,5 +78,21 @@ describe("screenshots", () => {
     // Distinct sizes, so a picture sized by the wrong kind fails above.
     const sizes = Object.values(SCREENSHOT_FRAMES).map((f) => `${f.width}x${f.height}`);
     expect(new Set(sizes).size).toBe(sizes.length);
+  });
+
+  it("the Spanish Features page shows the English page's pictures", () => {
+    const sections = (c: {
+      groups: { sections: { id: string; image?: { name: string; alt: string } }[] }[];
+    }) => new Map(c.groups.flatMap((g) => g.sections).map((s) => [s.id, s.image]));
+    const en = sections(content);
+    const es = sections(contentEs);
+    for (const [id, image] of en) {
+      const spanish = es.get(id);
+      expect(spanish?.name, id).toBe(image?.name);
+      if (spanish) {
+        expect(spanish.alt.length, id).toBeGreaterThanOrEqual(40);
+        expect(spanish.alt, id).not.toBe(image?.alt);
+      }
+    }
   });
 });

@@ -52,6 +52,8 @@ export { Highlight, MARK_CLASS } from "./Highlight";
 export { ViaTag } from "./ViaTag";
 export { useLatestSearch } from "./useLatestSearch";
 export { useShowModal } from "./useShowModal";
+/** A press that ignores the rest of a double click or a held Enter begun elsewhere. */
+export { ownPress } from "./ownPress";
 export { PageHeader } from "./PageHeader";
 export { TabNav } from "./TabNav";
 export type { TabNavTab } from "./TabNav";

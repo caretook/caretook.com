@@ -1,15 +1,16 @@
 {
   "forbidden": ["@tiptap/", "yjs", "y-", "prosemirror-", "@powersync/", "rrule", "@internationalized/date", "apps/web/app/lib/i18n/RichText.tsx",
     "apps/web/app/lib/care-periods/currentPeriod.sync.ts", "apps/web/app/lib/care-periods/carePeriods.sync.ts",
-    "apps/web/app/lib/care-periods/periodDisplay.ts", "apps/web/app/lib/providers/providers.sync.ts"],
+    "apps/web/app/lib/care-periods/periodDisplay.ts", "apps/web/app/lib/providers/providers.sync.ts",
+    "apps/web/app/lib/timeline/timeline.sync.ts", "apps/web/app/lib/sync/schema.ts"],
   "forbiddenIn": ["entry", "app"],
-  "together": { "lucide-react": ["icons", "icons-marketing", "icons-public"] },
-  "keepOut": { "public": ["icons"], "sign-in": ["icons-marketing"] },
+  "together": { "lucide-react": ["icons", "icons-pages", "icons-marketing", "icons-public"] },
+  "keepOut": { "public": ["icons", "icons-pages"], "sign-in": ["icons-marketing"], "app": ["icons-pages"] },
   "noRoutesIn": ["entry", "root"],
   "textIn": {
     "entry": ["common"],
     "root": ["common"],
     "app": ["common", "frame", "shellText", "entryShell", "periodShell", "providerShell"]
   },
-  "ceilings": { "entry": 139984, "root": 148730, "app": 394600 }
+  "ceilings": { "entry": 139984, "root": 148730, "app": 375000 }
 }

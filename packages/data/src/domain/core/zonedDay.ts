@@ -2,48 +2,7 @@
 // nothing but Intl: DST-safe, the same on any device. Pure; web:unit tests it.
 
 import { addDays, localDate } from "./entryTiming";
-
-// A machine format: en-US only to read its parts, whatever the language.
-const formatters = new Map<string, Intl.DateTimeFormat>();
-
-const formatterFor = (timeZone: string) => {
-  let formatter = formatters.get(timeZone);
-  if (!formatter) {
-    formatter = new Intl.DateTimeFormat("en-US", {
-      timeZone,
-      hourCycle: "h23",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-    });
-    formatters.set(timeZone, formatter);
-  }
-  return formatter;
-};
-
-/** The wall clock in `timeZone` at `date`: its day, and that wall time read as if it were UTC. */
-const zoneParts = (date: Date, timeZone: string) => {
-  const parts = Object.fromEntries(
-    formatterFor(timeZone)
-      .formatToParts(date)
-      .map((p) => [p.type, p.value]),
-  );
-  return {
-    day: `${parts.year}-${parts.month}-${parts.day}`,
-    time: `${parts.hour}:${parts.minute}`,
-    asUtc: Date.UTC(
-      Number(parts.year),
-      Number(parts.month) - 1,
-      Number(parts.day),
-      Number(parts.hour),
-      Number(parts.minute),
-      Number(parts.second),
-    ),
-  };
-};
+import { zoneParts } from "./zoneParts";
 
 /** The calendar day ("YYYY-MM-DD") it is in `timeZone` at `now`. */
 export const dayInZone = (now: Date, timeZone: string) => zoneParts(now, timeZone).day;

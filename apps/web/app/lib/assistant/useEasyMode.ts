@@ -1,13 +1,13 @@
 import type { EasyModeSetting } from "@caretook/data/schema";
 import type { GroupContext } from "../app-shell/groupContext";
 import type { EasyMode } from "./easyMode";
-import type { GroupRow } from "../timeline/timeline.sync";
+import type { GroupRow } from "../care-groups/myGroups.sync";
 
 import { useMemo } from "react";
 import { resolveEasyMode } from "./easyMode";
 import { useDeviceToggle } from "./easyModeToggle";
 import { useLiveQuery } from "../sync";
-import { myGroupQuery } from "../timeline/timeline.sync";
+import { myGroupQuery } from "../care-groups/myGroups.sync";
 
 /** What `resolveEasyMode` needs from the membership. */
 export type EasyMembership = Pick<GroupContext, "role">;

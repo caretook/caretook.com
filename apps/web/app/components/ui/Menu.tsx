@@ -30,6 +30,8 @@ declare module "react-aria-components" {
 }
 
 const WIDTH = { sm: "w-44", md: "w-56", lg: "w-64" } as const;
+/** A `scrollable` menu's tallest, in px; a longer one scrolls. */
+const SCROLL_MAX_HEIGHT = 320;
 // Without its inline padding: px-3, or pl-9 (a group's items, under its label).
 const ITEM =
   "rounded-field flex cursor-pointer items-center gap-2 py-2 outline-none data-[focused]:bg-base-200 data-[disabled]:cursor-default data-[disabled]:opacity-50";
@@ -89,7 +91,7 @@ export function Menu({
   items: readonly MenuEntry[];
   placement?: "bottom start" | "bottom end";
   width?: keyof typeof WIDTH;
-  /** Long lists: caps the height (20rem) and scrolls. */
+  /** Long lists: caps the height (320px, less on a short screen) and scrolls. */
   scrollable?: boolean;
   /** The button's tooltip (e.g. the same words as an icon-only button's `label`). */
   title?: string;
@@ -129,7 +131,9 @@ export function Menu({
         </Button>
         <Popover
           placement={placement}
-          className={`${SURFACE} motion-overlay ${scrollable ? "max-h-80 overflow-y-auto" : ""}`}
+          // A prop, not a class: React Aria sets the max-height inline (less when there's less room).
+          maxHeight={scrollable ? SCROLL_MAX_HEIGHT : undefined}
+          className={`${SURFACE} motion-overlay ${scrollable ? "overflow-y-auto" : ""}`}
         >
           <AriaMenu
             data-menu-of={triggerKey}
