@@ -68,22 +68,24 @@ export const CTA_ON_ACCENT = "bg-base-100 text-base-content";
 const HERO_CTA = "whitespace-nowrap max-sm:h-11 max-sm:min-h-0 max-sm:px-3 max-sm:text-sm";
 
 /**
- * The descriptor: the words after its first comma (less the closing full stop) link to the founders' story.
+ * The descriptor: its closing words (`link`, less the full stop) link to the founders' story, the link
+ * broken between its two lines from `sm` up (a phone wraps it where it falls).
  * The one link in running text with no underline, the user's choice (B-1972): don't copy it elsewhere.
  */
-function Descriptor({ text }: { text: string }) {
+function Descriptor({ text, link }: { text: string; link: readonly [string, string] }) {
   const language = useSiteLanguage();
-  const comma = text.indexOf(", ");
-  if (comma < 0) return text;
-  const clause = text.slice(comma + 2).replace(/\.$/, "");
-  const tail = text.slice(comma + 2 + clause.length);
+  const [first, second] = link;
+  const words = `${first} ${second}`;
+  const at = text.lastIndexOf(words);
+  if (at < 0) return text;
   return (
     <>
-      {text.slice(0, comma + 2)}
+      {text.slice(0, at)}
       <Link to={foundersPath(language)} className="link text-primary-ink no-underline">
-        {clause}
+        {first} <br className="max-sm:hidden" />
+        {second}
       </Link>
-      {tail}
+      {text.slice(at + words.length)}
     </>
   );
 }
@@ -101,7 +103,7 @@ export function Hero({ content }: { content: HeroContent }) {
               className="mt-6 max-w-2xl text-xl font-semibold text-balance sm:text-2xl"
               data-lockup-part="descriptor"
             >
-              <Descriptor text={content.lockup.descriptor} />
+              <Descriptor text={content.lockup.descriptor} link={content.lockup.link} />
             </p>
           </>
         ) : (

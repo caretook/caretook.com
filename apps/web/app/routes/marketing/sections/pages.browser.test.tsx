@@ -90,16 +90,15 @@ test.each([360, 1280])(
   },
 );
 
-// The descriptor's clause after its comma links to About's founders' story.
+// The descriptor's closing words link to About's founders' story.
 describe("the hero's founders link", () => {
-  const clause = (text: string) => text.slice(text.indexOf(", ") + 2).replace(/\.$/, "");
-  const link = (screen: Awaited<ReturnType<typeof openMarketing>>["screen"], text: string) =>
-    screen.getByRole("link", { name: clause(text), exact: true });
+  const link = (screen: Awaited<ReturnType<typeof openMarketing>>["screen"], lines: readonly string[]) =>
+    screen.getByRole("link", { name: lines.join(" "), exact: true });
 
   test("at /: a link in the primary colour, not underlined, that opens About at its who section", async () => {
     const { screen, location } = await openMarketing("/", { width: 1280, scrolls: true });
-    const { descriptor } = homeContent.hero.lockup;
-    const a = link(screen, descriptor);
+    const { descriptor, link: words } = homeContent.hero.lockup;
+    const a = link(screen, words);
     await expect.element(a).toBeVisible();
     const paragraph = document.querySelector('[data-lockup-part="descriptor"]');
     expect(paragraph?.textContent).toBe(descriptor);
@@ -124,7 +123,7 @@ describe("the hero's founders link", () => {
 
   test("at /es: the link's address is the Spanish About page's #who", async () => {
     const { screen } = await openMarketing("/es", { width: 1280 });
-    const a = link(screen, homeContentEs.hero.lockup.descriptor);
+    const a = link(screen, homeContentEs.hero.lockup.link);
     await expect.element(a).toBeVisible();
     expect(
       new URL((a.element() as HTMLAnchorElement).href).pathname +
