@@ -59,6 +59,12 @@ export const DB_ERRORS = {
   "db:seed:linkKey": {
     message: "Refusing to seed staging without INVITE_LINK_KEY (the server's key, so seeded links open)",
   },
+  "db:seed:marker": {
+    message: "Refusing to seed: this database is marked as another environment than APP_ENV names",
+  },
+  "db:seed:noMarker": {
+    message: "Refusing to seed a hosted database with no environment marker (migrate it first)",
+  },
   "db:seed:now": {
     message: "Refusing to seed: SEED_NOW is no time (an ISO 8601 time, or unset for the clock)",
   },

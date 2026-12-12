@@ -4,6 +4,7 @@ import { like, sql } from "drizzle-orm";
 import { getDbConfig } from "../config";
 import { isError, newError } from "../errors";
 import { dbMayFail, getDb } from "./client";
+import { readMarker } from "./environmentMarker";
 import { APP_APPEND_ONLY_TABLES } from "./roles/rolesSql";
 import { userSchema } from "./schema";
 import { seed } from "./seeds";
@@ -84,8 +85,10 @@ export const deleteOrder = (tables: string[], references: Reference[]): string[]
   return order;
 };
 
-const refuse = () => {
-  const refusal = resetRefusal({ ...process.env, DATABASE_URL: getDbConfig().url });
+const refuse = async () => {
+  const marker = await readMarker();
+  if (isError(marker)) return marker;
+  const refusal = resetRefusal({ ...process.env, marker, DATABASE_URL: getDbConfig().url });
   return refusal ? newError({ code: refusal }) : null;
 };
 
@@ -94,7 +97,7 @@ const refuse = () => {
  * the tables it emptied and how many seeded users it removed.
  */
 export const wipeStaging = async () => {
-  const refusal = refuse();
+  const refusal = await refuse();
   if (refusal) return refusal;
 
   return dbMayFail(
