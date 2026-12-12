@@ -9,16 +9,34 @@ const SECRET = "a-long-fictional-staging-password";
 
 describe("resetRefusal", () => {
   it("allows only staging with a secret seed password and the link key", () => {
-    const staging = { APP_ENV: "staging", DATABASE_URL: HOSTED, SEED_USER_PASSWORD: SECRET };
+    const staging = {
+      marker: "staging",
+      APP_ENV: "staging",
+      DATABASE_URL: HOSTED,
+      SEED_USER_PASSWORD: SECRET,
+    };
     expect(resetRefusal({ ...staging, INVITE_LINK_KEY: "a-fictional-invite-link-key" })).toBeNull();
-    expect(resetRefusal({ APP_ENV: "staging", DATABASE_URL: HOSTED })).toBe("db:seed:password");
+    expect(resetRefusal({ marker: "staging", APP_ENV: "staging", DATABASE_URL: HOSTED })).toBe(
+      "db:seed:password",
+    );
     // Refused before the wipe, so staging isn't left empty (B-830).
     expect(resetRefusal(staging)).toBe("db:seed:linkKey");
   });
 
+  it("refuses a production marker under a staging label (B-1173)", () => {
+    const env = {
+      APP_ENV: "staging",
+      DATABASE_URL: HOSTED,
+      SEED_USER_PASSWORD: SECRET,
+      INVITE_LINK_KEY: "k",
+    };
+    expect(resetRefusal({ ...env, marker: "production" })).toBe("db:seed:marker");
+    expect(resetRefusal({ ...env, marker: null })).toBe("db:seed:noMarker");
+  });
+
   it("refuses production, dev and an unset APP_ENV, whatever the database", () => {
     for (const url of [HOSTED, LOCAL]) {
-      const env = { DATABASE_URL: url, SEED_USER_PASSWORD: SECRET };
+      const env = { marker: "staging", DATABASE_URL: url, SEED_USER_PASSWORD: SECRET };
       expect(resetRefusal({ ...env, APP_ENV: "production" })).toBe("db:reset:notStaging");
       expect(resetRefusal({ ...env, APP_ENV: "development" })).toBe("db:reset:notStaging");
       expect(resetRefusal(env)).toBe("db:reset:notStaging");
@@ -61,6 +79,7 @@ describe("KEPT_TABLES", () => {
       [
         "account",
         "app_setting",
+        "database_environment",
         "email_suppression",
         "jwks",
         "oauth_resource",

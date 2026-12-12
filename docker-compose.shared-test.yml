@@ -34,7 +34,7 @@ services:
       - max_connections=300
     network_mode: bridge
     ports:
-      - "${CARETOOK_SHARED_TEST_PORT:-5436}:5432"
+      - "127.0.0.1:${CARETOOK_SHARED_TEST_PORT:-5436}:5432"
     tmpfs:
       - /var/lib/postgresql:size=4g
     healthcheck:

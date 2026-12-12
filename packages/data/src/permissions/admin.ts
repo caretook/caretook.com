@@ -23,4 +23,14 @@ export const ADMIN_PERMISSIONS = {
     update: SYSTEM_ONLY_ENTRY,
     delete: NOBODY_ENTRY,
   },
+
+  // The database's environment marker: written once by the migrate script
+  // (db/environmentMarker.ts, not a model), never changed or deleted.
+  databaseEnvironmentSchema: {
+    create: SYSTEM_ONLY_ENTRY,
+    read: SYSTEM_ONLY_ENTRY,
+    list: SYSTEM_ONLY_ENTRY,
+    update: NOBODY_ENTRY,
+    delete: NOBODY_ENTRY,
+  },
 } as const satisfies PartialPermissions;
