@@ -19,6 +19,7 @@ export { MedicationHeading } from "./MedicationEntryText";
 export type { EntryLook, EntryViewProps } from "./TimelineEntryRow";
 export { CANCELLED_TEXT, CancelledBadge, RowTags, TimelineEntryRow } from "./TimelineEntryRow";
 export { EntryAside, EntryMenu } from "./EntryAside";
+export { RowEnd } from "./RowEnd";
 export type { UpcomingCardExtras, UpcomingPlace } from "./UpcomingEntryCard";
 export { UpcomingEntryCard } from "./UpcomingEntryCard";
 export { useOpenTodoCounts } from "./useOpenTodoCounts";
