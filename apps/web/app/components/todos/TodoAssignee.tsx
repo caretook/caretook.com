@@ -34,7 +34,8 @@ export function TodoAssignee({
       role="img"
       aria-label={assignee.label}
       title={assignee.label}
-      className="inline-flex shrink-0"
+      // Its name on hover, also in a row end that lets taps through.
+      className="pointer-events-auto inline-flex shrink-0"
       data-todo-assignee={assignee.type}
     >
       {member === userId ? (
