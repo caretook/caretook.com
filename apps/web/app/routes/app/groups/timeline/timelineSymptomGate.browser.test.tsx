@@ -96,6 +96,7 @@ describe("the symptom sheet's similar-name check", () => {
     // A double click's second press, landing on a choice (a synthetic click: only `detail` tells it apart).
     for (const choice of GATE()?.querySelectorAll("button") ?? []) {
       choice.dispatchEvent(new MouseEvent("click", { detail: 2, bubbles: true, cancelable: true }));
+      await device.settle();
       expect(gateChoices()).toEqual(["Use Knee pain", "Add new"]);
     }
     expect(document.activeElement?.textContent?.trim()).toBe("Use Knee pain");
