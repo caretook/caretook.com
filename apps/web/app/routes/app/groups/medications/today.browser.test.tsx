@@ -229,6 +229,29 @@ describe("as needed", () => {
       { medicationId: ONDANSETRON.id, status: "given", amount: "1 tablet" },
     ]);
   });
+
+  test("a double click on Log gives one dose, the next row's Log its own, and Log after Undo logs again", async () => {
+    const IBUPROFEN = fx.medication({ name: "Ibuprofen", dose: "2 tablets", schedule: { type: "asNeeded" } });
+    const device = await open([ONDANSETRON, IBUPROFEN]);
+    const logOf = (medicationId: string) =>
+      found(() => TODAY()?.querySelector(`[data-as-needed="${medicationId}"] [data-log-as-needed]`));
+    const logged = async () => (await doses(device)).map((d) => d.medicationId).sort();
+    const [first, second] = [await logOf(IBUPROFEN.id), await logOf(ONDANSETRON.id)];
+    await userEvent.dblClick(first);
+    await userEvent.click(second);
+    await expect.element(undoToast("Ondansetron logged")).toBeVisible();
+    await device.settle();
+    expect(await logged()).toEqual([IBUPROFEN.id, ONDANSETRON.id].sort());
+
+    await undo("Ondansetron logged");
+    await expect.poll(logged).toEqual([IBUPROFEN.id]);
+    // The row has to show it undone: while it still counts the dose, Log asks first.
+    await expect
+      .poll(() => TODAY()?.querySelector(`[data-as-needed="${ONDANSETRON.id}"]`)?.textContent)
+      .toContain("0 of 1 today");
+    await userEvent.click(await logOf(ONDANSETRON.id));
+    await expect.poll(logged).toEqual([IBUPROFEN.id, ONDANSETRON.id].sort());
+  });
 });
 
 describe("an as-needed Med time", () => {

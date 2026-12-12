@@ -10,6 +10,7 @@ import { TODO_LIMITS } from "@caretook/data/schema";
 import { useEffect, useRef, useState } from "react";
 import { useFetcher } from "react-router";
 import { Field, FormFooter, Message, TimeSelect } from "~/components/ui";
+import { useSaveOnce } from "~/lib/core/useSaveOnce";
 import { useText } from "~/lib/i18n/useText";
 import { AssigneeField } from "./AssigneeField";
 import { TodoLinkFields } from "./TodoLinkFields";
@@ -98,6 +99,7 @@ export function TodoForm({
   const c = useText(common);
   const quick = useText(todos);
   const fetcher = useFetcher<ActionResult>();
+  const { submitOnce } = useSaveOnce(fetcher.state, fetcher.data);
   const formRef = useRef<HTMLFormElement>(null);
   const result = fetcher.state === "idle" ? fetcher.data : undefined;
   const issues = result && !result.ok ? result.issues : [];
@@ -134,7 +136,14 @@ export function TodoForm({
   const assigneeError = issueFor(issues, FIELD.assigneeId) ?? issueFor(issues, FIELD.assigneeName);
 
   return (
-    <fetcher.Form method="post" ref={formRef} className="space-y-1" noValidate data-todo-form>
+    <fetcher.Form
+      method="post"
+      ref={formRef}
+      className="space-y-1"
+      noValidate
+      onSubmit={submitOnce()}
+      data-todo-form
+    >
       <Field label={t("form.todo")} kind="input" required error={issueFor(issues, FIELD.title)}>
         {(control) => (
           <input
