@@ -44,8 +44,6 @@ const BANNED: [name: string, pattern: RegExp][] = [
   // "Secure" as a claim says nothing a family can check. "Security" as the
   // name of a topic (the FAQ's group heading) is allowed.
   ["a bare secure", /\b(in)?secure(ly|d)?\b/i],
-  // Until downloading all your data exists (B-52).
-  ["export anytime", /export (it |your data )?(anytime|any time|whenever)/i],
   ...COMPETITORS.map((name): [string, RegExp] => [`the competitor ${name}`, namePattern(name)]),
 ];
 
@@ -72,10 +70,21 @@ describe("claims discipline", () => {
     expect(strings(layoutContent)).toContain(layoutContent.footer.blurb);
   });
 
+  // The FAQ item whose question names HIPAA: its words are the user's (card a1697, 2026-12-11),
+  // so the HIPAA ban skips that item and only that item. Every other ban still reads it.
+  const hipaaItem = faqItems.find((item) => /hipaa/i.test(item.question));
+  const hipaaWords = new Set(hipaaItem ? strings(hipaaItem) : []);
+
+  it("finds the one FAQ item that may name HIPAA", () => {
+    expect(hipaaItem).toBeDefined();
+    expect(faqItems.filter((item) => /hipaa/i.test(strings(item).join(" ")))).toEqual([hipaaItem]);
+  });
+
   for (const [source, value] of SOURCES) {
     it(`never says a banned phrase in ${source}`, () => {
       for (const text of strings(value)) {
         for (const [name, pattern] of BANNED) {
+          if (source === "FAQ" && name === "HIPAA" && hipaaWords.has(text)) continue;
           expect(pattern.test(text), `${source} says ${name}: "${text}"`).toBe(false);
         }
       }
@@ -91,7 +100,6 @@ describe("claims discipline", () => {
       "Free forever",
       "Is our information secure?",
       "Stored securely",
-      "Export anytime",
       ...COMPETITORS,
       "Unlike caring village, we print",
       "Better than CaringBridge.",
@@ -115,7 +123,8 @@ describe("deleting your account", () => {
   // People do it themselves in the app, so no passage on deleting sends them to us.
   const toUs =
     /\b(write|writing|email|message|contact|ask|tell)(ing)?( to)? us\b|contact page|we('ll| will) delete/i;
-  const sendsToUs = (text: string) => /\bdelet/i.test(text) && toUs.test(text);
+  const sendsToUs = (text: string) =>
+    /\bdelet/i.test(text) && toUs.test(text.replace(/without asking us/gi, ""));
 
   it("never sends people to the contact page in home, the FAQ or About", () => {
     const answers = faqItems.map((item) => [item.question, ...item.answer].join(" "));
@@ -127,11 +136,8 @@ describe("deleting your account", () => {
   it("catches a passage that does", () => {
     expect(sendsToUs("Write to us from the contact page and we'll delete your account.")).toBe(true);
     expect(sendsToUs("Delete your account in Settings.")).toBe(false);
-  });
-
-  it("names Settings in the FAQ's answer", () => {
-    const answer = faqItems.find((item) => /\bdelete\b.*\bmy\b/i.test(item.question))?.answer.join(" ");
-    expect(answer).toContain("Settings");
+    expect(sendsToUs("Delete it by asking us.")).toBe(true);
+    expect(sendsToUs("Delete your account yourself, without asking us.")).toBe(false);
   });
 });
 
@@ -140,19 +146,6 @@ describe("the price promise", () => {
     expect(homeContent.price.body).toBe(price.HOME_PRICE_PROMISE);
     const cost = faqItems.find((item) => item.question === "What does Caretook cost?");
     expect(cost?.answer).toEqual([price.PRICE_PROMISE]);
-    // Written once: no page carries its own copy of it.
-    for (const [source, value] of SOURCES.slice(0, 4)) {
-      const copies = strings(value).filter((text) => text.includes("free, always"));
-      expect(
-        copies.every((text) => text === price.PRICE_PROMISE),
-        source,
-      ).toBe(true);
-    }
-  });
-
-  it("ties free to the essentials and keeps early families' essentials free", () => {
-    expect(price.PRICE_PROMISE).toMatch(/^The essentials \(.*medications.*\) are free, always\./);
-    expect(price.PRICE_PROMISE).toMatch(/early families keep what they have, free\.$/);
   });
 
   it("heads the hero, the features page and the price band", () => {

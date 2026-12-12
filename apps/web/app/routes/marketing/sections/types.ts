@@ -102,8 +102,10 @@ export type ProseContent = {
 
 export type FaqItem = {
   question: string;
-  /** One or more paragraphs. */
+  /** One or more paragraphs; a paragraph may hold `[text](/path)` links. */
   answer: string[];
+  /** True until legal review: the page marks the answer as a draft. */
+  draft?: boolean;
 };
 
 export type FaqGroup = {
