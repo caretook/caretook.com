@@ -40,7 +40,11 @@ describe("features content", () => {
       expect(nonEmpty(group.heading), group.id).toBe(true);
       expect(group.sections.length, group.id).toBeGreaterThan(0);
     }
-    const ids = [...content.groups, ...featureSections].map((block) => block.id);
+    // An id merged into a section counts too.
+    const ids = [...content.groups, ...featureSections].flatMap((block) => [
+      block.id,
+      ...("alsoAt" in block ? (block.alsoAt ?? []) : []),
+    ]);
     expect(new Set(ids).size).toBe(ids.length);
   });
 
@@ -57,7 +61,9 @@ describe("features content", () => {
       expect(s.id).toMatch(/^[a-z][a-z-]*$/);
       expect(nonEmpty(s.heading)).toBe(true);
       expect(s.paragraphs.length).toBeGreaterThan(0);
-      for (const p of [...s.paragraphs, ...(s.points ?? [])]) expect(nonEmpty(p)).toBe(true);
+      for (const p of s.paragraphs) expect(nonEmpty(p)).toBe(true);
+      // Lists are for the docs page (docs/drafts/features-page-removed-copy.md).
+      expect(s.points, s.id).toBeUndefined();
       expect(MARKETING_ICONS).toHaveProperty(s.icon);
     }
   });
@@ -67,11 +73,11 @@ describe("features content", () => {
     const ids = featureSections.map((s) => s.id);
     for (const id of [
       "quick-entry",
+      "symptoms",
       "vitals",
       "medications",
       "todos",
       "planner",
-      "calendars",
       "providers",
       "care-periods",
       "profile",
@@ -83,29 +89,32 @@ describe("features content", () => {
     }
   });
 
-  it("shows the care booklet with four points, a known icon and no unshipped sheet", () => {
+  it("shows the care booklet with a known icon and no unshipped sheet", () => {
     const booklet = featureSections.find((s) => s.id === "booklet");
-    expect(booklet?.points).toHaveLength(4);
     expect(MARKETING_ICONS).toHaveProperty(booklet?.icon ?? "");
     expect(strings(booklet).join(" ")).not.toMatch(/as-needed|visit notes|timeline sheet/i);
   });
 
-  it("says where your own Claude or ChatGPT is set up", () => {
+  it("names Claude and ChatGPT in the assistants section", () => {
     const assistants = featureSections.find((s) => s.id === "assistants");
     const text = [assistants?.heading, ...(assistants?.paragraphs ?? [])].join(" ");
-    for (const word of ["Claude", "ChatGPT", "Group settings, under Assistants", "Settings, under Devices"]) {
-      expect(text).toContain(word);
-    }
+    for (const word of ["Claude", "ChatGPT"]) expect(text).toContain(word);
   });
 
   // The app's word for a calendar item is "event" (docs/domain/appointments.md).
   // One exception: the body of home's planner item, whose wording is the
   // user's (card a1680, 2026-12-11).
+  // The other exception: the paragraphs of four features sections, also the
+  // user's words (card a1687, 2026-12-11).
   it("says event or visit, never appointment, on features and home", () => {
     const planner = homeContent.helps.items.find((i) => i.icon === "planner");
     const home = strings(homeContent).filter((text) => text !== planner?.body);
     expect(home).toHaveLength(strings(homeContent).length - 1);
-    for (const text of [...strings(content), ...home]) {
+    const theirs = ["notes-together", "planner", "todos", "assistants"];
+    const features = featureSections.filter((s) => theirs.includes(s.id));
+    expect(features.map((s) => s.id).sort()).toEqual([...theirs].sort());
+    const mine = strings(content).filter((text) => !features.some((s) => s.paragraphs.includes(text)));
+    for (const text of [...mine, ...home]) {
       expect(/appointment/i.test(text), text).toBe(false);
     }
   });

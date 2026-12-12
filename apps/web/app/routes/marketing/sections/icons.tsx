@@ -1,4 +1,5 @@
 import {
+  Bandage,
   Ban,
   Bot,
   CalendarClock,
@@ -46,6 +47,8 @@ export const MARKETING_ICONS = {
   medications: Pill,
   providers: Stethoscope,
   quickEntry: Zap,
+  // The icon the app gives a symptom (`KIND_META`, lib/timeline/entryDisplay.ts).
+  symptoms: Bandage,
   todos: ListTodo,
   planner: CalendarClock,
   calendars: CalendarDays,

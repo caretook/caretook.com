@@ -193,6 +193,26 @@ test("/features: headings never skip a level going down, and each section's is a
   }
 });
 
+test("/features: a merged section's old id is an anchor inside it, with its scroll offset, and no section has a list", async () => {
+  const { screen } = await openMarketing("/features", { width: 1280 });
+  await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
+  const merged = featureSections.filter((s) => s.alsoAt?.length);
+  expect(merged.length).toBeGreaterThan(0);
+  for (const section of merged) {
+    const block = document.getElementById(section.id);
+    for (const id of section.alsoAt ?? []) {
+      const anchor = document.getElementById(id);
+      expect(anchor?.closest("section"), `#${id} inside #${section.id}`).toBe(block);
+      const offset = (el: Element | null) => (el ? getComputedStyle(el).scrollMarginTop : "none");
+      expect(offset(anchor), `#${id} offset`).toBe(offset(block));
+      expect(offset(block)).not.toBe("none");
+    }
+  }
+  for (const group of features.groups) {
+    expect(document.getElementById(group.id)?.querySelectorAll("ul, ol"), group.id).toHaveLength(0);
+  }
+});
+
 // A showcase with no picture shows its icon large instead, hidden from assistive
 // tech; flipped or not, its text keeps the wider track.
 describe.each(["light", "dark"] as const)("a showcase without a picture in %s", (theme) => {

@@ -209,6 +209,9 @@ export function Showcase({
       aria-labelledby={`${content.id}-heading`}
       className={`${band === "alt" ? BAND_ALT : BAND_PAGE} scroll-mt-16`}
     >
+      {content.alsoAt?.map((id) => (
+        <span key={id} id={id} className="block scroll-mt-16" />
+      ))}
       <div className={`${CONTAINER} ${SECTION} grid items-center gap-10 sm:gap-14 ${tracks}`}>
         <div className={flip ? "sm:order-2" : ""}>
           <span className={`${ICON_TILE} ${content.image ? "" : "sm:hidden"}`}>

@@ -37,8 +37,9 @@ describe("the site's pages in Spanish", () => {
   });
 
   it("keep the English anchors, so the jump links and a shared #hash still land", () => {
-    // The Spanish Features page is a flat list, so it needs only ids the English page has.
-    const featureIds = featureSections.map((s) => s.id);
+    // The Spanish Features page is a flat list, so it needs only ids the English page has,
+    // including the ones merged into another section.
+    const featureIds = featureSections.flatMap((s) => [s.id, ...(s.alsoAt ?? [])]);
     for (const { id } of featuresEs.showcases) expect(featureIds).toContain(id);
     expect(faqEs.groups.map((g) => [g.id, g.items.length])).toEqual(
       faq.groups.map((g) => [g.id, g.items.length]),
