@@ -203,6 +203,27 @@ export function dropAction(id: string) {
   if (entry.toastId) deps.dismissToast(entry.toastId);
 }
 
+/**
+ * Change what an entry covers (part of it was undone elsewhere): its label,
+ * data and undo. Its toast, while up, is replaced by one with the new label,
+ * which actions still join; a toast already gone doesn't come back.
+ */
+export function amendAction<D>(id: string, fields: Pick<RecordInput<D>, "label" | "data" | "undo">) {
+  const entry = entries.find((e) => e.action.id === id);
+  if (!entry) return;
+  const amended: Entry = {
+    ...entry,
+    action: { ...entry.action, ...fields } as RecentAction,
+    toastId: null,
+  };
+  // In place before the old toast closes, so its closing doesn't end the joining.
+  commit(entries.map((e) => (e === entry ? amended : e)));
+  if (!entry.toastId) return;
+  deps.dismissToast(entry.toastId);
+  const toastId = showToast(amended, fields.label);
+  commit(entries.map((e) => (e === amended ? { ...e, toastId } : e)));
+}
+
 async function runUndo(id: string, closeToast: boolean): Promise<UndoResult | null> {
   const entry = entries.find((e) => e.action.id === id);
   if (!entry) return null;
