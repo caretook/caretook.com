@@ -6,6 +6,8 @@ export const timelineRoutes: RouteConfigEntry[] = [
     // Sheets over the timeline, which stays mounted underneath.
     route("new/:kind", "routes/app/groups/timeline/new/route.tsx"),
     route(":entryId/edit", "routes/app/groups/timeline/edit/route.tsx"),
+    // A symptom's files, listed (any member may open it).
+    route(":entryId/files", "routes/app/groups/timeline/files/route.tsx"),
     // One file of a symptom (the note's file sheet, closing to the timeline).
     route(":entryId/files/:documentId", "routes/app/groups/timeline/files/view/route.tsx"),
     // The Dose sheet (a static segment, so it wins over `new/:kind`).
