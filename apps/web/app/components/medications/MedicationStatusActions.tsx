@@ -135,7 +135,7 @@ export function MedicationStatusActions({
   });
   const items: MenuEntry[] = [
     layout === "menu" &&
-      editHref && {
+      !!editHref && {
         id: "edit",
         label: commonText("actions.edit"),
         icon: Pencil,

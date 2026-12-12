@@ -3,7 +3,6 @@ import type { ScheduleSlot } from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import { found, waitUntil } from "../../../../../test/found";
-import { getByCss } from "../../../../../test/locators";
 import { intervalPassMixIssue, clockTime, passTimingText } from "@caretook/data/schema";
 import { removePass } from "~/lib/medications/medicationPasses.sync";
 import { renderWithDevice } from "../../../../../test/device";
