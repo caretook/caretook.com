@@ -17,7 +17,8 @@ import { openOf, openTimeline, rowWith, TIMELINE_URL } from "../../routes/app/gr
 // ("Removed tag: <name>"), so its Undo is the store's toast and stays on the
 // group's Recent actions after the toast goes.
 
-const NOTE = fx.note({ occurredAt: at(new Date(Date.now() - 5 * 60_000)), text: "Walked to the mailbox" });
+const NOW = Date.now();
+const NOTE = fx.note({ occurredAt: at(new Date(NOW - 5 * 60_000)), text: "Walked to the mailbox" });
 const URGENT = tag("Urgent");
 
 const LINK = recordTag(URGENT.id, NOTE.id);
@@ -30,7 +31,7 @@ afterEach(() => clearRecentActions());
 
 const chipsLineOf = (text: string) =>
   rowWith(text)?.querySelector<HTMLElement>("[data-tag-chip]")?.parentElement ?? null;
-const SYMPTOM = fx.symptom({ occurredAt: at(new Date(Date.now() - 10 * 60_000)), name: "Sore knee" });
+const SYMPTOM = fx.symptom({ occurredAt: at(new Date(NOW - 10 * 60_000)), name: "Sore knee" });
 const SYMPTOM_LINK = recordTag(URGENT.id, SYMPTOM.id);
 const SHEET_TAGS = () => document.querySelector<HTMLElement>("[data-entry-edit-tags]");
 const symptomChips = () =>
