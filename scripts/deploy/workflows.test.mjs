@@ -499,7 +499,9 @@ describe("the deploy workflows", () => {
       "migrate",
       "roles",
       "powersync",
+      "vercel-current",
       "vercel-deploy",
+      "vercel-promote",
       "smoke",
       "rollback",
     ]);
@@ -515,16 +517,120 @@ describe("the deploy workflows", () => {
     expect(run.smoke).toBe('pnpm deploy:smoke "$DEPLOY_TARGET"');
   });
 
-  it("promotes the URL it deployed, and rolls back only after a failure past a successful deploy", () => {
+  describe("the deploy's promote and rollback", () => {
     const steps = parseYaml(read(".github/workflows/deploy.yml")).jobs.deploy.steps;
-    const deploy = steps.find((s) => s.id === "vercel-deploy");
-    expect(deploy.run).toMatch(/^url=\$\(pnpm dlx "\$VERCEL_CLI" deploy --prebuilt --prod /m);
-    expect(deploy.run).toMatch(/^pnpm dlx "\$VERCEL_CLI" promote "\$url" --yes /m);
-    const rollback = steps.find((s) => s.id === "rollback");
-    expect(rollback.if).toBe("failure() && steps.vercel-deploy.outcome == 'success'");
-    expect(rollback.run).toMatch(/^pnpm dlx "\$VERCEL_CLI" rollback --yes /m);
-    expect(rollback.run.trim().split("\n").at(-1)).toBe("exit 1");
-    expect(steps.at(-1).id).toBe("rollback");
+    const step = (id) => steps.find((s) => s.id === id);
+
+    let dir;
+    beforeEach(() => {
+      dir = mkdtempSync(join(tmpdir(), "deploy-rollback-"));
+      mkdirSync(join(dir, "bin"));
+    });
+    afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+    /**
+     * Runs the named steps' real scripts in order, each with its env resolved as Actions would
+     * (secrets and vars faked, step outputs from the earlier steps' $GITHUB_OUTPUT). The stub
+     * pnpm records each call; `vercel inspect` answers with "live" (or fails when null) and
+     * `vercel deploy` prints the new URL.
+     */
+    const runSteps = (ids, { live }) => {
+      writeFileSync(
+        join(dir, "bin", "pnpm"),
+        [
+          "#!/bin/bash",
+          'echo "$*" >> "$STUB_DIR/calls"',
+          'if [ "$1" = --silent ]; then shift; fi',
+          'case "$3" in',
+          '  inspect) if [ -n "$STUB_LIVE" ]; then printf \'{"id":"%s","url":"caretook-old.vercel.app"}\\n\' "$STUB_LIVE"; else exit 1; fi ;;',
+          "  deploy) echo https://caretook-new.vercel.app ;;",
+          "esac",
+        ].join("\n"),
+        { mode: 0o755 },
+      );
+      const outputs = {};
+      const results = {};
+      for (const id of ids) {
+        const env = Object.fromEntries(
+          Object.entries(step(id).env ?? {}).map(([name, value]) => [
+            name,
+            String(value).replace(
+              /\$\{\{ *(\w+)\.([\w-]+)(?:\.outputs\.(\w+))? *\}\}/g,
+              (all, kind, key, out) => {
+                if (kind === "secrets")
+                  return key === "APP_URL" ? "https://staging.example.com" : "fake-" + key;
+                if (kind === "steps" && out) return outputs[key]?.[out] ?? "";
+                throw new Error(`unexpected expression ${all}`);
+              },
+            ),
+          ]),
+        );
+        const output = join(dir, `${id}.out`);
+        writeFileSync(output, "");
+        const { status, stdout } = spawnSync("/bin/bash", ["-e", "-c", step(id).run], {
+          cwd: dir,
+          encoding: "utf8",
+          env: {
+            PATH: join(dir, "bin") + ":" + process.env.PATH,
+            STUB_DIR: dir,
+            STUB_LIVE: live ?? "",
+            GITHUB_OUTPUT: output,
+            VERCEL_CLI: "vercel@65.16.0",
+            ...env,
+          },
+          timeout: 15_000,
+        });
+        outputs[id] = Object.fromEntries(
+          readFileSync(output, "utf8")
+            .split("\n")
+            .filter(Boolean)
+            .map((line) => line.split(/=(.*)/s).slice(0, 2)),
+        );
+        results[id] = { status, stdout };
+      }
+      let calls = [];
+      try {
+        calls = readFileSync(join(dir, "calls"), "utf8").trim().split("\n");
+      } catch {
+        // No call was made.
+      }
+      return { results, calls };
+    };
+
+    const TOKEN = "--token=fake-VERCEL_TOKEN";
+
+    it("notes the live deployment, deploys, promotes that URL and rolls back to the one noted", () => {
+      const { results, calls } = runSteps(["vercel-current", "vercel-deploy", "vercel-promote", "rollback"], {
+        live: "dpl_previous",
+      });
+      expect(calls).toEqual([
+        `--silent dlx vercel@65.16.0 inspect https://staging.example.com --format=json ${TOKEN}`,
+        `--silent dlx vercel@65.16.0 deploy --prebuilt --prod ${TOKEN}`,
+        `dlx vercel@65.16.0 promote https://caretook-new.vercel.app --yes ${TOKEN}`,
+        `dlx vercel@65.16.0 rollback dpl_previous --yes ${TOKEN}`,
+      ]);
+      expect(results["vercel-current"].status).toBe(0);
+      expect(results["vercel-promote"].status).toBe(0);
+      // A rollback that worked still fails the job.
+      expect(results.rollback.status).toBe(1);
+    });
+
+    it("deploys with nothing live, and then fails its rollback without calling Vercel", () => {
+      const { results, calls } = runSteps(["vercel-current", "vercel-deploy", "rollback"], { live: null });
+      expect(results["vercel-current"].status).toBe(0);
+      expect(results["vercel-current"].stdout).toMatch(/^::warning::/m);
+      expect(results.rollback.status).toBe(1);
+      expect(calls.filter((c) => c.includes(" rollback"))).toEqual([]);
+    });
+
+    it("rolls back after any failure once the deploy step succeeded, a failed promote included", () => {
+      expect(step("rollback").if).toBe("failure() && steps.vercel-deploy.outcome == 'success'");
+      expect(steps.at(-1).id).toBe("rollback");
+      expect(steps.findIndex((s) => s.id === "vercel-promote")).toBeGreaterThan(
+        steps.findIndex((s) => s.id === "vercel-deploy"),
+      );
+      expect(step("vercel-deploy").run).not.toMatch(/\bpromote\b/);
+    });
   });
 
   it("migrates and applies roles as the migrations role, in a deployed APP_ENV", () => {
