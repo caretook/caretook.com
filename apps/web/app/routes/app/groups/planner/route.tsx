@@ -1,4 +1,5 @@
 import { planner } from "@caretook/data/i18n";
+import { TAG_PARAM } from "@caretook/data/schema";
 import { Page, PageHeader } from "~/components/ui";
 import type { Route } from "./+types/route";
 import type { ShouldRevalidateFunctionArgs } from "react-router";
@@ -102,6 +103,7 @@ export default function Planner({ loaderData, params }: Route.ComponentProps) {
             data.tags,
             data.chosenTags,
             data.count,
+            () => ({ [TAG_PARAM]: data.availableTags() }),
             words,
           )}
         />
