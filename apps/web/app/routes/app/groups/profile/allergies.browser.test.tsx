@@ -50,9 +50,9 @@ const undoIn = (substance: string) =>
  * Submit one of the sheet's forms and wait until it's gone: a saved add form remounts empty only after
  * its write is visible, so a fill before then lands in the old form and is wiped. An edit form closes.
  */
-const submit = async (form: () => HTMLFormElement | null) => {
+const submit = async (form: () => HTMLFormElement | null, press = userEvent.click) => {
   const submitted = await found(form);
-  await userEvent.click(await found(() => submitted.querySelector('button[type="submit"]')));
+  await press(await found(() => submitted.querySelector('button[type="submit"]')));
   await waitUntil(() => form() !== submitted, "the saved form to clear");
 };
 
@@ -255,7 +255,8 @@ describe("suggestions", () => {
     await userEvent.click(page.getByRole("option", { name: "Hives" }));
     await expect.poll(() => input("reaction")?.value).toBe("Hives");
 
-    await submit(ADD);
+    // A double click still adds one.
+    await submit(ADD, userEvent.dblClick);
     await expect
       .poll(() => device.query(ALLERGY_SQL, ["Penicillin"]))
       .toEqual([{ substance: "Penicillin", reaction: "Hives", severity: "unknown", deleted_at: null }]);
