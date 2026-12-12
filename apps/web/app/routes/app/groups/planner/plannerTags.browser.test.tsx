@@ -21,8 +21,9 @@ import { PLANNER_ROUTES } from "./plannerWorld";
 import { addDays, localDate } from "@caretook/data/domain";
 
 // Tags on todos and the Planner: a writer tags a todo from
-// its page's ⋯ (Manage tags), from a Todos row's ⋯ and from a Planner
-// card's Add tag without opening them (an event row's ⋯ has no Tags); a viewer who may tick it sees its chips and no tag control;
+// its page's ⋯ (Manage tags), and a todo or event from its Todos row's or
+// Planner card's ⋯ (Manage tags) without opening it, the chips plain; a
+// viewer who may tick it sees its chips and no tag control;
 // `?tag=` narrows the Todos tab and Upcoming's events and todos (and is
 // carried to Past as a chip), survives a reload, and a deleted tag reads as
 // no filter. The filter options are unit tests (`todoFilters`,
@@ -240,40 +241,25 @@ describe("?tag= on the Planner", () => {
     expect(offered()).toEqual(["Care home move", "Clinic", "Urgent"]);
   });
 
-  test("a writer tags and untags an event's row without opening it; a tap beside the chips opens it; ⋯ has no Tags", async () => {
+  test("a writer's event card shows plain chips; its ⋯'s Manage tags tags it without opening it", async () => {
     const device = await open(PLANNER);
-    const row = `main [data-upcoming-item="${DENTIST.id}"]`;
-    await found(() => document.querySelector(row));
-    await userEvent.click(page.getByCss(row).getByRole("button", { name: "Add tag" }));
+    const row = `main [data-upcoming-item="${VISIT.id}"]`;
+    await expect.poll(() => chipsIn(document.querySelector(row))).toBe("Care home move");
+    expect(document.querySelector(`${row} [data-tag-remove], ${row} [data-quick-tag-add]`)).toBeNull();
+
+    await userEvent.click(page.getByCss(row).getByRole("button", { name: "Actions for Tour Maple House" }));
+    await userEvent.click(page.getByRole("menuitem", { name: "Manage tags" }));
     await found(() => document.querySelector("[data-tag-picker]"));
     await userEvent.click(page.getByRole("checkbox", { name: "Urgent" }));
     await device.settle();
     await userEvent.keyboard("{Escape}");
     await expect.poll(() => document.querySelector("[data-tag-picker]")).toBeNull();
-    await expect.poll(() => chipsIn(document.querySelector(row))).toBe("Urgent");
-    expect(device.location()).toBe(PLANNER);
-
-    await userEvent.click(page.getByCss(row).getByRole("button", { name: "Remove tag Urgent" }));
-    await device.settle();
-    await expect.poll(() => chipsIn(document.querySelector(row))).toBe("");
-    expect(await device.query("SELECT id FROM record_tag WHERE entry_id = ?", [DENTIST.id])).toEqual([]);
-    expect(device.location()).toBe(PLANNER);
-
-    // Beside a row's chips is still the row's open target.
-    const visit = document.querySelector<HTMLElement>(`main [data-upcoming-item="${VISIT.id}"]`)!;
-    const line = visit.querySelector<HTMLElement>("[data-quick-tags]")!.getBoundingClientRect();
-    const opener = visit.querySelector('a[aria-label^="Open "]');
-    expect(document.elementFromPoint(line.right + 12, line.top + line.height / 2)).toBe(opener);
-
-    await userEvent.click(
-      await found(() =>
-        document.querySelector<HTMLButtonElement>(`${row} button[aria-label^="Actions for"]`),
-      ),
+    await expect.poll(() => chipsIn(document.querySelector(row))).toBe("Care home move,Urgent");
+    expect(document.querySelector(`${row} [data-tag-remove], ${row} [data-quick-tag-add]`)).toBeNull();
+    expect(await device.query("SELECT tag_id FROM record_tag WHERE entry_id = ?", [VISIT.id])).toHaveLength(
+      2,
     );
-    await waitUntil(() => document.querySelectorAll("[role=menuitem]").length > 0, "the menu");
-    expect([...document.querySelectorAll("[role=menuitem]")].map((m) => m.textContent?.trim())).not.toContain(
-      "Tags",
-    );
+    expect(device.location()).toBe(PLANNER);
   });
 
   test("a writer untags a todo's row through its ⋯'s Manage tags, its chips plain; the Todos row tags too", async () => {
@@ -307,7 +293,7 @@ describe("?tag= on the Planner", () => {
     expect(todos.location()).toBe(TODOS);
   });
 
-  test("a viewer sees the rows' chips with no × or Add tag, and no Tags in ⋯", async () => {
+  test("a viewer sees the rows' chips with no × or Add tag, and no Manage tags in ⋯", async () => {
     await open(PLANNER, "viewer");
     const visit = `main [data-upcoming-item="${VISIT.id}"]`;
     await expect.poll(() => chipsIn(document.querySelector(visit))).toBe("Care home move");
@@ -322,7 +308,7 @@ describe("?tag= on the Planner", () => {
     );
     await waitUntil(() => document.querySelectorAll("[role=menuitem]").length > 0, "the menu");
     expect([...document.querySelectorAll("[role=menuitem]")].map((m) => m.textContent?.trim())).not.toContain(
-      "Tags",
+      "Manage tags",
     );
   });
 });
