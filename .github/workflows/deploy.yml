@@ -2,10 +2,10 @@
 # `main` deploys production. Vercel's own Git deploys are off
 # (apps/web/vercel.json), so this is the only way code goes live. In order:
 # env check → Vercel pull and build → migrate → roles SQL → PowerSync sync
-# config → Vercel deploy --prod and promote → smoke. A build failure stops the
-# run before the database changes. A failed step stops the run, and the
-# previous deploy stays live; a smoke failure rolls the domain back. GitHub
-# emails the pusher.
+# config → note the live deployment → Vercel deploy --prod → promote → smoke.
+# A build failure stops the run before the database changes. A failed step
+# stops the run, and the previous deploy stays live; a failed promote or smoke
+# rolls the domain back to the deployment noted. GitHub emails the pusher.
 #
 # Secrets (GitHub environment secrets, set in both `staging` and `production`):
 #   APP_URL, BETTER_AUTH_SECRET, BETTER_AUTH_URL, DATABASE_URL, POWERSYNC_URL,
@@ -130,17 +130,47 @@ jobs:
           cp powersync/sync-config.yaml "$dir/"
           pnpm dlx "$POWERSYNC_CLI" deploy sync-config --directory "$dir" --instance-id "$POWERSYNC_INSTANCE_ID"
 
-      # The URL the deploy printed is promoted explicitly: a rollback turns off
-      # Vercel's automatic domain assignment, so without this the next deploy
-      # would leave the old one live.
+      # The deployment the domain answers with now: the one a rollback returns
+      # to. None on the first deploy (the domain points nowhere yet), with a
+      # warning: a failure after that deploy has nothing to roll back to.
+      - id: vercel-current
+        name: Vercel's live deployment
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          id=""
+          if live=$(pnpm --silent dlx "$VERCEL_CLI" inspect "$APP_URL" --format=json --token="$VERCEL_TOKEN"); then
+            id=$(jq -r '.id // ""' <<<"$live")
+          fi
+          if [ -z "$id" ]; then
+            echo "::warning::No live deployment found: a failure after the deploy has nothing to roll back to."
+          fi
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+
       - id: vercel-deploy
-        name: Vercel deploy and promote
+        name: Vercel deploy
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
-          url=$(pnpm dlx "$VERCEL_CLI" deploy --prebuilt --prod --token="$VERCEL_TOKEN")
+          url=$(pnpm --silent dlx "$VERCEL_CLI" deploy --prebuilt --prod --token="$VERCEL_TOKEN")
+          if [ -z "$url" ]; then
+            echo "::error::vercel deploy printed no URL."
+            exit 1
+          fi
           echo "Deployed $url"
-          pnpm dlx "$VERCEL_CLI" promote "$url" --yes --token="$VERCEL_TOKEN"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      # The URL the deploy printed is promoted explicitly: a rollback turns off
+      # Vercel's automatic domain assignment, so without this the next deploy
+      # would leave the old one live. Its own step, so a failed promote (after
+      # deploy --prod may already have moved the domain) still rolls back.
+      - id: vercel-promote
+        name: Vercel promote
+        env:
+          DEPLOY_URL: ${{ steps.vercel-deploy.outputs.url }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: pnpm dlx "$VERCEL_CLI" promote "$DEPLOY_URL" --yes --token="$VERCEL_TOKEN"
 
       - id: smoke
         name: Smoke check
@@ -149,14 +179,20 @@ jobs:
           POWERSYNC_URL: ${{ secrets.POWERSYNC_URL }}
         run: pnpm deploy:smoke "$DEPLOY_TARGET"
 
-      # A step after a successful deploy failed (the smoke check): put the
-      # domain back on the previous deploy. The migration stays applied; the
-      # job still fails.
+      # A step after a successful deploy failed (promote or smoke): put the
+      # domain back on the deployment that was live before it. The CLI needs
+      # it named: a bare `vercel rollback` only reports the rollback status.
+      # The migration stays applied; the job still fails.
       - id: rollback
         name: Roll back
         if: failure() && steps.vercel-deploy.outcome == 'success'
         env:
+          ROLLBACK_TO: ${{ steps.vercel-current.outputs.id }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
-          pnpm dlx "$VERCEL_CLI" rollback --yes --token="$VERCEL_TOKEN"
+          if [ -z "$ROLLBACK_TO" ]; then
+            echo "::error::No deployment was live before this one: nothing to roll back to."
+            exit 1
+          fi
+          pnpm dlx "$VERCEL_CLI" rollback "$ROLLBACK_TO" --yes --token="$VERCEL_TOKEN"
           exit 1
