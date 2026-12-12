@@ -5,7 +5,7 @@ import type { MedicationSchedule, ScheduleSlot } from "@caretook/data/schema";
 
 import { Fragment, useEffect, useId, useRef, useState } from "react";
 import { medications } from "@caretook/data/i18n";
-import { scheduleText, withoutPass } from "@caretook/data/schema";
+import { scheduleText, scheduleWithPasses } from "@caretook/data/schema";
 import { Button, ChoiceGroup, TITLE_SECTION } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { localTimeZone } from "~/lib/core/format";
@@ -13,7 +13,7 @@ import { useMessageText } from "~/lib/i18n/errorText";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { FIELD, passAmountField } from "~/lib/medications/medicationFormData";
-import { initialSlots } from "~/lib/medications/scheduleSlots";
+import { initialSlots, withOwnTime } from "~/lib/medications/scheduleSlots";
 import { AsNeededFields } from "./AsNeededFields";
 import { IntervalFields } from "./IntervalFields";
 import { SetTimesFields } from "./SetTimesFields";
@@ -97,22 +97,26 @@ export function ScheduleFields({
   // Schedule times are the recipient's, so a new one starts at their current hour.
   const zone = useGroup().recipient?.timeZone ?? localTimeZone();
   const live = passes.filter((p) => !p.deletedAt);
+  // A ticked pass deleted since the form opened stays while it's ticked. One with a clock time is a slot like a
+  // live one's, listed in the overlay so it can be unticked, and the save makes it a time of its own. One every
+  // few hours or as needed can't be beside another slot: it's sent as it was (hidden inputs), and the save gives
+  // the medication its rule, only with nothing else chosen. With another slot chosen, that's the schedule.
+  const listed = passes.filter((p) => !p.deletedAt || (!p.timing && ticked[p.id]));
   const everyDay = zoneNote ? t("schedule.everyDayZone", { note: zoneNote }) : t("schedule.everyDay");
   const slots: ScheduleSlot[] = [
-    ...live.flatMap((p) =>
+    ...listed.flatMap((p) =>
       ticked[p.id] ? [{ passId: p.id, amount: ticked[p.id]?.amount.trim() || undefined }] : [],
     ),
     ...times.map((t) => ({ time: t.value, amount: t.amount.trim() || undefined })),
   ];
-  // The ticked passes, all deleted since the form opened, with nothing else chosen: they're sent as they
-  // were, and the save gives the medication their times or rule. With another slot chosen, that's the schedule.
   const deleted =
-    slots.length || start.unknown.length ? [] : passes.filter((p) => p.deletedAt && ticked[p.id]);
+    slots.length || start.unknown.length ? [] : passes.filter((p) => p.deletedAt && p.timing && ticked[p.id]);
   const kept = deleted.map((p) => ({ passId: p.id, amount: ticked[p.id]?.amount.trim() || undefined }));
-  const shown = deleted.reduce<MedicationSchedule>(withoutPass, {
-    type: "scheduled",
-    slots: kept.length ? kept : slots,
-  });
+  // The summary reads the rows as they are: half-edited, they may be ones the schedule's schema refuses (a time
+  // twice), so nothing here may parse them (`withoutPass` does, and throws).
+  const summary: MedicationSchedule = kept.length
+    ? scheduleWithPasses({ type: "scheduled", slots: kept }, deleted)
+    : { type: "scheduled", slots: listed.filter((p) => p.deletedAt).reduce(withOwnTime, slots) };
   const overlayError = issues.find((i) => inOverlay(i.path))?.message;
 
   return (
@@ -134,7 +138,9 @@ export function ScheduleFields({
           <div className="flex items-start justify-between gap-3" data-schedule-summary>
             <div className="min-w-0 text-sm">
               <p data-schedule-summary-text>
-                {slots.length || kept.length ? scheduleText(shown, live, dose, words) : t("schedule.noTimes")}
+                {slots.length || kept.length
+                  ? scheduleText(summary, live, dose, words)
+                  : t("schedule.noTimes")}
               </p>
               <p className="text-muted">{everyDay}</p>
               {overlayError && (
@@ -177,7 +183,7 @@ export function ScheduleFields({
               </h2>
               <p className="text-muted text-sm">{everyDay}</p>
               <SetTimesFields
-                live={live}
+                live={listed}
                 ticked={ticked}
                 setTicked={setTicked}
                 times={times}
