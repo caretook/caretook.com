@@ -2,6 +2,7 @@ import type { SyncDb } from "../sync/index";
 import type { AddDocumentResult } from "./addDocument";
 
 import { addDocument } from "./addDocument";
+import { waitingFile } from "./deviceFiles";
 import { entryOnItsWay } from "./documents.sync";
 import { drainOutbox } from "./uploadOutbox";
 
@@ -12,10 +13,21 @@ import { drainOutbox } from "./uploadOutbox";
 // which `uploadOutbox` imports.)
 
 /**
+ * Whether PowerSync's last try to reach the server failed: to connect, or, with
+ * its stream still up, to send a change. False while a first connection is
+ * still being made. (Errors cross from its worker by name, not class.)
+ */
+const syncUnreachable = (db: SyncDb) => {
+  const { connected, downloadError, uploadError } = db.powersync.currentStatus;
+  return connected ? uploadError?.name === "TypeError" : !!downloadError;
+};
+
+/**
  * Add `file` to entry `entryId`, named `name`: uploaded at once, or stored in
  * the outbox (`waiting`) when the device is offline, the entry may still be on
  * its way, or `hold` asks for it. One stored while online starts a drain, not
- * waited for.
+ * waited for. `onUnreachable` is called once when a stored file can't go up now
+ * for want of a connection: at once when that's known, else after the drain.
  */
 export async function addEntryFile(
   db: SyncDb,
@@ -26,6 +38,7 @@ export async function addEntryFile(
     file,
     forUser,
     hold = false,
+    onUnreachable,
   }: {
     groupId: string;
     entryId: string;
@@ -34,6 +47,7 @@ export async function addEntryFile(
     forUser: string;
     /** Store it first, online with nothing to send too, so closing the tab can't lose it. */
     hold?: boolean;
+    onUnreachable?: () => void;
   },
 ): Promise<AddDocumentResult> {
   const added = await addDocument(db, {
@@ -45,6 +59,17 @@ export async function addEntryFile(
     whenOffline: "wait",
     hold: hold || (await entryOnItsWay(db, entryId)),
   });
-  if (added.ok && added.waiting && navigator.onLine) void drainOutbox(db, forUser);
+  if (!added.ok || !added.waiting) return added;
+  const known = !navigator.onLine || syncUnreachable(db);
+  if (known) onUnreachable?.();
+  if (navigator.onLine)
+    void drainOutbox(db, forUser)
+      .then(async (reached) => {
+        if (known || reached) return;
+        // This one may have gone up before the connection went.
+        const entry = await waitingFile(forUser, added.id);
+        if (entry && !entry.confirmed && !entry.refused) onUnreachable?.();
+      })
+      .catch((error: unknown) => console.warn("Couldn't tell whether a stored file went up", error));
   return added;
 }
