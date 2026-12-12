@@ -110,6 +110,10 @@ import * as rateLimitService from "./rateLimitService";
 export { rateLimitService };
 export type { RateLimiter, RateLimitStore } from "./rateLimiter";
 export { createRateLimiter, defaultStore, memoryStore, postgresStore } from "./rateLimiter";
+// Not in `services`: no model behind it (Better Auth's expired sessions, tokens and clients).
+import * as retentionService from "./retentionService";
+export { retentionService };
+export type { RetentionPurged } from "./retentionService";
 // Not in `services`: no model behind it (suppressed addresses).
 import * as emailSuppressionService from "./emailSuppressionService";
 export { emailSuppressionService };
