@@ -115,10 +115,10 @@ describe("condition changes on the timeline", () => {
 
     const hip = () => rowWith("Resolved Hip fracture");
     expect(openOf(await found(hip))).toBeNull();
-    // Still taggable, as an entry: by the row's own Add tag, not ⋯.
+    // Still taggable, as an entry: by the row's own Add tag and by ⋯'s Manage tags.
     expect(hip()?.querySelector("[data-quick-tag-add]")).not.toBeNull();
     await userEvent.click(await found(() => hip()?.querySelector('button[aria-label^="Actions for"]')));
-    await expect.poll(menuItems).toEqual(["Copy link", "Delete"]);
+    await expect.poll(menuItems).toEqual(["Manage tags", "Copy link", "Delete"]);
     await device.screen.unmount();
 
     const again = await open();

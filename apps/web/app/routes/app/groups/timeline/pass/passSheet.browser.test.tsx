@@ -244,11 +244,11 @@ const authors = (device: { query: <T>(sql: string, p?: unknown[]) => Promise<T[]
 const REMOVED_TOAST = () => document.querySelector<HTMLElement>(`[data-pass-log-removed="${LOG}"]`);
 
 describe("a pass log's ⋯ menu", () => {
-  test("a writer's has Edit, Copy link and Delete; a viewer's has Copy link only", async () => {
+  test("a writer's has Edit, Manage tags, Copy link and Delete; a viewer's has Copy link only", async () => {
     const device = await open();
     expect(actions()?.getAttribute("aria-label")).toMatch(/^Actions for Log log at /);
     await openMenu();
-    expect(menuItems()).toEqual(["Edit", "Copy link", "Delete"]);
+    expect(menuItems()).toEqual(["Edit", "Manage tags", "Copy link", "Delete"]);
     await userEvent.keyboard("{Escape}");
     await waitUntil(() => !document.querySelector("[role=menu]"), "the menu closed");
     await device.screen.unmount();
