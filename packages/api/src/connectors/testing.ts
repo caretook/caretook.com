@@ -269,3 +269,16 @@ export const callTool = async (
 
 /** A result's text, its parts joined by newlines. */
 export const textOf = (result: ToolResult) => result.content.map((c) => c.text).join("\n");
+
+/** Every UUID in a text. */
+export const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+
+/**
+ * A result's data and text with its ids and the origin masked, for a check
+ * that some digits aren't in it: a random UUID can hold any short run of
+ * them ("0142", "1942"), and the origin has a port.
+ */
+export const withoutIds = (result: ToolResult) =>
+  `${JSON.stringify(result.structuredContent)}\n${textOf(result)}`
+    .replaceAll(TEST_ORIGIN, "<origin>")
+    .replace(UUID, "<id>");

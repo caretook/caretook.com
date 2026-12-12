@@ -8,7 +8,16 @@ import { describe, expect, it } from "vitest";
 // The app's own builders (pure, no React): the link must be the path the app routes.
 import { appUrls } from "../../../../apps/web/app/lib/app-shell/appUrls";
 import { createGroup, createUser, ok } from "../../../data/test/fixtures";
-import { callTool, connectAssistant, enablePasswordSignIn, mcpHandler, textOf, TEST_ORIGIN } from "./testing";
+import {
+  callTool,
+  connectAssistant,
+  enablePasswordSignIn,
+  mcpHandler,
+  textOf,
+  TEST_ORIGIN,
+  type ToolResult,
+  withoutIds,
+} from "./testing";
 
 // The emergency order tools through /mcp with tokens from the real OAuth
 // dance: an owner's assistant sets the order (members who share a phone and
@@ -58,15 +67,9 @@ const read = async (token: string) => {
 // origin are stripped first, so a random id or a port can never match, then
 // any seeded phone's last four digits or a 555 run fails, so a partial or
 // reformatted leak ("0142" alone, "(555) 0111") fails too.
-const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 const SEEDED_PHONE_PART = /0111|0122|0142|555/;
-const noDigits = (...results: { structuredContent: unknown }[]) => {
-  for (const r of results)
-    expect(
-      (JSON.stringify(r.structuredContent) + textOf(r as never))
-        .replaceAll(TEST_ORIGIN, "<origin>")
-        .replace(UUID, "<id>"),
-    ).not.toMatch(SEEDED_PHONE_PART);
+const noDigits = (...results: ToolResult[]) => {
+  for (const r of results) expect(withoutIds(r)).not.toMatch(SEEDED_PHONE_PART);
 };
 
 describe("emergency order tools", () => {

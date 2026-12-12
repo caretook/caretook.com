@@ -207,7 +207,8 @@ describe("an invited member's first open", () => {
     await next();
     if (isLoggerRole(role)) {
       await expect.poll(device.location).toBe(JOT_PAGE);
-      await expect.poll(() => document.querySelector("[data-try-jot]")).not.toBeNull();
+      // Try Jot's line comes once the device has answered, and moves Next down: a click aimed before it misses.
+      await expect.poll(() => document.querySelector("[data-try-line]")).not.toBeNull();
       await next();
     }
     await expect.poll(device.location).toBe(TIMELINE);

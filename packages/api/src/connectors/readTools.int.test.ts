@@ -30,7 +30,15 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { createGroup, createUser, newYDoc, ok, typeParagraph } from "../../../data/test/fixtures";
 import { inputJsonSchema } from "./registry";
-import { callTool, connectAssistant, enablePasswordSignIn, mcpHandler, textOf } from "./testing";
+import {
+  callTool,
+  connectAssistant,
+  enablePasswordSignIn,
+  mcpHandler,
+  textOf,
+  UUID,
+  withoutIds,
+} from "./testing";
 import { CONNECTOR_TOOLS } from "./tools";
 
 // The read tools beyond group_overview and list_timeline, through /mcp with
@@ -1594,8 +1602,8 @@ describe("read tools", { timeout: 60_000 }, () => {
     });
     // Birthday on Jan 15: 84 or 83 depending on today's date, never the birthday itself.
     expect([83, 84]).toContain((result.structuredContent.recipient as { age: number }).age);
-    expect(JSON.stringify(result)).not.toContain(born);
-    expect(JSON.stringify(result)).not.toContain(born.slice(0, 4));
+    // The year covers the whole date; the allergies' random ids can hold it, so they are masked.
+    expect(withoutIds(result)).not.toContain(born.slice(0, 4));
     expect(result.content[0]?.text).toMatch(/Edie \(Edith Example\), age 8[34]/);
   });
 
@@ -1703,7 +1711,6 @@ describe("read tools", { timeout: 60_000 }, () => {
 // string or number value, with the ids in it masked first, so a random UUID
 // that happens to contain the birth year (`…072194195bed`) isn't a leak. A
 // secret that is itself a UUID leaks when it is one of the ids.
-const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 const IS_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMAIL = /[\w.+-]+@[\w-]+\.[\w.-]+/;
 const BIRTHDAY_FIELD = /dateOfBirth|birthday|^dob$/i;
