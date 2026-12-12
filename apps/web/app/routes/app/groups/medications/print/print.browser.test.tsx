@@ -127,8 +127,9 @@ describe("the medication list sheet", () => {
     await userEvent.click(await found(PRINT_MENU));
     await waitUntil(() => !!printItem("Weekly chart"), "the menu");
     expect(
+      // An item with a description: its label, then the description, in one text block.
       [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].map((m) =>
-        m.querySelector(".truncate")?.textContent?.trim(),
+        m.querySelector("span > span:first-child")?.textContent?.trim(),
       ),
     ).toEqual(["Medication list", "Weekly chart"]);
     await userEvent.keyboard("{Escape}");
