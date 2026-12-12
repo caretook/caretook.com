@@ -14,7 +14,7 @@ import { content as terms } from "../terms/content";
 import { contentEs as contactEs } from "../contact/content.es";
 import { content as faq } from "../faq/content";
 import { contentEs as faqEs, faqItemsEs } from "../faq/content.es";
-import { featureSections } from "../features/content";
+import { content as features } from "../features/content";
 import { contentEs as featuresEs } from "../features/content.es";
 import { homeContentEs } from "../home/content.es";
 import { marketingRoutes } from "../routes";
@@ -37,12 +37,17 @@ describe("the site's pages in Spanish", () => {
   });
 
   it("keep the English anchors, so the jump links and a shared #hash still land", () => {
-    // The Spanish Features page is a flat list, so it needs only ids the English page has,
-    // including the ones merged into another section.
-    const featureIds = featureSections.flatMap((s) => [s.id, ...(s.alsoAt ?? [])]);
-    for (const { id } of featuresEs.showcases) expect(featureIds).toContain(id);
-    // The Spanish FAQ keeps its old questions until B-1953, so only the groups' ids match.
-    expect(faqEs.groups.map((g) => g.id)).toEqual(faq.groups.map((g) => g.id));
+    // The Features page's groups and sections match in order, with the ids merged into a section.
+    const featureShape = (groups: typeof features.groups) =>
+      groups.map((g) => ({
+        id: g.id,
+        sections: g.sections.map((s) => ({ id: s.id, alsoAt: "alsoAt" in s ? s.alsoAt : undefined })),
+      }));
+    expect(featureShape(featuresEs.groups)).toEqual(featureShape(features.groups));
+    // The FAQ's groups and items match in order, drafts included (so the count of questions too).
+    const shape = (groups: typeof faq.groups) =>
+      groups.map((g) => ({ id: g.id, drafts: g.items.map((i) => "draft" in i && i.draft === true) }));
+    expect(shape(faqEs.groups)).toEqual(shape(faq.groups));
     expect(accessibilityEs.sections.map((s) => s.id)).toEqual(accessibility.sections.map((s) => s.id));
     for (const [en, es] of [
       [privacy, privacyEs],

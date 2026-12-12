@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import { BRAND } from "~/components/brand";
 import { faqItems } from "../faq/content";
+import { faqItemsEs } from "../faq/content.es";
 import * as faq from "../faq/route";
 import { content as features, featureSections } from "../features/content";
 import { homeContent } from "../home/content";
@@ -163,15 +164,15 @@ describe("the features page's jump links", () => {
     expect(scrollsSideways(), "no horizontal scroll").toBe(false);
   });
 
-  test("on /es/features: a link to each section, each headed by an h2", async () => {
+  test("on /es/features: a link to each group, in order, each headed by its h2", async () => {
     const { screen } = await openMarketing("/es/features", { width: 1280 });
     const nav = screen.getByRole("navigation", { name: layoutContentEs.sections.onThisPage });
     await expect.element(nav).toBeVisible();
     const links = [...nav.element().querySelectorAll("a")];
     expect(links.map((a) => decodeURIComponent(new URL(a.href).hash.slice(1)))).toEqual(
-      featuresEs.showcases.map((s) => s.id),
+      featuresEs.groups.map((g) => g.id),
     );
-    for (const { id, heading } of featuresEs.showcases) {
+    for (const { id, heading } of featuresEs.groups) {
       const block = document.getElementById(id);
       expect(block?.tagName, `block #${id}`).toBe("SECTION");
       expect(
@@ -231,7 +232,7 @@ describe.each(["light", "dark"] as const)("a showcase without a picture in %s", 
     expect(panel?.getAttribute("aria-hidden")).toBe("true");
     const width = panel?.getBoundingClientRect().width ?? 0;
     expect(width, "icon column").toBeGreaterThan(200);
-    const text = document.querySelector("#bare h2")?.parentElement;
+    const text = document.querySelector("#bare h3")?.parentElement;
     expect(text?.getBoundingClientRect().width ?? 0, "text wider than the icon panel").toBeGreaterThan(width);
     const icon = panel?.querySelector("svg");
     if (!icon) throw new Error("no large icon");
@@ -275,21 +276,17 @@ test("on /faq a link written in an answer is drawn as that link, and no answer s
     expect(item.textContent).not.toContain("](");
 });
 
-test("the FAQ draws every item and marks as drafts exactly the ones flagged as drafts", async () => {
-  const { screen } = await openMarketing("/faq");
+test.each([
+  ["/faq", faqItems],
+  ["/es/faq", faqItemsEs],
+])("%s draws every item and marks as drafts exactly the ones flagged as drafts", async (path, items) => {
+  const { screen } = await openMarketing(path);
   await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
   const marked = [...document.querySelectorAll("[data-faq-item]")]
     .filter((item) => item.querySelector("[data-draft]"))
     .map((item) => item.querySelector("h3")?.textContent?.trim());
-  expect(document.querySelectorAll("[data-faq-item]").length).toBe(faqItems.length);
-  expect(marked).toEqual(faqItems.filter((item) => item.draft).map((item) => item.question));
-});
-
-test("the Spanish FAQ has no draft mark", async () => {
-  const { screen } = await openMarketing("/es/faq");
-  await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
-  expect(document.querySelectorAll("[data-faq-item]").length).toBeGreaterThan(0);
-  expect(document.querySelector("[data-draft]")).toBeNull();
+  expect(document.querySelectorAll("[data-faq-item]").length).toBe(items.length);
+  expect(marked).toEqual(items.filter((item) => "draft" in item && item.draft).map((item) => item.question));
 });
 
 describe.each(["light", "dark"] as const)("every primary icon in %s", (theme) => {

@@ -72,8 +72,6 @@ export type ShowcaseContent = {
   paragraphs: string[];
   /** Ids of sections merged into this one: each stays a link target, drawn as an empty anchor. */
   alsoAt?: string[];
-  /** Short points under the text. */
-  points?: string[];
   image?: ScreenshotRef;
 };
 
