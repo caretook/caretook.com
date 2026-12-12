@@ -267,7 +267,7 @@ const ENTRIES: SeedEntry[] = [
     body: "June called to check in. She can cover Saturday afternoons starting next month, and wants to know if Grandma's still allowed to have sweets with the new meds (I said we'd ask at the next visit). She also offered to drive to the eye appointment.",
   },
   {
-    hoursAgo: 80,
+    at: { daysAgo: 3, time: "16:00" },
     author: "caretaker@example.com",
     kind: "symptom",
     details: { name: "Confusion", severity: 5 },
