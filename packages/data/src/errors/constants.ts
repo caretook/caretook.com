@@ -35,6 +35,12 @@ export const DB_ERRORS = {
   "db:migrate:skipped": {
     message: "Migrations older than the last applied one were skipped",
   },
+  "db:environment": {
+    message: "Failed to read or write the database's environment marker",
+  },
+  "db:environment:mismatch": {
+    message: "Refusing: this database is marked as another environment than APP_ENV names",
+  },
   "db:seed": {
     message: "Failed to seed the database",
   },

@@ -314,6 +314,7 @@ const SCHEMA_EXPORTS = [
   "contactPhonesZSchema",
   "contactSendZSchema",
   "currentRound",
+  "databaseEnvironmentSchema",
   "defaultGroupName",
   "devMailSchema",
   "disableRefusal",
