@@ -124,6 +124,7 @@ function useListTags(groupId: string, initial: TagRows, asked: readonly string[]
   return {
     tags,
     chosen: asked.flatMap((id) => activeTag(id, tags) ?? []),
+    entryTags,
     todoTags,
     tagsOf: (target: "entry" | "todo", id: string) => (target === "todo" ? todoTags : entryTags).get(id),
   };
@@ -261,9 +262,9 @@ const countListed = (sections: readonly UpcomingSection<UpcomingListItem>[]) => 
  * Everything Upcoming shows, live. `q` (the search box) keeps the entries
  * whose title, place or text and the todos whose title or assignee has every
  * word typed; Upcoming isn't paged, so it filters what it has. `authors` and
- * `tags` (`?author=`, `?tag=`) are each any of: events in their queries
- * (`upcomingEntryFilters`, as `loadUpcoming` reads them), todos here by the
- * tags the group has; an author hides the todos, as Events (`show`) does,
+ * `tags` (`?author=`, `?tag=`) are each any of: the authors in the events'
+ * queries (`upcomingEntryFilters`, as `loadUpcoming` reads them), the tags the
+ * group has here, on events and todos alike; an author hides the todos, as Events (`show`) does,
  * and Todos hides the events. `who` (`?who=`) narrows both by who is on them
  * or assigned (`showsEntry`, `showsTodo`). `view` (`?subtasks=`) `own` lists
  * each dated todo on its own (`splitTrees`), placed by its own due, with a
@@ -291,10 +292,12 @@ export function useUpcomingData({
   const { userId } = useGroup();
   const now = useNow(UPCOMING_TICK_MS);
   const tagging = useListTags(groupId, initial, tags);
-  const filters = upcomingEntryFilters(
-    { show, authors, tags },
-    tagging.tags.map((t) => t.id),
-  );
+  const { chosen, entryTags, todoTags } = tagging;
+  const chosenIds = new Set(chosen.map((t) => t.id));
+  /** Whether a record with these tags passes the tag filter: any chosen tag, or none chosen. */
+  const tagged = (on: readonly GroupTagRow[] | undefined) =>
+    !chosen.length || !!on?.some((l) => chosenIds.has(l.id));
+  const filters = upcomingEntryFilters({ show, authors });
   const queries = upcomingQueries(groupId, filters, now);
   const entryRows = useLiveQuery<EntryRow>(queries.entries.sql, queries.entries.params, initial.entryRows);
   const contactRows = useLiveQuery<ContactRow>(
@@ -323,6 +326,7 @@ export function useUpcomingData({
           .filter(
             (e) =>
               inUpcomingHorizon(e, at) &&
+              tagged(entryTags.get(e.id)) &&
               matchesText(tokens, e.title, e.place, e.body) &&
               showsEntry(who, peopleOf(e), userId),
           );
@@ -332,14 +336,12 @@ export function useUpcomingData({
   const treesSql = todoTreesQuery(groupId);
   const treeRows = useLiveQuery<TodoRow>(treesSql.sql, treesSql.params, initial.todoRows);
   const treeTodos = useMemo(() => toTodos(treeRows), [treeRows]);
-  const { chosen, todoTags } = tagging;
-  const chosenIds = new Set(chosen.map((t) => t.id));
   // Who, the tags and the text pick todos; a match keeps its subtree and its ancestors as context.
   const matches =
     who !== "everyone" || chosen.length || tokens.length
       ? (t: LocalTodo) =>
           showsTodo(who, t, userId) &&
-          (!chosen.length || !!todoTags.get(t.id)?.some((l) => chosenIds.has(l.id))) &&
+          tagged(todoTags.get(t.id)) &&
           matchesText(tokens, t.title, t.assigneeName, t.assigneeId ? support.nameOf(t.assigneeId) : null)
       : undefined;
   const own = view === "own";
