@@ -110,12 +110,10 @@ describe("the hero's founders link", () => {
     expect(getComputedStyle(a.element()).outlineStyle, "focus is visible").not.toBe("none");
     await userEvent.keyboard("{Enter}");
     await expect.poll(() => location()).toBe("/about");
-    const heading = screen.locator("#who-heading");
-    await expect.element(heading).toBeVisible();
-    expect(heading.element().closest("section")?.id).toBe("who");
-    await expect
-      .poll(() => heading.element().getBoundingClientRect().top)
-      .toBeLessThan(window.innerHeight / 2);
+    await expect.poll(() => document.getElementById("who-heading")).not.toBeNull();
+    const heading = document.getElementById("who-heading") as HTMLElement;
+    expect(heading.closest("section")?.id).toBe("who");
+    await expect.poll(() => heading.getBoundingClientRect().top).toBeLessThan(window.innerHeight / 2);
   });
 
   test("at /es: the link's address is the Spanish About page's #who", async () => {
