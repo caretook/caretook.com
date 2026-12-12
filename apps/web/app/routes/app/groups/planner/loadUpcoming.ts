@@ -104,7 +104,8 @@ export type UpcomingRows = Awaited<ReturnType<typeof loadUpcoming>>;
  * for the visit, so a growing page never waits on a moving query; an event
  * that starts while you look shows on the next visit. `authors` and `tags`
  * filter as `usePastEvents` does (`plannerEntryFilters`); with the search
- * box's text `q`, only the matching events (`pastTextCondition`).
+ * box's text `q`, only the matching events (`pastTextCondition`). The text
+ * and documents are every author's, as the hook reads them.
  */
 export const loadPast = async (
   db: SyncDb,
@@ -115,17 +116,19 @@ export const loadPast = async (
 ) => {
   const cutoff = historyCutoff(now);
   const tagRows = await readRows<TagRow>(db, tagsQuery(groupId));
-  const filters = plannerEntryFilters(
-    authors,
-    tags,
-    tagRows.map((t) => t.id),
-  );
+  const filtersBy = (people: readonly string[]) =>
+    plannerEntryFilters(
+      people,
+      tags,
+      tagRows.map((t) => t.id),
+    );
+  const anyAuthor = filtersBy([]);
   const [textRows, [memberRows, documentRows, targetRows, entryTagRows]] = await Promise.all([
-    readRows<PastTextRow>(db, pastTextQuery(groupId, filters, cutoff)),
-    shared(db, groupId, pastDocumentsQuery(groupId, filters, cutoff)),
+    readRows<PastTextRow>(db, pastTextQuery(groupId, anyAuthor, cutoff)),
+    shared(db, groupId, pastDocumentsQuery(groupId, anyAuthor, cutoff)),
   ]);
   const match = pastTextCondition(textRows, toPreviews(documentRows), q);
-  const queries = pastQueries(groupId, { ...filters, match }, PAGE_SIZE, cutoff);
+  const queries = pastQueries(groupId, { ...filtersBy(authors), match }, PAGE_SIZE, cutoff);
   const [entryRows, contactRows] = await Promise.all([
     readRows<EntryRow>(db, queries.entries),
     readRows<ContactRow>(db, queries.contacts),
