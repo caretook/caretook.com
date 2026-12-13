@@ -2,7 +2,6 @@ import type { OfferedNudge, SetupNudgeFacts, SetupNudgeInput } from "./setupNudg
 
 import { GROUP_ROLE_NAMES } from "@caretook/data/permissions";
 import { describe, expect, it } from "vitest";
-import { SETUP_WINDOW_DAYS } from "./gettingStarted";
 import {
   memberNudgeOrder,
   nextSetupNudge,
@@ -13,6 +12,7 @@ import {
   SETUP_NUDGE_ORDER,
   wantsConnected,
 } from "./setupNudges";
+import { SETUP_WINDOW_DAYS } from "./setupWindow";
 
 // Fictional ids and times.
 const GROUP = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1b01";

@@ -3,8 +3,8 @@ import type { GroupSetup, SetupNudge } from "@caretook/data/schema";
 
 import { isEasyRole, isGroupRoleName, isLoggerRole } from "@caretook/data/permissions";
 import { groupHome } from "../core/urls";
-import { inSetupWindow } from "./gettingStarted";
 import { groupSetupFinished, setsUpGroup, setupOpened } from "./groupSetup";
+import { inSetupWindow } from "./setupWindow";
 
 // The setup nudges' scheduler: which toast nudge, if any, is
 // due now, or when to look again: the setup nudges for the person who sets

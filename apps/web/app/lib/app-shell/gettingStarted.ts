@@ -5,14 +5,11 @@ import { shellPages } from "@caretook/data/i18n";
 import { isGroupRoleName } from "@caretook/data/permissions";
 import { activeWords } from "../i18n/useWords";
 import { setupOpened } from "./groupSetup";
+import { inSetupWindow } from "./setupWindow";
 
 // The welcome (`groups/welcome/`): a few words on what your role can do, for
 // a member who didn't set the group up, and whether their first open goes to
 // it. The setter gets the setup pages instead (`groupSetup.ts`). Pure.
-
-/** How long after joining a group its welcome can come up. */
-export const SETUP_WINDOW_DAYS = 14;
-const SETUP_WINDOW_MS = SETUP_WINDOW_DAYS * 24 * 60 * 60 * 1000;
 
 // Each names only what the role may do (care-groups.md); an easy role's pages are the timeline and Planner.
 /** The welcome's text, or null for the setter, no role or one this build doesn't know. */
@@ -27,12 +24,6 @@ export const timelineWelcome = (
   },
   words: Words = activeWords(),
 ): string | null => (setsUp || !isGroupRoleName(role) ? null : words.of(shellPages)(`welcome.${role}`));
-
-/** Whether someone who joined at `joinedAt` is still within the window (its last instant included). */
-export const inSetupWindow = (joinedAt: string | null | undefined, now: number) => {
-  const joined = joinedAt ? Date.parse(joinedAt) : Number.NaN;
-  return Number.isFinite(joined) && now - joined <= SETUP_WINDOW_MS;
-};
 
 /**
  * Whether opening the group should go to the welcome page first: for a role

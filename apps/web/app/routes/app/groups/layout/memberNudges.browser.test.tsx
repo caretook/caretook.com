@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 import { JOT } from "~/components/quick-entry/quickEntryCopy";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { SETUP_WINDOW_DAYS } from "~/lib/app-shell/gettingStarted";
+import { SETUP_WINDOW_DAYS } from "~/lib/app-shell/setupWindow";
 import { SETUP_NUDGE_FOLLOW_UP_MS, SETUP_NUDGE_INTERVAL_MS } from "~/lib/app-shell/setupNudges";
 import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { apiCalls } from "../../../../../test/api";
