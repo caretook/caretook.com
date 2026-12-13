@@ -39,7 +39,8 @@ const showing = (id: string, views: TourView[]) => {
     inFrame: panels(id).flatMap((p) =>
       Math.abs(p.getBoundingClientRect().left - frame.left) < 1 ? [p.dataset.view] : [],
     ),
-    described: views.filter((v) => described.some((p) => p.textContent === v.body[0])).map((v) => v.id),
+    // Once per place it's read, so a text shown twice names its view twice.
+    described: described.flatMap((p) => views.filter((v) => v.body[0] === p.textContent).map((v) => v.id)),
   };
 };
 const only = (view: string | undefined) => ({
@@ -100,8 +101,11 @@ describe.each([420, 1280])("home's tour at %i", (width) => {
     expect(window.scrollY, "the page stays").toBe(scrollY);
     expect(scrollsSideways(), "no sideways scroll").toBe(false);
 
-    await page.viewport(width === 420 ? 1280 : 420, 900);
-    await shows(ids[2]);
+    // 900 px is the last width of the phone's layout, where the two meet.
+    for (const next of [900, width === 420 ? 1280 : 420]) {
+      await page.viewport(next, 900);
+      await shows(ids[2]);
+    }
   });
 });
 
