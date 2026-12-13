@@ -21,7 +21,7 @@ describe("care period seeds", () => {
     }
   });
 
-  it("are at providers in Dev Family", () => {
+  it("are at providers in Edie's Family", () => {
     const devFamily = providerRows()[0]!.rows;
     for (const { content } of seedRows(NOW).filter((r) => r.content.placeProviderId)) {
       expect(devFamily.map((p) => p.id)).toContain(content.placeProviderId);

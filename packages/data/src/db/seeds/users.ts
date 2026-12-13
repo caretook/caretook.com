@@ -12,7 +12,7 @@ export const USERS: UserInsert[] = [
   { email: "member@example.com", name: "Maya Chen", role: "member", emailVerified: true },
   { email: "caretaker@example.com", name: "Jordan Ellis", role: "member", emailVerified: true },
   { email: "viewer@example.com", name: "Leo Martins", role: "member", emailVerified: true },
-  // Dev Family's Easy helper and Easy viewer, appended.
+  // Edie's Family's Easy helper and Easy viewer, appended.
   { email: "easyhelper@example.com", name: "Rosa Delgado", role: "member", emailVerified: true },
   { email: "easyviewer@example.com", name: "Walter Hughes", role: "member", emailVerified: true },
 ];

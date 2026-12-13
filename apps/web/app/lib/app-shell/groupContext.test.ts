@@ -5,7 +5,7 @@ import { toGroupContext } from "./groupContext";
 
 const row = (patch: Partial<GroupRow> = {}): GroupRow => ({
   id: "g1",
-  name: "Dev Family",
+  name: "Edie's Family",
   role: "caretaker",
   recipient_id: "r1",
   recipient_name: "Edith",
@@ -19,7 +19,7 @@ describe("toGroupContext", () => {
     expect(toGroupContext(row(), "u1")).toEqual({
       userId: "u1",
       id: "g1",
-      name: "Dev Family",
+      name: "Edie's Family",
       displayName: "Grandma Edie",
       role: "caretaker",
       canWrite: true,
@@ -40,7 +40,7 @@ describe("toGroupContext", () => {
     expect(toGroupContext(row({ recipient_preferred_name: null }), "u1").recipient?.preferredName).toBeNull();
     const none = toGroupContext(row({ recipient_id: null }), "u1");
     expect(none.recipient).toBeNull();
-    expect(none.displayName).toBe("Dev Family");
+    expect(none.displayName).toBe("Edie's Family");
   });
 
   it("lets owners, admins and caretakers write, and nobody else", () => {

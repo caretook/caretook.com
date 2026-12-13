@@ -142,7 +142,7 @@ describe("resetStaging", () => {
     expect(openLinkToken(await sealedLink(), LINK_INVITE_ID)).toBe(LINK_TOKEN);
 
     // The seed's last step fills the symptom catalog:
-    // Dev Family has every default and the names its entries use.
+    // Edie's Family has every default and the names its entries use.
     const catalog = await db
       .select({ key: symptomTypeSchema.nameKey })
       .from(symptomTypeSchema)

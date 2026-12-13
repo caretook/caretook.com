@@ -9,10 +9,10 @@ import { SEED_GROUPS as PROVIDER_GROUPS } from "./providers";
 import { SECOND_GROUP_ID, SECOND_RECIPIENT_ID } from "./secondGroup";
 import { addDays, localDate } from "../../domain/core/entryTiming";
 
-// Fictional todos: about eight for Dev Family (assigned to member@,
+// Fictional todos: about eight for Edie's Family (assigned to member@,
 // caretaker@ and viewer@, one to a typed-in "Aunt May", some unassigned;
 // today, later and undated; two done; one overdue and gentle, as the marketing
-// pictures show Dev Family) and two for Dev Family 2 (one overdue).
+// pictures show Edie's Family) and two for Lou's Family (one overdue).
 // Placed by days from today in the recipients' zone (both Los Angeles).
 // The last three link to a seeded provider, appointment and medication
 // by their seeds' keys. Then the todo that
@@ -22,7 +22,7 @@ import { addDays, localDate } from "../../domain/core/entryTiming";
 // own done subtask; and viewer@'s, the only open one, so ticking it finishes
 // the parent (the `roundtrip` check).
 //
-// Their own ids (…3f1d2be0… Dev Family's, …3f1d2be1… Dev Family 2's),
+// Their own ids (…3f1d2be0… Edie's Family's, …3f1d2be1… Lou's Family's),
 // following list order: append only.
 
 const TIME_ZONE = "America/Los_Angeles";

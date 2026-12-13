@@ -111,7 +111,7 @@ export const DEV_FAMILY_TAGS: SeedTag[] = [
   },
 ];
 
-/** Grandpa Lou's (Dev Family 2). */
+/** Grandpa Lou's (Lou's Family). */
 export const SECOND_GROUP_TAGS: SeedTag[] = [
   {
     name: "Hearing",
@@ -217,7 +217,7 @@ type TagGroup = {
 
 const index = (key: string) => (/^#\d+$/.test(key) ? Number(key.slice(1)) : null);
 
-/** Dev Family and Dev Family 2 share their seeds' lookups. */
+/** Edie's Family and Lou's Family share their seeds' lookups. */
 const devLike = (
   groupId: string,
   entryIdAt: (i: number) => string,
