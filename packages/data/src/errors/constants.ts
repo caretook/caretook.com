@@ -389,6 +389,9 @@ export const NOTIFICATION_ERRORS = {
   "notify:send": {
     message: "The mail sender refused the message",
   },
+  "notify:failedCount": {
+    message: "Failed to count the failed mail",
+  },
 } as const;
 
 export const ERRORS = {

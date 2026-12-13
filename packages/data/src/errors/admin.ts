@@ -163,4 +163,7 @@ export const ADMIN_ERRORS = {
   "serverErrorCountModel:since": {
     message: "Failed to read the server error counts",
   },
+  "healthReadsModel:replicationSlot": {
+    message: "Failed to read the replication slot",
+  },
 } as const;
