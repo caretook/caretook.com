@@ -811,7 +811,7 @@ describe("the production watch workflow", () => {
     expect(doc.on.schedule).toEqual([{ cron: "*/15 * * * *" }]);
     expect(Object.keys(doc.on).sort()).toEqual(["schedule", "workflow_dispatch"]);
     expect(doc.jobs.watch.environment).toBe("production-watch");
-    expect(doc.jobs.watch["timeout-minutes"]).toBe(5);
+    expect(doc.jobs.watch["timeout-minutes"]).toBe("5");
   });
 
   it("exits 0 with a not-set-up line without APP_URL", () => {
