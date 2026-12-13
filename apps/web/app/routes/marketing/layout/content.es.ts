@@ -24,7 +24,6 @@ export const layoutContentEs = {
   skipLink: "Saltar al contenido",
   sections: {
     onThisPage: "En esta página",
-    toBeWritten: "Por escribir",
   },
   legal: {
     draftTitle: "BORRADOR, aún sin revisar.",

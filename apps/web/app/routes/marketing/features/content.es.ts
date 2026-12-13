@@ -30,7 +30,6 @@ export const contentEs = {
         {
           id: "timeline",
           label: "Cronología",
-          icon: "timeline",
           heading: "Una sola cronología compartida",
           paragraphs: [
             "Ponte al día con lo de hoy o repasa las notas, los síntomas y las mediciones de las últimas semanas para ver qué ha cambiado. Cada registro muestra quién lo agregó y cuándo.",
@@ -43,7 +42,6 @@ export const contentEs = {
         {
           id: "quick-entry",
           label: "Jot",
-          icon: "quickEntry",
           // Differs from the English on purpose: outside English, Jot saves one plain note (`jotMode`).
           heading: "Anótalo con Jot, escrito o hablado",
           paragraphs: [
@@ -57,7 +55,6 @@ export const contentEs = {
         {
           id: "symptoms",
           label: "Síntomas",
-          icon: "symptoms",
           heading: "Síntomas, de 0 a 10",
           paragraphs: [
             "Si el médico pregunta si el dolor ha empeorado, puedes comparar la intensidad de hoy con la de la semana pasada.",
@@ -70,7 +67,6 @@ export const contentEs = {
         {
           id: "vitals",
           label: "Signos vitales",
-          icon: "vitals",
           heading: "Signos vitales de un vistazo",
           paragraphs: [
             "Consulta de un vistazo la presión arterial, la glucosa y otras mediciones recientes, junto con la hora de cada registro.",
@@ -83,7 +79,6 @@ export const contentEs = {
         {
           id: "care-periods",
           label: "Períodos",
-          icon: "carePeriods",
           heading: "Casa, hospital, rehabilitación: dónde está ahora",
           paragraphs: [
             "Consulta cuánto tiempo lleva en casa y cuándo fue su última estancia en el hospital o en rehabilitación.",
@@ -102,7 +97,6 @@ export const contentEs = {
         {
           id: "medications",
           label: "Medicamentos",
-          icon: "medications",
           heading: "Medicamentos y dosis",
           paragraphs: [
             "Cuando alguien más se hace cargo, puede ver en el horario compartido qué dosis ya se dieron y cuál toca después.",
@@ -122,7 +116,6 @@ export const contentEs = {
         {
           id: "notes-together",
           label: "Notas",
-          icon: "notes",
           alsoAt: ["live-now"],
           heading: "Notas, escritas en conjunto",
           paragraphs: [
@@ -136,7 +129,6 @@ export const contentEs = {
         {
           id: "planner",
           label: "Planificador",
-          icon: "planner",
           alsoAt: ["calendars"],
           heading: "Un planificador compartido",
           paragraphs: [
@@ -150,7 +142,6 @@ export const contentEs = {
         {
           id: "todos",
           label: "Tareas",
-          icon: "todos",
           heading: "Lo que hay que hacer, y quién se encarga",
           paragraphs: [
             "Cuando alguien ofrece ayuda, puede ver qué queda pendiente y encargarse de una tarea como recoger un medicamento.",
@@ -163,7 +154,6 @@ export const contentEs = {
         {
           id: "providers",
           label: "Profesionales",
-          icon: "providers",
           heading: "Profesionales de salud y contactos",
           paragraphs: [
             "Quien esté ayudando puede encontrar el teléfono del médico o la farmacia sin esperar una respuesta en el chat familiar.",
@@ -183,7 +173,6 @@ export const contentEs = {
         {
           id: "sharing",
           label: "Acceso",
-          icon: "invite",
           heading: "La familia, con el acceso adecuado",
           paragraphs: [
             "Con el permiso de la persona que cuidas, invita a familiares a seguir las novedades o a mantener el diario al día.",
@@ -196,7 +185,6 @@ export const contentEs = {
         {
           id: "easy-mode",
           label: "Modo fácil",
-          icon: "easyMode",
           heading: "Un modo fácil, para quien no se lleva bien con las apps",
           paragraphs: [
             "Una pantalla sencilla con las tareas de hoy y cuatro botones grandes facilita la participación de quienes tienen poca experiencia con las apps.",
@@ -209,7 +197,6 @@ export const contentEs = {
         {
           id: "booklet",
           label: "Libreta",
-          icon: "print",
           heading: "Una libreta de cuidado, para quien prefiere el papel",
           paragraphs: [
             "La libreta impresa incluye los contactos de emergencia y una hoja semanal para marcar cada dosis a mano.",
@@ -222,7 +209,6 @@ export const contentEs = {
         {
           id: "profile",
           label: "Perfil",
-          icon: "profile",
           heading: "Un perfil de la persona a tu cuidado",
           paragraphs: [
             "Cuando un médico nuevo pregunta por alergias, seguro o antecedentes médicos, tienes los datos en una sola página.",
@@ -242,7 +228,6 @@ export const contentEs = {
         {
           id: "offline",
           label: "Sin señal",
-          icon: "offline",
           heading: "Funciona sin señal",
           paragraphs: [
             "Aunque no haya señal en la sala de espera, puedes leer y añadir notas. Los cambios se sincronizan cuando recuperas la conexión.",
@@ -255,7 +240,6 @@ export const contentEs = {
         {
           id: "search",
           label: "Búsqueda",
-          icon: "search",
           heading: "Encuentra lo que sea",
           paragraphs: [
             "Encuentra la primera mención de un síntoma o lo que dijo el médico, aunque no recuerdes la fecha.",
@@ -268,7 +252,6 @@ export const contentEs = {
         {
           id: "assistants",
           label: "Asistentes de IA",
-          icon: "assistant",
           heading: "Conecta tu propio Claude o ChatGPT",
           paragraphs: [
             "Si un propietario del grupo lo activa, Claude o ChatGPT pueden ayudarte a preparar una consulta. El proveedor de IA recibe los datos que lee y aplica sus propias condiciones. Caretook no usa IA con tu información.",

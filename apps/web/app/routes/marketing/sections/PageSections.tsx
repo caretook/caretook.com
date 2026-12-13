@@ -1,12 +1,11 @@
 import { Notice } from "~/components/ui/plain";
 
 import { FRAME_WORDS } from "../layout/frameWords";
-import type { LayoutContent } from "../layout/content";
 import { useSiteLanguage } from "../site/language";
 import { screenshotFrame, screenshotSize, screenshotSources, type ScreenshotRef } from "../site/screenshots";
 import { Inline } from "./LegalPage";
-import { CONTAINER, H2, H3, OPENING } from "./look";
-import type { FaqGroup, PageIntroContent, ProseContent } from "./types";
+import { CONTAINER, H2, OPENING } from "./look";
+import type { FaqGroup, PageIntroContent } from "./types";
 
 /**
  * Section components for the inner pages (features, FAQ, about), beside the
@@ -104,44 +103,6 @@ const FRAMES = {
     "block h-auto w-full rounded-[0.35rem] bg-base-100 shadow-[0_10px_26px_-12px_rgb(0_0_0/0.35)]",
   ],
 } as const;
-
-/** A heading and paragraphs; placeholder copy is marked so it can't pass for final. */
-export function Prose({ content, words }: { content: ProseContent; words: LayoutContent["sections"] }) {
-  return (
-    <section
-      id={content.id}
-      aria-labelledby={`${content.id}-heading`}
-      className={`${CONTAINER} py-10 sm:py-12`}
-    >
-      <div className="max-w-2xl">
-        <h2 id={`${content.id}-heading`} className={H2}>
-          {content.heading}
-          {content.placeholder && (
-            <span className="badge badge-soft badge-warning ms-3 align-middle font-medium">
-              {words.toBeWritten}
-            </span>
-          )}
-        </h2>
-        {content.paragraphs.map((p) => (
-          <p key={p} className="mt-4 leading-relaxed text-base-content/80">
-            {p}
-          </p>
-        ))}
-        {content.subsections?.map((sub) => (
-          <div key={sub.heading} className="mt-8">
-            <h3 className={H3}>{sub.heading}</h3>
-            {sub.label && <p className="text-sm text-base-content/60">{sub.label}</p>}
-            {sub.paragraphs.map((p) => (
-              <p key={p} className="mt-2 leading-relaxed text-base-content/80">
-                {p}
-              </p>
-            ))}
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-}
 
 /**
  * The FAQ: groups of questions, each a native `details` (closed at first)
