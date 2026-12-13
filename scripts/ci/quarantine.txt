@@ -4,5 +4,3 @@
 #
 # One test per line, three tab-separated fields:
 # <repo-relative test file><TAB><full test name><TAB><backlog item>
-apps/web/app/lib/documents/addEntryFile.browser.test.tsx	adding a file to an entry the band promises a later upload only when the device is offline or can't connect	B-2052
-apps/web/app/routes/app/layout/tabBarJot.browser.test.tsx	the Jot circle at 420: between Timeline and Planner and Medications and Providers, raised 15.2px and whole, a 68px button named Jot that opens the Jot sheet; the corner button and a header button are not there	B-2057
