@@ -19,7 +19,7 @@ import { readRows } from "~/lib/timeline/timeline.sync";
 import { scheduleZoneNote } from "@caretook/data/schema";
 
 // Shared by web + native. The setup flow's medications step: the medication
-// form on the page (its prescriber picker lists the providers just added),
+// form on the page (only the essentials),
 // posting here, written on the device as the list's add sheet writes it
 // (offline too), then a fresh form; above it, what's added, live, as the
 // list shows each one.
