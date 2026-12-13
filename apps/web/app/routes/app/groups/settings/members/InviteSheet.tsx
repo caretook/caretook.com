@@ -30,7 +30,9 @@ import { roleAbout } from "./roleText";
  * arrives when it isn't allowed opens nothing, then or once it is.
  */
 function useInviteParam(allowed: boolean, openSheet: () => void) {
-  const { key, state } = useLocation();
+  const location = useLocation();
+  const { key } = location;
+  const state = location.state as unknown;
   const [params, setParams] = useSearchParams();
   const asked = params.get(INVITE_PARAM) === "1";
   // Each arrival is answered once: the replace lands only after the page's
