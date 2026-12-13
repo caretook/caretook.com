@@ -17,7 +17,10 @@ import { useAddressedView, usePicturePlace, useRowInSight, useTrack } from "./us
  * A look inside the app: a heading, switches and one swipeable track of
  * pictures, every view in the first HTML. The switches, the keyboard, the round
  * buttons beside the picture, a swipe and the address all move the track
- * (`useTrack`); what's pressed, dimmed and described follows it.
+ * (`useTrack`); what's pressed and described follows it. The buttons and
+ * swipes go round the ends, over a copy of the last view before the first and
+ * of the first after the last, drawn once the script runs and hidden from
+ * everything but the eye.
  *
  * Up to 900 px each view's text slides with its picture; wider, the text has
  * its own column, announced politely as it changes, and the pictures move
@@ -50,13 +53,22 @@ export function ProductTour({
   eager?: boolean;
 }) {
   const look = LOOKS[layout];
-  const { track, shown, show, step, events } = useTrack(views.length);
+  const { track, shown, show, step, copies, events } = useTrack(views.length);
   useAddressedView(views, anchors, (index) => show(index, "instant"));
   const headingId = `${id}-heading`;
   const trackId = `${id}-views`;
   const single = views.length === 1 ? views[0] : undefined;
   const lead = single ? single.body.join(" ") : intro;
   const current = single ? undefined : views[shown];
+  /** A view again, at the end of the track where it comes round. */
+  const copy = (at: "before" | "after", view: TourView | undefined) =>
+    copies &&
+    view && (
+      <div key={at} data-copy aria-hidden inert className={`${PANEL} ${look.panel}`}>
+        <ViewText view={view} className={`min-[901px]:hidden ${look.panelText}`} />
+        <ViewPicture view={view} eager={false} look={look} beside />
+      </div>
+    );
   return (
     <section
       id={id}
@@ -98,6 +110,7 @@ export function ProductTour({
             {...events}
             className={`${TRACK} ${flip ? "min-[901px]:bg-(--wash)" : GLOW_WIDE}`}
           >
+            {copy("before", views.at(-1))}
             {views.map((view, i) => (
               <div
                 key={view.id}
@@ -114,16 +127,10 @@ export function ProductTour({
                 <ViewPicture view={view} eager={eager && i === 0} look={look} beside={!single} />
               </div>
             ))}
+            {copy("after", views[0])}
           </div>
           {!single && (
-            <Steps
-              track={track}
-              shown={shown}
-              last={views.length - 1}
-              step={step}
-              labelledBy={headingId}
-              controls={trackId}
-            />
+            <Steps track={track} shown={shown} step={step} labelledBy={headingId} controls={trackId} />
           )}
         </div>
         {footer && <div className="row-start-6 justify-self-start">{footer}</div>}
@@ -234,41 +241,35 @@ function Switches({
 /**
  * Back and Next: one pair for the tour, so focus stays on a button as the
  * views change. They keep nothing of their own: each asks the track to move a
- * view on or back. At an end one is dimmed but stays, and
- * doesn't go round. Unseen until the picture's place is known.
+ * view on or back, round the ends, so both always work. Unseen until the
+ * picture's place is known.
  */
 function Steps({
   track,
   shown,
-  last,
   step,
   labelledBy,
   controls,
 }: {
   track: RefObject<HTMLElement | null>;
   shown: number;
-  last: number;
   step: (by: 1 | -1) => void;
   labelledBy: string;
   controls: string;
 }) {
   const words = FRAME_WORDS[useSiteLanguage()].sections;
   const place = usePicturePlace(track, shown);
-  const button = (label: string, icon: typeof ChevronLeft, by: 1 | -1) => {
-    const none = shown === (by < 0 ? 0 : last);
-    return (
-      <Button
-        shape="round"
-        variant="outlined"
-        icon={icon}
-        label={label}
-        aria-disabled={none}
-        controls={controls}
-        onClick={() => !none && step(by)}
-        className={`${HIT_AREA} ${STEP}`}
-      />
-    );
-  };
+  const button = (label: string, icon: typeof ChevronLeft, by: 1 | -1) => (
+    <Button
+      shape="round"
+      variant="outlined"
+      icon={icon}
+      label={label}
+      controls={controls}
+      onClick={() => step(by)}
+      className={`${HIT_AREA} ${STEP}`}
+    />
+  );
   return (
     <div
       role="group"
@@ -301,14 +302,13 @@ const GLOW_WIDE = "min-[901px]:bg-linear-135 min-[901px]:from-(--wash) min-[901p
  * The line the round buttons stand on, with no height, so a swipe between them
  * is the track's. Each stands beside the shown picture, never over it: the
  * 36 px button ends 8 px before the picture and its 44 px target 4 px before
- * it (the pictures leave 2 rem each side). The target reaches at most 0.5 rem
+ * it (the pictures leave 2 rem each side). The target reaches at most 1 rem
  * out of the track, so on a phone it still starts inside the page.
  */
 const STEPS =
   "absolute inset-x-[max(-0.75rem,calc(var(--edge)-2.75rem))] flex h-0 items-center justify-between";
 // 36 px drawn in a 44 px target. The frame gives `main`'s buttons another height, corner and shadow.
-const STEP =
-  "size-9! min-h-0! rounded-full! shadow-md! aria-disabled:border-base-300! aria-disabled:text-base-content/60! aria-disabled:shadow-none!";
+const STEP = "size-9! min-h-0! rounded-full! shadow-md!";
 const PANEL =
   "relative min-w-0 flex-[0_0_100%] snap-start max-[901px]:flex max-[901px]:flex-col max-[901px]:px-px";
 const SAMPLE =

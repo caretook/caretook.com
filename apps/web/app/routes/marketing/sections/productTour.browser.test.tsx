@@ -1,4 +1,5 @@
-import { Link } from "react-router";
+import { renderToString } from "react-dom/server";
+import { createRoutesStub, Link } from "react-router";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 
@@ -31,8 +32,23 @@ const switches = (id: string) => [...section(id).querySelectorAll<HTMLElement>("
 const steps = (id: string) => [
   ...section(id).querySelectorAll<HTMLElement>("[data-pictures] [role=group] button"),
 ];
-/** Which of Back and Next are dimmed. */
-const dimmed = (id: string) => steps(id).map((b) => b.ariaDisabled === "true");
+const copies = (id: string) => [...section(id).querySelectorAll<HTMLElement>("[data-copy]")];
+/** Scroll the track at once to a place, as a finger would: the views are from 0, so the copies at its ends are -1 and their count. */
+const swipeTo = (id: string, place: number) => {
+  const el = track(id);
+  el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+  el.scrollTo({ left: el.clientWidth * (place + 1), behavior: "instant" });
+};
+/** Where the track goes from now on, in widths of a view from its start: the copies are at 0 and one past the views. */
+const route = (id: string) => {
+  const el = track(id);
+  const been = [el.scrollLeft / el.clientWidth];
+  el.addEventListener("scroll", () => been.push(el.scrollLeft / el.clientWidth));
+  return been;
+};
+/** The part of a route up to the unseen move from a copy to the real view; none if it made none. */
+const untilMoved = (been: number[]) =>
+  been.slice(0, been.findIndex((at, i) => Math.abs(at - (been[i + 1] ?? at)) > 2) + 1);
 /** How far the round buttons' middles are from the middle of the picture that shows, and the gap from each 44 px target (4 px beyond the drawn button) to the picture, negative when over it. */
 const stepPlaces = (id: string) => {
   const shown = panels(id).find((p) => p.ariaHidden === "false");
@@ -43,15 +59,12 @@ const stepPlaces = (id: string) => {
       off: Math.abs(box.top + box.height / 2 - picture.top - picture.height / 2),
       gap: i ? box.left - 4 - picture.right : picture.left - (box.right + 4),
       inPage: box.left - 4 >= 0 && box.right + 4 <= document.documentElement.clientWidth,
-      sideOK: i ? box.left >= picture.right : box.right <= picture.left,
     };
   });
 };
 const besidePicture = (id: string) =>
   expect
-    .poll(() =>
-      stepPlaces(id).filter(({ off, gap, inPage, sideOK }) => off < 4 && gap >= 4 && inPage && sideOK),
-    )
+    .poll(() => stepPlaces(id).filter(({ off, gap, inPage }) => off < 4 && gap >= 4 && gap < 8 && inPage))
     .toHaveLength(2);
 
 /** The view each part of the tour says is showing: they agree when all are one id. */
@@ -124,29 +137,68 @@ describe.each([420, 1280])("home's tour at %i", (width) => {
       await shows(ids[at]);
     }
     // A swipe: a finger on the track, then its scroll.
-    el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
-    el.scrollTo({ left: el.clientWidth * 2, behavior: "instant" });
+    swipeTo(tour.id, 2);
     await shows(ids[2]);
 
-    // Next, then Back, a view at a time: at the end one is dimmed, keeps focus and doesn't go round.
+    // Next, then Back, a view at a time, round the ends: the button keeps focus and neither is ever dimmed.
     const [back, next] = steps(tour.id) as [HTMLElement, HTMLElement];
     for (const button of [back, next]) expect(button.getAttribute("aria-controls")).toBe(el.id);
-    expect(dimmed(tour.id)).toEqual([false, false]);
-    for (const [button, at] of [
-      [next, 3],
-      [next, 3],
-      [back, 2],
-      [back, 1],
-      [back, 0],
-      [back, 0],
+    for (const [button, at, over] of [
+      [next, 3, 0],
+      [next, 0, 1],
+      [next, 1, 0],
+      [back, 0, 0],
+      [back, 3, -1],
+      [back, 2, 0],
+      [back, 1, 0],
+      [back, 0, 0],
     ] as const) {
-      // By force, as a click otherwise waits for a dimmed button to come on.
-      await userEvent.click(button, { force: true });
+      const been = route(tour.id);
+      await userEvent.click(button);
       expect(document.activeElement).toBe(button);
       await shows(ids[at]);
-      expect(dimmed(tour.id)).toEqual([at === 0, at === 3]);
+      expect(steps(tour.id).map((b) => b.ariaDisabled)).toEqual([null, null]);
       await besidePicture(tour.id);
+      if (!over) continue;
+      // It slid the way asked, on to the copy, and never back the long way.
+      await expect
+        .poll(() => untilMoved(been).filter((p) => p % 1).length, { message: "it slides" })
+        .toBeGreaterThan(0);
+      const way = untilMoved(been);
+      expect(way, "one way").toEqual([...way].sort((a, b) => (a - b) * over));
     }
+    // A finger's scroll on to a copy rests on the real view, and a press before it rests counts from that view.
+    swipeTo(tour.id, -1);
+    await shows(ids[3]);
+    swipeTo(tour.id, 4);
+    await shows(ids[0]);
+    swipeTo(tour.id, -1);
+    back.click();
+    await shows(ids[2]);
+    swipeTo(tour.id, 4);
+    next.click();
+    await shows(ids[1]);
+    // Quick presses over the seam each count.
+    back.click();
+    back.click();
+    await shows(ids[3]);
+    back.click();
+    await shows(ids[2]);
+    next.click();
+    next.click();
+    await shows(ids[0]);
+    buttons[3]?.click();
+    await shows(ids[3]);
+    const been = route(tour.id);
+    next.click();
+    next.click();
+    await shows(ids[1]);
+    expect(
+      been.filter((at) => at > 2.1 && at < 3.9),
+      "not back past the views between",
+    ).toEqual([]);
+    buttons[0]?.click();
+    await shows(ids[0]);
     // Presses quicker than the slide each count.
     for (let i = 0; i < 2; i++) next.click();
     await shows(ids[2]);
@@ -198,8 +250,38 @@ test("under reduced motion a change is there at once", async () => {
   await openMarketing("/", { width: 1280 });
   const el = track(tour.id);
   await expect.poll(() => showing(tour.id, tour.views)).toEqual(only(ids[0]));
+  await expect.poll(() => copies(tour.id)).toHaveLength(2);
+  const [first, second] = panels(tour.id);
+  const left = (panel?: HTMLElement) =>
+    (panel?.getBoundingClientRect().left ?? NaN) - el.getBoundingClientRect().left;
   switches(tour.id)[1]?.click();
-  expect(el.scrollLeft).toBe(el.clientWidth);
+  expect(left(second)).toBe(0);
+  switches(tour.id)[3]?.click();
+  steps(tour.id)[1]?.click();
+  expect(left(first), "round the end too").toBe(0);
+});
+
+test("the first HTML holds each view once; the script adds a copy at each end, hidden, and the first view still shows", async () => {
+  const Page = createRoutesStub([
+    {
+      path: "/",
+      Component: () => <ProductTour id={tour.id} heading="Tour" views={tour.views} layout="home" />,
+    },
+  ]);
+  const html = new DOMParser().parseFromString(renderToString(<Page />), "text/html");
+  expect([...html.querySelectorAll<HTMLElement>("[data-view]")].map((p) => p.dataset.view)).toEqual(ids);
+  expect(html.querySelectorAll("[data-track] > *")).toHaveLength(ids.length);
+
+  await openMarketing("/", { width: 420 });
+  await expect.poll(() => copies(tour.id)).toHaveLength(2);
+  await expect.poll(() => showing(tour.id, tour.views)).toEqual(only(ids[0]));
+  const around = [...track(tour.id).children];
+  expect([around.at(0), around.at(-1)]).toEqual(copies(tour.id));
+  for (const [i, copy] of copies(tour.id).entries()) {
+    expect(copy.querySelector("img")?.alt).toBe(tour.views.at(i - 1)?.image.alt);
+    expect([copy.inert, copy.ariaHidden]).toEqual([true, "true"]);
+    expect(copy.id || copy.querySelector("[id], h1, h2, h3, h4, h5, h6")).toBeNull();
+  }
 });
 
 // The Features page's layout, which the address opens.
@@ -242,6 +324,7 @@ test("the address opens a view by its own id or an old one, the same link again 
 
   expect(switches("one")).toEqual([]);
   expect(steps("one")).toEqual([]);
+  expect(copies("one")).toEqual([]);
   await expect.element(screen.getByText("Four. Five.")).toBeVisible();
   expect(panels("one").map((p) => p.ariaHidden)).toEqual(["false"]);
 });
