@@ -85,6 +85,7 @@ type LocalTime = `${number}:${number}`;
 const tedderId = (range: string, n: number) =>
   `0b6f3c1e-5d1a-4c2e-9a77-3f1d2c${range}${String(n).padStart(4, "0")}`;
 export const TEDDER_GROUP_ID = tedderId("00", 1);
+export const TEDDER_GROUP_NAME = "Tedder Family";
 export const TEDDER_RECIPIENT_ID = tedderId("00", 2);
 const DETAILS_ID = tedderId("00", 3);
 const entryId = (i: number) => tedderId("10", 1001 + i);
@@ -875,7 +876,7 @@ export const seed = async (now: number) => {
   // Group, recipient, members, profile.
   await db
     .insert(careGroupSchema)
-    .values({ id: TEDDER_GROUP_ID, name: "Tedder Family", ...owner })
+    .values({ id: TEDDER_GROUP_ID, name: TEDDER_GROUP_NAME, ...owner })
     .onConflictDoNothing({ target: careGroupSchema.id });
   await db
     .insert(careRecipientSchema)

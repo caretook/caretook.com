@@ -4,7 +4,9 @@ import { DEV_FAMILY_CARE_PERIODS } from "./carePeriods";
 import { DEV_FAMILY_DOSES, DEV_FAMILY_MEDICATIONS } from "./medications";
 import { DEV_FAMILY_PROVIDERS } from "./providers";
 import { DEV_GROUP_ID, DEV_GROUP_NAME } from "./careGroups";
+import { MORE_GROUPS } from "./moreGroups";
 import { SECOND_GROUP_NAME } from "./secondGroup";
+import { TEDDER_GROUP_NAME } from "./tedderFamily";
 import { DEV_FAMILY_TAGS } from "./tags";
 import { seedRows } from "./todos";
 import { addDays, localDate } from "../../domain/core/entryTiming";
@@ -101,9 +103,15 @@ describe("Edie's Family's seed stays everyday", () => {
   });
 });
 
-describe("the sample groups' names", () => {
+describe("the seeded groups' names", () => {
   it("never read as a dev fixture", () => {
-    expect([DEV_GROUP_NAME, SECOND_GROUP_NAME].filter((name) => /Dev/.test(name))).toEqual([]);
+    const names = [
+      DEV_GROUP_NAME,
+      SECOND_GROUP_NAME,
+      TEDDER_GROUP_NAME,
+      ...MORE_GROUPS.map((group) => group.name),
+    ];
+    expect(names.filter((name) => /Dev/.test(name))).toEqual([]);
   });
 });
 

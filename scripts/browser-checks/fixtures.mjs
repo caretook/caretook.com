@@ -91,8 +91,8 @@ export async function waitFor(page, fn, { arg, timeout = 10_000, message } = {})
 }
 
 /**
- * On the `/app` group list (member@ is in two seeded groups), open Dev
- * Family's timeline. A user with one group is already on its timeline; one
+ * On the `/app` group list (member@ is in two seeded groups), open
+ * Edie's Family's timeline. A user with one group is already on its timeline; one
  * with none stays on the list.
  */
 export async function openDevFamily(page, { timeout = 45_000 } = {}) {
