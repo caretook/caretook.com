@@ -12,7 +12,7 @@ import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { apiCalls } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, hoursAgo, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
-import { fixClock } from "../../../../../test/found";
+import { fixClock, TEST_NOW } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import { dismissWelcomeInSettings, EARLIER_OWNER } from "../timeline/timelineWorld";
 import { forgetShownNudges } from "./useSetupNudges";
@@ -254,9 +254,9 @@ describe("an invited member's nudges", () => {
     const { device } = await open({ mine });
     await device.settle();
     expect(anyNudge()).toBeNull();
-    const now = new Date();
-    const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime();
-    vi.advanceTimersByTime(midnight - now.getTime());
+    const today = new Date(TEST_NOW);
+    const midnight = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1).getTime();
+    vi.advanceTimersByTime(midnight - TEST_NOW);
     // Seen before the click: the click focuses the window, which looks again too.
     await expect.element(nudge("entry")).toBeVisible();
     await userEvent.click(nudge("entry").getByRole("button", { name: "Open" }));
