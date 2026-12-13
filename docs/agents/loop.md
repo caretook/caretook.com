@@ -1,11 +1,11 @@
 <!-- The whole handbook: `risa doc loop`. -->
 
-- Work only inside your worktree. Run `source ~/.nvm/nvm.sh && nvm use` in every shell (Node 24).
+- Work only inside your worktree. Run `source ~/.nvm/nvm.sh && nvm use` per shell (Node 24).
 - Your stack is your own: `pnpm datastore:reset`, `pnpm test`, `docker compose …` and `pnpm dev` use your ports. Never touch the main checkout, other worktrees or other Compose projects.
 - Serve with `risa serve` (`WEB_PORT` pins the port; `--restart` after merges); after a `sync-config.yaml` edit, `docker compose restart powersync`.
-- Keep shared-file edits small. Never edit AGENTS.md or `docs/` (the orchestrator folds them); the backlog only via `risa backlog note`.
+- Keep shared-file edits small; never edit AGENTS.md or `docs/` (the orchestrator folds them); the backlog only via `risa backlog note`.
 - Comments say what code does, never a slice, PRD, plan or topic (guard: `planRefs.test.mjs`; its `SWEPT` folders fail any, bar `LEFT`).
-- **Commit on your branch**, then check (`risa check` refuses a dirty tree; fix in more commits): Conventional Commits scoped to the topic, with attribution. Merge, rebase or push no other branch (but a fix's merge, above); never set `CARETOOK_ALLOW_PROTECTED`. Delete scratch scripts first.
+- **Commit on your branch**, then check (`risa check` refuses a dirty tree; fix in more commits): Conventional Commits scoped to the topic, attributed. Merge, rebase or push no other branch (but a fix's merge, above); never set `CARETOOK_ALLOW_PROTECTED`. Delete scratch scripts first.
 
 ## Your worktree and stack
 
@@ -20,7 +20,7 @@
 - **Screens get component tests; cross-cutting flows get end-to-end checks.** What one device decides alone (layout, menus, sheets, focus, keyboard, local writes and their live queries) is a component test beside the screen; detail with a unit-test home (role rules, filters, pure logic) is a unit test. What needs the real server, sync or a production build is a Playwright check: sign-in and the session, first sync, the sign-out wipe, two devices converging, offline then reconnect, refused uploads, invites and email, the CSP and the check build. A step a lower test covers goes.
 - **Each kept test answers "what real bug makes this fail that no other test catches?"**; one regression test per bug fix; no wording, class-name or wall-clock assertions; scratch only where a topic allows it.
 - **Tests don't race the machine:** wait on state, not a sleep; fake clocks take few steps (`RISA_CLOCK_FILE`); fake pids are 99_999_999; a polled fake file is renamed in; a slow integration file shares a world per describe.
-- **Only your own tests.** While building: test files you add or edit, plus `risa browser <check>` only for a spec you add or edit. **Before hand-off:** `risa check --quick "slice hand-off"` (static, unit tests, own and related integration files, own component files). Never `--changed`, `--suite`, a rerun of a passed check or two at once.
+- **Only your own tests.** While building: test files you add or edit, plus `risa browser <check>` only for a spec you add or edit. **Before hand-off:** `risa check --quick "slice hand-off"` (static, unit tests, own and related integration files, own component files; Markdown only: prettier, the plan-refs and area checks, the budget). Never `--changed`, `--suite`, a rerun of a passed check or two at once.
 
 ## Browser checks
 
@@ -34,23 +34,23 @@
 - **`--changed`** runs what the diff needs; `--base REF` (default `BASE_BRANCH`, else `origin/dev`), `--head REF`, `--list`. **`--suite`** is the lean set. `--timeout <s>`; `--smoke` (`@smoke` tests only); `--verbose`; `--dev` (the dev server).
 - **It runs on a check build:** a production build with `VITE_CHECK_BUILD=1` (keeps `window.caretookSync` and `window.caretookModules`; CI greps both out of production), started, swapped in for a dev server, and rebuilt when the app, `public/`, `.env`, a `package.json` or the lockfile is newer. `NODE_ENV=production` turns Better Auth's rate limits on (about 3 sign-ins per 10 s per client IP); each fixture device has its own `x-forwarded-for`.
 - **Limits, each a TIMEOUT:** silence (`RISA_BROWSER_SILENCE`, 90 s); the cap (`--timeout`, else the manifest's, else 600 s); and for `--suite`/`--changed` the suite cap (`RISA_BROWSER_SUITE_CAP`), past which the rest are `NOT-RUN`.
-- **One automatic retry** when a failure looks like contention (load over 40, a timeout, a 401 or PSYNC_S2101), after waiting up to 5 minutes for the load to drop. A pass on the retry is **FLAKY** (passing, logged in `.loops/.browser-flakes.log`); a FLAKY lean-set step is a bug to file. Anything else is real: no rerun by hand.
-- **Output is trimmed** to the ▶ and ■ lines, failures, FLAKY lines and the table; the ■ line names the full log.
+- **One automatic retry** on apparent contention (load over 40, a timeout, a 401 or PSYNC_S2101), after waiting up to 5 minutes for the load to drop. A pass on the retry is **FLAKY** (passing, logged in `.loops/.browser-flakes.log`); a FLAKY lean-set step is a bug to file. Anything else is real: no rerun by hand.
+- **Output is trimmed** to ▶ and ■ lines, failures, FLAKY lines and the table; ■ names the full log.
 
 ### Which checks a file needs
 
 `scripts/project/check-areas.d/` maps files to checks (one file per area, plus `_global`); `check-areas.mjs` resolves them (`node scripts/project/check-areas.mjs resolve <file>…`).
 
-- A line is a bash-style glob (`*` also matches `/`), then checks as words, or `-` (none), `@suite` (the lean set) or `@self` (the check file itself; `- (deleted)` when deleted). `#` comments. Neither the file a rule sits in nor its order matters: put it in the area that owns the path.
-- **The most specific rule wins** across all files: the longest literal prefix before the first wildcard, then fewer wildcards, then the longer glob; a remaining tie is an error.
-- **Directory defaults:** a path ending in `/`, no wildcards (`apps/web/app/lib/todos/  -`), answers for any file under it that no rule matches; it ranks below every rule and the unit-tested fallback, and the deepest default wins. `lib/core/` has none on purpose, so a new shared module needs a rule.
-- **Built-ins:** every `*.test.ts`, `*.test.tsx` and `*.test.mjs` needs none; after the rules, a lib module with a sibling `.test.ts` needs none (`- (unit-tested)`) unless it's a `*.sync.ts` or under `lib/sync/`. Anything unmapped runs `sign-in`, `phase2` and `roundtrip` with a warning.
+- A line is a bash-style glob (`*` also matches `/`), then checks as words, or `-` (none), `@suite` (the lean set) or `@self` (the check file itself; `- (deleted)` when deleted). `#` comments. Neither a rule's file nor its order matters: put it in the area owning the path.
+- **The most specific rule wins** across all files: the longest literal prefix before the first wildcard, then fewer wildcards, then the longer glob; a tie is an error.
+- **Directory defaults:** a path ending in `/`, no wildcards (`apps/web/app/lib/todos/  -`), answers for files under it no rule matches; it ranks below every rule and the unit-tested fallback, and the deepest default wins. `lib/core/` has none on purpose, so a new shared module needs a rule.
+- **Built-ins:** every `*.test.ts`, `*.test.tsx` and `*.test.mjs` needs none; after the rules, a lib module with a sibling `.test.ts` needs none (`- (unit-tested)`) unless it's a `*.sync.ts` or under `lib/sync/`. Anything unmapped runs `sign-in`, `phase2`, `roundtrip` with a warning.
 - **Usual shapes:** an area's directories have defaults; its device queries share `apps/web/app/lib/<area>/*.sync.ts <checks>`; screens with component tests map to none or to the flows they reach; docs, plans, tests and tooling to none; build config, dependencies, sync rules and migrations to the lean set; `routes.ts` parts have rules in `check-areas.d/app-shell`.
 - **The lint** (`check-areas.mjs lint`, in `pnpm check`) fails when a tracked file maps to nothing, a rule or default matches nothing, a glob is in two files, or a tie remains. **A slice that adds, moves or deletes a screen, check or shared module changes the rules in the same commit.**
 
 ### The manifest and the lean set
 
-- `scripts/project/checks` lists every check in suite order: cap, never-exits, and `e2e yes` (in the lean set, which is `--suite`). `checks.test.mjs` keeps it and `check-areas.d/` in step, so a new check adds a line to both.
+- `scripts/project/checks` lists every check in suite order: cap, never-exits, and `e2e yes` (in the lean set, which is `--suite`). `checks.test.mjs` keeps it and `check-areas.d/` in step: a new check adds a line to both.
 - **The sync matrix** (`roundtrip` 6b, `sync-matrix.mjs`): a row per device-schema table, each uploadable one by its app writer (`sync-writers.mjs`; a link table names its parent's) with uploads held, every streamed column compared on the other device (server-set ones named); `sync-matrix.test.mjs` fails on a table with no row or writer.
 - **Moving a check's screen steps to component tests:** write them, delete each covered step; `e2e yes` if a flow is left, else delete the check and its `check-areas.d/` rules.
 
