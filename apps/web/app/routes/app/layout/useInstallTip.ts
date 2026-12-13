@@ -7,7 +7,7 @@ import { isExiting } from "~/components/ui/toastQueue";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { promptInstall, useInstallWay, usePromptAsked } from "~/lib/app-shell/install";
 import { installTipDismissed, saveSettings, useCachedSettings, useSettingsKnown } from "~/lib/app-shell/me";
-import { onSetupPage } from "~/lib/app-shell/setupNudges";
+import { useInSetupFlow } from "~/lib/app-shell/setupFlow";
 import { useText } from "~/lib/i18n/useText";
 
 /** Under the settings cache's prefix, so signing out (`forgetSettings`) clears it. */
@@ -47,6 +47,7 @@ export function useInstallTip(userId: string) {
   const never = useCachedSettings(userId).installTip === "never";
   const { groupId } = useParams();
   const { pathname } = useLocation();
+  const inFlow = useInSetupFlow(groupId);
   const [, bump] = useReducer((n: number) => n + 1, 0);
 
   const path = pathname.replace(/\/+$/, "");
@@ -57,8 +58,7 @@ export function useInstallTip(userId: string) {
   }, [onInstallPage, userId]);
 
   // Read each render: another tab may have dismissed it since.
-  const applies =
-    known && !never && !(groupId && onSetupPage(pathname, groupId)) && !isDismissed(userId) ? way : null;
+  const applies = known && !never && !inFlow && !isDismissed(userId) ? way : null;
   const shown = applies === "prompt" && asked ? null : applies;
 
   useEffect(() => {

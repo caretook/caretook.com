@@ -12,7 +12,7 @@ import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { sinceText } from "~/lib/profiles/conditions";
 import { CONDITION_FIELD } from "~/lib/profiles/conditionActions";
-import { PROFILE_SHEET_STATE } from "~/lib/profiles/profileSheetLink";
+import { useProfileSheetState } from "~/lib/app-shell/setupFlow";
 
 /**
  * The recipient's conditions, after Basics, for every member: the active
@@ -31,6 +31,7 @@ export function ConditionsSection({
   canWrite: boolean;
 }) {
   const t = useText(setup);
+  const profileSheetState = useProfileSheetState();
   const shared = useText(profile);
   const fetcher = useFetcher<ActionResult>();
   const refusal = fetcher.state === "idle" && fetcher.data && !fetcher.data.ok ? fetcher.data.error : null;
@@ -48,7 +49,7 @@ export function ConditionsSection({
         canWrite && (
           <Button
             to={appUrls.newCondition(groupId)}
-            state={PROFILE_SHEET_STATE}
+            state={profileSheetState}
             // Loaded ahead, so the sheet opens offline too.
             prefetch="render"
             preventScrollReset
@@ -114,6 +115,7 @@ function ConditionList({
   list: "active" | "past";
 }) {
   const words = useWords();
+  const profileSheetState = useProfileSheetState();
   return (
     <List data-condition-list={list}>
       {conditions.map((condition) => {
@@ -122,7 +124,7 @@ function ConditionList({
           <li key={condition.id} data-condition={condition.id}>
             <Link
               to={appUrls.condition(groupId, condition.id)}
-              state={PROFILE_SHEET_STATE}
+              state={profileSheetState}
               prefetch="render"
               preventScrollReset
               className="motion-colors hover:bg-base-200 flex items-center gap-2 px-3 py-2 focus-visible:outline-2 focus-visible:-outline-offset-2"
