@@ -55,7 +55,7 @@ export const CTA_ON_ACCENT = "bg-base-100 text-base-content";
  * Both hero buttons share a row where they fit and wrap where they don't, their labels too under 768 px
  * (a long Spanish one would push the page sideways at 360 px).
  */
-const HERO_CTA = "max-[768px]:whitespace-normal max-sm:px-[0.6rem]";
+const HERO_CTA = "max-[768px]:whitespace-normal max-sm:h-11 max-sm:min-h-0 max-sm:px-[0.6rem] max-sm:text-sm";
 
 /**
  * The descriptor: its closing words (`link`, less the full stop) link to the founders' story, the link
@@ -119,7 +119,7 @@ export function Hero({ content }: { content: HeroContent }) {
                   <FullLogo size="hero" />
                 </h1>
                 <p
-                  className="mt-6 max-w-2xl text-[clamp(1.35rem,2.2vw,1.85rem)] font-semibold tracking-[-0.03em] text-balance"
+                  className="mt-6 max-w-2xl text-[clamp(1.35rem,2.2vw,1.85rem)] leading-[1.4] font-semibold sm:leading-[1.333] tracking-[-0.03em] text-balance"
                   data-lockup-part="descriptor"
                 >
                   <Descriptor text={content.lockup.descriptor} link={content.lockup.link} />
