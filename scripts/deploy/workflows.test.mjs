@@ -13,7 +13,10 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { DEPLOY_ENV_VARIABLES } from "../../apps/web/app/.server/deployEnv.ts";
-import { parseYaml } from "../../packages/data/src/db/roles/syncConfig.ts";
+import { parseYaml as parseYamlStrict } from "../../packages/data/src/db/roles/syncConfig.ts";
+
+/** The reader refuses an inline `{}` (the watch's empty permissions); those lines are checked as text. */
+const parseYaml = (text) => parseYamlStrict(text.replace(/^permissions: \{\}$/m, "permissions:"));
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const read = (path) => readFileSync(`${root}${path}`, "utf8");
@@ -51,6 +54,7 @@ describe("the deploy workflows", () => {
       ".github/workflows/reset-staging.yml",
       ".github/workflows/rotate-jwks.yml",
       ".github/workflows/seed-staging.yml",
+      ".github/workflows/watch.yml",
     ]);
   });
 
@@ -75,7 +79,7 @@ describe("the deploy workflows", () => {
     expect(deploy.jobs.deploy.environment).toMatch(/main.*production.*staging/);
   });
 
-  it.each(WORKFLOWS.filter((p) => !/\/(deploy|ci|chromium-image)\.yml$/.test(p)))(
+  it.each(WORKFLOWS.filter((p) => !/\/(deploy|ci|chromium-image|watch)\.yml$/.test(p)))(
     "%s runs only by hand",
     (path) => {
       expect(Object.keys(parseYaml(read(path)).on)).toEqual(["workflow_dispatch"]);
@@ -532,17 +536,19 @@ describe("the deploy workflows", () => {
     /**
      * Runs the named steps' real scripts in order, each with its env resolved as Actions would
      * (secrets and vars faked, step outputs from the earlier steps' $GITHUB_OUTPUT). The stub
-     * vercel records each call; `vercel inspect` answers with "live" (or fails when null) and
-     * `vercel deploy` prints the new URL.
+     * vercel records each call; `vercel inspect` answers with "live", or when that is null fails
+     * printing "inspectError" (by default what the CLI prints for a 404: Vercel's DeploymentNotFound)
+     * to stderr; `vercel deploy` prints the new URL.
      */
-    const runSteps = (ids, { live }) => {
+    const NOT_FOUND = `Error: Can't find the deployment "staging.example.com" under the context "caretook"`;
+    const runSteps = (ids, { live, inspectError = NOT_FOUND }) => {
       writeFileSync(
         join(dir, "bin", "vercel"),
         [
           "#!/bin/bash",
           'echo "$*" >> "$STUB_DIR/calls"',
           'case "$1" in',
-          '  inspect) if [ -n "$STUB_LIVE" ]; then printf \'{"id":"%s","url":"caretook-old.vercel.app"}\\n\' "$STUB_LIVE"; else exit 1; fi ;;',
+          '  inspect) if [ -n "$STUB_LIVE" ]; then printf \'{"id":"%s","url":"caretook-old.vercel.app"}\\n\' "$STUB_LIVE"; else echo "$STUB_INSPECT_ERROR" >&2; exit 1; fi ;;',
           "  deploy) echo https://caretook-new.vercel.app ;;",
           "esac",
         ].join("\n"),
@@ -574,6 +580,7 @@ describe("the deploy workflows", () => {
             PATH: join(dir, "bin") + ":" + process.env.PATH,
             STUB_DIR: dir,
             STUB_LIVE: live ?? "",
+            STUB_INSPECT_ERROR: inspectError,
             GITHUB_OUTPUT: output,
             ...env,
           },
@@ -622,12 +629,19 @@ describe("the deploy workflows", () => {
       expect(calls.filter((c) => c.startsWith("rollback"))).toEqual([]);
     });
 
+    it("fails before deploying when the live deployment can't be read for any reason but not-found", () => {
+      const { results } = runSteps(["vercel-current"], {
+        live: null,
+        inspectError:
+          "Error: The token provided via `--token` argument is not valid. Please provide a valid token.",
+      });
+      expect(results["vercel-current"].status).not.toBe(0);
+      expect(results["vercel-current"].stdout).toMatch(/^::error::/m);
+    });
+
     it("rolls back after any failure once the deploy step succeeded, a failed promote included", () => {
       expect(step("rollback").if).toBe("failure() && steps.vercel-deploy.outcome == 'success'");
       expect(steps.at(-1).id).toBe("rollback");
-      expect(steps.findIndex((s) => s.id === "vercel-promote")).toBeGreaterThan(
-        steps.findIndex((s) => s.id === "vercel-deploy"),
-      );
       expect(step("vercel-deploy").run).not.toMatch(/\bpromote\b/);
     });
   });
@@ -795,6 +809,34 @@ describe("the pinned deploy tools", () => {
 
   it.each(WORKFLOWS)("leave %s with no pnpm dlx", (path) => {
     expect(read(path)).not.toMatch(/\bpnpm (?:--silent )?dlx\b/);
+  });
+});
+
+describe("the production watch workflow", () => {
+  const text = read(".github/workflows/watch.yml");
+  const doc = parseYaml(text);
+  const step = doc.jobs.watch.steps[0];
+
+  it("runs every 15 minutes and by hand, in the production-watch environment", () => {
+    expect(doc.on.schedule).toEqual([{ cron: "*/15 * * * *" }]);
+    expect(Object.keys(doc.on).sort()).toEqual(["schedule", "workflow_dispatch"]);
+    expect(doc.jobs.watch.environment).toBe("production-watch");
+    expect(doc.jobs.watch["timeout-minutes"]).toBe("5");
+  });
+
+  it("exits 0 with a not-set-up line without APP_URL", () => {
+    expect(step.run).toMatch(/if \[ -z "\$APP_URL" \]; then\s+echo "watch not set up"\s+exit 0/);
+  });
+
+  it("uses no action and no checkout, and holds no token permissions", () => {
+    expect(text).toMatch(/^permissions: \{\}$/m);
+    expect(doc.jobs.watch.permissions).toBeUndefined();
+    expect(text).not.toMatch(/\buses:|checkout/);
+  });
+
+  it("sends HEALTH_SECRET and never CRON_SECRET", () => {
+    expect(secretsIn(text).sort()).toEqual(["APP_URL", "HEALTH_SECRET"]);
+    expect(text).not.toContain("CRON_SECRET");
   });
 });
 

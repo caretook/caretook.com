@@ -47,12 +47,16 @@ describe("serverErrorCountModel", () => {
     ]);
   });
 
-  it("sums only the buckets from its time's bucket on", async () => {
+  it("sums only the buckets that start at or after its time, never one that starts before", async () => {
     await ok(record(at("2030-03-04T09:59:00Z")));
     await ok(record(at("2030-03-04T10:01:00Z")));
+    await ok(record(at("2030-03-04T10:04:00Z")));
     await ok(record(at("2030-03-04T10:12:00Z")));
     await ok(record(at("2030-03-04T10:13:00Z")));
-    expect(await ok(since(at("2030-03-04T10:03:00Z")))).toBe(3);
+    // Mid-bucket: the 10:00 bucket starts before 10:03, so its errors (even 10:04's) are left out.
+    expect(await ok(since(at("2030-03-04T10:03:00Z")))).toBe(2);
+    // On a bucket's start: that bucket counts.
+    expect(await ok(since(at("2030-03-04T10:00:00Z")))).toBe(4);
     expect(await ok(since(at("2030-03-04T10:10:00Z")))).toBe(2);
     expect(await ok(since(at("2030-03-04T11:00:00Z")))).toBe(0);
   });

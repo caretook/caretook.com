@@ -5,7 +5,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { budgetFor, docSizes, isLandExempt, longStatuses, measure, run } from "./doc-budget.mjs";
+import { breachLine, budgetFor, docSizes, isLandExempt, longStatuses, measure, run } from "./doc-budget.mjs";
 
 const KB = 1024;
 let repo;
@@ -139,6 +139,21 @@ describe("modes", () => {
     expect(r.err).toContain("base 11264 B");
     expect(r.err).not.toContain("big.md");
     expect(r.err).not.toContain("shrinks.md");
+  });
+
+  // A refusal names the bytes to trim: down to the budget, or to the base size when the doc
+  // was already over at the base (a landing takes a doc over budget that didn't grow).
+  it("a breach names the bytes to trim, to the budget or to the base size", () => {
+    expect(breachLine({ path: "d.md", size: 10279, budget: 10240, base: 10100 })).toContain(
+      "trim 39 B (to 10240 B, its budget)",
+    );
+    expect(breachLine({ path: "d.md", size: 10279, budget: 10240, base: null })).toContain(
+      "trim 39 B (to 10240 B, its budget)",
+    );
+    expect(breachLine({ path: "d.md", size: 11300, budget: 10240, base: 11264 })).toContain(
+      "trim 36 B (to 11264 B, its size at the base)",
+    );
+    expect(cli("land", "base", "--head", "dev").err).toContain("trim 1 B (to 11264 B, its size at the base)");
   });
 });
 

@@ -12,6 +12,7 @@
 #   VITE_POWERSYNC_URL, MAIL_SENDER, RESEND_API_KEY, MAIL_FROM, SUPPORT_EMAIL,
 #   CRON_SECRET, INVITE_LINK_KEY, RESEND_WEBHOOK_SECRET,
 #   CLIENT_IP_HEADER (x-vercel-forwarded-for)
+#   HEALTH_SECRET (optional: the health check's bearer; unset, it answers 503)
 #   NATIVE_APP_ORIGINS (optional: unset until the native app ships, then 1)
 #   BETTER_AUTH_SECRETS (optional: versioned secrets, from the first rotation of
 #     BETTER_AUTH_SECRET on; ops/runbook.md, Rotation)
@@ -88,6 +89,7 @@ jobs:
           MAIL_ALLOWLIST: ${{ secrets.MAIL_ALLOWLIST }}
           SUPPORT_EMAIL: ${{ secrets.SUPPORT_EMAIL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          HEALTH_SECRET: ${{ secrets.HEALTH_SECRET }}
           INVITE_LINK_KEY: ${{ secrets.INVITE_LINK_KEY }}
           RESEND_WEBHOOK_SECRET: ${{ secrets.RESEND_WEBHOOK_SECRET }}
           SEED_USER_PASSWORD: ${{ secrets.SEED_USER_PASSWORD }}
@@ -141,8 +143,11 @@ jobs:
           powersync deploy sync-config --directory "$dir" --instance-id "$POWERSYNC_INSTANCE_ID"
 
       # The deployment the domain answers with now: the one a rollback returns
-      # to. None on the first deploy (the domain points nowhere yet), with a
-      # warning: a failure after that deploy has nothing to roll back to.
+      # to. None on the first deploy (the domain points nowhere yet: the CLI
+      # fails with its 404 message, "Can't find the deployment"), with a
+      # warning: a failure after that deploy has nothing to roll back to. Any
+      # other inspect failure (a bad token, the network, the team scope) fails
+      # here, before deploying, rather than deploy with no rollback target.
       - id: vercel-current
         name: Vercel's live deployment
         env:
@@ -150,9 +155,15 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
           id=""
-          if live=$(vercel inspect "$APP_URL" --format=json --token="$VERCEL_TOKEN"); then
+          err=$(mktemp)
+          if live=$(vercel inspect "$APP_URL" --format=json --token="$VERCEL_TOKEN" 2>"$err"); then
             id=$(jq -r '.id // ""' <<<"$live")
+          elif ! grep -q "Can't find the deployment" "$err"; then
+            cat "$err" >&2
+            echo "::error::vercel inspect failed: the live deployment to roll back to can't be read, so nothing was deployed."
+            exit 1
           fi
+          cat "$err" >&2
           if [ -z "$id" ]; then
             echo "::warning::No live deployment found: a failure after the deploy has nothing to roll back to."
           fi

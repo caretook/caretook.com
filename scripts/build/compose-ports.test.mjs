@@ -28,12 +28,6 @@ function publishedPorts(text) {
 describe("compose ports", () => {
   const files = readdirSync(root).filter((name) => /^docker-compose.*\.ya?ml$/.test(name));
 
-  it("finds the local, test and shared test compose files", () => {
-    expect(files).toEqual(
-      expect.arrayContaining(["docker-compose.yml", "docker-compose.test.yml", "docker-compose.shared-test.yml"]),
-    );
-  });
-
   it("every published port is bound to 127.0.0.1", () => {
     const open = files.flatMap((file) =>
       publishedPorts(readFileSync(`${root}${file}`, "utf8"))

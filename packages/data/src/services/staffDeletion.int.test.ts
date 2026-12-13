@@ -18,6 +18,7 @@ import {
 } from "../db/schema";
 import { isError } from "../errors";
 import { careGroupInviteService, staffDeletionService, timelineEntryService, todoService } from ".";
+import { DEADLOCK_RUNS } from "./runTwice";
 
 // Staff deletion. Every name and word is made up.
 
@@ -434,23 +435,26 @@ describe("a deadlock", () => {
     expect(written).toEqual(expect.arrayContaining([byAdmin("user.deleted"), recordsAudit(2, 0, [])]));
   });
 
-  it.each(["deleteAccount", "deleteRecords"] as const)("twice says to run it again: %s", async (how) => {
-    const { me, groupId, ids } = await notes(3);
+  it.each(["deleteAccount", "deleteRecords"] as const)("each time says to run it again: %s", async (how) => {
+    const { me, groupId, ids } = await notes(DEADLOCK_RUNS + 1);
     if (how === "deleteRecords") ok(await deleteAccount(me));
     const before = await audits(me);
     await onConnections(async () => {
-      const one = await closeCycle(groupId, ids[0], ids[1]);
+      let cycle = await closeCycle(groupId, ids[0], ids[1]);
       const deletion = how === "deleteAccount" ? deleteAccount(me, true) : deleteRecords(me);
-      await one.spring();
-      // The second try waits for the group, so the next cycle is laid before it goes on.
-      const two = await closeCycle(groupId, ids[0], ids[2]!);
-      await one.other.end();
-      await two.spring();
-      await two.other.end();
+      await cycle.spring();
+      for (let run = 2; run <= DEADLOCK_RUNS; run++) {
+        // The next try waits for the group, so the next cycle is laid before it goes on.
+        const next = await closeCycle(groupId, ids[0], ids[run]!);
+        await cycle.other.end();
+        await next.spring();
+        cycle = next;
+      }
+      await cycle.other.end();
       expect(codeOf(await deletion)).toBe("staffDeletionService:tryAgain");
     });
     expect(await exists(me)).toBe(how === "deleteAccount");
-    expect(await liveEntries(me)).toBe(3);
+    expect(await liveEntries(me)).toBe(DEADLOCK_RUNS + 1);
     expect(await audits(me)).toEqual(before);
   });
 

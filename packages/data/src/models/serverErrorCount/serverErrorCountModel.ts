@@ -22,6 +22,10 @@ const KEEP_MS = 48 * 60 * 60_000;
 /** The start of `time`'s five-minute bucket, as an ISO string. */
 const bucketOf = (time: Date) => new Date(Math.floor(time.getTime() / BUCKET_MS) * BUCKET_MS).toISOString();
 
+/** The start of the first bucket that starts at or after `time`, as an ISO string. */
+const firstBucketFrom = (time: Date) =>
+  new Date(Math.ceil(time.getTime() / BUCKET_MS) * BUCKET_MS).toISOString();
+
 /**
  * Count one server error in `now`'s bucket (upserting it), then delete the
  * buckets older than 48 hours.
@@ -46,14 +50,18 @@ export const record = async (now = new Date(), tx?: Tx) => {
   return isError(purged) ? purged : undefined;
 };
 
-/** The server errors counted from `time`'s bucket on. */
+/**
+ * The server errors counted in the buckets that start at or after `time`.
+ * A bucket that starts before `time` is left out whole, so a window never
+ * reads more than asked: up to one bucket (five minutes) less.
+ */
 export const since = async (time: Date, tx?: Tx) => {
   const rows = await dbMayFail(
     () =>
       txOrDb(tx)
         .select({ total: sql<number>`coalesce(sum(${t.count}), 0)::int` })
         .from(t)
-        .where(gte(t.bucketStart, bucketOf(time))),
+        .where(gte(t.bucketStart, firstBucketFrom(time))),
     "serverErrorCountModel:since",
   );
   return isError(rows) ? rows : (rows[0]?.total ?? 0);
