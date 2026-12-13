@@ -184,6 +184,8 @@ export type Device = {
   user: SessionUser;
   /** The router's current location (pathname + search), after any navigation. */
   location: () => string;
+  /** The history state of the router's current location, after any navigation. */
+  locationState: () => unknown;
   /** Rows arriving from the server (another device's change), as a sync would apply them. */
   sync: (fixtures: Fixtures) => Promise<void>;
   /** Rows leaving the device as a sync would remove them. */
@@ -260,6 +262,7 @@ const deviceFetch =
   };
 
 let currentLocation = "";
+let currentState: unknown = null;
 
 /**
  * Records where the router is, for `device.location()`. A layout effect, so
@@ -270,6 +273,7 @@ function LocationProbe() {
   const location = useLocation();
   useLayoutEffect(() => {
     currentLocation = location.pathname + location.search;
+    currentState = location.state as unknown;
   }, [location]);
   return null;
 }
@@ -538,6 +542,7 @@ export const renderWithDevice = async (options: DeviceOptions): Promise<Device> 
     db,
     user,
     location: () => currentLocation,
+    locationState: () => currentState,
     sync: (fixtures) => syncDown(db, flattenFixtures(fixtures)),
     unsync: (fixtures) => syncRemove(db, fixtures),
     queued: () => queuedWrites(db),
@@ -598,7 +603,7 @@ export const renderInRouter = async (
   ]);
   currentLocation = url;
   const screen = await render(<Stub initialEntries={[url]} />);
-  return { screen, location: () => currentLocation };
+  return { screen, location: () => currentLocation, locationState: () => currentState };
 };
 
 /**
