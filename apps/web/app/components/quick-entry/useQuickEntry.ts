@@ -85,7 +85,6 @@ export function useQuickEntry({
   field: RefObject<HTMLTextAreaElement | null>;
   /** Called once Save has written the line, or found it all already logged (not on a refusal or a lone draft); Undo is then a toast. */
   onSaved?: () => void;
-  /** Save never opens what it saved: a provider event is written too. Only a new medication or provider opens its Add sheet. */
 }) {
   const group = useGroup();
   const navigate = useNavigate();
