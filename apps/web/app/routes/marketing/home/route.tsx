@@ -3,10 +3,11 @@ import type { Route } from "./+types/route";
 
 import { Link } from "react-router";
 import { ProductTour } from "../sections/ProductTour";
-import { CtaBand, FeatureGrid, Hero, PromiseSection, Steps } from "../sections/Sections";
+import { CtaLink, Hero } from "../sections/Sections";
 import { metaLanguage, useSiteLanguage } from "../site/language";
 import { marketingMeta, organizationJsonLd, pageMeta, siteUrlFrom } from "../site/meta";
-import { pagePath } from "../site/pages";
+import { STORY_OPENING } from "../about/story";
+import { foundersPath, pagePath } from "../site/pages";
 import { homeContent } from "./content";
 import { homeContentEs } from "./content.es";
 
@@ -24,30 +25,80 @@ export function meta({ matches }: Route.MetaArgs) {
   });
 }
 
+/** A link under a section's text. */
+const MORE = "inline-block min-h-11 py-2 text-base font-semibold text-primary-ink hover:underline";
+/** The size of a Home section's heading. */
+const HEADING = "text-[clamp(1.75rem,3vw,2.5rem)] leading-[1.12] font-[650] tracking-[-0.04em] text-balance";
+/** A Home section's two columns from 901 px, one block below. */
+const PAIR =
+  "mx-auto max-w-6xl min-[901px]:grid min-[901px]:grid-cols-2 min-[901px]:items-center min-[901px]:gap-16";
+
+/** The links to Home's old sections land here, at the top of the tour. */
+const OLD_LINKS = ["what-it-helps-with", "how-it-works"];
+
 export default function Home() {
   const language = useSiteLanguage();
   const words = CONTENT[language];
   return (
     <>
       <Hero content={words.hero} />
-      <FeatureGrid content={words.helps} />
-      <ProductTour
-        id={words.tour.id}
-        heading={words.tour.heading}
-        views={words.tour.views}
-        layout="home"
-        footer={
-          <Link
-            to={pagePath("features", language)}
-            className="inline-flex min-h-11 items-center text-base font-semibold text-primary-ink hover:underline min-[901px]:-mt-2"
-          >
-            {words.tour.all} →
-          </Link>
-        }
-      />
-      <Steps content={words.steps} />
-      <PromiseSection content={words.promise} />
-      <CtaBand content={words.price} />
+      <div className="relative">
+        {OLD_LINKS.map((id) => (
+          <span key={id} id={id} className="absolute top-0 scroll-mt-16" />
+        ))}
+        <ProductTour
+          id={words.tour.id}
+          heading={words.tour.heading}
+          views={words.tour.views}
+          layout="home"
+          footer={
+            <Link
+              to={pagePath("features", language)}
+              className="inline-flex min-h-11 items-center text-base font-semibold text-primary-ink hover:underline min-[901px]:-mt-2"
+            >
+              {words.tour.all} →
+            </Link>
+          }
+        />
+      </div>
+      <section
+        id={words.promise.id}
+        aria-labelledby={`${words.promise.id}-heading`}
+        className="scroll-mt-16 bg-(--cream)"
+      >
+        <div className={`${PAIR} min-[901px]:px-8 min-[901px]:py-14`}>
+          <aside className="max-[901px]:px-4 max-[901px]:py-8">
+            <blockquote className="mb-4 font-serif text-[clamp(1.5rem,2.5vw,2.15rem)]/[1.3] italic">
+              {STORY_OPENING[language]}
+            </blockquote>
+            <Link to={foundersPath(language)} className={MORE}>
+              {words.story.link} →
+            </Link>
+          </aside>
+          <div className="max-[901px]:bg-(--wash) max-[901px]:px-4 max-[901px]:py-8">
+            <h2 id={`${words.promise.id}-heading`} className={HEADING}>
+              {words.promise.heading}
+            </h2>
+            <p className="my-4 leading-[1.6]">{words.promise.body}</p>
+            <Link to={pagePath("privacy", language)} className={MORE}>
+              {words.promise.policy} →
+            </Link>
+          </div>
+        </div>
+      </section>
+      <section
+        id={words.price.id}
+        aria-labelledby={`${words.price.id}-heading`}
+        className="mx-auto grid max-w-6xl scroll-mt-20 px-4 py-9 min-[901px]:grid-cols-2 min-[901px]:items-center min-[901px]:gap-16 min-[901px]:px-8 min-[901px]:py-14"
+      >
+        <div>
+          <h2 id={`${words.price.id}-heading`} className={HEADING}>
+            {words.price.heading}
+          </h2>
+          <p className="my-4 leading-[1.6]">{words.price.body}</p>
+        </div>
+        <CtaLink cta={words.hero.primary} variant="primary" className="justify-self-center" />
+      </section>
     </>
   );
 }
