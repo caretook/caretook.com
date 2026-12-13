@@ -120,7 +120,7 @@ const option = (text: string) =>
     (o) => o.firstElementChild?.textContent === text,
   );
 const GROUP_NAME = TEST_RECIPIENT.preferredName;
-const next = () => userEvent.click(page.getByRole("link", { name: "Next" }));
+const next = () => userEvent.click(page.getByRole("link", { name: /^Next/ }));
 
 describe("a condition's sheets", () => {
   test("opened from the profile step, then its Edit: the edit address still carries setupFlow", async () => {
