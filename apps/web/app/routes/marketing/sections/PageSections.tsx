@@ -356,14 +356,14 @@ export function FaqList({ groups }: { groups: FaqGroup[] }) {
         >
           <h2
             id={`${group.id}-heading`}
-            className={`${H2} !text-[clamp(1.4rem,2vw,1.75rem)] !tracking-[-0.035em] max-[900px]:mb-1 min-[901px]:pt-[0.85rem]`}
+            className={`${H2} !text-[clamp(1.4rem,2vw,1.75rem)] !tracking-[-0.035em] max-[901px]:mb-1 min-[901px]:pt-[0.85rem]`}
           >
             {group.heading}
           </h2>
           <div className="divide-y divide-[var(--line)]">
             {group.items.map((item) => (
               <details key={item.question} className="group/faq" data-faq-item>
-                <summary className="group/sum flex cursor-pointer list-none items-center justify-between gap-[0.6rem] py-[0.8rem] leading-[1.4] min-[901px]:gap-4 min-[901px]:py-[0.92rem] marker:hidden [&::-webkit-details-marker]:hidden after:grid after:size-[1.6rem] after:shrink-0 after:place-items-center after:rounded-full after:bg-[var(--wash)] after:text-[1.25rem] after:leading-none after:content-['+'] group-open/faq:after:bg-primary group-open/faq:after:text-primary-content group-open/faq:after:content-['\2212']">
+                <summary className="group/sum flex cursor-pointer list-none items-center justify-between gap-[0.6rem] py-[0.8rem] leading-[1.4] min-[901px]:gap-4 min-[901px]:py-[0.92rem] marker:hidden [&::-webkit-details-marker]:hidden after:grid after:size-[1.6rem] after:shrink-0 after:place-items-center after:rounded-full after:bg-[var(--wash)] after:text-[1.25rem] after:leading-none after:text-primary-ink after:content-['+'] group-open/faq:after:bg-primary group-open/faq:after:text-primary-content group-open/faq:after:content-['\2212']">
                   <h3 className="text-base font-[550] tracking-[-0.012em] group-hover/sum:text-primary-ink group-open/faq:text-primary-ink min-[901px]:text-[1.12rem]">
                     {item.question}
                   </h3>

@@ -6,6 +6,7 @@ import type { Route } from "./+types/route";
 
 import type { FaqGroup, FaqItem } from "../sections/types";
 import { FaqList } from "../sections/PageSections";
+import { inlineParts } from "../sections/legal";
 import { CONTAINER } from "../sections/look";
 import { pagePath } from "../site/pages";
 import { metaLanguage, useSiteLanguage } from "../site/language";
@@ -34,6 +35,12 @@ function normalize(text: string) {
   return text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/[’']/g, "").trim();
 }
 
+/** Text as the page shows it: a link is its words, without its target. */
+const shownText = (text: string) =>
+  inlineParts(text)
+    .map((part) => (typeof part === "string" ? part : part.text))
+    .join("");
+
 /** The words of a search, normalized. */
 const searchTerms = (query: string) => normalize(query).split(/\s+/).filter(Boolean);
 
@@ -45,7 +52,7 @@ export function matchFaq(groups: FaqGroup[], query: string): FaqGroup[] {
     .map((group) => ({
       ...group,
       items: group.items.filter((item) => {
-        const body = normalize([group.heading, item.question, ...item.answer].join(" "));
+        const body = normalize([group.heading, item.question, ...item.answer.map(shownText)].join(" "));
         return terms.every((term) => body.includes(term));
       }),
     }))
@@ -93,7 +100,7 @@ export default function Faq() {
           </div>
           <div
             role="search"
-            className="flex items-center gap-3 rounded-2xl border border-base-content/25 bg-base-100 pr-1.5 pl-4 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary"
+            className="flex items-center gap-3 rounded-2xl border border-base-content/25 bg-base-100 pr-1.5 pl-4 shadow-[0_5px_16px_-8px_#24155620] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary"
           >
             <Search aria-hidden="true" size={20} className="shrink-0 text-primary-ink" />
             <input
@@ -104,7 +111,7 @@ export default function Faq() {
               placeholder={tools.search}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              className="h-12 w-full min-w-0 text-base outline-none min-[901px]:h-14 [&::-webkit-search-cancel-button]:hidden"
+              className="h-12 w-full min-w-0 text-base outline-none placeholder:text-base-content/68 min-[901px]:h-14 [&::-webkit-search-cancel-button]:hidden"
             />
             {query && (
               <button
