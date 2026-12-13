@@ -18,7 +18,10 @@ export { JOB_MAX_AGE_MS, type JobName } from "./jobs";
 
 const MINUTE_MS = 60_000;
 
-/** Server errors in this window fail the check from `SERVER_ERROR_LIMIT` on. */
+/**
+ * Server errors in this window fail the check from `SERVER_ERROR_LIMIT` on;
+ * counted in five-minute buckets, so it reads the last 10 to 15 minutes.
+ */
 export const SERVER_ERROR_WINDOW_MS = 15 * MINUTE_MS;
 export const SERVER_ERROR_LIMIT = 10;
 /** Any mail failed for good in this window fails the check. */
