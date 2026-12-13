@@ -801,7 +801,8 @@ describe("the pinned deploy tools", () => {
 
 describe("the production watch workflow", () => {
   const text = read(".github/workflows/watch.yml");
-  const doc = parseYaml(text);
+  // The sync config's YAML reader refuses an inline `{}`: the empty permissions are checked as text.
+  const doc = parseYaml(text.replace(/^permissions: \{\}$/m, "permissions:"));
   const step = doc.jobs.watch.steps[0];
 
   it("runs every 15 minutes and by hand, in the production-watch environment", () => {
@@ -816,7 +817,8 @@ describe("the production watch workflow", () => {
   });
 
   it("uses no action and no checkout, and holds no token permissions", () => {
-    expect(doc.permissions).toEqual({});
+    expect(text).toMatch(/^permissions: \{\}$/m);
+    expect(doc.jobs.watch.permissions).toBeUndefined();
     expect(doc.jobs.watch.steps).toHaveLength(1);
     expect(text).not.toMatch(/\buses:|checkout/);
   });
