@@ -29,7 +29,9 @@ import {
 
 /**
  * Icons content modules may name. Content stays plain data (strings), so a
- * copy edit never imports a component; a new icon is one entry here.
+ * copy edit never imports a component; a new icon is one entry here. The file
+ * isn't `icons`: split into a chunk of its own it would take that name, which
+ * the bundle budget keeps for the app's icons (scripts/build/budget.json).
  */
 export const MARKETING_ICONS = {
   timeline: Clock,

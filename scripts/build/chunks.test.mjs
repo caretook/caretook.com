@@ -95,7 +95,7 @@ describe("pageKinds", () => {
 
 describe("iconGroup", () => {
   const get = graph({
-    [app("routes/marketing/sections/icons.tsx")]: { importers: [route("routes/marketing/home/route.tsx")] },
+    [app("routes/marketing/sections/marketingIcons.tsx")]: { importers: [route("routes/marketing/home/route.tsx")] },
   });
 
   it("puts an icon the first /app load reaches in `icons`", () => {
@@ -112,7 +112,7 @@ describe("iconGroup", () => {
   });
 
   it("keeps the public pages' icons out of `icons`", () => {
-    const marketing = app("routes/marketing/sections/icons.tsx");
+    const marketing = app("routes/marketing/sections/marketingIcons.tsx");
     expect(iconGroup([marketing, route("routes/app/home/route.tsx")], get)).toBe("icons-marketing");
     expect(iconGroup([marketing, route("routes/sign-in.tsx")], get)).toBe("icons-public");
   });

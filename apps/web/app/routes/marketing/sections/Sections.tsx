@@ -5,7 +5,7 @@ import { FullLogo } from "~/components/brand";
 import { Button } from "~/components/ui/plain";
 import { useSiteLanguage } from "../site/language";
 import { foundersPath, MARKETING_LINKS } from "../site/pages";
-import { MarketingIcon } from "./icons";
+import { MarketingIcon } from "./marketingIcons";
 import {
   BAND_ACCENT,
   BAND_ALT,
