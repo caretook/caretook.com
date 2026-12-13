@@ -38,7 +38,8 @@ import { useConnected } from "./useConnected";
 // setup step, the first unfinished as it shows; that one is its step. The entry nudge's Open opens
 // Jot over the page it's on, in the press itself (a phone's keyboard comes up
 // only then); every other Open goes to a page. Leaving the setup pages
-// unfinished shows help at once, ahead of any other nudge or tip waiting.
+// unfinished shows help at once, ahead of any other nudge or tip waiting, or
+// on coming back to the group when they were left for a page outside it.
 
 /** Where each nudge's Open goes (`entry`'s opens Jot instead); `step` is help's. */
 const OPEN_URLS: Record<Exclude<OfferedNudge, "entry">, (groupId: string, step: GroupSetupStep) => string> = {
@@ -120,6 +121,10 @@ const keepLastNudge = (userId: string, groupId: string, nudge: OfferedNudge) => 
   }
 };
 
+/** The groups (by user) whose setup pages were open, until the scheduler has looked since: outside the layout, which goes with its group. */
+const leftSetupHere = new Set<string>();
+const leftSetupKey = (userId: string, groupId: string) => `${userId}:${groupId}`;
+
 /** Remember a nudge shown now: on this page first, then on this device and in this session. */
 const markShown = (userId: string, now: number) => {
   shownHere.set(userId, now);
@@ -135,6 +140,7 @@ const markShown = (userId: string, now: number) => {
 export const forgetShownNudges = () => {
   shownHere.clear();
   lastNudgeHere.clear();
+  leftSetupHere.clear();
 };
 
 const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -152,9 +158,6 @@ export function useSetupNudges() {
   const followUpAt = useRef<number | null>(null);
   /** The nudge this group showed, its step (help's) and its toast, while it may still be on screen. */
   const shownToast = useRef<{ id: string; nudge: OfferedNudge; step: GroupSetupStep | null } | null>(null);
-
-  /** The group whose setup pages were open and have just been left, until the scheduler has looked. */
-  const leftSetup = useRef<string | null>(null);
 
   /** The connect nudge on screen (its toast's id): its answer is still read, so it goes once connected. */
   const [connectToast, setConnectToast] = useState<string | null>(null);
@@ -230,7 +233,8 @@ export function useSetupNudges() {
   }, [groupId, userId, role, facts, joinedAt, known, settings, timeZone]);
 
   useEffect(() => {
-    if (setupPage) leftSetup.current = groupId;
+    const leftKey = leftSetupKey(userId, groupId);
+    if (setupPage) leftSetupHere.add(leftKey);
     if (document.visibilityState === "hidden") return;
     const now = Date.now();
     const plan = nextSetupNudge({
@@ -243,14 +247,14 @@ export function useSetupNudges() {
       settings,
       lastNudge,
       onSetupPage: setupPage,
-      leftSetup: leftSetup.current === groupId,
+      leftSetup: leftSetupHere.has(leftKey),
       now,
       timeZone,
       lastShownAt: readLastShown(userId),
       shownThisSession: readSessionShown(userId),
       followUpAt: followUpAt.current,
     });
-    if (!setupPage && facts && known) leftSetup.current = null;
+    if (!setupPage && facts && known) leftSetupHere.delete(leftKey);
     if (plan.nudge && facts) {
       const nudge = plan.nudge;
       markShown(userId, now);

@@ -243,6 +243,35 @@ describe("the setup nudges", () => {
     await expect.poll(device.location).toBe(appUrls.setup(TEST_GROUP.id, "profile"));
   });
 
+  test("setup left straight to account settings: back in the group, help shows at once, before its hour", async () => {
+    knownSettings();
+    await openNew({
+      route: [
+        {
+          path: "/app/groups/:groupId/timeline",
+          module: {
+            default: () => <Link to={appUrls.setup(TEST_GROUP.id, "providers")}>Set up providers</Link>,
+          },
+        },
+        {
+          path: "/app/groups/:groupId/setup/:step",
+          module: { default: () => <Link to={appUrls.settings("contact")}>Account settings</Link> },
+        },
+        {
+          path: "/app/settings/contact",
+          module: { default: () => <Link to={TIMELINE}>Back to the group</Link> },
+        },
+      ],
+    });
+    await expect.element(nudge("help")).toBeVisible();
+    await userEvent.click(page.getByRole("link", { name: "Set up providers" }));
+    await userEvent.click(page.getByRole("link", { name: "Account settings" }));
+    await expect.element(page.getByRole("link", { name: "Back to the group" })).toBeVisible();
+    await expect.poll(anyNudge).toBeNull();
+    await userEvent.click(page.getByRole("link", { name: "Back to the group" }));
+    await expect.element(nudge("help")).toBeVisible();
+  });
+
   test("a nudge stays 120 s", async () => {
     expect(SETUP_NUDGE_TIMEOUT).toBe(120_000);
     fixClock();
