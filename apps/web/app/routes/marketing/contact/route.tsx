@@ -24,20 +24,26 @@ export default function Page() {
   const words = CONTENT[useSiteLanguage()];
   return (
     <section aria-labelledby="page-heading" className={BAND_ALT}>
-      <div className={`${CONTAINER} ${SECTION} grid gap-10 md:grid-cols-[2fr_3fr] md:gap-14`}>
+      <div
+        className={`${CONTAINER} ${SECTION} grid gap-10 min-[901px]:grid-cols-[2fr_3fr] min-[901px]:grid-rows-[auto_1fr] min-[901px]:gap-x-14 min-[901px]:gap-y-8`}
+      >
         <div>
           <h1 id="page-heading" className={H1}>
             {words.heading}
           </h1>
           <p className={`mt-5 ${LEAD}`}>{words.lead}</p>
+        </div>
+        <div className="min-[901px]:col-start-2 min-[901px]:row-span-2 min-[901px]:row-start-1">
+          <ContactForm copy={words.form} />
+        </div>
+        <div className="min-[901px]:col-start-1 min-[901px]:row-start-2">
           {words.notes.map((note) => (
-            <div key={note.heading} className="mt-8">
+            <div key={note.heading} className="mt-5 rounded-2xl bg-base-100 p-4 text-base first:mt-0">
               <h2 className={H3}>{note.heading}</h2>
               <p className="mt-2 leading-relaxed text-base-content/80">{note.body}</p>
             </div>
           ))}
         </div>
-        <ContactForm copy={words.form} />
       </div>
     </section>
   );
