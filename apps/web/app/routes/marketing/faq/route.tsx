@@ -6,7 +6,7 @@ import type { Route } from "./+types/route";
 
 import type { FaqGroup, FaqItem } from "../sections/types";
 import { FaqList } from "../sections/PageSections";
-import { CONTAINER, H1 } from "../sections/look";
+import { CONTAINER } from "../sections/look";
 import { pagePath } from "../site/pages";
 import { metaLanguage, useSiteLanguage } from "../site/language";
 import { faqPageJsonLd, marketingMeta, pageMeta, siteUrlFrom } from "../site/meta";
@@ -34,9 +34,12 @@ function normalize(text: string) {
   return text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/[’']/g, "").trim();
 }
 
+/** The words of a search, normalized. */
+const searchTerms = (query: string) => normalize(query).split(/\s+/).filter(Boolean);
+
 /** The groups' questions whose group heading, question or answer hold every word of `query`; a group with none left goes. */
 export function matchFaq(groups: FaqGroup[], query: string): FaqGroup[] {
-  const terms = normalize(query).split(/\s+/).filter(Boolean);
+  const terms = searchTerms(query);
   if (!terms.length) return groups;
   return groups
     .map((group) => ({
@@ -55,7 +58,7 @@ export default function Faq() {
   const [query, setQuery] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const groups = matchFaq(page.groups, query);
-  const searching = query.trim().length > 0;
+  const searching = searchTerms(query).length > 0;
   const count = groups.reduce((n, group) => n + group.items.length, 0);
   const tools = page.tools;
   function clear() {
@@ -72,12 +75,18 @@ export default function Faq() {
           className={`${CONTAINER} grid items-center gap-8 py-7 min-[901px]:grid-cols-[1.15fr_1fr] min-[901px]:py-13`}
         >
           <div>
-            <h1 id="page-heading" className={H1}>
+            <h1
+              id="page-heading"
+              className="text-[clamp(2rem,3.5vw,3rem)] leading-[1.1] font-bold tracking-[-0.045em]"
+            >
               {page.intro.heading}
             </h1>
             <p className="mt-3.5">
               {tools.help}{" "}
-              <Link to={pagePath("contact", language)} className="link font-semibold whitespace-nowrap">
+              <Link
+                to={pagePath("contact", language)}
+                className="font-semibold whitespace-nowrap text-primary-ink hover:underline"
+              >
                 {tools.contact} →
               </Link>
             </p>
@@ -111,7 +120,18 @@ export default function Faq() {
         </div>
       </section>
       <div role="status" className={CONTAINER}>
-        {searching && <p className="py-6">{count ? `${tools.matches} (${count})` : tools.empty}</p>}
+        {searching && (
+          <p className="py-6">
+            {count ? `${tools.matches} (${count})` : tools.empty}{" "}
+            <button
+              type="button"
+              onClick={clear}
+              className="ml-2.5 cursor-pointer font-semibold whitespace-nowrap text-primary-ink"
+            >
+              {tools.clear}
+            </button>
+          </p>
+        )}
       </div>
       <FaqList groups={groups} />
     </>

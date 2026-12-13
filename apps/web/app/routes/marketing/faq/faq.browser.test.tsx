@@ -74,7 +74,7 @@ test("the English FAQ shows every answer closed, opens one with Enter, and finds
   );
   await expect
     .element(screen.getByRole("status"))
-    .toHaveTextContent(`${content.tools.matches} (${items().length})`);
+    .toHaveTextContent(`${content.tools.matches} (${items().length}) ${content.tools.clear}`);
   // A group's heading finds all its questions.
   await userEvent.fill(box, "your data");
   const group = content.groups.find((g) => g.heading === "Your data")!;
@@ -89,9 +89,12 @@ test("the English FAQ shows every answer closed, opens one with Enter, and finds
 
   await userEvent.fill(box, "zzzqqq");
   expect(items()).toHaveLength(0);
-  await expect.element(screen.getByRole("status")).toHaveTextContent(content.tools.empty);
+  await expect
+    .element(screen.getByRole("status"))
+    .toHaveTextContent(`${content.tools.empty} ${content.tools.clear}`);
 
-  await userEvent.click(screen.getByRole("button", { name: content.tools.clear }));
+  // The status line's own clear control (the box's is the first of the two).
+  await userEvent.click(screen.getByRole("status").getByRole("button", { name: content.tools.clear }));
   expect(items()).toHaveLength(faqItems.length);
   expect(document.activeElement).toBe(box.element());
   expect(items().every((d) => !d.open)).toBe(true);
@@ -125,8 +128,10 @@ test("the Spanish FAQ finds a word ignoring accents and case, says when nothing 
   expect(jsonLd("es/faq")).toEqual(everySpanish);
 
   await userEvent.fill(box, "zzzqqq");
-  await expect.element(screen.getByRole("status")).toHaveTextContent(contentEs.tools.empty);
-  await userEvent.click(screen.getByRole("button", { name: contentEs.tools.clear }));
+  await expect
+    .element(screen.getByRole("status"))
+    .toHaveTextContent(`${contentEs.tools.empty} ${contentEs.tools.clear}`);
+  await userEvent.click(screen.getByRole("button", { name: contentEs.tools.clear }).first());
   expect(items()).toHaveLength(faqItemsEs.length);
   expect(document.activeElement).toBe(box.element());
 });
