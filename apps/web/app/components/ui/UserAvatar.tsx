@@ -86,6 +86,11 @@ export function UserAvatar({
   );
 }
 
+/** An avatar's space, empty: for a person whose name and picture aren't read yet, so nothing moves when they are. */
+export function AvatarSpace({ size = "sm" }: { size?: AvatarSize }) {
+  return <span aria-hidden="true" className={`inline-flex shrink-0 ${SIZE[size]}`} />;
+}
+
 /** A "+N" disc the size of an avatar. */
 export function MoreAvatar({ count, size = "sm" }: { count: number; size?: AvatarSize }) {
   return (
