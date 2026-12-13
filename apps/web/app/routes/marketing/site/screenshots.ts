@@ -1,6 +1,6 @@
-import { SCREENSHOT_FRAMES, type ScreenshotFrame } from "./screenshotFrames";
 import { DEFAULT_LANGUAGE, type Language } from "@caretook/data/language";
 
+import { SCREENSHOT_FRAMES, type ScreenshotFrame } from "./screenshotFrames";
 import { SCREENSHOT_MANIFEST, type ScreenshotUrls } from "./screenshotManifest";
 
 /**
