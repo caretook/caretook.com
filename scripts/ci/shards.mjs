@@ -32,8 +32,9 @@
 // verdict books tabled files at table seconds too, so a refresh moves its booked total
 // along with the ceiling, and a total booked from the old table says nothing about the
 // new ceiling. When the total rose since the previous table and sits
-// within 1% of the ceiling or over it, it files one prune item, unless an open item
-// in either blocking backlog topic (PRUNE_BLOCKERS) already stands.
+// within 1% of the ceiling or over it, it files one triaged prune item (PRUNE_PRD), unless
+// an open prune item there or any open item in PRUNE_BLOCKER already stands; a refused
+// filing is reported on stderr and leaves the written table and ceiling as they are.
 //
 // Node's own modules only (and `gh` for the refresh, census and pace; `git` for the pace's table).
 import { execFileSync } from "node:child_process";
@@ -48,9 +49,11 @@ export const DURATIONS_FILE = new URL("./component-durations.json", import.meta.
 export const CEILINGS_FILE = new URL("./ceilings.json", import.meta.url);
 /** The ceiling's tier: its project in the table (the second zone's stays outside it). */
 const CEILING_TIER = "web:components";
-/** The prune item's topic, and the topics whose open items stop it being filed. */
-const PRUNE_PRD = "test-prune";
-const PRUNE_BLOCKERS = ["test-budget", PRUNE_PRD];
+/** The prune item's topic and its title's start: an open item there with that title stops another. */
+const PRUNE_PRD = "fixes-tooling";
+const PRUNE_TITLE = "Prune the component tests";
+/** A topic any of whose open items stops the prune item being filed. */
+const PRUNE_BLOCKER = "test-budget";
 /** The backlog's open statuses. */
 const OPEN = new Set(["inbox", "triaged", "in-progress"]);
 /** The jobs whose logs refresh the table: the unit and components tiers' shards. */
@@ -256,26 +259,28 @@ export function ratchetCeiling({ total, previousTotal = null, ceiling }) {
 }
 
 /**
- * The prune item's filer: through `risa`, it lists the open items of each blocking
- * topic and files one item under the prune topic only when none is open.
+ * The prune item's filer: through `risa`, it files one triaged item under the prune
+ * topic only when no item of the blocking topic and no prune item there is open.
  * @param {(args: string[]) => string} risa runs `risa <args>`, returns its stdout
  * @returns {(at: { total: number, ceiling: number }) => boolean} whether it filed
  */
 export function pruneFiler(risa) {
   return ({ total, ceiling }) => {
-    for (const prd of PRUNE_BLOCKERS) {
-      const items = /** @type {{ status?: string }[]} */ (
+    const open = (/** @type {string} */ prd) =>
+      /** @type {{ status?: string, title?: string }[]} */ (
         JSON.parse(risa(["backlog", "list", "--prd", prd, "--json"]) || "[]")
-      );
-      if (items.some((i) => OPEN.has(String(i.status)))) return false;
-    }
+      ).filter((i) => OPEN.has(String(i.status)));
+    if (open(PRUNE_BLOCKER).length) return false;
+    if (open(PRUNE_PRD).some((i) => String(i.title).startsWith(PRUNE_TITLE))) return false;
     risa([
       "backlog",
       "add",
       "change",
-      `Prune the component tests: the ${CEILING_TIER} tier is at ${total} s of its ${ceiling} s ceiling`,
+      `${PRUNE_TITLE}: the ${CEILING_TIER} tier is at ${total} s of its ${ceiling} s ceiling`,
       "--prd",
       PRUNE_PRD,
+      "--status",
+      "triaged",
       "--anyway",
       "--note",
       `The table refresh found the tier's total rose to ${total} s, within 1% of its ${ceiling} s ceiling ` +
@@ -319,7 +324,9 @@ function shardLogs(cmd, runId, io) {
  *   read: () => Record<string, number>,
  *   write: (text: string) => void,
  *   filePrune: (at: { total: number, ceiling: number }) => boolean,
- * }} CeilingIo the table before the refresh, the ceilings file, and the prune item's filer
+ *   warn: (line: string) => void,
+ * }} CeilingIo the table before the refresh, the ceilings file, the prune item's filer,
+ *   and where a refused filing is reported (stderr)
  */
 
 /**
@@ -382,12 +389,21 @@ function ratchet(
     "the verdict books tabled files at the table's seconds, so its next total falls or rises with this one; " +
       "a total an earlier run booked came from the old table",
   );
-  if (next.prune)
-    log(
-      io.filePrune({ total, ceiling: next.ceiling })
-        ? "filed a prune item (prd=test-prune)"
-        : "a prune item is due, but an open test-budget or test-prune item stands: none filed",
+  if (!next.prune) return;
+  // A refused filing is reported, not thrown: the table and ceiling are written by now.
+  let filed;
+  try {
+    filed = io.filePrune({ total, ceiling: next.ceiling });
+  } catch (e) {
+    return io.warn(
+      `a prune item is due, but filing it failed: ${e instanceof Error ? e.message : String(e)}`,
     );
+  }
+  log(
+    filed
+      ? `filed a prune item (prd=${PRUNE_PRD})`
+      : `a prune item is due, but an open ${PRUNE_BLOCKER} item or ${PRUNE_PRD} prune item stands: none filed`,
+  );
 }
 
 /** @typedef {{ project: string, files: number, tests: number, skipped: number, seconds: number }} CensusRow */
@@ -739,6 +755,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
         read: () => JSON.parse(readFileSync(CEILINGS_FILE, "utf8")),
         write: (text) => writeFileSync(CEILINGS_FILE, text),
         filePrune: pruneFiler((args) => execFileSync("risa", args, { encoding: "utf8" })),
+        warn: (line) => console.error(line),
       },
     });
 }
