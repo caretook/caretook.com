@@ -64,6 +64,5 @@ export const H3 = "text-xl font-semibold";
 /** The founders' own words, quoted: Georgia by name, as `font-serif` is another face in Safari. */
 export const SERIF = "font-[family-name:Georgia,serif] italic";
 
-/** The lead under a page's `h1`, and the quieter intro under an `h2`. */
+/** The lead under a page's `h1`. */
 export const LEAD = "text-lg leading-relaxed text-base-content/80 sm:text-xl";
-export const INTRO = "text-lg leading-relaxed text-base-content/80";
