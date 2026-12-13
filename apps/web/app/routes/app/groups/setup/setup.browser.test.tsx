@@ -4,7 +4,15 @@ import type { GroupRole } from "../../../../../test/fixtures";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../../test/device";
-import { condition, fx, recordTag, tag, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
+import {
+  condition,
+  fx,
+  recordTag,
+  tag,
+  TEST_GROUP,
+  TEST_RECIPIENT,
+  TEST_USER,
+} from "../../../../../test/fixtures";
 import { found } from "../../../../../test/found";
 import * as profileAllergies from "../profile/allergies/route";
 import * as profileEditCondition from "../profile/conditions/edit/route";
@@ -111,7 +119,7 @@ const option = (text: string) =>
   [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
     (o) => o.firstElementChild?.textContent === text,
   );
-const GROUP_NAME = TEST_GROUP.name;
+const GROUP_NAME = TEST_RECIPIENT.preferredName;
 const next = () => userEvent.click(page.getByRole("link", { name: "Next" }));
 
 describe("a condition's sheets", () => {
