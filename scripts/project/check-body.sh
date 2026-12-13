@@ -21,6 +21,11 @@
 #   A slice or quick check whose diff's only package changes are i18n catalogs runs,
 #   of those related integration tests, only the ones the catalogs reach by the module
 #   graph (catalog-reach.mjs), and its opening line says so and how many it kept.
+#   One whose diff is only Markdown runs Prettier on those files, the guard tests
+#   that read Markdown by path, the check-areas lint and the docs budget, no more.
+#   One whose related integration tests are half of them or more says so.
+#   (`--changed` takes every test for a package.json only at the root or in the
+#   workspace: vitest.config.ts's forceRerunTriggers.)
 #   full:  what `pnpm check` runs, then the build budget
 # A slice or quick check writes "<test files run> <test files in all>" to
 # $RISA_CHECK_COUNTS when it is set (the tool logs them).
@@ -76,6 +81,16 @@ bundle_diff() {
 }
 budget=0
 if [[ $mode != full ]] && bundle_diff; then budget=1; fi
+# A slice or quick check whose diff is only Markdown (md_files, those still there)
+# runs no typecheck, lint or test but the guards that read Markdown by path
+# (md_guards: a plan's or area doc's name in a code comment); Prettier on those files,
+# the check-areas lint and the docs budget. A diff git can't list isn't.
+md_only=0 md_files=() md_guards=(scripts/build/planRefs.test.mjs)
+if [[ $mode != full ]] && md_diff=$(git diff --name-only --no-renames "$base" --) &&
+  [[ -n $md_diff ]] && ! grep -qv '\.md$' <<< "$md_diff"; then
+  md_only=1
+  while IFS= read -r f; do [[ ! -f $f ]] || md_files+=("$f"); done <<< "$md_diff"
+fi
 also=""
 ((budget == 0)) || also=", then the build budget"
 files() { pnpm exec vitest list --filesOnly "$@" | awk '/\.test\.[a-z]+$/ {print $NF}' | sort -u; }
@@ -85,7 +100,7 @@ files() { pnpm exec vitest list --filesOnly "$@" | awk '/\.test\.[a-z]+$/ {print
 # (catalog-reach.mjs: the rule and when it can't be sure). Unsure, or a listing or
 # reader that fails, runs today's selection and says why. narrowed_int: the kept tests.
 narrowed=0 narrowed_int="" related_what="the integration tests related to the diff"
-if [[ $mode != full ]] && diff_files=$(git diff --name-only --no-renames "$base" --) &&
+if [[ $mode != full ]] && ((md_only == 0)) && diff_files=$(git diff --name-only --no-renames "$base" --) &&
   node "$here/catalog-reach.mjs" --probe <<< "$diff_files"; then
   verdict=""
   if files --project integration --changed "$base" > "$work/related"; then
@@ -102,10 +117,13 @@ if [[ $mode != full ]] && diff_files=$(git diff --name-only --no-renames "$base"
     echo "Not narrowed to what the diff's i18n catalogs reach: ${verdict#whole }" >&2
   fi
 fi
-case $mode in
+if ((md_only)); then
+  label=Slice; [[ $mode == slice ]] || label=Quick
+  echo "$label check against ${base:0:7}: the diff changes only Markdown, so Prettier on its ${#md_files[@]} file(s), the guard tests that read Markdown by path, the check-areas lint and the docs budget; no typecheck, lint or other test"
+else case $mode in
   slice) echo "Slice check against ${base:0:7}: typecheck, lint, format, every unit test, $related_what, its companion tests, and the integration and component tests it adds or edits$also" ;;
   quick) echo "Quick check against ${base:0:7}: typecheck, lint, format, every unit test, $related_what, its companion tests, and the component tests it adds or edits$also" ;;
-esac
+esac; fi
 
 step() { [[ -z $state ]] || printf '%s\n' "$1" > "$state/step"; }
 # clock NAME: time what runs next as NAME. begin STEP [NAME]: STEP starts (and
@@ -196,6 +214,15 @@ tests() {
 }
 
 selection=() targets=()
+if ((md_only)); then
+  begin format
+  ((${#md_files[@]} == 0)) || pnpm exec prettier --check "${md_files[@]}"
+  projects=(--project project:unit) targets=("${md_guards[@]}")
+  tests unit
+  begin lint; node scripts/project/check-areas.mjs lint
+  begin docs; pnpm docs:budget
+  exit 0
+fi
 static
 if [[ $mode == full ]]; then
   projects=(--project '!tooling:browser' --project '!project:tooling')
@@ -213,7 +240,7 @@ else
   # nor `--changed` pick. A diff git can't list runs every rule's tests, and says so; a
   # failing reader fails the check. comp_int: the integration companions, for a quick
   # check's second run.
-  listed=1 all_int=0 comp_int=()
+  listed=1 all_int=0 comp_int=() reach=0
   if changed=$(git diff --name-only --no-renames "$base" --); then
     companions=$(printf '%s\n' "$changed" | node "$here/check-companions.mjs")
   else
@@ -236,6 +263,7 @@ else
   if [[ $mode == slice ]]; then
     if ((narrowed)) || { ((listed)) && related=$(files --project integration --changed "$base"); }; then
       ((narrowed == 0)) || related=$narrowed_int
+      reach=$(grep -c . <<< "$related" || true)
       own=" ${own_int[*]-} "
       while IFS= read -r f; do
         [[ -n $f && $own != *" $f "* ]] || continue
@@ -261,6 +289,7 @@ else
   if [[ $mode == quick ]]; then
     if ((narrowed)) || related=$(files --project integration --changed "$base"); then
       ((narrowed == 0)) || related=$narrowed_int
+      reach=$(grep -c . <<< "$related" || true)
       for f in ${comp_int[@]+"${comp_int[@]}"}; do
         [[ $'\n'"$related"$'\n' == *$'\n'"$f"$'\n'* ]] || extra_int+=("$f")
       done
@@ -269,7 +298,16 @@ else
       no_related_list
     fi
   fi
-  all=$(files --project '!tooling:browser' --project '!project:tooling' | grep -c . || true)
+  all_list=$(files --project '!tooling:browser' --project '!project:tooling')
+  all=$(grep -c . <<< "$all_list" || true)
+  # A diff that reaches half the integration tests or more through what it imports (a
+  # shared module or index, as the data models' or the errors') runs them all, past a
+  # quick check's usual time: say so, and name the changed modules (up to five).
+  int_all=$(grep -c '\.int\.test\.ts$' <<< "$all_list" || true)
+  if ((all_int == 0 && int_all > 0 && reach * 2 >= int_all)); then
+    shared=$(grep -E '^(apps|packages)/.*\.[cm]?[jt]sx?$' <<< "${changed:-}" | grep -vE '\.test\.[a-z]+$' | head -n 5 | paste -sd ' ' - || true)
+    echo "The diff reaches $reach of the $int_all integration tests through what it changes${shared:+ ($shared)}: a shared module reaches most of them, so the integration step runs long"
+  fi
   run=$( { files "${unit[@]}"
            if [[ $mode == quick ]]; then printf '%s\n' "$related"; fi
            if ((all_int)); then files --project integration; fi

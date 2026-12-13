@@ -40,6 +40,7 @@ let root, bin, calls, state;
 // $STUB_CODE is a failed first run's exit code (default 1).
 // $STUB_NY, comma-separated files, stands in for web:components:ny's include list.
 // $STUB_RELATED, comma-separated files, are what a `--changed` listing names.
+// $STUB_ALL, comma-separated files, are what a listing of every Node and browser test names.
 const STUB = `#!/usr/bin/env node
 const fs = require("node:fs");
 const args = process.argv.slice(2);
@@ -53,6 +54,8 @@ if (args.includes("list") && args.includes("web:components:ny"))
     if (args.some((a) => file.includes(a))) console.log("[web:components:ny (chromium)] " + file);
 if (args.includes("list") && args.includes("--changed"))
   for (const file of (process.env.STUB_RELATED || "").split(",").filter(Boolean)) console.log("[integration] " + file);
+if (args.includes("list") && args.includes("!tooling:browser"))
+  for (const file of (process.env.STUB_ALL || "").split(",").filter(Boolean)) console.log("[all] " + file);
 const out = args.find((a) => a.startsWith("--outputFile.json="))?.split("=")[1];
 if (!out) process.exit(0);
 const unhandled =
@@ -128,9 +131,10 @@ const body = (args, fail = "", extra = {}) => {
       STUB_TITLE: "",
       STUB_NY: "",
       STUB_RELATED: "",
+      STUB_ALL: "",
       STUB_RESULTS: "",
       STUB_CODE: "",
-      STUB_DIFF: "docs/x.md",
+      STUB_DIFF: "scripts/x.mjs",
       STUB_GIT: "",
       RISA_CHECK_STATE: state,
       RISA_CHECK_COUNTS: "",
@@ -413,6 +417,62 @@ describe("check-body.sh", () => {
       rmSync(join(root, "packages"), { recursive: true, force: true });
       rmSync(join(root, "apps"), { recursive: true, force: true });
       rmSync(counts, { force: true });
+    }
+  });
+
+  describe("a diff that is only Markdown (B-2033)", () => {
+    it("a slice or quick check runs Prettier on its files, the Markdown guards, the lint and the docs budget, no more", () => {
+      mkdirSync(join(root, "ops"), { recursive: true });
+      writeFileSync(join(root, "ops/drill.md"), "");
+      try {
+        for (const mode of ["slice", "quick"]) {
+          const r = body([mode, "base"], "", { STUB_DIFF: "ops/drill.md,ops/gone.md" });
+          expect(r.status).toBe(0);
+          expect(r.ran).toEqual([
+            "exec prettier --check ops/drill.md",
+            "exec vitest run --project project:unit scripts/build/planRefs.test.mjs",
+            "docs:budget",
+          ]);
+          expect(r.out.split("\n")[0]).toMatch(/only Markdown/);
+        }
+        const failed = body(["slice", "base"], "exec prettier", { STUB_DIFF: "ops/drill.md" });
+        expect(failed.status).toBe(7);
+        expect(failed.step).toBe("format");
+      } finally {
+        rmSync(join(root, "ops"), { recursive: true, force: true });
+      }
+    });
+
+    it("Markdown beside any other file, or a full check, runs the whole check", () => {
+      const mixed = body(["slice", "base"], "", { STUB_DIFF: "ops/drill.md,scripts/build/pins.mjs" });
+      expect(afterStatic(mixed)).toEqual([UNIT, "docs:budget"]);
+      expect(afterStatic(body(["full", "base"], "", { STUB_DIFF: "ops/drill.md" }))).toEqual([
+        ALL,
+        "docs:budget",
+        "build:budget",
+      ]);
+    });
+  });
+
+  it("a check whose related integration tests are half of them or more says so, naming the changed modules (B-2042)", () => {
+    const ALL_FILES = "a.int.test.ts,b.int.test.ts,c.int.test.ts,d.int.test.ts,x.test.ts";
+    const diff = "packages/data/src/models/index.ts,packages/data/src/models/x.int.test.ts,docs/x.md";
+    for (const mode of ["slice", "quick"]) {
+      const wide = body([mode, "base"], "", {
+        STUB_DIFF: diff,
+        STUB_RELATED: "a.int.test.ts,b.int.test.ts",
+        STUB_ALL: ALL_FILES,
+      });
+      expect(wide.status).toBe(0);
+      expect(wide.out).toMatch(
+        /reaches 2 of the 4 integration tests .*\(packages\/data\/src\/models\/index\.ts\)/,
+      );
+      const narrow = body([mode, "base"], "", {
+        STUB_DIFF: diff,
+        STUB_RELATED: "a.int.test.ts",
+        STUB_ALL: ALL_FILES,
+      });
+      expect(narrow.out).not.toMatch(/integration tests through what it changes/);
     }
   });
 
