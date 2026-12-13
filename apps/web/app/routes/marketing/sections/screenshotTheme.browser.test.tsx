@@ -12,7 +12,7 @@ import { Screenshot } from "./PageSections";
 // picture is visible at a time.
 
 const name = Object.keys(SCREENSHOT_MANIFEST)[0] as ScreenshotName;
-const urls = SCREENSHOT_MANIFEST[name]!;
+const urls = SCREENSHOT_MANIFEST[name]!.en!;
 const themeOf = (url: string) =>
   [urls.light[420], urls.light[840]].includes(url)
     ? "light"

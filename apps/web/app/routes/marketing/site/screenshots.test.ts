@@ -28,7 +28,7 @@ describe("screenshots", () => {
   it("every picture a page uses is uploaded, both themes at 420 and 840, on the manifest's host", () => {
     expect(SCREENSHOT_ORIGIN).toMatch(/^https:\/\//);
     for (const [where, ref] of used) {
-      const urls = SCREENSHOT_MANIFEST[ref.name];
+      const urls = SCREENSHOT_MANIFEST[ref.name]?.en;
       expect(urls, `${where}: ${ref.name}`).toBeDefined();
       for (const theme of ["light", "dark"] as const) {
         for (const width of [420, 840] as const) {
@@ -44,7 +44,7 @@ describe("screenshots", () => {
 
   it("gives each theme a srcset of both widths, and the light 420 as the plain src", () => {
     const [, ref] = used[0] ?? [];
-    const urls = ref && SCREENSHOT_MANIFEST[ref.name];
+    const urls = ref && SCREENSHOT_MANIFEST[ref.name]?.en;
     if (!ref || !urls) throw new Error("no picture in use");
     expect(screenshotSources(ref.name)).toEqual({
       light: `${urls.light[420]} 420w, ${urls.light[840]} 840w`,
