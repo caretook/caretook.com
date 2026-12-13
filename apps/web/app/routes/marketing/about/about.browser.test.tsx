@@ -3,9 +3,10 @@ import { openMarketing, scrollsSideways } from "../marketingWorld";
 import { content } from "./content";
 import { contentEs } from "./content.es";
 
-// About in both languages (English wide, Spanish on a phone): each section has its own heading, every paragraph shows once, no placeholder, no sideways scroll.
+// About in both languages (English wide and on a tablet, Spanish on a phone): each section has its own heading, every paragraph shows once, no placeholder, no sideways scroll; why and what we believe share a row except on the phone.
 test.for([
   ["/about", 1280, content],
+  ["/about", 820, content],
   ["/es/about", 420, contentEs],
 ] as const)(
   "%s at %i holds each section and paragraph once, with no placeholder",
@@ -30,6 +31,8 @@ test.for([
       document.querySelector('main :is([role="img"], img, figure, .badge)'),
       "no frame or placeholder",
     ).toBeNull();
+    const top = (id: string) => document.getElementById(id)?.getBoundingClientRect().top;
+    expect(top("why") === top("what-we-believe"), "why beside what we believe").toBe(width > 760);
     expect(scrollsSideways(), "no horizontal scroll").toBe(false);
   },
 );

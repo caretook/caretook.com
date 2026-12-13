@@ -22,7 +22,8 @@ export function meta({ matches }: Route.MetaArgs) {
 }
 
 const SERIF = "font-[family-name:Georgia,serif] italic";
-const TWO_UP = "grid min-[901px]:grid-cols-2 min-[901px]:gap-16";
+/** Two columns, stacked at 760 px and under: this page's own edge, not the site's 900. */
+const TWO_UP = "grid min-[761px]:grid-cols-2 min-[761px]:gap-[clamp(2rem,5vw,5rem)]";
 /** The lower sections' `h2`, smaller than the site's: the story leads this page. */
 const SMALL_H2 = "text-[clamp(1.6rem,2.45vw,2rem)] leading-tight font-bold tracking-[-0.035em] text-balance";
 
@@ -78,20 +79,20 @@ export default function About() {
   return (
     <>
       <header className="border-b border-(--line) bg-linear-115 from-(--wash) via-base-100 via-70% to-(--cream)">
-        <div className={`${CONTAINER} ${TWO_UP} items-center gap-4 py-6 min-[901px]:py-10`}>
+        <div className={`${CONTAINER} ${TWO_UP} items-center gap-4 py-6 min-[761px]:py-10`}>
           <h1 className="text-[clamp(2.25rem,4.3vw,3.5rem)] leading-[1.08] font-bold tracking-[-0.05em] text-balance">
             {words.intro.heading}
           </h1>
-          <p className="text-base text-pretty min-[901px]:text-[1.15rem] min-[901px]:leading-[1.55]">
+          <p className="text-base text-pretty min-[761px]:text-[1.15rem] min-[761px]:leading-[1.55]">
             {words.intro.lead}
           </p>
         </div>
       </header>
       <section id={story.id} aria-labelledby={`${story.id}-heading`} className={`${CONTAINER} scroll-mt-20`}>
-        <div className="py-8 min-[901px]:py-14">
+        <div className="py-8 min-[761px]:py-14">
           <h2
             id={`${story.id}-heading`}
-            className="mb-2 text-base font-semibold tracking-wide text-primary-ink min-[901px]:mb-4"
+            className="mb-2 text-base font-semibold tracking-wide text-primary-ink min-[761px]:mb-4"
           >
             {story.heading}
           </h2>
@@ -101,13 +102,13 @@ export default function About() {
             {opening}
           </p>
         </div>
-        <div className="mx-auto max-w-2xl pb-9 text-[1.06rem] leading-[1.65] text-pretty min-[901px]:pb-14 min-[901px]:text-[1.16rem] min-[901px]:leading-[1.75]">
+        <div className="mx-auto max-w-2xl pb-9 text-[1.06rem] leading-[1.65] text-pretty min-[761px]:pb-14 min-[761px]:text-[1.16rem] min-[761px]:leading-[1.75]">
           {paragraphs.map((p, i) => (
             <p
               key={p}
               className={
                 i === paragraphs.length - 1
-                  ? `${SERIF} mt-8 border-s-[3px] border-primary ps-4 text-xl leading-normal min-[901px]:ps-6 min-[901px]:text-2xl`
+                  ? `${SERIF} mt-8 border-s-[3px] border-primary ps-4 text-xl leading-normal min-[761px]:ps-6 min-[761px]:text-2xl`
                   : i > 0
                     ? "mt-5"
                     : ""
@@ -119,7 +120,7 @@ export default function About() {
         </div>
       </section>
       <div className="bg-(--cream)">
-        <div className={`${CONTAINER} ${TWO_UP} items-start gap-8 py-9 min-[901px]:py-13`}>
+        <div className={`${CONTAINER} ${TWO_UP} items-start gap-8 py-9 min-[761px]:py-13`}>
           <Block section={byId("why")} />
           <Block section={byId("what-we-believe")} />
         </div>
@@ -127,17 +128,17 @@ export default function About() {
       <section
         id={founders.id}
         aria-labelledby={`${founders.id}-heading`}
-        className={`${CONTAINER} scroll-mt-20 py-10 min-[901px]:py-12`}
+        className={`${CONTAINER} scroll-mt-20 py-10 sm:py-12`}
       >
         <h2 id={`${founders.id}-heading`} className={SMALL_H2}>
           {founders.heading}
         </h2>
-        <div className="mt-5 grid gap-5 min-[901px]:grid-cols-2">
+        <div className="mt-4 grid gap-4 min-[761px]:mt-5 min-[761px]:grid-cols-2 min-[761px]:gap-5">
           {founders.subsections?.map((person) => (
             <Person
               key={person.heading}
               person={person}
-              className="rounded-[1.25rem] bg-(--wash) p-5 min-[901px]:p-6"
+              className="rounded-[1.25rem] bg-(--wash) p-5 min-[761px]:p-6"
             />
           ))}
         </div>
@@ -145,9 +146,9 @@ export default function About() {
       <section
         id={thanks.id}
         aria-labelledby={`${thanks.id}-heading`}
-        className={`${CONTAINER} scroll-mt-20 pb-10 min-[901px]:pb-12`}
+        className={`${CONTAINER} scroll-mt-20 pb-10 sm:pb-12`}
       >
-        <div className="grid gap-6 border-t border-(--line) pt-8 min-[901px]:grid-cols-[1fr_2fr]">
+        <div className="grid gap-4 border-t border-(--line) pt-8 min-[761px]:grid-cols-[1fr_2fr] min-[761px]:gap-6">
           <h2 id={`${thanks.id}-heading`} className={SMALL_H2}>
             {thanks.heading}
           </h2>
