@@ -133,10 +133,43 @@ describe("the install page", () => {
     await expect.poll(device.location).toBe(TIMELINE);
   });
 
-  test("on Android with no prompt offered, the browser's menu steps", async () => {
+  test("on Android with no prompt offered, the browser's menu steps, for each group joined; once the prompt is accepted the install part stays, with nothing left to do", async () => {
     phone(ANDROID);
-    await open(WELCOME, "viewer");
+    const first = await open(WELCOME, "viewer");
     await expect.poll(way).toBe("menu");
+    await first.screen.unmount();
+    const SECOND = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1b02";
+    await renderWithDevice({
+      route: ROUTES,
+      url: appUrls.welcome(SECOND),
+      role: null,
+      noSetupRecord: true,
+      fixtures: [
+        fx.group({ id: SECOND, name: "Lindqvist Family" }),
+        fx.recipient({ id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1c02", groupId: SECOND, name: "Ola Lindqvist" }),
+        fx.person({ role: "owner", groupId: SECOND }),
+        fx.member({
+          userId: TEST_USER.id,
+          groupId: SECOND,
+          role: "caretaker",
+          createdAt: new Date(Date.now() - 3_600_000).toISOString(),
+        }),
+      ],
+    });
+    await expect.poll(way).toBe("menu");
+    const prompt = vi.fn(() => Promise.resolve());
+    const userChoice = Promise.resolve({ outcome: "accepted" as const });
+    window.dispatchEvent(Object.assign(new Event("beforeinstallprompt"), { prompt, userChoice }));
+    await expect.poll(way).toBe("prompt");
+    await userEvent.click(page.getByRole("button", { name: "Install", exact: true }));
+    await expect.poll(way).toBe("none");
+    expect(prompt).toHaveBeenCalledOnce();
+    await expect
+      .element(page.getByRole("heading", { name: textOf(setup)("install.title"), level: 2 }))
+      .toBeVisible();
+    expect(document.querySelector("[data-setup-install]")?.textContent).toBe(
+      textOf(setup)("install.nothing"),
+    );
   });
 
   test("in the installed app, and on a computer, the steps aren't on the page", async () => {
@@ -147,6 +180,17 @@ describe("the install page", () => {
     expect(way()).toBeUndefined();
     await next();
     await expect.poll(device.location).toBe(TIMELINE);
+    await device.screen.unmount();
+
+    vi.restoreAllMocks();
+    Reflect.deleteProperty(navigator, "userAgent");
+    resetInstall();
+    const computer = await open(WELCOME, "viewer");
+    await expect.poll(onWelcome).not.toBeNull();
+    await computer.settle();
+    expect(way()).toBeUndefined();
+    await next();
+    await expect.poll(computer.location).toBe(TIMELINE);
   });
 });
 
