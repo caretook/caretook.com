@@ -1,7 +1,7 @@
 import type { Language } from "@caretook/data/language";
 import type { Route } from "./+types/route";
 
-import { CONTAINER, H2, H3 } from "../sections/look";
+import { CONTAINER, H3 } from "../sections/look";
 import type { ProseContent } from "../sections/types";
 import { CtaBand } from "../sections/Sections";
 import { metaLanguage, useSiteLanguage } from "../site/language";
@@ -21,15 +21,13 @@ export function meta({ matches }: Route.MetaArgs) {
   });
 }
 
-type Section = ProseContent;
-
 const SERIF = "font-[family-name:Georgia,serif] italic";
-const TWO_UP = "grid gap-8 min-[901px]:grid-cols-2 min-[901px]:gap-16";
-/** The smaller `h2` of the page's lower sections. */
-const SMALL_H2 = `${H2} sm:text-[2rem]`;
+const TWO_UP = "grid min-[901px]:grid-cols-2 min-[901px]:gap-16";
+/** The lower sections' `h2`, smaller than the site's: the story leads this page. */
+const SMALL_H2 = "text-[clamp(1.6rem,2.45vw,2rem)] leading-tight font-bold tracking-[-0.035em] text-balance";
 
 /** A section's heading and paragraphs, in the lower sections' type. */
-function Block({ section }: { section: Section }) {
+function Block({ section }: { section: ProseContent }) {
   return (
     <section id={section.id} aria-labelledby={`${section.id}-heading`} className="scroll-mt-20">
       <h2 id={`${section.id}-heading`} className={SMALL_H2}>
@@ -44,10 +42,16 @@ function Block({ section }: { section: Section }) {
   );
 }
 
-/** A person's card: name, role and what they bring. */
-function Person({ person }: { person: NonNullable<Section["subsections"]>[number] }) {
+/** A person: name, role and what they bring. */
+function Person({
+  person,
+  className,
+}: {
+  person: NonNullable<ProseContent["subsections"]>[number];
+  className?: string;
+}) {
   return (
-    <div className="rounded-3xl bg-(--wash) p-5 min-[901px]:p-6">
+    <div className={className}>
       <h3 className={H3}>{person.heading}</h3>
       {person.label && <p className="text-sm text-base-content/60">{person.label}</p>}
       {person.paragraphs.map((p) => (
@@ -62,27 +66,23 @@ function Person({ person }: { person: NonNullable<Section["subsections"]>[number
 export default function About() {
   const language = useSiteLanguage();
   const words = CONTENT[language];
-  const byId = (id: string) => {
+  const byId = (id: string): ProseContent => {
     const section = words.sections.find((s) => s.id === id);
     if (!section) throw new Error(`About has no ${id} section`);
     return section;
   };
-  const [why, beliefs, story, founders, thanks] = [
-    "why",
-    "what-we-believe",
-    "who",
-    "who-we-are",
-    "thanks",
-  ].map(byId) as [Section, Section, Section, Section, Section];
+  const story = byId("who");
+  const founders = byId("who-we-are");
+  const thanks = byId("thanks");
   const [opening, ...paragraphs] = story.paragraphs;
   return (
     <>
       <header className="border-b border-(--line) bg-linear-115 from-(--wash) via-base-100 via-70% to-(--cream)">
-        <div className={`${CONTAINER} ${TWO_UP} items-center py-6 min-[901px]:py-10`}>
+        <div className={`${CONTAINER} ${TWO_UP} items-center gap-4 py-6 min-[901px]:py-10`}>
           <h1 className="text-[clamp(2.25rem,4.3vw,3.5rem)] leading-[1.08] font-bold tracking-[-0.05em] text-balance">
             {words.intro.heading}
           </h1>
-          <p className="text-base text-pretty min-[901px]:text-[1.15rem] min-[901px]:leading-snug">
+          <p className="text-base text-pretty min-[901px]:text-[1.15rem] min-[901px]:leading-[1.55]">
             {words.intro.lead}
           </p>
         </div>
@@ -119,9 +119,9 @@ export default function About() {
         </div>
       </section>
       <div className="bg-(--cream)">
-        <div className={`${CONTAINER} ${TWO_UP} items-start py-9 min-[901px]:py-13`}>
-          <Block section={why} />
-          <Block section={beliefs} />
+        <div className={`${CONTAINER} ${TWO_UP} items-start gap-8 py-9 min-[901px]:py-13`}>
+          <Block section={byId("why")} />
+          <Block section={byId("what-we-believe")} />
         </div>
       </div>
       <section
@@ -134,7 +134,11 @@ export default function About() {
         </h2>
         <div className="mt-5 grid gap-5 min-[901px]:grid-cols-2">
           {founders.subsections?.map((person) => (
-            <Person key={person.heading} person={person} />
+            <Person
+              key={person.heading}
+              person={person}
+              className="rounded-[1.25rem] bg-(--wash) p-5 min-[901px]:p-6"
+            />
           ))}
         </div>
       </section>
