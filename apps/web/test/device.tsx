@@ -559,7 +559,7 @@ export const renderWithDevice = async (options: DeviceOptions): Promise<Device> 
  */
 export const openDevice = async (
   options: Pick<DeviceOptions, "user" | "role" | "fixtures"> = {},
-): Promise<Omit<Device, "screen" | "location" | "connect">> => {
+): Promise<Omit<Device, "screen" | "location" | "locationState" | "connect">> => {
   const user: SessionUser = options.user ?? { ...TEST_USER };
   const role = options.role === undefined ? "owner" : options.role;
   const db = await openTestDatabase(user.id);
