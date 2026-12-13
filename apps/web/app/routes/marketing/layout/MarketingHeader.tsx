@@ -61,7 +61,10 @@ export function MarketingHeader() {
         <Link to={pagePath("home", language)} className="mr-auto rounded-field" aria-label={words.homeLabel}>
           <FullLogo />
         </Link>
-        <nav aria-label={words.navLabel} className="hidden items-center gap-2.5 max-[900px]:gap-1 max-[900px]:text-base md:flex">
+        <nav
+          aria-label={words.navLabel}
+          className="hidden items-center gap-2.5 max-[900px]:gap-1 max-[900px]:text-base md:flex"
+        >
           {HEADER_PAGES.map((page) => (
             <NavLink key={page.id} to={pagePath(page.id, language)} className={navLink}>
               {pages[page.id]}
@@ -74,7 +77,11 @@ export function MarketingHeader() {
             {words.signIn}
           </Link>
         </nav>
-        <Link to={waitlistPath(language)} onClick={close} className="btn btn-primary btn-sm max-[380px]:max-w-30 max-[380px]:min-h-[2.6rem] max-[380px]:px-2 max-[380px]:text-[0.78rem] max-[380px]:leading-tight max-[380px]:whitespace-normal sm:btn-md">
+        <Link
+          to={waitlistPath(language)}
+          onClick={close}
+          className="btn btn-primary btn-sm max-[380px]:max-w-30 max-[380px]:min-h-[2.6rem] max-[380px]:px-2 max-[380px]:text-[0.78rem] max-[380px]:leading-tight max-[380px]:whitespace-normal sm:btn-md"
+        >
           {words.waitlist}
         </Link>
         <IconButton

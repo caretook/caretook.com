@@ -333,10 +333,13 @@ describe("the refreshed look", () => {
   const names = (links: Iterable<Element>) =>
     [...links].map((a) => a.textContent?.trim()).filter((t) => order.includes(t ?? ""));
 
-  test("the header, the phone menu and the footer list Features, About, FAQ in that order", async () => {
+  test("the header and the footer list Features, About, FAQ in that order", async () => {
     const wide = await openMarketing("/", { width: 1280 });
     expect(names(headerNav()?.querySelectorAll("a") ?? [])).toEqual(order);
     expect(names(wide.screen.getByRole("contentinfo").element().querySelectorAll("a"))).toEqual(order);
+  });
+
+  test("the phone menu lists Features, About, FAQ in that order", async () => {
     const phone = await openMarketing("/", { width: 420 });
     await userEvent.click(phone.screen.getByRole("button", { name: "Menu" }));
     expect(names(menuPanel()?.querySelectorAll("a") ?? [])).toEqual(order);
