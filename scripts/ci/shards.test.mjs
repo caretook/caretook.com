@@ -517,22 +517,27 @@ describe("the ceiling's ratchet", () => {
     expect(tierTotal({})).toBe(0);
   });
 
-  it("files a prune item only while no test-budget or test-prune item is open", () => {
-    /** @type {Record<string, { status: string }[]>} */
-    const open = { "test-budget": [{ status: "landed" }], "test-prune": [] };
+  it("files a triaged prune item into fixes-tooling only while no test-budget item or open prune item stands", () => {
+    /** @type {Record<string, { status: string, title?: string }[]>} */
+    const open = {
+      "test-budget": [{ status: "landed" }],
+      "fixes-tooling": [{ status: "triaged", title: "Some other tooling fix" }],
+    };
     /** @type {string[][]} */ const adds = [];
     const file = pruneFiler((args) => {
-      if (args[1] === "list") return JSON.stringify(open[args[3]]);
+      if (args[1] === "list") return JSON.stringify(open[args[3]] ?? []);
       adds.push(args);
       return "";
     });
     expect(file({ total: 3700, ceiling: 3670 })).toBe(true);
     expect(adds).toHaveLength(1);
     expect(adds[0].slice(0, 3)).toEqual(["backlog", "add", "change"]);
-    expect(adds[0]).toContain("test-prune");
-    open["test-prune"] = [{ status: "triaged" }];
+    expect(adds[0][adds[0].indexOf("--prd") + 1]).toBe("fixes-tooling");
+    expect(adds[0][adds[0].indexOf("--status") + 1]).toBe("triaged");
+    // The filed item's own title is what makes it count as an open prune item next time.
+    open["fixes-tooling"].push({ status: "triaged", title: adds[0][3] });
     expect(file({ total: 3700, ceiling: 3670 })).toBe(false);
-    open["test-prune"] = [];
+    open["fixes-tooling"] = [{ status: "landed", title: adds[0][3] }];
     open["test-budget"] = [{ status: "in-progress" }];
     expect(file({ total: 3700, ceiling: 3670 })).toBe(false);
     expect(adds).toHaveLength(1);
@@ -559,7 +564,9 @@ describe("the ceiling's ratchet", () => {
     /** @type {number} */ ms,
     /** @type {number} */ before,
     /** @type {number} */ ceiling,
+    refuse = false,
   ) => {
+    /** @type {string[]} */ const warnings = [];
     /** @type {string[]} */ const ceilings = [];
     /** @type {{ total: number, ceiling: number }[]} */ const pruned = [];
     /** @type {string[]} */ const lines = [];
@@ -571,10 +578,15 @@ describe("the ceiling's ratchet", () => {
         previous: () => ({ "web:components": { "app/m.browser.test.tsx": before } }),
         read: () => ({ "web:components": ceiling }),
         write: (text) => ceilings.push(text),
-        filePrune: (at) => (pruned.push(at), true),
+        filePrune: (at) => {
+          pruned.push(at);
+          if (refuse) throw new Error("backlog: the topic is done or retired");
+          return true;
+        },
+        warn: (line) => warnings.push(line),
       },
     });
-    return { ceilings: ceilings.map((t) => JSON.parse(t)), pruned, lines };
+    return { ceilings: ceilings.map((t) => JSON.parse(t)), pruned, lines, warnings };
   };
 
   it("a refresh of a whole run lowers the ceilings file and files the prune item it asks for", () => {
@@ -587,6 +599,13 @@ describe("the ceiling's ratchet", () => {
       pruned: [{ total: 199, ceiling: 200 }],
     });
     expect(refreshWith(COMPLETE, 199_000, 199, 200)).toMatchObject({ ceilings: [], pruned: [] });
+  });
+
+  it("a refused prune filing is reported, not thrown, once the table and ceiling step are done", () => {
+    const out = refreshWith(COMPLETE, 199_000, 150, 200, true);
+    expect(out.pruned).toEqual([{ total: 199, ceiling: 200 }]);
+    expect(out.lines.some((l) => l.includes("ceiling stays 200"))).toBe(true);
+    expect(out.warnings).toEqual([expect.stringContaining("done or retired")]);
   });
 
   it.each([
