@@ -33,7 +33,7 @@ describe.each(["/privacy", "/terms", "/health-data-privacy"])("%s", (path) => {
     );
     if (width >= 1100) {
       const heading = screen.getByRole("heading", { level: 1 }).element();
-      expect(side!.getBoundingClientRect().left, "the list is right of the text").toBeGreaterThan(
+      expect(side?.getBoundingClientRect().left, "the list is right of the text").toBeGreaterThan(
         heading.getBoundingClientRect().right,
       );
     }
