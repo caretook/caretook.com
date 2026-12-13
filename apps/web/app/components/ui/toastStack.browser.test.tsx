@@ -141,12 +141,18 @@ describe("several toasts", () => {
     await expect.poll(names).toEqual([]);
   });
 
-  test("only the newest nudge shows; an older one waits for it", async () => {
+  test("only the newest nudge shows, but a first one before it; the others wait", async () => {
     await open();
     toast({ message: "Nudge 1", nudge: true, timeout: null });
     still("A");
     const second = toast({ message: "Nudge 2", nudge: true, timeout: null });
     await expect.poll(names).toEqual(["Nudge 2", "A"]);
+    const first = toast({ message: "First", nudge: "first", timeout: null });
+    const third = toast({ message: "Nudge 3", nudge: true, timeout: null });
+    await expect.poll(names).toEqual(["First", "A"]);
+    dismissToast(first);
+    await expect.poll(names).toEqual(["Nudge 3", "A"]);
+    dismissToast(third);
     dismissToast(second);
     await expect.poll(names).toEqual(["A", "Nudge 1"]);
   });
