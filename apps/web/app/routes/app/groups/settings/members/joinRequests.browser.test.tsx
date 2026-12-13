@@ -30,13 +30,18 @@ const open = (width: number, calls: ReturnType<typeof apiCalls>) =>
   renderWithDevice({
     route: ROUTES,
     url: MEMBERS,
-    role: "owner",
+    role: "admin",
     width,
     api: calls.record({
       "careGroup.recipient": () => ({ id: "r", name: "June Moreno", preferredName: "Grandma June" }),
       "careGroup.memberStatuses": () => [],
       "invite.listForGroup": () => [],
       "invite.listLinks": () => [],
+      "invite.options": () => ({
+        emailInvites: true,
+        linkInvites: true,
+        link: { defaultDays: 7, maxDays: 30, maxUses: 50 },
+      }),
       "joinRequest.list": () => [REQUEST],
       "me.contact": () => null,
       "joinRequest.approve": () => ({}),
