@@ -339,8 +339,9 @@ export function Prose({ content, words }: { content: ProseContent; words: Layout
 }
 
 /**
- * The FAQ: groups of questions (`h3`) with their answers, always visible, so
- * what the page shows and its `FAQPage` JSON-LD are the same text.
+ * The FAQ: groups of questions, each a native `details` (closed at first)
+ * with its `h3` in the `summary`. Every answer is in the first render, so
+ * what the page holds and its `FAQPage` JSON-LD are the same text.
  */
 export function FaqList({ groups }: { groups: FaqGroup[] }) {
   const draftTitle = FRAME_WORDS[useSiteLanguage()].legal.draftTitle;
@@ -351,28 +352,30 @@ export function FaqList({ groups }: { groups: FaqGroup[] }) {
           key={group.id}
           id={group.id}
           aria-labelledby={`${group.id}-heading`}
-          className="scroll-mt-20 py-6"
+          className="scroll-mt-20 border-[var(--line)] py-6 not-first:border-t min-[901px]:grid min-[901px]:grid-cols-[minmax(0,1fr)_minmax(0,2.25fr)] min-[901px]:gap-8 min-[901px]:py-9"
         >
           <h2 id={`${group.id}-heading`} className={H2}>
             {group.heading}
           </h2>
-          <div className="mt-6 max-w-3xl divide-y divide-base-300">
+          <div className="mt-6 max-w-3xl divide-y divide-[var(--line)] min-[901px]:mt-0">
             {group.items.map((item) => (
-              <div key={item.question} className="py-5" data-faq-item>
-                <h3 className={H3}>{item.question}</h3>
+              <details key={item.question} className="group/faq" data-faq-item>
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-4 marker:hidden [&::-webkit-details-marker]:hidden after:grid after:size-7 after:shrink-0 after:place-items-center after:rounded-full after:bg-[var(--wash)] after:text-xl after:leading-none after:content-['+'] group-open/faq:after:bg-primary group-open/faq:after:text-primary-content group-open/faq:after:content-['\2212']">
+                  <h3 className={`${H3} group-open/faq:text-primary-ink`}>{item.question}</h3>
+                </summary>
                 {item.draft ? (
-                  <div role="note" data-draft className="mt-3">
+                  <div role="note" data-draft className="mb-3">
                     <Notice tone="warning">
                       <strong>{draftTitle}</strong>
                     </Notice>
                   </div>
                 ) : null}
                 {item.answer.map((p) => (
-                  <p key={p} className="mt-2 leading-relaxed text-base-content/80">
+                  <p key={p} className="mb-3 max-w-[65ch] leading-relaxed text-base-content/80 last:mb-5">
                     <Inline text={p} />
                   </p>
                 ))}
-              </div>
+              </details>
             ))}
           </div>
         </section>
