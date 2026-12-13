@@ -31,7 +31,6 @@ export default {
     },
     progress: { label: "Pasos de la configuración", step: "Paso {{at}} de {{total}}", done: "(listo)" },
     frame: {
-      jotHelp: "Mira lo que puedes decirle a {{jot}}",
       later: "Más tarde, llévame a Caretook",
       next: "Siguiente",
     },

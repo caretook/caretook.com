@@ -28,7 +28,6 @@ export const setup = defineNamespace("setup", {
   },
   progress: { label: "Setup steps", step: "Step {{at}} of {{total}}", done: "(done)" },
   frame: {
-    jotHelp: "See what you can tell {{jot}}",
     later: "Later, take me to Caretook!",
     next: "Next",
   },
