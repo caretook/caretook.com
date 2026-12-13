@@ -208,6 +208,8 @@ describe("the whole flow", () => {
       "Sertraline",
     );
     expect(document.querySelector("[data-form-cancel]")).toBeNull();
+    // The name's suggestions close first: while open they hide the rest of the page.
+    await userEvent.keyboard("{Escape}");
     await userEvent.click(page.getByRole("button", { name: "Add medication" }));
     await expect.poll(() => stepDone("medications")).toBe(true);
     await expect.element(page.getByRole("link", { name: "Sertraline" })).toBeVisible();
