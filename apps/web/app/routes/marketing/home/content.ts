@@ -1,12 +1,6 @@
 import { BRAND } from "../../../components/brand/name";
 
-import type {
-  CtaBandContent,
-  HeroContent,
-  PageMeta,
-  TourContent,
-  WaitlistDialogContent,
-} from "../sections/types";
+import type { HeroContent, PageMeta, TourContent, WaitlistDialogContent } from "../sections/types";
 import { MARKETING_LINKS } from "../site/pages";
 import { HOME_PRICE_PROMISE, PRICE_HEADLINE } from "../site/price";
 
@@ -95,8 +89,7 @@ export const homeContent = {
     id: "free-for-families",
     heading: PRICE_HEADLINE,
     body: HOME_PRICE_PROMISE,
-    actions: [],
-  } satisfies CtaBandContent,
+  },
 
   waitlist: {
     id: "waitlist",
