@@ -216,7 +216,7 @@ describe("the setup nudges", () => {
     fixClock();
     onIPhone();
     knownSettings();
-    const device = await openNew({ route: LINKED_ROUTES, frame: true, fixtures: [fx.provider()] });
+    const device = await openNew({ route: LINKED_ROUTES, frame: true, fixtures: [fx.provider(), fx.note()] });
     const help = nudge("help");
     const tip = getByCss("[role=alertdialog][data-install-tip]");
     await expect.element(help).toBeVisible();
@@ -241,6 +241,35 @@ describe("the setup nudges", () => {
     await expect.element(tip).not.toBeInTheDocument();
     await userEvent.click(help.getByRole("button", { name: "Open" }));
     await expect.poll(device.location).toBe(appUrls.setup(TEST_GROUP.id, "profile"));
+  });
+
+  test("setup left straight to account settings: back in the group, help shows at once, before its hour", async () => {
+    knownSettings();
+    await openNew({
+      route: [
+        {
+          path: "/app/groups/:groupId/timeline",
+          module: {
+            default: () => <Link to={appUrls.setup(TEST_GROUP.id, "providers")}>Set up providers</Link>,
+          },
+        },
+        {
+          path: "/app/groups/:groupId/setup/:step",
+          module: { default: () => <Link to={appUrls.settings("contact")}>Account settings</Link> },
+        },
+        {
+          path: "/app/settings/contact",
+          module: { default: () => <Link to={TIMELINE}>Back to the group</Link> },
+        },
+      ],
+    });
+    await expect.element(nudge("help")).toBeVisible();
+    await userEvent.click(page.getByRole("link", { name: "Set up providers" }));
+    await userEvent.click(page.getByRole("link", { name: "Account settings" }));
+    await expect.element(page.getByRole("link", { name: "Back to the group" })).toBeVisible();
+    await expect.poll(anyNudge).toBeNull();
+    await userEvent.click(page.getByRole("link", { name: "Back to the group" }));
+    await expect.element(nudge("help")).toBeVisible();
   });
 
   test("a nudge stays 120 s", async () => {
@@ -390,7 +419,8 @@ describe("the setup nudges", () => {
   test("still up at the next hour's slot (the device slept), a nudge is replaced, not doubled", async () => {
     fixClock();
     knownSettings();
-    const device = await openNew({ route: ROUTES });
+    // An entry of their own logged: help's the only one left.
+    const device = await openNew({ route: ROUTES, fixtures: fx.note() });
     await expect.element(nudge("help")).toBeVisible();
     const shownKey = `caretook:settings:${TEST_USER.id}:nudge-shown`;
     const first = localStorage.getItem(shownKey);
