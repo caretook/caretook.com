@@ -40,6 +40,7 @@ export const PHOTO_MAX_SIDE = 2000;
 /** The longest side of a preview, in pixels. */
 export const PREVIEW_MAX_SIDE = 320;
 const JPEG_QUALITY = 0.85;
+const JPEG_DATA_URL = "data:image/jpeg;base64,";
 
 export type PreparedFile = {
   mime: DocumentMime;
@@ -67,11 +68,13 @@ const toJpeg = async (image: ImageBitmap, max: number) => {
   context.fillStyle = "#fff";
   context.fillRect(0, 0, width, height);
   context.drawImage(image, 0, 0, width, height);
-  const blob = await new Promise<Blob | null>((resolve) =>
-    canvas.toBlob(resolve, "image/jpeg", JPEG_QUALITY),
-  );
-  if (!blob) throw new Error("Could not encode the image");
-  return new Uint8Array(await blob.arrayBuffer());
+  // toDataURL encodes at once; toBlob waits for the tab's idle time, which a busy
+  // or background tab may not have for a second or more. Every engine we ship on
+  // (Chromium, Safari, the iOS and Android WebViews) has it, unlike OffscreenCanvas.
+  const url = canvas.toDataURL("image/jpeg", JPEG_QUALITY);
+  if (!url.startsWith(JPEG_DATA_URL)) throw new Error("Could not encode the image");
+  // Plain base64 has no "-" or "_", so the base64url decoder reads it as is.
+  return fromBase64Url(url.slice(JPEG_DATA_URL.length));
 };
 
 /**
