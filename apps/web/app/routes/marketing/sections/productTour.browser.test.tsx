@@ -33,7 +33,7 @@ const steps = (id: string) => [
 ];
 /** Which of Back and Next are dimmed. */
 const dimmed = (id: string) => steps(id).map((b) => b.ariaDisabled === "true");
-/** How far the round buttons' middles are from the middle of the picture that shows, and how far they reach over it. */
+/** How far the round buttons' middles are from the middle of the picture that shows, and the gap from each 44 px target (4 px beyond the drawn button) to the picture, negative when over it. */
 const stepPlaces = (id: string) => {
   const shown = panels(id).find((p) => p.ariaHidden === "false");
   const picture = shown?.querySelector("figure")?.getBoundingClientRect() ?? new DOMRect();
@@ -41,13 +41,17 @@ const stepPlaces = (id: string) => {
     const box = b.getBoundingClientRect();
     return {
       off: Math.abs(box.top + box.height / 2 - picture.top - picture.height / 2),
-      over: i ? picture.right - box.left : box.right - picture.left,
+      gap: i ? box.left - 4 - picture.right : picture.left - (box.right + 4),
+      inPage: box.left - 4 >= 0 && box.right + 4 <= document.documentElement.clientWidth,
+      sideOK: i ? box.left >= picture.right : box.right <= picture.left,
     };
   });
 };
 const besidePicture = (id: string) =>
   expect
-    .poll(() => stepPlaces(id).filter(({ off, over }) => off < 4 && over > 0 && over < 40))
+    .poll(() =>
+      stepPlaces(id).filter(({ off, gap, inPage, sideOK }) => off < 4 && gap >= 4 && inPage && sideOK),
+    )
     .toHaveLength(2);
 
 /** The view each part of the tour says is showing: they agree when all are one id. */
@@ -166,8 +170,8 @@ describe.each([420, 1280])("home's tour at %i", (width) => {
 });
 
 // On a phone a longer text puts its picture lower; the booklet's picture is wide and short, in a flipped group.
-test("the round buttons stand halfway up Features' pictures, and nothing scrolls sideways", async () => {
-  await openMarketing("/features", { width: 360 });
+test("the round buttons stand clear of, and halfway up, Features' pictures, and nothing scrolls sideways", async () => {
+  await openMarketing("/features", { width: 320 });
   const [first] = content.groups;
   const helpers = content.groups.find((g) => g.sections.some((s) => s.id === "booklet"));
   if (!first || !helpers) throw new Error("no group");

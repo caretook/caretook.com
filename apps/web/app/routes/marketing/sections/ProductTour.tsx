@@ -111,7 +111,7 @@ export function ProductTour({
                     <ViewText view={view} className={`min-[901px]:hidden ${look.panelText}`} />
                   </>
                 )}
-                <ViewPicture view={view} eager={eager && i === 0} look={look} />
+                <ViewPicture view={view} eager={eager && i === 0} look={look} beside={!single} />
               </div>
             ))}
           </div>
@@ -153,12 +153,26 @@ function ViewText({ view, className }: { view: TourView; className?: string }) {
   );
 }
 
-/** A phone picture is sized to the screen's height; a desktop one takes the column. */
-function ViewPicture({ view, eager, look }: { view: TourView; eager: boolean; look: Look }) {
+/**
+ * A phone picture is sized to the screen's height; a desktop one takes the
+ * column. With `beside` (round buttons stand beside it) each frame leaves 2 rem
+ * each side for them, at every width.
+ */
+function ViewPicture({
+  view,
+  eager,
+  look,
+  beside,
+}: {
+  view: TourView;
+  eager: boolean;
+  look: Look;
+  beside: boolean;
+}) {
   if (!view.image) return null;
   const wide = screenshotFrame(view.image.name) === "desktop";
   return (
-    <div className={`${SAMPLE} ${wide ? "px-2" : "min-[901px]:px-5"}`}>
+    <div className={`${SAMPLE} ${beside ? "px-8" : wide ? "px-2" : "min-[901px]:px-5"}`}>
       <Screenshot image={view.image} eager={eager} className={wide ? "w-full" : look.picture} />
     </div>
   );
@@ -285,11 +299,13 @@ const TRACK =
 const GLOW_WIDE = "min-[901px]:bg-linear-135 min-[901px]:from-(--wash) min-[901px]:to-(--cream)";
 /**
  * The line the round buttons stand on, with no height, so a swipe between them
- * is the track's. Each button overlaps its picture's edge by 0.75 rem where
- * there's room beside it, and reaches at most 0.5 rem out of the track.
+ * is the track's. Each stands beside the shown picture, never over it: the
+ * 36 px button ends 8 px before the picture and its 44 px target 4 px before
+ * it (the pictures leave 2 rem each side). The target reaches at most 0.5 rem
+ * out of the track, so on a phone it still starts inside the page.
  */
 const STEPS =
-  "absolute inset-x-[max(-0.5rem,calc(var(--edge)-1.5rem))] flex h-0 items-center justify-between";
+  "absolute inset-x-[max(-0.75rem,calc(var(--edge)-2.75rem))] flex h-0 items-center justify-between";
 // 36 px drawn in a 44 px target. The frame gives `main`'s buttons another height, corner and shadow.
 const STEP =
   "size-9! min-h-0! rounded-full! shadow-md! aria-disabled:border-base-300! aria-disabled:text-base-content/60! aria-disabled:shadow-none!";
@@ -329,7 +345,7 @@ const LOOKS = {
     panel: "max-[901px]:gap-3 max-[901px]:pt-4 max-[901px]:pb-2",
     panelText: "min-h-[4.2em] text-base/[1.35] text-pretty",
     picture:
-      "max-[901px]:w-[min(96%,clamp(180px,calc((100svh-260px)/2),325px))] min-[901px]:w-[min(100%,max(255px,32svh),345px)]",
+      "max-[901px]:w-[min(100%,clamp(180px,calc((100svh-260px)/2),325px))] min-[901px]:w-[min(100%,max(255px,32svh),345px)]",
   },
   features: {
     offset: "max-[901px]:scroll-mt-[65px] min-[901px]:scroll-mt-32",
