@@ -360,7 +360,7 @@ describe("its buttons", () => {
   });
 });
 
-test.each([appUrls.setupInstall(TEST_GROUP.id), appUrls.welcomeInstall(TEST_GROUP.id)])(
+test.each([appUrls.setupInstall(TEST_GROUP.id), appUrls.welcome(TEST_GROUP.id)])(
   "opening %s counts as seen",
   async (url) => {
     device(IPHONE);
