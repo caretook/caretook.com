@@ -25,7 +25,7 @@ export default function Page() {
   return (
     <section aria-labelledby="page-heading" className={BAND_ALT}>
       <div
-        className={`${CONTAINER} ${SECTION} grid gap-10 md:grid-cols-[2fr_3fr] md:grid-rows-[auto_1fr] md:gap-x-14 md:gap-y-8`}
+        className={`${CONTAINER} ${SECTION} grid gap-4 md:grid-cols-[2fr_3fr] md:grid-rows-[auto_1fr] md:gap-x-14 md:gap-y-5`}
       >
         <div>
           <h1 id="page-heading" className={H1}>
