@@ -20,6 +20,14 @@ export const content = {
     lead: "The things families ask us most. If your question isn't here, write to us from the contact page.",
   } satisfies PageIntroContent,
 
+  tools: {
+    search: "Search questions and answers",
+    help: "Can’t find your answer?",
+    contact: "Contact us",
+    empty: "No matching questions.",
+    clear: "Clear search",
+    matches: "Matches",
+  },
   groups: [
     {
       id: "getting-started",
@@ -34,6 +42,12 @@ export const content = {
           question: "How do I get in?",
           answer: [
             "Caretook is invitation-only while we build it with the first families. Join the waitlist and we'll let you know when there's room for yours. If someone gave you an access code, or a family member invited you, you can start right away.",
+          ],
+        },
+        {
+          question: "What does beta testing involve?",
+          answer: [
+            "We’re looking for family caregivers who can try Caretook in their daily routine and tell us what helped, what got in the way and what was missing.",
           ],
         },
         {

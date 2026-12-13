@@ -5,7 +5,7 @@ import { FRAME_WORDS } from "../layout/frameWords";
 import type { LayoutContent } from "../layout/content";
 import { useSiteLanguage } from "../site/language";
 import { screenshotFrame, screenshotSize, screenshotSources, type ScreenshotRef } from "../site/screenshots";
-import { MarketingIcon } from "./icons";
+import { MarketingIcon } from "./marketingIcons";
 import { Inline } from "./LegalPage";
 import {
   BAND_ALT,
@@ -24,7 +24,6 @@ import {
 } from "./look";
 import type {
   FaqGroup,
-  GalleryContent,
   PageIntroContent,
   ProseContent,
   ShowcaseContent,
@@ -99,24 +98,24 @@ export function JumpLinks({
  *
  * A phone picture is a rounded card up to 300 px wide; a desktop picture sits
  * in a plain laptop: a dark bezel round the screen over a wider base (drawn,
- * so hidden from assistive tech), up to 560 px wide.
+ * so hidden from assistive tech), up to 560 px wide. `expanded` is the product
+ * tour's look: either picture alone, as wide as `className` says.
  */
 export function Screenshot({
   image,
   eager = false,
+  expanded = false,
   className = "",
 }: {
   image: ScreenshotRef;
   eager?: boolean;
+  expanded?: boolean;
   className?: string;
 }) {
   const sources = screenshotSources(image.name, useSiteLanguage());
   const size = screenshotSize(image.name);
   const desktop = screenshotFrame(image.name) === "desktop";
-  const sizes = desktop ? DESKTOP_SIZES : PHONE_SIZES;
-  const img = desktop
-    ? "block h-auto w-full rounded-sm bg-base-100"
-    : "h-auto w-full rounded-box border border-base-300 bg-base-100 shadow-lg";
+  const [sizes, img] = (expanded ? EXPANDED : FRAMED)[desktop ? "desktop" : "phone"];
   const pictures = (
     <>
       <picture data-shot="device">
@@ -150,6 +149,7 @@ export function Screenshot({
       </picture>
     </>
   );
+  if (expanded) return <figure className={`mx-auto ${className}`}>{pictures}</figure>;
   return (
     <figure className={`mx-auto w-full ${desktop ? "max-w-[560px]" : "max-w-[300px]"} ${className}`}>
       {desktop ? (
@@ -162,17 +162,32 @@ export function Screenshot({
       ) : (
         pictures
       )}
-      {image.caption && (
-        <figcaption className="mt-3 text-center text-base text-base-content/70">{image.caption}</figcaption>
-      )}
     </figure>
   );
 }
 
-/** A phone frame is at most 300 px wide, narrower only on the smallest phones. */
-const PHONE_SIZES = "(max-width: 340px) 100vw, 300px";
-/** A desktop screen is most of a 560 px laptop, or of the phone's width below it. */
-const DESKTOP_SIZES = "(max-width: 600px) 90vw, 500px";
+/** Each frame's `sizes` and its picture's look, in its frame. */
+const FRAMED = {
+  // At most 300 px wide, narrower only on the smallest phones.
+  phone: [
+    "(max-width: 340px) 100vw, 300px",
+    "h-auto w-full rounded-box border border-base-300 bg-base-100 shadow-lg",
+  ],
+  // Most of a 560 px laptop, or of the phone's width below it.
+  desktop: ["(max-width: 600px) 90vw, 500px", "block h-auto w-full rounded-sm bg-base-100"],
+} as const;
+
+/** The same for an `expanded` picture, larger and with no frame. */
+const EXPANDED = {
+  phone: [
+    "(max-width: 460px) 96vw, 440px",
+    "h-auto w-full rounded-[1.3rem] border border-base-300 bg-base-100 shadow-[0_10px_26px_-12px_rgb(0_0_0/0.35)]",
+  ],
+  desktop: [
+    "720px",
+    "block h-auto w-full rounded-[0.35rem] bg-base-100 shadow-[0_10px_26px_-12px_rgb(0_0_0/0.35)]",
+  ],
+} as const;
 
 /**
  * One feature at length on its own band: text beside its
@@ -285,29 +300,6 @@ export function ShowcaseGroup({ content, start }: { content: ShowcaseGroupConten
   );
 }
 
-/** A row of screenshots (three across from `sm`, scrolling sideways on phones). */
-export function Gallery({ content }: { content: GalleryContent }) {
-  return (
-    <section id={content.id} aria-labelledby={`${content.id}-heading`} className={BAND_PAGE}>
-      <div className={`${CONTAINER} ${SECTION}`}>
-        <header className="max-w-2xl">
-          <h2 id={`${content.id}-heading`} className={H2}>
-            {content.heading}
-          </h2>
-          {content.intro && <p className={`mt-4 ${INTRO}`}>{content.intro}</p>}
-        </header>
-        <ul className="mt-10 grid gap-10 sm:grid-cols-3 sm:gap-6">
-          {content.shots.map((shot) => (
-            <li key={shot.name}>
-              <Screenshot image={shot} />
-            </li>
-          ))}
-        </ul>
-      </div>
-    </section>
-  );
-}
-
 /** A heading and paragraphs; placeholder copy is marked so it can't pass for final. */
 export function Prose({ content, words }: { content: ProseContent; words: LayoutContent["sections"] }) {
   return (
@@ -347,40 +339,51 @@ export function Prose({ content, words }: { content: ProseContent; words: Layout
 }
 
 /**
- * The FAQ: groups of questions (`h3`) with their answers, always visible, so
- * what the page shows and its `FAQPage` JSON-LD are the same text.
+ * The FAQ: groups of questions, each a native `details` (closed at first)
+ * with its `h3` in the `summary`. Every answer is in the first render, so
+ * what the page holds and its `FAQPage` JSON-LD are the same text.
  */
 export function FaqList({ groups }: { groups: FaqGroup[] }) {
   const draftTitle = FRAME_WORDS[useSiteLanguage()].legal.draftTitle;
   return (
-    <div className={`${CONTAINER} py-10 sm:py-16`}>
+    <div className={CONTAINER}>
       {groups.map((group) => (
         <section
           key={group.id}
           id={group.id}
           aria-labelledby={`${group.id}-heading`}
-          className="scroll-mt-20 py-6"
+          className="scroll-mt-20 border-[var(--line)] py-[1.4rem] not-first:border-t min-[901px]:grid min-[901px]:grid-cols-[minmax(0,1fr)_minmax(0,2.25fr)] min-[901px]:gap-8 min-[901px]:py-9"
         >
-          <h2 id={`${group.id}-heading`} className={H2}>
+          <h2
+            id={`${group.id}-heading`}
+            className={`${H2} !text-[clamp(1.4rem,2vw,1.75rem)] !tracking-[-0.035em] max-[901px]:mb-1 min-[901px]:pt-[0.85rem]`}
+          >
             {group.heading}
           </h2>
-          <div className="mt-6 max-w-3xl divide-y divide-base-300">
+          <div className="divide-y divide-[var(--line)]">
             {group.items.map((item) => (
-              <div key={item.question} className="py-5" data-faq-item>
-                <h3 className={H3}>{item.question}</h3>
+              <details key={item.question} className="group/faq" data-faq-item>
+                <summary className="group/sum flex cursor-pointer list-none items-center justify-between gap-[0.6rem] py-[0.8rem] leading-[1.4] min-[901px]:gap-4 min-[901px]:py-[0.92rem] marker:hidden [&::-webkit-details-marker]:hidden after:grid after:size-[1.6rem] after:shrink-0 after:place-items-center after:rounded-full after:bg-[var(--wash)] after:text-[1.25rem] after:leading-none after:text-primary-ink after:content-['+'] group-open/faq:after:bg-primary group-open/faq:after:text-primary-content group-open/faq:after:content-['\2212']">
+                  <h3 className="text-base font-[550] tracking-[-0.012em] group-hover/sum:text-primary-ink group-open/faq:text-primary-ink min-[901px]:text-[1.12rem]">
+                    {item.question}
+                  </h3>
+                </summary>
                 {item.draft ? (
-                  <div role="note" data-draft className="mt-3">
+                  <div role="note" data-draft className="mb-[0.8rem]">
                     <Notice tone="warning">
                       <strong>{draftTitle}</strong>
                     </Notice>
                   </div>
                 ) : null}
                 {item.answer.map((p) => (
-                  <p key={p} className="mt-2 leading-relaxed text-base-content/80">
+                  <p
+                    key={p}
+                    className="mr-4 mb-[0.8rem] max-w-[65ch] text-base leading-[1.65] text-base-content/80 last:mb-[1.35rem] min-[901px]:text-[1.05rem]"
+                  >
                     <Inline text={p} />
                   </p>
                 ))}
-              </div>
+              </details>
             ))}
           </div>
         </section>

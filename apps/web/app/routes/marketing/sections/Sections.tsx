@@ -3,9 +3,11 @@ import type { ButtonVariant } from "~/components/ui/plain";
 import { Link } from "react-router";
 import { FullLogo } from "~/components/brand";
 import { Button } from "~/components/ui/plain";
+import { buttonClass } from "~/components/ui/buttonClass";
+import { useWaitlistLink } from "../layout/waitlistLink";
 import { useSiteLanguage } from "../site/language";
 import { foundersPath, MARKETING_LINKS } from "../site/pages";
-import { MarketingIcon } from "./icons";
+import { MarketingIcon } from "./marketingIcons";
 import {
   BAND_ACCENT,
   BAND_ALT,
@@ -50,6 +52,14 @@ export function CtaLink({
   className?: string;
 }) {
   const look = { variant, size: "lg", className } as const;
+  const waitlist = useWaitlistLink(cta.href);
+  if (cta.href.endsWith("#waitlist")) {
+    return (
+      <Link {...waitlist} className={`${buttonClass({ variant, size: "lg" })} ${className ?? ""}`}>
+        {cta.label}
+      </Link>
+    );
+  }
   return cta.href.startsWith(MARKETING_LINKS.join) ? (
     <Button {...look} href={cta.href}>
       {cta.label}

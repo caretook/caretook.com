@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import { BRAND } from "../../../components/brand/name";
-import { MARKETING_ICONS } from "../sections/icons";
+import { MARKETING_ICONS } from "../sections/marketingIcons";
 import { MARKETING_LINKS } from "../site/pages";
 import { homeContent } from "./content";
+import { homeContentEs } from "./content.es";
 
 // The home content module's shape: what the page needs to render well, so a
 // copy edit can't drop a heading, an icon or a call to action unnoticed.
@@ -48,6 +49,7 @@ describe("homeContent", () => {
 
   const sections = [
     homeContent.helps,
+    homeContent.tour,
     homeContent.steps,
     homeContent.promise,
     homeContent.price,
@@ -75,6 +77,16 @@ describe("homeContent", () => {
     expect(homeContent.steps.items).toHaveLength(3);
     for (const step of homeContent.steps.items) {
       expect(nonEmpty(step.title) && nonEmpty(step.body)).toBe(true);
+    }
+  });
+
+  it("looks inside the app at the same views in both languages, each with words and its own picture", () => {
+    const views = homeContent.tour.views.map((v) => ({ id: v.id, picture: v.image.name }));
+    expect(views.map((v) => v.id)).toEqual(["timeline", "medications", "planner", "jot"]);
+    expect(new Set(views.map((v) => v.picture)).size).toBe(views.length);
+    expect(homeContentEs.tour.views.map((v) => ({ id: v.id, picture: v.image.name }))).toEqual(views);
+    for (const view of [...homeContent.tour.views, ...homeContentEs.tour.views]) {
+      expect(nonEmpty(view.label) && view.body.length > 0 && view.body.every(nonEmpty), view.id).toBe(true);
     }
   });
 

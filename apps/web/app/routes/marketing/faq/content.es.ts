@@ -22,6 +22,14 @@ export const contentEs = {
     lead: "Lo que más nos preguntan las familias. Si tu pregunta no está aquí, escríbenos desde la página de contacto.",
   },
 
+  tools: {
+    search: "Buscar en preguntas y respuestas",
+    help: "¿No encuentras la respuesta?",
+    contact: "Escríbenos",
+    empty: "No hay preguntas que coincidan.",
+    clear: "Borrar búsqueda",
+    matches: "Resultados",
+  },
   groups: [
     {
       id: "getting-started",
@@ -35,6 +43,12 @@ export const contentEs = {
           question: "¿Cómo entro?",
           answer: [
             "Caretook es solo por invitación mientras lo construimos con las primeras familias. Únete a la lista de espera y te avisaremos cuando haya lugar para la tuya. Si alguien te dio un código de acceso, o un familiar te invitó, puedes empezar de inmediato.",
+          ],
+        },
+        {
+          question: "¿Qué implica probar la versión beta?",
+          answer: [
+            "Buscamos personas que cuiden a un familiar, prueben Caretook en su día a día y nos cuenten qué les sirvió, qué les costó y qué faltó.",
           ],
         },
         {

@@ -1,5 +1,5 @@
 import type { ScreenshotRef } from "../site/screenshots";
-import type { MarketingIconName } from "./icons";
+import type { MarketingIconName } from "./marketingIcons";
 
 /**
  * The shapes content modules fill and section components render. Copy lives
@@ -80,12 +80,27 @@ export type ShowcaseContent = {
 /** Features that belong together, under a heading of their own. */
 export type ShowcaseGroupContent = { id: string; heading: string; sections: ShowcaseContent[] };
 
-/** A row of app screenshots with a heading. */
-export type GalleryContent = {
+/** One view of a product tour: a screen of the app, and what it's for. */
+export type TourView = {
+  id: string;
+  /** Its switch's words. */
+  label: string;
+  /** A heading of its own, for screen readers. */
+  heading?: string;
+  /** A list of paragraphs. */
+  body: string[];
+  image?: ScreenshotRef;
+  /** Ids of views merged into this one, each still a link to it. */
+  alsoAt?: string[];
+};
+
+/** Home's look inside the app. */
+export type TourContent = {
   id: string;
   heading: string;
-  intro?: string;
-  shots: ScreenshotRef[];
+  /** The link to the Features page. */
+  all: string;
+  views: TourView[];
 };
 
 /** A heading and plain paragraphs (About). */

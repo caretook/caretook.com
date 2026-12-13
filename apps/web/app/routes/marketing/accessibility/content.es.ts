@@ -66,6 +66,7 @@ export const contentEs = {
     },
     {
       id: "report-a-barrier",
+      callout: true,
       heading: "Cómo avisar de una barrera",
       summary:
         "Si algo del sitio o de la app no te funciona, avísanos en la [página de contacto](/es/contact).",

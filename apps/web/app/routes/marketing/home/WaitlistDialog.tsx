@@ -30,7 +30,7 @@ const TITLE =
   "pe-8 text-[1.75rem] leading-[1.15] font-[650] tracking-[-0.03em] [@media(max-height:720px),(max-width:360px)]:text-[1.32rem]";
 /** The fields and the button, a little taller than the kit's. */
 const FORM =
-  "mt-4 [&_:is(.input,.select)]:h-[2.8rem] [&_:is(.input,.select)]:rounded-xl [@media(max-height:720px),(max-width:360px)]:[&_:is(form,form>fieldset)]:gap-1.5 [&_[type=submit]]:h-[3.2rem]";
+  "mt-4 [&_:is(.input,.select)]:h-[2.8rem] [@media(max-height:720px),(max-width:360px)]:[&_:is(form,form>fieldset)]:gap-1.5 [&_[type=submit]]:h-[3.2rem]";
 
 /**
  * Whether the address asks for the waitlist (`/#waitlist`), and the way to
@@ -73,14 +73,23 @@ function useWaitlistAddress() {
  * `modal` that is the address's `:target`, and taking the hash away without a
  * real navigation leaves `:target` as it was, so it would stay on screen.
  */
-export function WaitlistDialog() {
+export function WaitlistDialog({
+  openedHere,
+  onClosed,
+}: {
+  /** A waitlist link opened it on this page (its own state, beside the address's). */
+  openedHere: boolean;
+  onClosed: () => void;
+}) {
   const language = useSiteLanguage();
   const content = CONTENT[language];
   const copy = content.form;
   const t = useText(publicForms);
   const ref = useRef<HTMLDialogElement>(null);
   const { asked, clear } = useWaitlistAddress();
-  const ownClose = useShowModal(ref, asked);
+  const open = asked || openedHere;
+  const ownClose = useShowModal(ref, open);
+  const location = useLocation();
   const form = usePublicForm(
     (data, guard) =>
       rpc.public.waitlist.join({
@@ -88,7 +97,7 @@ export function WaitlistDialog() {
         firstName: formString(data, "firstName"),
         caringFor: formString(data, "caringFor") as (typeof CARING_FOR)[number] | "",
         heardFrom: formString(data, "heardFrom"),
-        source: waitlistSource(window.location.pathname, window.location.search),
+        source: waitlistSource(location.pathname, location.search),
         ...guard,
       }),
     language,
@@ -101,7 +110,8 @@ export function WaitlistDialog() {
       className="modal open:backdrop-blur-xs"
       aria-labelledby={headingId}
       onClose={() => {
-        if (ownClose() && asked) return;
+        if (ownClose() && open) return;
+        onClosed();
         clear();
       }}
     >

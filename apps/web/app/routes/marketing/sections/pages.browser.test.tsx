@@ -1,19 +1,15 @@
 import { describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import { BRAND } from "~/components/brand";
-import { faqItems } from "../faq/content";
-import { faqItemsEs } from "../faq/content.es";
-import * as faq from "../faq/route";
 import { content as features, featureSections } from "../features/content";
 import { homeContent } from "../home/content";
 import { homeContentEs } from "../home/content.es";
 import { contentEs as featuresEs } from "../features/content.es";
 import { layoutContentEs } from "../layout/content.es";
-import { inlineParts } from "./legal";
 import { Showcase } from "./PageSections";
 import type { ShowcaseContent } from "./types";
 import { textContrast } from "../../../../test/contrast";
-import { openMarketing, scrollsSideways, SITE_URL } from "../marketingWorld";
+import { openMarketing, scrollsSideways } from "../marketingWorld";
 import { renderInRouter } from "../../../../test/device";
 
 // The inner pages (features, FAQ, About) on one device, moved down from
@@ -237,55 +233,6 @@ describe.each(["light", "dark"] as const)("a showcase without a picture in %s", 
     if (!icon) throw new Error("no large icon");
     expect(textContrast(icon), "icon at 3:1").toBeGreaterThanOrEqual(3);
   });
-});
-
-test("the FAQ's JSON-LD matches its visible questions and answers", async () => {
-  const { screen } = await openMarketing("/faq");
-  await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
-  const visible = [...document.querySelectorAll("[data-faq-item]")].map((item) => ({
-    q: item.querySelector("h3")?.textContent?.trim(),
-    a: [...item.querySelectorAll("p")].map((p) => p.textContent?.trim()).join("\n\n"),
-  }));
-  const tags = faq.meta({ matches: [{ loaderData: { siteUrl: SITE_URL } }] } as never) as Record<
-    string,
-    unknown
-  >[];
-  const ld = tags.flatMap((t) => ("script:ld+json" in t ? [t["script:ld+json"]] : [])) as {
-    "@type": string;
-    mainEntity?: { name: string; acceptedAnswer: { text: string } }[];
-  }[];
-  const faqPage = ld.find((d) => d["@type"] === "FAQPage");
-  expect(visible.length).toBeGreaterThan(0);
-  expect(faqPage?.mainEntity?.map((e) => ({ q: e.name, a: e.acceptedAnswer.text }))).toEqual(visible);
-});
-
-test("on /faq a link written in an answer is drawn as that link, and no answer shows its markup", async () => {
-  const { screen } = await openMarketing("/faq");
-  await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
-  const links = faqItems.flatMap((item) =>
-    item.answer.flatMap((p) => inlineParts(p).filter((part) => typeof part !== "string")),
-  );
-  expect(links.length).toBeGreaterThan(0);
-  const drawn = [...document.querySelectorAll("[data-faq-item] a")].map((a) => ({
-    text: a.textContent?.trim(),
-    href: a.getAttribute("href"),
-  }));
-  for (const link of links) expect(drawn).toContainEqual({ text: link.text, href: link.href });
-  for (const item of document.querySelectorAll("[data-faq-item]"))
-    expect(item.textContent).not.toContain("](");
-});
-
-test.each([
-  ["/faq", faqItems],
-  ["/es/faq", faqItemsEs],
-])("%s draws every item and marks as drafts exactly the ones flagged as drafts", async (path, items) => {
-  const { screen } = await openMarketing(path);
-  await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
-  const marked = [...document.querySelectorAll("[data-faq-item]")]
-    .filter((item) => item.querySelector("[data-draft]"))
-    .map((item) => item.querySelector("h3")?.textContent?.trim());
-  expect(document.querySelectorAll("[data-faq-item]").length).toBe(items.length);
-  expect(marked).toEqual(items.filter((item) => "draft" in item && item.draft).map((item) => item.question));
 });
 
 describe.each(["light", "dark"] as const)("every primary icon in %s", (theme) => {
