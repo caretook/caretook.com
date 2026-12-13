@@ -1,3 +1,5 @@
+import type { RefObject } from "react";
+
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useLocation } from "react-router";
 
@@ -52,6 +54,33 @@ export function useTrack(count: number) {
   }, []);
 
   return { track, shown, readTrack, show };
+}
+
+/**
+ * Where the picture that shows is in its track, in pixels, once measured:
+ * `middle`, from the track's top to halfway down it (views' texts differ in
+ * height, so their pictures differ in place), and `edge`, from the track's
+ * side to its own. A view without a picture counts as one.
+ */
+export function usePicturePlace(track: RefObject<HTMLElement | null>, shown: number) {
+  const [place, setPlace] = useState<{ middle: number; edge: number }>();
+  useEffect(() => {
+    const el = track.current;
+    const view = el?.children[shown];
+    if (!el || !view) return;
+    const observer = new ResizeObserver(() => {
+      const picture = (view.querySelector("figure") ?? view).getBoundingClientRect();
+      setPlace({
+        middle: picture.top + picture.height / 2 - el.getBoundingClientRect().top,
+        // From the view, as the track may still be moving.
+        edge: picture.left - view.getBoundingClientRect().left,
+      });
+    });
+    // It measures at once, and again when the track or anything above the picture changes size.
+    for (const part of [el, ...view.children]) observer.observe(part);
+    return () => observer.disconnect();
+  }, [track, shown]);
+  return place;
 }
 
 /**

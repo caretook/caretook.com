@@ -31,6 +31,9 @@ export const layoutContent = {
     onThisPage: "On this page",
     /** The badge on a section still to be written. */
     toBeWritten: "To be written",
+    /** A product tour's round buttons, beside its picture. */
+    previousPicture: "Previous picture",
+    nextPicture: "Next picture",
   },
   /** The legal pages' own words (`LegalPage`). `{path}` and `{heading}` are filled in. */
   legal: {

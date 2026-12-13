@@ -25,6 +25,8 @@ export const layoutContentEs = {
   sections: {
     onThisPage: "En esta página",
     toBeWritten: "Por escribir",
+    previousPicture: "Imagen anterior",
+    nextPicture: "Imagen siguiente",
   },
   legal: {
     draftTitle: "BORRADOR, aún sin revisar.",

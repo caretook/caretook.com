@@ -3,13 +3,14 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 
 import { renderInRouter } from "../../../../test/device";
+import { content } from "../features/content";
 import { homeContent } from "../home/content";
 import { openMarketing, scrollsSideways } from "../marketingWorld";
 import { ProductTour } from "./ProductTour";
 import type { TourView } from "./types";
 
-// The product tour on one device: the switches, the keyboard, a scroll of the
-// track and the address each end with one view shown, pressed and described.
+// The product tour on one device: the switches, the keyboard, the round
+// buttons, a scroll of the track and the address each end with one view shown, pressed and described.
 // What the views say is home/content.test.ts's.
 
 const devtools = () => cdp() as unknown as { send: (method: string, params: object) => Promise<unknown> };
@@ -26,6 +27,28 @@ const section = (id: string) => document.getElementById(id) as HTMLElement;
 const track = (id: string) => section(id).querySelector("[data-track]") as HTMLElement;
 const panels = (id: string) => [...section(id).querySelectorAll<HTMLElement>("[data-view]")];
 const switches = (id: string) => [...section(id).querySelectorAll<HTMLElement>("[aria-pressed]")];
+
+const steps = (id: string) => [
+  ...section(id).querySelectorAll<HTMLElement>("[data-pictures] [role=group] button"),
+];
+/** Which of Back and Next are dimmed. */
+const dimmed = (id: string) => steps(id).map((b) => b.ariaDisabled === "true");
+/** How far the round buttons' middles are from the middle of the picture that shows, and how far they reach over it. */
+const stepPlaces = (id: string) => {
+  const shown = panels(id).find((p) => p.ariaHidden === "false");
+  const picture = shown?.querySelector("figure")?.getBoundingClientRect() ?? new DOMRect();
+  return steps(id).map((b, i) => {
+    const box = b.getBoundingClientRect();
+    return {
+      off: Math.abs(box.top + box.height / 2 - picture.top - picture.height / 2),
+      over: i ? picture.right - box.left : box.right - picture.left,
+    };
+  });
+};
+const besidePicture = (id: string) =>
+  expect
+    .poll(() => stepPlaces(id).filter(({ off, over }) => off < 4 && over > 0 && over < 40))
+    .toHaveLength(2);
 
 /** The view each part of the tour says is showing: they agree when all are one id. */
 const showing = (id: string, views: TourView[]) => {
@@ -98,15 +121,57 @@ describe.each([420, 1280])("home's tour at %i", (width) => {
     }
     el.scrollTo({ left: el.clientWidth * 2, behavior: "instant" });
     await shows(ids[2]);
+
+    // Next, then Back, a view at a time: at the end one is dimmed, keeps focus and doesn't go round.
+    const [back, next] = steps(tour.id) as [HTMLElement, HTMLElement];
+    expect(dimmed(tour.id)).toEqual([false, false]);
+    for (const [button, at] of [
+      [next, 3],
+      [next, 3],
+      [back, 2],
+      [back, 1],
+      [back, 0],
+      [back, 0],
+      [next, 1],
+      [next, 2],
+    ] as const) {
+      // By force, as a click otherwise waits for a dimmed button to come on.
+      await userEvent.click(button, { force: true });
+      expect(document.activeElement).toBe(button);
+      await shows(ids[at]);
+      expect(dimmed(tour.id)).toEqual([at === 0, at === 3]);
+      await besidePicture(tour.id);
+    }
     expect(window.scrollY, "the page stays").toBe(scrollY);
     expect(scrollsSideways(), "no sideways scroll").toBe(false);
 
     // 900 px is the last width of the phone's layout, where the two meet.
-    for (const next of [900, width === 420 ? 1280 : 420]) {
-      await page.viewport(next, 900);
+    for (const other of [900, width === 420 ? 1280 : 420]) {
+      await page.viewport(other, 900);
       await shows(ids[2]);
+      await besidePicture(tour.id);
     }
   });
+});
+
+// On a phone a longer text puts its picture lower, and the booklet's picture is wide and short.
+test("the round buttons stand halfway up each picture of Features, and nothing scrolls sideways", async () => {
+  await openMarketing("/features", { width: 360 });
+  const groups = content.groups.filter((g) => g.sections.length > 1);
+  for (const width of [360, 1280]) {
+    await page.viewport(width, 900);
+    const middles = new Set<number>();
+    for (const { id, sections } of groups) {
+      for (const [i, { id: view }] of sections.entries()) {
+        switches(id)[i]?.click();
+        await expect.poll(() => showing(id, []).exposed).toEqual([view]);
+        await besidePicture(id);
+        middles.add(Math.round(parseFloat(steps(id)[0]?.parentElement?.style.top ?? "")));
+      }
+      expect(scrollsSideways(), `${id} at ${width}`).toBe(false);
+    }
+    if (width === 360) expect(middles.size, "pictures at several heights").toBeGreaterThan(1);
+  }
 });
 
 test("under reduced motion a change is there at once", async () => {
@@ -119,7 +184,7 @@ test("under reduced motion a change is there at once", async () => {
 });
 
 // The Features page's layout, which the address opens.
-test("the address opens a view by its own id or an old one, the same link again too; a single view has no switches", async () => {
+test("the address opens a view by its own id or an old one, the same link again too; a single view has no switches or round buttons", async () => {
   const views: TourView[] = [
     { id: "a", label: "A", heading: "First", body: ["One."] },
     { id: "b", label: "B", heading: "Second", body: ["Two."] },
@@ -157,6 +222,7 @@ test("the address opens a view by its own id or an old one, the same link again 
   await shows("c");
 
   expect(switches("one")).toEqual([]);
+  expect(steps("one")).toEqual([]);
   await expect.element(screen.getByText("Four. Five.")).toBeVisible();
   expect(panels("one").map((p) => p.ariaHidden)).toEqual(["false"]);
 });
