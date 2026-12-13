@@ -8,7 +8,12 @@ import { dismissToast, toast } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useSetupFacts } from "~/lib/app-shell/gettingStarted.sync";
 import { useGroup } from "~/lib/app-shell/group";
-import { firstUnfinishedStep, GROUP_SETUP_STEPS, groupSetupSteps } from "~/lib/app-shell/groupSetup";
+import {
+  firstUnfinishedStep,
+  GROUP_SETUP_STEPS,
+  groupSetupSteps,
+  setsUpGroup,
+} from "~/lib/app-shell/groupSetup";
 import { saveSettings, useCachedSettings, useSettingsKnown } from "~/lib/app-shell/me";
 import { useInSetupFlow } from "~/lib/app-shell/setupFlow";
 import {
@@ -274,6 +279,12 @@ export function useSetupNudges() {
           label: t("nudge.open"),
           onAction: () => {
             shownToast.current = null;
+            // A member's invite message is said once: opening it retires it (the setter's ends with someone joining).
+            if (nudge === "invite" && !setsUpGroup({ userId, role, facts })) {
+              void saveSettings(userId, { groupSetup: { [groupId]: { retired: [nudge] } } }).catch(
+                () => undefined,
+              );
+            }
             if (nudge === "entry") openQuickEntry();
             else void navigate(OPEN_URLS[nudge](groupId, step));
           },

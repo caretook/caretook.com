@@ -7,8 +7,11 @@ import { onSetupPage } from "./setupNudges";
 // on a profile sheet or the Members page opened from one (its history state says so). Nothing pops up
 // over the flow: no install tip, no nudge.
 
+/** The bare mark: history state on a link that goes from inside the setup flow to a page that keeps it. */
+export const SETUP_FLOW_MARK = { setupFlow: true } as const;
+
 /** History state on a link that opens a profile sheet from inside the setup flow. */
-export const SETUP_FLOW_STATE = { ...PROFILE_SHEET_STATE, setupFlow: true } as const;
+export const SETUP_FLOW_STATE = { ...PROFILE_SHEET_STATE, ...SETUP_FLOW_MARK } as const;
 
 const hasSetupFlowState = (state: unknown) =>
   typeof state === "object" && state !== null && (state as { setupFlow?: unknown }).setupFlow === true;

@@ -296,8 +296,8 @@ describe("an invited member's nudges", () => {
     settings: { groupSetup: { [GROUP]: { retired: ids } }, setupDismissed: [] },
   });
   const ORDERS = {
-    owner: ["entry", "contact"],
-    admin: ["entry", "contact"],
+    owner: ["entry", "invite", "contact"],
+    admin: ["entry", "invite", "contact"],
     caretaker: ["entry", "contact"],
     viewer: ["contact"],
     easy_helper: ["entry"],
@@ -312,7 +312,10 @@ describe("an invited member's nudges", () => {
     );
     expect(nextSetupNudge(member({ role, ...retired(...order) }))).toEqual(NONE);
     const done = theirs({ hasContact: true, hasOwnEntry: true });
-    expect(nextSetupNudge(member({ role, facts: done }))).toEqual(NONE);
+    // Inviting is never done by the group's facts: only retiring ends it.
+    expect(nextSetupNudge(member({ role, facts: done }))).toEqual(
+      order.includes("invite") ? { nudge: "invite" } : NONE,
+    );
   });
 
   it("none for no role or one this build doesn't know", () => {

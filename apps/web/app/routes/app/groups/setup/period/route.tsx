@@ -22,7 +22,7 @@ import { scheduleZoneNote } from "@caretook/data/schema";
 // Shared by web + native. The setup flow's period step: the care period form
 // on the page (with "Add as a new place"), posting here, written on the
 // device as the periods page's add sheet writes it (offline too), then a
-// fresh form; below it, the track so far, live, as the periods page lists it.
+// fresh form; above it, the track so far, live, as the periods page lists it.
 
 /**
  * The step's own defaults: care at home, from today (a date, since a
