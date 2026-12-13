@@ -4,3 +4,4 @@ export * from "./appSetting";
 export * from "./appSettings";
 export * from "./databaseEnvironment";
 export * from "./staffRules";
+export * from "./jobRun";
