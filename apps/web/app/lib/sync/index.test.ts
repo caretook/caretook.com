@@ -1,6 +1,6 @@
 import type * as SearchModule from "../search/search.sync";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { closeSync, openSync, sameRows, syncUserId, watchLiveQuery } from "./index";
+import { closeSync, latestLiveRows, openSync, sameRows, syncUserId, watchLiveQuery } from "./index";
 import { recall, remember } from "./remembered";
 
 // The database is faked: watchLiveQuery only needs `powersync.watch`.
@@ -232,6 +232,29 @@ describe("shared watches (B-910)", () => {
     runFrame();
     expect(late).toHaveBeenLastCalledWith([{ id: "p2" }]);
     expect(watch).toHaveBeenCalledOnce();
+  });
+
+  it("gives the latest rows only while their watch is open and has answered", async () => {
+    const [sql, params] = JSON.parse(KEY) as [string, unknown[]];
+    const latest = () => latestLiveRows(sql, params);
+    await openSync("u1");
+    const stop = watchLiveQuery(KEY, vi.fn());
+    expect(latest()).toBeUndefined();
+    watchCall()[2].onResult(result("p1"));
+    expect(latest()).toEqual([{ id: "p1" }]);
+    expect(latestLiveRows(sql, ["g2"])).toBeUndefined();
+    stop();
+    expect(latest()).toBeUndefined();
+
+    // Still watched at sign-out: gone with the database, for the next user too.
+    watchLiveQuery(KEY, vi.fn());
+    watchCall(1)[2].onResult(result("p2"));
+    expect(latest()).toEqual([{ id: "p2" }]);
+    await closeSync();
+    expect(latest()).toBeUndefined();
+    await openSync("u2");
+    watchLiveQuery(KEY, vi.fn());
+    expect(latest()).toBeUndefined();
   });
 
   it("passes nothing to a subscriber that left before the frame", async () => {

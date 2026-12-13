@@ -43,7 +43,7 @@ export type {
 export { ActiveFilters } from "./ActiveFilters";
 export type { ActiveExtraChip, FilterChange } from "./ActiveFilters";
 export { Sheet } from "./Sheet";
-export { UserAvatar } from "./UserAvatar";
+export { AvatarSpace, UserAvatar } from "./UserAvatar";
 export { ChipList } from "./ChipList";
 export type { ListChip } from "./ChipList";
 export { ComboBox } from "./ComboBox";
