@@ -13,7 +13,10 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { DEPLOY_ENV_VARIABLES } from "../../apps/web/app/.server/deployEnv.ts";
-import { parseYaml } from "../../packages/data/src/db/roles/syncConfig.ts";
+import { parseYaml as parseYamlStrict } from "../../packages/data/src/db/roles/syncConfig.ts";
+
+/** The reader refuses an inline `{}` (the watch's empty permissions); those lines are checked as text. */
+const parseYaml = (text) => parseYamlStrict(text.replace(/^permissions: \{\}$/m, "permissions:"));
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const read = (path) => readFileSync(`${root}${path}`, "utf8");
@@ -31,7 +34,7 @@ const IN_IMAGE = "${{ needs.plan.outputs.chromium_image }}";
 const NO_IMAGE = "${{ needs.plan.outputs.chromium_image == '' }}";
 
 /** Secrets only the Actions hold: never a Vercel or server variable. */
-const CI_ONLY_SECRETS = ["VERCEL_TOKEN", "POWERSYNC_ADMIN_TOKEN", "MIGRATIONS_DATABASE_URL"];
+const CI_ONLY_SECRETS = ["HEALTH_SECRET", "VERCEL_TOKEN", "POWERSYNC_ADMIN_TOKEN", "MIGRATIONS_DATABASE_URL"];
 
 const secretsIn = (text) => [...new Set([...text.matchAll(/\bsecrets\.([A-Za-z0-9_]+)/g)].map((m) => m[1]))];
 
@@ -51,6 +54,7 @@ describe("the deploy workflows", () => {
       ".github/workflows/reset-staging.yml",
       ".github/workflows/rotate-jwks.yml",
       ".github/workflows/seed-staging.yml",
+      ".github/workflows/watch.yml",
     ]);
   });
 
@@ -75,7 +79,7 @@ describe("the deploy workflows", () => {
     expect(deploy.jobs.deploy.environment).toMatch(/main.*production.*staging/);
   });
 
-  it.each(WORKFLOWS.filter((p) => !/\/(deploy|ci|chromium-image)\.yml$/.test(p)))(
+  it.each(WORKFLOWS.filter((p) => !/\/(deploy|ci|chromium-image|watch)\.yml$/.test(p)))(
     "%s runs only by hand",
     (path) => {
       expect(Object.keys(parseYaml(read(path)).on)).toEqual(["workflow_dispatch"]);
@@ -795,6 +799,38 @@ describe("the pinned deploy tools", () => {
 
   it.each(WORKFLOWS)("leave %s with no pnpm dlx", (path) => {
     expect(read(path)).not.toMatch(/\bpnpm (?:--silent )?dlx\b/);
+  });
+});
+
+describe("the production watch workflow", () => {
+  const text = read(".github/workflows/watch.yml");
+  const doc = parseYaml(text);
+  const step = doc.jobs.watch.steps[0];
+
+  it("runs every 15 minutes and by hand, in the production-watch environment", () => {
+    expect(doc.on.schedule).toEqual([{ cron: "*/15 * * * *" }]);
+    expect(Object.keys(doc.on).sort()).toEqual(["schedule", "workflow_dispatch"]);
+    expect(doc.jobs.watch.environment).toBe("production-watch");
+    expect(doc.jobs.watch["timeout-minutes"]).toBe("5");
+  });
+
+  it("exits 0 with a not-set-up line without APP_URL", () => {
+    expect(step.run).toMatch(/if \[ -z "\$APP_URL" \]; then\s+echo "watch not set up"\s+exit 0/);
+  });
+
+  it("uses no action and no checkout, and holds no token permissions", () => {
+    expect(text).toMatch(/^permissions: \{\}$/m);
+    expect(doc.jobs.watch.permissions).toBeUndefined();
+    expect(doc.jobs.watch.steps).toHaveLength(1);
+    expect(text).not.toMatch(/\buses:|checkout/);
+  });
+
+  it("sends HEALTH_SECRET as the bearer, never CRON_SECRET, and prints only failing names", () => {
+    expect(secretsIn(text).sort()).toEqual(["APP_URL", "HEALTH_SECRET"]);
+    expect(text).not.toContain("CRON_SECRET");
+    expect(step.run).toContain('"Authorization: Bearer $HEALTH_SECRET"');
+    expect(step.run).toContain("jq -r '.failing[]?'");
+    expect(step.run).not.toMatch(/\bcat\b/);
   });
 });
 
