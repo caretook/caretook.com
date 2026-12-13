@@ -4,7 +4,7 @@ import { PROFILE_SHEET_STATE } from "../profiles/profileSheetLink";
 import { onSetupPage } from "./setupNudges";
 
 // Whether the person is in a group's setup flow: on a setup or welcome page, or
-// on a profile sheet opened from one (its history state says so). Nothing pops up
+// on a profile sheet or the Members page opened from one (its history state says so). Nothing pops up
 // over the flow: no install tip, no nudge.
 
 /** History state on a link that opens a profile sheet from inside the setup flow. */
@@ -20,8 +20,10 @@ export const inSetupFlow = (
 ) => {
   if (!groupId) return false;
   if (onSetupPage(place.pathname, groupId)) return true;
-  const profile = `${groupHome(groupId)}/profile`;
-  return place.pathname.startsWith(`${profile}/`) && hasSetupFlowState(place.state);
+  if (!hasSetupFlowState(place.state)) return false;
+  // The profile's sheets and the Members page (its invite form, opened from the welcome).
+  const home = groupHome(groupId);
+  return place.pathname.startsWith(`${home}/profile/`) || place.pathname === `${home}/settings/members`;
 };
 
 /** `inSetupFlow` for the current place. */

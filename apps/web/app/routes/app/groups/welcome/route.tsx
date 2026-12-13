@@ -1,5 +1,6 @@
 import type { Route } from "./+types/route";
 
+import { isManagerRole } from "@caretook/data/permissions";
 import { setup } from "@caretook/data/i18n";
 import { useState } from "react";
 import { InstallSteps } from "~/components/install";
@@ -49,6 +50,16 @@ export default function Welcome() {
       <p data-welcome-text="" className={easyRole ? "text-lg" : undefined}>
         {timelineWelcome({ role, setsUp: false }, words)}
       </p>
+      {isManagerRole(role) && (
+        <div data-welcome-manage="" className="flex flex-wrap gap-2">
+          <Button to={appUrls.inviteMember(id)} state={{ setupFlow: true }} variant="secondary">
+            {t("welcome.invite")}
+          </Button>
+          <Button to={appUrls.groupSettings(id)} variant="secondary">
+            {t("welcome.settings")}
+          </Button>
+        </div>
+      )}
       {showInstall && (
         <>
           <h2 className={TITLE_SUB}>{t("install.title")}</h2>

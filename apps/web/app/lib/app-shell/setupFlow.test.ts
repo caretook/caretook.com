@@ -23,6 +23,14 @@ describe("inSetupFlow", () => {
     },
   );
 
+  test("is true on the Members page with the state, false without it or on another settings page", () => {
+    const members = appUrls.groupSettings(G, "members");
+    expect(inSetupFlow({ pathname: members, state: FLOW }, G)).toBe(true);
+    expect(inSetupFlow({ pathname: members, state: undefined }, G)).toBe(false);
+    expect(inSetupFlow({ pathname: members, state: FLOW }, OTHER)).toBe(false);
+    expect(inSetupFlow({ pathname: appUrls.groupSettings(G, "details"), state: FLOW }, G)).toBe(false);
+  });
+
   test("is false on the timeline and the profile itself, and in another group", () => {
     expect(inSetupFlow({ pathname: appUrls.timeline(G), state: FLOW }, G)).toBe(false);
     expect(inSetupFlow({ pathname: appUrls.profile(G), state: FLOW }, G)).toBe(false);

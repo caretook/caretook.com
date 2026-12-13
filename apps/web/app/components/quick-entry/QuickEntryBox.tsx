@@ -6,7 +6,7 @@ import type { QuickEntryReads } from "./useQuickEntryReads";
 import { useId, useMemo, useRef } from "react";
 import { common, jot } from "@caretook/data/i18n";
 import { PassUndoStatus } from "~/components/medications";
-import { Button, ChipGroup, Field, Message } from "~/components/ui";
+import { Button, Field, Message } from "~/components/ui";
 import { useCanDictate } from "~/lib/assistant/canDictate";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -67,10 +67,6 @@ type QuickEntryBoxProps = {
   fieldRef?: RefObject<HTMLTextAreaElement | null>;
   /** Called once Save has written the line (the sheet closes); its Undo is then a toast, not the box's line. */
   onSaved?: () => void;
-  /** Lines shown above the field: a tap puts one in the box, where it waits for Save (Try Jot). */
-  tryLines?: readonly string[];
-  /** Save never opens what it saved, except a new medication's or provider's Add sheet (`useQuickEntry`). */
-  stay?: boolean;
   /** The sheet's: its title is the ? button (`QuickEntryTitleButton`), so the box has no help row. */
   ask?: QuickEntryAsk;
   /** The caller shows the dictation hint (`box.dictationHint`) by the box, so the tips don't. */
@@ -90,8 +86,6 @@ function QuickEntryForm({
   passChips = size === "md",
   fieldRef,
   onSaved,
-  tryLines,
-  stay,
   ask: sheetAsk,
   hintShown = size === "lg",
   reads,
@@ -101,7 +95,7 @@ function QuickEntryForm({
   const t = useText(jot);
   const c = useText(common);
   const words = useWords();
-  const q = useQuickEntry({ groupId, units, reads, field, onSaved, stay });
+  const q = useQuickEntry({ groupId, units, reads, field, onSaved });
   const { plain } = q;
   const count = q.cards.length;
   const rulesId = useId();
@@ -188,21 +182,6 @@ function QuickEntryForm({
           void q.save();
         }}
       >
-        {!plain && tryLines && tryLines.length > 0 && (
-          <div className="space-y-2">
-            <p aria-hidden="true">{t("box.tryCaption")}</p>
-            <ChipGroup
-              label={t("box.tryCaption")}
-              wrap
-              actions={tryLines.map((line) => ({
-                id: line,
-                label: line,
-                onPress: () => fill(line),
-                data: { "data-try-line": "" },
-              }))}
-            />
-          </div>
-        )}
         <Field
           label={t("box.label")}
           kind="textarea"
