@@ -382,7 +382,7 @@ describe("who's writing", () => {
     expect(AVATARS().map((el) => el.dataset.person)).toEqual([SAM.id, RIA.id]);
   });
 
-  test("a viewer sees every writer, most recent first, and is read-only: plain time, no title field, chips, toolbar, time chip, or ⋯ but Print; Share", async () => {
+  test("a viewer sees every writer, most recent first, and is read-only: plain time, no title field, chips, toolbar or time chip; Share", async () => {
     const event = fx.event({ title: "Event", occurredAt: hoursAgo(2), text: "Notes" });
     const editors = { [SAM.id]: at(), [TEST_USER.id]: at(new Date(Date.now() - 20_000)) };
     await open(entryPath(event.id), {
@@ -405,13 +405,7 @@ describe("who's writing", () => {
       !!TIME_CHIP(),
     ]).toEqual([false, false, false, false]);
     expect(!!HEADER_TIME() && !!SHARE()).toBe(true);
-    // The viewer's ⋯ is Print alone.
-    await userEvent.click(await found(MENU));
-    await waitUntil(() => !!menuItem("Print"), "the menu");
-    expect([...document.querySelectorAll("[role=menuitem]")].map((m) => m.textContent?.trim())).toEqual([
-      "Print",
-    ]);
-    await userEvent.keyboard("{Escape}");
+    // The viewer's ⋯ being Print alone is entryPrint.browser.test.tsx's.
   });
 });
 
@@ -995,17 +989,8 @@ describe("appointments", () => {
     expect(MAP()).toBeTruthy();
   });
 
-  test("a viewer sees no place row when there's none, and an unnamed upcoming event is headed as upcoming", async () => {
+  test("all day: the day alone with no end; saved, and the header says All day; a viewer gets no chip or field, no place row when there's none, and an unnamed upcoming event headed as upcoming", async () => {
     const appt = fx.event({ title: "Event", occurredAt: at(ahead()), text: "" });
-    await open(entryPath(appt.id), { role: "viewer", fixtures: [base(), appt] });
-    await waitUntil(() => !!HEADER_TIME());
-    expect(PLACE_REGION()?.textContent ?? "").toBe("");
-    const heading = entryHeading("Event", "Event", false, "upcoming");
-    await waitUntil(() => document.querySelector("h1")?.textContent === heading, heading);
-  });
-
-  test("all day: the day alone with no end; saved, and the header says All day; a viewer gets no chip or field", async () => {
-    const appt = fx.event({ title: "Move day", occurredAt: at(ahead()), text: "" });
     const device = await open(entryPath(appt.id), { fixtures: [base(), appt] });
     await waitUntil(() => !!TIME_CHIP());
     await userEvent.click(await found(TIME_CHIP));
@@ -1025,5 +1010,8 @@ describe("appointments", () => {
     });
     await waitUntil(() => /All day/.test(HEADER_TIME()?.textContent ?? ""));
     expect([!!TIME_CHIP(), !!PLACE()]).toEqual([false, false]);
+    expect(PLACE_REGION()?.textContent ?? "").toBe("");
+    const heading = entryHeading("Event", "Event", false, "upcoming");
+    await waitUntil(() => document.querySelector("h1")?.textContent === heading, heading);
   });
 });
