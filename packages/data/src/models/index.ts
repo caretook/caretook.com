@@ -192,3 +192,7 @@ import * as serverErrorCountModel from "./serverErrorCount";
 export { serverErrorCountModel };
 export type * from "./serverErrorCount/types";
 export { countServerError } from "./serverErrorCount";
+
+import * as healthReadsModel from "./healthReads";
+export { healthReadsModel };
+export type { ReplicationSlot } from "./healthReads";
