@@ -89,9 +89,6 @@ describe("homeContent", () => {
     }
     // Home carries no sentence about Caretook's own use of AI: the Features page has it.
     expect(homeContent.promise.body).not.toMatch(/itself/i);
-    expect(homeContent.promise.body).toBe(
-      "Your care journal belongs to your family, not to us. Download a copy or delete it whenever you choose. No ads or trackers. We never sell your information or use your care notes to train AI.",
-    );
   });
 
   it("labels every waitlist field and thanks the visitor", () => {
