@@ -74,9 +74,8 @@ describe("logFailures", () => {
 
   it("counts each 500 for the health check, and no 4xx", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    const from = new Date();
     const counted = async () => {
-      const total = await serverErrorCountModel.since(from);
+      const total = await serverErrorCountModel.since(new Date(0));
       if (isError(total)) throw total;
       return total;
     };

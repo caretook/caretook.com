@@ -1,6 +1,7 @@
 import { createElement, Fragment, Suspense, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import type * as ReactRouter from "react-router";
+import type * as ServerData from "./.server/data";
 import { RouterContextProvider, type EntryContext } from "react-router";
 
 const MARKER = "Ibuprofen for Rosa";
@@ -16,7 +17,7 @@ vi.mock("react-router", async (original) => ({
 // Counting a logged error writes to the database: here, only whether it's asked.
 const { countServerError } = vi.hoisted(() => ({ countServerError: vi.fn(() => Promise.resolve()) }));
 vi.mock("./.server/data", async (original) => ({
-  ...(await original<typeof import("./.server/data")>()),
+  ...(await original<typeof ServerData>()),
   countServerError,
 }));
 
