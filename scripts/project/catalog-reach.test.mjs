@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { narrowCatalogTests } from "./catalog-reach.mjs";
+import { catalogDiff, narrowCatalogTests } from "./catalog-reach.mjs";
 
 const I18N = "packages/data/src/i18n";
 const SERVICES = "packages/data/src/services";
@@ -71,14 +71,19 @@ describe("catalog-reach.mjs", () => {
   ])(
     "a diff of only %s keeps the tests that bind it, ask for it by name or take every namespace",
     async (catalog, kept) => {
-      // Docs beside the catalog don't stop the narrowing.
-      expect(await narrowCatalogTests([catalog, "docs/x.md"], RELATED, root)).toEqual({ kept });
+      // Docs beside the catalog, under packages/ too, don't stop the narrowing.
+      const diff = [catalog, "docs/x.md", `${I18N}/REVIEW.md`];
+      expect(await narrowCatalogTests(diff, RELATED, root)).toEqual({ kept });
     },
   );
 
-  it("a catalog beside a service change keeps today's selection", async () => {
+  it("Markdown under packages/ alone is no catalog diff", () => {
+    expect(catalogDiff([`${I18N}/REVIEW.md`])).toBe(false);
+  });
+
+  it("a catalog beside Markdown and a service change keeps today's selection", async () => {
     const result = await narrowCatalogTests(
-      [`${I18N}/en/notes.ts`, `${SERVICES}/visitText.ts`],
+      [`${I18N}/en/notes.ts`, `${I18N}/REVIEW.md`, `${SERVICES}/visitText.ts`],
       RELATED,
       root,
     );

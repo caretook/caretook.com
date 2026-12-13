@@ -18,7 +18,7 @@
 #          (`vitest run --changed BASE`), then the integration companions that
 #          run doesn't reach in another; no component test beyond the OWN files
 #          and the component companions
-#   A slice or quick check whose diff's only package changes are i18n catalogs runs,
+#   A slice or quick check whose diff's only package changes, past Markdown, are i18n catalogs runs,
 #   of those related integration tests, only the ones the catalogs reach by the module
 #   graph (catalog-reach.mjs), and its opening line says so and how many it kept.
 #   One whose diff is only Markdown runs Prettier on those files, the guard tests
@@ -113,7 +113,7 @@ if [[ $mode != full ]] && ((md_only == 0)) && sc_diff=$(git diff --name-only --n
     echo "Every unit test: Vitest couldn't list the unit tests of a diff that changes only scripts/" >&2
   fi
 fi
-# A slice or quick check whose diff's only package changes are i18n catalogs runs, of
+# A slice or quick check whose diff's only package changes, past Markdown, are i18n catalogs runs, of
 # the integration tests related to it (`--changed`, which reaches every service through
 # the catalog indexes), only those its catalogs reach by the module graph
 # (catalog-reach.mjs: the rule and when it can't be sure). Unsure, or a listing or
@@ -131,7 +131,7 @@ if [[ $mode != full ]] && ((md_only == 0)) && diff_files=$(git diff --name-only 
     narrowed=1
     narrowed_int=$(tail -n +2 <<< "$verdict")
     read -r _ kept of <<< "$(head -n 1 <<< "$verdict")"
-    related_what="of the $of integration tests related to the diff the $kept its i18n catalogs reach by the module graph (narrowed: its only package changes are catalogs)"
+    related_what="of the $of integration tests related to the diff the $kept its i18n catalogs reach by the module graph (narrowed: its only package changes are catalogs and any Markdown)"
   else
     echo "Not narrowed to what the diff's i18n catalogs reach: ${verdict#whole }" >&2
   fi
