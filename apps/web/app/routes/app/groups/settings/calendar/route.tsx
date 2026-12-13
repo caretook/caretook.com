@@ -7,6 +7,7 @@ import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
 import { loadCalendarSettings, useCalendarSettings } from "~/lib/calendars/calendarSettings";
 import { loadDetailsAllowed, useDetailsAllowed } from "~/lib/calendars/detailsAllowed.sync";
+import { googleComingSoon, useGoogleStatus } from "~/lib/calendars/useGoogleStatus";
 import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { formString } from "~/lib/core/form";
 import { textOf } from "~/lib/i18n/text";
@@ -68,6 +69,8 @@ export default function CalendarSettingsPage({ loaderData }: Route.ComponentProp
   const group = useGroup();
   const settings = useCalendarSettings(userId, group.id, loaderData.settings);
   const allowed = useDetailsAllowed(group.id, allowedRows);
+  // Read once, for the Google and Details cards (Details follows it on native too).
+  const google = useGoogleStatus(userId, group.id, online);
   const card = { groupId: group.id, userId, settings, online };
 
   return (
@@ -75,11 +78,12 @@ export default function CalendarSettingsPage({ loaderData }: Route.ComponentProp
       <RemindersCard {...card} />
       {/* Keyed by user: one's new feed link is never shown to another. */}
       <FeedCard key={`feed-${userId}`} {...card} />
-      {SHOWS_GOOGLE && <GoogleCard key={`google-${userId}`} {...card} />}
+      {SHOWS_GOOGLE && <GoogleCard key={`google-${userId}`} {...card} google={google} />}
       <DetailsCard
         {...card}
         allowed={allowed}
         recipient={group.recipient?.displayName ?? group.displayName}
+        googleSoon={googleComingSoon(google.status)}
       />
     </SettingsPage>
   );

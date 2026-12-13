@@ -1,11 +1,12 @@
 import type { DeviceRoute } from "../../../../../test/device";
 import type { GroupRole } from "../../../../../test/fixtures";
-import type { GoogleStatus } from "./calendar/useGoogleStatus";
+import type { GoogleStatus } from "~/lib/calendars/useGoogleStatus";
 
 import { beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { forgetCalendarSettings } from "~/lib/calendars/calendarSettings";
 import { connections } from "@caretook/data/i18n";
+import { detailsExplained } from "./calendar/calendarPage";
 import { googleOutcome, syncedText } from "./calendar/googleCardView";
 import * as calendar from "./calendar/route";
 import * as settingsLayout from "./layout/route";
@@ -16,7 +17,8 @@ import { fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 
 // The Google Calendar card on Calendar & reminders: Connect (a link to the web-only Connect route),
 // the connection's calendar and last sync, a refused token's Reconnect,
-// Disconnect after a confirm, the callback's outcome, a viewer, and
+// Disconnect after a confirm, the callback's outcome, a viewer, coming soon
+// where the server has no Google set up (the Details card says so too), and
 // offline. The server is the test's stand-in for `calendars.*`; what it
 // decides is in the integration tests. Its absence on the native target is
 // `showsGoogleCard` (googleCardView.test.ts): the target is fixed at build.
@@ -100,28 +102,38 @@ const open = ({
 }) => renderWithDevice({ route: ROUTES, url, role, fixtures: [fx.group()], api });
 
 const card = () => document.querySelector<HTMLElement>(`main [data-section="google-calendar"]`);
+const explanation = () => document.querySelector(`main [data-section="details-outside"] p`)?.textContent;
 const disconnectButton = () => page.getByRole("button", { name: "Disconnect", exact: true }).first();
 
 beforeEach(() => forgetCalendarSettings());
 
 describe("the Google Calendar card", () => {
   test("offers Connect, a link to the web-only Connect route, and says when the sign-in at Google expired", async () => {
-    await open({
-      url: `${CALENDAR}?google=expired`,
-      api: googleServer("caretaker", { connected: false, configured: true }).api,
-    });
+    const server = googleServer("caretaker", { connected: false, configured: true });
+    const device = await open({ url: `${CALENDAR}?google=expired`, api: server.api });
     const connect = page.getByRole("link", { name: "Connect Google Calendar" });
     await expect.element(connect).toBeVisible();
     expect(connect.element().getAttribute("href")).toBe(CONNECT_HREF);
     await expect.poll(() => card()?.textContent).toContain(GOOGLE_EXPLAINED);
     await expect.element(page.getByRole("alert")).toHaveTextContent(googleOutcome("expired")!.text);
+    // Nothing is coming soon, and both cards share the one read.
+    await device.settle();
+    expect(card()?.textContent).not.toContain(GOOGLE_UNAVAILABLE);
+    expect(explanation()).toBe(detailsExplained("Grandma June"));
+    expect(server.calls.of("calendars.google.status")).toEqual([{ groupId: TEST_GROUP.id }]);
   });
 
-  test("says when Google isn't set up here", async () => {
-    await open({ api: googleServer("caretaker", { connected: false, configured: false }).api });
-    await expect.element(page.getByText(GOOGLE_UNAVAILABLE)).toBeVisible();
-    await expect.poll(() => card()?.querySelector("a")).toBeNull();
-  });
+  test.each(["", "?google=unavailable"])(
+    "where Google isn't set up, says once that it's coming soon, with no Connect, and Details says so too (%s)",
+    async (search) => {
+      const server = googleServer("caretaker", { connected: false, configured: false });
+      const device = await open({ url: `${CALENDAR}${search}`, api: server.api });
+      await expect.poll(explanation).toBe(detailsExplained("Grandma June", true));
+      await device.settle();
+      expect(card()?.textContent.split(GOOGLE_UNAVAILABLE)).toHaveLength(2);
+      expect(card()?.querySelector("a")).toBeNull();
+    },
+  );
 
   test("shows the connected calendar and when it last synced, to a viewer too", async () => {
     await open({ role: "viewer", api: googleServer("viewer", CONNECTED).api });

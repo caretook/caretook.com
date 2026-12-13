@@ -469,6 +469,17 @@ export const watchLiveQuery = <T>(key: string, onRows: (rows: T[]) => void): (()
 };
 
 /**
+ * The latest rows of a query whose shared watch is open and has answered (for
+ * another reader on the screen), else undefined. A component mounting beside
+ * that reader passes them to `useLiveQuery` as its `initial`, so its first
+ * render has them. Read it once per query (`useMemo`): a new answer is a new
+ * array, and a new `initial` resets the hook. Nothing is kept past the watch,
+ * which closes with its last reader and at sign-out.
+ */
+export const latestLiveRows = <T>(sql: string, params: unknown[]): T[] | undefined =>
+  (watches.get(JSON.stringify([sql, params]))?.rows as T[] | null | undefined) ?? undefined;
+
+/**
  * Rows of a local query, kept up to date as the database changes (local
  * writes, or other members' changes arriving through sync). `initial` is
  * what the loader read, shown until the watch reports.

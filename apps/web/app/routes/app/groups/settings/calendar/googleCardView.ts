@@ -21,13 +21,13 @@ export const showsGoogleCard = (target: string | undefined) => target !== "nativ
 export const googleConnectHref = (groupId: string, userId: string) =>
   `/api/google/connect?groupId=${encodeURIComponent(groupId)}&forUser=${encodeURIComponent(userId)}`;
 
-export type GoogleOutcome = { tone: "success" | "error"; text: string };
+export type GoogleOutcome = { tone: "success" | "error" | "info"; text: string };
 
 const OUTCOMES = {
   connected: "success",
   expired: "error",
   denied: "error",
-  unavailable: "error",
+  unavailable: "info",
   otherAccount: "error",
   failed: "error",
 } as const;

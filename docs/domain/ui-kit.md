@@ -24,10 +24,10 @@ Rules, tests: [components](components.md).
 - `ChoiceDialog` (`title`, `message`, up to 3 `choices` `{ id, label, tone }`, `onChoose(id)`): `ConfirmDialog`'s rules; stacked, then Cancel.
 - `PageHeader` `icon`, `accent`: soft title chip. `add`: a `label` and `to`, `onPress` or `items` (`menuLabel`); a primary `sm` icon-only `+`, last, after `actions`.
 - `Chevron` (`open`, `closed` `right`|`down`). `Collapse` (`open`, `id`, `axis` `block`|`inline`): closed is inert, hidden, mounted; the toggle keeps `aria-expanded`/`aria-controls`.
-- `ScrollFade`: a capped flex column.
+- `ScrollFade`: capped flex.
 - `Sheet` is full screen below `sm`, centred from it, above the tab bar (`placement="center"`: a card below the top inset, above the keyboard), on a blurred `primary` tint (`--sheet-scrim`); title (or `titleButton`) and Close in a 44px top band; `SHEET_BLEED` passes a centred one's padding; focus enters at mount, returns to its opener. Dismissals play the exit (`useSheetExit`). The topmost sheet holds a path change for the exit (not search, hash, a submission, reduced motion, `isSamePage`); a save plays it on its caller's navigation. `guardChanges`: a changed form asks "Discard changes?" on those or Back, not a save.
 - **Accents** (`ui/accents.ts`): `ACCENTS`, `accentClass(accent | "neutral", "solid" | "soft" | "text")` over the `--color-hue-*` tokens; nothing else names one, none is a status colour. `IconChip` is `aria-hidden` unless labelled.
-- `UserAvatar` `look` beats `image`.
+- `UserAvatar` `look` beats `image`; `AvatarSpace`: empty.
 - `Field` gives its control `id`, `aria-invalid`, `aria-describedby`; a `warning` line (not invalid) if no error. `kind` (`input`, `select`, `textarea`): `<kind> w-full`, `<kind>-error` on error (`fieldControlClass`).
 - **Required fields pass `required`** (`Field`, `ChoiceGroup`, `CheckField`, `DateTimeField`, `TimeSelect`): an `aria-hidden` `*` after the label (`text-error-ink`), `aria-required`, not native `required` (`CheckField` `nativeRequired`: consent boxes). No "(optional)" help.
 - `CheckField`, `ToggleField` (input props, `label`, `help?`, `error?`): a native checkbox (toggle: `role="switch"`), label beside, help and error describe it; `aria-label` replaces the label.
@@ -39,7 +39,7 @@ Rules, tests: [components](components.md).
 - `TabNav` (`tabLook.tsx`, with `FormTabs`) (`{ label, tabs: [{ label, to, match?, current?, icon?, count?, replace? }] }`): a `nav` of links. A tab claims its path and below (`match` replaces, `current` overrides); the first claimant gets `aria-current="page"`, pending too. `count`: a badge in the name. Footer nav look: 48px, current tab's pill (`[data-tab-pill]`, 4px in) sliding (`useTabBar`; `label` unique per screen); text black, white in dark; `accent` tints the pill and counts. Equal on phones, `sm:w-fit`.
 - `FormTabs` (`{ label, tabs: [{ id, label, panel, hasContent?, error?, icon?, count? }], defaultTab? }`): hidden panels stay mounted; Essentials first, Save outside it. Tabs show filled (`hasContent`) or errored (`error`, a native `invalid` or `aria-invalid` field on its panel); `revealField(form, field?)` shows a field's tab, focuses it (no field: the first `aria-invalid`); from a `useEffect` wrap it in `requestAnimationFrame` (its `flushSync` is ignored there). Long forms only.
 - `Message` (`{ tone, children }`): `error` `role="alert"`, others `status`; empty, it stays mounted.
-- `Notice` (`{ tone, icon?, action? }`): a soft alert, the tone's icon (or `icon`) and role (`role` overrides; `"none"` in a live region); `action`: `to` or `onAction`. `ref` from `useLostFocus(gone)`: lost focus goes there.
+- `Notice` (`{ tone, icon?, action? }`): a soft alert, words in the tone's ink, its icon (or `icon`) and role (`role` overrides; `"none"` in a live region); `action`: `to` or `onAction`. `ref`: `useLostFocus(gone)`.
 - `EmptyState`: optional action; `icon`, `accent`: soft circle.
 - `toast({ message, action?, secondAction?, undo?, timeout?, nudge? })` → id, `dismissToast(id)`: newest 3 show (1 `nudge`); actions run once; 10 s, Undo 20 s (`null` stays), hover holds all; `secondAction` ghost. Phones: room at the page's or sheet's end (`--toast-height`).
 - `Loading` (`{ label, lines? }`): a spinner, or with `lines` a `Skeleton` (`aria-hidden`, `data-skeleton`).

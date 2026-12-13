@@ -6,7 +6,7 @@ import { page, userEvent } from "vitest/browser";
 
 import { textContrast } from "../../../test/contrast";
 import { renderInRouter } from "../../../test/device";
-import { Badge, ComboBox, Field, LINK, Message } from "./index";
+import { Badge, ComboBox, Field, LINK, Message, Notice } from "./index";
 
 // The secondary-text tokens (app.css) keep WCAG AA (4.5:1) on both surfaces in
 // both themes, measured from the computed colours, the translucent text
@@ -95,6 +95,39 @@ describe("the kit's coloured text (ui-kit-3)", () => {
           measured[`${name} on ${surface}`] = round(contrast);
           expect(contrast, `${name} on ${surface}, ${theme}`).toBeGreaterThanOrEqual(4.5);
         }
+      }
+      console.info(theme, JSON.stringify(measured));
+    },
+  );
+
+  test.each(THEMES)(
+    "in %s each Notice's words, links and muted line clear 4.5:1 on its tint",
+    async (theme) => {
+      await renderInRouter(
+        <>
+          {MESSAGE_TONES.map((tone) => (
+            <Notice key={tone} tone={tone}>
+              <p data-probe={`${tone} words`}>Saved</p>
+              <a href="#here" className="link" data-probe={`${tone} plain link`}>
+                A link
+              </a>
+              <a href="#here" className={LINK} data-probe={`${tone} LINK`}>
+                A link
+              </a>
+              <p className="text-muted" data-probe={`${tone} muted`}>
+                By Sam
+              </p>
+            </Notice>
+          ))}
+        </>,
+        { theme },
+      );
+      const measured: Record<string, number> = {};
+      for (const el of document.querySelectorAll("[data-probe]")) {
+        const name = el.getAttribute("data-probe")!;
+        const contrast = textContrast(el);
+        measured[name] = round(contrast);
+        expect.soft(contrast, `${name}, ${theme}`).toBeGreaterThanOrEqual(4.5);
       }
       console.info(theme, JSON.stringify(measured));
     },

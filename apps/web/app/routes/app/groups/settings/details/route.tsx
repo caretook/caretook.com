@@ -275,7 +275,12 @@ export default function GroupDetails({ loaderData }: Route.ComponentProps) {
       <StorageUsage scope="group" groupId={group.id} />
 
       {isOwnerRole(group.role) && (
-        <DetailsOutsideCard userId={userId} allowed={detailsAllowed ?? true} editable={online} />
+        <DetailsOutsideCard
+          userId={userId}
+          groupId={group.id}
+          allowed={detailsAllowed ?? true}
+          editable={online}
+        />
       )}
 
       {isOwnerRole(group.role) && <DeleteGroupCard userId={userId} name={group.name} editable={online} />}

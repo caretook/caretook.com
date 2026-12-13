@@ -1,4 +1,5 @@
 import type { ActionResult } from "~/lib/core/api";
+import type { GoogleStatusRead } from "~/lib/calendars/useGoogleStatus";
 import type { CalendarCardProps } from "./calendarPage";
 
 import { connections } from "@caretook/data/i18n";
@@ -11,22 +12,27 @@ import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { googleCardView, googleConnectHref, googleOutcome } from "./googleCardView";
 import { FOR_USER_FIELD } from "../members/forUser";
-import { useGoogleStatus } from "./useGoogleStatus";
 
 /**
  * Google Calendar (web only): Connect, which goes to Google's
  * consent page and back (`?google=` says how it went), or the calendar's
  * name, when it last synced, any error (Reconnect after a refused token),
- * and Disconnect, after a confirm. Online only: the status comes from
- * `calendars.google.status`.
+ * and Disconnect, after a confirm. Online only: the page reads the status
+ * (`useGoogleStatus`) and shares it with the Details card.
  */
-export function GoogleCard({ groupId, userId, online }: CalendarCardProps) {
+export function GoogleCard({
+  groupId,
+  userId,
+  online,
+  google,
+}: CalendarCardProps & { google: GoogleStatusRead }) {
   const t = useText(connections);
   const words = useWords();
-  const { status, failed, reload } = useGoogleStatus(userId, groupId, online);
+  const { status, failed, reload } = google;
   const view = googleCardView({ online, status, failed, words });
   const [params] = useSearchParams();
-  const outcome = googleOutcome(params.get("google") ?? "", words);
+  const code = params.get("google") ?? "";
+  const outcome = googleOutcome(code, words);
   const [confirming, setConfirming] = useState(false);
   const fetcher = useFetcher<ActionResult>();
   const disconnecting = fetcher.state !== "idle";
@@ -58,7 +64,10 @@ export function GoogleCard({ groupId, userId, online }: CalendarCardProps) {
         {view.kind === "offline" && <p className="text-sm">{t("calendar.google.offline")}</p>}
         {view.kind === "loading" && <Loading label={t("calendar.google.loading")} />}
         {view.kind === "failed" && <p className="text-sm">{t("calendar.google.loadFailed")}</p>}
-        {view.kind === "unavailable" && <p className="text-sm">{t("calendar.google.unavailable")}</p>}
+        {/* The outcome may have said it already. */}
+        {view.kind === "unavailable" && code !== "unavailable" && (
+          <p className="text-sm">{t("calendar.google.unavailable")}</p>
+        )}
         {view.kind === "connect" && (
           <div>
             <Button

@@ -24,7 +24,8 @@ export function DetailsCard({
   settings,
   allowed,
   recipient,
-}: CalendarCardProps & { allowed: boolean | null; recipient: string }) {
+  googleSoon,
+}: CalendarCardProps & { allowed: boolean | null; recipient: string; googleSoon: boolean }) {
   const t = useText(connections);
   const consent = useText(consents);
   const words = useWords();
@@ -35,7 +36,7 @@ export function DetailsCard({
 
   return (
     <SettingsCard id="details-outside" title={t("calendar.details.title")}>
-      <p className="text-muted text-sm">{detailsExplained(recipient, words)}</p>
+      <p className="text-muted text-sm">{detailsExplained(recipient, googleSoon, words)}</p>
       {state.kind === "unknown" ? (
         <p className="text-sm" data-details-unknown="">
           {t("calendar.details.unknown")}
