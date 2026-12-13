@@ -67,24 +67,46 @@ export const homeContentEs = {
     ],
   },
 
-  gallery: {
+  tour: {
     id: "see-it",
-    heading: "Míralo en un teléfono",
-    shots: [
+    heading: "Conoce Caretook",
+    all: "Ver todas las funciones",
+    views: [
       {
-        name: "timeline-rows",
-        alt: "La cronología de Grandma Edie: la tarjeta de Hoy con su última presión arterial, el próximo evento, los medicamentos de la noche y una tarea vencida, y después los registros de hoy.",
-        caption: "La cronología compartida",
+        id: "timeline",
+        label: "Cronología",
+        body: ["Mira cómo fue el día, desde la presión de la mañana hasta la última visita."],
+        image: {
+          name: "timeline-rows",
+          alt: "La cronología de Grandma Edie: la tarjeta de Hoy con su última presión arterial, el próximo evento, los medicamentos de la noche y una tarea vencida, y después los registros de hoy.",
+        },
       },
       {
-        name: "note-full",
-        alt: "Una nota titulada Phone call with Maria about today, abierta en su propia página, con su mañana escrita: cuándo se levantó, cómo durmió, el desayuno y sus pastillas.",
-        caption: "Una nota escrita en conjunto",
+        id: "medications",
+        label: "Medicamentos",
+        body: ["Consulta las dosis pendientes y marca cada una como dada, omitida o rechazada."],
+        image: {
+          name: "medications",
+          alt: "El horario de medicamentos de hoy de Grandma Edie: los horarios de Mañana y Noche, cada uno con un botón de Todo dado, unas gotas para los ojos a la hora de dormir y acetaminofén según necesidad.",
+        },
       },
       {
-        name: "quick-entry",
-        alt: "Jot con una línea escrita, leída como dos registros para guardar: una nota sobre caminar hasta el buzón con el andador y una medición de presión arterial de 128/76.",
-        caption: "Anótalo con Jot",
+        id: "planner",
+        label: "Planificador",
+        body: ["Organiza citas y tareas en un solo lugar y mira quién se encarga de cada una."],
+        image: {
+          name: "planner",
+          alt: "La lista de próximos eventos del Planificador: las tareas de hoy y de mañana junto con un evento semanal de un grupo de caminata en el centro para personas mayores.",
+        },
+      },
+      {
+        id: "jot",
+        label: "Jot",
+        body: ["Escribe o di una frase y Jot la guarda como una nota."],
+        image: {
+          name: "quick-entry",
+          alt: "Jot con una línea escrita, leída como dos registros para guardar: una nota sobre caminar hasta el buzón con el andador y una medición de presión arterial de 128/76.",
+        },
       },
     ],
   },

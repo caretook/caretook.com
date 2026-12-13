@@ -18,7 +18,7 @@ import {
 
 // Every screenshot a content module shows, with where it's used.
 const used: [string, ScreenshotRef][] = [
-  ...homeContent.gallery.shots.map((s) => ["home gallery", s] as [string, ScreenshotRef]),
+  ...homeContent.tour.views.map((v) => [`home tour #${v.id}`, v.image] as [string, ScreenshotRef]),
   ...featureSections.flatMap((s) =>
     s.image ? [[`features #${s.id}`, s.image] as [string, ScreenshotRef]] : [],
   ),
