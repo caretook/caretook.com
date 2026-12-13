@@ -1,7 +1,7 @@
 import type { GroupRole } from "../../../../../test/fixtures";
 import type { DeviceOptions, DeviceRoute } from "../../../../../test/device";
 
-import { GROUP_ROLE_NAMES, isLoggerRole } from "@caretook/data/permissions";
+import { GROUP_ROLE_NAMES } from "@caretook/data/permissions";
 import { PowerSyncDatabase } from "@powersync/web";
 import { Link } from "react-router";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -10,13 +10,13 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { forgetSettings } from "~/lib/app-shell/me";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
+import { getByCss } from "../../../../../test/locators";
 import { SETUP_WINDOW_DAYS } from "~/lib/app-shell/gettingStarted";
 import * as layout from "../setup/layout/route";
 import * as providers from "../setup/providers/route";
 import * as setupProfile from "../setup/profile/route";
 import * as step from "../setup/step/route";
 import * as welcomePage from "../welcome/route";
-import * as welcomeJot from "../welcome/jot/route";
 import { forgetSetupRedirects } from "./setupRedirect";
 
 // The first-open redirect (the group layout's middleware, `setupRedirect`),
@@ -41,7 +41,6 @@ const ROUTES: DeviceRoute[] = [
     ],
   },
   { path: "/app/groups/:groupId/welcome", module: welcomePage },
-  { path: "/app/groups/:groupId/welcome/jot", module: welcomeJot },
   {
     path: "/app/groups/:groupId/timeline",
     module: {
@@ -70,7 +69,7 @@ const open = (url: string, options: Partial<DeviceOptions> = {}) =>
   renderWithDevice({ route: ROUTES, url, noSetupRecord: true, ...options });
 
 const setupPage = () => document.querySelector("[data-setup-page]")?.getAttribute("data-setup-page");
-const later = () => userEvent.click(page.getByRole("link", { name: "Later, take me to Caretook!" }));
+const later = () => userEvent.click(getByCss("[data-setup-later]"));
 
 beforeEach(() => {
   // What this page knows of the settings, too: a server's answer in one test isn't the next one's.
@@ -177,7 +176,6 @@ describe("opens on the Timeline", () => {
 
 describe("an invited member's first open", () => {
   const WELCOME = appUrls.welcome(TEST_GROUP.id);
-  const JOT_PAGE = appUrls.welcomeJot(TEST_GROUP.id);
   const onWelcome = () => document.querySelector("[data-welcome-page]");
   const next = () => userEvent.click(page.getByRole("link", { name: "Next" }));
 
@@ -202,15 +200,9 @@ describe("an invited member's first open", () => {
     expect(device.location()).toBe(TIMELINE);
     expect(onWelcome()).toBeNull();
   };
-  /** Next, past Try Jot for a role that logs, to the Timeline. */
-  const passThrough = async (device: Awaited<ReturnType<typeof open>>, role: GroupRole) => {
+  /** Next, to the Timeline. */
+  const passThrough = async (device: Awaited<ReturnType<typeof open>>) => {
     await next();
-    if (isLoggerRole(role)) {
-      await expect.poll(device.location).toBe(JOT_PAGE);
-      // Try Jot's line comes once the device has answered, and moves Next down: a click aimed before it misses.
-      await expect.poll(() => document.querySelector("[data-try-line]")).not.toBeNull();
-      await next();
-    }
     await expect.poll(device.location).toBe(TIMELINE);
   };
 
@@ -221,7 +213,7 @@ describe("an invited member's first open", () => {
     await expect.poll(onWelcome).not.toBeNull();
     // This page's own guard forgotten: the stored `opened` is what keeps the Timeline.
     forgetSetupRedirects();
-    await passThrough(device, role);
+    await passThrough(device);
     await staysOnTimeline(device);
   });
 
@@ -245,7 +237,7 @@ describe("an invited member's first open", () => {
     });
     const device = await openInvited("caretaker");
     await expect.poll(onWelcome).not.toBeNull();
-    await passThrough(device, "caretaker");
+    await passThrough(device);
     await staysOnTimeline(device);
   });
 

@@ -185,6 +185,24 @@ describe("the Jot circle", () => {
     }
   });
 
+  test.each([420, 640])(
+    "at %i a setup page and a welcome page have no tab bar, spacer or Jot button; the timeline does again",
+    async (width) => {
+      const spacer = () => document.querySelector("[data-tab-bar-spacer]");
+      for (const url of [`${G}/setup/profile`, `${G}/welcome`]) {
+        const view = await open({ url, width });
+        await expect.element(page.getByRole("heading", { level: 1 })).toBeVisible();
+        expect(bar(), `a tab bar at ${url}`).toBeNull();
+        expect(spacer(), `a spacer at ${url}`).toBeNull();
+        expect(document.querySelector("[data-tab-bar-jot]"), `the circle at ${url}`).toBeNull();
+        expect(cornerJot(), `the corner button at ${url}`).toBeNull();
+        await view.screen.unmount();
+      }
+      await open({ width });
+      await expect.element(circle()).toBeVisible();
+    },
+  );
+
   test("easy mode has no tab bar, so no circle", async () => {
     await open({ role: "easy_viewer" });
     await expect.element(page.getByRole("link", { name: "Search this care group" })).toBeVisible();

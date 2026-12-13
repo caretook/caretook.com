@@ -34,7 +34,7 @@ const keepDismissed = (userId: string) => {
  * The install tip: a toast, with no time limit, that says how to put the app
  * on this device's home screen (the browser's prompt behind Install, or the
  * browser's steps), until it's dismissed for this sign-in or never wanted again. Only
- * its x dismisses it, and opening the setup or welcome install page, which
+ * its x dismisses it, and opening the setup install page or the welcome while this device can install, which
  * says the same, or refusing the prompt its Install opened; closing because it no longer applies, or over a setup page,
  * doesn't. It stays away while the browser's prompt is up, unanswered. Never is the account's (`installTip`).
  */
@@ -52,7 +52,8 @@ export function useInstallTip(userId: string) {
 
   const path = pathname.replace(/\/+$/, "");
   const onInstallPage =
-    !!groupId && (path === appUrls.setupInstall(groupId) || path === appUrls.welcomeInstall(groupId));
+    !!groupId &&
+    (path === appUrls.setupInstall(groupId) || (path === appUrls.welcome(groupId) && way !== null));
   useEffect(() => {
     if (onInstallPage) keepDismissed(userId);
   }, [onInstallPage, userId]);

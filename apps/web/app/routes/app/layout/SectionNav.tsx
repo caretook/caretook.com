@@ -9,6 +9,7 @@ import { Link, useNavigation } from "react-router";
 import { ICON, navLinkClass } from "~/components/ui";
 import { GROUP_SECTIONS, isTabBarHidden, sectionCurrent } from "~/lib/app-shell/groupSections";
 import { useKeyboardOpen } from "~/lib/app-shell/keyboard";
+import { useInSetupFlow } from "~/lib/app-shell/setupFlow";
 import { useText } from "~/lib/i18n/useText";
 import { JotButton } from "./JotButton";
 
@@ -88,13 +89,15 @@ export function SectionNav({ groupId, pathname }: { groupId: string; pathname: s
  * While the on-screen keyboard is open (`useKeyboardOpen`) it slides off the
  * bottom, circle and all, `inert` and `aria-hidden`, and `data-keyboard-open`
  * is set; it returns when the keyboard closes (the spacer stays, so the page
- * doesn't jump). Tests select it by `data-tab-bar`.
+ * doesn't jump). Tests select it by `data-tab-bar`. In a group's setup flow
+ * (`useInSetupFlow`) it and its spacer are not rendered (B-2083).
  */
 export function TabBar({ groupId, pathname, jot }: { groupId: string; pathname: string; jot: boolean }) {
   const t = useText(frame);
   const target = useTargetPathname(pathname);
   const keyboard = useKeyboardOpen();
-  if (isTabBarHidden(pathname, groupId)) return null;
+  const inFlow = useInSetupFlow(groupId);
+  if (isTabBarHidden(pathname, groupId) || inFlow) return null;
   const split = Math.ceil(GROUP_SECTIONS.length / 2);
   const half = (sections: readonly FrameSection[]) => (
     <TabBarHalf sections={sections} groupId={groupId} target={target} />
