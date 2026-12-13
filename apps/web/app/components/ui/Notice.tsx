@@ -13,16 +13,17 @@ import { toneRole } from "./Message";
 export type NoticeAction =
   { label: string; to: To; onAction?: never } | { label: string; onAction: () => void; to?: never };
 
-const TONE: Record<MessageTone, { box: string; icon: LucideIcon }> = {
-  error: { box: "alert-error", icon: CircleAlert },
-  success: { box: "alert-success", icon: CircleCheck },
-  warning: { box: "alert-warning", icon: TriangleAlert },
-  info: { box: "alert-info", icon: Info },
+const TONE: Record<MessageTone, { box: string; words: string; icon: LucideIcon }> = {
+  error: { box: "alert-error", words: "text-error-ink", icon: CircleAlert },
+  success: { box: "alert-success", words: "text-success-ink", icon: CircleCheck },
+  warning: { box: "alert-warning", words: "text-warning-ink", icon: TriangleAlert },
+  info: { box: "alert-info", words: "text-info-ink", icon: Info },
 };
 
 /**
  * A notice box (offline, deleted, needs a connection, "Invite sent"): a soft
  * alert with an icon (the tone's, or `icon`), the text and an optional action.
+ * The words take the tone's ink, readable on the tint; the box and its icon keep the tone.
  * Its role follows the tone, as `Message`'s does.
  */
 export function Notice({
@@ -62,7 +63,7 @@ export function Notice({
       className={`alert alert-soft ${TONE[tone].box} items-start text-sm ${className}`.trim()}
     >
       <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-      <div className="min-w-0 grow">{children}</div>
+      <div className={`min-w-0 grow ${TONE[tone].words}`}>{children}</div>
       {action &&
         (action.to !== undefined ? (
           <Button to={action.to} size="sm">
