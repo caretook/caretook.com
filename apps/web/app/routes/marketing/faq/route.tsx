@@ -72,7 +72,7 @@ export default function Faq() {
         className="border-b border-[var(--line)] bg-linear-[115deg] from-[var(--wash)] via-base-100 via-60% to-[var(--cream)]"
       >
         <div
-          className={`${CONTAINER} grid items-center gap-8 py-7 min-[901px]:grid-cols-[1.15fr_1fr] min-[901px]:py-13`}
+          className={`${CONTAINER} grid items-center gap-[1.1rem] py-7 min-[901px]:gap-8 min-[901px]:grid-cols-[1.15fr_1fr] min-[901px]:py-13`}
         >
           <div>
             <h1
@@ -81,7 +81,7 @@ export default function Faq() {
             >
               {page.intro.heading}
             </h1>
-            <p className="mt-3.5">
+            <p className="mt-[0.85rem] text-[0.94rem] min-[901px]:text-base">
               {tools.help}{" "}
               <Link
                 to={pagePath("contact", language)}

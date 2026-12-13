@@ -346,32 +346,40 @@ export function Prose({ content, words }: { content: ProseContent; words: Layout
 export function FaqList({ groups }: { groups: FaqGroup[] }) {
   const draftTitle = FRAME_WORDS[useSiteLanguage()].legal.draftTitle;
   return (
-    <div className={`${CONTAINER} py-10 sm:py-16`}>
+    <div className={CONTAINER}>
       {groups.map((group) => (
         <section
           key={group.id}
           id={group.id}
           aria-labelledby={`${group.id}-heading`}
-          className="scroll-mt-20 border-[var(--line)] py-6 not-first:border-t min-[901px]:grid min-[901px]:grid-cols-[minmax(0,1fr)_minmax(0,2.25fr)] min-[901px]:gap-8 min-[901px]:py-9"
+          className="scroll-mt-20 border-[var(--line)] py-[1.4rem] not-first:border-t min-[901px]:grid min-[901px]:grid-cols-[minmax(0,1fr)_minmax(0,2.25fr)] min-[901px]:gap-8 min-[901px]:py-9"
         >
-          <h2 id={`${group.id}-heading`} className={H2}>
+          <h2
+            id={`${group.id}-heading`}
+            className={`${H2} !text-[clamp(1.4rem,2vw,1.75rem)] !tracking-[-0.035em] max-[900px]:mb-1 min-[901px]:pt-[0.85rem]`}
+          >
             {group.heading}
           </h2>
-          <div className="mt-6 max-w-3xl divide-y divide-[var(--line)] min-[901px]:mt-0">
+          <div className="divide-y divide-[var(--line)]">
             {group.items.map((item) => (
               <details key={item.question} className="group/faq" data-faq-item>
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-4 marker:hidden [&::-webkit-details-marker]:hidden after:grid after:size-7 after:shrink-0 after:place-items-center after:rounded-full after:bg-[var(--wash)] after:text-xl after:leading-none after:content-['+'] group-open/faq:after:bg-primary group-open/faq:after:text-primary-content group-open/faq:after:content-['\2212']">
-                  <h3 className={`${H3} group-open/faq:text-primary-ink`}>{item.question}</h3>
+                <summary className="group/sum flex cursor-pointer list-none items-center justify-between gap-[0.6rem] py-[0.8rem] leading-[1.4] min-[901px]:gap-4 min-[901px]:py-[0.92rem] marker:hidden [&::-webkit-details-marker]:hidden after:grid after:size-[1.6rem] after:shrink-0 after:place-items-center after:rounded-full after:bg-[var(--wash)] after:text-[1.25rem] after:leading-none after:content-['+'] group-open/faq:after:bg-primary group-open/faq:after:text-primary-content group-open/faq:after:content-['\2212']">
+                  <h3 className="text-base font-[550] tracking-[-0.012em] group-hover/sum:text-primary-ink group-open/faq:text-primary-ink min-[901px]:text-[1.12rem]">
+                    {item.question}
+                  </h3>
                 </summary>
                 {item.draft ? (
-                  <div role="note" data-draft className="mb-3">
+                  <div role="note" data-draft className="mb-[0.8rem]">
                     <Notice tone="warning">
                       <strong>{draftTitle}</strong>
                     </Notice>
                   </div>
                 ) : null}
                 {item.answer.map((p) => (
-                  <p key={p} className="mb-3 max-w-[65ch] leading-relaxed text-base-content/80 last:mb-5">
+                  <p
+                    key={p}
+                    className="mr-4 mb-[0.8rem] max-w-[65ch] text-base leading-[1.65] text-base-content/80 last:mb-[1.35rem] min-[901px]:text-[1.05rem]"
+                  >
                     <Inline text={p} />
                   </p>
                 ))}
