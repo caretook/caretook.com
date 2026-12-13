@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import { BRAND } from "../../../components/brand/name";
-import { MARKETING_ICONS } from "../sections/marketingIcons";
 import { MARKETING_LINKS } from "../site/pages";
 import { homeContent } from "./content";
 import { homeContentEs } from "./content.es";
@@ -47,14 +46,7 @@ describe("homeContent", () => {
     expect(MARKETING_LINKS.waitlist).toBe(`/#${homeContent.waitlist.id}`);
   });
 
-  const sections = [
-    homeContent.helps,
-    homeContent.tour,
-    homeContent.steps,
-    homeContent.promise,
-    homeContent.price,
-    homeContent.waitlist,
-  ];
+  const sections = [homeContent.tour, homeContent.promise, homeContent.price, homeContent.waitlist];
 
   it("gives every section a unique id and a heading", () => {
     const ids = sections.map((s) => s.id);
@@ -62,21 +54,6 @@ describe("homeContent", () => {
     for (const s of sections) {
       expect(s.id).toMatch(/^[a-z][a-z-]*$/);
       expect(nonEmpty(s.heading)).toBe(true);
-    }
-  });
-
-  it("gives every item a title, a body and a known icon", () => {
-    for (const items of [homeContent.helps.items, homeContent.promise.items]) {
-      expect(items.length).toBeGreaterThanOrEqual(3);
-      for (const item of items) {
-        expect(nonEmpty(item.title)).toBe(true);
-        expect(nonEmpty(item.body)).toBe(true);
-        expect(MARKETING_ICONS).toHaveProperty(item.icon);
-      }
-    }
-    expect(homeContent.steps.items).toHaveLength(3);
-    for (const step of homeContent.steps.items) {
-      expect(nonEmpty(step.title) && nonEmpty(step.body)).toBe(true);
     }
   });
 
@@ -90,20 +67,25 @@ describe("homeContent", () => {
     }
   });
 
-  it("picks six things it helps with, the timeline then quick entry first, medications and paper among them, and nothing as coming", () => {
-    const { items } = homeContent.helps;
-    // Two columns: an even count leaves no card alone in the last row.
-    expect(items).toHaveLength(6);
-    expect(items.slice(0, 2).map((i) => i.icon)).toEqual(["timeline", "quickEntry"]);
-    expect(items.map((i) => i.icon)).toContain("print");
-    expect(items.map((i) => i.icon)).toContain("medications");
+  it("says what Caretook is for, mentioning medication, and nothing as coming", () => {
     expect(homeContent.hero.lead).toMatch(/medication/);
     expect(homeContent.hero.lead).not.toMatch(/\bsoon\b/i);
   });
 
-  it("keeps the privacy promise: no ads, not sold, no trackers, no AI training, deletion", () => {
-    const text = homeContent.promise.items.map((i) => `${i.title} ${i.body}`).join(" ");
-    for (const point of [/no ads/i, /sell/i, /trackers/i, /train/i, /delete/i]) expect(text).toMatch(point);
+  it("keeps the privacy promise in both languages: ads, trackers, selling, AI training, a copy and deletion", () => {
+    const points = {
+      en: [/ads/i, /trackers/i, /sell/i, /train AI/i, /download a copy/i, /delete/i],
+      es: [/anuncios/i, /rastreadores/i, /vendemos/i, /entrenar IA/i, /descarga una copia/i, /bórralo/i],
+    };
+    for (const [language, content] of [
+      ["en", homeContent],
+      ["es", homeContentEs],
+    ] as const) {
+      const { id, heading, body, policy } = content.promise;
+      expect(id).toBe("privacy-promise");
+      expect(nonEmpty(heading) && nonEmpty(policy)).toBe(true);
+      for (const point of points[language]) expect(body, `${language}: ${point}`).toMatch(point);
+    }
   });
 
   it("labels every waitlist field and thanks the visitor", () => {

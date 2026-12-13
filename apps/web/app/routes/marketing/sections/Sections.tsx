@@ -7,31 +7,8 @@ import { buttonClass } from "~/components/ui/buttonClass";
 import { useWaitlistLink } from "../layout/waitlistLink";
 import { useSiteLanguage } from "../site/language";
 import { foundersPath, MARKETING_LINKS } from "../site/pages";
-import { MarketingIcon } from "./marketingIcons";
-import {
-  BAND_ACCENT,
-  BAND_ALT,
-  BAND_PAGE,
-  CARD,
-  CONTAINER,
-  H1,
-  H2,
-  H3,
-  ICON_TILE,
-  INTRO,
-  LEAD,
-  OPENING,
-  SECTION,
-  TITLE_ROW,
-} from "./look";
-import type {
-  Cta,
-  CtaBandContent,
-  FeatureGridContent,
-  HeroContent,
-  PromiseContent,
-  StepsContent,
-} from "./types";
+import { BAND_ACCENT, BAND_ALT, CONTAINER, H1, H2, LEAD, SECTION } from "./look";
+import type { Cta, CtaBandContent, HeroContent } from "./types";
 
 /**
  * The marketing site's section components: each renders one shape from
@@ -74,8 +51,11 @@ export function CtaLink({
 /** On the accent band, a call to action stands on the page's colour. */
 export const CTA_ON_ACCENT = "bg-base-100 text-base-content";
 
-/** Both hero buttons share one row from 360 px up: smaller on a phone, never wrapping their label. */
-const HERO_CTA = "whitespace-nowrap max-sm:h-11 max-sm:min-h-0 max-sm:px-3 max-sm:text-sm";
+/**
+ * Both hero buttons share a row where they fit and wrap where they don't, their labels too under 768 px
+ * (a long Spanish one would push the page sideways at 360 px).
+ */
+const HERO_CTA = "max-[768px]:whitespace-normal max-sm:h-11 max-sm:min-h-0 max-sm:px-[0.6rem] max-sm:text-sm";
 
 /**
  * The descriptor: its closing words (`link`, less the full stop) link to the founders' story, the link
@@ -100,118 +80,67 @@ function Descriptor({ text, link }: { text: string; link: readonly [string, stri
   );
 }
 
+/** The hero's ground: a soft primary glow low on the left over a slant from the page tone to the wash and the cream. */
+const HERO =
+  "relative isolate overflow-clip bg-[image:radial-gradient(ellipse_at_16%_95%,color-mix(in_oklab,var(--color-primary)_11%,transparent),transparent_56%),linear-gradient(112deg,var(--color-base-100),var(--wash)_62%,var(--cream))]";
+
+/** The lines drawn behind the hero: seven curves, kept at the foot of the section on a phone. */
+const HERO_LINES = Array.from(
+  { length: 7 },
+  (_, i) =>
+    `M -30 ${302 + i * 17} C 360 ${615 - i * 12} 620 ${185 + i * 52} 1040 ${379 + i * 10} S 1470 ${188 - i * 31} 1520 ${153 - i * 34}`,
+);
+
+/**
+ * The page's opening, left aligned: the lockup (or a heading) on the left and the lead with its buttons
+ * on the right from 980 px, one column below. The line art is decorative.
+ */
 export function Hero({ content }: { content: HeroContent }) {
   return (
-    <section aria-labelledby="hero-heading" className={OPENING}>
-      <div className={`${CONTAINER} ${SECTION}`}>
-        {content.lockup ? (
-          <>
-            <h1 id="hero-heading" data-lockup>
-              <FullLogo size="hero" />
-            </h1>
-            <p
-              className="mt-6 max-w-2xl text-xl font-semibold text-balance sm:text-2xl"
-              data-lockup-part="descriptor"
-            >
-              <Descriptor text={content.lockup.descriptor} link={content.lockup.link} />
-            </p>
-          </>
-        ) : (
-          <h1 id="hero-heading" className={`max-w-3xl ${H1}`}>
-            {content.heading}
-          </h1>
-        )}
-        <p className={`mt-5 max-w-2xl ${LEAD}`}>{content.lead}</p>
-        <div className="mt-8 flex flex-nowrap gap-3">
-          <CtaLink cta={content.primary} variant="primary" className={HERO_CTA} />
-          {content.secondary && <CtaLink cta={content.secondary} variant="ghost" className={HERO_CTA} />}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function SectionHeading({ id, heading, intro }: { id: string; heading: string; intro?: string }) {
-  return (
-    <header className="max-w-2xl">
-      <h2 id={`${id}-heading`} className={H2}>
-        {heading}
-      </h2>
-      {intro && <p className={`mt-4 ${INTRO}`}>{intro}</p>}
-    </header>
-  );
-}
-
-export function FeatureGrid({ content }: { content: FeatureGridContent }) {
-  return (
-    <section id={content.id} aria-labelledby={`${content.id}-heading`} className={BAND_ALT}>
-      <div className={`${CONTAINER} ${SECTION}`}>
-        <SectionHeading id={content.id} heading={content.heading} intro={content.intro} />
-        <ul className="mt-10 grid gap-5 sm:grid-cols-2">
-          {content.items.map((item) => (
-            <li key={item.title} className={CARD}>
-              <div className="card-body gap-3 p-6 text-lg sm:p-8">
-                <div className={TITLE_ROW}>
-                  <span className={`shrink-0 ${ICON_TILE}`}>
-                    <MarketingIcon name={item.icon} className="size-6" />
-                  </span>
-                  <h3 className={H3}>{item.title}</h3>
-                </div>
-                <p className="leading-relaxed text-base-content/80">{item.body}</p>
-              </div>
-            </li>
+    <section aria-labelledby="hero-heading" className={HERO}>
+      <div className={`${CONTAINER} pt-8 pb-14 sm:pt-16 min-[901px]:pb-16`}>
+        <svg
+          className="pointer-events-none absolute inset-0 -z-10 size-full text-primary opacity-[0.13] max-[901px]:top-auto max-[901px]:h-[45%]"
+          aria-hidden="true"
+          viewBox="0 0 1440 420"
+          preserveAspectRatio="none"
+          fill="none"
+          stroke="currentColor"
+        >
+          {HERO_LINES.map((d) => (
+            <path key={d} d={d} />
           ))}
-        </ul>
-      </div>
-    </section>
-  );
-}
-
-export function Steps({ content }: { content: StepsContent }) {
-  return (
-    <section id={content.id} aria-labelledby={`${content.id}-heading`} className={BAND_ALT}>
-      <div className={`${CONTAINER} ${SECTION}`}>
-        <SectionHeading id={content.id} heading={content.heading} intro={content.intro} />
-        <ol className="mt-10 grid gap-8 lg:grid-cols-3">
-          {content.items.map((step, i) => (
-            <li key={step.title}>
-              {/* Two title lines high where the last title wraps, so the three columns line up. */}
-              <div className={`${TITLE_ROW} lg:max-xl:min-h-14`}>
-                <span
-                  aria-hidden="true"
-                  className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-lg font-semibold text-primary-content"
+        </svg>
+        <div className="text-start min-[980px]:grid min-[980px]:grid-cols-2 min-[980px]:items-center min-[980px]:gap-16 min-[980px]:pt-10 min-[980px]:pb-14">
+          <div className="min-w-0">
+            {content.lockup ? (
+              <>
+                <h1 id="hero-heading" data-lockup>
+                  <FullLogo size="hero" />
+                </h1>
+                <p
+                  className="mt-6 max-w-2xl text-[clamp(1.35rem,2.2vw,1.85rem)] leading-[1.4] font-semibold sm:leading-[1.333] tracking-[-0.03em] text-balance"
+                  data-lockup-part="descriptor"
                 >
-                  {i + 1}
-                </span>
-                <h3 className={H3}>{step.title}</h3>
-              </div>
-              <p className="mt-3 leading-relaxed text-base-content/80">{step.body}</p>
-            </li>
-          ))}
-        </ol>
-      </div>
-    </section>
-  );
-}
-
-export function PromiseSection({ content }: { content: PromiseContent }) {
-  return (
-    <section id={content.id} aria-labelledby={`${content.id}-heading`} className={BAND_PAGE}>
-      <div className={`${CONTAINER} ${SECTION}`}>
-        <SectionHeading id={content.id} heading={content.heading} intro={content.lead} />
-        <ul className="mt-10 grid gap-x-10 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
-          {content.items.map((item) => (
-            <li key={item.title} className="flex gap-4">
-              <span className={`shrink-0 ${ICON_TILE}`}>
-                <MarketingIcon name={item.icon} className="size-6" />
-              </span>
-              <div>
-                <h3 className="text-lg font-semibold">{item.title}</h3>
-                <p className="mt-1 leading-relaxed text-base-content/80">{item.body}</p>
-              </div>
-            </li>
-          ))}
-        </ul>
+                  <Descriptor text={content.lockup.descriptor} link={content.lockup.link} />
+                </p>
+              </>
+            ) : (
+              <h1 id="hero-heading" className={`max-w-3xl ${H1}`}>
+                {content.heading}
+              </h1>
+            )}
+          </div>
+          <div className="min-[980px]:border-s min-[980px]:border-primary/22 min-[980px]:ps-[clamp(1.75rem,3vw,3rem)]">
+            <p className={`mt-5 max-w-2xl text-pretty ${LEAD} min-[980px]:mt-0 min-[980px]:leading-[1.65]`}>
+              {content.lead}
+            </p>
+            <div className="mt-8 flex flex-wrap gap-3 max-[768px]:gap-[0.1rem] min-[980px]:mt-6">
+              <CtaLink cta={content.primary} variant="primary" className={HERO_CTA} />
+              {content.secondary && <CtaLink cta={content.secondary} variant="ghost" className={HERO_CTA} />}
+            </div>
+          </div>
+        </div>
       </div>
     </section>
   );

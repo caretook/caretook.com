@@ -28,29 +28,6 @@ type HeroCopy = { lead: string; primary: Cta; secondary?: Cta };
 export type HeroContent = HeroCopy &
   ({ lockup: HeroLockup; heading?: never } | { lockup?: never; heading: string });
 
-export type FeatureItem = { icon: MarketingIconName; title: string; body: string };
-
-export type FeatureGridContent = {
-  id: string;
-  heading: string;
-  intro?: string;
-  items: FeatureItem[];
-};
-
-export type StepsContent = {
-  id: string;
-  heading: string;
-  intro?: string;
-  items: { title: string; body: string }[];
-};
-
-export type PromiseContent = {
-  id: string;
-  heading: string;
-  lead: string;
-  items: FeatureItem[];
-};
-
 export type CtaBandContent = {
   id: string;
   heading: string;
@@ -66,9 +43,11 @@ export type PageIntroContent = {
   lead: string;
 };
 
-/** One feature told at length: text beside an app screenshot. */
+/** One feature of the Features page: a view of its group's product tour. */
 export type ShowcaseContent = {
   id: string;
+  /** Its switch's words; its heading when there's none. */
+  label?: string;
   icon: MarketingIconName;
   heading: string;
   paragraphs: string[];
@@ -77,8 +56,13 @@ export type ShowcaseContent = {
   image?: ScreenshotRef;
 };
 
-/** Features that belong together, under a heading of their own. */
-export type ShowcaseGroupContent = { id: string; heading: string; sections: ShowcaseContent[] };
+/** Features that belong together: one product tour. A group of one section needs no `intro`. */
+export type ShowcaseGroupContent = {
+  id: string;
+  heading: string;
+  intro?: string;
+  sections: ShowcaseContent[];
+};
 
 /** One view of a product tour: a screen of the app, and what it's for. */
 export type TourView = {

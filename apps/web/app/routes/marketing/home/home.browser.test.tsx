@@ -1,0 +1,181 @@
+import { describe, expect, test } from "vitest";
+import { userEvent } from "vitest/browser";
+import { BRAND } from "~/components/brand";
+import { STORY_OPENING } from "../about/story";
+import { openMarketing, scrollsSideways } from "../marketingWorld";
+import { homeContent } from "./content";
+import { homeContentEs } from "./content.es";
+
+type Screen = Awaited<ReturnType<typeof openMarketing>>["screen"];
+
+const box = (el: Element | null | undefined) => el?.getBoundingClientRect();
+const hrefOf = (a: Element | null | undefined) => {
+  const url = new URL((a as HTMLAnchorElement).href);
+  return url.pathname + url.hash;
+};
+const heroSection = () => document.querySelector("#hero-heading")?.closest("section");
+
+// Home's hero is the lockup: the full logo (name, tagline tucked under it) is the page's only h1,
+// then the descriptor, above the lead. Left aligned: two columns from 980 px, one below.
+test.each([360, 1280])(
+  "at %i the hero leads with the lockup, in order, left aligned, with no sideways scroll",
+  async (width) => {
+    const { screen } = await openMarketing("/", { width });
+    const { lockup, lead } = homeContent.hero;
+    const h1 = screen.getByRole("heading", { level: 1 });
+    await expect.element(h1).toBeVisible();
+    await expect.element(h1).toHaveAccessibleName(`${BRAND.name} ${BRAND.tagline}`);
+    expect(document.querySelectorAll("h1")).toHaveLength(1);
+    const hero = h1.element();
+    const part = (name: string) => hero.querySelector(`[data-logo-part="${name}"]`);
+    expect(part("name")?.textContent).toBe(BRAND.name);
+    expect(part("tagline")?.textContent).toBe(BRAND.tagline);
+    const descriptor = document.querySelector('[data-lockup-part="descriptor"]');
+    expect(descriptor?.textContent).toBe(lockup.descriptor);
+    await expect.element(screen.getByText(lockup.descriptor, { exact: true })).toBeVisible();
+    const [name, tagline] = [box(part("name")), box(part("tagline"))];
+    // The tagline sits tucked under the name, not a line apart.
+    expect(name && tagline && tagline.top - name.bottom).toBeLessThan(16);
+    const leadBox = box(screen.getByText(lead, { exact: true }).element());
+    const tops = [name, tagline, box(descriptor)].map((r) => r?.top ?? NaN);
+    expect(tops, "name, tagline, descriptor, top to bottom").toEqual([...tops].sort((a, b) => a - b));
+    expect(new Set(tops).size, "each part on its own line").toBe(tops.length);
+    expect(scrollsSideways(), "no horizontal scroll").toBe(false);
+
+    // Left aligned, and nothing in the hero but words, buttons and the decorative lines.
+    const section = heroSection();
+    expect(getComputedStyle(descriptor as Element).textAlign).toMatch(/^(start|left)$/);
+    expect(box(descriptor)?.left).toBe(box(hero)?.left);
+    expect(section?.querySelectorAll("form, ul, ol, img, picture, [role=img]")).toHaveLength(0);
+    expect(section?.querySelector("svg[aria-hidden=true]")).not.toBeNull();
+    const two = width === 1280;
+    if (two) {
+      expect(leadBox?.left ?? 0, "lead in a second column").toBeGreaterThan(
+        box(descriptor)?.right ?? Infinity,
+      );
+      // Every section below starts at the hero's left edge.
+      for (const id of [homeContent.tour.id, homeContent.price.id]) {
+        const heading = document.getElementById(id)?.querySelector("h2");
+        expect(box(heading)?.left, `#${id} at the hero's left edge`).toBe(box(hero)?.left);
+      }
+    } else {
+      expect(leadBox?.left, "lead under the lockup").toBe(box(hero)?.left);
+      expect(leadBox?.top ?? 0).toBeGreaterThan(box(descriptor)?.bottom ?? Infinity);
+      // At the narrowest width the hero's two buttons share one row and neither label wraps.
+      const { primary, secondary } = homeContent.hero;
+      const buttons = [primary.label, secondary.label].map((label) => {
+        const link = [...(section?.querySelectorAll("a") ?? [])].find((a) => a.textContent === label);
+        if (!link) throw new Error(`no hero button ${label}`);
+        return link;
+      });
+      const [a, b] = buttons.map(box);
+      expect(a?.top, "same top").toBe(b?.top);
+      for (const el of buttons) {
+        const words = document.createRange();
+        words.selectNodeContents(el);
+        expect(new Set([...words.getClientRects()].map((r) => r.top)).size, "one line of text").toBe(1);
+        expect(el.scrollWidth, "label fits").toBeLessThanOrEqual(el.clientWidth);
+      }
+    }
+  },
+);
+
+// The descriptor's closing words link to About's founders' story.
+describe("the hero's founders link", () => {
+  const link = (screen: Screen, lines: readonly string[]) =>
+    screen.getByRole("link", { name: lines.join(" "), exact: true });
+
+  test("at /: a link in the primary colour, not underlined, that opens About at its who section", async () => {
+    const { screen, location } = await openMarketing("/", { width: 1280, scrolls: true });
+    const { descriptor, link: words } = homeContent.hero.lockup;
+    const a = link(screen, words);
+    await expect.element(a).toBeVisible();
+    const paragraph = document.querySelector('[data-lockup-part="descriptor"]');
+    expect(paragraph?.textContent).toBe(descriptor);
+    expect(a.element().closest('[data-lockup-part="descriptor"]')).toBe(paragraph);
+    const style = getComputedStyle(a.element());
+    expect(style.textDecorationLine).toBe("none");
+    // The tagline above wears the same primary ink.
+    const tagline = document.querySelector('[data-lockup] [data-logo-part="tagline"]');
+    expect(style.color).toBe(getComputedStyle(tagline as Element).color);
+    expect(style.color).not.toBe(getComputedStyle(paragraph as Element).color);
+    // Focused by keyboard it shows an outline.
+    for (let i = 0; i < 20 && document.activeElement !== a.element(); i++) await userEvent.tab();
+    await expect.element(a).toHaveFocus();
+    expect(getComputedStyle(a.element()).outlineStyle, "focus is visible").not.toBe("none");
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => location()).toBe("/about");
+    await expect.poll(() => document.getElementById("who-heading")).not.toBeNull();
+    const heading = document.getElementById("who-heading") as HTMLElement;
+    expect(heading.closest("section")?.id).toBe("who");
+    await expect.poll(() => heading.getBoundingClientRect().top).toBeLessThan(window.innerHeight / 2);
+  });
+
+  test("at 375 wide the hero's two buttons end within the first screen", async () => {
+    const { screen } = await openMarketing("/", { width: 375 });
+    await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
+    const { primary, secondary } = homeContent.hero;
+    for (const label of [primary.label, secondary?.label ?? ""]) {
+      const button = [...(heroSection()?.querySelectorAll("a") ?? [])].find((el) => el.textContent === label);
+      expect(button?.getBoundingClientRect().bottom ?? Infinity, label).toBeLessThanOrEqual(667);
+    }
+  });
+});
+
+test("on a phone the old section links land at the tour, and the story and the promise sit on different grounds", async () => {
+  const { screen } = await openMarketing("/", { width: 420 });
+  await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
+  // The hero is still one column: the lead starts under the descriptor, at its left edge.
+  const descriptor = box(document.querySelector('[data-lockup-part="descriptor"]'));
+  const lead = box(screen.getByText(homeContent.hero.lead, { exact: true }).element());
+  expect(lead?.left).toBe(descriptor?.left);
+  expect(lead?.top ?? 0).toBeGreaterThan(descriptor?.bottom ?? Infinity);
+
+  const tour = document.getElementById(homeContent.tour.id);
+  for (const id of ["what-it-helps-with", "how-it-works"]) {
+    const target = document.getElementById(id);
+    expect(target?.textContent, `#${id} is empty`).toBe("");
+    expect(
+      Math.abs((box(target)?.top ?? NaN) - (box(tour)?.top ?? 0)),
+      `#${id} at the tour's top`,
+    ).toBeLessThan(2);
+  }
+  // The sections that went are gone.
+  expect(
+    document.querySelectorAll("main ol, #what-it-helps-with-heading, #how-it-works-heading"),
+  ).toHaveLength(0);
+
+  const section = document.getElementById(homeContent.promise.id);
+  const [story, promise] = [section?.querySelector("aside"), section?.querySelector("h2")?.parentElement];
+  const ground = (el: Element | null | undefined) => getComputedStyle(el as Element).backgroundColor;
+  expect(ground(promise), "the promise has a ground of its own").not.toBe("rgba(0, 0, 0, 0)");
+  expect(ground(promise)).not.toBe(ground(section));
+  expect(ground(story)).toBe("rgba(0, 0, 0, 0)");
+  expect(section?.textContent).toContain(homeContent.promise.body);
+  // The story links to About's who section, the promise to the privacy policy, and the price has the waitlist button.
+  expect(hrefOf(story?.querySelector("a"))).toBe("/about#who");
+  expect(hrefOf(promise?.querySelector("a"))).toBe("/privacy");
+  expect(story?.textContent).toContain(STORY_OPENING.en);
+  const price = document.getElementById(homeContent.price.id);
+  expect(price?.querySelector("h2")?.textContent).toBe(homeContent.price.heading);
+  expect(hrefOf(price?.querySelector("a"))).toBe("/#waitlist");
+  expect(scrollsSideways(), "no horizontal scroll").toBe(false);
+});
+
+// Spanish at the narrowest width: its long access-code button wraps instead of pushing the page sideways.
+test("/es at 360: no sideways scroll, and the hero's and the story's links go to the Spanish About page", async () => {
+  const { screen } = await openMarketing("/es", { width: 360 });
+  await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
+  expect(scrollsSideways(), "no horizontal scroll").toBe(false);
+  const code = [...(heroSection()?.querySelectorAll("a") ?? [])].find(
+    (a) => a.textContent === homeContentEs.hero.secondary.label,
+  );
+  expect(code && box(code)?.right, "the button stays on the screen").toBeLessThanOrEqual(360);
+  const founders = screen.getByRole("link", { name: homeContentEs.hero.lockup.link.join(" "), exact: true });
+  await expect.element(founders).toBeVisible();
+  expect(hrefOf(founders.element())).toBe("/es/about#who");
+  const section = document.getElementById(homeContentEs.promise.id);
+  expect(hrefOf(section?.querySelector("aside a"))).toBe("/es/about#who");
+  expect(hrefOf(section?.querySelector("h2 ~ a"))).toBe("/es/privacy");
+  expect(section?.textContent).toContain(homeContentEs.promise.body);
+});
