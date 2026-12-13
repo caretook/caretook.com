@@ -221,9 +221,9 @@ describe("doesn't show", () => {
     await expect.element(tip()).toBeVisible();
   });
 
-  test.each([SETUP, WELCOME])("on %s", async (url) => {
+  test("on the setup page", async () => {
     device(IPHONE);
-    await open(url);
+    await open(SETUP);
     expect(tips()).toEqual([]);
     await go("timeline");
     await expect.element(tip()).toBeVisible();
@@ -360,20 +360,17 @@ describe("its buttons", () => {
   });
 });
 
-test.each([appUrls.setupInstall(TEST_GROUP.id), appUrls.welcome(TEST_GROUP.id)])(
-  "opening %s counts as seen",
-  async (url) => {
-    device(IPHONE);
-    const opened = await open(url);
-    expect(tips()).toEqual([]);
-    expect(localStorage.getItem(DISMISSED)).not.toBeNull();
-    await go("timeline");
-    await expect.poll(opened.location).toBe(TIMELINE);
-    await opened.settle();
-    expect(tips()).toEqual([]);
-    await expect.element(page.getByRole("link", { name: "To setup" })).toBeVisible();
-  },
-);
+test.each([appUrls.setupInstall(TEST_GROUP.id), WELCOME])("opening %s counts as seen", async (url) => {
+  device(IPHONE);
+  const opened = await open(url);
+  expect(tips()).toEqual([]);
+  expect(localStorage.getItem(DISMISSED)).not.toBeNull();
+  await go("timeline");
+  await expect.poll(opened.location).toBe(TIMELINE);
+  await opened.settle();
+  expect(tips()).toEqual([]);
+  await expect.element(page.getByRole("link", { name: "To setup" })).toBeVisible();
+});
 
 test("a prompt refused on an install page brings no tip after it", async () => {
   device(ANDROID_CHROME);
