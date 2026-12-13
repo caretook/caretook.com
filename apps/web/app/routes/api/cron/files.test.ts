@@ -20,7 +20,7 @@ vi.mock("~/.server/notifications", async (importOriginal) => {
   const real = await importOriginal<typeof Notifications>();
   return {
     ...real,
-    runCronJob: (name: string, work: () => unknown) => real.runCronJob(name, work, { record }),
+    runCronJob: (name: Notifications.JobName, work: () => unknown) => real.runCronJob(name, work, { record }),
   };
 });
 
