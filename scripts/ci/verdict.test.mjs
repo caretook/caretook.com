@@ -762,7 +762,11 @@ describe("the component tier's ceiling", () => {
     outputs: { failures: JSON.stringify(summary) },
   });
   /** A components run: the first shard's files as given, the others empty. */
-  const run = (/** @type {object} */ first, /** @type {Record<string, object>} */ more = {}) => {
+  const run = (
+    /** @type {object} */ first,
+    /** @type {Record<string, object>} */ more = {},
+    /** @type {number} */ ceiling = 150,
+  ) => {
     const needs = /** @type {Record<string, any>} */ ({
       plan: ok,
       static: ok,
@@ -779,13 +783,15 @@ describe("the component tier's ceiling", () => {
       ...base,
       tier: "components",
       needs,
-      ceiling: 150,
+      ceiling,
       summary: (t) => texts.push(t),
     });
     return { v, text: texts.join("\n") };
   };
   const ceilingBreach = (/** @type {any} */ v) =>
     v.time.breaches.find((/** @type {{ job: string }} */ b) => b.job === "components");
+  /** The booked total, from the run summary's text. */
+  const booked = (/** @type {string} */ text) => Number(/([\d.]+) s booked/.exec(text)?.[1]);
 
   it("refuses a run over the ceiling that adds a file: time, components in time.jobs, an armed breach, the file named", () => {
     const { v, text } = run(
@@ -853,24 +859,37 @@ describe("the component tier's ceiling", () => {
     expect(ceilingBreach(v)?.verdict).toBe("fail");
   });
 
-  it("under the ceiling gives an armed warn, with the seconds and tests added in the text", () => {
+  // 2% of 1690 s is 33.8 s: the tier warns from 1656.2 s.
+  it.each([
+    { total: 1563.1, warns: false },
+    { total: 1656.1, warns: false },
+    { total: 1656.2, warns: true },
+  ])("at $total s of a 1690 s ceiling, warns: $warns, and always writes its text", ({ total, warns }) => {
     const { v, text } = run(
       passed(
         shard([
-          ["app/a.browser.test.tsx", 90, 4],
-          ["app/new.browser.test.tsx", 5, 3],
+          ["app/a.browser.test.tsx", 100, 4],
+          ["app/new.browser.test.tsx", total - 100, 3],
         ]),
       ),
+      {},
+      1690,
     );
-    expect(ceilingBreach(v)).toEqual({
+    const breach = {
       job: "components",
-      measure: "ceiling 150 s, booked",
-      seconds: 105,
+      measure: "ceiling 1690 s, booked",
+      seconds: total,
       verdict: "warn",
       armed: true,
-    });
+    };
+    expect(v.time).toEqual({ jobs: [], breaches: warns ? [breach] : [] });
     expect(v.kind).toBe("green");
-    expect(text).toMatch(/new\.browser\.test\.tsx`: 5 s, 3 tests/);
+    expect(booked(text)).toBe(total);
+    expect(text).toMatch(/Measured this run/);
+    expect(text).toMatch(/new\.browser\.test\.tsx`: [\d.]+ s, 3 tests/);
+    expect(text).toMatch(/ s under the ceiling/);
+    expect(text.includes("(warn)")).toBe(warns);
+    expect(text.includes("To trim")).toBe(warns);
   });
 
   it("names the booked and measured totals, hinting a table refresh only when measured is well under booked", () => {
@@ -928,7 +947,7 @@ describe("the component tier's ceiling", () => {
         ]),
       ),
     );
-    expect(ceilingBreach(slow.v)?.seconds).toBe(120);
+    expect(booked(slow.text)).toBe(120);
     // Tabled 100 s ran 200: the pace stops at 1.35.
     const slower = run(
       passed(
@@ -938,12 +957,12 @@ describe("the component tier's ceiling", () => {
         ]),
       ),
     );
-    expect(ceilingBreach(slower.v)?.seconds).toBe(120);
+    expect(booked(slower.text)).toBe(120);
   });
 
   it("counts a second-zone file once, whichever shards run it", () => {
     const ny = passed(shard([["app/ny.browser.test.tsx", 9, 1]]));
-    const { v } = run(
+    const { text } = run(
       passed(
         shard([
           ["app/a.browser.test.tsx", 100, 1],
@@ -952,7 +971,7 @@ describe("the component tier's ceiling", () => {
       ),
       { "components-2": ny },
     );
-    expect(ceilingBreach(v)?.seconds).toBe(110);
+    expect(booked(text)).toBe(110);
   });
 
   it("judges nothing on a narrowed run or with no ceiling", () => {

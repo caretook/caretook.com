@@ -8,10 +8,11 @@
 // carries its files' seconds (`tierTime`: the tabled files at table and measured
 // seconds, its pace, and the files new to the table), and when every shard reported
 // and passed, the verdict sums the tier: tabled files at table seconds, new ones at
-// their measured seconds over their shard's pace (pace.mjs). The result is one more
-// time breach, job `components`, measure `ceiling <N> s, booked`: `fail` only when the total
-// is over the ceiling and the run added seconds, else `warn`; a fail is a `time`
-// verdict when nothing worse applies. The full text goes to the verdict job's summary:
+// their measured seconds over their shard's pace (pace.mjs). A total within 2% of the
+// ceiling, or over it, is one more time breach, job `components`, measure
+// `ceiling <N> s, booked`: `fail` only when the total is over the ceiling and the run added
+// seconds, else `warn`; a fail is a `time` verdict when nothing worse applies. With more
+// room than 2% there is no breach. The full text goes to the verdict job's summary either way:
 // the booked total (which moves only when the table is refreshed), beside this run's
 // measured total at its shards' pace, and a hint to refresh the table when measured
 // runs 3% or more under booked.
@@ -299,6 +300,13 @@ export function readCeiling(/** @type {URL | string} */ file = CEILINGS_FILE) {
 /** How far under the booked total a run's measured total goes before its text says to refresh the table. */
 const REFRESH_GAP = 0.03;
 
+/**
+ * The share of the ceiling left as room at which the tier starts to warn. A table
+ * refresh that lowers the ceiling leaves 3% of room (shards.mjs), so this stays under
+ * that: the fresh table is quiet, and a warning means the tier has grown since.
+ */
+const WARN_ROOM = 0.02;
+
 const TRIM =
   "To trim: merge cases into a table (`it.each`), move detail to a unit test where it has a home, " +
   "and delete what another level already covers. Never raise the ceiling.";
@@ -308,7 +316,8 @@ const TRIM =
  * tabled files at table seconds, new ones at measured seconds over their shard's
  * pace, each file once. `fail` only when the total is over the ceiling and the run
  * added seconds (a new file, or tabled files slower than their shards' pace
- * forgives); over it with nothing added, or under it, `warn`.
+ * forgives); over it with nothing added, or under it by WARN_ROOM or less, `warn`;
+ * with more room, no breach (null). The text is always given.
  * @param {TierTime[]} summaries @param {number} ceiling
  */
 export function tierCeiling(summaries, ceiling) {
@@ -332,14 +341,15 @@ export function tierCeiling(summaries, ceiling) {
   const total = tenths(tabledSeconds + newSeconds);
   const over = total > ceiling;
   const addedSeconds = newSeconds > 0 || grew;
-  const verdict = over && addedSeconds ? "fail" : "warn";
+  const near = tenths(ceiling - total) <= tenths(ceiling * WARN_ROOM);
+  const verdict = over && addedSeconds ? "fail" : near ? "warn" : null;
   // This run's own total at its shards' pace: the second zone's files have no
   // measured seconds of their own here, so they keep their table seconds.
   const sharedSeconds = tabledSeconds - table;
   const measured = tenths(atPace + sharedSeconds + newSeconds);
   const diff = tenths(measured - total);
   const lines = [
-    `### Component tests: ${total} s booked from the durations table, of a ${ceiling} s ceiling (${verdict})`,
+    `### Component tests: ${total} s booked from the durations table, of a ${ceiling} s ceiling${verdict ? ` (${verdict})` : ""}`,
     "",
     `Booked: ${tenths(tabledSeconds)} s at table seconds for files in the durations table, plus ${newSeconds} s at their shard's pace for files new to it. The booked total moves only when the table is refreshed.`,
     "",
@@ -367,11 +377,10 @@ export function tierCeiling(summaries, ceiling) {
         ? `Over the ceiling by ${tenths(total - ceiling)} s, and this run added seconds: it is refused until the tier is trimmed.`
         : `Over the ceiling by ${tenths(total - ceiling)} s, but this run added nothing: it is not refused for it.`
       : `${tenths(ceiling - total)} s under the ceiling.`,
-    "",
-    TRIM,
   );
+  if (verdict) lines.push("", TRIM);
   return {
-    breach: {
+    breach: verdict && {
       job: "components",
       measure: `ceiling ${ceiling} s, booked`,
       seconds: total,
@@ -617,8 +626,8 @@ export function buildVerdict({
       shards.map((j) => /** @type {TierTime} */ (tierTimes.get(j))),
       ceiling,
     );
-    breaches.push(breach);
-    if (breach.verdict === "fail") timeJobs.push(breach.job);
+    if (breach) breaches.push(breach);
+    if (breach?.verdict === "fail") timeJobs.push(breach.job);
     writeSummary(text);
   }
 
