@@ -3,7 +3,8 @@
 // the device), a stored theme before first paint, the head's tags as rendered,
 // no third-party request but the app pictures' host (the manifest's
 // SCREENSHOT_ORIGIN, nothing else) and no /app or sync chunk, the header's
-// call to action scrolling to the waitlist band, every page in each of its languages loading with one
+// call to action opening the waitlist dialog, a waitlist address opened and
+// closed for real, every page in each of its languages loading with one
 // h1 and its pictures served as WebP from that host, sitemap.xml and robots.txt as files, and a
 // legal page's in-page links landing below the sticky header. No sign-in. The
 // forms through the server: joining stores the entry with its page and UTM
@@ -157,21 +158,37 @@ test("home makes no third-party request but the pictures' host and loads no /app
   ).toEqual([]);
 });
 
-test("the header's Join the waitlist scrolls the waitlist band into view", async ({ site: { page } }) => {
+// `open` alone isn't "on screen": a dialog the page's styles show is visible without it.
+const waitlist = (page) => page.locator("dialog:has(#waitlist)");
+
+test("the header's Join the waitlist opens the waitlist dialog", async ({ site: { page } }) => {
   await openHome(page);
   await page.locator("header a.btn-primary").click();
-  await page.waitForURL(/#waitlist$/, { timeout: 3000 });
-  await expect(page.locator('#waitlist form input[name="email"]')).toBeAttached();
-  const bandTop = () => page.evaluate(() => document.getElementById("waitlist").getBoundingClientRect().top);
+  await expect(waitlist(page)).toHaveJSProperty("open", true);
+  await expect(page.locator('#waitlist form input[name="email"]')).toBeVisible();
+});
+
+// Only a real address has a `:target`, which taking the hash away leaves in
+// place, and which the page's styles could go on showing as an open dialog.
+test("a waitlist address opens the dialog; closed, it is gone, the page scrolls, and only the query is left, with nothing asked of the server", async ({
+  site: { page, requested },
+}) => {
+  await page.goto("/?utm_source=x#waitlist");
+  await expect(waitlist(page)).toHaveJSProperty("open", true, { timeout: 15_000 });
+  await expect(page.locator("#waitlist")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(waitlist(page)).toBeHidden();
+  await expect(page.locator("#waitlist")).toBeHidden();
   await expect
-    .poll(
-      async () => {
-        const top = await bandTop();
-        return top >= 0 && top < 200;
-      },
-      { message: "the waitlist band scrolls into view, near the top", timeout: 3000 },
-    )
-    .toBe(true);
+    .poll(() => page.evaluate(() => location.pathname + location.search + location.hash))
+    .toBe("/?utm_source=x");
+  await page.mouse.move(200, 400);
+  await page.mouse.wheel(0, 400);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
+  expect(
+    requested.filter((u) => new URL(u).pathname.endsWith(".data")),
+    "closing it loads nothing, so it works offline",
+  ).toEqual([]);
 });
 
 test("every marketing page loads with one h1 and no /app or sync chunk; its pictures serve as WebP", async ({
@@ -271,21 +288,27 @@ test.describe("the forms", () => {
   });
 
   // Fields are set through the native value setter, as a user's typing would.
-  const fill = (page, fields) =>
-    page.evaluate((f) => {
-      for (const [name, value] of Object.entries(f)) {
-        const el = document.querySelector(`main form [name="${name}"]`);
-        const proto =
-          el instanceof HTMLSelectElement
-            ? HTMLSelectElement
-            : el instanceof HTMLTextAreaElement
-              ? HTMLTextAreaElement
-              : HTMLInputElement;
-        Object.getOwnPropertyDescriptor(proto.prototype, "value").set.call(el, value);
-        el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
-      }
-    }, fields);
-  const submit = (page) => page.locator('main form button[type="submit"]').click();
+  // `form` is the form's selector: the waitlist's is in its dialog, outside `main`.
+  const fill = (page, form, fields) =>
+    page.evaluate(
+      ([scope, f]) => {
+        for (const [name, value] of Object.entries(f)) {
+          const el = document.querySelector(`${scope} [name="${name}"]`);
+          const proto =
+            el instanceof HTMLSelectElement
+              ? HTMLSelectElement
+              : el instanceof HTMLTextAreaElement
+                ? HTMLTextAreaElement
+                : HTMLInputElement;
+          Object.getOwnPropertyDescriptor(proto.prototype, "value").set.call(el, value);
+          el.dispatchEvent(
+            new Event(el instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }),
+          );
+        }
+      },
+      [form, fields],
+    );
+  const submit = (page, form) => page.locator(`${form} button[type="submit"]`).click();
   /** Open `path` on a page clock, wait for its form to hydrate, then move past the minimum time. */
   const openForm = async (page, path, route, form) => {
     await page.clock.install();
@@ -311,17 +334,17 @@ test.describe("the forms", () => {
     const joiner = tagged("join");
     await openForm(
       page,
-      "/?utm_source=check&utm_campaign=slice4",
+      "/?utm_source=check&utm_campaign=slice4#waitlist",
       "routes/marketing/home/route",
       "#waitlist form",
     );
-    await fill(page, {
+    await fill(page, "#waitlist form", {
       email: joiner.toUpperCase(),
       firstName: "Robin",
       caringFor: "parent",
       heardFrom: "A friend",
     });
-    await submit(page);
+    await submit(page, "#waitlist form");
     expect((await thanks(page, "#waitlist")).form, "the thanks replaces the form").toBe(false);
     expect(entries(joiner)).toEqual(["Robin|parent|A friend|/|check"]);
   });
@@ -348,13 +371,13 @@ test.describe("the forms", () => {
     const writer = tagged("contact");
     await page.setViewportSize({ width: 1280, height: 900 });
     await openForm(page, "/contact", "routes/marketing/contact/route", "main form");
-    await fill(page, {
+    await fill(page, "main form", {
       name: "Robin Example",
       email: writer,
       topic: "privacy",
       message: `Please delete my data (${RUN}).`,
     });
-    await submit(page);
+    await submit(page, "main form");
     await test.step("the contact form thanks the visitor in place of the form", async () => {
       expect((await thanks(page, "main")).form).toBe(false);
     });

@@ -2,14 +2,15 @@ import { describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { apiCalls } from "../../../../test/api";
 import { fixClock } from "../../../../test/found";
-import { openMarketing } from "../marketingWorld";
+import { address, goBack, goTo, openMarketing } from "../marketingWorld";
 import { waitlistSource } from "../sections/forms";
 import { homeContent } from "./content";
+import { homeContentEs } from "./content.es";
 import { labelled } from "../../../../test/required";
 import { HONEYPOT_FIELD, MIN_FORM_MS } from "@caretook/data/domain";
 
-// Home's waitlist band on one device (moved down from marketing.spec.mjs):
-// what a submit sends (the fields, the page and its UTM parameters, the
+// The waitlist dialog on one device: when the address opens and closes it,
+// with focus and the query, what a submit sends (the fields, the page and its UTM parameters, the
 // honeypot and the time on the page), the polite thanks in place of the form,
 // and a field error linked to its field. What the server does with it (one
 // entry per email in any case, nothing stored for a honeypot or a too-fast
@@ -19,11 +20,24 @@ import { HONEYPOT_FIELD, MIN_FORM_MS } from "@caretook/data/domain";
 const copy = homeContent.waitlist.form;
 const JOIN = "public.waitlist.join";
 
-const band = () => document.getElementById(homeContent.waitlist.id);
+const box = () => document.getElementById(homeContent.waitlist.id);
+const dialog = () => box()?.closest("dialog") ?? null;
+const isOpen = () => dialog()?.open ?? false;
+const holdsFocus = () => !!box()?.contains(document.activeElement);
+
+/** A page with the waitlist's dialog open, from the address. */
+const openWaitlist = async (
+  at = "/#waitlist",
+  options: Parameters<typeof openMarketing>[1] = {},
+): ReturnType<typeof openMarketing> => {
+  const device = await openMarketing(at, options);
+  await expect.poll(isOpen).toBe(true);
+  return device;
+};
 
 /** Set a field as typing would, through the native setter: the honeypot is out of reach of a click. */
 const setField = (name: string, value: string) => {
-  const input = band()?.querySelector<HTMLInputElement>(`[name="${name}"]`);
+  const input = box()?.querySelector<HTMLInputElement>(`[name="${name}"]`);
   if (!input) throw new Error(`no ${name} field`);
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, value);
   input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -45,11 +59,76 @@ const invalid = (issues: { path: string[]; message: string }[]) =>
     { status: 400 },
   );
 
-describe("the waitlist band", () => {
-  test("joining sends what was typed with the page, the empty honeypot and the time on the page, then thanks politely", async () => {
+describe("the waitlist dialog", () => {
+  test.each([
+    ["/?utm_source=x#waitlist", "/?utm_source=x", homeContent.waitlist],
+    ["/es?utm_source=x#waitlist", "/es?utm_source=x", homeContentEs.waitlist],
+  ])(
+    "%s opens it with focus inside; the button and Escape close it and take the hash away, not the query",
+    async (at, left, words) => {
+      const { screen } = await openWaitlist(at);
+      await expect.element(screen.getByRole("dialog", { name: words.heading })).toBeVisible();
+      await expect.poll(holdsFocus).toBe(true);
+      await userEvent.click(screen.getByRole("button", { name: words.close }));
+      await expect.poll(address).toBe(left);
+      expect(isOpen()).toBe(false);
+
+      await goTo(at);
+      await expect.poll(isOpen).toBe(true);
+      await expect.poll(holdsFocus).toBe(true);
+      await userEvent.keyboard("{Escape}");
+      await expect.poll(address).toBe(left);
+      expect(isOpen()).toBe(false);
+    },
+  );
+
+  test("going to another address closes it, and that address stays; Back opens it again", async () => {
+    await openWaitlist();
+    await goTo("/faq#waitlist-questions");
+    await expect.poll(isOpen).toBe(false);
+    expect(address()).toBe("/faq#waitlist-questions");
+    await goBack();
+    await expect.poll(isOpen).toBe(true);
+    expect(address()).toBe("/#waitlist");
+  });
+
+  test("the form is there from the load: a wait before opening it counts, and the email alone is enough; reopened, it keeps the thanks", async () => {
     fixClock();
     const calls = apiCalls();
     const { screen } = await openMarketing("/", { api: calls.record({ [JOIN]: () => ({ ok: true }) }) });
+    expect(box()?.querySelector("form")).not.toBeNull();
+    expect(isOpen()).toBe(false);
+    vi.setSystemTime(Date.now() + MIN_FORM_MS + 500);
+    await goTo("/#waitlist");
+    await expect.poll(isOpen).toBe(true);
+    await userEvent.fill(screen.getByLabelText(labelled(copy.email.label)), "robin+wl@example.com");
+    await userEvent.click(screen.getByRole("button", { name: copy.submit }));
+    const thanks = screen.getByRole("status").getByText(copy.thanks.heading);
+    await expect.element(thanks).toBeVisible();
+    const [sent] = calls.of(JOIN) as Record<string, unknown>[];
+    expect(sent).toMatchObject({
+      email: "robin+wl@example.com",
+      firstName: "",
+      caringFor: "",
+      heardFrom: "",
+    });
+    expect(sent?.elapsedMs).toBeGreaterThanOrEqual(MIN_FORM_MS);
+
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(address).toBe("/");
+    await goTo("/#waitlist");
+    await expect.element(thanks).toBeVisible();
+    expect(box()?.querySelector("form")).toBeNull();
+  });
+});
+
+describe("the waitlist form", () => {
+  test("joining sends what was typed with the page, the empty honeypot and the time on the page, then thanks politely", async () => {
+    fixClock();
+    const calls = apiCalls();
+    const { screen } = await openWaitlist("/#waitlist", {
+      api: calls.record({ [JOIN]: () => ({ ok: true }) }),
+    });
     await userEvent.fill(screen.getByLabelText(labelled(copy.email.label)), "robin+wl@example.com");
     await userEvent.fill(screen.getByLabelText(copy.firstName.label, { exact: false }), "Robin");
     await userEvent.selectOptions(screen.getByLabelText(copy.caringFor.label, { exact: false }), "parent");
@@ -60,7 +139,7 @@ describe("the waitlist band", () => {
     const thanks = screen.getByRole("status");
     await expect.element(thanks.getByText(copy.thanks.heading)).toBeVisible();
     await expect.element(thanks).toHaveAttribute("aria-live", "polite");
-    expect(band()?.querySelector("form"), "the thanks replaces the form").toBeNull();
+    expect(box()?.querySelector("form"), "the thanks replaces the form").toBeNull();
     const [sent, ...more] = calls.of(JOIN) as Record<string, unknown>[];
     expect(more).toHaveLength(0);
     expect(sent).toMatchObject({
@@ -76,7 +155,9 @@ describe("the waitlist band", () => {
 
   test("a filled honeypot and a fast submit go to the server as they are, for it to judge, and are thanked", async () => {
     const calls = apiCalls();
-    const { screen } = await openMarketing("/", { api: calls.record({ [JOIN]: () => ({ ok: true }) }) });
+    const { screen } = await openWaitlist("/#waitlist", {
+      api: calls.record({ [JOIN]: () => ({ ok: true }) }),
+    });
     await userEvent.fill(screen.getByLabelText(labelled(copy.email.label)), "bot+wl@example.com");
     setField(HONEYPOT_FIELD, "https://spam.example");
     await userEvent.click(screen.getByRole("button", { name: copy.submit }));
@@ -88,7 +169,7 @@ describe("the waitlist band", () => {
 
   test("a field error is linked to its labelled field, which gets focus, under the form's alert", async () => {
     const message = "Enter an email address like name@example.com.";
-    const { screen } = await openMarketing("/", {
+    const { screen } = await openWaitlist("/#waitlist", {
       api: { [JOIN]: () => invalid([{ path: ["email"], message }]) },
     });
     const email = screen.getByLabelText(labelled(copy.email.label));
@@ -106,7 +187,7 @@ describe("the waitlist band", () => {
     const calls = apiCalls();
     let answer = () => {};
     const answered = new Promise<{ ok: true }>((resolve) => (answer = () => resolve({ ok: true })));
-    const { screen } = await openMarketing("/", { api: calls.record({ [JOIN]: () => answered }) });
+    const { screen } = await openWaitlist("/#waitlist", { api: calls.record({ [JOIN]: () => answered }) });
     await userEvent.fill(screen.getByLabelText(labelled(copy.email.label)), "robin+wl@example.com");
     await userEvent.click(screen.getByRole("button", { name: copy.submit }));
     const sending = screen.getByRole("button", { name: copy.sending });

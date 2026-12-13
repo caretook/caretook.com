@@ -1,5 +1,6 @@
 import { Outlet } from "react-router";
 
+import { WaitlistDialog } from "../home/WaitlistDialog";
 import { resolveSiteUrl } from "../site/meta";
 import { MarketingAnalytics } from "./MarketingAnalytics";
 import { MarketingFooter } from "./MarketingFooter";
@@ -8,7 +9,8 @@ import { SkipLink } from "./SkipLink";
 import { useHashMotion } from "./useHashMotion";
 
 /**
- * The marketing frame (web build only): skip link, header, the page, footer.
+ * The marketing frame (web build only): skip link, header, the page, footer,
+ * and the waitlist dialog.
  * Pages are prerendered at build. Nothing here imports from `routes/app/`,
  * `lib/sync/` or the editor, so no app chunk loads on a marketing page.
  */
@@ -18,6 +20,10 @@ import { useHashMotion } from "./useHashMotion";
 export function loader() {
   return { siteUrl: resolveSiteUrl(process.env.APP_URL) };
 }
+
+// It never changes, so nothing asks the server for it again: closing the
+// waitlist (a navigation that takes the hash away) works offline.
+export const shouldRevalidate = () => false;
 
 export default function MarketingLayout() {
   useHashMotion();
@@ -29,6 +35,7 @@ export default function MarketingLayout() {
         <Outlet />
       </main>
       <MarketingFooter />
+      <WaitlistDialog />
       <MarketingAnalytics />
     </div>
   );

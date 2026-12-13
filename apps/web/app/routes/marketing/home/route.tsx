@@ -7,7 +7,6 @@ import { metaLanguage, useSiteLanguage } from "../site/language";
 import { marketingMeta, organizationJsonLd, pageMeta, siteUrlFrom } from "../site/meta";
 import { homeContent } from "./content";
 import { homeContentEs } from "./content.es";
-import { WaitlistBand } from "./WaitlistBand";
 
 /** The page in each language; the route (`/` or `/es`) says which. */
 const CONTENT: Record<Language, typeof homeContentEs> = { en: homeContent, es: homeContentEs };
@@ -33,7 +32,6 @@ export default function Home() {
       <Steps content={words.steps} />
       <PromiseSection content={words.promise} />
       <CtaBand content={words.price} />
-      <WaitlistBand content={words.waitlist} />
     </>
   );
 }
