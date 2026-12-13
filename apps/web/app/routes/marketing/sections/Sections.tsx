@@ -7,7 +7,7 @@ import { buttonClass } from "~/components/ui/buttonClass";
 import { useWaitlistLink } from "../layout/waitlistLink";
 import { useSiteLanguage } from "../site/language";
 import { foundersPath, MARKETING_LINKS } from "../site/pages";
-import { MarketingIcon } from "./icons";
+import { MarketingIcon } from "./marketingIcons";
 import {
   BAND_ACCENT,
   BAND_ALT,

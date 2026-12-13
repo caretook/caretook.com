@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { JOT } from "~/components/quick-entry/quickEntryCopy";
 
-import { MARKETING_ICONS } from "../sections/icons";
+import { MARKETING_ICONS } from "../sections/marketingIcons";
 import { MARKETING_LINKS } from "../site/pages";
 import { content as faq } from "../faq/content";
 import { homeContent } from "../home/content";

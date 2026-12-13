@@ -1,5 +1,5 @@
 import type { ScreenshotRef } from "../site/screenshots";
-import type { MarketingIconName } from "./icons";
+import type { MarketingIconName } from "./marketingIcons";
 
 /**
  * The shapes content modules fill and section components render. Copy lives

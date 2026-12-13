@@ -5,7 +5,7 @@ import { FRAME_WORDS } from "../layout/frameWords";
 import type { LayoutContent } from "../layout/content";
 import { useSiteLanguage } from "../site/language";
 import { screenshotFrame, screenshotSize, screenshotSources, type ScreenshotRef } from "../site/screenshots";
-import { MarketingIcon } from "./icons";
+import { MarketingIcon } from "./marketingIcons";
 import { Inline } from "./LegalPage";
 import {
   BAND_ALT,

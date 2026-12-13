@@ -1,5 +1,6 @@
 import type { CtaBandContent, PageIntroContent, PageMeta, ProseContent } from "../sections/types";
 import { MARKETING_LINKS, pagePath } from "../site/pages";
+import { STORY_OPENING } from "./story";
 
 /**
  * About page copy. The founder story, bios and thanks are the founders' own
@@ -42,7 +43,7 @@ export const content = {
       id: "who",
       heading: "Our story",
       paragraphs: [
-        "We're Bo and Tedder, partners in Mars Hill, North Carolina, and we've both been family caregivers.",
+        STORY_OPENING.en,
         "In early 2025, Tedder's father was diagnosed with stage IV lung cancer and died a few months later, with Tedder as caregiver to the end. Bo's father lived with multiple sclerosis for decades. Through his last two years, Bo's mother did the daily care, and Bo stood behind them both, speaking up for his father with his doctors and keeping the rest of life running, until he died in hospice in the fall of 2026.",
         "The illnesses were different, but the work was the same. We kept medical details straight, tracked medications, kept doctors and family on the same page, and made hard decisions without all the facts. The timeline, printable medication sheets and visit notes we pieced together with the help of Tedder's kid turned out to be the most useful things we had. When decision fatigue set in, bringing those notes to an AI assistant helped us think through the next choice.",
         "We came to it from different directions. Tedder brought clinical and disaster resilience training to the hard conversations and the crises. Bo brought twenty years of building software and the habit of turning a mess into a system. Between us, we could see how those rough tools could become something better, for families who don't have the time to build their own.",

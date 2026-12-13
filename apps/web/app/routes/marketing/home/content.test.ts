@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { BRAND } from "../../../components/brand/name";
-import { MARKETING_ICONS } from "../sections/icons";
+import { MARKETING_ICONS } from "../sections/marketingIcons";
 import { MARKETING_LINKS } from "../site/pages";
 import { homeContent } from "./content";
 import { homeContentEs } from "./content.es";
