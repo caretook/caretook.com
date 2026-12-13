@@ -1,4 +1,4 @@
-import type { DeviceRoute } from "../../../../../test/device";
+import type { DeviceOptions, DeviceRoute } from "../../../../../test/device";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -12,6 +12,8 @@ import {
   type OfferedNudge,
 } from "~/lib/app-shell/setupNudges";
 import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
+import { installListeners } from "~/lib/app-shell/installWatch";
+import { resetInstall } from "~/lib/app-shell/install";
 import { cacheSettings } from "~/lib/app-shell/me";
 import { textOf } from "~/lib/i18n/text";
 import { renderWithDevice } from "../../../../../test/device";
@@ -28,7 +30,8 @@ import { allergy, fx, hoursAgo, TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "..
 // opens Jot over the page; then the invite nudge, for a creator alone in the group,
 // whose Open lands on Members asking for its invite form. The default test
 // device (every nudge retired) shows none. The pages under the group are stand-ins; the scheduler's rules are
-// its unit test's. A shown nudge goes with its group (switching groups) and
+// its unit test's. The creator made the group yesterday (help) or a month ago
+// (past the setup window). A shown nudge goes with its group (switching groups) and
 // with its eligibility (a setup page opened, its step done), so its Open never points at a
 // page that no longer applies.
 
@@ -63,7 +66,10 @@ const LINKED_ROUTES: DeviceRoute[] = [
       ),
     },
   },
-  { path: "/app/groups/:groupId/setup/:step", module: { default: () => <p>Setup page</p> } },
+  {
+    path: "/app/groups/:groupId/setup/:step",
+    module: { default: () => <Link to={TIMELINE}>Skip for now</Link> },
+  },
   {
     path: "/app/groups/:groupId/entries/:entryId",
     module: {
@@ -104,6 +110,28 @@ const pendingRetired = () =>
 const nudge = (which: OfferedNudge) => getByCss(`[role=alertdialog][data-setup-nudge="${which}"]`);
 const anyNudge = () => document.querySelector("[data-setup-nudge]");
 
+/** The creator of a group made yesterday, on `route`. */
+const openNew = ({ fixtures, ...options }: Omit<DeviceOptions, "role" | "element">) =>
+  renderWithDevice({
+    url: TIMELINE,
+    noSetupRecord: true,
+    role: null,
+    fixtures: [fx.member({ userId: TEST_USER.id, role: "owner", createdAt: hoursAgo(24) }), fixtures],
+    ...options,
+  });
+
+const IPHONE =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
+/** This device is an iPhone, so the install tip applies; undone after the test. */
+const onIPhone = () => {
+  const media = window.matchMedia.bind(window);
+  vi.spyOn(window, "matchMedia").mockImplementation((q) =>
+    q.includes("pointer: coarse") ? { ...media(q), matches: true } : media(q),
+  );
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue(IPHONE);
+  resetInstall();
+};
+
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
@@ -112,13 +140,14 @@ beforeEach(() => {
 afterEach(() => {
   closeQuickEntry();
   vi.restoreAllMocks();
+  resetInstall();
 });
 
 describe("the setup nudges", () => {
   test("help shows once opened; Don't ask again retires it, and the entry nudge follows 30 s later", async () => {
     fixClock();
     knownSettings();
-    const device = await renderWithDevice({ route: ROUTES, url: TIMELINE, noSetupRecord: true });
+    const device = await openNew({ route: ROUTES });
     const help = nudge("help");
     await expect.element(help).toBeVisible();
     expect(
@@ -164,11 +193,11 @@ describe("the setup nudges", () => {
   /** The nudge last shown for the group, as this device keeps it. */
   const lastKey = `caretook:settings:${TEST_USER.id}:nudge-last:${TEST_GROUP.id}`;
 
-  test("an hour on, the next one shows rather than the last, with entry waiting for the steps", async () => {
+  test("past the setup window, an hour on, the next one shows rather than the last, and never help", async () => {
     fixClock();
     knownSettings("connect");
     await renderWithDevice({ route: ROUTES, url: TIMELINE, noSetupRecord: true });
-    for (const which of ["help", "invite", "contact", "help"] as const) {
+    for (const which of ["entry", "invite", "contact", "entry"] as const) {
       await expect.element(nudge(which)).toBeVisible();
       expect(localStorage.getItem(lastKey)).toBe(which);
       await dismiss(which);
@@ -183,24 +212,42 @@ describe("the setup nudges", () => {
     await expect.element(nudge("contact")).toBeVisible();
   });
 
-  test("a shown nudge goes when a setup page opens", async () => {
+  test("help goes over a setup page; a skip brings it back at once, ahead of the install tip, and so does each hour", async () => {
+    fixClock();
+    onIPhone();
     knownSettings();
-    const device = await renderWithDevice({ route: LINKED_ROUTES, url: TIMELINE, noSetupRecord: true });
+    const device = await openNew({ route: LINKED_ROUTES, frame: true, fixtures: [fx.provider()] });
     const help = nudge("help");
+    const tip = getByCss("[role=alertdialog][data-install-tip]");
     await expect.element(help).toBeVisible();
+    // The tip's code is a chunk of its own: it listens once it runs.
+    await expect.poll(() => installListeners.size).toBeGreaterThan(0);
+
     await userEvent.click(page.getByRole("link", { name: "Set up providers" }));
-    await expect.element(page.getByText("Setup page")).toBeVisible();
     await expect.poll(device.location).toBe(appUrls.setup(TEST_GROUP.id, "providers"));
     await expect.element(help).not.toBeInTheDocument();
     await device.settle();
     expect(anyNudge()).toBeNull();
+
+    await userEvent.click(page.getByRole("link", { name: "Skip for now" }));
+    await expect.element(help).toBeVisible();
+    await device.settle();
+    await expect.element(tip).not.toBeInTheDocument();
+    await dismiss("help");
+    await expect.element(tip).toBeVisible();
+
+    vi.advanceTimersByTime(SETUP_NUDGE_INTERVAL_MS);
+    await expect.element(help).toBeVisible();
+    await expect.element(tip).not.toBeInTheDocument();
+    await userEvent.click(help.getByRole("button", { name: "Open" }));
+    await expect.poll(device.location).toBe(appUrls.setup(TEST_GROUP.id, "profile"));
   });
 
   test("a nudge stays 120 s", async () => {
     expect(SETUP_NUDGE_TIMEOUT).toBe(120_000);
     fixClock();
     knownSettings();
-    await renderWithDevice({ route: ROUTES, url: TIMELINE, noSetupRecord: true });
+    await openNew({ route: ROUTES });
     const help = nudge("help");
     await expect.element(help).toBeVisible();
     // Off the toast: hovering it holds its time.
@@ -217,10 +264,8 @@ describe("the setup nudges", () => {
 
   test("a page opened inside the group keeps the nudge; a shown nudge goes when another group opens", async () => {
     knownSettings();
-    const device = await renderWithDevice({
+    const device = await openNew({
       route: LINKED_ROUTES,
-      url: TIMELINE,
-      noSetupRecord: true,
       fixtures: louGroup,
     });
     const help = nudge("help");
@@ -256,10 +301,8 @@ describe("the setup nudges", () => {
     ["period", [fx.provider(), allergy(), fx.medication()]],
   ] as const)("help names the first unfinished step, %s, opens it and goes", async (step, fixtures) => {
     knownSettings();
-    const device = await renderWithDevice({
+    const device = await openNew({
       route: LINKED_ROUTES,
-      url: TIMELINE,
-      noSetupRecord: true,
       fixtures: [...fixtures],
     });
     const help = nudge("help");
@@ -271,7 +314,7 @@ describe("the setup nudges", () => {
 
   test("help goes once the step it names is done, not another", async () => {
     knownSettings();
-    const device = await renderWithDevice({ route: ROUTES, url: TIMELINE, noSetupRecord: true });
+    const device = await openNew({ route: ROUTES });
     const help = nudge("help");
     const named = help.getByText(words("nudge.help.providers", NAME), { exact: true });
     await expect.element(named).toBeVisible();
@@ -291,7 +334,7 @@ describe("the setup nudges", () => {
       url: TIMELINE,
       noSetupRecord: true,
       bareDevice: true,
-      fixtures: [fx.group(), fx.member({ userId: TEST_USER.id, role: "owner" })],
+      fixtures: [fx.group(), fx.member({ userId: TEST_USER.id, role: "owner", createdAt: hoursAgo(24) })],
     });
     const message = words("nudge.help.providers", { name: TEST_GROUP.name });
     await expect.element(nudge("help").getByText(message, { exact: true })).toBeVisible();
@@ -347,9 +390,8 @@ describe("the setup nudges", () => {
   test("still up at the next hour's slot (the device slept), a nudge is replaced, not doubled", async () => {
     fixClock();
     knownSettings();
-    const device = await renderWithDevice({ route: ROUTES, url: TIMELINE, noSetupRecord: true });
-    const help = nudge("help");
-    await expect.element(help).toBeVisible();
+    const device = await openNew({ route: ROUTES });
+    await expect.element(nudge("help")).toBeVisible();
     const shownKey = `caretook:settings:${TEST_USER.id}:nudge-shown`;
     const first = localStorage.getItem(shownKey);
     // The date moves on and no timer runs, as asleep.
@@ -357,8 +399,9 @@ describe("the setup nudges", () => {
     window.dispatchEvent(new Event("focus"));
     await expect.poll(() => localStorage.getItem(shownKey)).not.toBe(first);
     await device.settle();
-    await expect.element(help).not.toBeInTheDocument();
-    await dismiss("invite");
+    // The first one fades out; the new one stays.
+    await expect.poll(() => document.querySelectorAll('[data-setup-nudge="help"]').length).toBe(1);
+    await dismiss("help");
     await device.settle();
     expect(anyNudge()).toBeNull();
   });
