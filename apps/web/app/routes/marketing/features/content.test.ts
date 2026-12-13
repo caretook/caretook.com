@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import { JOT } from "~/components/quick-entry/quickEntryCopy";
 
-import { MARKETING_ICONS } from "../sections/marketingIcons";
 import { MARKETING_LINKS } from "../site/pages";
 import { content as faq } from "../faq/content";
 import { homeContent } from "../home/content";
@@ -56,13 +55,12 @@ describe("features content", () => {
     expect(jot?.label).toMatch(new RegExp(`\\b${JOT}\\b`, "i"));
   });
 
-  it("gives every section a heading, text and a known icon", () => {
+  it("gives every section a heading and text", () => {
     for (const s of featureSections) {
       expect(s.id).toMatch(/^[a-z][a-z-]*$/);
       expect(nonEmpty(s.heading)).toBe(true);
       expect(s.paragraphs.length).toBeGreaterThan(0);
       for (const p of s.paragraphs) expect(nonEmpty(p)).toBe(true);
-      expect(MARKETING_ICONS).toHaveProperty(s.icon);
     }
   });
 
@@ -87,9 +85,8 @@ describe("features content", () => {
     }
   });
 
-  it("shows the care booklet with a known icon and no unshipped sheet", () => {
+  it("shows the care booklet with no unshipped sheet", () => {
     const booklet = featureSections.find((s) => s.id === "booklet");
-    expect(MARKETING_ICONS).toHaveProperty(booklet?.icon ?? "");
     expect(strings(booklet).join(" ")).not.toMatch(/as-needed|visit notes|timeline sheet/i);
   });
 

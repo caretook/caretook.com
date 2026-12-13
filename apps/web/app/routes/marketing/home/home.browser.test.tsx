@@ -15,6 +15,17 @@ const hrefOf = (a: Element | null | undefined) => {
 };
 const heroSection = () => document.querySelector("#hero-heading")?.closest("section");
 
+// Between 901 and 1023 px the promise and price sections keep the page's side gutters, so they start at the hero's left edge.
+test("at 960 the promise and price sections start at the hero's left edge", async () => {
+  const { screen } = await openMarketing("/", { width: 960 });
+  const hero = box(screen.getByRole("heading", { level: 1 }).element())?.left;
+  for (const id of [homeContent.promise.id, homeContent.price.id]) {
+    // The promise's first column holds the story; the price's holds its heading.
+    const first = document.getElementById(id)?.querySelector("blockquote, h2");
+    expect(box(first)?.left, `#${id} at the hero's left edge`).toBe(hero);
+  }
+});
+
 // Home's hero is the lockup: the full logo (name, tagline tucked under it) is the page's only h1,
 // then the descriptor, above the lead. Left aligned: two columns from 980 px, one below.
 test.each([360, 1280])(
