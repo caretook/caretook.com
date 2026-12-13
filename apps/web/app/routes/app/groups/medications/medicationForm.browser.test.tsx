@@ -309,17 +309,9 @@ describe("adding", () => {
     expect(FORM()).toBeNull();
   });
 
-  test("Cancel and Escape close onto the list it opened over, adding nothing; the discard prompt counts a change on another tab", async () => {
+  // Cancel closing onto the list is tabs.browser.test.tsx's.
+  test("Escape closes onto the list it opened over, adding nothing; the discard prompt counts a change on another tab", async () => {
     const device = await open(LIST);
-    await openAddSheet();
-    await userEvent.fill(await found(() => field("name")), "Sertraline");
-    await userEvent.click(
-      await found(() =>
-        [...FORM()!.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Cancel"),
-      ),
-    );
-    await expect.poll(() => !SHEET() && device.location()).toBe(LIST);
-
     await openAddSheet();
     await userEvent.keyboard("{Escape}");
     await expect.poll(() => !SHEET() && device.location()).toBe(LIST);
@@ -948,10 +940,22 @@ describe("every few hours", () => {
     });
   });
 
-  test("editing every 6 hours to 4 saves with the default next dose (the last due time plus 4 hours) and one change entry", async () => {
-    const device = await open(`${LIST}/${MORPHINE.id}/edit`, {
+  test("saving one unchanged keeps its first dose and writes no change entry; editing every 6 hours to 4 saves with the default next dose (the last due time plus 4 hours) and one change entry", async () => {
+    const device = await open(medicationUrl(MORPHINE.id), {
       fixtures: [world(), LOSARTAN, LOSARTAN_STARTED, MORPHINE, GIVEN_AT_8],
     });
+    await pageAction("Morphine oral solution 10 mg/5 mL", "Edit");
+    await waitUntil(() => !!field("everyHours"), "the edit sheet's hours");
+    await userEvent.click(submit());
+    await expect.poll(() => !!SHEET()).toBe(false);
+    await device.settle();
+    expect(await schedule(device, MORPHINE.id)).toMatchObject({
+      everyMinutes: 360,
+      startsAt: MORPHINE_STARTS,
+    });
+    expect(await changes(device, MORPHINE.id)).toEqual([]);
+
+    await pageAction("Morphine oral solution 10 mg/5 mL", "Edit");
     await waitUntil(() => !!field("everyHours"), "the edit sheet's hours");
     expect(scheduleType("interval").checked).toBe(true);
     expect(field("everyHours")?.value).toBe("6");
@@ -975,21 +979,6 @@ describe("every few hours", () => {
     });
     expect((await changes(device, MORPHINE.id)).map((c) => c.change)).toEqual(["changed"]);
   });
-
-  test("saving one unchanged keeps its first dose and writes no change entry", async () => {
-    const device = await open(`${LIST}/${MORPHINE.id}/edit`, {
-      fixtures: [world(), LOSARTAN, LOSARTAN_STARTED, MORPHINE],
-    });
-    await waitUntil(() => !!field("everyHours"), "the edit sheet's hours");
-    await userEvent.click(submit());
-    await expect.poll(() => !!SHEET()).toBe(false);
-    await device.settle();
-    expect(await schedule(device, MORPHINE.id)).toMatchObject({
-      everyMinutes: 360,
-      startsAt: MORPHINE_STARTS,
-    });
-    expect(await changes(device, MORPHINE.id)).toEqual([]);
-  });
 });
 
 describe("as needed, the least hours between doses", () => {
@@ -1002,30 +991,13 @@ describe("as needed, the least hours between doses", () => {
   });
   const schedule = async (device: Awaited<ReturnType<typeof open>>, id: string) =>
     JSON.parse(String((await medication(device, id)).schedule)) as Record<string, unknown>;
-  /** A new as-needed medication saved with these fields typed; its schedule. */
-  const added = async (name: string, typed: Partial<Record<"maxPerDay" | "minHours", string>>) => {
-    const device = await open(`${LIST}/new`);
-    await waitUntil(() => !!field("minHours"), "the least hours");
-    await userEvent.fill(await found(() => field("name")), name);
-    for (const [key, value] of Object.entries(typed))
-      await userEvent.fill(await found(() => field(key)), value);
-    await userEvent.click(submit());
-    return schedule(device, await savedOpens(device, name));
-  };
-
-  test("a new one with a maximum and a gap stores both", async () => {
-    expect(await added("Albuterol", { maxPerDay: "4", minHours: "6" })).toEqual({
-      type: "asNeeded",
-      maxPerDay: 4,
-      minMinutes: 360,
-    });
-  });
 
   // Left empty, it stores neither: "a new medication starts on As needed, …".
-  test("30 or 0 hours shows the gap's message on the field and saves nothing; then 4 hours stores 240 minutes", async () => {
+  test("30 or 0 hours shows the gap's message on the field and saves nothing; then 4 hours and a maximum store both, the gap as 240 minutes", async () => {
     const device = await open(`${LIST}/new`);
     await waitUntil(() => !!field("minHours"), "the least hours");
     await userEvent.fill(await found(() => field("name")), "Albuterol");
+    await userEvent.fill(await found(() => field("maxPerDay")), "4");
     for (const [hours, message] of [
       ["30", "At most 24 hours"],
       ["0", "At least 1 hour"],
@@ -1040,14 +1012,24 @@ describe("as needed, the least hours between doses", () => {
     await userEvent.click(submit());
     expect(await schedule(device, await savedOpens(device, "Albuterol"))).toEqual({
       type: "asNeeded",
+      maxPerDay: 4,
       minMinutes: 240,
     });
   });
 
-  test("editing shows 4 in the field; clearing it removes the gap and keeps the maximum", async () => {
-    const device = await open(`${LIST}/${IBUPROFEN.id}/edit`, {
+  test("saving one unchanged keeps its gap and writes no change entry; editing shows 4 in the field, and clearing it removes the gap and keeps the maximum", async () => {
+    const device = await open(medicationUrl(IBUPROFEN.id), {
       fixtures: [world(), LOSARTAN, LOSARTAN_STARTED, IBUPROFEN],
     });
+    await pageAction("Ibuprofen 200 mg", "Edit");
+    await waitUntil(() => !!field("minHours"), "the edit sheet's least hours");
+    await userEvent.click(submit());
+    await expect.poll(() => !!SHEET()).toBe(false);
+    await device.settle();
+    expect(await schedule(device, IBUPROFEN.id)).toEqual({ type: "asNeeded", maxPerDay: 4, minMinutes: 240 });
+    expect(await changes(device, IBUPROFEN.id)).toEqual([]);
+
+    await pageAction("Ibuprofen 200 mg", "Edit");
     await waitUntil(() => !!field("minHours"), "the edit sheet's least hours");
     expect(field("minHours")?.value).toBe("4");
     expect(field("maxPerDay")?.value).toBe("4");
@@ -1057,17 +1039,5 @@ describe("as needed, the least hours between doses", () => {
     await device.settle();
     expect(await schedule(device, IBUPROFEN.id)).toEqual({ type: "asNeeded", maxPerDay: 4 });
     expect((await changes(device, IBUPROFEN.id)).map((c) => c.change)).toEqual(["changed"]);
-  });
-
-  test("saving one unchanged keeps its gap and writes no change entry", async () => {
-    const device = await open(`${LIST}/${IBUPROFEN.id}/edit`, {
-      fixtures: [world(), LOSARTAN, LOSARTAN_STARTED, IBUPROFEN],
-    });
-    await waitUntil(() => !!field("minHours"), "the edit sheet's least hours");
-    await userEvent.click(submit());
-    await expect.poll(() => !!SHEET()).toBe(false);
-    await device.settle();
-    expect(await schedule(device, IBUPROFEN.id)).toEqual({ type: "asNeeded", maxPerDay: 4, minMinutes: 240 });
-    expect(await changes(device, IBUPROFEN.id)).toEqual([]);
   });
 });
