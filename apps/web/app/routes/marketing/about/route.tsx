@@ -1,7 +1,7 @@
 import type { Language } from "@caretook/data/language";
 import type { Route } from "./+types/route";
 
-import { CONTAINER, H3 } from "../sections/look";
+import { CONTAINER, H3, SERIF } from "../sections/look";
 import type { ProseContent } from "../sections/types";
 import { CtaBand } from "../sections/Sections";
 import { metaLanguage, useSiteLanguage } from "../site/language";
@@ -21,7 +21,6 @@ export function meta({ matches }: Route.MetaArgs) {
   });
 }
 
-const SERIF = "font-[family-name:Georgia,serif] italic";
 /** Two columns, stacked at 760 px and under: this page's own edge, not the site's 900. */
 const TWO_UP = "grid min-[761px]:grid-cols-2 min-[761px]:gap-[clamp(2rem,5vw,5rem)]";
 /** The lower sections' `h2`, smaller than the site's: the story leads this page. */

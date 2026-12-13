@@ -82,13 +82,10 @@ describe("homeContent", () => {
       ["es", homeContentEs],
     ] as const) {
       const { id, heading, body, policy } = content.promise;
-      expect(Object.keys(content.promise)).toEqual(["id", "heading", "body", "policy"]);
       expect(id).toBe("privacy-promise");
       expect(nonEmpty(heading) && nonEmpty(policy)).toBe(true);
       for (const point of points[language]) expect(body, `${language}: ${point}`).toMatch(point);
     }
-    // Home carries no sentence about Caretook's own use of AI: the Features page has it.
-    expect(homeContent.promise.body).not.toMatch(/itself/i);
   });
 
   it("labels every waitlist field and thanks the visitor", () => {

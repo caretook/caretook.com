@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import { BRAND } from "~/components/brand";
+import { STORY_OPENING } from "../about/story";
 import { openMarketing, scrollsSideways } from "../marketingWorld";
 import { homeContent } from "./content";
 import { homeContentEs } from "./content.es";
@@ -16,7 +17,7 @@ const heroSection = () => document.querySelector("#hero-heading")?.closest("sect
 
 // Home's hero is the lockup: the full logo (name, tagline tucked under it) is the page's only h1,
 // then the descriptor, above the lead. Left aligned: two columns from 980 px, one below.
-test.each([420, 1280])(
+test.each([360, 1280])(
   "at %i the hero leads with the lockup, in order, left aligned, with no sideways scroll",
   async (width) => {
     const { screen } = await openMarketing("/", { width });
@@ -36,9 +37,9 @@ test.each([420, 1280])(
     // The tagline sits tucked under the name, not a line apart.
     expect(name && tagline && tagline.top - name.bottom).toBeLessThan(16);
     const leadBox = box(screen.getByText(lead, { exact: true }).element());
-    expect(new Set([name?.top, tagline?.top, box(descriptor)?.top]).size, "each part on its own line").toBe(
-      3,
-    );
+    const tops = [name, tagline, box(descriptor)].map((r) => r?.top ?? NaN);
+    expect(tops, "name, tagline, descriptor, top to bottom").toEqual([...tops].sort((a, b) => a - b));
+    expect(new Set(tops).size, "each part on its own line").toBe(tops.length);
     expect(scrollsSideways(), "no horizontal scroll").toBe(false);
 
     // Left aligned, and nothing in the hero but words, buttons and the decorative lines.
@@ -52,9 +53,29 @@ test.each([420, 1280])(
       expect(leadBox?.left ?? 0, "lead in a second column").toBeGreaterThan(
         box(descriptor)?.right ?? Infinity,
       );
+      // Every section below starts at the hero's left edge.
+      for (const id of [homeContent.tour.id, homeContent.price.id]) {
+        const heading = document.getElementById(id)?.querySelector("h2");
+        expect(box(heading)?.left, `#${id} at the hero's left edge`).toBe(box(hero)?.left);
+      }
     } else {
       expect(leadBox?.left, "lead under the lockup").toBe(box(hero)?.left);
       expect(leadBox?.top ?? 0).toBeGreaterThan(box(descriptor)?.bottom ?? Infinity);
+      // At the narrowest width the hero's two buttons share one row and neither label wraps.
+      const { primary, secondary } = homeContent.hero;
+      const buttons = [primary.label, secondary.label].map((label) => {
+        const link = [...(section?.querySelectorAll("a") ?? [])].find((a) => a.textContent === label);
+        if (!link) throw new Error(`no hero button ${label}`);
+        return link;
+      });
+      const [a, b] = buttons.map(box);
+      expect(a?.top, "same top").toBe(b?.top);
+      for (const el of buttons) {
+        const words = document.createRange();
+        words.selectNodeContents(el);
+        expect(new Set([...words.getClientRects()].map((r) => r.top)).size, "one line of text").toBe(1);
+        expect(el.scrollWidth, "label fits").toBeLessThanOrEqual(el.clientWidth);
+      }
     }
   },
 );
@@ -104,6 +125,12 @@ describe("the hero's founders link", () => {
 test("on a phone the old section links land at the tour, and the story and the promise sit on different grounds", async () => {
   const { screen } = await openMarketing("/", { width: 420 });
   await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
+  // The hero is still one column: the lead starts under the descriptor, at its left edge.
+  const descriptor = box(document.querySelector('[data-lockup-part="descriptor"]'));
+  const lead = box(screen.getByText(homeContent.hero.lead, { exact: true }).element());
+  expect(lead?.left).toBe(descriptor?.left);
+  expect(lead?.top ?? 0).toBeGreaterThan(descriptor?.bottom ?? Infinity);
+
   const tour = document.getElementById(homeContent.tour.id);
   for (const id of ["what-it-helps-with", "how-it-works"]) {
     const target = document.getElementById(id);
@@ -128,7 +155,7 @@ test("on a phone the old section links land at the tour, and the story and the p
   // The story links to About's who section, the promise to the privacy policy, and the price has the waitlist button.
   expect(hrefOf(story?.querySelector("a"))).toBe("/about#who");
   expect(hrefOf(promise?.querySelector("a"))).toBe("/privacy");
-  expect(story?.textContent).toContain("Mars Hill");
+  expect(story?.textContent).toContain(STORY_OPENING.en);
   const price = document.getElementById(homeContent.price.id);
   expect(price?.querySelector("h2")?.textContent).toBe(homeContent.price.heading);
   expect(hrefOf(price?.querySelector("a"))).toBe("/#waitlist");
@@ -136,7 +163,7 @@ test("on a phone the old section links land at the tour, and the story and the p
 });
 
 // Spanish at the narrowest width: its long access-code button wraps instead of pushing the page sideways.
-test("/es at 360: no sideways scroll, and the story links to the Spanish About page", async () => {
+test("/es at 360: no sideways scroll, and the hero's and the story's links go to the Spanish About page", async () => {
   const { screen } = await openMarketing("/es", { width: 360 });
   await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
   expect(scrollsSideways(), "no horizontal scroll").toBe(false);
@@ -144,6 +171,9 @@ test("/es at 360: no sideways scroll, and the story links to the Spanish About p
     (a) => a.textContent === homeContentEs.hero.secondary.label,
   );
   expect(code && box(code)?.right, "the button stays on the screen").toBeLessThanOrEqual(360);
+  const founders = screen.getByRole("link", { name: homeContentEs.hero.lockup.link.join(" "), exact: true });
+  await expect.element(founders).toBeVisible();
+  expect(hrefOf(founders.element())).toBe("/es/about#who");
   const section = document.getElementById(homeContentEs.promise.id);
   expect(hrefOf(section?.querySelector("aside a"))).toBe("/es/about#who");
   expect(hrefOf(section?.querySelector("h2 ~ a"))).toBe("/es/privacy");

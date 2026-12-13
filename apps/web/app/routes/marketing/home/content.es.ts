@@ -85,7 +85,6 @@ export const homeContentEs = {
     id: "free-for-families",
     heading: PRICE_HEADLINE_ES,
     body: HOME_PRICE_PROMISE_ES,
-    actions: [],
   },
 
   waitlist: {
