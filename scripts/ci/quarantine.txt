@@ -4,5 +4,3 @@
 #
 # One test per line, three tab-separated fields:
 # <repo-relative test file><TAB><full test name><TAB><backlog item>
-apps/web/app/lib/documents/addEntryFile.browser.test.tsx	adding a file to an entry the band promises a later upload only when the device is offline or can't connect	B-2025
-packages/data/src/services/accountDeleteRaces.int.test.ts	deleting an account that a deadlock undoes runs again, and deletes it once	B-2037
