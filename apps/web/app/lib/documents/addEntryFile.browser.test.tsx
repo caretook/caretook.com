@@ -3,7 +3,7 @@ import type { GroupRole } from "../../../test/fixtures";
 
 import { common, profilePages } from "@caretook/data/i18n";
 import { useState } from "react";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import {
   documentHandlers,
@@ -42,7 +42,13 @@ afterEach(async () => {
   await forgetDeviceFiles();
 });
 
-const photo = async () => new File([await drawnJpeg()], "rash.jpg", { type: "image/jpeg" });
+// Drawn once, before any test: a canvas's JPEG encoding can stall for seconds on a loaded
+// machine, and drawn inside the band's Add it would outlast the wait for that add.
+let jpeg: Awaited<ReturnType<typeof drawnJpeg>>;
+beforeAll(async () => {
+  jpeg = await drawnJpeg();
+});
+const photo = () => new File([jpeg], "rash.jpg", { type: "image/jpeg" });
 const waitingIds = async () => (await waiting(TEST_USER.id)).map((entry) => entry.id);
 
 /** Adds a drawn photo as the Files band does, counting the adds that are done. */
@@ -50,7 +56,7 @@ function Band() {
   const add = useAddEntryFile(ENTRY_ID, { whenOffline: "wait" });
   const [done, setDone] = useState(0);
   const onClick = async () => {
-    await add(await photo());
+    await add(photo());
     setDone((n) => n + 1);
   };
   return (
@@ -114,7 +120,7 @@ const start = async () => {
       groupId: TEST_GROUP.id,
       entryId: ENTRY_ID,
       name: "Fictional rash",
-      file: await photo(),
+      file: photo(),
       forUser: TEST_USER.id,
       hold,
     });
