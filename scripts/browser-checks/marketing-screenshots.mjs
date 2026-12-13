@@ -143,15 +143,19 @@ if (!LANGS.length || unknownLangs.length) {
 }
 // The seed users the run signs in as: their saved language follows the pass.
 const USERS = ["member", "easyhelper", "easyviewer", "caretaker"].map((u) => `${u}@example.com`);
-// The phones' clock: SHOT_NOW starts it at that instant (it then runs on), for
-// a stack seeded as if then, so the pictures show daytime whenever they're
-// taken: reset with the seed's SEED_NOW at the same instant first
-// (`SEED_NOW=<ISO time> pnpm datastore:reset`).
+// The phones' clock: SHOT_NOW is its time as the run starts, for a stack
+// seeded as if then (reset with the seed's SEED_NOW at the same instant first:
+// `SEED_NOW=<ISO time> pnpm datastore:reset`). Each device's clock keeps that
+// one offset from the real clock, so a later device's runs no further from
+// the server's: who's typing counts only edits within two minutes of a
+// device's now, so the live pictures need SHOT_NOW within about a minute of
+// the real time.
 const SHOT_NOW = process.env.SHOT_NOW ? new Date(process.env.SHOT_NOW) : null;
 if (SHOT_NOW && Number.isNaN(SHOT_NOW.getTime())) {
   console.log(`FAIL SHOT_NOW is no time: ${process.env.SHOT_NOW}`);
   process.exit(1);
 }
+const SHOT_OFFSET = SHOT_NOW ? SHOT_NOW.getTime() - Date.now() : 0;
 // A screen: the site's frame (its viewport) with a pixel ratio, a phone's 2x
 // so one render gives both widths.
 const FRAMES = {
@@ -200,7 +204,7 @@ async function openDevice(browser, name) {
     extraHTTPHeaders: { "x-forwarded-for": randomIp() },
   });
   await context.addCookies([{ name: LANGUAGE_COOKIE, value: lang, url: BASE }]);
-  if (SHOT_NOW) await context.clock.install({ time: SHOT_NOW });
+  if (SHOT_NOW) await context.clock.install({ time: Date.now() + SHOT_OFFSET });
   const page = await context.newPage();
   page.frame = frame;
   page.cdp = await context.newCDPSession(page);
