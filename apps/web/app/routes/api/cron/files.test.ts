@@ -1,4 +1,5 @@
 import type * as Data from "~/.server/data";
+import type * as Notifications from "~/.server/notifications";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -11,6 +12,16 @@ const purge = vi.hoisted(() => vi.fn());
 vi.mock("~/.server/data", async (importOriginal) => {
   const real = await importOriginal<typeof Data>();
   return { ...real, documentPurgeService: { purge } };
+});
+
+// The run record is stubbed too, so this unit test never writes to a database.
+const record = vi.hoisted(() => vi.fn());
+vi.mock("~/.server/notifications", async (importOriginal) => {
+  const real = await importOriginal<typeof Notifications>();
+  return {
+    ...real,
+    runCronJob: (name: string, work: () => unknown) => real.runCronJob(name, work, { record }),
+  };
 });
 
 const SECRET = "fictional-cron-secret-0123456789";
@@ -55,11 +66,23 @@ describe("/api/cron/files", () => {
       expect(await res.json()).toEqual(COUNTS);
     }
     expect(purge).toHaveBeenCalledTimes(2);
+    expect(record).toHaveBeenCalledWith("files", expect.objectContaining({ ok: true }));
   });
 
   it("answers 500 when the purge fails", async () => {
     purge.mockResolvedValue(newError({ code: "recipientDocumentModel:remove" }));
     vi.spyOn(console, "error").mockImplementation(() => {});
     expect((await call(`Bearer ${SECRET}`)).status).toBe(500);
+    expect(record).toHaveBeenCalledWith("files", expect.objectContaining({ ok: false }));
+  });
+
+  it("answers as before when recording throws", async () => {
+    record.mockImplementation(() => {
+      throw new Error("database down");
+    });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = await call(`Bearer ${SECRET}`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(COUNTS);
   });
 });
