@@ -183,3 +183,7 @@ export type * from "./appointmentSeriesRole/types";
 import * as recipientDocumentModel from "./recipientDocument";
 export { recipientDocumentModel };
 export type * from "./recipientDocument/types";
+
+import * as jobRunModel from "./jobRun";
+export { jobRunModel };
+export type * from "./jobRun/types";

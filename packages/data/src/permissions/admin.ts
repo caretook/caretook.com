@@ -1,6 +1,6 @@
 import type { PartialPermissions } from "./types";
 
-import { NOBODY_ENTRY, STAFF_PERMISSION_ENTRY, SYSTEM_ONLY_ENTRY } from "./blocks";
+import { NOBODY_ENTRY, STAFF_PERMISSION_ENTRY, SYSTEM_ONLY_ENTRY, SYSTEM_ONLY_SCHEMA } from "./blocks";
 
 export const ADMIN_PERMISSIONS = {
   // The staff audit log: append-only. Only the system writes it
@@ -33,4 +33,8 @@ export const ADMIN_PERMISSIONS = {
     update: NOBODY_ENTRY,
     delete: NOBODY_ENTRY,
   },
+
+  // Each background job's latest outcome: only the cron wrapper writes it
+  // and only the health check reads it, both as the system.
+  jobRunSchema: SYSTEM_ONLY_SCHEMA,
 } as const satisfies PartialPermissions;

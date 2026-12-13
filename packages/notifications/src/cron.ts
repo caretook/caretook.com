@@ -1,6 +1,6 @@
 import type { Sender } from "./senders";
 
-import { isError, logError } from "@caretook/data";
+import { isError, jobRunModel, logError } from "@caretook/data";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { sweepOutbox } from "./outbox";
 
@@ -11,6 +11,52 @@ export const hasCronSecret = (request: Request, secret: string) => {
   const header = request.headers.get("authorization") ?? "";
   const match = /^Bearer (.+)$/.exec(header);
   return !!match?.[1] && timingSafeEqual(digest(match[1]), digest(secret));
+};
+
+/** Records one run of a job (jobRunModel.record's shape). */
+export type RecordJobRun = (
+  name: string,
+  run: { ok: boolean; failedSteps: readonly string[]; now: Date },
+) => unknown;
+
+/** The failed step names a job's result carries, if any (`{ failedSteps: [...] }`). */
+const failedStepsOf = (result: unknown): string[] => {
+  if (typeof result !== "object" || result === null || !("failedSteps" in result)) return [];
+  const steps = (result as { failedSteps: unknown }).failedSteps;
+  return Array.isArray(steps) ? steps.filter((s): s is string => typeof s === "string") : [];
+};
+
+/**
+ * Run a cron job and record its outcome in `job_run` under `name`. The run
+ * failed when `work` returns an error value, throws, or returns a result
+ * carrying a non-empty `failedSteps` list (step names). Answers what `work`
+ * returned and rethrows what it threw, after recording. A failed record is
+ * logged once and never changes the answer.
+ */
+export const runCronJob = async <T>(
+  name: string,
+  work: () => Promise<T> | T,
+  { record = jobRunModel.record }: { record?: RecordJobRun } = {},
+): Promise<T> => {
+  const save = async (ok: boolean, failedSteps: readonly string[]) => {
+    try {
+      const saved = await record(name, { ok, failedSteps, now: new Date() });
+      if (isError(saved)) logError("cron: run record failed", saved);
+    } catch (error) {
+      logError("cron: run record failed", error);
+    }
+  };
+
+  let result: T;
+  try {
+    result = await work();
+  } catch (error) {
+    await save(false, []);
+    throw error;
+  }
+  const failedSteps = failedStepsOf(result);
+  await save(!isError(result) && failedSteps.length === 0, failedSteps);
+  return result;
 };
 
 const json = (body: unknown, status: number) =>
