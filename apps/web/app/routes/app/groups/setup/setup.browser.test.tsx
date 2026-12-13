@@ -20,7 +20,6 @@ import { setup as setupText } from "@caretook/data/i18n";
 import { installSteps as stepsOf } from "~/components/install/installCopy";
 import { textOf } from "~/lib/i18n/text";
 import * as layout from "./layout/route";
-import { SETUP_STEP_META } from "./layout/setupPages";
 import * as medications from "./medications/route";
 import * as period from "./period/route";
 import * as setupProfile from "./profile/route";
@@ -112,6 +111,7 @@ const option = (text: string) =>
   [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
     (o) => o.firstElementChild?.textContent === text,
   );
+const GROUP_NAME = TEST_GROUP.name;
 const next = () => userEvent.click(page.getByRole("link", { name: "Next" }));
 
 describe("a condition's sheets", () => {
@@ -133,7 +133,12 @@ describe("the whole flow", () => {
 
     // 1. Providers: the form has no Cancel; an added provider is listed, with a fresh form.
     await expect
-      .element(page.getByRole("heading", { name: SETUP_STEP_META.providers.title, level: 1 }))
+      .element(
+        page.getByRole("heading", {
+          name: textOf(setupText)("steps.providers.title", { name: GROUP_NAME }),
+          level: 1,
+        }),
+      )
       .toBeVisible();
     expect(addedList()).toBeNull();
     expect(document.querySelector("[data-form-cancel]")).toBeNull();
@@ -153,7 +158,12 @@ describe("the whole flow", () => {
     // 2. Allergies and conditions, as on the Profile.
     await expect.poll(device.location).toBe(`${BASE}/setup/profile`);
     await expect
-      .element(page.getByRole("heading", { name: SETUP_STEP_META.profile.title, level: 1 }))
+      .element(
+        page.getByRole("heading", {
+          name: textOf(setupText)("steps.profile.title", { name: GROUP_NAME }),
+          level: 1,
+        }),
+      )
       .toBeVisible();
     expect(stepDone("profile")).toBe(false);
     await userEvent.click(await found(() => document.querySelector("[data-record-no-known]")));
@@ -350,7 +360,7 @@ describe("Later", () => {
     const device = await open(url, "owner");
     await expect.poll(setupPage).not.toBeNull();
     await expect.poll(() => pending()?.groupSetup?.[TEST_GROUP.id]?.opened).toBe(true);
-    await userEvent.click(page.getByRole("link", { name: "Later, take me to Caretook!" }));
+    await userEvent.click(page.getByRole("link", { name: "Skip for now" }));
     await expect.poll(device.location).toBe(TIMELINE);
     expect(pending()?.groupSetup?.[TEST_GROUP.id]?.opened).toBe(true);
   });
