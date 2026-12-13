@@ -42,7 +42,7 @@ describe("homeContent", () => {
   it("offers both calls to action: the waitlist and an access code", () => {
     expect(homeContent.hero.primary.href).toBe(MARKETING_LINKS.waitlist);
     expect(homeContent.hero.secondary?.href).toBe(MARKETING_LINKS.join);
-    // The waitlist link lands on the waitlist band.
+    // The waitlist link's hash is what opens the dialog.
     expect(MARKETING_LINKS.waitlist).toBe(`/#${homeContent.waitlist.id}`);
   });
 
@@ -95,10 +95,11 @@ describe("homeContent", () => {
   });
 
   it("labels every waitlist field and thanks the visitor", () => {
-    const { email, firstName, caringFor, heardFrom, submit, sending, thanks } = homeContent.waitlist.form;
+    const { email, optional, firstName, caringFor, heardFrom, submit, sending, thanks } =
+      homeContent.waitlist.form;
     for (const field of [email, firstName, caringFor, heardFrom]) expect(nonEmpty(field.label)).toBe(true);
     expect(nonEmpty(caringFor.none) && nonEmpty(submit) && nonEmpty(sending)).toBe(true);
     expect(nonEmpty(thanks.heading) && nonEmpty(thanks.body)).toBe(true);
-    expect(homeContent.waitlist.actions.map((a) => a.href)).toContain(MARKETING_LINKS.join);
+    expect(nonEmpty(optional) && nonEmpty(homeContent.waitlist.close)).toBe(true);
   });
 });

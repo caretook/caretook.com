@@ -2,10 +2,14 @@ import { afterEach, describe, expect, test } from "vitest";
 import { cdp, userEvent } from "vitest/browser";
 import { LANGUAGE_COOKIE, LANGUAGE_NAMES } from "@caretook/data/language";
 import { BRAND } from "~/components/brand";
+import { ratio, rgba } from "../../../../test/contrast";
+import { renderInRouter } from "../../../../test/device";
+import { found } from "../../../../test/found";
 import { contentEs as aboutEs } from "../about/content.es";
-import { openMarketing, SITE_URL } from "../marketingWorld";
+import { openMarketing, scrollsSideways, SITE_URL } from "../marketingWorld";
 import * as home from "../home/route";
 import { MARKETING_LINKS } from "../site/pages";
+import { BAND_ACCENT } from "../sections/look";
 import { layoutContentEs } from "./content.es";
 import * as layoutRoute from "./route";
 
@@ -13,7 +17,7 @@ import * as layoutRoute from "./route";
 // landmarks, the skip link, the header at both widths, the phone menu and the
 // calls to action, and home's head tags. What needs the built site (the theme
 // before first paint, production CSS, no third-party request or app chunk,
-// the scroll to the waitlist band) stays in the browser check; the meta
+// the waitlist dialog on a real address) stays in the browser check; the meta
 // builders are site/meta.test.ts's and the hero's links home/content.test.ts's.
 
 const menuPanel = () => document.querySelector<HTMLElement>("[data-marketing-menu]");
@@ -117,7 +121,7 @@ describe("the marketing frame", () => {
     expect(menuShown()).toBe(false);
   });
 
-  test("Join the waitlist goes to home's band; Sign in (the header link at 1280) reaches /sign-in", async () => {
+  test("Join the waitlist links to the dialog's address; Sign in (the header link at 1280) reaches /sign-in", async () => {
     const device = await openMarketing("/features", { width: 1280 });
     const banner = device.screen.getByRole("banner");
     await expect
@@ -215,7 +219,7 @@ describe("the phone menu's motion", () => {
     await expect.poll(menuHeight).toBeGreaterThan(100);
     finish();
     slowMotion();
-    await userEvent.click(device.screen.getByRole("banner").getByRole("link", { name: "Join the waitlist" }));
+    await userEvent.click(device.screen.getByRole("banner").getByRole("link", { name: "FAQ" }));
     await expect.element(button).toHaveAttribute("aria-expanded", "false");
     expect(menuShown()).toBe(false);
     expect(menuHeight()).toBe(0);
@@ -325,4 +329,53 @@ describe("the site in Spanish", () => {
     expect(document.querySelector("[data-language-switch]")).toBeNull();
     await expect.element(banner.getByRole("link", { name: LANGUAGE_NAMES.en })).not.toBeInTheDocument();
   });
+});
+
+describe("the refreshed look", () => {
+  const order = ["Features", "About", "FAQ"];
+  const names = (links: Iterable<Element>) =>
+    [...links].map((a) => a.textContent?.trim()).filter((t) => order.includes(t ?? ""));
+
+  test("the header and the footer list Features, About, FAQ in that order", async () => {
+    const wide = await openMarketing("/", { width: 1280 });
+    expect(names(headerNav()?.querySelectorAll("a") ?? [])).toEqual(order);
+    expect(names(wide.screen.getByRole("contentinfo").element().querySelectorAll("a"))).toEqual(order);
+  });
+
+  test("the phone menu lists Features, About, FAQ in that order", async () => {
+    const phone = await openMarketing("/", { width: 420 });
+    await userEvent.click(phone.screen.getByRole("button", { name: "Menu" }));
+    expect(names(menuPanel()?.querySelectorAll("a") ?? [])).toEqual(order);
+  });
+
+  test("at 360 nothing scrolls sideways and the header's button fits", async () => {
+    const { screen } = await openMarketing("/", { width: 360 });
+    expect(scrollsSideways()).toBe(false);
+    const box = screen.getByRole("banner").getByRole("link", { name: "Join the waitlist" }).element();
+    const rect = box.getBoundingClientRect();
+    expect(rect.left).toBeGreaterThanOrEqual(0);
+    expect(rect.right).toBeLessThanOrEqual(window.innerWidth);
+  });
+
+  test.each(["light", "dark"] as const)(
+    "the accent band's text reads at 4.5:1 on both ends of its gradient in %s",
+    async (theme) => {
+      await renderInRouter(
+        <p className={BAND_ACCENT} data-probe>
+          Words on the band
+        </p>,
+        { theme },
+      );
+      const band = await found(() => document.querySelector("[data-probe]"));
+      const { backgroundImage, color } = getComputedStyle(band);
+      // The gradient's colours as the band computes them: its innermost functions, `oklch(…)` and the like.
+      const ends = backgroundImage.match(/[\w-]+\([^()]*\)/g) ?? [];
+      expect(ends, backgroundImage).toHaveLength(2);
+      for (const end of ends) {
+        const painted = rgba(end);
+        expect(painted[3], `${end} is opaque`).toBe(1);
+        expect(ratio(rgba(color), painted), end).toBeGreaterThanOrEqual(4.5);
+      }
+    },
+  );
 });

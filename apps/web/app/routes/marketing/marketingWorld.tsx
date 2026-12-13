@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { ScrollRestoration, useNavigate } from "react-router";
+import { ScrollRestoration, useLocation, useNavigate } from "react-router";
 
 import type { DeviceOptions, RouteModule } from "../../../test/device";
 
@@ -53,22 +53,40 @@ const OUTSIDE: [string, RouteModule][] = [
 ];
 
 let navigate: ReturnType<typeof useNavigate> | undefined;
-function BackProbe() {
+let currentAddress = "";
+function AddressProbe() {
   const go = useNavigate();
+  const { pathname, search, hash } = useLocation();
   useEffect(() => {
     navigate = go;
-  }, [go]);
+    currentAddress = pathname + search + hash;
+  }, [go, pathname, search, hash]);
   return null;
 }
-/** Back, as the browser's button does it (with `scrolls`: the test device's history is in memory). */
+/** Back, as the browser's button does it (the test device's history is in memory). */
 export const goBack = () => navigate?.(-1);
+/** Go to an address on the site, with no link pressed. */
+export const goTo = (address: string) => navigate?.(address);
+/** Where the site is: the path, the query and the hash. */
+export const address = () => currentAddress;
+
+/** The layout, with the address in reach of a test. */
+const probedLayout: RouteModule = {
+  ...layout,
+  default: () => (
+    <>
+      <AddressProbe />
+      <layout.default />
+    </>
+  ),
+};
 
 /** The layout with root.tsx's `ScrollRestoration` after it, as there: it does the scroll to a hash. */
 const scrollingLayout: RouteModule = {
   ...layout,
   default: () => (
     <>
-      <BackProbe />
+      <AddressProbe />
       <layout.default />
       <ScrollRestoration />
     </>
@@ -86,7 +104,7 @@ export const openMarketing = (
       {
         id: "marketing",
         path: "/",
-        module: scrolls ? scrollingLayout : layout,
+        module: scrolls ? scrollingLayout : probedLayout,
         loaderData: { siteUrl: SITE_URL },
         children: [
           ...PAGES.map(([path, module]) => ({ path, module })),
