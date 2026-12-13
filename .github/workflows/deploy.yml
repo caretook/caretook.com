@@ -148,6 +148,9 @@ jobs:
       # warning: a failure after that deploy has nothing to roll back to. Any
       # other inspect failure (a bad token, the network, the team scope) fails
       # here, before deploying, rather than deploy with no rollback target.
+      # Inspect, promote and rollback name a deployment, not the linked project,
+      # so they need the team as --scope: without it the CLI looks in the
+      # token's default scope and fails "Not authorized" (B-2054).
       - id: vercel-current
         name: Vercel's live deployment
         env:
@@ -156,7 +159,7 @@ jobs:
         run: |
           id=""
           err=$(mktemp)
-          if live=$(vercel inspect "$APP_URL" --format=json --token="$VERCEL_TOKEN" 2>"$err"); then
+          if live=$(vercel inspect "$APP_URL" --format=json --scope "$VERCEL_ORG_ID" --token="$VERCEL_TOKEN" 2>"$err"); then
             id=$(jq -r '.id // ""' <<<"$live")
           elif ! grep -q "Can't find the deployment" "$err"; then
             cat "$err" >&2
@@ -191,7 +194,7 @@ jobs:
         env:
           DEPLOY_URL: ${{ steps.vercel-deploy.outputs.url }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-        run: vercel promote "$DEPLOY_URL" --yes --token="$VERCEL_TOKEN"
+        run: vercel promote "$DEPLOY_URL" --yes --scope "$VERCEL_ORG_ID" --token="$VERCEL_TOKEN"
 
       - id: smoke
         name: Smoke check
@@ -215,5 +218,5 @@ jobs:
             echo "::error::No deployment was live before this one: nothing to roll back to."
             exit 1
           fi
-          vercel rollback "$ROLLBACK_TO" --yes --token="$VERCEL_TOKEN"
+          vercel rollback "$ROLLBACK_TO" --yes --scope "$VERCEL_ORG_ID" --token="$VERCEL_TOKEN"
           exit 1
