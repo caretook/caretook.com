@@ -22,7 +22,7 @@ export type RecordJobRun = (
 /** The failed step names a job's result carries, if any (`{ failedSteps: [...] }`). */
 const failedStepsOf = (result: unknown): string[] => {
   if (typeof result !== "object" || result === null || !("failedSteps" in result)) return [];
-  const steps = (result as { failedSteps: unknown }).failedSteps;
+  const steps = result.failedSteps;
   return Array.isArray(steps) ? steps.filter((s): s is string => typeof s === "string") : [];
 };
 

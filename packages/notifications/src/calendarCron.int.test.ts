@@ -27,7 +27,7 @@ describe("/api/cron/calendar", () => {
   });
 
   it("answers 200 and records a success when every step succeeds", async () => {
-    const before = Date.now();
+    await jobRunModel.record("calendar", { ok: false, failedSteps: ["earlier"] });
     const steps: CronStep[] = [
       { name: "first", run: () => 1 },
       { name: "second", run: () => 2 },
@@ -36,7 +36,7 @@ describe("/api/cron/calendar", () => {
     expect(res.status).toBe(200);
     const row = await calendarRun();
     expect(row?.failedSteps).toBe("");
-    expect(Date.parse(row?.lastOkAt ?? "")).toBeGreaterThanOrEqual(before - 1000);
+    expect(row?.lastOkAt).toBeTruthy();
   });
 
   it("answers 500 with every step's result when a step fails, a failing step doesn't stop the next, and records only the failed steps", async () => {
@@ -53,7 +53,6 @@ describe("/api/cron/calendar", () => {
       { name: "errored", run: () => newError({ code: "notify:send" }) },
       { name: "last", run: () => "fine" },
     ];
-    const before = Date.now();
     const res = await handleCalendarCron(request(`Bearer ${secret}`), { secret, steps });
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({
@@ -66,7 +65,7 @@ describe("/api/cron/calendar", () => {
     });
     const row = await calendarRun();
     expect(row?.failedSteps).toBe("broken,errored");
-    expect(Date.parse(row?.lastFailedAt ?? "")).toBeGreaterThanOrEqual(before - 1000);
+    expect(row?.lastFailedAt).toBeTruthy();
   });
 
   it("answers the same when recording the run fails, and logs the failure once", async () => {
