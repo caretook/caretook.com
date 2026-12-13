@@ -71,7 +71,7 @@ export type ScreenshotSources = { light: string; dark: string; src: string };
 
 /** A picture's sources, from the manifest; throws for a picture not uploaded yet. */
 export function screenshotSources(name: ScreenshotName): ScreenshotSources {
-  const urls = SCREENSHOT_MANIFEST[name];
+  const urls = SCREENSHOT_MANIFEST[name]?.en;
   if (!urls) throw new Error(`No uploaded picture for "${name}": run the generator, then the uploader.`);
   const srcset = (theme: "light" | "dark") => `${urls[theme][420]} 420w, ${urls[theme][840]} 840w`;
   return { light: srcset("light"), dark: srcset("dark"), src: urls.light[420] };
@@ -79,7 +79,9 @@ export function screenshotSources(name: ScreenshotName): ScreenshotSources {
 
 /** Every picture URL the site can reference. */
 export function screenshotFiles(): string[] {
-  return Object.values(SCREENSHOT_MANIFEST).flatMap((urls) =>
-    (["light", "dark"] as const).flatMap((theme) => [urls[theme][420], urls[theme][840]]),
+  return Object.values(SCREENSHOT_MANIFEST).flatMap((entry) =>
+    Object.values(entry).flatMap((urls) =>
+      (["light", "dark"] as const).flatMap((theme) => [urls[theme][420], urls[theme][840]]),
+    ),
   );
 }
