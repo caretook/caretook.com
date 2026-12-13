@@ -218,16 +218,19 @@ export function PublicFormFrame({
   label,
   form,
   thanks,
+  bare,
   children,
 }: {
   label: string;
   form: ReturnType<typeof usePublicForm>;
   thanks: FormThanksContent;
+  /** No surface of its own: it's inside one already (a dialog). */
+  bare?: boolean;
   children: ReactNode;
 }) {
   return (
     <InPageLanguage language={form.language}>
-      <div className={`relative ${FORM_SURFACE}`}>
+      <div className={bare ? "relative" : `relative ${FORM_SURFACE}`}>
         <div role="status" aria-live="polite" data-form-thanks>
           {form.sent && (
             <>
@@ -237,7 +240,12 @@ export function PublicFormFrame({
           )}
         </div>
         {!form.sent && (
-          <form aria-label={label} noValidate onSubmit={form.onSubmit} className="flex flex-col gap-5">
+          <form
+            aria-label={label}
+            noValidate
+            onSubmit={form.onSubmit}
+            className={`flex flex-col ${bare ? "gap-4" : "gap-5"}`}
+          >
             {form.failure && (
               <Notice tone="error" data-form-error="">
                 {form.failure.message}
@@ -256,17 +264,21 @@ export function SubmitButton({
   sending,
   label,
   sendingLabel,
+  block,
 }: {
   sending: boolean;
   label: string;
   sendingLabel: string;
+  /** As wide as the form. */
+  block?: boolean;
 }) {
   return (
     <Button
       type="submit"
       variant="primary"
       size="lg"
-      className="self-start"
+      block={block}
+      className={block ? undefined : "self-start"}
       aria-disabled={sending || undefined}
     >
       {sending ? sendingLabel : label}

@@ -97,11 +97,11 @@ export const MARKETING_LINKS = {
   signIn: "/sign-in",
   /** Access codes (`/join/:code`, from `invites`). */
   join: "/join",
-  /** The waitlist band on home. */
+  /** The waitlist dialog, open over home. */
   waitlist: "/#waitlist",
 } as const;
 
-/** The waitlist band on home in a language (English home's for a language home isn't written in). */
+/** The waitlist dialog over home in a language (English home's for a language home isn't written in). */
 export const waitlistPath = (language: Language = ENGLISH) => `${pagePath("home", language)}#waitlist`;
 
 /** About's "Our story" section in a language (the founders' story, linked from home's hero). */

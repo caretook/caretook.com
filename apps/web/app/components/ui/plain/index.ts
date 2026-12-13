@@ -39,6 +39,8 @@ export type { ButtonProps } from "../Button";
 // The choice dialog.
 export { ChoiceDialog } from "../ChoiceDialog";
 export type { ChoiceTone, DialogChoice } from "../ChoiceDialog";
+// What drives a native modal dialog of a page's own (the marketing site's waitlist).
+export { useShowModal } from "../useShowModal";
 // Motion's turning chevron and sliding region.
 export { Chevron } from "../Chevron";
 export { Collapse } from "../Collapse";

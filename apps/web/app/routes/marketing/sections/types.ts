@@ -119,9 +119,11 @@ export type FieldCopy = { label: string; hint?: string };
 /** What a public form says once it's sent (announced politely). */
 export type FormThanksContent = { heading: string; body: string };
 
-/** The waitlist form (home's waitlist band). */
+/** The waitlist form (the waitlist dialog). */
 export type WaitlistFormContent = {
   email: FieldCopy;
+  /** The heading over the fields that can be left empty. */
+  optional: string;
   firstName: FieldCopy;
   /** `none` is the empty first option. */
   caringFor: FieldCopy & { none: string };
@@ -131,13 +133,13 @@ export type WaitlistFormContent = {
   thanks: FormThanksContent;
 };
 
-/** The waitlist band on home: a heading and body, the form, and other ways in. */
-export type WaitlistBandContent = {
+/** The waitlist dialog: its title and body, its close button's name, and the form. */
+export type WaitlistDialogContent = {
   id: string;
   heading: string;
   body: string;
+  close: string;
   form: WaitlistFormContent;
-  actions: Cta[];
 };
 
 /** The contact page: its only `h1`, a lead, the form, and other ways to reach the team. */
