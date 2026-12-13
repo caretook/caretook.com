@@ -34,11 +34,15 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 20));
 
 /**
  * Wait until `read` returns something truthy (a throw counts as not yet), and return it. Times out after
- * `WAIT_TIMEOUT`, saying what was being waited for. Deadlines use `performance.now()`, so a test that
- * fakes `Date` can't hang it.
+ * `timeout` (`WAIT_TIMEOUT` unless the harness says otherwise), saying what was being waited for.
+ * Deadlines use `performance.now()`, so a test that fakes `Date` can't hang it.
  */
-export async function waitUntil<T>(read: () => T | null | undefined | false, message?: string): Promise<T> {
-  const deadline = performance.now() + WAIT_TIMEOUT;
+export async function waitUntil<T>(
+  read: () => T | null | undefined | false,
+  message?: string,
+  timeout = WAIT_TIMEOUT,
+): Promise<T> {
+  const deadline = performance.now() + timeout;
   for (;;) {
     try {
       const value = read();
@@ -48,7 +52,7 @@ export async function waitUntil<T>(read: () => T | null | undefined | false, mes
     }
     if (performance.now() >= deadline) {
       throw new Error(
-        `waitUntil: not true within ${WAIT_TIMEOUT} ms${message ? `: ${message}` : ""} (${read.toString()}).`,
+        `waitUntil: not true within ${timeout} ms${message ? `: ${message}` : ""} (${read.toString()}).`,
       );
     }
     await tick();

@@ -523,7 +523,7 @@ describe("the deploy workflows", () => {
   });
 
   describe("the deploy's promote and rollback", () => {
-    const steps = parseYaml(read(".github/workflows/deploy.yml")).jobs.deploy.steps;
+    const { steps, env: jobEnv } = parseYaml(read(".github/workflows/deploy.yml")).jobs.deploy;
     const step = (id) => steps.find((s) => s.id === id);
 
     let dir;
@@ -582,6 +582,7 @@ describe("the deploy workflows", () => {
             STUB_LIVE: live ?? "",
             STUB_INSPECT_ERROR: inspectError,
             GITHUB_OUTPUT: output,
+            VERCEL_ORG_ID: jobEnv.VERCEL_ORG_ID === "${{ vars.VERCEL_ORG_ID }}" ? "team_fake" : "",
             ...env,
           },
           timeout: 15_000,
@@ -604,16 +605,18 @@ describe("the deploy workflows", () => {
     };
 
     const TOKEN = "--token=fake-VERCEL_TOKEN";
+    // Calls that name a deployment, not the linked project, need the team's scope (B-2054).
+    const SCOPED = `--scope team_fake ${TOKEN}`;
 
     it("notes the live deployment, deploys, promotes that URL and rolls back to the one noted", () => {
       const { results, calls } = runSteps(["vercel-current", "vercel-deploy", "vercel-promote", "rollback"], {
         live: "dpl_previous",
       });
       expect(calls).toEqual([
-        `inspect https://staging.example.com --format=json ${TOKEN}`,
+        `inspect https://staging.example.com --format=json ${SCOPED}`,
         `deploy --prebuilt --prod ${TOKEN}`,
-        `promote https://caretook-new.vercel.app --yes ${TOKEN}`,
-        `rollback dpl_previous --yes ${TOKEN}`,
+        `promote https://caretook-new.vercel.app --yes ${SCOPED}`,
+        `rollback dpl_previous --yes ${SCOPED}`,
       ]);
       expect(results["vercel-current"].status).toBe(0);
       expect(results["vercel-promote"].status).toBe(0);

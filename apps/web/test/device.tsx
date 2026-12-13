@@ -149,11 +149,11 @@ export type DeviceOptions = {
   /**
    * Wait for the first screen before returning (default true): the route's
    * loaders have finished and it has mounted (or errored; a load that never
-   * finishes stops waiting at `WAIT_TIMEOUT`), every live query has reported
-   * and the DOM is still for a frame. False returns as soon as React has
-   * rendered, for a test of what shows first.
+   * finishes stops waiting at `WAIT_TIMEOUT`, or at `{ timeout }`'s ms), every
+   * live query has reported and the DOM is still for a frame. False returns as
+   * soon as React has rendered, for a test of what shows first.
    */
-  settle?: boolean;
+  settle?: boolean | { timeout: number };
   /**
    * Whether PowerSync counts as connected (default false: the device never
    * connects). Screens with online-only controls (the profile's Edit) read
@@ -522,10 +522,12 @@ export const renderWithDevice = async (options: DeviceOptions): Promise<Device> 
       <Stub initialEntries={[url]} />
     </Profiler>,
   );
-  if (options.settle ?? true) {
+  const { settle: settles = true } = options;
+  if (settles) {
+    const limit = settles === true ? WAIT_TIMEOUT : settles.timeout;
     // Loaders read the device before the route mounts, and settle can go quiet in between. A load that
     // never finishes isn't this wait's failure: carry on, and the test's own read reports it.
-    await waitUntil(() => routesLoading === 0, "the route to mount").catch(() => undefined);
+    await waitUntil(() => routesLoading === 0, "the route to mount", limit).catch(() => undefined);
     await settled();
   }
   // The next test's database opens while this one runs.

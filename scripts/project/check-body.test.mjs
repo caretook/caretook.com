@@ -39,7 +39,9 @@ let root, bin, calls, state;
 // failed file's report; a failing .browser.test.tsx fails only in a components run.
 // $STUB_CODE is a failed first run's exit code (default 1).
 // $STUB_NY, comma-separated files, stands in for web:components:ny's include list.
-// $STUB_RELATED, comma-separated files, are what a `--changed` listing names.
+// $STUB_RELATED, comma-separated files, are what an integration `--changed` listing names;
+// $STUB_RELATED_UNIT what a unit one names. $STUB_SCRIPT_UNITS: what a listing of
+// project:unit alone names.
 // $STUB_ALL, comma-separated files, are what a listing of every Node and browser test names.
 const STUB = `#!/usr/bin/env node
 const fs = require("node:fs");
@@ -52,8 +54,12 @@ if (process.env.STUB_FAIL && line.includes(process.env.STUB_FAIL)) process.exit(
 if (args.includes("list") && args.includes("web:components:ny"))
   for (const file of (process.env.STUB_NY || "").split(",").filter(Boolean))
     if (args.some((a) => file.includes(a))) console.log("[web:components:ny (chromium)] " + file);
-if (args.includes("list") && args.includes("--changed"))
+if (args.includes("list") && args.includes("--changed") && args.includes("integration"))
   for (const file of (process.env.STUB_RELATED || "").split(",").filter(Boolean)) console.log("[integration] " + file);
+if (args.includes("list") && args.includes("--changed") && args.includes("data:unit"))
+  for (const file of (process.env.STUB_RELATED_UNIT || "").split(",").filter(Boolean)) console.log("[web:unit] " + file);
+if (args.includes("list") && args.includes("project:unit") && !args.includes("data:unit"))
+  for (const file of (process.env.STUB_SCRIPT_UNITS || "").split(",").filter(Boolean)) console.log("[project:unit] " + file);
 if (args.includes("list") && args.includes("!tooling:browser"))
   for (const file of (process.env.STUB_ALL || "").split(",").filter(Boolean)) console.log("[all] " + file);
 const out = args.find((a) => a.startsWith("--outputFile.json="))?.split("=")[1];
@@ -131,10 +137,12 @@ const body = (args, fail = "", extra = {}) => {
       STUB_TITLE: "",
       STUB_NY: "",
       STUB_RELATED: "",
+      STUB_RELATED_UNIT: "",
+      STUB_SCRIPT_UNITS: "",
       STUB_ALL: "",
       STUB_RESULTS: "",
       STUB_CODE: "",
-      STUB_DIFF: "scripts/x.mjs",
+      STUB_DIFF: "ops/x.sh",
       STUB_GIT: "",
       RISA_CHECK_STATE: state,
       RISA_CHECK_COUNTS: "",
@@ -444,7 +452,7 @@ describe("check-body.sh", () => {
     });
 
     it("Markdown beside any other file, or a full check, runs the whole check", () => {
-      const mixed = body(["slice", "base"], "", { STUB_DIFF: "ops/drill.md,scripts/build/pins.mjs" });
+      const mixed = body(["slice", "base"], "", { STUB_DIFF: "ops/drill.md,ops/drill.sh" });
       expect(afterStatic(mixed)).toEqual([UNIT, "docs:budget"]);
       expect(afterStatic(body(["full", "base"], "", { STUB_DIFF: "ops/drill.md" }))).toEqual([
         ALL,
@@ -452,6 +460,41 @@ describe("check-body.sh", () => {
         "build:budget",
       ]);
     });
+  });
+
+  it("a slice or quick check whose diff is only scripts/ runs project:unit's tests and the unit tests importing a change, never every unit test (B-2053)", () => {
+    // The screenshot generator's change: it imports app modules, which makes no app test related.
+    const diff = {
+      STUB_DIFF:
+        "scripts/browser-checks/marketing-screenshots.mjs,scripts/project/screenshots-upload.mjs,scripts/project/screenshots-upload.test.mjs,docs/x.md",
+      STUB_SCRIPT_UNITS: "scripts/ci/lists.test.mjs,scripts/build/pins.test.mjs",
+      STUB_RELATED_UNIT: "apps/web/app/routes.test.ts,scripts/ci/lists.test.mjs",
+    };
+    const narrowed = `${UNIT} apps/web/app/routes.test.ts scripts/build/pins.test.mjs scripts/ci/lists.test.mjs`;
+    const counts = join(root, "counts");
+    try {
+      for (const mode of ["slice", "quick"]) {
+        const r = body([mode, "base"], "", { ...diff, RISA_CHECK_COUNTS: counts });
+        expect(r.status).toBe(0);
+        expect(r.ran).toContain(
+          "exec vitest list --filesOnly " + UNIT.slice("exec vitest run ".length) + " --changed base",
+        );
+        expect(afterStatic(r)[0]).toBe(narrowed);
+        expect(afterStatic(r)).not.toContain(UNIT);
+        expect(readFileSync(counts, "utf8").split(" ")[0]).toBe("3");
+        expect(r.out.split("\n")[0]).toMatch(/only scripts\//);
+      }
+      // An app file beside the scripts keeps every unit test.
+      const app = body(["slice", "base"], "", { ...diff, STUB_DIFF: `${diff.STUB_DIFF},apps/web/app/x.ts` });
+      expect(afterStatic(app)[0]).toBe(UNIT);
+      // A listing that fails runs every unit test and says so.
+      const unlisted = body(["quick", "base"], "--changed", diff);
+      expect(unlisted.status).toBe(0);
+      expect(afterStatic(unlisted)[0]).toBe(UNIT);
+      expect(unlisted.err).toMatch(/Every unit test: Vitest couldn't list/);
+    } finally {
+      rmSync(counts, { force: true });
+    }
   });
 
   it("a check whose related integration tests are half of them or more says so, naming the changed modules (B-2042)", () => {
