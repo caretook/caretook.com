@@ -18,7 +18,7 @@ import { encodeNoteDoc, noteDocFromText, noteText } from "../../domain/live-note
 // links to existing seeded events and notes. Everything here is made up:
 // 555-01xx numbers, @example.com emails and .example websites.
 //
-// Their own ids (…3f1d2b8e… for Dev Family, …3f1d2b8f… for Dev Family 2),
+// Their own ids (…3f1d2b8e… for Edie's Family, …3f1d2b8f… for Lou's Family),
 // following list order: append only.
 
 const AUTHOR_EMAIL = "member@example.com";
@@ -47,7 +47,7 @@ const devFamilyProviderId = (index: number) =>
 const secondGroupProviderId = (index: number) =>
   `0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8f${String(1001 + index).padStart(4, "0")}`;
 
-/** Grandma Edie's providers (Dev Family). */
+/** Grandma Edie's providers (Edie's Family). */
 export const DEV_FAMILY_PROVIDERS: SeedProvider[] = [
   {
     key: "westside",
@@ -144,7 +144,7 @@ export const DEV_FAMILY_PROVIDERS: SeedProvider[] = [
   },
 ];
 
-/** Grandpa Lou's one provider (Dev Family 2), so the groups' directories stay separate. */
+/** Grandpa Lou's one provider (Lou's Family), so the groups' directories stay separate. */
 export const SECOND_GROUP_PROVIDERS: SeedProvider[] = [
   {
     key: "lindqvist",

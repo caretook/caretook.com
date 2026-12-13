@@ -59,7 +59,7 @@ import {
   test,
 } from "./fixtures.mjs";
 
-const SEED_GROUP = "Dev Family";
+const SEED_GROUP = "Edie's Family";
 const SEEDED = [
   ["member@example.com", "owner"],
   ["caretaker@example.com", "caretaker"],
@@ -167,7 +167,7 @@ test("group settings: a rename reaches the server and syncs back", async ({ devi
     await group.locator('button[type="submit"]').click();
     await expect(group.locator('[role="status"], [role="alert"]')).toHaveText(expected, { timeout: 20_000 });
   };
-  const renamed = `Dev Family ${Date.now().toString(36)}`;
+  const renamed = `Edie's Family ${Date.now().toString(36)}`;
 
   await page.goto(DETAILS);
   await expect(name).toBeVisible({ timeout: 40_000 });

@@ -50,7 +50,7 @@ import { SERIES_AHEAD_DAYS, seriesVisitId } from "../../domain/appointments/repe
 import { sharedContact, sharesAnything } from "../../domain/profiles/profileVisibility";
 
 // "Tedder Family": a care group with normal, everyday activity, beside
-// Grandma Edie's heavy use (Dev Family). Grandpa Hal's timeline is quieter but
+// Grandma Edie's heavy use (Edie's Family). Grandpa Hal's timeline is quieter but
 // goes back about six months, with gaps of days and a few longer breaks;
 // providers, medications and passes are fully set up; the profile is mostly
 // filled in; a few upcoming events with one repeating series; todos mostly
@@ -357,7 +357,7 @@ const SCHEDULED_KEYS = ["lisinopril", "calcium", "atorvastatin"];
 const SKIPPED = "calcium 2 18:00";
 
 // ---------------------------------------------------------------------------
-// Timeline: about six months, quieter than Dev Family
+// Timeline: about six months, quieter than Edie's Family
 // ---------------------------------------------------------------------------
 
 type TedderEntry = Omit<SeedEntry, "author"> & { author: Email };

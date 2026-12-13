@@ -15,10 +15,10 @@ import { encodeNoteDoc, noteDocFromText, noteText } from "../../domain/live-note
 
 // Fictional appointments (future events), placed
 // relative to the seeding time so they stay in the future after a reset:
-// about three weeks ahead for Grandma Edie (Dev Family), with a couple of
+// about three weeks ahead for Grandma Edie (Edie's Family), with a couple of
 // cancelled visits in the past, and one appointment for Grandpa Lou.
 //
-// Their own ids (…3f1d2bb1… for Dev Family, …3f1d2bb2… for Dev Family 2),
+// Their own ids (…3f1d2bb1… for Edie's Family, …3f1d2bb2… for Lou's Family),
 // following list order: append only. `rescheduledTo` names another seed in
 // the same list by its `key`.
 
@@ -51,7 +51,7 @@ export type SeedAppointment = {
 const HARBOR_HEART = "48 Harbor Heart Center\nSpringfield, CA 90000";
 const WESTSIDE = "1200 Westside Ave, Suite 300\nSpringfield, CA 90000";
 
-/** Grandma Edie's upcoming items and two past cancellations (Dev Family). */
+/** Grandma Edie's upcoming items and two past cancellations (Edie's Family). */
 export const DEV_FAMILY_APPOINTMENTS: SeedAppointment[] = [
   {
     key: "patel",
@@ -157,7 +157,7 @@ export const DEV_FAMILY_APPOINTMENTS: SeedAppointment[] = [
   },
 ];
 
-/** Grandpa Lou's one upcoming appointment (Dev Family 2). */
+/** Grandpa Lou's one upcoming appointment (Lou's Family). */
 export const SECOND_GROUP_APPOINTMENTS: SeedAppointment[] = [
   {
     key: "lindqvist",

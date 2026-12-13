@@ -14,9 +14,9 @@ describe("auditDisplay", () => {
     expect(
       targetLabel({
         targetUser: { id: "u", name: "Sam", email: "sam@example.com" },
-        targetGroup: { id: "g", name: "Dev Family" },
+        targetGroup: { id: "g", name: "Edie's Family" },
       }),
-    ).toBe("sam@example.com · Dev Family");
+    ).toBe("sam@example.com · Edie's Family");
     expect(targetLabel({ targetUser: null, targetGroup: null })).toBe("");
     expect(targetLabel({ targetUser: null, targetGroup: { id: "g", name: null } })).toBe("Deleted group");
   });

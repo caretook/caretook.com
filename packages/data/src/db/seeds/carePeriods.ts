@@ -8,7 +8,7 @@ import { SEED_GROUPS as PROVIDER_GROUPS } from "./providers";
 import { addDays, dayStart, localDate } from "../../domain/core/entryTiming";
 import { encodeNoteDoc, noteDocFromText, noteText } from "../../domain/live-notes/noteYjs";
 
-// Fictional care periods for Grandma Edie (Dev Family): at home from eight
+// Fictional care periods for Grandma Edie (Edie's Family): at home from eight
 // weeks ago, a planned knee replacement (two nights at Mercy General, a
 // seeded provider, with a room and notes), five days of rehab at Oak Hills,
 // and home again. Placed relative to the seeding time in her zone. Dev
