@@ -16,17 +16,11 @@ export const jot = defineNamespace("jot", {
     dictationHint: "Tap the microphone on your keyboard to say it instead of typing.",
     rules:
       "Commas separate logs, and a line with none splits where each log begins: a line with words of its own stays one note. Start a part with “n:” for a note or “e:” for an event. Examples: {{examples}}.",
-    tryCaption: "Tap one to try it:",
     toSave: "To save",
     clear: "Clear",
     go: "Go",
     saveAll_one: "Save all {{count}}",
     saveAll_other: "Save all {{count}}",
-  },
-  /** Try Jot: the page's heading and the line about what Jot does. */
-  tryJot: {
-    title: "Jot it down",
-    intro: "Say what happened in your own words. Jot sorts it out and shows you before anything is saved.",
   },
   /** What a reader's line says instead of cards. */
   reader: {

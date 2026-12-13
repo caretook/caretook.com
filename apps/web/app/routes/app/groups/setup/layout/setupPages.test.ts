@@ -15,10 +15,6 @@ describe("setupPageAt", () => {
     expect(setupPageAt(`/app/groups/${groupId}/setup`)).toBeNull();
     expect(setupPageAt(`/app/groups/${groupId}/setup/bogus`)).toBeNull();
   });
-
-  it("is null on /setup/jot, which is no page", () => {
-    expect(setupPageAt(`/app/groups/${groupId}/setup/jot`)).toBeNull();
-  });
 });
 
 describe("onInstall", () => {

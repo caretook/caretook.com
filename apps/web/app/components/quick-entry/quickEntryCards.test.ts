@@ -506,25 +506,6 @@ describe("the event draft (quick-entry slice 3)", () => {
     expect(second.rest.map((c) => c.text)).toEqual(["Dr. Lee friday"]);
   });
 
-  test("with stay, a provider event is written too, and a new item still opens", () => {
-    const parts: QuickEntryPart[] = [
-      { text: "Dr. Lee friday 2pm", readings: [event("Dr. Lee", [LEE]), note("Dr. Lee friday 2pm")] },
-    ];
-    const stay = (line: QuickEntryPart[]) =>
-      markDraft(buildCards(line, { chosen: new Map(), removed: new Set() }, titleOf), { stay: true });
-    expect(draftCardOf(stay(parts))).toMatchObject({ draft: null, rest: [{ opensDraft: false }] });
-    const newItem: QuickEntryReading = {
-      kind: "medication",
-      label: "New medication",
-      actions: [],
-      newItem: { kind: "medication", name: "Metoprolol" } as NonNullable<QuickEntryReading["newItem"]>,
-      confidence: 0.95,
-      warnings: [],
-    };
-    const cards = stay([...parts, { text: "new med metoprolol", readings: [newItem] }]);
-    expect(cards.map((c) => c.opensDraft)).toEqual([false, true]);
-  });
-
   test("none: an event without a provider, a note, or the provider event switched to a note", () => {
     const parts: QuickEntryPart[] = [
       { text: "party saturday", readings: [event("Party", [])] },

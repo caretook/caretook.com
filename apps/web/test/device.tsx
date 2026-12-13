@@ -128,6 +128,8 @@ export type DeviceOptions = {
   theme?: "light" | "dark";
   /** Render the real /app frame (header, menus, tab bar) around the screen. */
   frame?: boolean;
+  /** The history state the first location carries, as a link with `state` leaves it. */
+  state?: unknown;
   /** Whether the device counts as synced (default true; false shows "Syncing your care groups…" states). */
   firstSyncDone?: boolean;
   /**
@@ -514,6 +516,7 @@ export const renderWithDevice = async (options: DeviceOptions): Promise<Device> 
   );
 
   currentLocation = url;
+  currentState = null;
   // With the search index on, settling includes the index taking in what changed.
   const settled = async (settleOptions?: { timeout?: number }) => {
     if (options.search) await searchIndexSettled();
@@ -523,7 +526,17 @@ export const renderWithDevice = async (options: DeviceOptions): Promise<Device> 
   // Every commit counted, for settle.
   const screen = await render(
     <Profiler id="device" onRender={noteCommit}>
-      <Stub initialEntries={[url]} />
+      <Stub
+        initialEntries={[
+          options.state === undefined
+            ? url
+            : {
+                pathname: url.split("?")[0],
+                search: url.includes("?") ? `?${url.split("?")[1]}` : "",
+                state: options.state,
+              },
+        ]}
+      />
     </Profiler>,
   );
   const { settle: settles = true } = options;
@@ -603,7 +616,7 @@ export const renderInRouter = async (
   ]);
   currentLocation = url;
   const screen = await render(<Stub initialEntries={[url]} />);
-  return { screen, location: () => currentLocation, locationState: () => currentState };
+  return { screen, location: () => currentLocation };
 };
 
 /**

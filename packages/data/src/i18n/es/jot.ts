@@ -16,18 +16,12 @@ export default {
       dictationHint: "Toca el micrófono del teclado para decirlo en voz alta en lugar de escribirlo.",
       rules:
         "Las comas separan los registros, y una línea sin comas se divide donde empieza cada registro: una línea con palabras propias sigue siendo una sola nota. Empieza una parte con “n:” para una nota o con “e:” para un evento. Ejemplos: {{examples}}.",
-      tryCaption: "Toca uno para probarlo:",
       toSave: "Para guardar",
       clear: "Borrar",
       go: "Ir",
       saveAll_one: "Guardar los {{count}}",
       saveAll_many: "Guardar los {{count}}",
       saveAll_other: "Guardar los {{count}}",
-    },
-    tryJot: {
-      title: "Anótalo con Jot",
-      intro:
-        "Cuenta lo que pasó con tus propias palabras. Jot lo ordena y te lo muestra antes de guardar nada.",
     },
     reader: {
       refusal: "Puedes ver este grupo de cuidado, así que nada de lo que escribas aquí se guarda.",

@@ -421,13 +421,6 @@ describe("who gets the pages", () => {
     expect(pending()).toBeNull();
   });
 
-  test("an invited caretaker opening the removed Try Jot URL lands on the Timeline, recording nothing", async () => {
-    const device = await open(JOT_PAGE, "caretaker", { after: true });
-    await expect.poll(device.location).toBe(TIMELINE);
-    expect(setupPage()).toBeNull();
-    expect(pending()).toBeNull();
-  });
-
   test("a first member who can't write lands on the Timeline", async () => {
     const device = await open(SETUP, "viewer");
     await expect.poll(device.location).toBe(TIMELINE);
