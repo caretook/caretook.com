@@ -15,7 +15,13 @@ import {
 import { gte, inArray, like } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { JOB_MAX_AGE_MS, SLOT_LAG_LIMIT_BYTES, handleHealthCheck } from "./health";
+import {
+  FAILED_MAIL_WINDOW_MS,
+  JOB_MAX_AGE_MS,
+  SERVER_ERROR_LIMIT,
+  SLOT_LAG_LIMIT_BYTES,
+  handleHealthCheck,
+} from "./health";
 
 const secret = "fictional-health-secret-0123456789";
 const MINUTE = 60_000;
@@ -89,13 +95,13 @@ describe("handleHealthCheck", () => {
     [
       "job:outbox:stale",
       async () => {
-        must(await jobRunModel.record("outbox", { ok: true, now: ago(11 * MINUTE) }));
+        must(await jobRunModel.record("outbox", { ok: true, now: ago(JOB_MAX_AGE_MS.outbox + MINUTE) }));
       },
     ],
     [
       "job:files:stale",
       async () => {
-        must(await jobRunModel.record("files", { ok: true, now: ago(27 * 60 * MINUTE) }));
+        must(await jobRunModel.record("files", { ok: true, now: ago(JOB_MAX_AGE_MS.files + MINUTE) }));
       },
     ],
     [
@@ -107,7 +113,8 @@ describe("handleHealthCheck", () => {
     [
       "server-errors",
       async () => {
-        for (let i = 0; i < 10; i++) must(await serverErrorCountModel.record(ago(i * MINUTE)));
+        for (let i = 0; i < SERVER_ERROR_LIMIT; i++)
+          must(await serverErrorCountModel.record(ago(i * MINUTE)));
       },
     ],
     ["failed-mail", () => failedMail(ago(MINUTE))],
@@ -122,8 +129,9 @@ describe("handleHealthCheck", () => {
   });
 
   it("stays ok just inside the limits", async () => {
-    for (let i = 0; i < 9; i++) must(await serverErrorCountModel.record(ago(i * MINUTE)));
-    await failedMail(ago(31 * MINUTE));
+    for (let i = 0; i < SERVER_ERROR_LIMIT - 1; i++)
+      must(await serverErrorCountModel.record(ago(i * MINUTE)));
+    await failedMail(ago(FAILED_MAIL_WINDOW_MS + MINUTE));
     slot = { ...healthySlot, lagBytes: SLOT_LAG_LIMIT_BYTES - 1 };
     must(await jobRunModel.record("calendar", { ok: false, now: ago(2 * MINUTE) }));
     expect((await check()).status).toBe(200);
