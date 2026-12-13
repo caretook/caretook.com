@@ -18,8 +18,8 @@ import { JOB_MAX_AGE_MS, SLOT_LAG_LIMIT_BYTES, handleHealthCheck } from "./healt
 
 const secret = "fictional-health-secret-0123456789";
 const MINUTE = 60_000;
-// A year ahead: rows other files wrote at the real time fall outside every window.
-const NOW = new Date(Date.now() + 365 * 24 * 60 * MINUTE);
+// Far ahead: rows other files wrote at the real time fall outside every window.
+const NOW = new Date("2099-06-01T12:00:00Z");
 const ago = (ms: number) => new Date(NOW.getTime() - ms);
 const KEY_PREFIX = "health-test:";
 
