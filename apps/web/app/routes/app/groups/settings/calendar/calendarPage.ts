@@ -25,9 +25,11 @@ export type CalendarCardProps = {
  */
 export type CardAction = (args: { groupId: string; form: FormData }) => Promise<ActionResult>;
 
-/** The generic default, said before the switch. */
-export const detailsExplained = (recipient: string, words: Words = activeWords()) =>
-  words.of(connections)("calendar.details.explained", { recipient });
+/** The generic default, said before the switch; `googleSoon` (`googleComingSoon`) marks Google Calendar as coming soon. */
+export const detailsExplained = (recipient: string, googleSoon = false, words: Words = activeWords()) =>
+  words.of(connections)(googleSoon ? "calendar.details.explainedGoogleSoon" : "calendar.details.explained", {
+    recipient,
+  });
 
 /** Under the switch when the member agreed to an older wording; `agreedOn` is the day, already written. */
 export const detailsStaleNote = (agreedOn: string, words: Words = activeWords()) =>

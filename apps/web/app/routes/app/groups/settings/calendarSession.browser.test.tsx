@@ -189,6 +189,18 @@ test("once a load finds them, the feed link made for the first person is gone", 
   expect(document.body.innerHTML).not.toContain(FEED_URL);
 });
 
+test("once a load finds them, the first person's Google calendar is gone while theirs is read", async () => {
+  let theirs = false;
+  const { calls, learn } = await open(false, {
+    "calendars.google.status": () => (theirs ? new Promise(() => undefined) : CONNECTED),
+  });
+  theirs = true;
+  learn();
+  await userEvent.click(page.getByCss("nav[data-settings-nav] a[href$='/calendar']"));
+  await expect.poll(() => calls.of("calendars.google.status")).toHaveLength(2);
+  await expect.element(getByCss("[data-google-connected]")).not.toBeInTheDocument();
+});
+
 describe("Google's status, the session someone else's", () => {
   const openBetween = async (session: "another" | "theirs") => {
     const calls = apiCalls();
