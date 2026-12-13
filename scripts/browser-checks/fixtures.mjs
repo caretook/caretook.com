@@ -37,7 +37,7 @@ export const BASE = process.env.BASE ?? "http://localhost:5176";
 export const PASSWORD = process.env.SEED_USER_PASSWORD ?? "caretook-dev-password";
 export const PG_CONTAINER = process.env.PG_CONTAINER ?? "caretook-postgres-1";
 export const SMOKE = process.env.SMOKE === "1";
-/** Dev Family, the seeded group every check works in (member@ is also in another). */
+/** Edie's Family, the seeded group every check works in (member@ is also in another). */
 export const DEV_FAMILY = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c0001";
 export const DEV_FAMILY_TIMELINE = `/app/groups/${DEV_FAMILY}/timeline`;
 
@@ -91,8 +91,8 @@ export async function waitFor(page, fn, { arg, timeout = 10_000, message } = {})
 }
 
 /**
- * On the `/app` group list (member@ is in two seeded groups), open Dev
- * Family's timeline. A user with one group is already on its timeline; one
+ * On the `/app` group list (member@ is in two seeded groups), open
+ * Edie's Family's timeline. A user with one group is already on its timeline; one
  * with none stays on the list.
  */
 export async function openDevFamily(page, { timeout = 45_000 } = {}) {
@@ -111,7 +111,7 @@ export async function openDevFamily(page, { timeout = 45_000 } = {}) {
 
 /**
  * Sign in through the form; then, unless `home`, go on from the group list to
- * Dev Family. A 401 from the sync token endpoint leaves the device local-only
+ * Edie's Family. A 401 from the sync token endpoint leaves the device local-only
  * (no first sync), so it retries once, with a log line.
  */
 export async function signIn(page, email, password = PASSWORD, { home = false } = {}) {

@@ -12,7 +12,7 @@
 //   4. An unverified account is held at /verify-email, can resend, and the
 //      emailed link confirms it.
 //   Every send button can't be pressed twice (B-1): one press, one email.
-//   Email invites, from Dev Family's Members page (member@, owner):
+//   Email invites, from Edie's Family's Members page (member@, owner):
 //   5. A new address: the mail names the group and inviter (no health
 //      details); sign up with the email locked, consent, join as the role, and
 //      pass the welcome and Try Jot to the timeline, which syncs; Members shows who invited them; the used link says so.
@@ -254,7 +254,7 @@ const openMembers = async (page) => {
   await expect(page.locator("main li[data-member]").first()).toBeVisible({ timeout: 30_000 });
 };
 
-/** member@ (Dev Family's owner), signed in and on the Members page. */
+/** member@ (Edie's Family's owner), signed in and on the Members page. */
 const ownerOnMembers = async (device, label = "inv-owner") => {
   const d = await device(label);
   await signIn(d.page, "member@example.com");

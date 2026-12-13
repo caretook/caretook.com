@@ -59,7 +59,7 @@ import {
   test,
 } from "./fixtures.mjs";
 
-const SEED_GROUP = "Dev Family";
+const SEED_GROUP = "Edie's Family";
 const SEEDED = [
   ["member@example.com", "owner"],
   ["caretaker@example.com", "caretaker"],
@@ -69,7 +69,8 @@ const restoreSeeds = () => {
   psql(
     `DELETE FROM member_contact_share WHERE group_id = '${DEV_FAMILY}' AND phones->0->>'number' = '(555) 010-1999'`,
   );
-  psql(`UPDATE care_group SET name = '${SEED_GROUP}' WHERE id = '${DEV_FAMILY}'`);
+  // The name's apostrophe is doubled inside the SQL literal.
+  psql(`UPDATE care_group SET name = '${SEED_GROUP.replaceAll("'", "''")}' WHERE id = '${DEV_FAMILY}'`);
   for (const [email, role] of SEEDED)
     psql(
       `INSERT INTO care_group_member (group_id, user_id, role, created_by, updated_by) SELECT '${DEV_FAMILY}', id, '${role}', id, id FROM "user" WHERE email = '${email}' ON CONFLICT (group_id, user_id) DO UPDATE SET role = EXCLUDED.role WHERE care_group_member.role <> EXCLUDED.role`,
@@ -167,7 +168,7 @@ test("group settings: a rename reaches the server and syncs back", async ({ devi
     await group.locator('button[type="submit"]').click();
     await expect(group.locator('[role="status"], [role="alert"]')).toHaveText(expected, { timeout: 20_000 });
   };
-  const renamed = `Dev Family ${Date.now().toString(36)}`;
+  const renamed = `Edie's Family ${Date.now().toString(36)}`;
 
   await page.goto(DETAILS);
   await expect(name).toBeVisible({ timeout: 40_000 });

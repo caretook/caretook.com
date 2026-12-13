@@ -22,7 +22,7 @@
 // two in step.
 //
 // The section screens (medications to profile, search; symptoms is the
-// timeline filtered to them) are each one page in Dev Family, as member@ (an
+// timeline filtered to them) are each one page in Edie's Family, as member@ (an
 // owner), once its first item shows. timeline-rows
 // opens the Today card when it's collapsed; note-full is a seeded note on its
 // full-screen entry page. The booklet is its weekly dose chart's print preview
@@ -58,7 +58,7 @@ const SEARCH = "pressure";
 const BOOKLET_PAGES = "weekly";
 // The margin round the booklet's sheet in its picture (CSS pixels).
 const BOOKLET_MARGIN = 32;
-// A section's screen: its page in Dev Family, and what shows once its data has synced.
+// A section's screen: its page in Edie's Family, and what shows once its data has synced.
 const PAGES = {
   medications: ["medications/schedule", "main li"],
   todos: ["todos", "main li"],
@@ -230,7 +230,7 @@ const savedPrefs = psql(`SELECT preferences::text FROM "user" WHERE id = '${memb
 const fullNoteId = psql(
   `SELECT id FROM timeline_entry WHERE group_id = '${GROUP}' AND title = '${FULL_NOTE}' AND deleted_at IS NULL LIMIT 1`,
 );
-// caretaker@ writes the live pictures' note and event. Its entries in Dev Family
+// caretaker@ writes the live pictures' note and event. Its entries in Edie's Family
 // before the run are kept; any other at the end is the run's own, so the cleanup
 // finds one whose id was never read (a step threw between its creation and the read).
 const caretakerId = psql(`SELECT id FROM "user" WHERE email = 'caretaker@example.com'`);
@@ -251,7 +251,7 @@ try {
   const m = await openDevice(browser, "timeline-rows");
   const c = await openDevice(browser, "timeline-rows");
   setView("rows");
-  // Straight to Dev Family's timeline by URL (member@ also has Dev Family 2).
+  // Straight to Edie's Family's timeline by URL (member@ also has Lou's Family).
   await signIn(m, "member@example.com", PW, { home: true });
   await m.goto(timeline);
   await waitFor(m, rowsShown, { timeout: 45_000 });

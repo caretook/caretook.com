@@ -21,7 +21,7 @@ A member connects their own assistant to **the care groups they tick**: it reads
 - `PERMISSIONS.connector_grant`: read, delete: the member, owners, admins; create, update: `system`.
 - **`verify(token)` is the only way into `/mcp`.** Each call rechecks account, membership, role (`scopesForRole`: viewers read, easy none), the switch, read only; token scopes narrow it (`effectiveScope`). It returns a `VerifiedConnection` (the member, `clientName`, `connectionKey`, `groups`; a failing group drops out, none: `invalidToken`). `touchGrant` stamps the grant a tool call used.
 - **Ending** (`endGrants`): each drops its `oauth_consent` row; tokens end with the last grant. `revoke` ends one. `revokeForMember` runs in `careGroupMemberService.remove`/`leave`. `revokeAllForUser` ends every grant: after session revokes, password changes (`sessionsEnded.ts`), `onPasswordReset`, staff sign-out-all and disable. `/revoke-session` ends none (refresh keeps it).
-- **The switch** `care_group.connectors_enabled` (default off; Dev Family on): owners only (`careGroupService.update`); off revokes all grants.
+- **The switch** `care_group.connectors_enabled` (default off; Edie's Family on): owners only (`careGroupService.update`); off revokes all grants.
 - **Read only** `connectors_read_only` (synced): owners only, survives the switch, revokes nothing; `verify` narrows each call. A blocked write is `mcp:groupReadOnly`, not a 403; only `readOnlyByOwner` names the owner.
 
 ## Asking owners (`assistant_request`, `assistantRequestService`)
