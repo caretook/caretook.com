@@ -1,5 +1,6 @@
+import { OpenWaitlist } from "./waitlist";
 import { Menu, X } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useContext, useEffect, useId, useRef, useState } from "react";
 import { Link, NavLink } from "react-router";
 
 import { FullLogo } from "~/components/brand";
@@ -25,6 +26,7 @@ const FADE =
  * where the link goes.
  */
 export function MarketingHeader() {
+  const openWaitlist = useContext(OpenWaitlist);
   const language = useSiteLanguage();
   const { header: words, pages } = FRAME_WORDS[language];
   const [open, setOpen] = useState(false);
@@ -71,9 +73,23 @@ export function MarketingHeader() {
             {words.signIn}
           </Link>
         </nav>
-        <Link to={waitlistPath(language)} onClick={close} className="btn btn-primary btn-sm sm:btn-md">
-          {words.waitlist}
-        </Link>
+        {openWaitlist ? (
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            className="btn btn-primary btn-sm sm:btn-md"
+            onClick={() => {
+              close();
+              openWaitlist();
+            }}
+          >
+            {words.waitlist}
+          </button>
+        ) : (
+          <Link to={waitlistPath(language)} onClick={close} className="btn btn-primary btn-sm sm:btn-md">
+            {words.waitlist}
+          </Link>
+        )}{" "}
         <IconButton
           ref={buttonRef}
           label={words.menu}

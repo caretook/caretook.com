@@ -31,7 +31,7 @@ export default function Page() {
           </h1>
           <p className={`mt-5 ${LEAD}`}>{words.lead}</p>
           {words.notes.map((note) => (
-            <div key={note.heading} className="mt-8">
+            <div key={note.heading} className="guidance mt-5 rounded-2xl bg-base-100 p-4 text-base">
               <h2 className={H3}>{note.heading}</h2>
               <p className="mt-2 leading-relaxed text-base-content/80">{note.body}</p>
             </div>

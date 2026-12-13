@@ -27,8 +27,8 @@ export type MarketingPage = {
 export const MARKETING_PAGES = [
   { id: "home", path: "/", label: "Home", area: "site", translations: ["es"] },
   { id: "features", path: "/features", label: "Features", area: "site", header: true, translations: ["es"] },
-  { id: "faq", path: "/faq", label: "FAQ", area: "site", header: true, translations: ["es"] },
   { id: "about", path: "/about", label: "About", area: "site", header: true, translations: ["es"] },
+  { id: "faq", path: "/faq", label: "FAQ", area: "site", header: true, translations: ["es"] },
   { id: "contact", path: "/contact", label: "Contact", area: "site", translations: ["es"] },
   { id: "privacy", path: "/privacy", label: "Privacy policy", area: "legal", translations: ["es"] },
   { id: "terms", path: "/terms", label: "Terms", area: "legal", translations: ["es"] },

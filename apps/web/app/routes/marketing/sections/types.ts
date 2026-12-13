@@ -122,6 +122,7 @@ export type FormThanksContent = { heading: string; body: string };
 /** The waitlist form (home's waitlist band). */
 export type WaitlistFormContent = {
   email: FieldCopy;
+  optional: string;
   firstName: FieldCopy;
   /** `none` is the empty first option. */
   caringFor: FieldCopy & { none: string };

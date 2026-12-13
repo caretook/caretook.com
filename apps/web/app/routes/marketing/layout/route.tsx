@@ -1,3 +1,8 @@
+import { useEffect, useRef } from "react";
+import { useLocation } from "react-router";
+import { OpenWaitlist } from "./waitlist";
+import { WaitlistDialog } from "../home/WaitlistBand";
+import "./preview.css";
 import { Outlet } from "react-router";
 
 import { resolveSiteUrl } from "../site/meta";
@@ -21,14 +26,26 @@ export function loader() {
 
 export default function MarketingLayout() {
   useHashMotion();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const location = useLocation();
+  function openWaitlist() {
+    dialog.current?.showModal();
+  }
+  useEffect(() => {
+    if (location.hash === "#waitlist") openWaitlist();
+    else dialog.current?.close();
+  }, [location]);
   return (
-    <div className="flex min-h-dvh flex-col bg-base-100 text-lg">
-      <SkipLink />
-      <MarketingHeader />
-      <main id="main" tabIndex={-1} className="flex-1 focus:outline-none">
-        <Outlet />
-      </main>
-      <MarketingFooter />
+    <div className="marketing flex min-h-dvh flex-col bg-base-100 text-lg">
+      <OpenWaitlist value={openWaitlist}>
+        <SkipLink />
+        <MarketingHeader />
+        <main id="main" tabIndex={-1} className="flex-1 focus:outline-none">
+          <Outlet />
+        </main>
+        <MarketingFooter />
+      </OpenWaitlist>
+      <WaitlistDialog dialog={dialog} />
       <MarketingAnalytics />
     </div>
   );

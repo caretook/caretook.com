@@ -23,6 +23,7 @@ export const layoutContentEs = {
   },
   skipLink: "Saltar al contenido",
   sections: {
+    viewScreenshot: "Ver captura",
     onThisPage: "En esta página",
     toBeWritten: "Por escribir",
   },

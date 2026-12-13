@@ -24,6 +24,28 @@ export const homeContent = {
       "Caretook, the free shared care journal: a place to keep track of a loved one's care, with daily notes, symptoms and vitals, medications and visits. On any phone, even offline.",
   } satisfies PageMeta,
 
+  compact: {
+    betaTitle: "Help shape Caretook",
+    betaBody: "Try Caretook with your family and tell us what could work better.",
+    close: "Close",
+    title: "A look inside Caretook",
+    all: "Explore all features",
+    privacy:
+      "Your data is yours. You can download a copy or delete it all with a few clicks. No ads or trackers. We never sell your information or use your care notes to train AI.",
+    policy: "Read our privacy policy",
+    views: [
+      {
+        label: "Timeline",
+        body: "See how the day went, from the morning’s blood pressure reading to the last visit.",
+      },
+      { label: "Medications", body: "See what’s due and mark each dose as given, skipped or refused." },
+      { label: "Planner", body: "Keep visits and tasks in one place, with a name next to each one." },
+      {
+        label: "Jot",
+        body: "Write one line about a walk and a blood pressure reading. Jot turns it into two entries for you to review.",
+      },
+    ],
+  },
   hero: {
     // The lockup: the full logo (name and tagline, from `BRAND`) is the h1 and
     // the descriptor sits under it. The share image (public/og-default.svg)
@@ -155,6 +177,7 @@ export const homeContent = {
     body: "We're letting families in a few at a time. Leave your email and we'll tell you when there's room for yours. We won't send you anything else.",
     form: {
       email: { label: "Email" },
+      optional: "Optional",
       firstName: { label: "First name" },
       caringFor: { label: "Who do you care for?", none: "Choose one" },
       heardFrom: { label: "How did you hear about Caretook?" },

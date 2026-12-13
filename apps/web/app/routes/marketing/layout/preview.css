@@ -1,0 +1,720 @@
+.marketing {
+  --wash: color-mix(in oklab, var(--color-primary) 6%, var(--color-base-100));
+  --cream: color-mix(in oklab, var(--color-warning) 5%, var(--color-base-100));
+  --line: color-mix(in oklab, var(--color-base-content) 11%, transparent);
+  & > header {
+    border-color: var(--line);
+  }
+  & > header nav {
+    gap: 0.6rem;
+  }
+  @media (min-width: 768px) and (max-width: 900px) {
+    & > header nav {
+      gap: 0.25rem;
+      font-size: 1rem;
+    }
+    & > header nav a {
+      padding-inline: 0.5rem;
+    }
+  }
+  & [aria-current="page"] {
+    background: var(--wash);
+    border-radius: 1rem;
+    color: var(--color-primary-ink);
+  }
+  & .btn {
+    border-radius: 1rem;
+    box-shadow: none;
+  }
+  & main .btn {
+    min-height: 3rem;
+  }
+  & form :is(input, select, textarea) {
+    border-radius: 0.75rem;
+  }
+  & .bg-primary.text-primary-content:not(span) {
+    background: linear-gradient(
+      120deg,
+      var(--color-primary),
+      color-mix(in oklab, var(--color-primary) 78%, black)
+    );
+  }
+  & footer ul {
+    line-height: 1.8;
+  }
+  & footer h2 {
+    color: var(--color-primary-ink);
+  }
+  & .hero-preview {
+    position: relative;
+    isolation: isolate;
+    overflow: clip;
+    background:
+      radial-gradient(
+        ellipse at 16% 95%,
+        color-mix(in oklab, var(--color-primary) 11%, transparent),
+        transparent 56%
+      ),
+      linear-gradient(112deg, var(--color-base-100), var(--wash) 62%, var(--cream));
+  }
+  & .hero-lines {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: -1;
+    color: var(--color-primary);
+    opacity: 0.13;
+  }
+  & .hero-copy {
+    text-align: start;
+  }
+  & .hero-intro p {
+    text-wrap: pretty;
+  }
+  @media (min-width: 980px) {
+    & .hero-copy {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      align-items: center;
+      gap: 4rem;
+      padding-block: 2.5rem 3.5rem;
+    }
+    & .hero-intro {
+      border-inline-start: 1px solid color-mix(in oklab, var(--color-primary) 22%, transparent);
+      padding-inline-start: clamp(1.75rem, 3vw, 3rem);
+    }
+    & .hero-intro p {
+      margin-top: 0;
+      line-height: 1.65;
+    }
+    & .hero-intro .flex-wrap {
+      margin-top: 1.5rem;
+    }
+  }
+  & [data-lockup-part] {
+    font-size: clamp(1.35rem, 2.2vw, 1.85rem);
+    letter-spacing: -0.03em;
+  }
+  & .closing .btn {
+    justify-self: center;
+  }
+  & .beta {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    width: min(29rem, calc(100% - 2rem));
+    max-height: 90dvh;
+    overflow: auto;
+    padding: clamp(1.25rem, 5vw, 2rem);
+    border-radius: 1.6rem;
+    background: var(--color-base-100);
+    color: var(--color-base-content);
+    box-shadow: 0 20px 80px #100b3440;
+  }
+  & .beta::backdrop {
+    background: #140f3180;
+    backdrop-filter: blur(4px);
+  }
+  & .beta h2 {
+    font-size: 1.75rem;
+    font-weight: 650;
+    letter-spacing: -0.03em;
+    line-height: 1.15;
+    padding-right: 2rem;
+  }
+  & .beta > p {
+    font-size: 1rem;
+    line-height: 1.6;
+    margin: 0.5rem 0 1rem;
+  }
+  & .dismiss {
+    position: absolute;
+    right: 0.6rem;
+    top: 0.6rem;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    cursor: pointer;
+    font-size: 1.6rem;
+  }
+  & .dismiss:hover {
+    background: var(--wash);
+  }
+  & :is(.glimpse, .confidence) a {
+    display: inline-block;
+    color: var(--color-primary-ink);
+    font-weight: 600;
+    font-size: 1rem;
+  }
+  & :is(.glimpse, .confidence) a:hover {
+    text-decoration: underline;
+  }
+  & .signup {
+    margin-top: 0.5rem;
+  }
+  & .signup .relative:has(> [data-form-thanks]) {
+    background: transparent;
+    border: none;
+    padding: 0;
+    box-shadow: none;
+  }
+  & .signup form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+    align-items: end;
+  }
+  & .signup form [data-form-error] {
+    grid-column: 1/-1;
+  }
+  & .signup form [data-field] {
+    min-width: 0;
+  }
+  & .signup form > fieldset {
+    display: grid;
+    gap: 0.65rem;
+    min-width: 0;
+    border-top: 1px solid var(--line);
+  }
+  & .signup form > fieldset > legend {
+    padding-right: 0.75rem;
+    margin-bottom: 0.4rem;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--color-primary-ink);
+  }
+  & .signup form :is(input:not([tabindex="-1"]), select) {
+    background: var(--color-base-100);
+    width: 100%;
+    min-width: 0;
+    height: 2.8rem;
+    border-radius: 0.75rem;
+  }
+  & .signup form .btn {
+    align-self: end;
+    height: 3.2rem;
+    white-space: nowrap;
+  }
+  & .glimpse,
+  & .confidence > div,
+  & .closing {
+    max-width: 72rem;
+    margin: auto;
+    padding: 3.5rem 2rem;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4rem;
+    align-items: center;
+  }
+  & :is(.glimpse, .confidence, .closing) h2 {
+    font-size: clamp(1.75rem, 3vw, 2.5rem);
+    font-weight: 650;
+    letter-spacing: -0.04em;
+    line-height: 1.12;
+  }
+  & :is(.glimpse, .confidence, .closing) p {
+    margin: 1rem 0;
+    line-height: 1.6;
+  }
+  & .glimpse {
+    display: block;
+    padding-block: 3rem;
+    scroll-margin-top: 4rem;
+  }
+  & .glimpse h2 {
+    text-align: left;
+  }
+  & .switches {
+    display: flex;
+    align-items: stretch;
+    gap: 1.75rem;
+    margin: 1rem 0 0;
+    border-bottom: 1px solid var(--line);
+  }
+  & .switches button {
+    position: relative;
+    min-height: 48px;
+    padding: 0.65rem 0.1rem;
+    cursor: pointer;
+    font-size: 1.1rem;
+    font-weight: 550;
+    color: color-mix(in oklab, var(--color-base-content) 75%, transparent);
+  }
+  & .switches button[aria-pressed="true"],
+  & .switches button:hover {
+    color: var(--color-primary-ink);
+  }
+  & .switches button[aria-pressed="true"]:after {
+    content: "";
+    position: absolute;
+    inset: auto 0 -1px;
+    height: 3px;
+    border-radius: 4px;
+    background: var(--color-primary);
+  }
+  & .desktop-description {
+    display: none;
+  }
+  & .product-track {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  & .product-track::-webkit-scrollbar {
+    display: none;
+  }
+  & .product-panel {
+    flex: 0 0 100%;
+    min-width: 0;
+    scroll-snap-align: start;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 3rem;
+    align-items: center;
+    padding: 1.75rem 0;
+  }
+  & .product-panel p {
+    margin: 0;
+    font-size: clamp(1.35rem, 2.1vw, 1.9rem);
+    letter-spacing: -0.025em;
+    line-height: 1.36;
+    max-width: 24ch;
+    text-wrap: pretty;
+  }
+  & .sample {
+    background: linear-gradient(135deg, var(--wash), var(--cream));
+    padding: 1.25rem;
+    border-radius: 2rem;
+  }
+  & .sample figure {
+    width: min(100%, max(255px, 32svh));
+    max-width: 345px;
+  }
+  & .sample img {
+    border-radius: 1.3rem;
+    box-shadow: 0 10px 26px -12px #24155648;
+  }
+  & .sample figcaption {
+    display: none;
+  }
+  & .glimpse > a {
+    margin-top: 0.4rem;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    & .product-track {
+      scroll-behavior: smooth;
+    }
+  }
+  & .confidence {
+    background: var(--cream);
+  }
+  & .confidence blockquote {
+    font:
+      italic clamp(1.5rem, 2.5vw, 2.15rem)/1.3 Georgia,
+      serif;
+    margin-bottom: 1rem;
+  }
+  & .closing {
+    scroll-margin-top: 5rem;
+  }
+  @media (max-width: 900px) {
+    & .glimpse,
+    & .closing {
+      grid-template-columns: 1fr;
+      padding: 2.25rem 1rem;
+      gap: 1.5rem;
+    }
+    & .confidence > div {
+      display: block;
+      padding: 0;
+    }
+    & .confidence > div > * {
+      padding: 2rem 1rem;
+    }
+    & .confidence > div > div {
+      background: var(--wash);
+    }
+    & .closing {
+      gap: 0;
+    }
+    & .glimpse {
+      display: block;
+      padding-block: 1.75rem;
+    }
+    & .glimpse h2 {
+      font-size: clamp(1.45rem, 6.5vw, 1.85rem);
+    }
+    & .switches {
+      gap: 0.25rem;
+      justify-content: space-between;
+      margin-top: 0.4rem;
+    }
+    & .switches button {
+      min-height: 44px;
+      font-size: clamp(0.8rem, 3.75vw, 1.03rem);
+      letter-spacing: -0.025em;
+      padding-inline: 0;
+    }
+    & .product-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      padding: 1rem 0 0.5rem;
+    }
+    & .product-panel p {
+      font-size: 1rem;
+      letter-spacing: 0;
+      line-height: 1.4;
+      max-width: none;
+      width: 100%;
+      min-height: 4.2em;
+    }
+    & .sample {
+      width: 100%;
+      padding: 0.8rem 0;
+      border-radius: 1.4rem;
+    }
+    & .sample figure {
+      width: min(94%, max(226px, 31svh));
+      max-width: 325px;
+    }
+    & .hero-lines {
+      height: 45%;
+      top: auto;
+    }
+    & .hero-preview > div {
+      padding-bottom: 3.5rem;
+    }
+  }
+  @media (max-width: 370px) {
+    & .switches {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+  & summary {
+    color: var(--color-primary-ink);
+    font-weight: 600;
+    cursor: pointer;
+  }
+  & summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.8rem;
+  }
+  & summary:after {
+    content: "+";
+    font-size: 1.4rem;
+  }
+  & details[open] > summary:after {
+    content: "−";
+  }
+  & .jump {
+    position: sticky;
+    top: 65px;
+    z-index: 10;
+  }
+  & .jump > div {
+    padding-block: 0.65rem;
+  }
+  & #jump-heading {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  & .jump ul {
+    margin-block: 0;
+    padding-bottom: 0;
+    flex-wrap: nowrap;
+    overflow: auto;
+    mask-image: linear-gradient(to right, black 96%, transparent);
+  }
+  & .jump a {
+    background: var(--wash);
+    border: 0;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+  & .jump a:is(:hover, :focus-visible) {
+    background: var(--color-primary);
+    color: var(--color-primary-content);
+  }
+  & main:has(.jump) :is(section, span)[id] {
+    scroll-margin-top: 9rem;
+  }
+  & section:has(> .group-preview) > div:first-child > div {
+    padding-top: 3rem;
+  }
+  & .group-preview > section > div {
+    padding-block: 2rem;
+  }
+  & .group-preview figure {
+    max-width: 360px;
+  }
+  & .group-preview [data-frame] {
+    width: 100%;
+  }
+  & .group-preview figure:has([data-frame]) {
+    max-width: 540px;
+  }
+  & .supports {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 285px), 1fr));
+    align-items: start;
+    gap: 1rem;
+    padding-block: 2rem;
+  }
+  & .supports section {
+    border: 1px solid var(--line);
+    border-radius: 1.25rem;
+    padding: 1.4rem;
+    font-size: 1rem;
+  }
+  & .supports summary {
+    margin-block: 1rem 0;
+    font-size: 0.95rem;
+  }
+  & .questions section {
+    display: grid;
+    grid-template-columns: 1fr 2fr;
+    gap: 2rem;
+    padding-block: 3rem;
+  }
+  & .questions section > div {
+    margin: 0;
+  }
+  & .questions h3 {
+    color: var(--color-base-content);
+  }
+  & .legal-copy nav {
+    border-radius: 1.25rem;
+    background: var(--wash);
+  }
+  & .legal-copy section > div:first-of-type {
+    border-radius: 0 1rem 1rem 0;
+  }
+  & [aria-labelledby="report-a-barrier"] {
+    padding: 1.5rem;
+    border-radius: 1rem;
+    background: var(--cream);
+  }
+  @media (min-width: 1100px) {
+    & .legal-copy:has(nav) {
+      max-width: none;
+      display: grid;
+      grid-template-columns: 1fr 300px;
+      column-gap: 3rem;
+      align-items: start;
+    }
+    & .legal-copy > * {
+      grid-column: 1;
+    }
+    & .legal-copy nav {
+      grid-column: 2;
+      grid-row: 1 / span 40;
+      position: sticky;
+      top: 6rem;
+      margin: 0;
+      max-height: 80vh;
+      overflow: auto;
+    }
+    & .legal-copy details::details-content {
+      content-visibility: visible;
+    }
+    & .legal-copy summary {
+      pointer-events: none;
+    }
+    & .legal-copy summary:after {
+      display: none;
+    }
+  }
+  @media (max-width: 900px) {
+    & .hero-preview > div {
+      grid-template-columns: 1fr;
+    }
+
+    & #what-it-helps-with ul {
+      grid-template-columns: 1fr;
+    }
+    & .questions section {
+      display: block;
+    }
+    & .questions h2 {
+      margin-bottom: 1rem;
+    }
+  }
+  @media (max-width: 767px) {
+    & main:has(.guidance) > section > div {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+    & main:has(.guidance) > section > div > div:first-child {
+      display: contents;
+    }
+    & .guidance {
+      order: 1;
+      margin: 0;
+    }
+    & .hero-preview .flex-wrap {
+      gap: 0.1rem;
+    }
+    & .hero-preview .btn {
+      white-space: normal;
+    }
+    & .jump ul {
+      mask-image: linear-gradient(to right, black 90%, transparent);
+    }
+  }
+  @media (max-width: 639px) {
+    & #what-it-helps-with ul {
+      grid-template-columns: 1fr;
+    }
+    & .questions section {
+      padding-block: 1.6rem;
+    }
+    & .group-preview > section > div {
+      gap: 1.5rem;
+    }
+    & .group-preview figure {
+      max-width: 330px;
+    }
+    & .hero-preview > div {
+      padding-block: 2rem 3.5rem;
+    }
+    & .hero-preview .btn {
+      padding-inline: 0.6rem;
+    }
+  }
+  @media (max-width: 380px) {
+    & > header > div {
+      gap: 0.1rem;
+      padding-inline: 0.45rem;
+    }
+    & > header .btn-sm {
+      padding-inline: 0.45rem;
+      font-size: 0.78rem;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    & .btn {
+      transition: transform 0.18s ease;
+    }
+    & .btn:hover {
+      transform: translateY(-2px);
+    }
+  }
+}
+@media (max-width: 380px) {
+  .marketing > header .btn-sm {
+    max-width: 7.5rem;
+    white-space: normal;
+    line-height: 1.1;
+    min-height: 2.6rem;
+  }
+}
+
+html:has(dialog.beta[open]) {
+  overflow: hidden;
+}
+
+@media (min-width: 901px) {
+  .marketing .glimpse {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: 1fr auto auto minmax(12rem, auto) 1fr;
+    column-gap: 3rem;
+    row-gap: 0;
+    align-items: start;
+  }
+  .marketing .glimpse h2 {
+    grid-area: 2/1;
+    z-index: 1;
+  }
+  .marketing .switches {
+    grid-area: 3/1;
+    z-index: 1;
+    gap: clamp(0.7rem, 1.9vw, 1.8rem);
+    margin: 1rem 0 0;
+    justify-content: space-between;
+  }
+  .marketing .switches button {
+    font-size: clamp(0.94rem, 1.5vw, 1.1rem);
+  }
+  .marketing .product-track {
+    grid-area: 1/2/6/3;
+    min-width: 0;
+    border-radius: 2rem;
+    background: linear-gradient(135deg, var(--wash), var(--cream));
+  }
+  .marketing .product-panel {
+    display: block;
+    padding: 0;
+  }
+  .marketing .product-panel p {
+    display: none;
+  }
+  .marketing .sample {
+    background: none;
+  }
+  .marketing .glimpse .desktop-description {
+    display: block;
+    grid-area: 4/1;
+    align-self: center;
+    margin: 0;
+    font-size: clamp(1.25rem, 1.8vw, 1.6rem);
+    line-height: 1.5;
+    letter-spacing: -0.025em;
+    text-wrap: pretty;
+    max-width: 32ch;
+  }
+  .marketing .glimpse > a {
+    grid-area: 5/1;
+    z-index: 1;
+    justify-self: start;
+    margin: 0;
+  }
+}
+@media (max-width: 900px) {
+  .marketing .product-panel {
+    padding-inline: 1px;
+  }
+  .marketing .product-panel p {
+    font-size: 1rem;
+    line-height: 1.35;
+  }
+  .marketing .sample figure {
+    width: min(96%, clamp(180px, calc((100svh - 260px) / 2), 330px));
+  }
+}
+@media (max-width: 370px) {
+  .marketing .switches {
+    display: flex;
+    gap: 0.1rem;
+  }
+  .marketing .switches button {
+    font-size: 0.78rem;
+    letter-spacing: -0.035em;
+  }
+}
+@media (max-height: 720px), (max-width: 360px) {
+  .marketing .beta {
+    padding: 1rem;
+    max-height: calc(100dvh - 1.5rem);
+  }
+  .marketing .beta h2 {
+    font-size: 1.32rem;
+  }
+  .marketing .beta > p {
+    line-height: 1.35;
+    margin-bottom: 0.6rem;
+  }
+  .marketing .signup form,
+  .marketing .signup form > fieldset {
+    gap: 0.4rem;
+  }
+}

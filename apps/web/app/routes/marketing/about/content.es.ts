@@ -21,6 +21,8 @@ export const contentEs = {
     lead: "Cuidar a alguien es un esfuerzo de toda la familia. Caretook le da a esa familia un solo lugar tranquilo para llevar el registro, juntos.",
   },
 
+  fathers: { tedder: "El padre de Tedder", bo: "El padre de Bo", placeholder: "Espacio para foto" },
+
   sections: [
     {
       id: "why",

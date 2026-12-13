@@ -20,6 +20,8 @@ export const content = {
     lead: "Caring for someone is a family effort. Caretook gives that family one calm place to keep track of it, together.",
   } satisfies PageIntroContent,
 
+  fathers: { tedder: "Tedder’s father", bo: "Bo’s father", placeholder: "Photo placeholder" },
+
   sections: [
     {
       id: "why",

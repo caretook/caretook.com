@@ -1,16 +1,19 @@
+import { useContext } from "react";
+import { OpenWaitlist } from "../layout/waitlist";
+import { Screenshot } from "./PageSections";
+import type { ScreenshotRef } from "../site/screenshots";
 import type { ButtonVariant } from "~/components/ui/plain";
 
 import { Link } from "react-router";
 import { FullLogo } from "~/components/brand";
 import { Button } from "~/components/ui/plain";
 import { useSiteLanguage } from "../site/language";
-import { foundersPath, MARKETING_LINKS } from "../site/pages";
+import { pagePath, foundersPath, MARKETING_LINKS } from "../site/pages";
 import { MarketingIcon } from "./icons";
 import {
   BAND_ACCENT,
   BAND_ALT,
   BAND_PAGE,
-  CARD,
   CONTAINER,
   H1,
   H2,
@@ -49,7 +52,14 @@ export function CtaLink({
   variant?: ButtonVariant;
   className?: string;
 }) {
+  const openWaitlist = useContext(OpenWaitlist);
   const look = { variant, size: "lg", className } as const;
+  if (openWaitlist && cta.href.endsWith("#waitlist"))
+    return (
+      <Button {...look} type="button" aria-haspopup="dialog" onClick={openWaitlist}>
+        {cta.label}
+      </Button>
+    );
   return cta.href.startsWith(MARKETING_LINKS.join) ? (
     <Button {...look} href={cta.href}>
       {cta.label}
@@ -92,29 +102,51 @@ function Descriptor({ text, link }: { text: string; link: readonly [string, stri
 
 export function Hero({ content }: { content: HeroContent }) {
   return (
-    <section aria-labelledby="hero-heading" className={OPENING}>
+    <section aria-labelledby="hero-heading" className={`hero-preview ${OPENING}`}>
       <div className={`${CONTAINER} ${SECTION}`}>
-        {content.lockup ? (
-          <>
-            <h1 id="hero-heading" data-lockup>
-              <FullLogo size="hero" />
-            </h1>
-            <p
-              className="mt-6 max-w-2xl text-xl font-semibold text-balance sm:text-2xl"
-              data-lockup-part="descriptor"
-            >
-              <Descriptor text={content.lockup.descriptor} link={content.lockup.link} />
-            </p>
-          </>
-        ) : (
-          <h1 id="hero-heading" className={`max-w-3xl ${H1}`}>
-            {content.heading}
-          </h1>
-        )}
-        <p className={`mt-5 max-w-2xl ${LEAD}`}>{content.lead}</p>
-        <div className="mt-8 flex flex-nowrap gap-3">
-          <CtaLink cta={content.primary} variant="primary" className={HERO_CTA} />
-          {content.secondary && <CtaLink cta={content.secondary} variant="ghost" className={HERO_CTA} />}
+        <svg
+          className="hero-lines"
+          aria-hidden="true"
+          viewBox="0 0 1440 420"
+          preserveAspectRatio="none"
+          fill="none"
+          stroke="currentColor"
+        >
+          {Array.from({ length: 7 }, (_, i) => (
+            <path
+              key={i}
+              d={`M -30 ${302 + i * 17} C 360 ${615 - i * 12} 620 ${185 + i * 52} 1040 ${379 + i * 10} S 1470 ${188 - i * 31} 1520 ${153 - i * 34}`}
+            />
+          ))}
+        </svg>
+        <div className="hero-copy">
+          <div className="min-w-0">
+            {content.lockup ? (
+              <>
+                <h1 id="hero-heading" data-lockup>
+                  <FullLogo size="hero" />
+                </h1>
+                <p
+                  className="mt-6 max-w-2xl text-xl font-semibold text-balance sm:text-2xl"
+                  data-lockup-part="descriptor"
+                >
+                  <Descriptor text={content.lockup.descriptor} link={content.lockup.link} />
+                </p>
+              </>
+            ) : (
+              <h1 id="hero-heading" className={`max-w-3xl ${H1}`}>
+                {content.heading}
+              </h1>
+            )}
+          </div>
+          <div className="hero-intro">
+            <p className={`mt-5 max-w-2xl ${LEAD}`}>{content.lead}</p>
+
+            <div className="mt-8 flex flex-wrap gap-3">
+              <CtaLink cta={content.primary} variant="primary" className={HERO_CTA} />
+              {content.secondary && <CtaLink cta={content.secondary} variant="ghost" className={HERO_CTA} />}
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -132,26 +164,49 @@ function SectionHeading({ id, heading, intro }: { id: string; heading: string; i
   );
 }
 
-export function FeatureGrid({ content }: { content: FeatureGridContent }) {
+export function FeatureGrid({
+  content,
+  shots,
+}: {
+  content: FeatureGridContent;
+  shots?: Record<string, ScreenshotRef | undefined>;
+}) {
+  const language = useSiteLanguage();
+  const targets: Record<string, string> = {
+    quickEntry: "quick-entry",
+    notes: "notes-together",
+    print: "booklet",
+  };
   return (
-    <section id={content.id} aria-labelledby={`${content.id}-heading`} className={BAND_ALT}>
+    <section id={content.id} aria-labelledby={`${content.id}-heading`} className={BAND_PAGE}>
       <div className={`${CONTAINER} ${SECTION}`}>
         <SectionHeading id={content.id} heading={content.heading} intro={content.intro} />
-        <ul className="mt-10 grid gap-5 sm:grid-cols-2">
-          {content.items.map((item) => (
-            <li key={item.title} className={CARD}>
-              <div className="card-body gap-3 p-6 text-lg sm:p-8">
-                <div className={TITLE_ROW}>
-                  <span className={`shrink-0 ${ICON_TILE}`}>
+        <div className="tour">
+          {content.items.map((item, i) => {
+            const shot = shots?.[item.icon];
+            return (
+              <div className="chapter" key={item.icon}>
+                <article>
+                  <div className="chapter-number">
                     <MarketingIcon name={item.icon} className="size-6" />
-                  </span>
-                  <h3 className={H3}>{item.title}</h3>
-                </div>
-                <p className="leading-relaxed text-base-content/80">{item.body}</p>
+                    {String(i + 1).padStart(2, "0")} / {String(content.items.length).padStart(2, "0")}
+                  </div>
+                  <h3>
+                    <Link to={pagePath("features", language) + "#" + (targets[item.icon] ?? item.icon)}>
+                      {item.title} <span aria-hidden="true">↗</span>
+                    </Link>
+                  </h3>
+                  <p>{item.body}</p>
+                </article>
+                {shot && (
+                  <div className="screen">
+                    <Screenshot image={shot} expanded />
+                  </div>
+                )}
               </div>
-            </li>
-          ))}
-        </ul>
+            );
+          })}
+        </div>
       </div>
     </section>
   );

@@ -12,7 +12,7 @@
 export const CONTAINER = "mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8";
 
 /** A section's vertical rhythm. */
-export const SECTION = "py-16 sm:py-24";
+export const SECTION = "py-10 sm:py-16";
 
 /** The page tone: a band on the layout's own colour. */
 export const BAND_PAGE = "bg-base-100";
@@ -35,11 +35,11 @@ export const CARD = "card border border-base-300 bg-base-100 shadow-sm";
 
 /** A form's surface on a band (waitlist, contact). */
 export const FORM_SURFACE =
-  "rounded-box border border-base-300 bg-base-100 p-5 text-base-content shadow-md sm:p-8";
+  "rounded-3xl border border-base-300 bg-base-100 p-5 text-base-content shadow-md sm:p-8";
 
 /** An icon in a soft primary tile, heading a card or a feature. */
 export const ICON_TILE =
-  "flex size-12 items-center justify-center rounded-box bg-primary/10 text-primary-ink";
+  "flex size-11 items-center justify-center rounded-2xl bg-primary/10 text-primary-ink";
 
 /** A title beside its icon tile or step number, centered on it. */
 export const TITLE_ROW = "flex items-center gap-4";
@@ -50,7 +50,7 @@ export const OPENING =
 
 /** Heading sizes. */
 export const H1 = "text-4xl leading-tight font-bold tracking-tight text-balance sm:text-5xl lg:text-6xl";
-export const H2 = "text-3xl leading-tight font-semibold tracking-tight text-balance sm:text-4xl";
+export const H2 = "text-3xl leading-tight font-bold tracking-tight text-balance sm:text-[2.55rem]";
 /** A section's heading inside a group, between the group's `H2` and an `H3`. */
 export const H3_SECTION = "text-2xl leading-tight font-semibold tracking-tight text-balance sm:text-3xl";
 export const H3 = "text-xl font-semibold";

@@ -28,6 +28,7 @@ export const layoutContent = {
   skipLink: "Skip to content",
   sections: {
     /** The features page's jump links. */
+    viewScreenshot: "View screenshot",
     onThisPage: "On this page",
     /** The badge on a section still to be written. */
     toBeWritten: "To be written",

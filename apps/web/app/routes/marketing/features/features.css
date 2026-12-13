@@ -1,0 +1,208 @@
+.marketing .features-tour {
+  & > section:first-child > div {
+    padding-block: 2.5rem;
+  }
+  & h1 {
+    font-size: clamp(2rem, 3.5vw, 3.25rem);
+    max-width: 26ch;
+    line-height: 1.1;
+  }
+  & #page-heading + p {
+    margin-top: 1rem;
+    font-size: 1.12rem;
+    max-width: 65ch;
+  }
+  & .feature-nav {
+    position: sticky;
+    top: 65px;
+    z-index: 10;
+    background: var(--color-base-100);
+    border-block: 1px solid var(--line);
+  }
+  & .feature-nav > div,
+  .feature-inner {
+    max-width: 72rem;
+    margin: auto;
+    padding-inline: 2rem;
+  }
+  & .feature-nav > div {
+    display: flex;
+    overflow-x: auto;
+    gap: clamp(1.5rem, 4vw, 4rem);
+    scrollbar-width: none;
+  }
+  & .feature-nav a {
+    font-weight: 550;
+    white-space: nowrap;
+    padding: 1rem 0;
+    font-size: 1rem;
+    border-bottom: 3px solid transparent;
+  }
+  & .feature-nav a[aria-current],
+  .feature-nav a:hover {
+    color: var(--color-primary-ink);
+    border-color: currentColor;
+  }
+  & .feature-group {
+    position: relative;
+  }
+  & .feature-anchor {
+    position: absolute;
+    top: 0;
+  }
+  & .feature-group,
+  .feature-anchor {
+    scroll-margin-top: 8rem;
+  }
+  & .feature-inner {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: center;
+    gap: clamp(2rem, 5vw, 5rem);
+    padding-block: 3rem;
+  }
+  & .feature-group:nth-of-type(odd) {
+    background: var(--cream);
+  }
+  & .product-track {
+    grid-area: auto;
+  }
+  & .feature-group:nth-of-type(odd) .product-track {
+    grid-column: 1;
+    grid-row: 1;
+    background: var(--wash);
+  }
+  & .feature-copy h2 {
+    font-size: clamp(2rem, 3.3vw, 2.9rem);
+    font-weight: 650;
+    letter-spacing: -0.045em;
+    line-height: 1.1;
+  }
+  & .feature-lead {
+    font-size: 1.26rem;
+    line-height: 1.45;
+    margin-top: 0.8rem;
+    text-wrap: pretty;
+  }
+  & .switches {
+    display: flex;
+    gap: 1rem;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    margin-top: 1.3rem;
+  }
+  & .switches button {
+    font-size: 0.98rem;
+    min-height: 44px;
+    white-space: nowrap;
+  }
+  & .feature-description {
+    margin-top: 1.7rem;
+  }
+  & .feature-text p {
+    line-height: 1.6;
+    margin: 0.6rem 0 0;
+    font-size: 1.06rem;
+    color: color-mix(in oklab, var(--color-base-content) 82%, transparent);
+    max-width: none;
+    letter-spacing: 0;
+  }
+  & .product-panel {
+    align-items: stretch;
+  }
+  & .sample {
+    margin: auto;
+  }
+  & .sample:has(img[width="1280"]) {
+    padding-inline: 0.5rem;
+  }
+  & .sample:has(img[width="1280"]) figure {
+    width: 100%;
+    max-width: 100%;
+  }
+  & .sample img[width="1280"] {
+    border-radius: 0.35rem;
+  }
+  & .product-panel:has(img[width="1280"]) {
+    align-content: center;
+  }
+  & #get-started > div {
+    padding-block: 3rem;
+  }
+  @media (min-width: 901px) {
+    & .product-panel .feature-text {
+      display: none;
+    }
+    & .product-panel {
+      display: grid;
+      grid-template-columns: 1fr;
+      align-content: center;
+    }
+    & .sample {
+      width: 100%;
+    }
+    & .sample figure {
+      width: min(100%, max(265px, 32svh));
+    }
+  }
+  @media (max-width: 900px) {
+    & > section:first-child > div {
+      padding-block: 1.75rem;
+    }
+    & #page-heading + p {
+      font-size: 1rem;
+      line-height: 1.5;
+    }
+    & .feature-nav {
+      display: none;
+    }
+    & .feature-inner {
+      display: block;
+      padding: 2rem 1rem;
+    }
+    & .feature-lead {
+      font-size: 1.06rem;
+      margin-top: 0.6rem;
+    }
+    & .feature-description {
+      display: none;
+    }
+    & .switches {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+      margin-top: 0.75rem;
+      gap: 1rem;
+    }
+    & .switches button {
+      font-size: 0.93rem;
+    }
+    & .switches button[aria-pressed="true"]:after {
+      bottom: 0;
+    }
+    & .feature-text p {
+      font-size: 1rem;
+      line-height: 1.45;
+      min-height: 0;
+      margin-top: 0.4rem;
+    }
+    & .product-panel {
+      display: flex;
+      gap: 1rem;
+      padding-block: 1.1rem 0;
+    }
+    & .sample {
+      margin: 0 auto;
+    }
+    & .sample figure {
+      width: clamp(220px, 30svh, 320px);
+    }
+    & .feature-group:nth-of-type(odd) .product-track {
+      background: transparent;
+    }
+    & .feature-group,
+    .feature-anchor {
+      scroll-margin-top: 65px;
+    }
+  }
+}

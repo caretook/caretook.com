@@ -76,7 +76,7 @@ export function LegalPage({
   return (
     // The site's container, with the text kept to a reading width inside it.
     <article aria-labelledby="page-heading" className={`${CONTAINER} ${SECTION}`}>
-      <div className="mx-auto max-w-3xl">
+      <div className="legal-copy mx-auto max-w-3xl">
         {governed && (
           <div role="note" data-governing className="mb-8">
             <Notice tone="info">
@@ -108,18 +108,20 @@ export function LegalPage({
 
         {toc && (
           <nav aria-labelledby="toc-heading" className="mt-10 rounded-box bg-base-200 p-5 sm:p-6">
-            <h2 id="toc-heading" className="font-semibold">
-              {FRAME_WORDS[language].sections.onThisPage}
-            </h2>
-            <ol className="mt-3 list-decimal space-y-1 pl-6 text-base">
-              {content.sections.map((s) => (
-                <li key={s.id}>
-                  <Link to={`#${s.id}`} className="link link-hover">
-                    {s.heading}
-                  </Link>
-                </li>
-              ))}
-            </ol>
+            <details>
+              <summary id="toc-heading" className="font-semibold">
+                {FRAME_WORDS[language].sections.onThisPage}
+              </summary>
+              <ol className="mt-3 list-decimal space-y-1 pl-6 text-base">
+                {content.sections.map((s) => (
+                  <li key={s.id}>
+                    <Link to={`#${s.id}`} className="link link-hover">
+                      {s.heading}
+                    </Link>
+                  </li>
+                ))}
+              </ol>
+            </details>
           </nav>
         )}
 

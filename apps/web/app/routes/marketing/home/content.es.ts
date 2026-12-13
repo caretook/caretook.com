@@ -18,6 +18,31 @@ export const homeContentEs = {
       "Caretook, el diario de cuidado compartido y gratuito: notas diarias, síntomas, signos vitales, medicamentos y visitas de un ser querido, en un lugar. En cualquier teléfono, incluso sin conexión.",
   },
 
+  compact: {
+    betaTitle: "Ayúdanos a mejorar Caretook",
+    betaBody: "Prueba Caretook con tu familia y cuéntanos qué podemos mejorar.",
+    close: "Cerrar",
+    title: "Conoce Caretook",
+    all: "Ver todas las funciones",
+    privacy:
+      "Tus datos son tuyos. Puedes descargar una copia o borrarlos todos con unos pocos clics. Sin anuncios ni rastreadores. Nunca vendemos tu información ni usamos tus notas de cuidado para entrenar IA.",
+    policy: "Lee nuestra política de privacidad",
+    views: [
+      {
+        label: "Cronología",
+        body: "Mira cómo fue el día, desde la presión de la mañana hasta la última visita.",
+      },
+      {
+        label: "Medicamentos",
+        body: "Consulta las dosis pendientes y marca cada una como dada, omitida o rechazada.",
+      },
+      {
+        label: "Planificador",
+        body: "Organiza citas y tareas en un solo lugar y mira quién se encarga de cada una.",
+      },
+      { label: "Jot", body: "Escribe una frase en inglés y Jot la guarda como una nota." },
+    ],
+  },
   hero: {
     lockup: {
       descriptor: "Un diario de cuidado familiar, hecho por quienes ya lo han vivido.",
@@ -150,6 +175,7 @@ export const homeContentEs = {
     body: "Estamos dejando entrar a unas pocas familias a la vez. Deja tu correo y te avisaremos cuando haya lugar para la tuya. No te enviaremos nada más.",
     form: {
       email: { label: "Correo electrónico" },
+      optional: "Opcional",
       firstName: { label: "Nombre" },
       caringFor: { label: "¿A quién cuidas?", none: "Elige una opción" },
       heardFrom: { label: "¿Cómo conociste Caretook?" },

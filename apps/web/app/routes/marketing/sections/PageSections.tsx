@@ -66,7 +66,7 @@ export function JumpLinks({
   words: LayoutContent["sections"];
 }) {
   return (
-    <nav aria-labelledby="jump-heading" className={`${BAND_PAGE} border-b border-base-300`}>
+    <nav aria-labelledby="jump-heading" className={`jump ${BAND_PAGE} border-b border-base-300`}>
       <div className={`${CONTAINER} py-6`}>
         <h2 id="jump-heading" className="text-sm font-semibold tracking-wide text-base-content/70 uppercase">
           {words.onThisPage}
@@ -104,8 +104,10 @@ export function JumpLinks({
 export function Screenshot({
   image,
   eager = false,
+  expanded = false,
   className = "",
 }: {
+  expanded?: boolean;
   image: ScreenshotRef;
   eager?: boolean;
   className?: string;
@@ -113,7 +115,13 @@ export function Screenshot({
   const sources = screenshotSources(image.name, useSiteLanguage());
   const size = screenshotSize(image.name);
   const desktop = screenshotFrame(image.name) === "desktop";
-  const sizes = desktop ? DESKTOP_SIZES : PHONE_SIZES;
+  const sizes = expanded
+    ? desktop
+      ? "720px"
+      : "(max-width: 460px) 96vw, 440px"
+    : desktop
+      ? DESKTOP_SIZES
+      : PHONE_SIZES;
   const img = desktop
     ? "block h-auto w-full rounded-sm bg-base-100"
     : "h-auto w-full rounded-box border border-base-300 bg-base-100 shadow-lg";
@@ -152,7 +160,7 @@ export function Screenshot({
   );
   return (
     <figure className={`mx-auto w-full ${desktop ? "max-w-[560px]" : "max-w-[300px]"} ${className}`}>
-      {desktop ? (
+      {desktop && !expanded ? (
         <div data-frame="desktop">
           <div className="mx-[6%] rounded-t-xl bg-neutral p-[2%] pb-[3%] shadow-lg">{pictures}</div>
           <div aria-hidden="true" className="h-3 rounded-t-sm rounded-b-xl bg-base-300 shadow-md">
@@ -271,6 +279,7 @@ function ShowcaseList({ sections, start = 0 }: { sections: ShowcaseContent[]; st
  * before the group on the page.
  */
 export function ShowcaseGroup({ content, start }: { content: ShowcaseGroupContent; start: number }) {
+  const showImage = FRAME_WORDS[useSiteLanguage()].sections.viewScreenshot;
   return (
     <section id={content.id} aria-labelledby={`${content.id}-heading`} className="scroll-mt-16">
       <div className={bandAt(start) === "alt" ? BAND_ALT : BAND_PAGE}>
@@ -280,7 +289,33 @@ export function ShowcaseGroup({ content, start }: { content: ShowcaseGroupConten
           </h2>
         </div>
       </div>
-      <ShowcaseList sections={content.sections} start={start} />
+      <div className="group-preview">
+        <ShowcaseList sections={content.sections.slice(0, 1)} start={start} />
+        {content.sections.length > 1 && (
+          <div className={`${CONTAINER} supports`}>
+            {content.sections.slice(1).map((s) => (
+              <section id={s.id} key={s.id}>
+                {s.alsoAt?.map((id) => (
+                  <span key={id} id={id} />
+                ))}
+                <MarketingIcon name={s.icon} className="mb-4 size-6 text-primary-ink" />
+                <h3 className={H3}>{s.heading}</h3>
+                {s.paragraphs.map((p) => (
+                  <p key={p} className="mt-2 leading-relaxed text-base-content/80">
+                    {p}
+                  </p>
+                ))}
+                {s.image && (
+                  <details>
+                    <summary>{showImage}</summary>
+                    <Screenshot image={s.image} />
+                  </details>
+                )}
+              </section>
+            ))}
+          </div>
+        )}
+      </div>
     </section>
   );
 }
@@ -347,44 +382,48 @@ export function Prose({ content, words }: { content: ProseContent; words: Layout
 }
 
 /**
- * The FAQ: groups of questions (`h3`) with their answers, always visible, so
- * what the page shows and its `FAQPage` JSON-LD are the same text.
+ * Keep every answer in the initial HTML alongside its FAQPage structured data.
  */
 export function FaqList({ groups }: { groups: FaqGroup[] }) {
-  const draftTitle = FRAME_WORDS[useSiteLanguage()].legal.draftTitle;
+  const frame = FRAME_WORDS[useSiteLanguage()];
+  const draftTitle = frame.legal.draftTitle;
   return (
-    <div className={`${CONTAINER} py-10 sm:py-16`}>
-      {groups.map((group) => (
-        <section
-          key={group.id}
-          id={group.id}
-          aria-labelledby={`${group.id}-heading`}
-          className="scroll-mt-20 py-6"
-        >
-          <h2 id={`${group.id}-heading`} className={H2}>
-            {group.heading}
-          </h2>
-          <div className="mt-6 max-w-3xl divide-y divide-base-300">
-            {group.items.map((item) => (
-              <div key={item.question} className="py-5" data-faq-item>
-                <h3 className={H3}>{item.question}</h3>
-                {item.draft ? (
-                  <div role="note" data-draft className="mt-3">
-                    <Notice tone="warning">
-                      <strong>{draftTitle}</strong>
-                    </Notice>
-                  </div>
-                ) : null}
-                {item.answer.map((p) => (
-                  <p key={p} className="mt-2 leading-relaxed text-base-content/80">
-                    <Inline text={p} />
-                  </p>
-                ))}
-              </div>
-            ))}
-          </div>
-        </section>
-      ))}
-    </div>
+    <>
+      <div className={`${CONTAINER} questions`}>
+        {groups.map((group) => (
+          <section
+            key={group.id}
+            id={group.id}
+            aria-labelledby={`${group.id}-heading`}
+            className="scroll-mt-20 py-6"
+          >
+            <h2 id={`${group.id}-heading`} className={H2}>
+              {group.heading}
+            </h2>
+            <div className="mt-6 max-w-3xl divide-y divide-base-300">
+              {group.items.map((item) => (
+                <details key={item.question} className="py-5" data-faq-item>
+                  <summary>
+                    <h3 className={H3}>{item.question}</h3>
+                  </summary>
+                  {item.draft ? (
+                    <div role="note" data-draft className="mt-3">
+                      <Notice tone="warning">
+                        <strong>{draftTitle}</strong>
+                      </Notice>
+                    </div>
+                  ) : null}
+                  {item.answer.map((p) => (
+                    <p key={p} className="mt-2 leading-relaxed text-base-content/80">
+                      <Inline text={p} />
+                    </p>
+                  ))}
+                </details>
+              ))}
+            </div>
+          </section>
+        ))}
+      </div>
+    </>
   );
 }
