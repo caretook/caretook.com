@@ -1,4 +1,6 @@
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
@@ -12,6 +14,17 @@ describe("dependency pins", () => {
     expect(paths).toContain("package.json");
     expect(paths).toContain("apps/web/package.json");
     expect(paths).toContain("packages/data/package.json");
+  });
+
+  it("fails, naming the path, when a standalone manifest is missing", () => {
+    const dir = mkdtempSync(join(tmpdir(), "pins-"));
+    try {
+      writeFileSync(join(dir, "package.json"), "{}");
+      writeFileSync(join(dir, "pnpm-workspace.yaml"), "packages:\n  - packages/*\n");
+      expect(() => manifestPaths(dir)).toThrow("tools/deploy/package.json");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("every manifest pins each dependency exactly or links the workspace", () => {
