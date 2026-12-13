@@ -538,10 +538,11 @@ describe("the deploy workflows", () => {
      * (secrets and vars faked, step outputs from the earlier steps' $GITHUB_OUTPUT). The stub
      * vercel records each call; `vercel inspect` answers with "live", or when that is null fails
      * printing "inspectError" (by default what the CLI prints for a 404: Vercel's DeploymentNotFound)
-     * to stderr; `vercel deploy` prints the new URL.
+     * to stderr; `vercel deploy` prints the new URL; `vercel promote` fails printing "promoteError",
+     * when given, to stderr.
      */
     const NOT_FOUND = `Error: Can't find the deployment "staging.example.com" under the context "caretook"`;
-    const runSteps = (ids, { live, inspectError = NOT_FOUND }) => {
+    const runSteps = (ids, { live, inspectError = NOT_FOUND, promoteError = "" }) => {
       writeFileSync(
         join(dir, "bin", "vercel"),
         [
@@ -550,6 +551,7 @@ describe("the deploy workflows", () => {
           'case "$1" in',
           '  inspect) if [ -n "$STUB_LIVE" ]; then printf \'{"id":"%s","url":"caretook-old.vercel.app"}\\n\' "$STUB_LIVE"; else echo "$STUB_INSPECT_ERROR" >&2; exit 1; fi ;;',
           "  deploy) echo https://caretook-new.vercel.app ;;",
+          '  promote) if [ -n "$STUB_PROMOTE_ERROR" ]; then echo "$STUB_PROMOTE_ERROR" >&2; exit 1; fi ;;',
           "esac",
         ].join("\n"),
         { mode: 0o755 },
@@ -581,6 +583,7 @@ describe("the deploy workflows", () => {
             STUB_DIR: dir,
             STUB_LIVE: live ?? "",
             STUB_INSPECT_ERROR: inspectError,
+            STUB_PROMOTE_ERROR: promoteError,
             GITHUB_OUTPUT: output,
             VERCEL_ORG_ID: jobEnv.VERCEL_ORG_ID === "${{ vars.VERCEL_ORG_ID }}" ? "team_fake" : "",
             ...env,
@@ -622,6 +625,27 @@ describe("the deploy workflows", () => {
       expect(results["vercel-promote"].status).toBe(0);
       // A rollback that worked still fails the job.
       expect(results.rollback.status).toBe(1);
+    });
+
+    it("passes the promote when the deploy already moved the domain (Vercel's 409, B-2059)", () => {
+      const { results } = runSteps(["vercel-deploy", "vercel-promote"], {
+        live: "dpl_previous",
+        promoteError:
+          "Error: The provided deploymentId (dpl_HroTMoKVhZEw) is already the current production deployment. (409)",
+      });
+      expect(results["vercel-promote"].status).toBe(0);
+    });
+
+    it.each([
+      "Error: Not authorized (403)",
+      "Error: Another promotion is in progress. (409)",
+      "Error: Failed to remap all aliases to the requested deployment caretook-new.vercel.app (dpl_new)",
+    ])("fails the promote on any other error: %s", (promoteError) => {
+      const { results } = runSteps(["vercel-deploy", "vercel-promote"], {
+        live: "dpl_previous",
+        promoteError,
+      });
+      expect(results["vercel-promote"].status).not.toBe(0);
     });
 
     it("deploys with nothing live, and then fails its rollback without calling Vercel", () => {
