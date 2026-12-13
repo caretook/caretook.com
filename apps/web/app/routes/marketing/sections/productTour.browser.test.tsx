@@ -161,7 +161,9 @@ describe.each([420, 1280])("home's tour at %i", (width) => {
       await besidePicture(tour.id);
       if (!over) continue;
       // It slid the way asked, on to the copy, and never back the long way.
-      await expect.poll(() => untilMoved(been).filter((p) => p % 1).length, "it slides").toBeGreaterThan(0);
+      await expect
+        .poll(() => untilMoved(been).filter((p) => p % 1).length, { message: "it slides" })
+        .toBeGreaterThan(0);
       const way = untilMoved(been);
       expect(way, "one way").toEqual([...way].sort((a, b) => (a - b) * over));
     }
