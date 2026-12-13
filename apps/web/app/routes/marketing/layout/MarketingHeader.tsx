@@ -53,25 +53,28 @@ export function MarketingHeader() {
   }, [open]);
 
   const navLink = ({ isActive }: { isActive: boolean }) =>
-    `rounded-field px-3 py-2 font-medium hover:bg-base-200 ${isActive ? "text-primary-ink" : ""}`;
+    `rounded-2xl px-3 py-2 font-medium hover:bg-base-200 max-[900px]:px-2 ${isActive ? "bg-primary/6 text-primary-ink" : ""}`;
 
   return (
     <header className={`sticky top-0 z-30 ${HEADER_SURFACE}`}>
-      <div className={`${CONTAINER} flex h-16 items-center gap-2`}>
+      <div className={`${CONTAINER} flex h-16 items-center gap-2 max-[380px]:gap-0.5 max-[380px]:px-2`}>
         <Link to={pagePath("home", language)} className="mr-auto rounded-field" aria-label={words.homeLabel}>
           <FullLogo />
         </Link>
-        <nav aria-label={words.navLabel} className="hidden items-center gap-1 md:flex">
+        <nav aria-label={words.navLabel} className="hidden items-center gap-2.5 max-[900px]:gap-1 max-[900px]:text-base md:flex">
           {HEADER_PAGES.map((page) => (
             <NavLink key={page.id} to={pagePath(page.id, language)} className={navLink}>
               {pages[page.id]}
             </NavLink>
           ))}
-          <Link to={MARKETING_LINKS.signIn} className="rounded-field px-3 py-2 font-medium hover:bg-base-200">
+          <Link
+            to={MARKETING_LINKS.signIn}
+            className="rounded-2xl px-3 py-2 font-medium hover:bg-base-200 max-[900px]:px-2"
+          >
             {words.signIn}
           </Link>
         </nav>
-        <Link to={waitlistPath(language)} onClick={close} className="btn btn-primary btn-sm sm:btn-md">
+        <Link to={waitlistPath(language)} onClick={close} className="btn btn-primary btn-sm max-[380px]:max-w-30 max-[380px]:min-h-[2.6rem] max-[380px]:px-2 max-[380px]:text-[0.78rem] max-[380px]:leading-tight max-[380px]:whitespace-normal sm:btn-md">
           {words.waitlist}
         </Link>
         <IconButton
@@ -112,7 +115,7 @@ export function MarketingHeader() {
               <Link
                 to={MARKETING_LINKS.signIn}
                 onClick={close}
-                className="block rounded-field px-3 py-3 font-medium hover:bg-base-200"
+                className="block rounded-2xl px-3 py-3 font-medium hover:bg-base-200"
               >
                 {words.signIn}
               </Link>

@@ -3,9 +3,10 @@ import { cdp, userEvent } from "vitest/browser";
 import { LANGUAGE_COOKIE, LANGUAGE_NAMES } from "@caretook/data/language";
 import { BRAND } from "~/components/brand";
 import { contentEs as aboutEs } from "../about/content.es";
-import { openMarketing, SITE_URL } from "../marketingWorld";
+import { openMarketing, scrollsSideways, SITE_URL } from "../marketingWorld";
 import * as home from "../home/route";
 import { MARKETING_LINKS } from "../site/pages";
+import { BAND_ACCENT } from "../sections/look";
 import { layoutContentEs } from "./content.es";
 import * as layoutRoute from "./route";
 
@@ -324,5 +325,61 @@ describe("the site in Spanish", () => {
 
     expect(document.querySelector("[data-language-switch]")).toBeNull();
     await expect.element(banner.getByRole("link", { name: LANGUAGE_NAMES.en })).not.toBeInTheDocument();
+  });
+});
+
+describe("the refreshed look", () => {
+  const order = ["Features", "About", "FAQ"];
+  const names = (links: Iterable<Element>) =>
+    [...links].map((a) => a.textContent?.trim()).filter((t) => order.includes(t ?? ""));
+
+  test("the header, the phone menu and the footer list Features, About, FAQ in that order", async () => {
+    const wide = await openMarketing("/", { width: 1280 });
+    expect(names(headerNav()?.querySelectorAll("a") ?? [])).toEqual(order);
+    expect(names(wide.screen.getByRole("contentinfo").element().querySelectorAll("a"))).toEqual(order);
+    const phone = await openMarketing("/", { width: 420 });
+    await userEvent.click(phone.screen.getByRole("button", { name: "Menu" }));
+    expect(names(menuPanel()?.querySelectorAll("a") ?? [])).toEqual(order);
+  });
+
+  test("at 360 nothing scrolls sideways and the header's button fits", async () => {
+    const { screen } = await openMarketing("/", { width: 360 });
+    expect(scrollsSideways()).toBe(false);
+    const box = screen.getByRole("banner").getByRole("link", { name: "Join the waitlist" }).element();
+    const rect = box.getBoundingClientRect();
+    expect(rect.left).toBeGreaterThanOrEqual(0);
+    expect(rect.right).toBeLessThanOrEqual(window.innerWidth);
+  });
+
+  test("white text on both ends of the accent gradient reads at 4.5:1, in light and dark", async () => {
+    expect(BAND_ACCENT).toContain("text-primary-content");
+    await openMarketing("/", { width: 420 });
+    const canvas = document.createElement("canvas").getContext("2d");
+    if (!canvas) throw new Error("no canvas");
+    const luminance = (color: string) => {
+      canvas.clearRect(0, 0, 1, 1);
+      canvas.fillStyle = color;
+      canvas.fillRect(0, 0, 1, 1);
+      const [r, g, b] = [...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => {
+        const c = v / 255;
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+    };
+    const ends = ["var(--color-primary)", "color-mix(in oklab, var(--color-primary) 78%, black)"];
+    for (const scheme of ["light", "dark"]) {
+      await devtools().send("Emulation.setEmulatedMedia", {
+        features: [{ name: "prefers-color-scheme", value: scheme }],
+      });
+      const probe = document.createElement("div");
+      document.body.append(probe);
+      for (const end of ends) {
+        probe.style.cssText = `background:${end};color:var(--color-primary-content)`;
+        const style = getComputedStyle(probe);
+        const ratio = (luminance(style.color) + 0.05) / (luminance(style.backgroundColor) + 0.05);
+        expect(ratio, `${scheme}: ${end}`).toBeGreaterThanOrEqual(4.5);
+      }
+      probe.remove();
+    }
   });
 });
