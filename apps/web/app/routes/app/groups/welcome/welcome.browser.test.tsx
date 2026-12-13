@@ -11,7 +11,7 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { timelineWelcome } from "~/lib/app-shell/gettingStarted";
 import { resetInstall, STANDALONE_QUERY, watchInstall } from "~/lib/app-shell/install";
 import { renderWithDevice } from "../../../../../test/device";
-import { fx, TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../../../test/fixtures";
+import { fx, hoursAgo, TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../../../test/fixtures";
 import { forgetShownNudges } from "../layout/useSetupNudges";
 import { EARLIER_OWNER, invitedHere } from "../timeline/timelineWorld";
 import * as welcome from "./route";
@@ -152,7 +152,7 @@ describe("the install page", () => {
           userId: TEST_USER.id,
           groupId: SECOND,
           role: "caretaker",
-          createdAt: new Date(Date.now() - 3_600_000).toISOString(),
+          createdAt: hoursAgo(1),
         }),
       ],
     });
