@@ -363,6 +363,8 @@ describe("the step for someone new", () => {
     await found(ERROR);
     // Put on it by another device meanwhile.
     expect((await linkMember(device.db, VISIT.id, "going", IVO.who)).ok).toBe(true);
+    // The submit turns from Add to Save once that shows; a press on its way meanwhile would look for "Add".
+    await expect.poll(() => SUBMIT()?.textContent).toBe(sheet.roles.save);
     await press("driver");
     await save();
     await found(DONE);

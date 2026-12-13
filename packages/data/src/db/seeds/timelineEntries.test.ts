@@ -3,7 +3,7 @@ import { timelineEntryContentZSchema } from "../schema";
 import { SECOND_GROUP_ENTRIES } from "./secondGroup";
 import { occurredAtOf, SEED_ENTRIES as DEV_FAMILY_ENTRIES, seedContentOf } from "./timelineEntries";
 
-// Every seeded group's entries: Dev Family's, then Dev Family 2's.
+// Every seeded group's entries: Edie's Family's, then Lou's Family's.
 const SEED_ENTRIES = [...DEV_FAMILY_ENTRIES, ...SECOND_GROUP_ENTRIES];
 
 // Seeds write straight to the table, skipping the service's validation, so
@@ -54,5 +54,22 @@ describe("timeline seed entries", () => {
       now,
     );
     expect(when.toISOString()).toBe("2026-11-15T15:45:00.000Z");
+  });
+
+  it("stamps the sample Confusion symptom at 4 PM Los Angeles time whenever it is seeded", () => {
+    const entry = DEV_FAMILY_ENTRIES.find(
+      (e) => e.kind === "symptom" && (e.details as { name?: string } | undefined)?.name === "Confusion",
+    );
+    expect(entry).toBeDefined();
+    const hourInLa = (d: Date) =>
+      new Intl.DateTimeFormat("en-US", {
+        timeZone: "America/Los_Angeles",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      }).format(d);
+    for (const now of [Date.UTC(2026, 10, 17, 20, 0), Date.UTC(2026, 10, 18, 9, 30)]) {
+      expect(hourInLa(occurredAtOf(entry!, now))).toBe("16:00");
+    }
   });
 });

@@ -30,6 +30,14 @@ declare module "react-aria-components" {
 }
 
 const WIDTH = { sm: "w-44", md: "w-56", lg: "w-64" } as const;
+// daisyUI's `menu` wraps its column (`flex-flow: column wrap`), which sizes each item to its own text and
+// lets a long one run past the box: one column keeps items the menu's width. The cap narrows a menu
+// wider than a small screen, keeping React Aria's 12px edge padding on each side.
+const MENU = "menu flex-nowrap max-w-[calc(100vw-1.5rem)] outline-none";
+// An item's label wraps rather than run off or lose its end.
+const LABEL = "min-w-0 flex-1 break-words";
+/** A `scrollable` menu's tallest, in px; a longer one scrolls. */
+const SCROLL_MAX_HEIGHT = 320;
 // Without its inline padding: px-3, or pl-9 (a group's items, under its label).
 const ITEM =
   "rounded-field flex cursor-pointer items-center gap-2 py-2 outline-none data-[focused]:bg-base-200 data-[disabled]:cursor-default data-[disabled]:opacity-50";
@@ -89,7 +97,7 @@ export function Menu({
   items: readonly MenuEntry[];
   placement?: "bottom start" | "bottom end";
   width?: keyof typeof WIDTH;
-  /** Long lists: caps the height (20rem) and scrolls. */
+  /** Long lists: caps the height (320px, less on a short screen) and scrolls. */
   scrollable?: boolean;
   /** The button's tooltip (e.g. the same words as an icon-only button's `label`). */
   title?: string;
@@ -129,14 +137,16 @@ export function Menu({
         </Button>
         <Popover
           placement={placement}
-          className={`${SURFACE} motion-overlay ${scrollable ? "max-h-80 overflow-y-auto" : ""}`}
+          // A prop, not a class: React Aria sets the max-height inline (less when there's less room).
+          maxHeight={scrollable ? SCROLL_MAX_HEIGHT : undefined}
+          className={`${SURFACE} motion-overlay ${scrollable ? "overflow-y-auto" : ""}`}
         >
           <AriaMenu
             data-menu-of={triggerKey}
             aria-label={menuLabel}
             // The trigger labels the menu by itself (`aria-labelledby`, which wins): an own name clears that.
             aria-labelledby={menuLabel ? "" : undefined}
-            className={`menu ${WIDTH[width]} outline-none`}
+            className={`${MENU} ${WIDTH[width]}`}
           >
             {entries.flatMap((entry) =>
               entry.type === "separator" ? (
@@ -207,7 +217,7 @@ function groupEntries(group: NormalizedGroup, isExpanded: boolean, onToggle: () 
       className={`${ITEM} px-3`}
     >
       {Icon && <Icon aria-hidden="true" className="size-4 shrink-0" />}
-      <span className="min-w-0 flex-1 truncate">{group.label}</span>
+      <span className={LABEL}>{group.label}</span>
       <Chevron open={isExpanded} />
     </AriaMenuItem>
   );
@@ -233,11 +243,11 @@ function Item({ item, selectable, inGroup }: { item: MenuItem; selectable?: bool
           {Icon && <Icon aria-hidden="true" className="size-4 shrink-0" />}
           {item.description ? (
             <span className="min-w-0 flex-1">
-              <span className="block truncate">{item.label}</span>
+              <span className="block break-words">{item.label}</span>
               <span className="text-muted block truncate text-sm">{item.description}</span>
             </span>
           ) : (
-            <span className="min-w-0 flex-1 truncate">{item.label}</span>
+            <span className={LABEL}>{item.label}</span>
           )}
           {selectable && (
             <Check aria-hidden="true" className={`size-4 shrink-0 ${isSelected ? "" : "invisible"}`} />

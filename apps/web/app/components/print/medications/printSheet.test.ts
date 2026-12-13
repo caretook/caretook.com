@@ -41,7 +41,7 @@ const provider = (patch: Partial<PrintProviderInput> & { id: string; name: strin
 });
 
 const sheet = (medications: PrintMedicationInput[], providers: PrintProviderInput[] = []) =>
-  printSheet({ recipient, groupName: "Dev Family", medications, providers, now: NOW, locale: "en-US" });
+  printSheet({ recipient, groupName: "Edie's Family", medications, providers, now: NOW, locale: "en-US" });
 
 describe("days", () => {
   it("takes the day in the recipient's zone", () => {
@@ -62,7 +62,7 @@ describe("the header", () => {
   it("has the name with the preferred name, the date of birth, the group and the day printed", () => {
     const s = sheet([]);
     expect(s.recipient).toEqual({ name: "Edith Example (Grandma Edie)", dateOfBirth: "Mar 14, 1941" });
-    expect(s.groupName).toBe("Dev Family");
+    expect(s.groupName).toBe("Edie's Family");
     expect(s.printedOn).toBe("Nov 18, 2026");
   });
   it("prints the recipient's day, not UTC's", () => {

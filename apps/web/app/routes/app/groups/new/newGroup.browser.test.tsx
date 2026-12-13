@@ -116,7 +116,8 @@ describe("the New care group sheet", () => {
     await userEvent.fill(field("Their name"), "Lou Moreno");
     await userEvent.fill(field("What you call them"), "Lou");
     await expect.element(field("Group name")).toHaveAttribute("placeholder", "Lou's care");
-    await userEvent.click(sheet().getByRole("button", { name: "Create care group" }));
+    // A double click still makes one: the calls below hold one.
+    await userEvent.dblClick(sheet().getByRole("button", { name: "Create care group" }));
 
     await expect.poll(device.location).toBe(`/app/groups/${NEW.group}/setup/providers`);
     await expect

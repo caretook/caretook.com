@@ -86,6 +86,7 @@ export default function Todos({ loaderData, params }: Route.ComponentProps) {
   const tagsOf = useCallback((todoId: string) => list.tagsOf.get(todoId), [list.tagsOf]);
   const row = {
     nameOf: list.nameOf,
+    imageOf: list.imageOf,
     now: list.now,
     timeZone: list.timeZone,
     onTick,

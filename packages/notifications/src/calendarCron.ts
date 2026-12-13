@@ -6,7 +6,7 @@ import {
   isError,
   logError,
 } from "@caretook/data";
-import { hasCronSecret } from "./cron";
+import { hasCronSecret, type RecordJobRun, runCronJob } from "./cron";
 import { sweepReminders } from "./reminders";
 
 // The calendar cron (`/api/cron/calendar`, every minute): a named, ordered
@@ -66,8 +66,10 @@ const json = (body: unknown, status: number) =>
 
 /**
  * The handler behind `/api/cron/calendar`: 503 without a configured
- * secret, 401 without the bearer, else every step's result (200, even when
- * a step failed: the failure is in its entry and the log).
+ * secret, 401 without the bearer, else `{ steps }`, every step's result:
+ * 200 when all succeeded, 500 when any failed (the failure is in its entry
+ * and the log). The run is recorded in `job_run` as `calendar`, with the
+ * failed steps' names.
  */
 export const handleCalendarCron = async (
   request: Request,
@@ -75,9 +77,18 @@ export const handleCalendarCron = async (
     secret = process.env.CRON_SECRET,
     steps = CALENDAR_STEPS,
     now = new Date(),
-  }: { secret?: string; steps?: readonly CronStep[]; now?: Date } = {},
+    record,
+  }: { secret?: string; steps?: readonly CronStep[]; now?: Date; record?: RecordJobRun } = {},
 ) => {
   if (!secret?.trim()) return json({ error: "CRON_SECRET is not set" }, 503);
   if (!hasCronSecret(request, secret.trim())) return json({ error: "Unauthorized" }, 401);
-  return json({ steps: await runCronSteps(steps, { now }) }, 200);
+  const run = await runCronJob(
+    "calendar",
+    async () => {
+      const results = await runCronSteps(steps, { now });
+      return { steps: results, failedSteps: results.filter((s) => !s.ok).map((s) => s.name) };
+    },
+    { record },
+  );
+  return json({ steps: run.steps }, run.failedSteps.length > 0 ? 500 : 200);
 };

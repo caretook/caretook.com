@@ -5,7 +5,7 @@ import type { GroupDirectoryFilter } from "../models";
 import type { InviteMailer } from "./careGroupInviteService";
 import type { ServiceContext } from "./types";
 
-import { isOwnerRole, SYSTEM_USER } from "../constants";
+import { isManagerRole, isOwnerRole, isStaff, SYSTEM_USER } from "../constants";
 import { withTransaction } from "../db";
 import { auditChanges, inviteEmailZ, staffReasonZSchema } from "../db/schema";
 import { isError, newError } from "../errors";
@@ -176,6 +176,17 @@ const tellOwners = async (
   return mail({ groupId: args.groupId, groupName, change: args.change, auditId: args.auditId, to }, tx);
 };
 
+/**
+ * `staffMember` when `to` would raise a staff account to owner, or to admin
+ * from a role below it: only the group's own owner may. Lowering one is allowed.
+ */
+const staffRaiseRefusal = async (userId: string, from: GroupRoleName, to: GroupRoleName, tx: Tx) => {
+  if (!isOwnerRole(to) && (!isManagerRole(to) || isManagerRole(from))) return null;
+  const account = await userModel.getWholeById(userId, { authUser: SYSTEM_USER, tx });
+  if (isError(account)) return account;
+  return isStaff(account?.roleNames) ? newError({ code: "groupAdminService:staffMember" }) : null;
+};
+
 /** Give a member a new role, as the system, and record it as `action`. */
 const setRole = (
   ctx: ServiceContext,
@@ -191,6 +202,8 @@ const setRole = (
     const membership = await membershipOf(input.groupId, input.userId, tx);
     if (isError(membership)) return membership;
     if (membership.role === input.role) return newError({ code: "groupAdminService:unchanged" });
+    const raised = await staffRaiseRefusal(input.userId, membership.role, input.role, tx);
+    if (raised) return raised;
 
     // Through the member service: it locks the owners and refuses demoting the last one.
     const updated = await careGroupMemberService.updateRole(

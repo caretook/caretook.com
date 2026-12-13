@@ -1,7 +1,7 @@
 // The deploy Actions, read as YAML: they parse, the deploy
 // runs its steps in the agreed order, every secret they name is one the
-// deploy env check knows (or a CI-only one), the CLIs come from the one
-// pinned-versions file, and inputs never reach a shell unquoted. Parsed with
+// deploy env check knows (or a CI-only one), the CLIs come from tools/deploy's
+// lockfile, and inputs never reach a shell unquoted. Parsed with
 // the sync config's YAML reader (no YAML dependency), which refuses what it
 // doesn't know, so the workflows stay plain.
 import { execFileSync, spawnSync } from "node:child_process";
@@ -13,7 +13,10 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { DEPLOY_ENV_VARIABLES } from "../../apps/web/app/.server/deployEnv.ts";
-import { parseYaml } from "../../packages/data/src/db/roles/syncConfig.ts";
+import { parseYaml as parseYamlStrict } from "../../packages/data/src/db/roles/syncConfig.ts";
+
+/** The reader refuses an inline `{}` (the watch's empty permissions); those lines are checked as text. */
+const parseYaml = (text) => parseYamlStrict(text.replace(/^permissions: \{\}$/m, "permissions:"));
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const read = (path) => readFileSync(`${root}${path}`, "utf8");
@@ -51,6 +54,7 @@ describe("the deploy workflows", () => {
       ".github/workflows/reset-staging.yml",
       ".github/workflows/rotate-jwks.yml",
       ".github/workflows/seed-staging.yml",
+      ".github/workflows/watch.yml",
     ]);
   });
 
@@ -75,7 +79,7 @@ describe("the deploy workflows", () => {
     expect(deploy.jobs.deploy.environment).toMatch(/main.*production.*staging/);
   });
 
-  it.each(WORKFLOWS.filter((p) => !/\/(deploy|ci|chromium-image)\.yml$/.test(p)))(
+  it.each(WORKFLOWS.filter((p) => !/\/(deploy|ci|chromium-image|watch)\.yml$/.test(p)))(
     "%s runs only by hand",
     (path) => {
       expect(Object.keys(parseYaml(read(path)).on)).toEqual(["workflow_dispatch"]);
@@ -493,14 +497,18 @@ describe("the deploy workflows", () => {
     expect(steps.map((s) => s.id)).toEqual([
       "checkout",
       "setup",
+      "deploy-tools",
       "env",
+      "vercel-pull",
+      "vercel-build",
       "migrate",
       "roles",
       "powersync",
-      "vercel-pull",
-      "vercel-build",
+      "vercel-current",
       "vercel-deploy",
+      "vercel-promote",
       "smoke",
+      "rollback",
     ]);
     const run = Object.fromEntries(steps.map((s) => [s.id, s.run ?? s.uses]));
     expect(run.checkout).toMatch(/^actions\/checkout@[0-9a-f]{40}$/);
@@ -508,11 +516,134 @@ describe("the deploy workflows", () => {
     expect(run.env).toBe('pnpm deploy:env "$DEPLOY_TARGET"');
     expect(run.migrate).toBe("pnpm datastore:migrate");
     expect(run.roles).toBe("pnpm db:roles");
-    expect(run.powersync).toMatch(/pnpm dlx "\$POWERSYNC_CLI" deploy sync-config .*--instance-id/);
-    expect(run["vercel-pull"]).toMatch(/^pnpm dlx "\$VERCEL_CLI" pull --yes --environment=production /);
-    expect(run["vercel-build"]).toMatch(/^pnpm dlx "\$VERCEL_CLI" build --prod /);
-    expect(run["vercel-deploy"]).toMatch(/^pnpm dlx "\$VERCEL_CLI" deploy --prebuilt --prod /);
+    expect(run.powersync).toMatch(/^powersync deploy sync-config .*--instance-id/m);
+    expect(run["vercel-pull"]).toMatch(/^vercel pull --yes --environment=production /);
+    expect(run["vercel-build"]).toMatch(/^vercel build --prod /);
     expect(run.smoke).toBe('pnpm deploy:smoke "$DEPLOY_TARGET"');
+  });
+
+  describe("the deploy's promote and rollback", () => {
+    const steps = parseYaml(read(".github/workflows/deploy.yml")).jobs.deploy.steps;
+    const step = (id) => steps.find((s) => s.id === id);
+
+    let dir;
+    beforeEach(() => {
+      dir = mkdtempSync(join(tmpdir(), "deploy-rollback-"));
+      mkdirSync(join(dir, "bin"));
+    });
+    afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+    /**
+     * Runs the named steps' real scripts in order, each with its env resolved as Actions would
+     * (secrets and vars faked, step outputs from the earlier steps' $GITHUB_OUTPUT). The stub
+     * vercel records each call; `vercel inspect` answers with "live", or when that is null fails
+     * printing "inspectError" (by default what the CLI prints for a 404: Vercel's DeploymentNotFound)
+     * to stderr; `vercel deploy` prints the new URL.
+     */
+    const NOT_FOUND = `Error: Can't find the deployment "staging.example.com" under the context "caretook"`;
+    const runSteps = (ids, { live, inspectError = NOT_FOUND }) => {
+      writeFileSync(
+        join(dir, "bin", "vercel"),
+        [
+          "#!/bin/bash",
+          'echo "$*" >> "$STUB_DIR/calls"',
+          'case "$1" in',
+          '  inspect) if [ -n "$STUB_LIVE" ]; then printf \'{"id":"%s","url":"caretook-old.vercel.app"}\\n\' "$STUB_LIVE"; else echo "$STUB_INSPECT_ERROR" >&2; exit 1; fi ;;',
+          "  deploy) echo https://caretook-new.vercel.app ;;",
+          "esac",
+        ].join("\n"),
+        { mode: 0o755 },
+      );
+      const outputs = {};
+      const results = {};
+      for (const id of ids) {
+        const env = Object.fromEntries(
+          Object.entries(step(id).env ?? {}).map(([name, value]) => [
+            name,
+            String(value).replace(
+              /\$\{\{ *(\w+)\.([\w-]+)(?:\.outputs\.(\w+))? *\}\}/g,
+              (all, kind, key, out) => {
+                if (kind === "secrets")
+                  return key === "APP_URL" ? "https://staging.example.com" : "fake-" + key;
+                if (kind === "steps" && out) return outputs[key]?.[out] ?? "";
+                throw new Error(`unexpected expression ${all}`);
+              },
+            ),
+          ]),
+        );
+        const output = join(dir, `${id}.out`);
+        writeFileSync(output, "");
+        const { status, stdout } = spawnSync("/bin/bash", ["-e", "-c", step(id).run], {
+          cwd: dir,
+          encoding: "utf8",
+          env: {
+            PATH: join(dir, "bin") + ":" + process.env.PATH,
+            STUB_DIR: dir,
+            STUB_LIVE: live ?? "",
+            STUB_INSPECT_ERROR: inspectError,
+            GITHUB_OUTPUT: output,
+            ...env,
+          },
+          timeout: 15_000,
+        });
+        outputs[id] = Object.fromEntries(
+          readFileSync(output, "utf8")
+            .split("\n")
+            .filter(Boolean)
+            .map((line) => line.split(/=(.*)/s).slice(0, 2)),
+        );
+        results[id] = { status, stdout };
+      }
+      let calls = [];
+      try {
+        calls = readFileSync(join(dir, "calls"), "utf8").trim().split("\n");
+      } catch {
+        // No call was made.
+      }
+      return { results, calls };
+    };
+
+    const TOKEN = "--token=fake-VERCEL_TOKEN";
+
+    it("notes the live deployment, deploys, promotes that URL and rolls back to the one noted", () => {
+      const { results, calls } = runSteps(["vercel-current", "vercel-deploy", "vercel-promote", "rollback"], {
+        live: "dpl_previous",
+      });
+      expect(calls).toEqual([
+        `inspect https://staging.example.com --format=json ${TOKEN}`,
+        `deploy --prebuilt --prod ${TOKEN}`,
+        `promote https://caretook-new.vercel.app --yes ${TOKEN}`,
+        `rollback dpl_previous --yes ${TOKEN}`,
+      ]);
+      expect(results["vercel-current"].status).toBe(0);
+      expect(results["vercel-promote"].status).toBe(0);
+      // A rollback that worked still fails the job.
+      expect(results.rollback.status).toBe(1);
+    });
+
+    it("deploys with nothing live, and then fails its rollback without calling Vercel", () => {
+      const { results, calls } = runSteps(["vercel-current", "vercel-deploy", "rollback"], { live: null });
+      expect(results["vercel-current"].status).toBe(0);
+      expect(results["vercel-current"].stdout).toMatch(/^::warning::/m);
+      expect(results.rollback.status).toBe(1);
+      expect(calls.filter((c) => c.startsWith("rollback"))).toEqual([]);
+    });
+
+    it("fails before deploying when the live deployment can't be read for any reason but not-found", () => {
+      const { results } = runSteps(["vercel-current"], {
+        live: null,
+        inspectError:
+          "Error: The token provided via `--token` argument is not valid. Please provide a valid token.",
+      });
+      expect(results["vercel-current"].status).not.toBe(0);
+      expect(results["vercel-current"].stdout).toMatch(/^::error::/m);
+    });
+
+    it("rolls back after any failure once the deploy step succeeded, a failed promote included", () => {
+      expect(step("rollback").if).toBe("failure() && steps.vercel-deploy.outcome == 'success'");
+      expect(steps.at(-1).id).toBe("rollback");
+      expect(step("vercel-deploy").run).not.toMatch(/\bpromote\b/);
+    });
   });
 
   it("migrates and applies roles as the migrations role, in a deployed APP_ENV", () => {
@@ -565,6 +696,7 @@ describe("the deploy workflows", () => {
   it.each([
     [".github/workflows/admin-grant.yml", ["email"]],
     [".github/workflows/db-access.yml", ["email", "reason", "case"]],
+    [".github/workflows/rotate-jwks.yml", ["reason"]],
   ])("%s keeps what the operator typed out of the log and the summary", (path, typed) => {
     const doc = parseYaml(read(path));
     const steps = stepsOf(doc);
@@ -596,7 +728,8 @@ describe("the deploy workflows", () => {
     const rest = code.slice(prelude.length);
     const commands = rest.filter((line) => line.includes("pnpm"));
     expect(commands.length).toBeGreaterThan(0);
-    for (const line of commands) expect(line).toMatch(/\bpnpm --silent (admin:grant|db:access) /);
+    for (const line of commands)
+      expect(line).toMatch(/\bpnpm --silent (admin:grant|db:access|auth:rotate-jwks) /);
     if (typed.includes("case")) {
       const at = rest.indexOf(caseCheck);
       expect(at).toBeGreaterThan(-1);
@@ -639,27 +772,71 @@ describe("the deploy workflows", () => {
   });
 });
 
-describe("the pinned CLI versions", () => {
-  const versions = Object.fromEntries(
-    read(".github/cli-versions.env")
-      .split("\n")
-      .filter((line) => /^[A-Z_]+=/.test(line))
-      .map((line) => line.split("=")),
-  );
+describe("the pinned deploy tools", () => {
+  const manifest = JSON.parse(read("tools/deploy/package.json"));
+  const settings = read("tools/deploy/pnpm-workspace.yaml");
 
-  it("are exact", () => {
-    expect(Object.keys(versions).sort()).toEqual(["POWERSYNC_CLI", "VERCEL_CLI"]);
-    expect(versions.VERCEL_CLI).toMatch(/^vercel@\d+\.\d+\.\d+$/);
-    expect(versions.POWERSYNC_CLI).toMatch(/^powersync@\d+\.\d+\.\d+$/);
+  it("pin both CLIs exactly, with a lockfile and their own day-long release wait", () => {
+    expect(Object.keys(manifest.dependencies).sort()).toEqual(["powersync", "vercel"]);
+    for (const version of Object.values(manifest.dependencies)) expect(version).toMatch(/^\d+\.\d+\.\d+$/);
+    const lock = read("tools/deploy/pnpm-lock.yaml");
+    for (const [name, version] of Object.entries(manifest.dependencies))
+      expect(lock).toContain(`${name}@${version}`);
+    expect(settings).toMatch(/^minimumReleaseAge: 1440$/m);
+    // Its own workspace root: listing packages would pull others into its install.
+    expect(settings).not.toMatch(/^packages:/m);
   });
 
-  it("are read by the setup action", () => {
-    expect(read(".github/actions/setup/action.yml")).toContain(".github/cli-versions.env");
+  it("stay out of the repo's workspace", () => {
+    expect(read("pnpm-workspace.yaml")).not.toMatch(/tools\//);
   });
 
-  it.each(WORKFLOWS)("are the only CLI versions %s uses", (path) => {
-    for (const [, command] of read(path).matchAll(/pnpm dlx (\S+)/g))
-      expect(command).toMatch(/^"\$[A-Z_]+_CLI"$/);
+  it("are installed frozen and put on the PATH before any step runs a CLI", () => {
+    const steps = parseYaml(read(".github/workflows/deploy.yml")).jobs.deploy.steps;
+    const install = steps.findIndex((s) => s.id === "deploy-tools");
+    expect(steps[install].run).toContain("pnpm --dir tools/deploy install --frozen-lockfile");
+    expect(steps[install].run).toContain(
+      '"$GITHUB_WORKSPACE/tools/deploy/node_modules/.bin" >> "$GITHUB_PATH"',
+    );
+    const first = steps.findIndex((s) => /^\s*(?:.*\$\()?(vercel|powersync) /m.test(s.run ?? ""));
+    expect(first).toBeGreaterThan(install);
+  });
+
+  it("leave the setup action without a CLI versions file", () => {
+    expect(read(".github/actions/setup/action.yml")).not.toMatch(/cli-versions|GITHUB_ENV/);
+    expect(() => read(".github/cli-versions.env")).toThrow();
+  });
+
+  it.each(WORKFLOWS)("leave %s with no pnpm dlx", (path) => {
+    expect(read(path)).not.toMatch(/\bpnpm (?:--silent )?dlx\b/);
+  });
+});
+
+describe("the production watch workflow", () => {
+  const text = read(".github/workflows/watch.yml");
+  const doc = parseYaml(text);
+  const step = doc.jobs.watch.steps[0];
+
+  it("runs every 15 minutes and by hand, in the production-watch environment", () => {
+    expect(doc.on.schedule).toEqual([{ cron: "*/15 * * * *" }]);
+    expect(Object.keys(doc.on).sort()).toEqual(["schedule", "workflow_dispatch"]);
+    expect(doc.jobs.watch.environment).toBe("production-watch");
+    expect(doc.jobs.watch["timeout-minutes"]).toBe("5");
+  });
+
+  it("exits 0 with a not-set-up line without APP_URL", () => {
+    expect(step.run).toMatch(/if \[ -z "\$APP_URL" \]; then\s+echo "watch not set up"\s+exit 0/);
+  });
+
+  it("uses no action and no checkout, and holds no token permissions", () => {
+    expect(text).toMatch(/^permissions: \{\}$/m);
+    expect(doc.jobs.watch.permissions).toBeUndefined();
+    expect(text).not.toMatch(/\buses:|checkout/);
+  });
+
+  it("sends HEALTH_SECRET and never CRON_SECRET", () => {
+    expect(secretsIn(text).sort()).toEqual(["APP_URL", "HEALTH_SECRET"]);
+    expect(text).not.toContain("CRON_SECRET");
   });
 });
 

@@ -248,6 +248,41 @@ describe("another person signs in while the wipe's close is awaited", () => {
   });
 });
 
+describe("a sign-out naming nobody, on a device with nobody cached", () => {
+  /** An earlier person's copy, its owner's session long over. */
+  const leaveCopy = () => {
+    file = USER.id;
+    items.set(OWNER, USER.id);
+    items.set(SETTINGS + USER.id, "fictional");
+    // Any call would leave its marker.
+    auth.signOut.mockRejectedValue(new TypeError("Failed to fetch"));
+  };
+
+  it("another person signs in while the close is awaited: theirs stays, their session too", async () => {
+    leaveCopy();
+    const [a, b] = [await page(null), await page(null)];
+    let second!: ReturnType<typeof signIn>;
+    whileClosing = async () => {
+      second = signIn(b, OTHER);
+      await second.landed;
+    };
+    expect(await a.signOut()).toBe("/sign-in");
+    await second.done;
+    expectAllOf(OTHER);
+    expect(keysOf(USER)).toEqual([]);
+    expect(auth.signOut).not.toHaveBeenCalled();
+    expect(items.has("caretook:sign-out-pending")).toBe(false);
+  });
+
+  it("nobody does: everything goes, and the server is told", async () => {
+    leaveCopy();
+    await (await page(null)).signOut();
+    expect(auth.signOut).toHaveBeenCalledTimes(1);
+    expect([...items.keys()]).toEqual(["caretook:sign-out-pending"]);
+    expect(file).toBeNull();
+  });
+});
+
 describe("a sign-out with nobody else signing in", () => {
   it("leaves nothing, in one tab", async () => {
     leave(USER);
@@ -334,6 +369,16 @@ describe("another person signs in while an ended session's wipe is under way", (
       expect(keysOf(USER)).toEqual([]);
     },
   );
+
+  it("with changes waiting, the copy kept: theirs stays, and none of the last person's keys", async () => {
+    leave(USER);
+    waiting = 2;
+    await race("closing");
+    expectAllOf(OTHER);
+    // Once for each tab: the next person's cached user never went, or theirs would ask again.
+    expect(auth.getSession).toHaveBeenCalledTimes(2);
+    expect(keysOf(USER)).toEqual([]);
+  });
 
   it("without Web Locks, the cached user, session id and unsent changes stay", async () => {
     vi.stubGlobal("navigator", {});

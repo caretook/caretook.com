@@ -1,5 +1,7 @@
+import { DEFAULT_LANGUAGE, type Language } from "@caretook/data/language";
+
 import { SCREENSHOT_FRAMES, type ScreenshotFrame } from "./screenshotFrames";
-import { SCREENSHOT_MANIFEST } from "./screenshotManifest";
+import { SCREENSHOT_MANIFEST, type ScreenshotUrls } from "./screenshotManifest";
 
 /**
  * The app pictures the marketing site shows: real phone (or desktop) screens
@@ -24,6 +26,7 @@ export const SCREENSHOTS = {
   "timeline-rows": { label: "The timeline" },
   "timeline-cards": { label: "The timeline as cards" },
   vitals: { label: "Every latest vital" },
+  symptoms: { label: "The timeline's symptoms" },
   "live-now": { label: "Someone writing a note" },
   "live-note": { label: "A note written together" },
   "note-full": { label: "A note written together, full screen" },
@@ -68,9 +71,18 @@ export type ScreenshotRef = {
 /** A picture's sources: a `srcset` per theme, and the light 420 URL as the plain `src`. */
 export type ScreenshotSources = { light: string; dark: string; src: string };
 
-/** A picture's sources, from the manifest; throws for a picture not uploaded yet. */
-export function screenshotSources(name: ScreenshotName): ScreenshotSources {
-  const urls = SCREENSHOT_MANIFEST[name];
+/**
+ * A picture's sources in a language, from the manifest: that language's set
+ * when it has one, else English's; throws for a picture with no English set
+ * (not uploaded yet). The manifest argument is for tests.
+ */
+export function screenshotSources(
+  name: ScreenshotName,
+  language: Language = DEFAULT_LANGUAGE,
+  manifest: Partial<Record<ScreenshotName, ScreenshotUrls>> = SCREENSHOT_MANIFEST,
+): ScreenshotSources {
+  const entry = manifest[name];
+  const urls = entry?.[language] ?? entry?.en;
   if (!urls) throw new Error(`No uploaded picture for "${name}": run the generator, then the uploader.`);
   const srcset = (theme: "light" | "dark") => `${urls[theme][420]} 420w, ${urls[theme][840]} 840w`;
   return { light: srcset("light"), dark: srcset("dark"), src: urls.light[420] };
@@ -78,7 +90,9 @@ export function screenshotSources(name: ScreenshotName): ScreenshotSources {
 
 /** Every picture URL the site can reference. */
 export function screenshotFiles(): string[] {
-  return Object.values(SCREENSHOT_MANIFEST).flatMap((urls) =>
-    (["light", "dark"] as const).flatMap((theme) => [urls[theme][420], urls[theme][840]]),
+  return Object.values(SCREENSHOT_MANIFEST).flatMap((entry) =>
+    Object.values(entry).flatMap((urls) =>
+      (["light", "dark"] as const).flatMap((theme) => [urls[theme][420], urls[theme][840]]),
+    ),
   );
 }

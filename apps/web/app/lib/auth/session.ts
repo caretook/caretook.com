@@ -103,15 +103,17 @@ const forgetSessionUser = (next?: string | null) => {
 
 /**
  * Who has signed in on this device, another tab's check says, since this was
- * called: someone other than `userId`. Null for nobody, or for a wipe
- * that's nobody's in particular. Told by the session too: the device may
- * have held a copy of theirs all along.
+ * called: someone other than `userId`. Null for nobody. A wipe that's nobody's
+ * in particular (`userId` null) names them only if nobody was cached at the
+ * call: else the same person's own check could look like someone new. Told by
+ * the session too: the device may have held a copy of theirs all along.
  */
 export const signedInSince = (userId: string | null) => {
   const before = confirmedSessionId();
+  const tells = userId !== null || cachedUser() === null;
   const since = () => {
     const next = cachedUser()?.id ?? null;
-    return userId && next !== userId && confirmedSessionId() !== before ? next : null;
+    return tells && next !== userId && confirmedSessionId() !== before ? next : null;
   };
   return Object.assign(since, { whose: [userId, readItem(OWNER_KEY)] });
 };
@@ -205,11 +207,17 @@ export const wipeKept = (expired: () => boolean): Promise<boolean> => {
  * clearing it, keeping its owner and when it was kept, and forget everything
  * else cached (the user, settings, groups, searches) except their unsent
  * settings changes. Nothing shows until someone signs in: the owner's
- * sign-in reopens it and uploads, anyone else's wipes it first.
+ * sign-in reopens it and uploads, anyone else's wipes it first. With someone
+ * else signed in by the time it's closed (`signedInSince`), only `userId`'s own
+ * leftovers go: the rest is the next person's, and their open wipes the copy.
  */
-const keepForOwner = async (userId: string | null) => {
+const keepForOwner = async (userId: string | null, signedInSince: Since) => {
   known = null;
   await closeLocal({ keep: true, userId });
+  if (signedInSince() !== null) {
+    if (userId) forgetOnly(userId);
+    return;
+  }
   forgetSessionUser();
   // Its file wipe goes on in the background.
   void forgetUserData({ keepPending: true });
@@ -247,7 +255,7 @@ export const endSession = (): Promise<"keep" | "wipe" | "taken"> => {
         )
       : false;
     const fate = localCopyFate({ reason: "sessionEnded", waiting }) === "keep" ? "keep" : "wipe";
-    await (fate === "keep" ? keepForOwner(userId) : wipe(userId, since, filesWaiting));
+    await (fate === "keep" ? keepForOwner(userId, since) : wipe(userId, since, filesWaiting));
     return fate;
   });
 };

@@ -19,7 +19,7 @@ import * as todosRoute from "../../routes/app/groups/todos/route";
 import { addDays, localDate } from "@caretook/data/domain";
 
 // Taking a todo, and giving it back, on its rows: the Todos tab, the Planner's
-// cards, an event's Todos and a provider's and a medication's. The rules and
+// rows, an event's Todos and a provider's and a medication's. The rules and
 // the writes are todoClaim's (the todo page) and todoClaims.sync's. The device
 // is offline throughout. Every name is made up.
 
@@ -71,7 +71,7 @@ const { claim } = words.text;
 const ROW = (of: string = FREE.id) => document.querySelector<HTMLElement>(`[data-todo="${of}"]`);
 const CLAIM = (of?: string) => ROW(of)?.querySelector<HTMLElement>("[data-claim]") ?? null;
 const X = () => ROW()?.querySelector<HTMLElement>("[data-chip] button") ?? null;
-const LINK = (of: string) => ROW(of)?.querySelector("a[data-todo-title], a[data-planner-todo-open]") ?? null;
+const LINK = (of: string) => ROW(of)?.querySelector("a[data-todo-title]") ?? null;
 const toastOf = (text: string) =>
   page.getByRole("alertdialog", { name: text.replace("{{role}}", TITLE), exact: true });
 const undoIn = (text: string) => toastOf(text).getByRole("button", { name: "Undo" });
@@ -90,7 +90,7 @@ const NOBODYS = { assignee_id: null, claimed: 0 };
 // Of these the Easy roles reach only the Planner and an event's page (easyModeLock.test.ts).
 const PLACES: [place: string, path: string, roles: GroupRole[]][] = [
   ["the Todos tab", "todos", ["viewer"]],
-  ["a Planner card", "planner", ["caretaker", "easy_viewer", "easy_helper"]],
+  ["a Planner row", "planner", ["caretaker", "easy_viewer", "easy_helper"]],
   ["an event's Todos", `entries/${VISIT.id}`, ["easy_viewer", "easy_helper"]],
   ["a provider's page", `providers/${LARK.id}`, ["caretaker"]],
   ["a medication's page", `medications/${PILLS.id}`, ["viewer"]],
@@ -186,17 +186,23 @@ const show = (
   look: TodoRowLook,
   {
     assigneeId = null,
+    assigneeName = null,
     claimed = 0,
     ticks = true,
     name = "Judy Marsh",
+    tags,
   }: {
     assigneeId?: string | null;
+    assigneeName?: string | null;
     claimed?: number;
     ticks?: boolean;
     name?: string;
+    tags?: { id: string; name: string }[];
   } = {},
 ) => {
-  const [local] = toTodos([{ ...FREE.row, assignee_id: assigneeId, claimed } as never]);
+  const [local] = toTodos([
+    { ...FREE.row, assignee_id: assigneeId, assignee_name: assigneeName, claimed } as never,
+  ]);
   const row: ReactNode = local && (
     <TodoRow
       todo={local}
@@ -206,54 +212,72 @@ const show = (
       timeZone={TEST_TIME_ZONE}
       onTick={ticks ? () => undefined : undefined}
       busy={false}
+      tagsOf={tags && (() => tags)}
     />
   );
-  return renderWithDevice({ element: <ul>{row}</ul>, url: url("todos"), role: "caretaker", width: 360 });
+  return renderWithDevice({
+    element: <ul>{row}</ul>,
+    url: url("todos"),
+    role: "caretaker",
+    width: 360,
+    fixtures: [JUDY],
+  });
 };
 
 describe("a row", () => {
   test.each<[TodoRowLook, boolean]>([
     ["list", true],
-    ["card", true],
     ["list", false],
     ["context", true],
     ["easy", true],
-  ])("in the %s look, ticks %s: the control only in a ticking list or card", async (look, ticks) => {
+  ])("in the %s look, ticks %s: the control only in a ticking list", async (look, ticks) => {
     await show(look, { ticks });
     await found(() => ROW());
-    const shown = ticks && (look === "list" || look === "card");
+    const shown = ticks && look === "list";
     expect(!!CLAIM()).toBe(shown);
     expect(!!ROW()?.querySelector("[data-todo-assignee]")).toBe(!shown && look !== "easy");
   });
 
   test.each([
-    ["another's name", { assigneeId: id(1) }, "[data-todo-assignee]"],
-    ["their own chip", { assigneeId: TEST_USER.id, claimed: 1 }, "[data-chip]"],
-  ])("a long name wraps in the card's side column: %s", async (_, who, selector) => {
-    await show("card", { ...who, name: "Bartholomew Featherstonehaugh-Cholmondeley the Younger" });
-    const chip = await found(() => ROW()?.querySelector(selector));
-    const side = await found(() => ROW()?.querySelector("[data-todo-side]"));
-    const box = chip.getBoundingClientRect();
-    const column = side.getBoundingClientRect();
-    expect(column.width).toBeLessThanOrEqual(128.5);
-    expect(box.left).toBeGreaterThanOrEqual(column.left - 0.5);
-    expect(box.right).toBeLessThanOrEqual(column.right + 0.5);
-    expect(box.height).toBeGreaterThan(40);
-    expect(chip.scrollWidth).toBeLessThanOrEqual(chip.clientWidth + 1);
+    ["a member", { assigneeId: id(1) }, "member", "JM"],
+    ["a typed name", { assigneeName: "Aunt May" }, "name", "AM"],
+  ])("%s shows as an avatar named for them, not a name badge", async (_, who, type, initials) => {
+    await show("list", { ...who, name: "Judy Marsh" });
+    const avatar = await found(() => ROW()?.querySelector<HTMLElement>("[data-todo-assignee]"));
+    const name = type === "member" ? "Judy Marsh" : "Aunt May";
+    expect(avatar.dataset.todoAssignee).toBe(type);
+    expect(avatar.getAttribute("role")).toBe("img");
+    expect(avatar.getAttribute("aria-label")).toBe(name);
+    expect(avatar.title).toBe(name);
+    expect(avatar.textContent).toBe(initials);
+    // A typed name is nobody in the group: the neutral disc.
+    expect(!!avatar.querySelector("[data-avatar-neutral]")).toBe(type === "name");
   });
 
-  // That the button itself doesn't open it: the Planner card's test above.
-  test("the card opens from beside the button", async () => {
-    const device = await show("card");
-    const control = (await found(CLAIM)).getBoundingClientRect();
-    const side = (await found(() => ROW()?.querySelector("[data-todo-side]"))).getBoundingClientRect();
-    const row = await found(() => ROW());
-    const { left, top } = row.getBoundingClientRect();
-    // In the button's own column, in the space over it.
-    expect(control.top - side.top).toBeGreaterThan(4);
-    await userEvent.click(row, {
-      position: { x: control.left + control.width / 2 - left, y: (side.top + control.top) / 2 - top },
-    });
-    await expect.poll(device.location).toBe(url(`todos/${FREE.id}`));
-  });
+  test.each([
+    ["open, its I'll take it", {}, "[data-claim]"],
+    ["taken by me, my chip", { assigneeId: TEST_USER.id, claimed: 1 }, "[data-chip]"],
+    ["Judy's, her avatar", { assigneeId: id(1) }, "[data-todo-assignee]"],
+  ])(
+    "%s sits at the row's bottom right, under the ⋯ and after the title, due line and tags",
+    async (_, who, css) => {
+      await show("list", { ...who, tags: [{ id: id(20), name: "Errands" }] });
+      const row = await found(() => ROW());
+      const end = await found(() => row.querySelector<HTMLElement>(css));
+      const parts = ["[data-todo-title]", "[data-todo-due]", "[data-tag-chip]", "[data-todo-menu]"].map(
+        (p) => {
+          const el = row.querySelector(p);
+          if (!el) throw new Error(`the row lacks ${p}`);
+          return el.getBoundingClientRect();
+        },
+      );
+      const e = end.getBoundingClientRect();
+      for (const r of parts) expect(r.bottom).toBeLessThanOrEqual(e.top + 0.5);
+      // Right-aligned under the ⋯ (at the row's right edge), inset 4px; a lone avatar centred under it.
+      const m = parts[3]!;
+      expect(m.right).toBeCloseTo(row.getBoundingClientRect().right, 0);
+      expect(e.right).toBeCloseTo(m.right - 4, 0);
+      if (css === "[data-todo-assignee]") expect(e.left + e.width / 2).toBeCloseTo(m.left + m.width / 2, 0);
+    },
+  );
 });

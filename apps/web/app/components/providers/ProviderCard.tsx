@@ -88,7 +88,7 @@ export function ProviderCard({
   actions,
   trailing,
   tags,
-  tagsReadOnly,
+  tagsReadOnly = true,
   children,
   ...data
 }: ProviderCardProps) {

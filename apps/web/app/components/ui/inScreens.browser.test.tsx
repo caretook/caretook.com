@@ -228,10 +228,13 @@ describe("at 420, light", () => {
   test("the timeline's menus: each row's ⋯, and the + menu (which stays on the timeline)", async () => {
     const device = await open(TIMELINE, layout);
     await expect.poll(rows).toBe(4);
-    await menu(rowActions("note"), { name: /^Actions for note at /, items: "Print,Copy link,Delete" });
+    await menu(rowActions("note"), {
+      name: /^Actions for note at /,
+      items: "Manage tags,Print,Copy link,Delete",
+    });
     await menu(rowActions("symptom"), {
       name: /^Actions for symptom at /,
-      items: "Edit,Copy link,Delete",
+      items: "Edit,Manage tags,Copy link,Delete",
     });
     await menu(addButton, { name: "Add to Today", count: 5 });
     expect(device.location()).toBe(TIMELINE);
@@ -336,7 +339,7 @@ describe("at 420, light", () => {
         document.querySelector('main header [data-region="actions"] button[aria-label^="Actions for this"]'),
       )
       .not.toBeNull();
-    await menu(pageActions, { name: "Actions for this note", items: "Add people,Print,Delete" });
+    await menu(pageActions, { name: "Actions for this note", items: "Manage tags,Add people,Print,Delete" });
     await overlay(TIME_CHIP, { name: "When it happened" });
     await userEvent.click(TIME_CHIP());
     await expect
@@ -355,7 +358,7 @@ describe("at 420, light", () => {
     await userEvent.keyboard("{Escape}");
   });
 
-  test("an event's page ⋯: Add people, Reschedule, Cancel event, Print, Delete", async () => {
+  test("an event's page ⋯: Manage tags, Add people, Reschedule, Cancel event, Print, Delete", async () => {
     await open(`/app/groups/${TEST_GROUP.id}/entries/${EVENT.id}`, layout);
     await expect
       .poll(() =>
@@ -364,7 +367,7 @@ describe("at 420, light", () => {
       .not.toBeNull();
     await menu(() => must('main header [data-region="actions"] button[aria-label^="Actions for this"]'), {
       name: "Actions for this event",
-      items: "Add people,Reschedule,Cancel event,Print,Delete",
+      items: "Manage tags,Add people,Reschedule,Cancel event,Print,Delete",
     });
   });
 

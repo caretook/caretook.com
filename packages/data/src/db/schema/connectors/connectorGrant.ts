@@ -58,6 +58,9 @@ export const connectorGrantSchema = pgTable(
       .on(t.userId, t.oauthClientId, t.groupId)
       .where(sql`${t.revokedAt} IS NULL`),
     index("connector_grant_group_idx").on(t.groupId),
+    // The live-unique index leads with user_id, so a lookup by client (the
+    // retention sweep's unused-client check, the client delete's cascade) needs its own.
+    index("connector_grant_oauth_client_idx").on(t.oauthClientId),
     enumCheck("connector_grant_scope_check", t.scope, CONNECTOR_SCOPES),
   ],
 );

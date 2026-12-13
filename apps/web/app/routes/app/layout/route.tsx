@@ -38,6 +38,9 @@ import { useScrolledDown } from "./useScrolledDown";
 /** The install tip's hook (`useInstallTip`), off the first load. */
 const loadInstallTip = layoutChunk((chunks) => chunks.installTip());
 
+/** The stuck notice's hook (`useStuckNotice`), loaded with the frame. */
+const loadStuckNotice = layoutChunk((chunks) => chunks.stuckNotice());
+
 /** The run of a save refused because someone else has signed in: its context, which the run after it shares. */
 let refused: unknown;
 
@@ -94,6 +97,7 @@ export async function clientLoader({ context }: Route.ClientLoaderArgs) {
  * - the toast region (`ToastRegion`, every screen's toasts), and `useUpdateNotice`,
  *   which toasts "A new version is ready" when a new service worker waits;
  * - `InstallTip` (lazy): `useInstallTip`, a toast on how to install the app, on a phone;
+ * - `StuckNotice` (lazy): `useStuckNotice`, a toast with Reload when the local database stops answering after a resume;
  * - `PullToRefresh`: in the installed app, a pull down from the top reloads;
  * - `useKeptFilesRunner`: keeps the user's wanted documents on the device for opening offline.
  *
@@ -179,6 +183,7 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
       {groupFrame && <TabBar groupId={groupFrame} pathname={pathname} jot={quickEntry} />}
       {quickEntry && <JotButton place="corner" />}
       <LayoutChunk on load={loadInstallTip} props={{ userId: user.id }} />
+      <LayoutChunk on load={loadStuckNotice} props={{}} />
       <PullToRefresh />
       <ToastRegion />
     </>

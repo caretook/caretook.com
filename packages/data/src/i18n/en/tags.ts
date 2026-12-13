@@ -9,6 +9,9 @@ export const tags = defineNamespace("tags", {
     remove: "Remove tag {{name}}",
     removed: "Removed tag: {{name}}",
   },
+  menu: {
+    manage: "Manage tags",
+  },
   picker: {
     title: "Tags: {{record}}",
     find: "Find a tag",

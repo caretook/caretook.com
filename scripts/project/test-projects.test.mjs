@@ -179,3 +179,23 @@ describe("scratch tests", () => {
     expect(tracked).toBe("");
   });
 });
+
+describe("what makes `vitest --changed` run every test (B-2033)", () => {
+  it("the root's or a workspace package's package.json, or a Vite config; not a package outside the workspace", async () => {
+    vi.resetModules();
+    const { default: config } = await import("../../vitest.config.ts");
+    /** @type {string[]} */
+    const triggers = /** @type {any} */ (config).test.forceRerunTriggers;
+    // Each glob from the repo's root, as Node's matchesGlob takes no dot folder (.loops/) under `**`.
+    const fromRoot = triggers.map((g) => (g.startsWith(ROOT) ? g.slice(ROOT.length) : g));
+    const fires = (/** @type {string} */ path) => fromRoot.some((g) => matchesGlob(path, g));
+    const workspace = [
+      ...readFileSync(join(ROOT, "pnpm-workspace.yaml"), "utf8").matchAll(/^\s+-\s+"([^"]+)"$/gm),
+    ].map((m) => String(m[1]));
+    expect(workspace.length).toBeGreaterThan(0);
+    for (const glob of workspace) expect(fires(`${glob.replace("*", "any")}/package.json`), glob).toBe(true);
+    expect(fires("package.json")).toBe(true);
+    expect(fires("apps/web/vite.config.ts")).toBe(true);
+    expect(fires("tools/deploy/package.json")).toBe(false);
+  });
+});

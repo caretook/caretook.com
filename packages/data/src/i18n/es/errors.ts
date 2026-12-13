@@ -103,6 +103,10 @@ export default {
         linkTooLong: "Es más tiempo del que puede funcionar un enlace de invitación",
         tooManyUses: "Son más usos de los que puede tener un enlace de invitación",
       },
+      groupAdminService: {
+        staffMember:
+          "Aquí no se puede dar el rol de propietario o administrador de un grupo a una cuenta del personal",
+      },
       joinRequestService: {
         notFound: "Esa solicitud ya no está pendiente",
         notAllowed:

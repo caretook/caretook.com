@@ -1,14 +1,12 @@
 import type { LocalTodo } from "~/lib/todos/todos.sync";
 import type { TodoTreeNode } from "~/lib/todos/todoTreeView";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-
-/** How long after the last tick the ticked rows keep their places. */
-export const TICK_HOLD_MS = 500;
+import { useCallback, useMemo } from "react";
+import { useHold } from "~/lib/core/useHold";
 
 /**
- * The Todos tab's open and done rows, held still while someone ticks down the
- * list (B-1981): from a tick until `TICK_HOLD_MS` after the last one, `open`
+ * The Todos tab's open and done rows, held still (`useHold`) while someone ticks down the
+ * list (B-1981): from a tick until `HOLD_MS` after the last one, `open`
  * and `done` stay the rows they were, so the lists built from them keep every
  * row's place and the next click lands on the row it was aimed at; then the
  * ticked rows move together. `asNow` puts each held row's current self in its
@@ -16,25 +14,11 @@ export const TICK_HOLD_MS = 500;
  * which is never delayed; an untick alone holds nothing.
  */
 export function useHeldRows(groupId: string, liveOpen: LocalTodo[], liveDone: LocalTodo[]) {
-  const [kept, setKept] = useState<{ groupId: string; open: LocalTodo[]; done: LocalTodo[] } | null>(null);
-  const timer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-  // Another group's list is never held by this one's tick.
-  const held = kept?.groupId === groupId ? kept : null;
-
+  const live = useMemo(() => ({ open: liveOpen, done: liveDone }), [liveOpen, liveDone]);
+  const { held, holdFor: hold } = useHold(groupId, live);
   const holdFor = useCallback(
-    async (done: boolean, write: () => Promise<unknown>) => {
-      window.clearTimeout(timer.current);
-      if (done) setKept(held ?? { groupId, open: liveOpen, done: liveDone });
-      try {
-        await write();
-      } finally {
-        // From the write's end, so a slow one's rows don't move before it shows.
-        window.clearTimeout(timer.current);
-        timer.current = window.setTimeout(() => setKept(null), TICK_HOLD_MS);
-      }
-    },
-    [groupId, held, liveOpen, liveDone],
+    (done: boolean, write: () => Promise<unknown>) => hold(write, { keep: done }),
+    [hold],
   );
 
   // The two queries answer apart: a row in both is done, one in neither is shown as it was.

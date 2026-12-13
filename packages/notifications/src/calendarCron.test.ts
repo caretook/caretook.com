@@ -1,6 +1,7 @@
 import { newError } from "@caretook/data";
 import { describe, expect, it, vi } from "vitest";
 import { type CronStep, runCronSteps } from "./calendarCron";
+import { runCronJob } from "./cron";
 
 const NOW = new Date("2026-11-18T18:00:00.000Z");
 
@@ -47,5 +48,14 @@ describe("runCronSteps", () => {
       { name: "after", ok: true, result: "done" },
     ]);
     vi.restoreAllMocks();
+  });
+});
+
+describe("runCronJob's name", () => {
+  it("is a job the health check watches, checked by the type", () => {
+    // A name missing from JOB_MAX_AGE_MS would run unwatched: the typecheck refuses it.
+    // @ts-expect-error an unknown job name
+    const call = () => runCronJob("unwatched", () => null, { record: () => undefined });
+    expect(call).toBeTypeOf("function");
   });
 });

@@ -76,7 +76,6 @@ export function EntryLinkRow({
   authorName,
   authorImage,
   tags,
-  tagsReadOnly,
   onRemove,
 }: {
   groupId: string;
@@ -87,7 +86,6 @@ export function EntryLinkRow({
   authorImage: string | null;
   /** Its tags, from `TodoLinks`' one query. */
   tags?: readonly RowTag[];
-  tagsReadOnly?: boolean;
   /** Writers: unlink it. */
   onRemove?: () => void;
 }) {
@@ -102,7 +100,6 @@ export function EntryLinkRow({
       units={DEFAULT_UNITS}
       open={{ to: appUrls.entry(groupId, entry.id), sheet: false, state: opener }}
       tags={tags}
-      tagsReadOnly={tagsReadOnly}
       elsewhere
       trailing={onRemove && <RemoveLink name={linkedEntryName(entry, text, words)} onRemove={onRemove} />}
       data-todo-link={entry.kind}

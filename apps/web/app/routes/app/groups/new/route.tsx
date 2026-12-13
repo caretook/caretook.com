@@ -12,6 +12,7 @@ import { formString } from "~/lib/core/form";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { rpc } from "~/lib/core/rpc";
+import { useSaveOnce } from "~/lib/core/useSaveOnce";
 import { sessionContext } from "~/lib/auth/session";
 import { waitForMembership } from "~/lib/care-groups/members.sync";
 import { openedNewGroupFromApp } from "~/lib/care-groups/newGroupLink";
@@ -69,6 +70,7 @@ function NewGroupSheet({ userId }: { userId: string }) {
   const location = useLocation();
   const fetcher = useFetcher<ActionResult>();
   const busy = fetcher.state !== "idle";
+  const { submitOnce } = useSaveOnce(fetcher.state, fetcher.data);
   const result = busy ? undefined : fetcher.data;
   const close = () => {
     if (openedNewGroupFromApp(location.state)) void navigate(-1);
@@ -77,7 +79,7 @@ function NewGroupSheet({ userId }: { userId: string }) {
   return (
     <Page>
       <Sheet guardChanges isOpen onOpenChange={(open) => !open && close()} title={t("new.title")}>
-        <fetcher.Form method="post" className="space-y-2" data-new-group-form="">
+        <fetcher.Form method="post" className="space-y-2" data-new-group-form="" onSubmit={submitOnce()}>
           <input type="hidden" name={FOR_USER_FIELD} value={userId} />
           <p className="text-muted text-sm">{t("new.intro")}</p>
           <NewGroupFields issues={result && !result.ok ? result.issues : []} />

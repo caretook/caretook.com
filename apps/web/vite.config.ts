@@ -91,8 +91,8 @@ const dropMarketing = (): Plugin => ({
 });
 
 // Client chunk groups (B-960, B-966, B-965): React, lucide-react's own code, the
-// icons only the app reaches in one `icons` chunk (the public pages never load
-// it), the public pages' icons by page, and the first /app load's small
+// icons only the app reaches in two (`icons` for the first /app load,
+// `icons-pages` for the rest; the public pages never load them), the public pages' icons by page, and the first /app load's small
 // helpers in two chunks. The plugins read which icons each module imports and
 // set the entry signatures the helper groups need. The rules and why: scripts/build/chunks.mjs; `pnpm build:budget`
 // checks the shape.

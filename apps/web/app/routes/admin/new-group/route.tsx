@@ -7,6 +7,7 @@ import { Form, useNavigation } from "react-router";
 import { requireStaff } from "~/.server/admin";
 import { CheckField, Field, FormFooter, Message, Notice } from "~/components/ui";
 import { formString } from "~/lib/core/form";
+import { useSaveOnce } from "~/lib/core/useSaveOnce";
 import { adminFailure, issueFor } from "../adminForms";
 
 // /admin/new-group: staff set up a care group for a family by hand. The
@@ -45,7 +46,9 @@ export async function action({ request }: Route.ActionArgs): Promise<AdminAction
 }
 
 export default function NewGroup({ actionData }: Route.ComponentProps) {
-  const busy = useNavigation().state !== "idle";
+  const { state } = useNavigation();
+  const busy = state !== "idle";
+  const { submitOnce } = useSaveOnce(state, actionData);
   return (
     <AdminCard id="new-group" level={1} title="New care group">
       <Form
@@ -53,10 +56,10 @@ export default function NewGroup({ actionData }: Route.ComponentProps) {
         className="flex flex-col gap-1"
         data-admin-form="newGroup"
         key={actionData?.ok ? "done" : "form"}
-        onSubmit={(event) => {
+        onSubmit={submitOnce((event) => {
           const zone = event.currentTarget.elements.namedItem("timeZone");
           if (zone instanceof HTMLInputElement) zone.value = Intl.DateTimeFormat().resolvedOptions().timeZone;
-        }}
+        })}
       >
         <p className="text-muted text-sm">
           For a family set up by hand. Its owner gets an email invitation; you won't be a member.

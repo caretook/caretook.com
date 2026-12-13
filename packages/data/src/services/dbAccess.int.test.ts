@@ -2,12 +2,12 @@ import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
-import { createUser, ok } from "../../test/fixtures";
+import { createUser, ok, system } from "../../test/fixtures";
 import { getDb } from "../db";
 import { ident, personalAccessSql, randomPassword, schemaTables } from "../db/roles";
 import { adminAuditLogSchema } from "../db/schema";
 import { isError } from "../errors";
-import { dbAccessService } from ".";
+import { dbAccessService, userService } from ".";
 
 // `pnpm db:access`: a staff member's personal role reads but
 // can't write, expires, is dropped by revoke, and each step is audited. The
@@ -78,13 +78,17 @@ describe("dbAccessService", () => {
     const now = new Date();
     const res = ok(await dbAccessService.grant({ ...WHY, email: user.email, hours: 2, password, now }));
     made.add(res.role);
-    expect(res.role).toMatch(/^staff_db_access_[a-z0-9]+_example_com$/);
+    expect(res.role).toMatch(/^staff_db_access_[a-z0-9]+_example_com_[0-9a-f]{8}$/);
 
     const row = await roleRow(res.role);
     expect(row?.rolcanlogin).toBe(true);
     expect(row?.rolvaliduntil && new Date(row.rolvaliduntil).getTime()).toBe(now.getTime() + 2 * 3_600_000);
 
+    // The plain-text password logs in, and an idle session is ended.
     const staff = await connectAs(res.role, password);
+    expect((await staff.query("SHOW idle_session_timeout")).rows).toEqual([
+      { idle_session_timeout: "15min" },
+    ]);
     const read = await staff.query(`SELECT email FROM "user" WHERE id = $1`, [user.id]);
     expect(read.rows).toEqual([{ email: user.email }]);
     const write = await staff.query(`UPDATE "user" SET name = 'x' WHERE id = $1`, [user.id]).then(
@@ -116,6 +120,31 @@ describe("dbAccessService", () => {
     // The password is never in the log.
     expect(JSON.stringify(entry)).not.toContain(password);
   });
+
+  it("gives emails that make the same identifier their own roles, within 63 characters", async () => {
+    const id = randomUUID().slice(0, 8);
+    const long = "l".repeat(60);
+    const pairs = [
+      [`a.b-${id}@example.com`, `a_b-${id}@example.com`],
+      // Alike up to the cut.
+      [`${long}-${id}-one@example.com`, `${long}-${id}-two@example.com`],
+    ];
+    for (const emails of pairs) {
+      const roles = [];
+      for (const email of emails) {
+        ok(await userService.create(system, { email, name: "Alike Example", role: "support" }));
+        const password = randomPassword();
+        const res = ok(await dbAccessService.grant({ ...WHY, email, hours: 1, password }));
+        made.add(res.role);
+        expect(res.role.length).toBeLessThanOrEqual(63);
+        // Postgres would cut a longer name and log in under that.
+        const staff = await connectAs(res.role, password);
+        expect((await staff.query("SELECT current_user AS role")).rows).toEqual([{ role: res.role }]);
+        roles.push(res.role);
+      }
+      expect(new Set(roles).size).toBe(2);
+    }
+  }, 20_000);
 
   it("records the reason and the case id trimmed", async () => {
     const { user } = await createUser("db-trim", "support");

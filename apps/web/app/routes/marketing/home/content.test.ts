@@ -17,8 +17,9 @@ describe("homeContent", () => {
   });
 
   it("leads with the lockup: a two-clause descriptor, and a lead", () => {
-    expect(Object.keys(homeContent.hero.lockup)).toEqual(["descriptor"]);
+    expect(Object.keys(homeContent.hero.lockup)).toEqual(["descriptor", "link"]);
     expect(homeContent.hero.lockup.descriptor).toContain(",");
+    expect(homeContent.hero.lockup.descriptor).toContain(`${homeContent.hero.lockup.link.join(" ")}.`);
     expect("heading" in homeContent.hero).toBe(false);
     expect(nonEmpty(homeContent.hero.lead)).toBe(true);
   });

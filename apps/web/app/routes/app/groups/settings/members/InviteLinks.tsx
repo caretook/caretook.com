@@ -23,6 +23,7 @@ import { accountUrls } from "~/lib/auth/accountUrls";
 import { checkSessionNow } from "~/lib/auth/session";
 import { twoFactorRefusal } from "~/lib/core/api";
 import { rpc } from "~/lib/core/rpc";
+import { useSaveOnce } from "~/lib/core/useSaveOnce";
 import { useFormat } from "~/lib/i18n/useFormat";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -68,6 +69,7 @@ export function CreateLinkButton({
   const [role, setRole] = useState("viewer");
   const fetcher = useFetcher<LinkActionResult>();
   const busy = fetcher.state !== "idle";
+  const { submitOnce } = useSaveOnce(fetcher.state, fetcher.data);
   const result = busy ? undefined : fetcher.data;
   const created = result?.ok && result.created;
 
@@ -110,7 +112,7 @@ export function CreateLinkButton({
           }}
           title={t("link.title")}
         >
-          <fetcher.Form method="post" className="space-y-2" data-link-sheet="">
+          <fetcher.Form method="post" className="space-y-2" data-link-sheet="" onSubmit={submitOnce()}>
             <input type="hidden" name="intent" value="createLink" />
             <input type="hidden" name={FOR_USER_FIELD} value={userId} />
             <p className="text-muted text-sm">{t("link.intro")}</p>

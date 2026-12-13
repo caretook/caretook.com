@@ -1,5 +1,5 @@
-/** A row's link, by selector: a todo's, or a Planner event card's. */
-const todoLink = (id: string) => `[data-todo="${id}"] :is(a[data-todo-title], a[data-planner-todo-open])`;
+/** A row's link, by selector: a todo's title, or a Planner event row's (its whole-row link). */
+const todoLink = (id: string) => `[data-todo="${id}"] a[data-todo-title]`;
 const eventLink = (id: string) => `[data-upcoming-item="${id}"] > a`;
 
 /**

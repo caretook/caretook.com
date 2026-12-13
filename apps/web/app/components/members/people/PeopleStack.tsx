@@ -21,7 +21,8 @@ const peopleOf = (read: Pick<EntryPeopleRead, "roles">): EntryPerson[] =>
  * and, while any is open, how many are needed ("2 needed"). A role counts
  * once: open (`read.open`, nobody current in it) or else filled. `compact` is a
  * card's or row's size. `label` goes before the count ("Going 2", "Roles 1 of
- * 3"); `needed={false}` leaves "N needed" to a control beside it (a card's
+ * 3"); `avatarsLast` puts the avatars after the words, for a right-aligned
+ * line (a card's end: "Roles 1 of 3 [avatars]"); `needed={false}` leaves "N needed" to a control beside it (a card's
  * claim). It runs no query: the caller reads the people
  * (`readEntryPeople`, for roles with `open`) and the group's members.
  */
@@ -32,6 +33,7 @@ export function PeopleStack({
   compact = false,
   label,
   needed: showNeeded = true,
+  avatarsLast = false,
 }: {
   read: Pick<EntryPeopleRead, "roles" | "open">;
   members: readonly MemberRow[];
@@ -41,6 +43,8 @@ export function PeopleStack({
   label?: string;
   /** Whether it says how many are needed. */
   needed?: boolean;
+  /** The avatars after the words: a right-aligned line, ending on them. */
+  avatarsLast?: boolean;
 }) {
   const t = useText(entryMembersText);
   const { nameOf } = usePeopleNames(members);
@@ -61,17 +65,18 @@ export function PeopleStack({
   const open = new Set(read.open.map(({ role }) => role));
   const filled = read.roles.filter(({ role }) => !open.has(role)).length;
   const needed = open.size;
+  const avatars = stack.length > 0 && (
+    <AvatarStack
+      label={formatList(people.map(nameOf))}
+      people={stack}
+      max={3}
+      size={compact ? "xs" : "row"}
+    />
+  );
   const text = `${compact ? "text-xs" : "text-sm"} tabular-nums`;
   return (
     <span className="inline-flex min-w-0 items-center gap-1.5" data-people-stack={count}>
-      {stack.length > 0 && (
-        <AvatarStack
-          label={formatList(people.map(nameOf))}
-          people={stack}
-          max={3}
-          size={compact ? "xs" : "row"}
-        />
-      )}
+      {!avatarsLast && avatars}
       {label && <span className={`${text} text-muted`}>{label}</span>}
       <span className={`${text} font-semibold`} data-people-count>
         {count === "roles" ? t("stack.filled", { filled, total: filled + needed }) : people.length}
@@ -81,6 +86,7 @@ export function PeopleStack({
           {t("stack.needed", { count: needed })}
         </span>
       )}
+      {avatarsLast && avatars}
     </span>
   );
 }

@@ -61,6 +61,9 @@ export const frame = defineNamespace("frame", {
     ready: "A new version is ready",
     reload: "Reload",
   },
+  stuck: {
+    message: "Your notes aren't loading. Reload to fix it.",
+  },
   install: {
     prompt: "Put Caretook on your home screen?",
     steps: "Put Caretook on your home screen: {{steps}}",

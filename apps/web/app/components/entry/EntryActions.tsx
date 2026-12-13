@@ -2,8 +2,22 @@ import type { TimelineEntryKind } from "@caretook/data/schema";
 import type { MenuEntry } from "~/components/ui";
 import type { EntryAction } from "./entryActionItems";
 
-import { Ellipsis } from "lucide-react";
+import {
+  Bell,
+  CalendarClock,
+  CalendarX,
+  ClipboardList,
+  Ellipsis,
+  Link,
+  Pencil,
+  Printer,
+  Repeat,
+  Trash2,
+  Undo2,
+  UserPlus,
+} from "lucide-react";
 import { entries } from "@caretook/data/i18n";
+import { useManageTags } from "~/components/tags";
 import { Menu } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { entryActionItems } from "./entryActionItems";
@@ -29,6 +43,7 @@ export type EntryCancelActions = {
 export function EntryActions({
   kind,
   label,
+  entry,
   onEdit,
   cancel,
   onAddPeople,
@@ -43,6 +58,17 @@ export function EntryActions({
   kind: TimelineEntryKind;
   /** Names the entry for screen readers, e.g. "Actions for note at 2:27 PM". */
   label: string;
+  /**
+   * The entry, for Manage tags (who made it, and its name for the picker);
+   * left out, the menu has no Manage tags. `records`: what Manage tags acts
+   * on instead, all together (a round's doses), `label` naming them.
+   */
+  entry?: {
+    id: string;
+    createdBy: string | null | undefined;
+    label: string;
+    records?: readonly { id: string; createdBy: string | null | undefined }[];
+  };
   /**
    * Opens the edit sheet (symptoms and vitals). For a note or event, only a
    * series visit's: Edit asks Only this visit or This and later visits.
@@ -68,32 +94,42 @@ export function EntryActions({
   hitArea?: boolean;
 }) {
   const t = useText(entries);
+  const manage = useManageTags({
+    target: "entry",
+    label: entry?.label ?? "",
+    records: entry?.records ?? [{ id: entry?.id ?? "", createdBy: entry?.createdBy }],
+  });
   const item = (action: EntryAction): MenuEntry => {
     switch (action) {
       case "edit":
-        return { id: "edit", label: t("menu.edit"), onAction: onEdit };
+        return { id: "edit", label: t("menu.edit"), icon: Pencil, onAction: onEdit };
       case "editSeries":
-        return { id: "edit", label: t("menu.edit"), onAction: onEdit };
+        return { id: "edit", label: t("menu.edit"), icon: Repeat, onAction: onEdit };
       case "reschedule":
-        return { id: "reschedule", label: t("menu.reschedule"), onAction: cancel?.onReschedule };
+        return {
+          id: "reschedule",
+          label: t("menu.reschedule"),
+          icon: CalendarClock,
+          onAction: cancel?.onReschedule,
+        };
       case "cancel":
-        return { id: "cancel", label: t("menu.cancel"), onAction: cancel?.onCancel };
+        return { id: "cancel", label: t("menu.cancel"), icon: CalendarX, onAction: cancel?.onCancel };
       case "uncancel":
-        return { id: "uncancel", label: t("menu.uncancel"), onAction: cancel?.onUncancel };
+        return { id: "uncancel", label: t("menu.uncancel"), icon: Undo2, onAction: cancel?.onUncancel };
       case "addPeople":
-        return { id: "addPeople", label: t("menu.addPeople"), onAction: onAddPeople };
+        return { id: "addPeople", label: t("menu.addPeople"), icon: UserPlus, onAction: onAddPeople };
       case "prepare":
-        return { id: "prepare", label: t("menu.prepare"), onAction: onPrepare };
+        return { id: "prepare", label: t("menu.prepare"), icon: ClipboardList, onAction: onPrepare };
       case "remind":
-        return { id: "remind", label: t("menu.remind"), onAction: onRemind };
+        return { id: "remind", label: t("menu.remind"), icon: Bell, onAction: onRemind };
       case "print":
         return printHref
-          ? { id: "print", label: t("menu.print"), href: printHref }
-          : { id: "print", label: t("menu.print"), onAction: onPrint };
+          ? { id: "print", label: t("menu.print"), icon: Printer, href: printHref }
+          : { id: "print", label: t("menu.print"), icon: Printer, onAction: onPrint };
       case "copyLink":
-        return { id: "copyLink", label: t("menu.copyLink"), onAction: onCopyLink };
+        return { id: "copyLink", label: t("menu.copyLink"), icon: Link, onAction: onCopyLink };
       case "delete":
-        return { id: "delete", label: t("menu.delete"), tone: "danger", onAction: onDelete };
+        return { id: "delete", label: t("menu.delete"), icon: Trash2, tone: "danger", onAction: onDelete };
     }
   };
   const items = entryActionItems(kind, {
@@ -108,19 +144,30 @@ export function EntryActions({
     canPrint: !!(onPrint || printHref),
     canCopyLink: !!onCopyLink,
     canDelete: !!onDelete,
-  }).map(item);
+  }).flatMap((action) => {
+    const built = item(action);
+    // Manage tags comes right after Edit.
+    return action === "edit" || action === "editSeries"
+      ? [built, ...(entry && manage.item ? [manage.item] : [])]
+      : [built];
+  });
+  // With no Edit (a note or event's own page edits it), Manage tags leads.
+  if (entry && manage.item && !items.includes(manage.item)) items.unshift(manage.item);
   return (
-    <Menu
-      label={label}
-      items={items}
-      variant="ghost"
-      size="sm"
-      shape="square"
-      hitArea={hitArea}
-      className="relative z-10 -my-1 shrink-0"
-      data-entry-actions=""
-    >
-      <Ellipsis className="size-4" aria-hidden="true" />
-    </Menu>
+    <>
+      <Menu
+        label={label}
+        items={items}
+        variant="ghost"
+        size="sm"
+        shape="square"
+        hitArea={hitArea}
+        className="relative z-10 -my-1 shrink-0"
+        data-entry-actions=""
+      >
+        <Ellipsis className="size-4" aria-hidden="true" />
+      </Menu>
+      {entry && manage.sheet}
+    </>
   );
 }

@@ -106,7 +106,10 @@ const measure = async () => {
 
   const fill = (selector: string) => rgba(getComputedStyle(el(selector)).fill);
   const stroke = (node: Element) => rgba(getComputedStyle(node).stroke);
-  for (const [i, path] of [...el('[data-probe="logo"]').querySelectorAll("path")].entries()) {
+  // The knockout path is the background color on purpose (it cuts the gap where the check crosses the heart).
+  for (const [i, path] of [
+    ...el('[data-probe="logo"]').querySelectorAll("path:not([data-knockout])"),
+  ].entries()) {
     measured.push([`logo stroke ${i + 1}`, ratio(stroke(path), fill('[data-probe="logo"] rect')), ICON]);
   }
   const disc = fill("[data-jot-icon] circle");

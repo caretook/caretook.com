@@ -94,6 +94,7 @@ export const errors = defineNamespace("errors", {
       linkTooLong: "That's longer than invite links may work",
       tooManyUses: "That's more uses than invite links may have",
     },
+    groupAdminService: { staffMember: "Staff accounts can't be made a group's owner or admin here" },
     joinRequestService: {
       notFound: "That request is no longer waiting",
       notAllowed: "Only the care group's owners and admins can answer requests to join",

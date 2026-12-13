@@ -1,5 +1,5 @@
 import type { DoseDetails, DoseStatus, PlannedDose } from "@caretook/data/schema";
-import type { FormEvent } from "react";
+import type { FormEvent, KeyboardEvent, MouseEvent } from "react";
 import type { DoseDraft } from "~/lib/assistant/quickEntryDraft";
 import type { TimelineEntry } from "~/lib/core/rpc";
 import type { MedicationNameRow } from "~/lib/medications/medications.sync";
@@ -95,7 +95,7 @@ export function DoseForm(props: Props) {
     // An empty draft amount is quick entry asking: the usual dose must not fill it in.
     typed: !!entry || (draft?.amount ?? null) !== null,
   });
-  // Warnings shown for this choice; submitting again with the same ones saves.
+  // Warnings shown for this choice; a new press with the same ones saves.
   const [warnings, setWarnings] = useState<string[]>([]);
   const choose = (value: string) => {
     setChoice(value);
@@ -131,8 +131,28 @@ export function DoseForm(props: Props) {
     }
   };
 
+  // "Log anyway" is a press of its own: the rest of the double click (a click's `detail` counts
+  // its presses) or of the held Enter that showed the warnings doesn't save, as nobody has read them.
+  const ignoreRestOfDoubleClick = (event: MouseEvent<HTMLFormElement>) => {
+    if (!warnings.length || event.detail < 2) return;
+    if ((event.target as Element).closest('button[type="submit"]')) event.preventDefault();
+  };
+  const ignoreHeldEnter = (event: KeyboardEvent<HTMLFormElement>) => {
+    if (!warnings.length || !event.repeat || event.key !== "Enter") return;
+    // In the note, a held Enter is new lines.
+    if (!(event.target instanceof HTMLTextAreaElement)) event.preventDefault();
+  };
+
   return (
-    <Form method="post" ref={formRef} className="space-y-1" noValidate onSubmit={submitOnce(checkWarnings)}>
+    <Form
+      method="post"
+      ref={formRef}
+      className="space-y-1"
+      noValidate
+      onSubmit={submitOnce(checkWarnings)}
+      onClick={ignoreRestOfDoubleClick}
+      onKeyDown={ignoreHeldEnter}
+    >
       {entry ? (
         <p className="font-semibold" data-dose-medication>
           {props.medicationName}

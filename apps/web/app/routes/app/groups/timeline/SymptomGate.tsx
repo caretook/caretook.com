@@ -2,7 +2,7 @@ import type { SymptomGateState } from "./useSymptomGate";
 
 import { useEffect, useId, useRef } from "react";
 import { timelineForms } from "@caretook/data/i18n";
-import { Button } from "~/components/ui";
+import { Button, ownPress } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 
 /**
@@ -47,13 +47,13 @@ export function SymptomGate({
             ref={i === 0 ? first : undefined}
             variant="primary"
             size={size}
-            onClick={() => onUse(type.name)}
+            {...ownPress(() => onUse(type.name))}
             data-use-symptom={type.name}
           >
             {t("gate.use", { name: type.name })}
           </Button>
         ))}
-        <Button size={size} onClick={onAddNew} data-add-symptom="">
+        <Button size={size} {...ownPress(onAddNew)} data-add-symptom="">
           {t("gate.addNew")}
         </Button>
       </div>

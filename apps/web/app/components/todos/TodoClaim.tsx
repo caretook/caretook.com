@@ -12,7 +12,7 @@ import { useTodoClaim } from "./useTodoClaim";
  * Who has a todo, with the control to take it and give it back
  * (`ClaimControl`), for any role: "I'll take it" while it's open and nobody's,
  * the member's chip with an × while it's a claim of their own, else
- * `children`, the caller's own display of the assignee (a writer's
+ * `children`, the caller's own display of the assignee (a row's avatar, `TodoAssignee`; a writer's
  * assignment, another member, a typed name, a done todo). Whether the × shows
  * comes from the rows, not from how a write went: a claim of a todo a writer
  * has assigned to them meanwhile is fine, and leaves no claim.
@@ -23,6 +23,7 @@ export function TodoClaim({
   todo,
   nameOf,
   compact = false,
+  className = "",
   children,
 }: {
   todo: Pick<LocalTodo, "id" | "title" | "assigneeId" | "assigneeName" | "claimed" | "doneAt">;
@@ -30,6 +31,8 @@ export function TodoClaim({
   nameOf: (userId: string) => string;
   /** A list row's size. */
   compact?: boolean;
+  /** Its spacing and alignment where it sits (a row's end right-aligns its wrapped lines). */
+  className?: string;
   /** The assignee, where there's nothing to take or give back. */
   children: ReactNode;
 }) {
@@ -41,7 +44,7 @@ export function TodoClaim({
     <div
       ref={region}
       tabIndex={acted ? -1 : undefined}
-      className="flex max-w-full min-w-0 flex-wrap items-center gap-1.5 outline-none"
+      className={`flex max-w-full min-w-0 flex-wrap items-center gap-1.5 outline-none ${className}`}
       data-todo-claim=""
     >
       {open || mine ? (

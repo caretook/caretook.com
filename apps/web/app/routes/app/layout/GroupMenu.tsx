@@ -3,7 +3,7 @@ import type { MyGroup } from "~/lib/core/rpc";
 import type { clientLoader as layoutLoader } from "./route";
 import type { MenuPeriod } from "./GroupMenuPeriod";
 import type { SetupMenu } from "./SetupMenuStep";
-import type { GroupRow } from "~/lib/timeline/timeline.sync";
+import type { GroupRow } from "~/lib/care-groups/myGroups.sync";
 
 import { ChevronDown, MapPin, Plus, Settings, UserRound } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
@@ -13,7 +13,7 @@ import { isOwnerRole } from "@caretook/data/permissions";
 import { Menu, SEPARATOR } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useText } from "~/lib/i18n/useText";
-import { toMyGroup } from "~/lib/timeline/timeline.sync";
+import { toMyGroup } from "~/lib/care-groups/myGroups.sync";
 import { NEW_GROUP_LINK_STATE } from "~/lib/care-groups/newGroupLink";
 import { LayoutChunk, layoutChunk, startChunk } from "./layoutChunk";
 import { NO_GROUPS } from "./useFrameGroup";

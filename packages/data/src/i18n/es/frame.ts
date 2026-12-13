@@ -70,6 +70,9 @@ export default {
       ready: "Hay una nueva versión lista",
       reload: "Recargar",
     },
+    stuck: {
+      message: "Tus notas no se están cargando. Recarga para solucionarlo.",
+    },
     install: {
       prompt: "¿Quieres poner Caretook en tu pantalla de inicio?",
       steps: "Pon Caretook en tu pantalla de inicio: {{steps}}",

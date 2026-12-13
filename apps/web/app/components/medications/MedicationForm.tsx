@@ -20,6 +20,7 @@ import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { CONDITION_IDS_PATH } from "~/lib/profiles/medicationConditions.sync";
 import { ConditionsField } from "./ConditionsField";
+import { useSaveOnce } from "~/lib/core/useSaveOnce";
 import { FIELD, isFieldIssue } from "~/lib/medications/medicationFormData";
 import { ProviderPickerField } from "./ProviderPickerField";
 import { revealInSchedule, ScheduleFields } from "./ScheduleFields";
@@ -139,6 +140,7 @@ export function MedicationForm({
   const t = useText(medications);
   const words = useWords();
   const fetcher = useFetcher<ActionResult | CreateResult>();
+  const { submitOnce } = useSaveOnce(fetcher.state, fetcher.data);
   const formRef = useRef<HTMLFormElement>(null);
   const result = fetcher.state === "idle" ? fetcher.data : undefined;
   const issues = result && !result.ok ? result.issues : [];
@@ -363,7 +365,14 @@ export function MedicationForm({
   );
 
   return (
-    <fetcher.Form method="post" ref={formRef} className="space-y-1" noValidate data-medication-form>
+    <fetcher.Form
+      method="post"
+      ref={formRef}
+      className="space-y-1"
+      noValidate
+      onSubmit={submitOnce()}
+      data-medication-form
+    >
       <input type="hidden" name="intent" value={medication ? "update" : "create"} />
 
       {/* Every panel stays mounted: hidden tabs keep their values, submit them and count for Discard. */}

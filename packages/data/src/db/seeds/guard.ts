@@ -1,3 +1,5 @@
+import { environmentName } from "../environmentMarker";
+
 /**
  * Where the fictional seed may run. Pure, so the rules have
  * unit tests; `seed()` applies them before anything connects.
@@ -7,6 +9,9 @@
  *   `SEED_USER_PASSWORD`: staging is public, and the dev password is in this repo.
  *   And with `INVITE_LINK_KEY`, so the seeded link invite is sealed with the
  *   key staging's server opens it with (B-830).
+ * - Only on a database whose marker (`database_environment`) names this `APP_ENV`
+ *   (`local` when unset): the refusal follows the database, not the label (B-1173).
+ *   A hosted database with no marker refuses; a local one with none may be seeded.
  * - Otherwise only a local database, and never with `NODE_ENV=production`.
  */
 
@@ -21,10 +26,18 @@ export type SeedEnv = {
   DATABASE_URL?: string;
   SEED_USER_PASSWORD?: string;
   INVITE_LINK_KEY?: string;
+  /** The database's environment marker (`readMarker()`), null when it has none. */
+  marker: string | null;
 };
 
 export type SeedRefusal =
-  "db:seed:production" | "db:seed:notLocal" | "db:seed:password" | "db:seed:appEnv" | "db:seed:linkKey";
+  | "db:seed:production"
+  | "db:seed:notLocal"
+  | "db:seed:password"
+  | "db:seed:appEnv"
+  | "db:seed:linkKey"
+  | "db:seed:marker"
+  | "db:seed:noMarker";
 
 const isLocal = (url: string | undefined) => {
   try {
@@ -38,7 +51,9 @@ const isLocal = (url: string | undefined) => {
 export const seedRefusal = (env: SeedEnv): SeedRefusal | null => {
   const appEnv = env.APP_ENV?.trim();
   if (appEnv === "production") return "db:seed:production";
+  if (env.marker !== null && env.marker !== environmentName(appEnv)) return "db:seed:marker";
   if (appEnv === "staging") {
+    if (env.marker === null && !isLocal(env.DATABASE_URL)) return "db:seed:noMarker";
     const password = env.SEED_USER_PASSWORD?.trim();
     if (!password || password === DEV_SEED_PASSWORD) return "db:seed:password";
     return env.INVITE_LINK_KEY?.trim() ? null : "db:seed:linkKey";

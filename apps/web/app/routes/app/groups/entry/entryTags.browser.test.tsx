@@ -9,8 +9,8 @@ import { at, fx, recordTag, tag, TEST_GROUP } from "../../../../../test/fixtures
 import * as entryRoute from "./route";
 
 // Tags on the entry page, with quick tags: every
-// chip under the time, for every role; for whoever may tag it, an × on each
-// chip and "Add tag" opening the picker (`QuickTags`), and no Tags in ⋯. The
+// chip under the time, plain, for every role; whoever may tag it does so
+// from ⋯ → Manage tags (the picker). The
 // chips follow live. Adding a tag in the picker gives it a color no other
 // group tag has. The rows' chips and the roles in full are
 // timeline/timelineTags.browser.test.tsx's.
@@ -59,7 +59,9 @@ const MENU = () =>
   );
 const menuItems = () => [...document.querySelectorAll("[role=menuitem]")].map((m) => m.textContent?.trim());
 const openPicker = async () => {
-  await userEvent.click(page.getByRole("button", { name: "Add tag" }));
+  await userEvent.click(await found(MENU));
+  await waitUntil(() => menuItems().length > 0, "the menu");
+  await userEvent.click(page.getByRole("menuitem", { name: "Manage tags" }));
   await found(() => document.querySelector("[data-tag-picker]"));
 };
 const linksOf = async (device: Awaited<ReturnType<typeof openEntry>>, entryId: string) =>
@@ -71,13 +73,16 @@ const linksOf = async (device: Awaited<ReturnType<typeof openEntry>>, entryId: s
   ).map((r) => r.name);
 
 describe("tags on the entry page", () => {
-  test("a caretaker removes a tag with one tap on its chip and adds one through Add tag; ⋯ has no Tags", async () => {
+  test("a caretaker's chips are plain; Manage tags removes and adds a tag", async () => {
     const device = await openEntry("caretaker");
     await expect.poll(chips).toBe("Knee,Urgent");
-    expect(tagButtons()).toEqual(["Remove tag Knee", "Remove tag Urgent", "Add tag"]);
+    expect(tagButtons()).toEqual([]);
 
-    await userEvent.click(page.getByRole("button", { name: "Remove tag Urgent" }));
+    await openPicker();
+    await userEvent.click(page.getByRole("checkbox", { name: "Urgent" }));
     await device.settle();
+    await userEvent.click(page.getByRole("button", { name: "Done", exact: true }));
+    await expect.poll(() => document.querySelector("[data-tag-picker]")).toBeNull();
     await expect.poll(chips).toBe("Knee");
     expect(await linksOf(device, VISIT.id)).toEqual(["Knee"]);
     expect((await device.queued()).some((w) => w.type === "record_tag" && w.op === "DELETE")).toBe(true);
@@ -88,10 +93,6 @@ describe("tags on the entry page", () => {
     await expect.poll(chips).toBe("Care home move,Knee");
     expect(document.querySelector('[data-region="tags"] [data-tag-more]')).toBeNull();
     await userEvent.click(page.getByRole("button", { name: "Done", exact: true }));
-
-    await userEvent.click(await found(MENU));
-    await waitUntil(() => menuItems().length > 0, "the menu");
-    expect(menuItems()).not.toContain("Tags");
   });
 
   test("adding a tag in the picker writes the one color no other group tag has", async () => {
@@ -131,7 +132,7 @@ describe("tags on the entry page", () => {
     expect(chip(URGENT.id).dataset.tagColor).toBeUndefined();
   });
 
-  test("a viewer sees the chips and no buttons, and ⋯ has no Tags", async () => {
+  test("a viewer sees the chips and no buttons, and ⋯ has no Manage tags", async () => {
     await openEntry("viewer");
     await expect.poll(chips).toBe("Knee,Urgent");
     expect(tagButtons()).toEqual([]);
@@ -140,17 +141,22 @@ describe("tags on the entry page", () => {
     expect(menuItems()).toEqual(["Print"]);
   });
 
-  test("an Easy helper gets the buttons on their own entry only", async () => {
+  test("an Easy helper gets Manage tags on their own entry only", async () => {
     const own = await openEntry("easy_helper");
     await expect.poll(chips).toBe("Knee,Urgent");
-    expect(tagButtons()).toEqual(["Remove tag Knee", "Remove tag Urgent", "Add tag"]);
-    await userEvent.click(page.getByRole("button", { name: "Remove tag Knee" }));
+    expect(tagButtons()).toEqual([]);
+    await openPicker();
+    await userEvent.click(page.getByRole("checkbox", { name: "Knee" }));
     await own.settle();
+    await userEvent.click(page.getByRole("button", { name: "Done", exact: true }));
     await expect.poll(chips).toBe("Urgent");
     await own.screen.unmount();
 
     await openEntry("easy_helper", world(), SAMS.id);
     await expect.poll(chips).toBe("Knee");
     expect(tagButtons()).toEqual([]);
+    await userEvent.click(await found(MENU));
+    await waitUntil(() => menuItems().length > 0, "the menu");
+    expect(menuItems()).not.toContain("Manage tags");
   });
 });

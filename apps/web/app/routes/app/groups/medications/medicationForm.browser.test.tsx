@@ -283,7 +283,8 @@ describe("adding", () => {
     await pickProvider("prescriber", "Dr. Ada Moss", 'Add "Dr. Ada Moss" as a new prescriber');
     await expect.poll(() => pickerChip("prescriber")).toBe(chosenLabel("Dr. Ada Moss", { isNew: true }));
     const before = (await device.queued()).length;
-    await userEvent.click(submit());
+    // A double click still writes one: the queue below holds one of each.
+    await userEvent.dblClick(submit());
 
     const id = await savedOpens(device, "Sertraline");
     await expect.poll(() => document.querySelector("main h1")?.textContent).toBe("Sertraline 25 mg");
@@ -337,8 +338,7 @@ describe("adding", () => {
 
 describe("editing", () => {
   const openEdit = async (device: Awaited<ReturnType<typeof open>>) => {
-    await waitUntil(() => !!document.querySelector<HTMLElement>("main [data-edit-medication]"), "Edit");
-    await userEvent.click(getByCss("main [data-edit-medication]"));
+    await pageAction(TITLE, "Edit");
     await waitUntil(() => !!FORM(), "the edit sheet");
     expect(device.location()).toBe(`${LIST}/${LOSARTAN.id}/edit`);
   };
@@ -581,8 +581,7 @@ describe("the status actions", () => {
       "stopped",
     ]);
 
-    await waitUntil(() => !!document.querySelector<HTMLElement>("main [data-edit-medication]"), "Edit");
-    await userEvent.click(getByCss("main [data-edit-medication]"));
+    await pageAction(TITLE, "Edit");
     await waitUntil(() => !!SHEET()?.querySelector("[data-status-actions]"), "the sheet's status actions");
     const restart = [...SHEET()!.querySelectorAll<HTMLButtonElement>("[data-status-actions] button")].find(
       (b) => b.textContent?.trim() === "Restart",
@@ -697,7 +696,7 @@ describe("deleting, whichever comes first", () => {
     const device = await open(medicationUrl(LOSARTAN.id), { route: routes });
     if (on === "page") await pageAction(TITLE, "Delete");
     else {
-      await userEvent.click(getByCss("main [data-edit-medication]"));
+      await pageAction(TITLE, "Edit");
       await waitUntil(() => !!FORM(), "the edit sheet");
       await userEvent.fill(await found(() => field("dose")), "2 tablets");
       await userEvent.click(
@@ -873,7 +872,7 @@ describe("a viewer", () => {
       "the page",
     );
     expect(document.querySelector<HTMLElement>('main header [data-region="actions"]')).toBeNull();
-    expect(document.querySelector<HTMLElement>("[data-edit-medication]")).toBeNull();
+    expect(document.querySelector<HTMLElement>('main button[aria-label^="Actions for"]')).toBeNull();
   });
 });
 

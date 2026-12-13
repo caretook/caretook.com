@@ -75,7 +75,7 @@ function QuickTagsView({
   const editable = !readOnly && canTagRecord(group.role, { target, createdBy }, group.userId);
   if (!editable) return <TagChips tags={tags} max={max} className={className} />;
 
-  const pick = () => picker.ask({ target, recordId, label });
+  const pick = () => picker.ask({ target, recordIds: [recordId], label });
   const remove = async (tag: QuickTag) => {
     setError(null);
     const db = getSync();

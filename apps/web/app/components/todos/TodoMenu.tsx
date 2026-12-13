@@ -2,10 +2,11 @@ import type { Words } from "@caretook/data/i18n";
 import type { MenuEntry } from "~/components/ui";
 import type { LocalTodo, RemovedTodos } from "~/lib/todos/todos.sync";
 
-import { Ellipsis, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { Ellipsis, ListPlus, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import { ENGLISH, tallyText, todos as todoText } from "@caretook/data/i18n";
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
+import { useManageTags } from "~/components/tags";
 import { Menu, Message } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
@@ -37,7 +38,9 @@ const recordDelete = (removed: RemovedTodos) =>
 
 /**
  * A writer's ⋯ on a todo (B-1022): the one menu on its rows (`TodoRow`) and
- * its page's header. Edit opens the edit sheet, which closes back to where
+ * its page's header. Add subtask (with `onAddSubtask`: a row's, opening its
+ * quick add) comes first; Manage tags (`useManageTags`, for whoever
+ * `canTagRecord` allows) after Edit. Edit opens the edit sheet, which closes back to where
  * it was opened (the list under it keeps its chip and scroll); Reopen, once
  * it's done; Delete, at once, with its subtasks (every level), its toast
  * offering Undo ("Deleted: … and 2 subtasks"), or, for an open repeating
@@ -50,11 +53,14 @@ const recordDelete = (removed: RemovedTodos) =>
  */
 export function TodoMenu({
   todo,
+  onAddSubtask,
   onDelete,
   onDeleteFailed,
   className = "",
 }: {
-  todo: Pick<LocalTodo, "id" | "groupId" | "title" | "doneAt" | "repeatRule">;
+  todo: Pick<LocalTodo, "id" | "groupId" | "title" | "doneAt" | "repeatRule" | "createdBy">;
+  /** Add subtask: given where the todo may take one here (a row opens its quick add). */
+  onAddSubtask?: () => void;
   onDelete?: () => void;
   onDeleteFailed?: () => void;
   /** Outer classes for the trigger (a margin). */
@@ -70,6 +76,12 @@ export function TodoMenu({
   const [asked, setAsked] = useState(false);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const manage = useManageTags({
+    target: "todo",
+    recordId: todo.id,
+    label: todo.title,
+    createdBy: todo.createdBy,
+  });
   if (!group.canWrite) return null;
 
   const done = !!todo.doneAt;
@@ -119,7 +131,14 @@ export function TodoMenu({
     setOpen(true);
   };
   const items: MenuEntry[] = [
+    !!onAddSubtask && {
+      id: "add-subtask",
+      label: t("menu.addSubtask"),
+      icon: ListPlus,
+      onAction: onAddSubtask,
+    },
     { id: "edit", label: t("menu.edit"), icon: Pencil, onAction: edit },
+    manage.item,
     done && {
       id: "reopen",
       label: t("menu.reopen"),
@@ -145,6 +164,7 @@ export function TodoMenu({
         <Ellipsis className="size-4" aria-hidden="true" />
       </Menu>
       {message && <Message tone="error">{message}</Message>}
+      {manage.sheet}
       {asked && (
         <RepeatDeleteDialog
           open={open}

@@ -111,7 +111,15 @@ describe("the page", () => {
     expect(
       document.querySelector<HTMLElement>('main [role=toolbar][aria-label="Formatting"]'),
     ).not.toBeNull();
-    expect(document.querySelector<HTMLElement>("main header a[data-edit-provider]")).not.toBeNull();
+    // Edit is in the ⋯ (with an icon), not a button beside it; so are Manage tags and Copy.
+    expect(document.querySelector(`main a[href="${providerUrl(WESTSIDE.id)}/edit"]`)).toBeNull();
+    await openActions();
+    expect(menuItems()).toEqual(["Edit", "Manage tags", "Copy to another group"]);
+    expect(document.querySelectorAll("[role=menuitem] svg")).toHaveLength(3);
+    // The page's chips are plain.
+    expect(
+      document.querySelector("main header [data-quick-tag-add], main header [data-tag-remove]"),
+    ).toBeNull();
   });
 
   test("a clinician: both numbers and the email, her practice as a link that opens its page", async () => {
@@ -181,7 +189,8 @@ describe("the page", () => {
     );
     await device.settle();
     expect(avatars()).toEqual([SAM.id]);
-    await userEvent.click(getByCss("main header a[data-edit-provider]"));
+    await openActions();
+    await userEvent.click(page.getByRole("menuitem", { name: "Edit" }));
     await waitUntil(() => !!FORM(), "the edit sheet");
     expect(device.location()).toBe(`${providerUrl(WESTSIDE.id)}/edit`);
     await expect
@@ -244,7 +253,7 @@ describe("the notes", () => {
     await expect.poll(() => NOTES()?.getAttribute("contenteditable")).toBe("false");
     await expect.poll(() => NOTES()?.getAttribute("aria-readonly")).toBe("true");
     expect(document.querySelector<HTMLElement>('main [role=toolbar][aria-label="Formatting"]')).toBeNull();
-    expect(document.querySelector<HTMLElement>("main header a[data-edit-provider]")).toBeNull();
+    expect(ACTIONS()).toBeNull();
   });
 });
 
@@ -366,7 +375,7 @@ describe("Copy to another group", () => {
     expect(await secondNames(device.db)).toEqual(["dr. samuel  patel", "Dr. Grace Lindqvist"].sort());
   });
 
-  test("hidden for a viewer here, with no other group, and when every other group is a viewer role", async () => {
+  test("no ⋯ for a viewer; without another group to write in, the ⋯ lacks Copy", async () => {
     let device = await open(providerUrl(PATEL.id), { role: "viewer" });
     await waitUntil(() => !!NOTES(), "the page");
     expect(ACTIONS()).toBeNull();
@@ -375,9 +384,10 @@ describe("Copy to another group", () => {
     device = await open(providerUrl(PATEL.id), { role: "caretaker", fixtures: [directory(), SAM] });
     await waitUntil(() => !!NOTES(), "the page");
     await device.settle();
-    // No copy target and no Tags in the ⋯ (tags are the header's `QuickTags`): no ⋯ at all, Edit still there.
-    expect(ACTIONS()).toBeNull();
-    expect(document.querySelector("main header [data-edit-provider]")).not.toBeNull();
+    // No copy target: the ⋯ still lists Edit and Manage tags, and no Copy.
+    await openActions();
+    expect(menuItems()).toEqual(["Edit", "Manage tags"]);
+    await userEvent.keyboard("{Escape}");
     await device.screen.unmount();
 
     device = await open(providerUrl(PATEL.id), {
@@ -386,7 +396,8 @@ describe("Copy to another group", () => {
     });
     await waitUntil(() => !!NOTES(), "the page");
     await device.settle();
-    expect(ACTIONS()).toBeNull();
+    await openActions();
+    expect(menuItems()).toEqual(["Edit", "Manage tags"]);
   });
 });
 

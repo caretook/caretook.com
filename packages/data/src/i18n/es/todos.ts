@@ -66,9 +66,6 @@ export default {
       noMatch: "Nada que vincular coincide",
     },
     row: {
-      open: "Abrir la tarea {{title}}, {{line}}",
-      overdue: "Vencida",
-      allDay: "Todo el día",
       repeats: "Se repite",
       partOf: "Parte de <parent>{{title}}</parent>",
       progress_one: "{{done}} de {{count}} hecha",
@@ -85,7 +82,13 @@ export default {
       parentReady: "¿Marcar también “{{title}}” como hecha?",
       markDone: "Marcar como hecha",
     },
-    menu: { label: "Acciones para {{title}}", edit: "Editar", reopen: "Reabrir", delete: "Eliminar" },
+    menu: {
+      label: "Acciones para {{title}}",
+      addSubtask: "Agregar subtarea",
+      edit: "Editar",
+      reopen: "Reabrir",
+      delete: "Eliminar",
+    },
     repeatDelete: {
       title: "¿Eliminar esta tarea que se repite?",
       message:
@@ -95,6 +98,7 @@ export default {
     },
     quickAdd: {
       addTo: "Agregar una subtarea a {{title}}",
+      close: "Dejar de agregar subtareas a {{title}}",
       todo: { label: "Nueva tarea", placeholder: "Agrega una tarea", add: "Agregar tarea" },
       subtask: { label: "Nueva subtarea", placeholder: "Agrega una subtarea", add: "Agregar subtarea" },
       adding: "Agregando…",

@@ -24,14 +24,16 @@ const partOf = (read: EntryPeopleRead, keep: (role: EntryRole) => boolean): Entr
 });
 
 /**
- * A card's people, on one line: the caretakers' avatars and count ("Going 2",
- * a note's "With 1"), then on an event the roles' holders and "Roles 1 of 3"
- * (`PeopleStack`, compact), then the one control for the open roles. With one
+ * A card's people, on one line: the caretakers' count and avatars ("Going 2
+ * [avatars]", a note's "With 1"), then on an event "Roles 1 of 3" and the
+ * roles' holders (`PeopleStack`, compact, avatars last as the line is
+ * right-aligned), then the one control for the open roles. With one
  * open, it is "<Role> needed · I'll take it" (`ClaimControl`), taking it in
  * one tap; with more, "N needed" opens a menu of them, each with I'll take
  * it. Taken, the role shows only in the counts: giving it back is on the
- * entry's page, so the card has no chips or ×. On a narrow card the line
- * wraps between its parts (each stack, the control), never inside one.
+ * entry's page, so the card has no chips or ×. It is right-aligned (the
+ * card's end, `RowEnd`): on a narrow card the line wraps between its parts
+ * (each stack, the control), never inside one, still to the right.
  *
  * It runs no query: the caller reads the people (`readEntryPeople`) and the
  * group's members. Nothing when there's no one and nothing open; once a
@@ -72,6 +74,7 @@ export function CardPeople({
         read={caretakers}
         members={members}
         compact
+        avatarsLast
         label={roleWord(event ? "going" : "with")}
       />
     ),
@@ -82,6 +85,7 @@ export function CardPeople({
         members={members}
         count="roles"
         compact
+        avatarsLast
         needed={false}
         label={t("sections.roles")}
       />
@@ -91,8 +95,8 @@ export function CardPeople({
 
   return (
     <div ref={region} tabIndex={-1} className="min-w-0 outline-none" data-entry-people="">
-      <div className="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1 whitespace-nowrap">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
+      <div className="flex w-full min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-1 whitespace-nowrap">
+        <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-1.5 gap-y-1">
           {summaries.map((summary, i) => (
             <span key={i} className="inline-flex items-center gap-1.5">
               {i > 0 && (

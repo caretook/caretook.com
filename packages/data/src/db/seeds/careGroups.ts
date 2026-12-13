@@ -10,6 +10,7 @@ const seedAudits = { createdBy: SYSTEM_USER.id, updatedBy: SYSTEM_USER.id };
 // Fixed ids keep the seed idempotent and easy to reference in dev.
 export const DEV_GROUP_ID = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c0001";
 export const DEV_RECIPIENT_ID = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c0002";
+export const DEV_GROUP_NAME = "Edie's Family";
 
 // One member per role. admin@example.com (Caretook staff) is deliberately
 // not a member: staff get no access to care data by default.
@@ -26,7 +27,7 @@ export const seed = async () => {
 
   await db
     .insert(careGroupSchema)
-    .values({ id: DEV_GROUP_ID, name: "Dev Family", ...seedAudits })
+    .values({ id: DEV_GROUP_ID, name: DEV_GROUP_NAME, ...seedAudits })
     .onConflictDoNothing({ target: careGroupSchema.id });
 
   await db

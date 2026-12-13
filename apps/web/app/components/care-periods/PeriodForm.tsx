@@ -12,6 +12,7 @@ import { DateTimeField } from "~/components/ui/date";
 import { useLanguage, useText } from "~/lib/i18n/useText";
 import { carePeriods, common } from "@caretook/data/i18n";
 import { periodTypeText } from "~/lib/care-periods/periodDisplay";
+import { useSaveOnce } from "~/lib/core/useSaveOnce";
 import { FIELD, isFieldIssue } from "~/lib/care-periods/periodFormData";
 import { PlacePickerField } from "./PlacePickerField";
 
@@ -52,6 +53,7 @@ export function PeriodForm({
     [language],
   );
   const fetcher = useFetcher<ActionResult>();
+  const { submitOnce } = useSaveOnce(fetcher.state, fetcher.data);
   const formRef = useRef<HTMLFormElement>(null);
   const result = fetcher.state === "idle" ? fetcher.data : undefined;
   const issues = result && !result.ok ? result.issues : [];
@@ -97,7 +99,14 @@ export function PeriodForm({
       : undefined;
 
   return (
-    <fetcher.Form method="post" ref={formRef} className="space-y-1" noValidate data-period-form>
+    <fetcher.Form
+      method="post"
+      ref={formRef}
+      className="space-y-1"
+      noValidate
+      onSubmit={submitOnce()}
+      data-period-form
+    >
       <ChoiceGroup<CarePeriodType | "">
         name={FIELD.type}
         label={t("form.type")}

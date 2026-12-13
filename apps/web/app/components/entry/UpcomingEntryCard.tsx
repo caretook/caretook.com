@@ -12,6 +12,7 @@ import { EntryBody } from "./EntryBody";
 import { AuthorCircle, AuthorFilterLink, KindFilterLink, KindIcon } from "./KindIcon";
 import { RepeatMark } from "./RepeatMark";
 import { EntryMenu } from "./EntryAside";
+import { RowEnd } from "./RowEnd";
 import { RowTags } from "./TimelineEntryRow";
 
 /** Where a card's event is, on one line, and the provider it came from when it isn't its own. */
@@ -23,7 +24,7 @@ export type UpcomingCardExtras = {
   now: Date;
   /** Opens visit prep (the ⋯ menu's Prepare; writers, upcoming events). */
   onPrepare?: () => void;
-  /** The easy roles' Planner: no ⋯ menu or filter links, tags as chips only. */
+  /** The easy roles' Planner: no ⋯ menu (so no Manage tags) or filter links. */
   readOnly?: boolean;
   /** Its place, already on one line. */
   place?: UpcomingPlace | null;
@@ -33,7 +34,7 @@ export type UpcomingCardExtras = {
   rescheduledTo?: { id: string; label: string };
   /** The history state its page opens with (the Planner's return, B-690). */
   openState?: unknown;
-  /** The footer's left side (the Planner's Call and Directions); the author's avatar ends it. */
+  /** The last line's left side (the Planner's Call and Directions); the author's avatar ends it. */
   footer?: ReactNode;
 };
 
@@ -43,10 +44,12 @@ export type UpcomingCardExtras = {
  * the left and the ⋯ menu (`EntryMenu`, Copy link for every role) on the
  * right. Between them its time on one line ("10:30 AM–11:15 AM", "All day",
  * or "Now · until 11:15 AM") with the repeat mark, the entry's body with its
- * "with …" line, its place, its tags (`RowTags`), its people (the entry page's order) and "Cancelled" with
- * the rescheduled link. A `footer` (Call and Directions) has the author's avatar
- * (the timeline's: a filter) on its right; with none, the avatar ends the
- * last line, under the menu. The whole card opens the entry's page with
+ * "with …" line, its place, its tags (`RowTags`, plain pills: Manage tags is
+ * in the ⋯) and "Cancelled" with the rescheduled link. Its end (`RowEnd`),
+ * under all that and the ⋯: its people (the entry page's order),
+ * right-aligned, above the author's avatar (the timeline's: a filter) in the
+ * card's bottom-right corner, with a `footer` (Call and Directions) on the
+ * avatar's left. The whole card opens the entry's page with
  * `openState`. `readOnly` shows the kind and avatar without their filter
  * links, so a tap on the avatar opens the card.
  */
@@ -77,8 +80,6 @@ export function UpcomingEntryCard({
   const inProgress = !cancelled && entryTiming(entry, now) === "now";
   const when = inProgress ? nowLabel(entry, {}, language) : timeRange(entry, {}, language);
   const title = upcomingTitle(entry);
-  const hasFooter = Boolean(footer);
-  const hasSide = !readOnly || !hasFooter;
   // The easy roles' plain avatar keeps the name as its label and tooltip, as the Planner's always had.
   const author = readOnly ? (
     <AuthorCircle
@@ -94,7 +95,7 @@ export function UpcomingEntryCard({
 
   return (
     <li
-      className={`relative isolate grid gap-x-2.5 gap-y-1 px-3 py-2 ${hasSide ? "grid-cols-[auto_minmax(0,1fr)_auto]" : "grid-cols-[auto_minmax(0,1fr)]"}`}
+      className={`relative isolate grid gap-x-2.5 gap-y-1 px-3 py-2 ${readOnly ? "grid-cols-[auto_minmax(0,1fr)]" : "grid-cols-[auto_minmax(0,1fr)_auto]"}`}
       data-upcoming-item={entry.id}
       data-cancelled={cancelled ? "" : undefined}
     >
@@ -130,12 +131,7 @@ export function UpcomingEntryCard({
             )}
           </p>
         )}
-        <RowTags entry={entry} tags={tags} readOnly={readOnly} className="mt-2" />
-        {people && (
-          <div className="pointer-events-none relative z-10 mt-2 mb-1.5 empty:hidden [&_button]:pointer-events-auto">
-            {people}
-          </div>
-        )}
+        <RowTags entry={entry} tags={tags} readOnly className="mt-2" />
         {cancelled && (
           <p className="text-sm" data-cancelled-label>
             <Badge tone={STATUS_TONE.past}>{cancelled}</Badge>
@@ -155,28 +151,22 @@ export function UpcomingEntryCard({
           </p>
         )}
       </div>
-      {hasSide && (
-        <div className="flex flex-col items-end gap-1">
-          {!readOnly && (
-            <EntryMenu
-              entry={entry}
-              label={t("menu.actionsFor", { title })}
-              onEdit={onEdit}
-              cancel={cancel}
-              onPrepare={onPrepare}
-              onRemind={onRemind}
-              onDelete={onDelete}
-            />
-          )}
-          {!hasFooter && <div className="mt-auto flex">{author}</div>}
+      {!readOnly && (
+        <div className="flex flex-col items-end">
+          <EntryMenu
+            entry={entry}
+            label={t("menu.actionsFor", { title })}
+            onEdit={onEdit}
+            cancel={cancel}
+            onPrepare={onPrepare}
+            onRemind={onRemind}
+            onDelete={onDelete}
+          />
         </div>
       )}
-      {hasFooter && (
-        <div className="col-start-2 col-end-[-1] flex items-center justify-between gap-2" data-row-footer>
-          {footer}
-          {author}
-        </div>
-      )}
+      <RowEnd author={author} start={footer} className="col-start-2 col-end-[-1]">
+        {people}
+      </RowEnd>
     </li>
   );
 }

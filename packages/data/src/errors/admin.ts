@@ -107,6 +107,11 @@ export const ADMIN_ERRORS = {
     message: "They already have that role.",
     statusCode: 409,
   },
+  // 409, not 403: the page shows the message as it is.
+  "groupAdminService:staffMember": {
+    message: "Staff accounts can't be made a group's owner or admin here",
+    statusCode: 409,
+  },
   "settings:signupClosed": {
     message: "This isn't available right now. Try again later.",
     statusCode: 403,
@@ -145,5 +150,20 @@ export const ADMIN_ERRORS = {
   },
   "dbAccess:failed": {
     message: "Failed to change database access",
+  },
+  "jobRunModel:record": {
+    message: "Failed to record the job's run",
+  },
+  "jobRunModel:list": {
+    message: "Failed to read the job runs",
+  },
+  "serverErrorCountModel:record": {
+    message: "Failed to count the server error",
+  },
+  "serverErrorCountModel:since": {
+    message: "Failed to read the server error counts",
+  },
+  "healthReadsModel:replicationSlot": {
+    message: "Failed to read the replication slot",
   },
 } as const;

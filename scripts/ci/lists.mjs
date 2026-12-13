@@ -100,13 +100,14 @@ export const quarantineRunFiles = (env = process.env, filtered = []) =>
 
 /**
  * The test titles a file declares (`describe`, `it`, `test`, with any modifiers),
- * each as a pattern (an `it.each` table's title too, `as const` or not): a placeholder (`%s`, `$name`) or a template's
+ * each as a pattern (an `it.each` table's title too, written inline, `as const` or not, or named by a
+ * variable, `describe.each(WAYS)`): a placeholder (`%s`, `$name`) or a template's
  * `${…}` matches any text. A plain text search, not a parse.
  * @param {string} source
  */
 export function testTitles(source) {
   const call =
-    /(?:\b(?:describe|it|test)(?:\.\w+)*\(|\](?:\s+as\s+const)?\s*\)\()\s*(["'`])((?:\\.|(?!\1).)*?)\1/gs;
+    /(?:\b(?:describe|it|test)(?:\.\w+)*\(|\](?:\s+as\s+const)?\s*\)\(|\.each\(\s*[\w$.]+\s*\)\()\s*(["'`])((?:\\.|(?!\1).)*?)\1/gs;
   const escape = (/** @type {string} */ s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return [...source.matchAll(call)].map(([, , title = ""]) =>
     title
@@ -118,15 +119,18 @@ export function testTitles(source) {
 
 /**
  * Whether a full test name (its suites' titles and its own, joined by spaces)
- * can be built from the titles a file declares.
+ * can be built from the titles a file declares, one of them with words of its
+ * own: a title that is only a placeholder (`describe.each(WAYS)("$way")`)
+ * matches any text, so alone it would name any test.
  * @param {string} name
  * @param {string} source the test file's text
  */
 export function namesTest(name, source) {
   const titles = testTitles(source).filter(Boolean);
-  if (!titles.length) return false;
+  const worded = titles.filter((title) => /\w/.test(title.replaceAll(".+?", "")));
+  if (!worded.length) return false;
   const one = `(?:${titles.join("|")})`;
-  return new RegExp(`^${one}(?: ${one})*$`, "s").test(name);
+  return new RegExp(`^(?:${one} )*(?:${worded.join("|")})(?: ${one})*$`, "s").test(name);
 }
 
 /**

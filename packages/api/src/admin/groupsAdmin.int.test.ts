@@ -348,6 +348,50 @@ describe("admin.groups writes", () => {
       expect(await auditFor(group.id, action)).toEqual([]);
   });
 
+  it("refuses to make a staff account an owner or admin, changing, recording and mailing nothing", async () => {
+    const { api } = await staff("admin");
+    const { group, owner } = await tagged(tagOf());
+    const reason = "Family asked by phone";
+    for (const { user } of [await staff("admin"), await staff("support")]) {
+      const input = { groupId: group.id, userId: user.id, reason };
+      ok(
+        await careGroupMemberModel.create({
+          ...system,
+          data: { groupId: group.id, userId: user.id, role: "viewer" },
+        }),
+      );
+      expect(await codesOf(api.admin.groups.promoteOwner(input))).toBe(
+        "CONFLICT:groupAdminService:staffMember",
+      );
+      expect(await codesOf(api.admin.groups.changeRole({ ...input, role: "admin" }))).toBe(
+        "CONFLICT:groupAdminService:staffMember",
+      );
+      expect(await roleOf(group.id, user.id)).toBe("viewer");
+      expect(await outboxTo("staffGroupChange", [owner.user.email, user.email])).toEqual([]);
+    }
+    expect(await allAuditFor(group.id)).toEqual([]);
+  });
+
+  it("lowers a staff account from owner to admin to viewer, but won't make the admin an owner again", async () => {
+    const { api } = await staff("admin");
+    const { group } = await tagged(tagOf());
+    const { user } = await staff("admin");
+    const input = { groupId: group.id, userId: user.id, reason: "Family asked by phone" };
+    ok(
+      await careGroupMemberModel.create({
+        ...system,
+        data: { groupId: group.id, userId: user.id, role: "owner" },
+      }),
+    );
+    await api.admin.groups.changeRole({ ...input, role: "admin" });
+    expect(await roleOf(group.id, user.id)).toBe("admin");
+    expect(await codesOf(api.admin.groups.promoteOwner(input))).toBe(
+      "CONFLICT:groupAdminService:staffMember",
+    );
+    await api.admin.groups.changeRole({ ...input, role: "viewer" });
+    expect(await roleOf(group.id, user.id)).toBe("viewer");
+  });
+
   it("sends an owner invite to an address in an ownerless group, attested by the admin", async () => {
     const { api, user: adminUser } = await staff("admin");
     const { group } = await ownerless(tagOf());

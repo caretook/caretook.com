@@ -36,7 +36,12 @@ describe("parseAuditSearch", () => {
 
 describe("auditSearch", () => {
   it("round-trips through parseAuditSearch", () => {
-    const filter = { actorId: ACTOR, target: "Dev Family", action: "user.view" as const, from: "2026-11-01" };
+    const filter = {
+      actorId: ACTOR,
+      target: "Edie's Family",
+      action: "user.view" as const,
+      from: "2026-11-01",
+    };
     expect(parseAuditSearch(auditSearch(filter, 2))).toEqual({ filter, page: 2 });
   });
 

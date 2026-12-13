@@ -80,7 +80,6 @@ export function SearchResults({
   const members = useMembers(groupId);
   const nameOf = (userId: string) => members.get(userId)?.name ?? t("formerMember");
   const imageOf = (userId: string) => members.get(userId)?.image ?? null;
-  const tagsReadOnly = group.easyRole;
   // The easy roles' read-only sheet, when one is open.
   // Only which one: the sheet reads the row as it is now, so synced edits and deletes show (B-469).
   const [opened, setOpened] = useState<EasyOpenedRef | null>(null);
@@ -125,7 +124,6 @@ export function SearchResults({
                       units={units}
                       search={search}
                       tags={tagsOf(entryTags, entry.id)}
-                      tagsReadOnly={tagsReadOnly}
                       nameOf={nameOf}
                       imageOf={imageOf}
                     />
@@ -143,7 +141,6 @@ export function SearchResults({
                       search={search}
                       onOpen={open({ type: "provider", id: provider.id })}
                       tags={tagsOf(providerTags, provider.id)}
-                      tagsReadOnly={tagsReadOnly}
                     />
                   )
                 );
@@ -173,7 +170,6 @@ export function SearchResults({
                       timeZone={timeZone}
                       search={search}
                       tags={tagsOf(todoTags, todo.id)}
-                      tagsReadOnly={tagsReadOnly}
                       nameOf={nameOf}
                     />
                   )
@@ -190,7 +186,6 @@ export function SearchResults({
                     search={search}
                     onOpen={open({ type: "medication", id: medication.id })}
                     tags={tagsOf(medicationTags, medication.id)}
-                    tagsReadOnly={tagsReadOnly}
                   />
                 )
               );

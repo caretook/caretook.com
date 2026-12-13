@@ -13,7 +13,7 @@ describe("careGroupNameZSchema (B-872)", () => {
   };
 
   it.each([
-    { name: "  Dev Family " },
+    { name: "  Edie's Family " },
     { name: "" },
     { name: "   " },
     { name: "x".repeat(121) },

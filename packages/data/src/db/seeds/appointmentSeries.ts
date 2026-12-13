@@ -18,7 +18,7 @@ import { dayInZone, zonedInstant } from "../../domain/core/zonedDay";
 import { encodeNoteDoc, noteDocFromText } from "../../domain/live-notes/noteYjs";
 import { SERIES_AHEAD_DAYS, seriesVisitId } from "../../domain/appointments/repeatRule";
 
-// Fictional repeating series for Grandma Edie (Dev Family):
+// Fictional repeating series for Grandma Edie (Edie's Family):
 // a walking group Mon, Wed and Fri at 9:30 with no end (started a week ago, so the
 // timeline has a few), twelve weekly physical therapy visits with one moved
 // on its own.

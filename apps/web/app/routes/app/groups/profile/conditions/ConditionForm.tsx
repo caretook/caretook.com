@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { useFetcher } from "react-router";
 import { ProviderPickerField, ProvidersPickerField } from "~/components/providers";
 import { ChoiceGroup, Field, FormFooter, Message } from "~/components/ui";
+import { useSaveOnce } from "~/lib/core/useSaveOnce";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { monthNames } from "~/lib/profiles/conditions";
@@ -52,6 +53,7 @@ export function ConditionForm({
     { value: "resolved", label: t("conditions.form.resolved") },
   ];
   const fetcher = useFetcher<ActionResult>();
+  const { submitOnce } = useSaveOnce(fetcher.state, fetcher.data);
   const formRef = useRef<HTMLFormElement>(null);
   const busy = fetcher.state !== "idle";
   const result = busy ? undefined : fetcher.data;
@@ -97,6 +99,7 @@ export function ConditionForm({
       ref={formRef}
       className="space-y-1"
       noValidate
+      onSubmit={submitOnce()}
       data-condition-form={condition ? "edit" : "add"}
     >
       <input type="hidden" name={CONDITION_FIELD.intent} value={condition ? "update" : "create"} />

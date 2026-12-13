@@ -554,6 +554,34 @@
       "when": 1796949430909,
       "tag": "0078_entry_deleted_at_idx",
       "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1797105544230,
+      "tag": "0079_database_environment",
+      "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1797113013562,
+      "tag": "0080_retention_sweep_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1797124987752,
+      "tag": "0081_job_run",
+      "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1797127717667,
+      "tag": "0082_server_error_count",
+      "breakpoints": true
     }
   ]
 }

@@ -42,7 +42,6 @@ type LinkRowProps = {
   /** Whether it opens its page (not for the easy roles: a plain name). */
   linked: boolean;
   tags?: readonly GroupTagRow[];
-  tagsReadOnly: boolean;
   /** Writers: clear the slot. */
   onRemove?: () => void;
 };
@@ -54,7 +53,6 @@ function ProviderLink({
   loaded,
   linked,
   tags,
-  tagsReadOnly,
   onRemove,
 }: LinkRowProps & { loaded: ProviderRow[] }) {
   const t = useText(todoPages);
@@ -74,7 +72,6 @@ function ProviderLink({
       actions={<ContactActions actions={quickActions(provider)} />}
       trailing={onRemove && <RemoveLink name={provider.name} onRemove={onRemove} />}
       tags={tags}
-      tagsReadOnly={tagsReadOnly}
       data-todo-link="provider"
     />
   );
@@ -87,7 +84,6 @@ function MedicationLink({
   loaded,
   linked,
   tags,
-  tagsReadOnly,
   onRemove,
 }: LinkRowProps & { loaded: MedicationRow[] }) {
   const t = useText(todoPages);
@@ -124,7 +120,7 @@ function MedicationLink({
         createdBy={medication.createdBy}
         max={ROW_CHIPS}
         tags={tags ?? NO_TAGS}
-        readOnly={tagsReadOnly}
+        readOnly
         className="mt-1"
       />
     </MedicationCard>
@@ -179,7 +175,6 @@ export function TodoLinks({
   const mq = membersQuery(groupId);
   const memberRows = useLiveQuery<MemberRow>(mq.sql, mq.params, loaded.members);
   const members = useMemo(() => new Map(memberRows.map((row) => [row.user_id, toMember(row)])), [memberRows]);
-  const tagsReadOnly = !linkPages;
   const any = !!providerId || entries.length > 0 || !!medicationId;
   const linkedIds = useMemo(
     () => [providerId, medicationId, ...entries.map((e) => e.id)].filter((id): id is string => !!id),
@@ -198,7 +193,6 @@ export function TodoLinks({
               loaded={initial.provider}
               linked={linkPages}
               tags={providerTags.get(providerId)}
-              tagsReadOnly={tagsReadOnly}
               onRemove={writer ? () => void linking.setSlot("providerId", null) : undefined}
             />
           )}
@@ -211,7 +205,6 @@ export function TodoLinks({
               authorName={members.get(entry.createdBy)?.name ?? names("members.former")}
               authorImage={members.get(entry.createdBy)?.image ?? null}
               tags={entryTags.get(entry.id)}
-              tagsReadOnly={tagsReadOnly}
               onRemove={writer ? () => void linking.unlink(entry.id) : undefined}
             />
           ))}
@@ -223,7 +216,6 @@ export function TodoLinks({
               loaded={initial.medication}
               linked={linkPages}
               tags={medicationTags.get(medicationId)}
-              tagsReadOnly={tagsReadOnly}
               onRemove={writer ? () => void linking.setSlot("medicationId", null) : undefined}
             />
           )}

@@ -198,10 +198,11 @@ export const connections = defineNamespace("connections", {
     chatgpt: {
       help: "ChatGPT's help on connectors",
       steps: {
-        open: "In ChatGPT on the web, open Settings, then Apps & Connectors, and turn on Developer mode under Advanced settings.",
-        create: "Choose Create, name it Caretook, paste the address above and choose OAuth.",
-        signIn: "Sign in to Caretook, pick the care group and agree.",
-        ask: "In a chat, add Caretook from the + menu and ask away.",
+        add: "In ChatGPT on the web, open Plugins, press the plus button and choose Add custom MCP server.",
+        create:
+          "Name it Caretook, paste the address above, choose OAuth, tick the box that you understand and choose Create as a plugin.",
+        install: "Install the plugin, sign in to Caretook when asked, pick the care group and agree.",
+        ask: "In a new chat, type @ and pick Caretook. Do it again for each message that needs it.",
       },
     },
   },

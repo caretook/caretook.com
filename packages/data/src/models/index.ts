@@ -183,3 +183,16 @@ export type * from "./appointmentSeriesRole/types";
 import * as recipientDocumentModel from "./recipientDocument";
 export { recipientDocumentModel };
 export type * from "./recipientDocument/types";
+
+import * as jobRunModel from "./jobRun";
+export { jobRunModel };
+export type * from "./jobRun/types";
+
+import * as serverErrorCountModel from "./serverErrorCount";
+export { serverErrorCountModel };
+export type * from "./serverErrorCount/types";
+export { countServerError } from "./serverErrorCount";
+
+import * as healthReadsModel from "./healthReads";
+export { healthReadsModel };
+export type { ReplicationSlot } from "./healthReads";

@@ -14,7 +14,7 @@ import { TodoRow } from "./TodoRow";
 // The shared row's looks: `context`, an ancestor
 // shown only to place a branch, is dimmed, has no tick and links to its
 // todo. The `list` look is the Todos tests' (routes/app/groups/todos). A
-// tree's add-subtask button sits at the end of the title's line (B-980).
+// card's add-subtask button sits at the end of the title's line (B-980).
 
 const ID = "5d3f8b29-0e4c-4a72-9f16-3b8cad2e0001";
 const at = new Date().toISOString();
@@ -93,8 +93,8 @@ describe("a todo row", () => {
     return el;
   };
 
-  test("in the list look puts the add-subtask button at the end of the title's line", async () => {
-    await show("list", quickAdd(LONG), LONG);
+  test("in the easy look puts the add-subtask button at the end of the title's line", async () => {
+    await show("easy", quickAdd(LONG), LONG);
     const row = getByCss(`[data-todo="${ID}"]`);
     const button = row.getByRole("button", { name: opener(LONG) });
     await expect.element(button).toBeVisible();

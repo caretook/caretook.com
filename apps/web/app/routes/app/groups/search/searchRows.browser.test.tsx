@@ -86,7 +86,7 @@ describe("search's rows are the shared ones", () => {
     expect(wrist.querySelector("[data-icon-chip]")).not.toBeNull();
     expect(wrist.querySelector("[data-row-day]")?.textContent).toBe("Yesterday");
     expect(wrist.querySelector("time")?.textContent).toBe(`Yesterday${formatTime(YESTERDAY_AT)}`);
-    const author = wrist.querySelector(`[data-entry-aside] [data-author="${SAM.id}"]`);
+    const author = wrist.querySelector(`[data-row-footer] [data-author="${SAM.id}"]`);
     expect(author?.textContent).toContain("Sam Okafor");
     expect(wrist.querySelector('a[aria-label^="Show only"]')).toBeNull();
     // Its match is marked, as on the timeline.
@@ -104,7 +104,7 @@ describe("search's rows are the shared ones", () => {
     expect(form.dataset.result).toBe("todo");
     expect(form.querySelector("[data-todo-look]")?.getAttribute("data-todo-look")).toBe("list");
     expect(form.querySelector("[data-todo-due]")?.textContent).toBe("Due tomorrow");
-    expect(form.querySelector("[data-todo-assignee]")?.textContent).toContain("Sam Okafor");
+    expect(form.querySelector("[data-todo-assignee]")?.getAttribute("aria-label")).toBe("Sam Okafor");
     expect(form.querySelector("[data-repeat-mark]")).not.toBeNull();
     expect(form.querySelector("[data-todo-title] mark")?.textContent).toBe("Insurance");
     expect(form.querySelector("[data-snippet]")).toBeNull();

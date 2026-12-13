@@ -107,30 +107,24 @@ describe("what the app really does", () => {
   // One row per page; a page's slice adds its row. Patterns of the old claims
   // that must be gone from every passage of the page, never the new sentences.
   // `deletion` is the section that speaks of deleting, and what it must name.
-  // `staff` is whether the page speaks of staff or support at all: the terms
-  // don't, so the row says so rather than letting an empty list pass.
   const ROWS: {
     name: string;
     page: LegalPageContent;
-    staff: boolean;
     deletion: { id: string; names: RegExp[] };
   }[] = [
     {
       name: "privacy",
       page: privacy,
-      staff: true,
       deletion: { id: "deletion", names: [/Settings/, /\[privacy email\]/] },
     },
     {
       name: "health-data-privacy",
       page: healthData,
-      staff: true,
       deletion: { id: "your-rights", names: [/Settings/, /\]\(#requests\)/] },
     },
     {
       name: "terms",
       page: terms,
-      staff: false,
       deletion: { id: "ending", names: [/\]\(\/privacy#deletion\)/] },
     },
   ];
@@ -141,14 +135,11 @@ describe("what the app really does", () => {
     ]);
   const sentences = (page: LegalPageContent) => passages(page).flatMap((p) => p.split(/(?<=[.!?])\s+/));
 
-  it.each(ROWS)(
-    "$name: no passage that names staff or support speaks of permission",
-    ({ page, staff: speaksOfStaff }) => {
-      const staff = sentences(page).filter((s) => /\b(staff|support)\b/i.test(s));
-      if (speaksOfStaff) expect(staff.length).toBeGreaterThan(0);
-      for (const sentence of staff) expect(sentence).not.toMatch(/permission/i);
-    },
-  );
+  it.each(ROWS)("$name: no passage that names staff or support speaks of permission", ({ page }) => {
+    const staff = passages(page).filter((p) => /\b(staff|support)\b/i.test(p));
+    expect(staff.length).toBeGreaterThan(0);
+    for (const passage of staff) expect(passage).not.toMatch(/permission/i);
+  });
 
   it.each(ROWS)(
     "$name: deleting names the way in, and no passage ties it to early access",
@@ -171,9 +162,8 @@ describe("what the app really does", () => {
     for (const passage of priced) expect(passage).not.toMatch(/early[\s-]*access/i);
   });
 
-  it("ending links to the privacy page's deletion section and says you delete the account yourself", () => {
+  it("ending says you delete the account yourself, not by asking us", () => {
     const ending = terms.sections.find((s) => s.id === "ending");
-    expect(JSON.stringify(ending)).toContain("](/privacy#deletion)");
     expect(ending?.summary).not.toMatch(/ask us to delete/i);
     expect(ending?.summary).toMatch(/\bdelete your account\b/i);
   });

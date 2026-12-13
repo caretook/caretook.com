@@ -90,6 +90,7 @@ scripts/ci/                              -
 apps/web/app/.server/deployEnv.ts        -
 apps/web/app/env.d.ts                    -
 # Deploy Actions (hosting slice 5): the workflows, their setup action and the
-# pinned CLI versions are unit-tested (scripts/deploy/workflows.test.mjs);
-# they run only on GitHub.
+# deploy tools' pinned CLIs (tools/deploy) are unit-tested
+# (scripts/deploy/workflows.test.mjs); they run only on GitHub.
 .github/                                 -
+tools/deploy/                            -

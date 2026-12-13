@@ -65,6 +65,7 @@ export function ProviderMedications({ groupId, providerId }: { groupId: string; 
                 createdBy={m.createdBy}
                 max={ROW_CHIPS}
                 tags={tags.get(m.id) ?? NO_TAGS}
+                readOnly
                 className="mt-1"
               />
             </MedicationCard>

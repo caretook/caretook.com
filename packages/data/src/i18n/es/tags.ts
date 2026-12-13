@@ -11,6 +11,9 @@ export default {
       remove: "Quitar la etiqueta {{name}}",
       removed: "Se quitó la etiqueta: {{name}}",
     },
+    menu: {
+      manage: "Administrar etiquetas",
+    },
     picker: {
       title: "Etiquetas: {{record}}",
       find: "Busca una etiqueta",

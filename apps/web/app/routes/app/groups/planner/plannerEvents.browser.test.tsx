@@ -133,6 +133,7 @@ describe("cancel and undo", () => {
     const device = await openPlanner({ role: "caretaker" });
     const items = await openMenu(rowActions(CARDIOLOGY.id));
     expect(items).toEqual([
+      "Manage tags",
       "Prepare for this visit",
       "Reschedule",
       "Cancel event",
@@ -234,8 +235,9 @@ describe("cancel and undo", () => {
       const device = await openPlanner({ url: entryUrl(CARDIOLOGY.id) });
       await expect.poll(() => !!document.querySelector(ENTRY_MENU)).toBe(true);
       const items = await openMenu(getByCss(ENTRY_MENU));
-      // No Tags: the entry page tags through its chips (QuickTags).
+      // Manage tags first (no Edit on this page); the chips are plain.
       expect(items).toEqual([
+        "Manage tags",
         "Add people",
         "Prepare for this visit",
         "Reschedule",
@@ -316,7 +318,13 @@ describe("reschedule", () => {
     await device.screen.unmount();
 
     await openPlanner({ extra: [NOTED_OLD] });
-    expect(await openMenu(rowActions(EYES_OLD.id))).toEqual(["Undo cancel", "Print", "Copy link", "Delete"]);
+    expect(await openMenu(rowActions(EYES_OLD.id))).toEqual([
+      "Manage tags",
+      "Undo cancel",
+      "Print",
+      "Copy link",
+      "Delete",
+    ]);
     await userEvent.keyboard("{Escape}");
   });
 

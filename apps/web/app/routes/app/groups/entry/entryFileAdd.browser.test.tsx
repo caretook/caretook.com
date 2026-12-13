@@ -9,7 +9,7 @@ import { ImagePlus } from "lucide-react";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { userEvent } from "vitest/browser";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { apiCalls } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
@@ -153,7 +153,8 @@ describe("adding a file to an entry", () => {
   test("Add reads Add Image with the editor's add-image icon, opens the picker and adds the chosen file", async () => {
     const device = await open(EVENT);
     const add = await found(addButton);
-    await expect.element(page.getByRole("button", { name: "Add Image" })).toBeVisible();
+    expect(add.getAttribute("aria-label")).toBe("Add Image");
+    await expect.element(add).toBeVisible();
     const icon = document.createElement("div");
     icon.innerHTML = renderToStaticMarkup(createElement(ImagePlus));
     expect(add.querySelector("svg")?.innerHTML).toBe(icon.querySelector("svg")?.innerHTML);

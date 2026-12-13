@@ -10,13 +10,14 @@ import * as search from "../search/route";
 import {
   CLOCK,
   clockAt,
+  FORM,
   GROUP,
   LIST,
   LISINOPRIL,
   MEDICATION_ROUTES,
   medicationUrl,
+  pageAction,
   SCHEDULE,
-  SHEET,
   world,
 } from "../medications/medicationWorld";
 
@@ -63,8 +64,10 @@ describe("Back on a medication's page", () => {
     expect(back()).toEqual({ label: "Schedule", href: SCHEDULE });
 
     // A sheet over the page, closed again: Back still knows.
-    await userEvent.click(getByCss("main [data-edit-medication]"));
-    await found(SHEET);
+    await pageAction("Donepezil 5 mg", "Edit");
+    // The edit route landed and its form is up (not just the closing menu), or Escape races the navigation.
+    await expect.poll(device.location).toBe(`${LIST}/${DUE.id}/edit`);
+    await found(FORM);
     await userEvent.keyboard("{Escape}");
     await expect.poll(device.location).toBe(medicationUrl(DUE.id));
     await waitUntil(onPage, "the page again");

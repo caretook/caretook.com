@@ -196,14 +196,14 @@ describe("on the timeline", () => {
     await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?kind=dose`);
   });
 
-  test("a change opens nothing and its ⋯ is Copy link and Delete; Delete removes it and the medication stays; its edit URL is the timeline, filters kept", async () => {
+  test("a change opens nothing and its ⋯ is Manage tags, Copy link and Delete; Delete removes it and the medication stays; its edit URL is the timeline, filters kept", async () => {
     const device = await open({ query: "?kind=medicationChange" });
     const row = () => rowWith("Changed strength 5 mg → 10 mg");
     await expect
       .poll(() => row()?.querySelector('a[aria-label^="Edit "], a[aria-label^="Open "]'))
       .toBeNull();
     await userEvent.click(await found(() => row()?.querySelector('button[aria-label^="Actions for"]')));
-    await expect.poll(menuItems).toEqual(["Copy link", "Delete"]);
+    await expect.poll(menuItems).toEqual(["Manage tags", "Copy link", "Delete"]);
     await userEvent.click(await found(() => menuItem("Delete")));
     await expect.poll(row).toBeUndefined();
     deletedAtOnce();
@@ -366,7 +366,7 @@ describe("the Dose sheet", () => {
     await userEvent.click(
       await found(() => rowWith(LABEL)?.querySelector('button[aria-label^="Actions for"]')),
     );
-    await expect.poll(menuItems).toEqual(["Edit", "Copy link", "Delete"]);
+    await expect.poll(menuItems).toEqual(["Edit", "Manage tags", "Copy link", "Delete"]);
     await userEvent.click(await found(() => menuItem("Delete")));
     await expect.poll(() => rowWith(LABEL)).toBeUndefined();
     deletedAtOnce();
@@ -404,17 +404,31 @@ describe("the Dose sheet on a fixed clock", () => {
     schedule: { type: "scheduled", slots: [{ passId: ROUND_2.id }] },
   });
 
-  test("a second dose for a slot already given warns before saving, and saves on Log anyway", async () => {
+  test("a second dose for a slot already given warns before saving, even on a double click or a held Enter, and saves on Log anyway", async () => {
     fixClock(CLOCK);
     const given = fx.dose({ medicationId: DONEPEZIL.id, scheduledFor: T1, occurredAt: clockMoment(-5) });
     const device = await open({
       url: `${TIMELINE_URL}/new/dose?medication=${DONEPEZIL.id}&slot=${T1}`,
       fixtures: [DONEPEZIL, given],
     });
+    const warning = () => SHEET()?.querySelector("[data-dose-warning]");
     await expect.poll(() => SHEET()?.querySelector('button[type="submit"]')).toBeTruthy();
+    // A held Enter's repeats aren't Log anyway.
+    SUBMIT().focus();
+    await userEvent.keyboard("{Enter>5/}");
+    await expect.poll(warning).toBeTruthy();
+    await device.settle();
+    expect(await doses(device)).toHaveLength(1);
+    // Another choice starts the warning over. A double click's second press isn't Log anyway either:
+    // sent to the button itself, as at some widths the warning moves it from under the pointer.
+    await userEvent.click(status("skipped"));
+    await userEvent.click(status("given"));
+    await expect.poll(warning).toBeNull();
     await userEvent.click(SUBMIT());
-    await expect.poll(() => SHEET()?.querySelector("[data-dose-warning]")).toBeTruthy();
-    expect(SHEET()?.querySelector("[data-dose-warning]")?.getAttribute("role")).toBe("alert");
+    await expect.poll(warning).toBeTruthy();
+    SUBMIT().dispatchEvent(new MouseEvent("click", { detail: 2, bubbles: true, cancelable: true }));
+    await device.settle();
+    expect(warning()?.getAttribute("role")).toBe("alert");
     expect(await doses(device)).toHaveLength(1);
     expect(SUBMIT().textContent?.trim()).toBe("Log anyway");
     await userEvent.click(SUBMIT());

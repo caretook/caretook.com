@@ -8,6 +8,7 @@ import { renderWithDevice } from "../../../../../test/device";
 import { fx, medicationPass, pgJson, TEST_TIME_ZONE } from "../../../../../test/fixtures";
 import { deviceZone } from "../../../../../test/zone";
 import { clearUndo } from "~/lib/medications/passUndo";
+import { HOLD_MS } from "~/lib/core/useHold";
 import { asNeededGivenThen, passStateText, passTimingText, scheduleZoneNote } from "@caretook/data/schema";
 import { applyLanguage } from "~/lib/i18n/language";
 import { messageText } from "~/lib/i18n/errorText";
@@ -212,6 +213,8 @@ describe("times of their own", () => {
 });
 
 describe("as needed", () => {
+  afterEach(() => vi.restoreAllMocks());
+
   test("Log counts it; past the maximum the next Log asks first ('1 of 1 already given today') and saves on Log anyway", async () => {
     const device = await open([ONDANSETRON]);
     const row = () => TODAY()!.querySelector<HTMLElement>(`[data-as-needed="${ONDANSETRON.id}"]`)!;
@@ -228,6 +231,54 @@ describe("as needed", () => {
       { medicationId: ONDANSETRON.id, status: "given", amount: "1 tablet" },
       { medicationId: ONDANSETRON.id, status: "given", amount: "1 tablet" },
     ]);
+  });
+
+  test("a double click on Log, presses before the row counts it and one just after give one dose, the next row's Log its own; Log past the hold, or after Undo, logs again", async () => {
+    const IBUPROFEN = fx.medication({ name: "Ibuprofen", dose: "2 tablets", schedule: { type: "asNeeded" } });
+    // The hold's timer waits for `release`, so a slow machine can't outlast it.
+    const held: (() => void)[] = [];
+    const setTimer = window.setTimeout.bind(window);
+    vi.spyOn(window, "setTimeout").mockImplementation(((run: () => void, ms?: number, ...args: unknown[]) =>
+      ms === HOLD_MS ? held.push(run) + 99_999_000 : setTimer(run, ms, ...args)) as typeof setTimeout);
+    const release = () => held.splice(0).forEach((run) => run());
+    const device = await open([ONDANSETRON, IBUPROFEN]);
+    const logOf = (medicationId: string) =>
+      found(() =>
+        TODAY()?.querySelector<HTMLElement>(`[data-as-needed="${medicationId}"] [data-log-as-needed]`),
+      );
+    const logged = async () => (await doses(device)).map((d) => d.medicationId).sort();
+    const [first, second] = [await logOf(IBUPROFEN.id), await logOf(ONDANSETRON.id)];
+    // Presses on every task from the double click until the row shows the dose: some land once it's written.
+    const count = () =>
+      first.closest("[data-as-needed]")?.querySelector("[data-as-needed-count]")?.textContent;
+    const before = count();
+    const tasks = new MessageChannel();
+    tasks.port1.onmessage = () => {
+      if (count() !== before) return tasks.port1.close();
+      first.click();
+      tasks.port2.postMessage(null);
+    };
+    first.addEventListener("click", () => tasks.port2.postMessage(null), { once: true });
+    await userEvent.dblClick(first);
+    await expect.poll(count).not.toBe(before);
+    // A slow double click's second press: the write is through, the row counts it, Log takes presses again.
+    await expect.poll(() => first.matches(":disabled")).toBe(false);
+    await userEvent.click(first);
+    await userEvent.click(second);
+    await expect.element(undoToast("Ondansetron logged")).toBeVisible();
+    await device.settle();
+    expect(await logged()).toEqual([IBUPROFEN.id, ONDANSETRON.id].sort());
+
+    await undo("Ondansetron logged");
+    await expect.poll(logged).toEqual([IBUPROFEN.id]);
+    // The row has to show it undone: while it still counts the dose, Log asks first.
+    await expect
+      .poll(() => TODAY()?.querySelector(`[data-as-needed="${ONDANSETRON.id}"]`)?.textContent)
+      .toContain("0 of 1 today");
+    release();
+    await userEvent.click(await logOf(ONDANSETRON.id));
+    await userEvent.click(first);
+    await expect.poll(logged).toEqual([IBUPROFEN.id, IBUPROFEN.id, ONDANSETRON.id].sort());
   });
 });
 
@@ -527,6 +578,40 @@ describe("passes", () => {
     await expect.poll(() => slotState(XA.id, R1)).toBe("given");
     expect(slotState(YB.id, R1)).toBe("due");
     expect((await doses(device)).map((d) => d.medicationId)).toEqual([XA.id]);
+  });
+
+  test("Given all and Given log once on a double click and a press before the dose shows; Given after Undo logs again", async () => {
+    const device = await open([ROUNDS, XA, YB, DONEPEZIL]);
+    const logged = async () => (await doses(device)).map((d) => d.medicationId).sort();
+    // A double click, led by two presses at once (the second before any render, the first's write still out),
+    // then one as soon as the button takes presses again: the dose is written, not shown yet.
+    const pressAgain = async (button: HTMLElement) => {
+      let pressed = false;
+      const observer = new MutationObserver(() => {
+        if (pressed || button.matches(":disabled")) return;
+        pressed = true;
+        button.click();
+      });
+      observer.observe(button, { attributeFilter: ["disabled"] });
+      const twice = () => [1, 2].forEach(() => button.click());
+      button.addEventListener("pointerdown", twice, { once: true });
+      await userEvent.dblClick(button);
+      await expect.poll(() => button.isConnected).toBe(false);
+      observer.disconnect();
+      await device.settle();
+    };
+    const give = () => found(() => slot(DONEPEZIL.id, T1)?.querySelector<HTMLElement>("[data-give]"));
+
+    await pressAgain(await found(() => card(ROUNDS.id)?.querySelector<HTMLElement>("[data-given-all]")));
+    expect(await logged()).toEqual([XA.id, YB.id].sort());
+    await pressAgain(await give());
+    expect(await logged()).toEqual([XA.id, YB.id, DONEPEZIL.id].sort());
+    expect(TODAY()?.querySelector('[role="alert"]')).toBeNull();
+
+    await undo("Donepezil logged");
+    await expect.poll(logged).toEqual([XA.id, YB.id].sort());
+    await userEvent.click(await give());
+    await expect.poll(logged).toEqual([XA.id, YB.id, DONEPEZIL.id].sort());
   });
 
   test("two Given doses on yesterday's slot leave today's due, not given", async () => {

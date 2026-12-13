@@ -229,13 +229,14 @@ describe("a condensed row's two lines (B-1179)", () => {
       const line = box(row.querySelector("[data-provider-name]")?.closest("p") ?? null);
       // Only the type icon and the row's padding beside it.
       expect(box(row).width - line.width).toBeLessThanOrEqual(68);
-      expect(expectFullTargets(row)).toBe(2);
+      // The tags are plain now: just the contact action is a target.
+      expect(expectFullTargets(row)).toBe(1);
       for (const el of [row, document.documentElement])
         expect(el.scrollWidth).toBeLessThanOrEqual(el.clientWidth);
     },
   );
 
-  test("the directory shows each provider's name linking to the page, type icon, badges, tags and Call; Add tag and the contact action act without opening the provider; a tap between them opens it", async () => {
+  test("the directory shows each provider's name linking to the page, type icon, badges, plain tags and Call; the contact action acts without opening the provider; a tap between them opens it", async () => {
     const device = await renderWithDevice({
       route: PROVIDER_ROUTES,
       url: PROVIDERS_URL,
@@ -254,11 +255,8 @@ describe("a condensed row's two lines (B-1179)", () => {
     row.removeEventListener("click", onClick);
     expect(called).toBe("tel:5550107900");
     expect(device.location()).toBe(PROVIDERS_URL);
-    await userEvent.click(page.getByCss(`li[data-provider-id="${LONG.id}"] [data-quick-tag-add]`));
-    await found(() => document.querySelector("[data-tag-picker]"));
-    expect(device.location()).toBe(PROVIDERS_URL);
-    await userEvent.keyboard("{Escape}");
-    await expect.poll(() => document.querySelector("[data-tag-picker]")).toBeNull();
+    // The row's chips are plain: no Add tag, no ×, no ⋯.
+    expect(row.querySelector("[data-quick-tag-add], [data-tag-remove], [data-menu-trigger]")).toBeNull();
     const name = row.querySelector("[data-provider-name]");
     const second = box(extras(row));
     expect(document.elementFromPoint(second.left - 4, second.top + 1)).toBe(name);
@@ -296,7 +294,7 @@ describe("a condensed row's two lines (B-1179)", () => {
   });
 
   test.each([320])(
-    "at %ipx a todo's link keeps its label above the name and Remove at the end, every target 44px",
+    "at %ipx a todo's link keeps its label above the name and Remove at the end, plain chips, every target 44px",
     async (width) => {
       const device = await renderWithDevice({
         route: TODO_ROUTES,
@@ -311,7 +309,7 @@ describe("a condensed row's two lines (B-1179)", () => {
       expect(box(row.querySelector("[data-todo-link-remove]")).left).toBeGreaterThanOrEqual(
         box(extras(row)).right,
       );
-      expect(expectFullTargets(row)).toBe(row.querySelectorAll("[data-contact-actions] a").length + 2);
+      expect(expectFullTargets(row)).toBe(row.querySelectorAll("[data-contact-actions] a").length + 1);
       for (const el of [row, document.documentElement])
         expect(el.scrollWidth).toBeLessThanOrEqual(el.clientWidth);
       const here = device.location();

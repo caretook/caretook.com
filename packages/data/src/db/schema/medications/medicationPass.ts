@@ -289,9 +289,28 @@ export const scheduleWithPasses = (
 };
 
 /**
- * A schedule with one pass taken out: its slot becomes a time of its own at
- * the pass's time, the amount kept. When the schedule already has a slot at
- * that time, that one stays (keeping its amount, else taking the pass's).
+ * Slots with a clock pass's slot made a time of its own at the pass's time,
+ * the amount kept. A slot already at that time stays (keeping its amount,
+ * else taking the pass's). Never parses, so slots still being edited (a time
+ * twice) are safe here, unlike in `withoutPass`.
+ */
+export const withOwnTime = (
+  slots: readonly ScheduleSlot[],
+  pass: Pick<PassLike, "id" | "time">,
+): ScheduleSlot[] => {
+  const own = slots.find((slot) => !isPassSlot(slot) && slot.time === pass.time);
+  const passSlot = slots.find((slot) => isPassSlot(slot) && slot.passId === pass.id);
+  const amount = own?.amount ?? passSlot?.amount;
+  return [
+    ...slots.filter((slot) => slot !== own && slot !== passSlot),
+    amount ? { time: pass.time, amount } : { time: pass.time },
+  ];
+};
+
+/**
+ * A schedule with one pass taken out: its slot becomes a time of its own
+ * (`withOwnTime`), and the result is parsed, so it throws on slots the schema
+ * refuses.
  * A timed pass's slot becomes the medication's own interval schedule instead,
  * with the pass's rule, or its own as-needed one with the pass's limits (no
  * amount: an as-needed schedule stores none). It's what the schedule read as,
@@ -308,14 +327,7 @@ export const withoutPass = (
     const { passId: _passId, ...own } = asPassSchedule(schedule, pass.id, pass.timing);
     return medicationScheduleZSchema.parse(own);
   }
-  const own = schedule.slots.find((slot) => !isPassSlot(slot) && slot.time === pass.time);
-  const passSlot = schedule.slots.find((slot) => isPassSlot(slot) && slot.passId === pass.id);
-  const amount = own?.amount ?? passSlot?.amount;
-  const slots: ScheduleSlot[] = [
-    ...schedule.slots.filter((slot) => slot !== own && slot !== passSlot),
-    amount ? { time: pass.time, amount } : { time: pass.time },
-  ];
-  return medicationScheduleZSchema.parse({ type: "scheduled", slots });
+  return medicationScheduleZSchema.parse({ type: "scheduled", slots: withOwnTime(schedule.slots, pass) });
 };
 
 /**

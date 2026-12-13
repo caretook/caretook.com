@@ -56,9 +56,6 @@ export const todos = defineNamespace("todos", {
     noMatch: "Nothing to link matches",
   },
   row: {
-    open: "Open todo {{title}}, {{line}}",
-    overdue: "Overdue",
-    allDay: "All day",
     repeats: "Repeats",
     partOf: "Part of <parent>{{title}}</parent>",
     // Its subtasks: `count` is how many it has.
@@ -75,7 +72,13 @@ export const todos = defineNamespace("todos", {
     parentReady: "Mark “{{title}}” done too?",
     markDone: "Mark done",
   },
-  menu: { label: "Actions for {{title}}", edit: "Edit", reopen: "Reopen", delete: "Delete" },
+  menu: {
+    label: "Actions for {{title}}",
+    addSubtask: "Add subtask",
+    edit: "Edit",
+    reopen: "Reopen",
+    delete: "Delete",
+  },
   repeatDelete: {
     title: "Delete this repeating todo?",
     message:
@@ -85,6 +88,7 @@ export const todos = defineNamespace("todos", {
   },
   quickAdd: {
     addTo: "Add subtask to {{title}}",
+    close: "Stop adding subtasks to {{title}}",
     todo: { label: "New todo", placeholder: "Add a todo", add: "Add todo" },
     subtask: { label: "New subtask", placeholder: "Add a subtask", add: "Add subtask" },
     adding: "Adding…",

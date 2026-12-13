@@ -4,7 +4,14 @@ import type { TimelineEntry } from "~/lib/core/rpc";
 import { timeline } from "@caretook/data/i18n";
 import { useId, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { EntryAside, KindFilterLink, MedicationHeading, PeopleLine } from "~/components/entry";
+import {
+  EntryAside,
+  ENTRY_COLUMNS,
+  ENTRY_GRID,
+  KindFilterLink,
+  MedicationHeading,
+  PeopleLine,
+} from "~/components/entry";
 import { Chevron, Collapse } from "~/components/ui";
 import { useFormat } from "~/lib/i18n/useFormat";
 import { useText } from "~/lib/i18n/useText";
@@ -17,11 +24,12 @@ import { passLogText } from "@caretook/data/schema";
 /**
  * A pass log on the timeline: the doses logged in one round as one row or
  * card ("Morning: 3 given, 1 refused") at its earliest dose's time (beside
- * the text, the author's avatar at the end, as on the entries), its people's
+ * the text, the author's avatar at the bottom right, as on the entries), its people's
  * line under it, with a toggle that lists each medication and what happened. Writers' taps open
  * the pass sheet (`sheetTo`); viewers get the toggle only. The right column
- * is the entries' (`EntryAside`): the shared ⋯ menu above the author, in
- * both views, with Edit (the pass sheet, writers), Copy link (its day, every role) and
+ * is the entries' (`EntryAside`): the shared ⋯ menu at the top right and the
+ * author at the bottom right, in both views, with Edit (the pass sheet, writers), Manage tags (every dose at
+ * once, for whoever may tag each), Copy link (its day, every role) and
  * Delete (the whole round, `onDelete`, for whoever may change every dose).
  */
 export function PassLogItem({
@@ -96,8 +104,8 @@ export function PassLogItem({
     <li
       className={
         cards
-          ? "rounded-box border-base-300 bg-base-100 relative isolate flex items-start gap-3 border p-3 shadow-sm"
-          : "relative isolate flex items-start gap-2.5 px-3 py-2"
+          ? `rounded-box border-base-300 bg-base-100 relative isolate ${ENTRY_GRID} ${ENTRY_COLUMNS.plain} gap-x-3 border p-3 shadow-sm`
+          : `relative isolate ${ENTRY_GRID} ${ENTRY_COLUMNS.plain} gap-x-2.5 px-3 py-2`
       }
       data-look={cards ? "full" : "condensed"}
       data-pass-log={passLogId}
@@ -130,6 +138,10 @@ export function PassLogItem({
       <EntryAside
         entry={doses[0]!}
         label={name ? t("pass.actions", { name, time }) : t("pass.actionsUnnamed", { time })}
+        tagging={{
+          label: name ? t("pass.label", { name, time }) : t("pass.labelUnnamed", { time }),
+          records: doses,
+        }}
         onEdit={
           sheetTo
             ? () => void navigate(sheetTo, { state: SHEET_LINK_STATE, preventScrollReset: true })

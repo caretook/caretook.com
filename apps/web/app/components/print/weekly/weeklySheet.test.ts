@@ -61,7 +61,7 @@ const sheet = (
 ) =>
   weeklySheet({
     recipient,
-    groupName: "Dev Family",
+    groupName: "Edie's Family",
     medications,
     passes,
     changes,
@@ -446,7 +446,7 @@ describe("the header", () => {
   it("reads as the medication list's", () => {
     const s = sheet([]);
     expect(s.recipient).toEqual({ name: "Edith Example (Grandma Edie)", dateOfBirth: "Mar 14, 1941" });
-    expect([s.groupName, s.printedOn]).toEqual(["Dev Family", "Nov 18, 2026"]);
+    expect([s.groupName, s.printedOn]).toEqual(["Edie's Family", "Nov 18, 2026"]);
   });
 });
 

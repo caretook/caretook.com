@@ -36,6 +36,8 @@ export default {
       editUnnamed: "Editar el registro de medicamentos a las {{time}}",
       actions: "Acciones del registro de {{name}} a las {{time}}",
       actionsUnnamed: "Acciones del registro de medicamentos a las {{time}}",
+      label: "Registro de {{name}} a las {{time}}",
+      labelUnnamed: "Registro de medicamentos a las {{time}}",
       deleted: "Registro de {{name}} eliminado",
       deletedUnnamed: "Registro de medicamentos eliminado",
     },
