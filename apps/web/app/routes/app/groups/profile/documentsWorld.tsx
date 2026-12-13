@@ -89,8 +89,13 @@ export const newDocumentStore = (): DocumentStore => ({
   audiences: { documentAudience: "writers", entryFileAudience: "everyone" },
 });
 
-/** A small drawn JPEG (fictional: two coloured blocks). */
-export const drawnJpeg = async (width = 64, height = 40) => {
+/**
+ * A small drawn JPEG (fictional: two coloured blocks). Encoded at once by
+ * `toDataURL`: Chromium starts a `toBlob` encode in the page's idle time, and a
+ * tab given none (one of two headless tabs at once, as in CI) waits a second
+ * for it, every file a test seals.
+ */
+export const drawnJpeg = (width = 64, height = 40): Promise<Uint8Array<ArrayBuffer>> => {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
@@ -100,9 +105,9 @@ export const drawnJpeg = async (width = 64, height = 40) => {
   context.fillRect(0, 0, width, height);
   context.fillStyle = "#a37";
   context.fillRect(0, 0, width / 2, height / 2);
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg"));
-  if (!blob) throw new Error("Could not draw a JPEG");
-  return new Uint8Array(await blob.arrayBuffer());
+  const url = canvas.toDataURL("image/jpeg");
+  if (!url.startsWith("data:image/jpeg;base64,")) throw new Error("Could not draw a JPEG");
+  return Promise.resolve(Uint8Array.from(atob(url.slice(url.indexOf(",") + 1)), (c) => c.charCodeAt(0)));
 };
 
 /** A few bytes that sniff as a PDF. */
