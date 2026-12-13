@@ -31,6 +31,7 @@ export function PeriodForm({
   providers,
   timeZone,
   zoneNote,
+  essentials,
   onDone,
   onCancel,
 }: {
@@ -41,6 +42,11 @@ export function PeriodForm({
   /** The recipient's zone: the start is shown and saved in it. */
   timeZone: string;
   zoneNote: string | null;
+  /**
+   * Only the kind, a label when the kind is Other, the place and the start
+   * as a date (posted date-only); no room and no date-only box.
+   */
+  essentials?: boolean;
   onDone: () => void;
   /** Without it there's no Cancel (the setup pages' form stays on its page). */
   onCancel?: () => void;
@@ -67,7 +73,8 @@ export function PeriodForm({
       }
     : prefill;
   const [type, setType] = useState<CarePeriodType | "">(start.type ?? "");
-  const [dateOnly, setDateOnly] = useState(start.dateOnly);
+  const [dateOnlyChoice, setDateOnly] = useState(start.dateOnly);
+  const dateOnly = essentials || dateOnlyChoice;
   // The latest start the field takes: now, as the sheet opened.
   const [max] = useState(() => new Date().toISOString());
 
@@ -118,23 +125,25 @@ export function PeriodForm({
         required
       />
 
-      <Field
-        label={t("form.label")}
-        kind="input"
-        error={issueFor(issues, FIELD.label)}
-        required={type === "other"}
-      >
-        {(control) => (
-          <input
-            {...control}
-            name={FIELD.label}
-            defaultValue={period?.label ?? undefined}
-            maxLength={CARE_PERIOD_LIMITS.label}
-            placeholder={type === "other" ? t("form.labelExampleOther") : t("form.labelExample")}
-            autoComplete="off"
-          />
-        )}
-      </Field>
+      {(!essentials || type === "other") && (
+        <Field
+          label={t("form.label")}
+          kind="input"
+          error={issueFor(issues, FIELD.label)}
+          required={type === "other"}
+        >
+          {(control) => (
+            <input
+              {...control}
+              name={FIELD.label}
+              defaultValue={period?.label ?? undefined}
+              maxLength={CARE_PERIOD_LIMITS.label}
+              placeholder={type === "other" ? t("form.labelExampleOther") : t("form.labelExample")}
+              autoComplete="off"
+            />
+          )}
+        </Field>
+      )}
 
       <PlacePickerField
         providers={providers}
@@ -142,18 +151,20 @@ export function PeriodForm({
         error={issueFor(issues, FIELD.placeProviderId)}
       />
 
-      <Field label={t("form.room")} kind="input" error={issueFor(issues, FIELD.placeDetail)}>
-        {(control) => (
-          <input
-            {...control}
-            name={FIELD.placeDetail}
-            defaultValue={period?.placeDetail ?? undefined}
-            maxLength={CARE_PERIOD_LIMITS.placeDetail}
-            placeholder={t("form.roomExample")}
-            autoComplete="off"
-          />
-        )}
-      </Field>
+      {!essentials && (
+        <Field label={t("form.room")} kind="input" error={issueFor(issues, FIELD.placeDetail)}>
+          {(control) => (
+            <input
+              {...control}
+              name={FIELD.placeDetail}
+              defaultValue={period?.placeDetail ?? undefined}
+              maxLength={CARE_PERIOD_LIMITS.placeDetail}
+              placeholder={t("form.roomExample")}
+              autoComplete="off"
+            />
+          )}
+        </Field>
+      )}
 
       <div data-period-start>
         <DateTimeField
@@ -166,13 +177,17 @@ export function PeriodForm({
           error={issueFor(issues, FIELD.startedAt)}
           required
         />
-        <CheckField
-          className="mt-2"
-          name={FIELD.dateOnly}
-          label={t("form.dateOnly")}
-          checked={dateOnly}
-          onChange={(e) => setDateOnly(e.target.checked)}
-        />
+        {essentials ? (
+          <input type="hidden" name={FIELD.dateOnly} value="on" />
+        ) : (
+          <CheckField
+            className="mt-2"
+            name={FIELD.dateOnly}
+            label={t("form.dateOnly")}
+            checked={dateOnly}
+            onChange={(e) => setDateOnly(e.target.checked)}
+          />
+        )}
         {zoneNote && <p className="text-muted text-sm">{zoneNote}</p>}
       </div>
 
