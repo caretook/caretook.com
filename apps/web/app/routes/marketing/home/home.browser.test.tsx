@@ -20,8 +20,9 @@ test("at 960 the promise and price sections start at the hero's left edge", asyn
   const { screen } = await openMarketing("/", { width: 960 });
   const hero = box(screen.getByRole("heading", { level: 1 }).element())?.left;
   for (const id of [homeContent.promise.id, homeContent.price.id]) {
-    const heading = document.getElementById(id)?.querySelector("h2");
-    expect(box(heading)?.left, `#${id} at the hero's left edge`).toBe(hero);
+    // The promise's first column holds the story; the price's holds its heading.
+    const first = document.getElementById(id)?.querySelector("blockquote, h2");
+    expect(box(first)?.left, `#${id} at the hero's left edge`).toBe(hero);
   }
 });
 
