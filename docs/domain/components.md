@@ -29,7 +29,7 @@
 
 ## Component tests
 
-- **Project** `web:components`: Vitest browser mode, Chromium. Files `*.browser.test.tsx` sit by subject; `pnpm test:components` (`--changed <base>`). Defaults (`test/setup.ts`): 420×900, Los Angeles, en-US, ticking clock 2027-06-09 12:00 (`VITE_TEST_CLOCK=HH:MM`); `CARETOOK_BROWSER_UNTHROTTLED=1` uncaps frames. No `BarcodeDetector` on Linux.
+- **Project** `web:components`: Vitest browser mode, Chromium. Files `*.browser.test.tsx` sit by subject; `pnpm test:components` (`--changed <base>`). Defaults (`test/setup.ts`): 420×900, Los Angeles, en-US, ticking clock 2027-06-09 12:00 (`VITE_TEST_CLOCK=HH:MM`); `CARETOOK_BROWSER_UNTHROTTLED=1` uncaps frames.
 - **CI:** nine shards, a GHCR Chromium+fonts image. Durations `scripts/ci/component-durations.json` (unit files too; `shards.mjs refresh <run>…`; keys omit `apps/web/`); cutoffs at runner pace (≤ 1.35). **The ceiling** (`ceilings.json`) sums table seconds: a speed-up shows after a refresh, which lowers it (total + 3%); a run over it adding seconds fails; only the user raises it. Shard pace: `shards.mjs pace <run>…`/`--days <n>`.
 - **A second zone:** `web:components:ny` runs files importing `test/zone.ts` on a New York device (release's `zone-components-N`: all files); node projects pin `TZ`. `test/zone.ts`: worlds build the recipient's day with `recipientTime`, viewer-zone expectations with `deviceTime`, and `inSecondZone("B-n")` is the only New York skip.
 - **Primitives' tests:** `ui/primitives.browser.test.tsx`; in screens, `ui/inScreens.browser.test.tsx`. Frame and primitive tests mount `PROBE`.
@@ -48,5 +48,6 @@
   - Click a row's text `{ force: true }` (a link covers it); `hover` takes a locator. Before pressing a renamed button, wait for its new name.
   - Set a caret with `setSelectionRange`/Selection; `{Home}`/`{End}` scroll on macOS.
   - A `DeviceRoute` child on its parent's path takes an `id`.
-  - Draw test images with `toDataURL` (`drawnJpeg`): `toBlob` waits ~1 s for idle in a CI tab.
+  - Encode with `toDataURL`, not `toBlob` (~1 s idle wait in CI).
+  - The pointer stays across files: `unhover` before asserting unhovered.
   - Clipped sr-only text needs `relative`.
