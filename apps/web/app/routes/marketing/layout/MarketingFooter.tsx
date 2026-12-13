@@ -24,7 +24,7 @@ export function MarketingFooter() {
         </div>
         <nav aria-label={words.siteNavLabel}>
           <h2 className="font-semibold text-primary-ink">{words.siteHeading}</h2>
-          <ul className="mt-2 text-base leading-[1.8]">
+          <ul className="mt-2 space-y-1 text-base leading-[1.8]">
             {SITE_PAGES.map((page) => (
               <li key={page.id}>
                 <Link to={pagePath(page.id, language)} className={linkClass}>
@@ -41,7 +41,7 @@ export function MarketingFooter() {
         </nav>
         <nav aria-label={words.legalNavLabel}>
           <h2 className="font-semibold text-primary-ink">{words.legalHeading}</h2>
-          <ul className="mt-2 text-base leading-[1.8]">
+          <ul className="mt-2 space-y-1 text-base leading-[1.8]">
             {LEGAL_PAGES.map((page) => (
               <li key={page.id}>
                 <Link to={pagePath(page.id, language)} className={linkClass}>

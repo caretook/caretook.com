@@ -28,29 +28,6 @@ type HeroCopy = { lead: string; primary: Cta; secondary?: Cta };
 export type HeroContent = HeroCopy &
   ({ lockup: HeroLockup; heading?: never } | { lockup?: never; heading: string });
 
-export type FeatureItem = { icon: MarketingIconName; title: string; body: string };
-
-export type FeatureGridContent = {
-  id: string;
-  heading: string;
-  intro?: string;
-  items: FeatureItem[];
-};
-
-export type StepsContent = {
-  id: string;
-  heading: string;
-  intro?: string;
-  items: { title: string; body: string }[];
-};
-
-export type PromiseContent = {
-  id: string;
-  heading: string;
-  lead: string;
-  items: FeatureItem[];
-};
-
 export type CtaBandContent = {
   id: string;
   heading: string;
