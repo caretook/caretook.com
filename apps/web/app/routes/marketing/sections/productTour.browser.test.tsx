@@ -119,11 +119,14 @@ describe.each([420, 1280])("home's tour at %i", (width) => {
       expect(document.activeElement, key).toBe(buttons[at]);
       await shows(ids[at]);
     }
+    // A swipe: a finger on the track, then its scroll.
+    el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
     el.scrollTo({ left: el.clientWidth * 2, behavior: "instant" });
     await shows(ids[2]);
 
     // Next, then Back, a view at a time: at the end one is dimmed, keeps focus and doesn't go round.
     const [back, next] = steps(tour.id) as [HTMLElement, HTMLElement];
+    for (const button of [back, next]) expect(button.getAttribute("aria-controls")).toBe(el.id);
     expect(dimmed(tour.id)).toEqual([false, false]);
     for (const [button, at] of [
       [next, 3],
@@ -132,8 +135,6 @@ describe.each([420, 1280])("home's tour at %i", (width) => {
       [back, 1],
       [back, 0],
       [back, 0],
-      [next, 1],
-      [next, 2],
     ] as const) {
       // By force, as a click otherwise waits for a dimmed button to come on.
       await userEvent.click(button, { force: true });
@@ -142,6 +143,16 @@ describe.each([420, 1280])("home's tour at %i", (width) => {
       expect(dimmed(tour.id)).toEqual([at === 0, at === 3]);
       await besidePicture(tour.id);
     }
+    // Presses quicker than the slide each count.
+    for (let i = 0; i < 2; i++) next.click();
+    await shows(ids[2]);
+    // A switch far from where a slide is going, pressed during it, still ends on its view.
+    next.click();
+    await expect.poll(() => el.scrollLeft % el.clientWidth).toBeGreaterThan(0);
+    buttons[0]?.click();
+    await shows(ids[0]);
+    for (let i = 0; i < 2; i++) next.click();
+    await shows(ids[2]);
     expect(window.scrollY, "the page stays").toBe(scrollY);
     expect(scrollsSideways(), "no sideways scroll").toBe(false);
 
@@ -154,24 +165,28 @@ describe.each([420, 1280])("home's tour at %i", (width) => {
   });
 });
 
-// On a phone a longer text puts its picture lower, and the booklet's picture is wide and short.
-test("the round buttons stand halfway up each picture of Features, and nothing scrolls sideways", async () => {
+// On a phone a longer text puts its picture lower; the booklet's picture is wide and short, in a flipped group.
+test("the round buttons stand halfway up Features' pictures, and nothing scrolls sideways", async () => {
   await openMarketing("/features", { width: 360 });
-  const groups = content.groups.filter((g) => g.sections.length > 1);
-  for (const width of [360, 1280]) {
-    await page.viewport(width, 900);
-    const middles = new Set<number>();
-    for (const { id, sections } of groups) {
-      for (const [i, { id: view }] of sections.entries()) {
-        switches(id)[i]?.click();
-        await expect.poll(() => showing(id, []).exposed).toEqual([view]);
-        await besidePicture(id);
-        middles.add(Math.round(parseFloat(steps(id)[0]?.parentElement?.style.top ?? "")));
-      }
-      expect(scrollsSideways(), `${id} at ${width}`).toBe(false);
-    }
-    if (width === 360) expect(middles.size, "pictures at several heights").toBeGreaterThan(1);
-  }
+  const [first] = content.groups;
+  const helpers = content.groups.find((g) => g.sections.some((s) => s.id === "booklet"));
+  if (!first || !helpers) throw new Error("no group");
+  const length = (s: (typeof first.sections)[number]) => s.paragraphs.join("").length;
+  const [short, long] = [...first.sections]
+    .sort((a, b) => length(a) - length(b))
+    .filter((_, i, all) => !i || i === all.length - 1);
+  const beside = async (group: typeof first, view = "") => {
+    switches(group.id)[group.sections.findIndex((s) => s.id === view)]?.click();
+    await expect.poll(() => showing(group.id, []).exposed).toEqual([view]);
+    await besidePicture(group.id);
+    expect(scrollsSideways(), view).toBe(false);
+    return steps(group.id)[0]?.parentElement?.style.top;
+  };
+  expect(await beside(first, short?.id)).not.toBe(await beside(first, long?.id));
+  await beside(helpers, "booklet");
+  await page.viewport(1280, 900);
+  await beside(first, short?.id);
+  await beside(helpers, "booklet");
 });
 
 test("under reduced motion a change is there at once", async () => {

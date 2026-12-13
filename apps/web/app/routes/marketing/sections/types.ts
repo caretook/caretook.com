@@ -90,8 +90,6 @@ export type ProseContent = {
   id: string;
   heading: string;
   paragraphs: string[];
-  /** Copy the team still has to write; About's test requires none. */
-  placeholder?: boolean;
   /** Smaller headed blocks (an `h3` each) after the paragraphs, such as bios. */
   subsections?: { heading: string; label?: string; paragraphs: string[] }[];
 };

@@ -50,7 +50,7 @@ export function ProductTour({
   eager?: boolean;
 }) {
   const look = LOOKS[layout];
-  const { track, shown, readTrack, show } = useTrack(views.length);
+  const { track, shown, show, step, events } = useTrack(views.length);
   useAddressedView(views, anchors, (index) => show(index, "instant"));
   const headingId = `${id}-heading`;
   const trackId = `${id}-views`;
@@ -95,7 +95,7 @@ export function ProductTour({
             data-track
             // Its keyboard is the switches'. Without this a browser makes it a nameless stop of its own.
             tabIndex={-1}
-            onScroll={readTrack}
+            {...events}
             className={`${TRACK} ${flip ? "min-[901px]:bg-(--wash)" : GLOW_WIDE}`}
           >
             {views.map((view, i) => (
@@ -120,7 +120,7 @@ export function ProductTour({
               track={track}
               shown={shown}
               last={views.length - 1}
-              show={show}
+              step={step}
               labelledBy={headingId}
               controls={trackId}
             />
@@ -219,29 +219,29 @@ function Switches({
 
 /**
  * Back and Next: one pair for the tour, so focus stays on a button as the
- * views change. They keep nothing of their own: each asks the track for the
- * view beside the one that shows. At an end one is dimmed but stays, and
+ * views change. They keep nothing of their own: each asks the track to move a
+ * view on or back. At an end one is dimmed but stays, and
  * doesn't go round. Unseen until the picture's place is known.
  */
 function Steps({
   track,
   shown,
   last,
-  show,
+  step,
   labelledBy,
   controls,
 }: {
   track: RefObject<HTMLElement | null>;
   shown: number;
   last: number;
-  show: (index: number) => void;
+  step: (by: 1 | -1) => void;
   labelledBy: string;
   controls: string;
 }) {
   const words = FRAME_WORDS[useSiteLanguage()].sections;
   const place = usePicturePlace(track, shown);
-  const step = (label: string, icon: typeof ChevronLeft, to: number) => {
-    const none = to < 0 || to > last;
+  const button = (label: string, icon: typeof ChevronLeft, by: 1 | -1) => {
+    const none = shown === (by < 0 ? 0 : last);
     return (
       <Button
         shape="round"
@@ -249,8 +249,8 @@ function Steps({
         icon={icon}
         label={label}
         aria-disabled={none}
-        aria-controls={controls}
-        onClick={() => !none && show(to)}
+        controls={controls}
+        onClick={() => !none && step(by)}
         className={`${HIT_AREA} ${STEP}`}
       />
     );
@@ -262,8 +262,8 @@ function Steps({
       className={`${STEPS} ${place ? "" : "invisible"}`}
       style={place && ({ top: place.middle, "--edge": `${place.edge}px` } as CSSProperties)}
     >
-      {step(words.previousPicture, ChevronLeft, shown - 1)}
-      {step(words.nextPicture, ChevronRight, shown + 1)}
+      {button(words.previousPicture, ChevronLeft, -1)}
+      {button(words.nextPicture, ChevronRight, 1)}
     </div>
   );
 }
