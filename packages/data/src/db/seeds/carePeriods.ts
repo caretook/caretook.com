@@ -11,8 +11,8 @@ import { encodeNoteDoc, noteDocFromText, noteText } from "../../domain/live-note
 // Fictional care periods for Grandma Edie (Edie's Family): at home from eight
 // weeks ago, a planned knee replacement (two nights at Mercy General, a
 // seeded provider, with a room and notes), five days of rehab at Oak Hills,
-// and home again. Placed relative to the seeding time in her zone. Dev
-// Family 2 gets none, so the writer's "Where is Lou now?" prompt shows on
+// and home again. Placed relative to the seeding time in her zone. Lou's
+// Family gets none, so the writer's "Where is Lou now?" prompt shows on
 // member@'s second group.
 //
 // Their own ids (…3f1d2bc1…), following list order: append only.
