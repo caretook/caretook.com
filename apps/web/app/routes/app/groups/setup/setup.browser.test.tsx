@@ -4,10 +4,12 @@ import type { GroupRole } from "../../../../../test/fixtures";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../../test/device";
-import { fx, recordTag, tag, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
+import { condition, fx, recordTag, tag, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { found } from "../../../../../test/found";
 import * as profileAllergies from "../profile/allergies/route";
+import * as profileEditCondition from "../profile/conditions/edit/route";
 import * as profileNewCondition from "../profile/conditions/new/route";
+import * as profileViewCondition from "../profile/conditions/view/route";
 import * as profile from "../profile/route";
 import * as timeline from "../timeline/route";
 import { GROUP_SETUP_STEPS, groupSetupFinished } from "~/lib/app-shell/groupSetup";
@@ -52,6 +54,8 @@ const ROUTES = [
     children: [
       { path: "/app/groups/:groupId/profile/allergies", module: profileAllergies },
       { path: "/app/groups/:groupId/profile/conditions/new", module: profileNewCondition },
+      { path: "/app/groups/:groupId/profile/conditions/:conditionId", module: profileViewCondition },
+      { path: "/app/groups/:groupId/profile/conditions/:conditionId/edit", module: profileEditCondition },
     ],
   },
   { path: "/app/groups/:groupId/timeline", module: timeline },
@@ -109,6 +113,19 @@ const option = (text: string) =>
     (o) => o.firstElementChild?.textContent === text,
   );
 const next = () => userEvent.click(page.getByRole("link", { name: "Next" }));
+
+describe("a condition's sheets", () => {
+  test("opened from the profile step, then its Edit: the edit address still carries setupFlow", async () => {
+    const sore = condition({ name: "Long COVID" });
+    const device = await open(`${BASE}/setup/profile`, "owner", { fixtures: [sore] });
+    await userEvent.click(await found(() => document.querySelector(`[data-condition="${sore.id}"] a`)));
+    await expect.poll(device.location).toBe(`${BASE}/profile/conditions/${sore.id}`);
+    expect(device.locationState()).toMatchObject({ setupFlow: true });
+    await userEvent.click(await found(() => document.querySelector("[data-edit-condition]")));
+    await expect.poll(device.location).toBe(`${BASE}/profile/conditions/${sore.id}/edit`);
+    expect(device.locationState()).toMatchObject({ setupFlow: true });
+  });
+});
 
 describe("the whole flow", () => {
   test("no known allergies and a condition, a medication by the provider just added, a period at a new place; each step done, and Next finishes on the Timeline", async () => {
