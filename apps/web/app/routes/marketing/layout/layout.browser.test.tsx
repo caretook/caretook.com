@@ -2,6 +2,9 @@ import { afterEach, describe, expect, test } from "vitest";
 import { cdp, userEvent } from "vitest/browser";
 import { LANGUAGE_COOKIE, LANGUAGE_NAMES } from "@caretook/data/language";
 import { BRAND } from "~/components/brand";
+import { ratio, rgba } from "../../../../test/contrast";
+import { renderInRouter } from "../../../../test/device";
+import { found } from "../../../../test/found";
 import { contentEs as aboutEs } from "../about/content.es";
 import { openMarketing, scrollsSideways, SITE_URL } from "../marketingWorld";
 import * as home from "../home/route";
@@ -354,35 +357,25 @@ describe("the refreshed look", () => {
     expect(rect.right).toBeLessThanOrEqual(window.innerWidth);
   });
 
-  test("white text on both ends of the accent gradient reads at 4.5:1, in light and dark", async () => {
-    expect(BAND_ACCENT).toContain("text-primary-content");
-    await openMarketing("/", { width: 420 });
-    const canvas = document.createElement("canvas").getContext("2d");
-    if (!canvas) throw new Error("no canvas");
-    const luminance = (color: string) => {
-      canvas.clearRect(0, 0, 1, 1);
-      canvas.fillStyle = color;
-      canvas.fillRect(0, 0, 1, 1);
-      const [r, g, b] = [...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => {
-        const c = v / 255;
-        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-      });
-      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
-    };
-    const ends = ["var(--color-primary)", "color-mix(in oklab, var(--color-primary) 78%, black)"];
-    for (const scheme of ["light", "dark"]) {
-      await devtools().send("Emulation.setEmulatedMedia", {
-        features: [{ name: "prefers-color-scheme", value: scheme }],
-      });
-      const probe = document.createElement("div");
-      document.body.append(probe);
+  test.each(["light", "dark"] as const)(
+    "the accent band's text reads at 4.5:1 on both ends of its gradient in %s",
+    async (theme) => {
+      await renderInRouter(
+        <p className={BAND_ACCENT} data-probe>
+          Words on the band
+        </p>,
+        { theme },
+      );
+      const band = await found(() => document.querySelector("[data-probe]"));
+      const { backgroundImage, color } = getComputedStyle(band);
+      // The gradient's colours as the band computes them: its innermost functions, `oklch(…)` and the like.
+      const ends = backgroundImage.match(/[\w-]+\([^()]*\)/g) ?? [];
+      expect(ends, backgroundImage).toHaveLength(2);
       for (const end of ends) {
-        probe.style.cssText = `background:${end};color:var(--color-primary-content)`;
-        const style = getComputedStyle(probe);
-        const ratio = (luminance(style.color) + 0.05) / (luminance(style.backgroundColor) + 0.05);
-        expect(ratio, `${scheme}: ${end}`).toBeGreaterThanOrEqual(4.5);
+        const painted = rgba(end);
+        expect(painted[3], `${end} is opaque`).toBe(1);
+        expect(ratio(rgba(color), painted), end).toBeGreaterThanOrEqual(4.5);
       }
-      probe.remove();
-    }
-  });
+    },
+  );
 });
