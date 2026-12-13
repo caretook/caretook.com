@@ -4,6 +4,7 @@ import { resolveSiteUrl } from "../site/meta";
 import { MarketingAnalytics } from "./MarketingAnalytics";
 import { MarketingFooter } from "./MarketingFooter";
 import { MarketingHeader } from "./MarketingHeader";
+import { SITE_LOOK } from "../sections/look";
 import { SkipLink } from "./SkipLink";
 import { useHashMotion } from "./useHashMotion";
 
@@ -22,7 +23,7 @@ export function loader() {
 export default function MarketingLayout() {
   useHashMotion();
   return (
-    <div className="flex min-h-dvh flex-col bg-base-100 text-lg">
+    <div className={`flex min-h-dvh flex-col bg-base-100 text-lg ${SITE_LOOK}`}>
       <SkipLink />
       <MarketingHeader />
       <main id="main" tabIndex={-1} className="flex-1 focus:outline-none">
