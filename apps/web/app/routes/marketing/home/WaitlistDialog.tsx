@@ -28,6 +28,9 @@ const BOX =
   "w-[calc(100%-2rem)] max-w-[29rem] max-h-[90dvh] rounded-[1.6rem] p-[clamp(1.25rem,5vw,2rem)] [@media(max-height:720px),(max-width:360px)]:max-h-[calc(100dvh-1.5rem)] [@media(max-height:720px),(max-width:360px)]:p-4";
 const TITLE =
   "pe-8 text-[1.75rem] leading-[1.15] font-[650] tracking-[-0.03em] [@media(max-height:720px),(max-width:360px)]:text-[1.32rem]";
+/** The fields and the button, a little taller than the kit's. */
+const FORM =
+  "mt-4 [&_:is(.input,.select)]:h-[2.8rem] [&_:is(.input,.select)]:rounded-xl [@media(max-height:720px),(max-width:360px)]:[&_:is(form,form>fieldset)]:gap-1.5 [&_[type=submit]]:h-[3.2rem]";
 
 /**
  * Whether the address asks for the waitlist (`/#waitlist`), and the way to
@@ -114,7 +117,7 @@ export function WaitlistDialog() {
           {content.heading}
         </h2>
         {!form.sent && <p className="mt-2 text-base leading-relaxed">{content.body}</p>}
-        <div className="mt-4">
+        <div className={FORM}>
           <PublicFormFrame bare label={copy.submit} form={form} thanks={copy.thanks}>
             <TextField
               name="email"
