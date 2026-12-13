@@ -53,6 +53,22 @@ describe("screenshots", () => {
     });
   });
 
+  it("gives a language its own set when the manifest has one, else English's", () => {
+    const set = (tag: string) => {
+      const theme = (t: string) => ({
+        "420": `https://x/${tag}-${t}-420.webp`,
+        "840": `https://x/${tag}-${t}-840.webp`,
+      });
+      return { light: theme("light"), dark: theme("dark") };
+    };
+    const both = { "timeline-rows": { en: set("en"), es: set("es") } };
+    const englishOnly = { "timeline-rows": { en: set("en") } };
+    expect(screenshotSources("timeline-rows", "es", both).src).toBe("https://x/es-light-420.webp");
+    expect(screenshotSources("timeline-rows", "en", both).src).toBe("https://x/en-light-420.webp");
+    expect(screenshotSources("timeline-rows", "es", englishOnly).src).toBe("https://x/en-light-420.webp");
+    expect(() => screenshotSources("timeline-rows", "es", {})).toThrow();
+  });
+
   it("content names only known screens, each with descriptive alt text", () => {
     expect(used.length).toBeGreaterThan(0);
     for (const [where, ref] of used) {
