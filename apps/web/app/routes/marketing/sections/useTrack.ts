@@ -5,8 +5,8 @@ import { useLocation } from "react-router";
 
 import type { TourView } from "./types";
 
-/** How long a track that hasn't moved is taken to have stopped, wherever it is. */
-const STOPPED_MS = 300;
+/** A track that hasn't moved for this long has stopped. */
+const STOPPED_MS = 200;
 
 /**
  * A swipeable track of `count` views, each as wide as the track. Its scroll
@@ -21,9 +21,8 @@ export function useTrack(count: number) {
   /** The width the scroll position was last right for. */
   const width = useRef(0);
   /**
-   * The view asked for, only while the track is on its way there: a quick
-   * second press counts from it. Forgotten on arrival, when the visitor moves
-   * the track, and once it stops short.
+   * The view asked for, only until the track has stopped there: a quick second
+   * press counts from it. Forgotten at once when the visitor moves the track.
    */
   const asked = useRef<number>(undefined);
   const stopped = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -32,15 +31,19 @@ export function useTrack(count: number) {
     clearTimeout(stopped.current);
     asked.current = undefined;
   };
-  /** Wait for the track to arrive, or to stop. */
-  const awaitArrival = () => {
-    const el = track.current;
-    if (!el || asked.current === undefined) return;
+  /** Whether the track is at a view. A few pixels are no miss: a view's width may be a fraction, and the track's is read whole. */
+  const isAt = (el: HTMLElement, index: number) => Math.abs(el.scrollLeft - el.clientWidth * index) <= 3;
+  /** Once the track stops, finish a move it left short (Chrome can drop one asked for during another). */
+  const awaitStop = () => {
     clearTimeout(stopped.current);
-    // Within a few pixels, as a view's width may be a fraction and the track's is read whole.
-    if (el.clientWidth === width.current && Math.abs(el.scrollLeft - el.clientWidth * asked.current) < 3)
+    if (asked.current === undefined) return;
+    stopped.current = setTimeout(() => {
+      const el = track.current;
+      const index = asked.current;
+      if (el && index !== undefined && !isAt(el, index))
+        el.scrollTo({ left: el.clientWidth * index, behavior: "instant" });
       forget();
-    else stopped.current = setTimeout(forget, STOPPED_MS);
+    }, STOPPED_MS);
   };
 
   /** The view at the track's position now. At a new width that names another view until `keepView` has moved it. */
@@ -50,21 +53,26 @@ export function useTrack(count: number) {
     return Math.max(0, Math.min(count - 1, Math.round(el.scrollLeft / el.clientWidth)));
   };
   const readTrack = () => {
-    awaitArrival();
+    awaitStop();
     const index = atPosition();
     if (index !== undefined) setShown(index);
   };
   /** The view a move counts from: where the track is going, else where it is. */
   const from = () => asked.current ?? atPosition() ?? shown;
 
-  /** Move to a view: a neighbour slides (where motion is welcome), any other is there at once. */
+  /**
+   * Move to a view: a neighbour slides (where motion is welcome), any other is
+   * there at once, unless the track is sliding already: Chrome can leave a
+   * jump made during a slide between two views, so the slide goes on to it.
+   */
   const show = (index: number, behavior?: "instant") => {
     const el = track.current;
     if (!el) return;
-    const far = Math.abs(index - from()) > 1;
+    const sliding = asked.current !== undefined && !isAt(el, asked.current);
+    const far = !sliding && Math.abs(index - from()) > 1;
     asked.current = index;
     el.scrollTo({ left: el.clientWidth * index, behavior: behavior ?? (far ? "instant" : "auto") });
-    awaitArrival();
+    awaitStop();
   };
   /** Move one view on (1) or back (-1); past an end, nothing. */
   const step = (by: 1 | -1) => {

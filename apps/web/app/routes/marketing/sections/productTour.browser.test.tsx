@@ -119,6 +119,8 @@ describe.each([420, 1280])("home's tour at %i", (width) => {
       expect(document.activeElement, key).toBe(buttons[at]);
       await shows(ids[at]);
     }
+    // A swipe: a finger on the track, then its scroll.
+    el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
     el.scrollTo({ left: el.clientWidth * 2, behavior: "instant" });
     await shows(ids[2]);
 
@@ -142,6 +144,13 @@ describe.each([420, 1280])("home's tour at %i", (width) => {
       await besidePicture(tour.id);
     }
     // Presses quicker than the slide each count.
+    for (let i = 0; i < 2; i++) next.click();
+    await shows(ids[2]);
+    // A switch far from where a slide is going, pressed during it, still ends on its view.
+    next.click();
+    await expect.poll(() => el.scrollLeft % el.clientWidth).toBeGreaterThan(0);
+    buttons[0]?.click();
+    await shows(ids[0]);
     for (let i = 0; i < 2; i++) next.click();
     await shows(ids[2]);
     expect(window.scrollY, "the page stays").toBe(scrollY);
