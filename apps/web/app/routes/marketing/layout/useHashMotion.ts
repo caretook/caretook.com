@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import { NavigationType, useLocation, useNavigationType } from "react-router";
 
 /**
- * The motion of every in-page link on the site (the jump links, a legal
+ * The motion of every in-page link on the site (the group links, a legal
  * page's contents): choosing one on the page it points into scrolls there
  * smoothly, at once under "reduce motion". From another page, on a load and
  * on Back or Forward nothing is animated.

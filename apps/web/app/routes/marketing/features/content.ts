@@ -8,14 +8,13 @@ import type {
 import { MARKETING_LINKS } from "../site/pages";
 
 /**
- * Features page copy. The words are the user's (2026-12-11, B-1773): copy them
+ * Features page copy. The words are the user's (2026-12-13, B-2060): copy them
  * letter for letter, never reword. Change them here; the layout is in the
  * section components and `route.tsx`. Screenshots are named
  * from `site/screenshots.ts`, with alt text saying what each one shows.
  *
  * Every block says only what the app does today, written from its area doc
- * (docs/domain/); a block without a screenshot shows its icon alone. Nothing
- * is listed as coming.
+ * (docs/domain/). Nothing is listed as coming.
  */
 export const content = {
   meta: {
@@ -32,14 +31,16 @@ export const content = {
   groups: [
     {
       id: "the-day",
-      heading: "The day",
+      heading: "Day to day",
+      intro: "From daily routines to gradual changes, see the whole picture of how they're doing.",
       sections: [
         {
           id: "timeline",
+          label: "Timeline",
           icon: "timeline",
           heading: "One shared timeline",
           paragraphs: [
-            "Everything about their day in one place, newest first, with who added it and when. Nobody has to ask what happened while they were at work.",
+            "Catch up on today or look back through weeks of notes, symptoms and readings to see what’s changed. Each entry shows who added it and when.",
           ],
           image: {
             name: "timeline-rows",
@@ -48,10 +49,11 @@ export const content = {
         },
         {
           id: "quick-entry",
+          label: "Jot",
           icon: "quickEntry",
           heading: "Jot it down, typed or spoken",
           paragraphs: [
-            "On a hard day, one line is enough. Type or say it the way you'd text it, and Caretook turns it into the right entries for you to check and save. It runs on your phone, so nothing you jot is sent to an AI service.",
+            "A walk and a blood pressure reading can fit in one sentence. Jot turns it into two entries for you to review.",
           ],
           image: {
             name: "quick-entry",
@@ -60,10 +62,11 @@ export const content = {
         },
         {
           id: "symptoms",
+          label: "Symptoms",
           icon: "symptoms",
           heading: "Symptoms, rated 0 to 10",
           paragraphs: [
-            "Log pain, nausea or confusion with how bad it is, from 0 to 10. When the doctor asks whether it's getting worse, you have dates and numbers instead of a guess.",
+            "When the doctor asks if the pain is getting worse, you can compare today’s rating with last week’s.",
           ],
           image: {
             name: "symptoms",
@@ -72,10 +75,11 @@ export const content = {
         },
         {
           id: "vitals",
+          label: "Vitals",
           icon: "vitals",
           heading: "Vitals at a glance",
           paragraphs: [
-            "The latest blood pressure, blood sugar, weight and other readings sit at the top of the timeline, so you can answer “how have the numbers been?” without guessing. If a number looks unusual, Caretook asks you to double-check it.",
+            "See the latest blood pressure, blood sugar and other readings at a glance, along with when each was taken.",
           ],
           image: {
             name: "vitals",
@@ -84,11 +88,10 @@ export const content = {
         },
         {
           id: "care-periods",
+          label: "Care periods",
           icon: "carePeriods",
           heading: "Home, hospital, rehab: where they are now",
-          paragraphs: [
-            "Record each move and the timeline counts the days. When someone asks how long the last hospital stay was, you have the answer.",
-          ],
+          paragraphs: ["See how long they’ve been home and when they were last in the hospital or rehab."],
           image: {
             name: "care-periods",
             alt: "Where Grandma Edie's care has been: at home now on day 15, after a short planned hospital stay for her knee and five days in rehab.",
@@ -102,11 +105,11 @@ export const content = {
       sections: [
         {
           id: "medications",
+          label: "Medications",
           icon: "medications",
           heading: "Medications and doses",
           paragraphs: [
-            "One medication list the whole family shares, so the list you hand the emergency room matches the one at home. Today's schedule shows what's due and what's overdue, and logging a dose takes one tap.",
-            "Caretook warns you when a medication's name matches a listed allergy, and checks with you before an as-needed medicine passes the daily maximum you set.",
+            "When someone else takes over, one shared schedule shows which doses have already been given and what’s due next.",
           ],
           image: {
             name: "medications",
@@ -118,15 +121,17 @@ export const content = {
     {
       id: "planning",
       heading: "Visits and planning",
+      intro: "Know who’s going to the visit, what the doctor said and who’s following up.",
       sections: [
         {
           id: "notes-together",
+          label: "Notes",
           icon: "notes",
           // Merged in: "See who's writing right now".
           alsoAt: ["live-now"],
           heading: "Notes, written together",
           paragraphs: [
-            "Take notes at the appointment while your sister adds what she heard on the phone. You both see the words appear, and the visit ends up in one note instead of three text threads.",
+            "You and your sister can write in the same note during a visit, even if one of you joins by phone.",
           ],
           image: {
             name: "live-note",
@@ -135,12 +140,13 @@ export const content = {
         },
         {
           id: "planner",
+          label: "Planner",
           icon: "planner",
           // Merged in: "In your own calendar, with reminders".
           alsoAt: ["calendars"],
           heading: "A planner you share",
           paragraphs: [
-            "Appointments and todos by day, in the calendar you already use. Before a visit, Caretook gathers what's changed since the last one with that provider: medications, readings and symptoms.",
+            "See upcoming visits in the calendar you already use. Before each visit, catch up on what’s changed since you last saw that provider.",
           ],
           image: {
             name: "planner",
@@ -149,10 +155,11 @@ export const content = {
         },
         {
           id: "todos",
+          label: "Todos",
           icon: "todos",
           heading: "What needs doing, and who's got it",
           paragraphs: [
-            "Call the pharmacy, book the follow-up, pick up the prescription. Put a name on a task, or leave it open for someone to claim with “I'll take it.” Appointments work the same way, with open roles like who's driving. When someone asks what they can do, tell them to look at what needs doing.",
+            "When someone offers to help, they can see what’s still open and take a task like picking up a prescription.",
           ],
           image: {
             name: "todos",
@@ -161,10 +168,11 @@ export const content = {
         },
         {
           id: "providers",
+          label: "Providers",
           icon: "providers",
           heading: "Providers and contacts",
           paragraphs: [
-            "Every doctor, pharmacy and practice in one directory the family shares, so nobody digs for a phone number in the middle of a hard day.",
+            "Anyone helping can find the right number for the doctor or pharmacy without waiting for a reply in the family chat.",
           ],
           image: {
             name: "providers",
@@ -176,13 +184,15 @@ export const content = {
     {
       id: "helpers",
       heading: "Everyone who helps",
+      intro: "Some relatives help every day. Others just want to know how things are going.",
       sections: [
         {
           id: "sharing",
+          label: "Sharing",
           icon: "invite",
           heading: "Family, with the right access",
           paragraphs: [
-            "Invite only the people your loved one agrees to share with. Some add and edit; a relative who only wants to stay informed can follow along without changing anything.",
+            "With your loved one’s permission, invite relatives to follow along or help keep the journal up to date.",
           ],
           image: {
             name: "members",
@@ -191,10 +201,11 @@ export const content = {
         },
         {
           id: "easy-mode",
+          label: "Easy mode",
           icon: "easyMode",
           heading: "An easy mode, for anyone who finds apps hard",
           paragraphs: [
-            "A simpler screen: what's due now, their own todos and four big buttons. Give a relative an easy role and Caretook always opens that way for them.",
+            "A simpler screen puts today’s tasks and four large buttons up front for relatives who find apps hard to use.",
           ],
           image: {
             name: "easy-mode",
@@ -203,10 +214,11 @@ export const content = {
         },
         {
           id: "booklet",
+          label: "Booklet",
           icon: "print",
           heading: "A care booklet, for anyone who'd rather use paper",
           paragraphs: [
-            "Not everyone helping wants an app. Print a booklet for the bedside or the fridge, with a weekly dose chart to mark by pen and an emergency sheet with who to call. If you connect Claude or ChatGPT, a photo of the filled-in chart logs that information.",
+            "A printed booklet keeps emergency contacts close at hand and gives everyone a weekly dose chart they can mark by hand.",
           ],
           // The printed page is always white, so its light and dark files are the same picture (one hash).
           image: {
@@ -216,10 +228,11 @@ export const content = {
         },
         {
           id: "profile",
+          label: "Profile",
           icon: "profile",
           heading: "A profile of the person you care for",
           paragraphs: [
-            "The facts every intake desk asks for, on one page: birthday, conditions, allergies, insurance and emergency contacts in the order to call.",
+            "When a new doctor asks about allergies, insurance or medical history, the details are all on one page.",
           ],
           image: {
             name: "profile",
@@ -231,13 +244,15 @@ export const content = {
     {
       id: "good-to-know",
       heading: "Good to know",
+      intro: "Catch up before a visit, even when you’re short on time.",
       sections: [
         {
           id: "offline",
+          label: "Offline",
           icon: "offline",
           heading: "Works with no signal",
           paragraphs: [
-            "Hospitals and waiting rooms often have poor reception. Caretook keeps a copy on your phone, so you can read, search and add entries anywhere, and it syncs when you're back online.",
+            "Even in a waiting room with no signal, you can read and add notes. Your changes sync when you’re back online.",
           ],
           image: {
             name: "offline",
@@ -246,10 +261,11 @@ export const content = {
         },
         {
           id: "search",
+          label: "Search",
           icon: "search",
           heading: "Find anything",
           paragraphs: [
-            "Search the whole record, including entries, medications, providers and todos, to find when something started or what a doctor said.",
+            "Find the first mention of a symptom or what the doctor said, even if you don’t remember the date.",
           ],
           image: {
             name: "search",
@@ -258,10 +274,11 @@ export const content = {
         },
         {
           id: "assistants",
+          label: "AI assistants",
           icon: "assistant",
           heading: "Connect your own Claude or ChatGPT",
           paragraphs: [
-            "If you already use one, connect it to a care group and ask it to catch you up or help you prepare for an appointment. It's off until an owner turns it on. What it reads goes to the AI company you chose, under its terms; Caretook itself doesn't use AI on your information.",
+            "If a group owner enables it, Claude or ChatGPT can help you catch up before a visit. The AI provider receives what it reads under its own terms. Caretook itself doesn't use AI on your information.",
           ],
           image: {
             name: "assistants",

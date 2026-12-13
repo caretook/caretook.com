@@ -49,9 +49,8 @@ const offStory = () => {
     : NaN;
 };
 const storyLink = () => document.querySelector<HTMLElement>(`main a[href="${STORY}"]`);
-/** The last of the Features page's jump links, whose group is far down the page. */
-const jumpLink = () =>
-  [...document.querySelectorAll<HTMLElement>('nav[aria-labelledby="jump-heading"] a')].at(-1);
+/** The last of the Features page's group links, whose group is far down the page. */
+const groupLink = () => [...document.querySelectorAll<HTMLElement>("main nav a")].at(-1);
 const lastGroup = () => document.getElementById(features.groups.at(-1)?.id ?? "");
 
 const choose = async (link: () => HTMLElement | null | undefined) => {
@@ -59,11 +58,11 @@ const choose = async (link: () => HTMLElement | null | undefined) => {
   calls = [];
   await userEvent.click(el);
 };
-/** The element is at rest near the header's lower edge, and nothing is left on the document. */
+/** The element is at rest near the lower edge of the links under the header, and nothing is left on the document. */
 const at = async (target: () => Element | null) => {
-  const header = await found(() => document.querySelector("header"));
+  const links = await found(() => document.querySelector("main nav"));
   const el = await found(target);
-  const gap = () => el.getBoundingClientRect().top - header.getBoundingClientRect().bottom;
+  const gap = () => el.getBoundingClientRect().top - links.getBoundingClientRect().bottom;
   await expect.poll(gap).toBeGreaterThanOrEqual(-1);
   await expect.poll(gap).toBeLessThan(60);
   await stopsMoving(() => el);
@@ -75,15 +74,17 @@ const dialog = () => document.getElementById("waitlist")?.closest("dialog");
 
 // One width, the phone, stands for both: the scroll code is the same at every width.
 const width = 420;
+/** The Features page's group links are shown from 901 px. */
+const wide = 1280;
 
 describe("a link into the page", () => {
-  test("a jump link scrolls smoothly to its group; a target that takes focus gets it", async () => {
-    await openMarketing("/features", { width, scrolls: true });
+  test("a group link scrolls smoothly to its group; a target that takes focus gets it", async () => {
+    await openMarketing("/features", { width: wide, scrolls: true });
     // Where the page is at each scroll event, to see it on the way.
     const seen: number[] = [];
     const note = () => seen.push(window.scrollY);
     window.addEventListener("scroll", note);
-    await choose(jumpLink);
+    await choose(groupLink);
     await expect.poll(() => calls).toEqual(["smooth"]);
     await at(lastGroup);
     window.removeEventListener("scroll", note);
@@ -97,8 +98,8 @@ describe("a link into the page", () => {
 
   test("under reduced motion it is instant", async () => {
     await motion("reduce");
-    await openMarketing("/features", { width, scrolls: true });
-    await choose(jumpLink);
+    await openMarketing("/features", { width: wide, scrolls: true });
+    await choose(groupLink);
     await expect.poll(() => calls).toEqual(["auto"]);
     await at(lastGroup);
   });

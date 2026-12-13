@@ -68,3 +68,19 @@ export function useAddressedView(views: TourView[], on: boolean, open: (index: n
   // The location is a new one on every navigation, to the same address too.
   useEffect(() => follow(location.hash), [location]);
 }
+
+/**
+ * A row that may scroll sideways: the child at `index` stays in sight, in the
+ * middle when it can be. The row alone scrolls, never the page.
+ */
+export function useRowInSight<T extends HTMLElement>(index: number) {
+  const row = useRef<T>(null);
+  useEffect(() => {
+    const el = row.current;
+    const child = el?.children[index];
+    if (!el || !child || el.scrollWidth <= el.clientWidth) return;
+    const [at, from] = [child.getBoundingClientRect(), el.getBoundingClientRect()];
+    el.scrollLeft += at.left - from.left + (at.width - from.width) / 2;
+  }, [index]);
+  return row;
+}

@@ -1,11 +1,10 @@
 import type { KeyboardEvent, ReactNode } from "react";
 
-import { useEffect, useRef } from "react";
 import { screenshotFrame } from "../site/screenshots";
 import { CONTAINER } from "./look";
 import { Screenshot } from "./PageSections";
 import type { TourView } from "./types";
-import { useAddressedView, useTrack } from "./useTrack";
+import { useAddressedView, useRowInSight, useTrack } from "./useTrack";
 
 /**
  * A look inside the app: a heading, switches and one swipeable track of
@@ -141,7 +140,7 @@ function ViewPicture({ view, eager, look }: { view: TourView; eager: boolean; lo
   const wide = screenshotFrame(view.image.name) === "desktop";
   return (
     <div className={`${SAMPLE} ${wide ? "px-2" : "min-[901px]:px-5"}`}>
-      <Screenshot image={view.image} eager={eager} expanded className={wide ? "w-full" : look.picture} />
+      <Screenshot image={view.image} eager={eager} className={wide ? "w-full" : look.picture} />
     </div>
   );
 }
@@ -169,15 +168,7 @@ function Switches({
   controls: string;
   look: Look;
 }) {
-  const row = useRef<HTMLDivElement>(null);
-  // Where the row scrolls sideways, the pressed switch stays in sight, in the middle when it can be.
-  useEffect(() => {
-    const el = row.current;
-    const pressed = el?.children[shown];
-    if (!el || !pressed || el.scrollWidth <= el.clientWidth) return;
-    const [at, from] = [pressed.getBoundingClientRect(), el.getBoundingClientRect()];
-    el.scrollLeft += at.left - from.left + (at.width - from.width) / 2;
-  }, [shown]);
+  const row = useRowInSight<HTMLDivElement>(shown);
 
   const onKeyDown = (event: KeyboardEvent, index: number) => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
