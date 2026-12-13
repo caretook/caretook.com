@@ -1,5 +1,4 @@
 import type { ScreenshotRef } from "../site/screenshots";
-import type { MarketingIconName } from "./marketingIcons";
 
 /**
  * The shapes content modules fill and section components render. Copy lives
@@ -48,7 +47,6 @@ export type ShowcaseContent = {
   id: string;
   /** Its switch's words; its heading when there's none. */
   label?: string;
-  icon: MarketingIconName;
   heading: string;
   paragraphs: string[];
   /** Ids of sections merged into this one: each stays a link target, drawn as an empty anchor. */
@@ -92,8 +90,6 @@ export type ProseContent = {
   id: string;
   heading: string;
   paragraphs: string[];
-  /** Copy the team still has to write: shown with a "To be written" badge. */
-  placeholder?: boolean;
   /** Smaller headed blocks (an `h3` each) after the paragraphs, such as bios. */
   subsections?: { heading: string; label?: string; paragraphs: string[] }[];
 };
@@ -163,7 +159,7 @@ export type ContactPageContent = {
  * A page's content in another language: the English module's shape with any
  * words. A list the English types as a tuple keeps its length, so a section
  * left out of a translation fails `typecheck`. A word choice from a closed
- * set (an icon, a picture's name) stays that choice; a link's `href` is the
+ * set (a picture's name) stays that choice; a link's `href` is the
  * translation's own address.
  */
 export type Translated<T> = T extends string

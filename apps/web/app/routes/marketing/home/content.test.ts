@@ -6,7 +6,7 @@ import { homeContent } from "./content";
 import { homeContentEs } from "./content.es";
 
 // The home content module's shape: what the page needs to render well, so a
-// copy edit can't drop a heading, an icon or a call to action unnoticed.
+// copy edit can't drop a heading or a call to action unnoticed.
 const nonEmpty = (s: string | undefined) => typeof s === "string" && s.trim().length > 0;
 
 describe("homeContent", () => {

@@ -47,10 +47,6 @@ describe("about content", () => {
     }
   });
 
-  it("has no placeholder copy left", () => {
-    expect(content.sections.some((s) => "placeholder" in s && s.placeholder)).toBe(false);
-  });
-
   it("uses no pronoun in a sentence that names Tedder", () => {
     const sentences = content.sections
       .flatMap((s) => [

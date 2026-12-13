@@ -48,19 +48,9 @@ export const SITE_LOOK = [
 export const HEADER_SURFACE =
   "border-b border-base-content/11 bg-base-100/95 backdrop-blur [@media(prefers-reduced-transparency:reduce)]:bg-base-100 [@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none";
 
-/** A card: lifted off either band, edged so it holds in dark too. */
-export const CARD = "card border border-base-300 bg-base-100 shadow-sm";
-
 /** A form's surface on a band (contact). */
 export const FORM_SURFACE =
   "rounded-3xl border border-base-300 bg-base-100 p-5 text-base-content shadow-md sm:p-8";
-
-/** An icon in a soft primary tile, heading a card or a feature. */
-export const ICON_TILE =
-  "flex size-12 items-center justify-center rounded-box bg-primary/10 text-primary-ink";
-
-/** A title beside its icon tile or step number, centered on it. */
-export const TITLE_ROW = "flex items-center gap-4";
 
 /** The page's opening: a soft primary glow from the top, fading into the page. */
 export const OPENING =
@@ -74,6 +64,5 @@ export const H3 = "text-xl font-semibold";
 /** The founders' own words, quoted: Georgia by name, as `font-serif` is another face in Safari. */
 export const SERIF = "font-[family-name:Georgia,serif] italic";
 
-/** The lead under a page's `h1`, and the quieter intro under an `h2`. */
+/** The lead under a page's `h1`. */
 export const LEAD = "text-lg leading-relaxed text-base-content/80 sm:text-xl";
-export const INTRO = "text-lg leading-relaxed text-base-content/80";

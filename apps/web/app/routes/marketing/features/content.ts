@@ -37,7 +37,6 @@ export const content = {
         {
           id: "timeline",
           label: "Timeline",
-          icon: "timeline",
           heading: "One shared timeline",
           paragraphs: [
             "Catch up on today or look back through weeks of notes, symptoms and readings to see what’s changed. Each entry shows who added it and when.",
@@ -50,7 +49,6 @@ export const content = {
         {
           id: "quick-entry",
           label: "Jot",
-          icon: "quickEntry",
           heading: "Jot it down, typed or spoken",
           paragraphs: [
             "A walk and a blood pressure reading can fit in one sentence. Jot turns it into two entries for you to review.",
@@ -63,7 +61,6 @@ export const content = {
         {
           id: "symptoms",
           label: "Symptoms",
-          icon: "symptoms",
           heading: "Symptoms, rated 0 to 10",
           paragraphs: [
             "When the doctor asks if the pain is getting worse, you can compare today’s rating with last week’s.",
@@ -76,7 +73,6 @@ export const content = {
         {
           id: "vitals",
           label: "Vitals",
-          icon: "vitals",
           heading: "Vitals at a glance",
           paragraphs: [
             "See the latest blood pressure, blood sugar and other readings at a glance, along with when each was taken.",
@@ -89,7 +85,6 @@ export const content = {
         {
           id: "care-periods",
           label: "Care periods",
-          icon: "carePeriods",
           heading: "Home, hospital, rehab: where they are now",
           paragraphs: ["See how long they’ve been home and when they were last in the hospital or rehab."],
           image: {
@@ -106,7 +101,6 @@ export const content = {
         {
           id: "medications",
           label: "Medications",
-          icon: "medications",
           heading: "Medications and doses",
           paragraphs: [
             "When someone else takes over, one shared schedule shows which doses have already been given and what’s due next.",
@@ -126,7 +120,6 @@ export const content = {
         {
           id: "notes-together",
           label: "Notes",
-          icon: "notes",
           // Merged in: "See who's writing right now".
           alsoAt: ["live-now"],
           heading: "Notes, written together",
@@ -141,7 +134,6 @@ export const content = {
         {
           id: "planner",
           label: "Planner",
-          icon: "planner",
           // Merged in: "In your own calendar, with reminders".
           alsoAt: ["calendars"],
           heading: "A planner you share",
@@ -156,7 +148,6 @@ export const content = {
         {
           id: "todos",
           label: "Todos",
-          icon: "todos",
           heading: "What needs doing, and who's got it",
           paragraphs: [
             "When someone offers to help, they can see what’s still open and take a task like picking up a prescription.",
@@ -169,7 +160,6 @@ export const content = {
         {
           id: "providers",
           label: "Providers",
-          icon: "providers",
           heading: "Providers and contacts",
           paragraphs: [
             "Anyone helping can find the right number for the doctor or pharmacy without waiting for a reply in the family chat.",
@@ -189,7 +179,6 @@ export const content = {
         {
           id: "sharing",
           label: "Sharing",
-          icon: "invite",
           heading: "Family, with the right access",
           paragraphs: [
             "With your loved one’s permission, invite relatives to follow along or help keep the journal up to date.",
@@ -202,7 +191,6 @@ export const content = {
         {
           id: "easy-mode",
           label: "Easy mode",
-          icon: "easyMode",
           heading: "An easy mode, for anyone who finds apps hard",
           paragraphs: [
             "A simpler screen puts today’s tasks and four large buttons up front for relatives who find apps hard to use.",
@@ -215,7 +203,6 @@ export const content = {
         {
           id: "booklet",
           label: "Booklet",
-          icon: "print",
           heading: "A care booklet, for anyone who'd rather use paper",
           paragraphs: [
             "A printed booklet keeps emergency contacts close at hand and gives everyone a weekly dose chart they can mark by hand.",
@@ -229,7 +216,6 @@ export const content = {
         {
           id: "profile",
           label: "Profile",
-          icon: "profile",
           heading: "A profile of the person you care for",
           paragraphs: [
             "When a new doctor asks about allergies, insurance or medical history, the details are all on one page.",
@@ -249,7 +235,6 @@ export const content = {
         {
           id: "offline",
           label: "Offline",
-          icon: "offline",
           heading: "Works with no signal",
           paragraphs: [
             "Even in a waiting room with no signal, you can read and add notes. Your changes sync when you’re back online.",
@@ -262,7 +247,6 @@ export const content = {
         {
           id: "search",
           label: "Search",
-          icon: "search",
           heading: "Find anything",
           paragraphs: [
             "Find the first mention of a symptom or what the doctor said, even if you don’t remember the date.",
@@ -275,7 +259,6 @@ export const content = {
         {
           id: "assistants",
           label: "AI assistants",
-          icon: "assistant",
           heading: "Connect your own Claude or ChatGPT",
           paragraphs: [
             "If a group owner enables it, Claude or ChatGPT can help you catch up before a visit. The AI provider receives what it reads under its own terms. Caretook itself doesn't use AI on your information.",
