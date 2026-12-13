@@ -9,7 +9,10 @@
       { "match": "^pnpm-lock\\.yaml$", "why": "the lockfile" },
       { "match": "(^|/)package\\.json$", "why": "a package.json" },
       { "match": "^vitest\\.config\\.ts$", "why": "the Vitest config" },
-      { "match": "^\\.github/(workflows|actions)/", "why": "the CI workflow" },
+      {
+        "match": "^\\.github/(workflows/(ci|chromium-image)\\.yml$|actions/)",
+        "why": "the CI workflow, its image or its actions"
+      },
       { "match": "^scripts/ci/", "why": "scripts/ci" }
     ]
   },
@@ -22,7 +25,12 @@
       "why": "the web build and its budget"
     },
     { "match": "^scripts/build/", "tier": "unit", "why": "a build script (unit-tested)" },
-    { "match": "^scripts/deploy/", "tier": "unit", "why": "a deploy script (unit-tested)" }
+    { "match": "^scripts/deploy/", "tier": "unit", "why": "a deploy script (unit-tested)" },
+    {
+      "match": "^\\.github/workflows/",
+      "tier": "unit",
+      "why": "a workflow CI doesn't run (its tests are under scripts/deploy)"
+    }
   ],
   "browserHarness": {
     "tier": "integration",
