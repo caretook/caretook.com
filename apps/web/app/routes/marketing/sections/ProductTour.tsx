@@ -77,7 +77,7 @@ export function ProductTour({
               controls={trackId}
               look={look}
             />
-            <div aria-live="polite" className={`row-start-5 max-[900px]:hidden ${look.description}`}>
+            <div aria-live="polite" className={`row-start-5 max-[901px]:hidden ${look.description}`}>
               <ViewText key={current.id} view={current} />
             </div>
           </>
@@ -213,7 +213,7 @@ const PICTURES_RIGHT = "min-[901px]:*:col-start-1 min-[901px]:[&>[data-track]]:c
 const PICTURES_LEFT = "min-[901px]:*:col-start-2 min-[901px]:[&>[data-track]]:col-start-1";
 
 const LEAD =
-  "row-start-3 text-pretty max-[900px]:mt-[0.6rem] max-[900px]:text-[1.06rem]/[1.45] min-[901px]:mt-[0.8rem] min-[901px]:text-[1.26rem]/[1.45]";
+  "row-start-3 text-pretty max-[901px]:mt-[0.6rem] max-[901px]:text-[1.06rem]/[1.45] min-[901px]:mt-[0.8rem] min-[901px]:text-[1.26rem]/[1.45]";
 
 const SWITCHES = "row-start-4 flex items-stretch border-b border-(--line)";
 const SWITCH =
@@ -223,9 +223,9 @@ const TRACK =
   "row-span-full flex min-w-0 snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] motion-safe:scroll-smooth min-[901px]:rounded-[2rem]";
 const GLOW_WIDE = "min-[901px]:bg-linear-135 min-[901px]:from-(--wash) min-[901px]:to-(--cream)";
 const PANEL =
-  "relative min-w-0 flex-[0_0_100%] snap-start max-[900px]:flex max-[900px]:flex-col max-[900px]:px-px";
+  "relative min-w-0 flex-[0_0_100%] snap-start max-[901px]:flex max-[901px]:flex-col max-[901px]:px-px";
 const SAMPLE =
-  "w-full max-[900px]:rounded-[1.4rem] max-[900px]:bg-linear-135 max-[900px]:from-(--wash) max-[900px]:to-(--cream) max-[900px]:py-[0.8rem] min-[901px]:py-5";
+  "w-full max-[901px]:rounded-[1.4rem] max-[901px]:bg-linear-135 max-[901px]:from-(--wash) max-[901px]:to-(--cream) max-[901px]:py-[0.8rem] min-[901px]:py-5";
 
 type Look = Record<
   | "offset"
@@ -245,34 +245,34 @@ type Look = Record<
 const LOOKS = {
   home: {
     offset: "scroll-mt-16",
-    grid: "max-[900px]:py-7 min-[901px]:grid-rows-[1fr_auto_auto_auto_minmax(12rem,auto)_1fr] min-[901px]:gap-x-12 min-[901px]:py-12",
+    grid: "max-[901px]:py-7 min-[901px]:grid-rows-[1fr_auto_auto_auto_minmax(12rem,auto)_1fr] min-[901px]:gap-x-12 min-[901px]:py-12",
     heading:
-      "leading-[1.12] font-[650] tracking-[-0.04em] max-[900px]:text-[clamp(1.45rem,6.5vw,1.85rem)] min-[901px]:text-[clamp(1.75rem,3vw,2.5rem)]",
+      "leading-[1.12] font-[650] tracking-[-0.04em] max-[901px]:text-[clamp(1.45rem,6.5vw,1.85rem)] min-[901px]:text-[clamp(1.75rem,3vw,2.5rem)]",
     switches:
-      "justify-between max-[900px]:mt-[0.4rem] max-[900px]:gap-1 max-[370px]:gap-[0.1rem] min-[901px]:mt-4 min-[901px]:gap-[clamp(0.7rem,1.9vw,1.8rem)]",
+      "justify-between max-[901px]:mt-[0.4rem] max-[901px]:gap-1 max-[370px]:gap-[0.1rem] min-[901px]:mt-4 min-[901px]:gap-[clamp(0.7rem,1.9vw,1.8rem)]",
     switch:
-      "aria-pressed:after:-bottom-px max-[900px]:text-[clamp(0.78rem,3.75vw,1.03rem)] max-[900px]:tracking-[-0.025em] max-[370px]:tracking-[-0.035em] min-[901px]:min-h-12 min-[901px]:px-[0.1rem] min-[901px]:text-[clamp(0.94rem,1.5vw,1.1rem)]",
+      "aria-pressed:after:-bottom-px max-[901px]:text-[clamp(0.78rem,3.75vw,1.03rem)] max-[901px]:tracking-[-0.025em] max-[370px]:tracking-[-0.035em] min-[901px]:min-h-12 min-[901px]:px-[0.1rem] min-[901px]:text-[clamp(0.94rem,1.5vw,1.1rem)]",
     description:
       "max-w-[32ch] self-center text-[clamp(1.25rem,1.8vw,1.6rem)] leading-normal tracking-[-0.025em] text-pretty",
     track: "",
-    panel: "max-[900px]:gap-3 max-[900px]:pt-4 max-[900px]:pb-2",
+    panel: "max-[901px]:gap-3 max-[901px]:pt-4 max-[901px]:pb-2",
     panelText: "min-h-[4.2em] text-base/[1.35] text-pretty",
     picture:
-      "max-[900px]:w-[min(96%,clamp(180px,calc((100svh-260px)/2),325px))] min-[901px]:w-[min(100%,max(255px,32svh),345px)]",
+      "max-[901px]:w-[min(96%,clamp(180px,calc((100svh-260px)/2),325px))] min-[901px]:w-[min(100%,max(255px,32svh),345px)]",
   },
   features: {
-    offset: "max-[900px]:scroll-mt-[65px] min-[901px]:scroll-mt-32",
-    grid: "max-[900px]:py-8 min-[901px]:grid-rows-[1fr_auto_auto_auto_auto_1fr] min-[901px]:gap-x-[clamp(2rem,5vw,5rem)] min-[901px]:py-12",
+    offset: "max-[901px]:scroll-mt-[65px] min-[901px]:scroll-mt-32",
+    grid: "max-[901px]:py-8 min-[901px]:grid-rows-[1fr_auto_auto_auto_auto_1fr] min-[901px]:gap-x-[clamp(2rem,5vw,5rem)] min-[901px]:py-12",
     heading: "text-[clamp(2rem,3.3vw,2.9rem)] leading-[1.1] font-[650] tracking-[-0.045em]",
     switches:
-      "gap-4 max-[900px]:mt-3 max-[900px]:overflow-x-auto max-[900px]:[scrollbar-width:none] min-[901px]:mt-[1.3rem] min-[901px]:flex-wrap",
+      "gap-4 max-[901px]:mt-3 max-[901px]:overflow-x-auto max-[901px]:[scrollbar-width:none] min-[901px]:mt-[1.3rem] min-[901px]:flex-wrap",
     switch:
-      "max-[900px]:text-[0.93rem] max-[900px]:tracking-[-0.025em] max-[900px]:aria-pressed:after:bottom-0 min-[901px]:px-[0.1rem] min-[901px]:text-[0.98rem] min-[901px]:aria-pressed:after:-bottom-px",
+      "max-[901px]:text-[0.93rem] max-[901px]:tracking-[-0.025em] max-[901px]:aria-pressed:after:bottom-0 min-[901px]:px-[0.1rem] min-[901px]:text-[0.98rem] min-[901px]:aria-pressed:after:-bottom-px",
     description: "mt-[1.7rem] text-[1.06rem]/[1.6] text-base-content/82",
     track: "min-[901px]:self-center",
-    panel: "max-[900px]:gap-4 max-[900px]:pt-[1.1rem] min-[901px]:grid min-[901px]:content-center",
+    panel: "max-[901px]:gap-4 max-[901px]:pt-[1.1rem] min-[901px]:grid min-[901px]:content-center",
     panelText: "text-base/[1.45] text-base-content/82",
     picture:
-      "max-[900px]:w-[clamp(220px,30svh,320px)] max-[900px]:max-w-full min-[901px]:w-[min(100%,max(265px,32svh),345px)]",
+      "max-[901px]:w-[clamp(220px,30svh,320px)] max-[901px]:max-w-full min-[901px]:w-[min(100%,max(265px,32svh),345px)]",
   },
 } satisfies Record<string, Look>;
