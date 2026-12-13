@@ -216,7 +216,7 @@ describe("the setup nudges", () => {
     fixClock();
     onIPhone();
     knownSettings();
-    const device = await openNew({ route: LINKED_ROUTES, frame: true, fixtures: [fx.provider()] });
+    const device = await openNew({ route: LINKED_ROUTES, frame: true, fixtures: [fx.provider(), fx.note()] });
     const help = nudge("help");
     const tip = getByCss("[role=alertdialog][data-install-tip]");
     await expect.element(help).toBeVisible();
@@ -390,7 +390,8 @@ describe("the setup nudges", () => {
   test("still up at the next hour's slot (the device slept), a nudge is replaced, not doubled", async () => {
     fixClock();
     knownSettings();
-    const device = await openNew({ route: ROUTES });
+    // An entry of their own logged: help's the only one left.
+    const device = await openNew({ route: ROUTES, fixtures: fx.note() });
     await expect.element(nudge("help")).toBeVisible();
     const shownKey = `caretook:settings:${TEST_USER.id}:nudge-shown`;
     const first = localStorage.getItem(shownKey);

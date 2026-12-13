@@ -17,7 +17,6 @@ type FactsRow = Computed<{
   joined_at: DeviceRow<typeof careGroupMembers>["created_at"];
   allergy_or_condition: number;
   medication: number;
-  entry: number;
   provider: number;
   care_period: number;
   earliest_member_id: DeviceRow<typeof careGroupMembers>["user_id"];
@@ -41,10 +40,6 @@ const FACTS_SQL = `
       )
     ) AS allergy_or_condition,
     EXISTS (SELECT 1 FROM medication WHERE group_id = ?1 AND deleted_at IS NULL) AS medication,
-    EXISTS (
-      SELECT 1 FROM timeline_entry
-      WHERE group_id = ?1 AND deleted_at IS NULL AND kind NOT IN (${KIND_MARKS})
-    ) AS entry,
     EXISTS (SELECT 1 FROM provider WHERE group_id = ?1 AND deleted_at IS NULL) AS provider,
     EXISTS (SELECT 1 FROM care_period WHERE group_id = ?1 AND deleted_at IS NULL) AS care_period,
     (
@@ -68,13 +63,11 @@ export type SetupFactsResult = {
   /** When you joined (the welcome's window). */
   joinedAt: string | null;
   facts: Readonly<{
-    /** An entry someone logged (not one written automatically with a medication or condition). */
-    hasEntry: boolean;
     /** Someone else is in the group, whatever their role (a pending invite isn't). */
     hasOtherMember: boolean;
     /** You've given your relationship in this group, or share a contact detail with it. */
     hasContact: boolean;
-    /** An entry you logged (the same kinds as `hasEntry`). */
+    /** An entry you logged (not one written automatically with a medication or condition). */
     hasOwnEntry: boolean;
   }>;
   /** The setup pages' (`groupSetup.ts`). */
@@ -84,7 +77,6 @@ export type SetupFactsResult = {
 const toResult = (row: FactsRow): SetupFactsResult => ({
   joinedAt: row.joined_at ? fromLocalTimestamp(row.joined_at) : null,
   facts: {
-    hasEntry: !!row.entry,
     hasOtherMember: !!row.others,
     hasContact: !!row.has_contact,
     hasOwnEntry: !!row.own_entry,

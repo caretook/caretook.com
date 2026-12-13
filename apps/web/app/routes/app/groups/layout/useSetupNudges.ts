@@ -137,6 +137,8 @@ export const forgetShownNudges = () => {
   lastNudgeHere.clear();
 };
 
+const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
 const lookNow = () => ({ at: Date.now() });
 
 export function useSetupNudges() {
@@ -161,6 +163,7 @@ export function useSetupNudges() {
   const lastNudge = readLastNudge(userId, groupId);
   const device = live && { ...live.setup, ...live.facts };
   const joinedAt = live?.joinedAt ?? null;
+  const timeZone = deviceZone();
   const connected = useConnected(
     groupId,
     connectToast !== null ||
@@ -174,6 +177,7 @@ export function useSetupNudges() {
         settings,
         lastNudge,
         now: wake.at,
+        timeZone,
       }),
   );
   const facts = useMemo(() => (live ? { ...live.setup, ...live.facts, connected } : null), [live, connected]);
@@ -218,11 +222,12 @@ export function useSetupNudges() {
       settingsKnown: known,
       settings,
       now: Date.now(),
+      timeZone,
     };
     if (!stepDone && nudgeStillApplies(shown.nudge, input)) return;
     dismissToast(shown.id);
     shownToast.current = null;
-  }, [groupId, userId, role, facts, joinedAt, known, settings]);
+  }, [groupId, userId, role, facts, joinedAt, known, settings, timeZone]);
 
   useEffect(() => {
     if (setupPage) leftSetup.current = groupId;
@@ -240,6 +245,7 @@ export function useSetupNudges() {
       onSetupPage: setupPage,
       leftSetup: leftSetup.current === groupId,
       now,
+      timeZone,
       lastShownAt: readLastShown(userId),
       shownThisSession: readSessionShown(userId),
       followUpAt: followUpAt.current,
@@ -287,7 +293,8 @@ export function useSetupNudges() {
       return;
     }
     if (plan.nudge || plan.checkAt === null) return;
-    const timer = setTimeout(bump, Math.max(0, plan.checkAt - now));
+    // A day at most: a longer wait (a device clock far behind) would overflow the timer and fire at once, over and over.
+    const timer = setTimeout(bump, Math.min(Math.max(0, plan.checkAt - now), 24 * 60 * 60_000));
     return () => clearTimeout(timer);
   }, [
     groupId,
@@ -298,6 +305,7 @@ export function useSetupNudges() {
     joinedAt,
     known,
     settings,
+    timeZone,
     setupPage,
     lastNudge,
     navigate,
