@@ -69,6 +69,20 @@ describe("the welcome", () => {
   });
 });
 
+describe("the manager's buttons", () => {
+  test.each(GROUP_ROLE_NAMES)(
+    "%s: Invite someone and Group settings only for an owner or admin",
+    async (role) => {
+      await open(WELCOME, role);
+      await expect.poll(onWelcome).not.toBeNull();
+      const manager = role === "owner" || role === "admin";
+      const links = () => [...document.querySelectorAll("[data-welcome-manage] a")].map((a) => a.textContent);
+      if (manager) await expect.poll(links).toEqual(["Invite someone", "Group settings"]);
+      else expect(links()).toEqual([]);
+    },
+  );
+});
+
 const IPHONE =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
 const IOS_CHROME =

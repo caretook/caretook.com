@@ -45,7 +45,11 @@ export default {
       providers: "Profesionales de salud agregados",
       medications: "Medicamentos agregados",
     },
-    welcome: { title: "Te damos la bienvenida al grupo de cuidado de {{name}}" },
+    welcome: {
+      title: "Te damos la bienvenida al grupo de cuidado de {{name}}",
+      invite: "Invitar a alguien",
+      settings: "Ajustes del grupo",
+    },
     allergies: {
       title: "Alergias",
       edit: "Editar<hidden> alergias</hidden>",
