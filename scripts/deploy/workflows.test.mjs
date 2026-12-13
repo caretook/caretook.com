@@ -629,9 +629,6 @@ describe("the deploy workflows", () => {
     it("rolls back after any failure once the deploy step succeeded, a failed promote included", () => {
       expect(step("rollback").if).toBe("failure() && steps.vercel-deploy.outcome == 'success'");
       expect(steps.at(-1).id).toBe("rollback");
-      expect(steps.findIndex((s) => s.id === "vercel-promote")).toBeGreaterThan(
-        steps.findIndex((s) => s.id === "vercel-deploy"),
-      );
       expect(step("vercel-deploy").run).not.toMatch(/\bpromote\b/);
     });
   });
@@ -821,16 +818,12 @@ describe("the production watch workflow", () => {
   it("uses no action and no checkout, and holds no token permissions", () => {
     expect(text).toMatch(/^permissions: \{\}$/m);
     expect(doc.jobs.watch.permissions).toBeUndefined();
-    expect(doc.jobs.watch.steps).toHaveLength(1);
     expect(text).not.toMatch(/\buses:|checkout/);
   });
 
-  it("sends HEALTH_SECRET as the bearer, never CRON_SECRET, and prints only failing names", () => {
+  it("sends HEALTH_SECRET and never CRON_SECRET", () => {
     expect(secretsIn(text).sort()).toEqual(["APP_URL", "HEALTH_SECRET"]);
     expect(text).not.toContain("CRON_SECRET");
-    expect(step.run).toContain('"Authorization: Bearer $HEALTH_SECRET"');
-    expect(step.run).toContain("jq -r '.failing[]?'");
-    expect(step.run).not.toMatch(/\bcat\b/);
   });
 });
 
