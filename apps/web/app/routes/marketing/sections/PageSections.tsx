@@ -24,7 +24,6 @@ import {
 } from "./look";
 import type {
   FaqGroup,
-  GalleryContent,
   PageIntroContent,
   ProseContent,
   ShowcaseContent,
@@ -99,24 +98,24 @@ export function JumpLinks({
  *
  * A phone picture is a rounded card up to 300 px wide; a desktop picture sits
  * in a plain laptop: a dark bezel round the screen over a wider base (drawn,
- * so hidden from assistive tech), up to 560 px wide.
+ * so hidden from assistive tech), up to 560 px wide. `expanded` is the product
+ * tour's look: either picture alone, as wide as `className` says.
  */
 export function Screenshot({
   image,
   eager = false,
+  expanded = false,
   className = "",
 }: {
   image: ScreenshotRef;
   eager?: boolean;
+  expanded?: boolean;
   className?: string;
 }) {
   const sources = screenshotSources(image.name, useSiteLanguage());
   const size = screenshotSize(image.name);
   const desktop = screenshotFrame(image.name) === "desktop";
-  const sizes = desktop ? DESKTOP_SIZES : PHONE_SIZES;
-  const img = desktop
-    ? "block h-auto w-full rounded-sm bg-base-100"
-    : "h-auto w-full rounded-box border border-base-300 bg-base-100 shadow-lg";
+  const [sizes, img] = (expanded ? EXPANDED : FRAMED)[desktop ? "desktop" : "phone"];
   const pictures = (
     <>
       <picture data-shot="device">
@@ -150,6 +149,7 @@ export function Screenshot({
       </picture>
     </>
   );
+  if (expanded) return <figure className={`mx-auto ${className}`}>{pictures}</figure>;
   return (
     <figure className={`mx-auto w-full ${desktop ? "max-w-[560px]" : "max-w-[300px]"} ${className}`}>
       {desktop ? (
@@ -162,17 +162,32 @@ export function Screenshot({
       ) : (
         pictures
       )}
-      {image.caption && (
-        <figcaption className="mt-3 text-center text-base text-base-content/70">{image.caption}</figcaption>
-      )}
     </figure>
   );
 }
 
-/** A phone frame is at most 300 px wide, narrower only on the smallest phones. */
-const PHONE_SIZES = "(max-width: 340px) 100vw, 300px";
-/** A desktop screen is most of a 560 px laptop, or of the phone's width below it. */
-const DESKTOP_SIZES = "(max-width: 600px) 90vw, 500px";
+/** Each frame's `sizes` and its picture's look, in its frame. */
+const FRAMED = {
+  // At most 300 px wide, narrower only on the smallest phones.
+  phone: [
+    "(max-width: 340px) 100vw, 300px",
+    "h-auto w-full rounded-box border border-base-300 bg-base-100 shadow-lg",
+  ],
+  // Most of a 560 px laptop, or of the phone's width below it.
+  desktop: ["(max-width: 600px) 90vw, 500px", "block h-auto w-full rounded-sm bg-base-100"],
+} as const;
+
+/** The same for an `expanded` picture, larger and with no frame. */
+const EXPANDED = {
+  phone: [
+    "(max-width: 460px) 96vw, 440px",
+    "h-auto w-full rounded-[1.3rem] border border-base-300 bg-base-100 shadow-[0_10px_26px_-12px_rgb(0_0_0/0.35)]",
+  ],
+  desktop: [
+    "720px",
+    "block h-auto w-full rounded-[0.35rem] bg-base-100 shadow-[0_10px_26px_-12px_rgb(0_0_0/0.35)]",
+  ],
+} as const;
 
 /**
  * One feature at length on its own band: text beside its
@@ -281,29 +296,6 @@ export function ShowcaseGroup({ content, start }: { content: ShowcaseGroupConten
         </div>
       </div>
       <ShowcaseList sections={content.sections} start={start} />
-    </section>
-  );
-}
-
-/** A row of screenshots (three across from `sm`, scrolling sideways on phones). */
-export function Gallery({ content }: { content: GalleryContent }) {
-  return (
-    <section id={content.id} aria-labelledby={`${content.id}-heading`} className={BAND_PAGE}>
-      <div className={`${CONTAINER} ${SECTION}`}>
-        <header className="max-w-2xl">
-          <h2 id={`${content.id}-heading`} className={H2}>
-            {content.heading}
-          </h2>
-          {content.intro && <p className={`mt-4 ${INTRO}`}>{content.intro}</p>}
-        </header>
-        <ul className="mt-10 grid gap-10 sm:grid-cols-3 sm:gap-6">
-          {content.shots.map((shot) => (
-            <li key={shot.name}>
-              <Screenshot image={shot} />
-            </li>
-          ))}
-        </ul>
-      </div>
     </section>
   );
 }

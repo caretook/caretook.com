@@ -3,11 +3,11 @@ import { BRAND } from "../../../components/brand/name";
 import type {
   CtaBandContent,
   FeatureGridContent,
-  GalleryContent,
   HeroContent,
   PageMeta,
   PromiseContent,
   StepsContent,
+  TourContent,
   WaitlistDialogContent,
 } from "../sections/types";
 import { MARKETING_LINKS } from "../site/pages";
@@ -75,27 +75,51 @@ export const homeContent = {
     ],
   } satisfies FeatureGridContent,
 
-  gallery: {
+  tour: {
     id: "see-it",
-    heading: "See it on a phone",
-    shots: [
+    heading: "A look inside Caretook",
+    all: "Explore all features",
+    views: [
       {
-        name: "timeline-rows",
-        alt: "Grandma Edie's timeline: the Today card with her latest blood pressure, the next event, the evening medicines and one overdue todo, then today's entries.",
-        caption: "The shared timeline",
+        id: "timeline",
+        label: "Timeline",
+        body: ["See how the day went, from the morning’s blood pressure reading to the last visit."],
+        image: {
+          name: "timeline-rows",
+          alt: "Grandma Edie's timeline: the Today card with her latest blood pressure, the next event, the evening medicines and one overdue todo, then today's entries.",
+        },
       },
       {
-        name: "note-full",
-        alt: "A note titled Phone call with Maria about today, open on its own page, with her morning written up: when she got up, how she slept, breakfast and her pills.",
-        caption: "A note written together",
+        id: "medications",
+        label: "Medications",
+        body: ["See what’s due and mark each dose as given, skipped or refused."],
+        image: {
+          name: "medications",
+          alt: "Grandma Edie's medication schedule for today: the Morning and Evening med times, each with a Given all button, an eye drop at bedtime, and acetaminophen as needed.",
+        },
       },
       {
-        name: "quick-entry",
-        alt: "Jot with one typed line, read as two entries to save: a note about walking to the mailbox with the walker and a blood pressure reading of 128/76.",
-        caption: "Jot it down",
+        id: "planner",
+        label: "Planner",
+        body: ["Keep visits and tasks in one place, with a name next to each one."],
+        image: {
+          name: "planner",
+          alt: "The Planner's upcoming list: today's and tomorrow's todos together with a weekly walking group event at the senior center.",
+        },
+      },
+      {
+        id: "jot",
+        label: "Jot",
+        body: [
+          "Write one line about a walk and a blood pressure reading. Jot turns it into two entries for you to review.",
+        ],
+        image: {
+          name: "quick-entry",
+          alt: "Jot with one typed line, read as two entries to save: a note about walking to the mailbox with the walker and a blood pressure reading of 128/76.",
+        },
       },
     ],
-  } satisfies GalleryContent,
+  } satisfies TourContent,
 
   steps: {
     id: "how-it-works",
