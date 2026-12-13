@@ -1,0 +1,11 @@
+# Its own workspace root, outside the repo's: the deploy job installs it alone
+# (`pnpm --dir tools/deploy install --frozen-lockfile`).
+
+# esbuild's install script checks its platform binary (`vercel build` bundles
+# with it), as in the repo's root; yarn's (a Vercel dependency) isn't needed.
+allowBuilds:
+  esbuild: true
+  yarn: false
+
+# A new package version waits a day (minutes) before it can be installed.
+minimumReleaseAge: 1440

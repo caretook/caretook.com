@@ -1,9 +1,9 @@
 # Runbook: hosting Caretook
 
-How staging and production are set up, deployed, rotated and recovered. Written for whoever rebuilds or takes over the setup (the hosting PRD, in the inbox store). The register of where care data lives is [`data-copies.md`](data-copies.md); who may look at it, and how, is [`break-glass.md`](break-glass.md); what to do when someone asks for a deletion or a copy is [`data-requests.md`](data-requests.md).
+How staging and production are set up, deployed, rotated and recovered. Written for whoever rebuilds or takes over the setup (the hosting PRD, in the inbox store). The register of where care data lives is [`data-copies.md`](data-copies.md); who may look at it, and how, is [`break-glass.md`](break-glass.md); what to do when someone asks for a deletion or a copy is [`data-requests.md`](data-requests.md); the way back from a database loss, rehearsed on staging, is [`restore-drill.md`](restore-drill.md).
 
 - **No secret, password, connection string or real address goes in this folder.** Values are placeholders: `<…>`.
-- Cells marked **to confirm** are checked when going live (hosting slice 7) and filled in here.
+- Cells marked **to confirm** are checked during the [restore drill](restore-drill.md) and filled in here.
 - Set up **staging first, then production**, following the same checklist. Everything is per environment unless it says otherwise.
 
 ## The shape of it
@@ -37,7 +37,7 @@ How staging and production are set up, deployed, rotated and recovered. Written 
   - Filing keeps a `[ci-key <key>]` in the item's first note. `backlog ci-file` is one locked commit, never amended, pushed without force. A dev brake posts one notice, withdrawn by a later blame that passes its key. Done items' quarantine entries leave on any write and in `risa tidy`.
   - A dev commit changing only the brake list or the quarantine isn't drift and keeps a check pass; a branch changing only a list still needs a check.
 - Vercel's own Git deploys are off (`apps/web/vercel.json`: `git.deploymentEnabled: false`). The Action is the only way code goes live. There are no per-PR previews.
-- Tool versions: the Vercel and PowerSync CLIs are pinned in `.github/cli-versions.env` and run through `pnpm dlx`. Node comes from `.nvmrc`, pnpm from `package.json`'s `packageManager`.
+- Tool versions: the Vercel and PowerSync CLIs are pinned in `tools/deploy/package.json` (its own pnpm settings, `minimumReleaseAge` kept) and the deploy job installs them from its lockfile. Node comes from `.nvmrc`, pnpm from `package.json`'s `packageManager`.
 
 ## Secrets and variables
 
