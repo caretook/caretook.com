@@ -1,7 +1,7 @@
 import type { Route } from "./+types/route";
 
 import { setup } from "@caretook/data/i18n";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { InstallSteps } from "~/components/install";
 import { Button, Page, PageHeader, TITLE_SUB } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -40,9 +40,7 @@ export default function Welcome() {
   const words = useWords();
   const way = useInstallWay();
   const [installShown, setInstallShown] = useState(false);
-  useEffect(() => {
-    if (way !== null) setInstallShown(true);
-  }, [way]);
+  if (way !== null && !installShown) setInstallShown(true);
   const showInstall = installShown || way !== null;
   return (
     <Page data-welcome-page="">
