@@ -229,6 +229,23 @@ describe("the sheet asked for in the address (?invite=1)", () => {
     await offline.router.go?.(ASKED, { state: { setupFlow: true } });
     await expect.poll(dev.locationState).toBeNull();
     await atRest(dev);
+    await dev.screen.unmount();
+
+    // Sending the invitation clears it too.
+    const sending = withRouter();
+    const online = await open({
+      url: MEMBERS,
+      routes: sending.routes,
+      api: { "invite.createEmail": () => ({ email: "avery.invited@example.com" }) },
+    });
+    await atRest(online);
+    await sending.router.go?.(ASKED, { state: { setupFlow: true } });
+    await expect.poll(sheet).not.toBeNull();
+    await userEvent.fill(page.getByLabelText(labelled("Email")), "avery.invited@example.com");
+    await userEvent.click(page.getByLabelText(labelled(ATTESTATION_TEXT)));
+    await userEvent.click(page.getByRole("button", { name: "Send invitation" }));
+    await expect.poll(sheet).toBeNull();
+    await expect.poll(online.locationState).toBeNull();
   });
 
   test("offline, no sheet opens: the button is disabled and says it needs a connection", async () => {
