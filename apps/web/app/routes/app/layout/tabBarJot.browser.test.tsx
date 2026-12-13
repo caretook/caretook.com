@@ -60,9 +60,13 @@ describe("the Jot circle", () => {
     expect(headerJot(), "a header Jot button at 420").toBeNull();
 
     // Hovered, the kit's ghost fill (B-1574).
-    // At rest the disc fills the button.
+    // At rest the disc fills the button. The page's pointer outlives a test
+    // file: an earlier one that tapped the circle leaves it over this spot, so
+    // the circle renders hovered (disc at 0.85). Move it off, then wait out the
+    // shrink's transition (B-2057).
     const disc = button.querySelector("[data-jot-icon]")!;
-    expect(disc.getBoundingClientRect().width).toBeCloseTo(c.width, 0);
+    await userEvent.unhover(button);
+    await expect.poll(() => disc.getBoundingClientRect().width).toBeCloseTo(c.width, 0);
     await expectGhostHover(button);
     // And the fill shows: hovered, the disc draws inside the button, leaving a
     // ring of it (B-1657), while the button keeps its size.

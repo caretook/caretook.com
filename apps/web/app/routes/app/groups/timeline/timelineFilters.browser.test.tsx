@@ -382,10 +382,13 @@ describe("the Filter button and its sheet", () => {
     await expect.poll(shownCount).toBe(rows().length);
   });
 
-  test("removing a chip updates the URL and the count; the vital type's chip leaves its kind's", async () => {
+  test("a cold link's vital type is pressed in the sheet; removing a chip updates the URL and the count; the vital type's chip leaves its kind's", async () => {
     const device = await openTimeline({ query: `?kind=vital&author=${SAM.id}&vital=bloodPressure` });
     await waitUntil(() => activeChips().length === 2);
     expect(buttonName()).toBe("Filter, 2 on");
+    await openFilters();
+    await expect.poll(() => pressedIn("Vital type")).toEqual(["Blood pressure"]);
+    await closeFilters();
 
     await userEvent.click(
       await found(() => activeChips().find((a) => a.textContent?.trim() === "Blood pressure")),

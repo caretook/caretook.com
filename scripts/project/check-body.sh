@@ -23,6 +23,8 @@
 #   graph (catalog-reach.mjs), and its opening line says so and how many it kept.
 #   One whose diff is only Markdown runs Prettier on those files, the guard tests
 #   that read Markdown by path, the check-areas lint and the docs budget, no more.
+#   One whose diff, past its Markdown, is only under scripts/ runs, of the unit
+#   tests, only project:unit's and those importing a change (scripts_only below).
 #   One whose related integration tests are half of them or more says so.
 #   (`--changed` takes every test for a package.json only at the root or in the
 #   workspace: vitest.config.ts's forceRerunTriggers.)
@@ -94,6 +96,23 @@ fi
 also=""
 ((budget == 0)) || also=", then the build budget"
 files() { pnpm exec vitest list --filesOnly "$@" | awk '/\.test\.[a-z]+$/ {print $NF}' | sort -u; }
+# A slice or quick check whose diff, past its Markdown, is only under scripts/
+# (scripts_only) runs, of the unit tests, project:unit's (the tests of scripts/; the
+# tool adds the tooling tests) and the app and package unit tests related to the diff
+# by import (`--changed`): an app module a script imports doesn't make the app's tests
+# related, only a test importing a changed file is. script_units: those files. A
+# listing that fails runs every unit test and says so.
+scripts_only=0 unit_what="every unit test" script_units=""
+if [[ $mode != full ]] && ((md_only == 0)) && sc_diff=$(git diff --name-only --no-renames "$base" --) &&
+  [[ -n $sc_diff ]] && ! grep -qv -e '\.md$' -e '^scripts/' <<< "$sc_diff"; then
+  if files --project project:unit > "$work/script-units" &&
+    files "${unit[@]}" --changed "$base" >> "$work/script-units"; then
+    scripts_only=1 unit_what="the unit tests of scripts/ and those related to the diff (it changes only scripts/)"
+    script_units=$(sort -u "$work/script-units")
+  else
+    echo "Every unit test: Vitest couldn't list the unit tests of a diff that changes only scripts/" >&2
+  fi
+fi
 # A slice or quick check whose diff's only package changes are i18n catalogs runs, of
 # the integration tests related to it (`--changed`, which reaches every service through
 # the catalog indexes), only those its catalogs reach by the module graph
@@ -121,8 +140,8 @@ if ((md_only)); then
   label=Slice; [[ $mode == slice ]] || label=Quick
   echo "$label check against ${base:0:7}: the diff changes only Markdown, so Prettier on its ${#md_files[@]} file(s), the guard tests that read Markdown by path, the check-areas lint and the docs budget; no typecheck, lint or other test"
 else case $mode in
-  slice) echo "Slice check against ${base:0:7}: typecheck, lint, format, every unit test, $related_what, its companion tests, and the integration and component tests it adds or edits$also" ;;
-  quick) echo "Quick check against ${base:0:7}: typecheck, lint, format, every unit test, $related_what, its companion tests, and the component tests it adds or edits$also" ;;
+  slice) echo "Slice check against ${base:0:7}: typecheck, lint, format, $unit_what, $related_what, its companion tests, and the integration and component tests it adds or edits$also" ;;
+  quick) echo "Quick check against ${base:0:7}: typecheck, lint, format, $unit_what, $related_what, its companion tests, and the component tests it adds or edits$also" ;;
 esac; fi
 
 step() { [[ -z $state ]] || printf '%s\n' "$1" > "$state/step"; }
@@ -308,12 +327,12 @@ else
     shared=$(grep -E '^(apps|packages)/.*\.[cm]?[jt]sx?$' <<< "${changed:-}" | grep -vE '\.test\.[a-z]+$' | head -n 5 | paste -sd ' ' - || true)
     echo "The diff reaches $reach of the $int_all integration tests through what it changes${shared:+ ($shared)}: a shared module reaches most of them, so the integration step runs long"
   fi
-  run=$( { files "${unit[@]}"
+  run=$( { if ((scripts_only)); then printf '%s\n' "$script_units"; else files "${unit[@]}"; fi
            if [[ $mode == quick ]]; then printf '%s\n' "$related"; fi
            if ((all_int)); then files --project integration; fi
            printf '%s\n' ${own_int[@]+"${own_int[@]}"} ${own_browser[@]+"${own_browser[@]}"}; } | sort -u | grep -c . || true)
   [[ -z ${RISA_CHECK_COUNTS:-} ]] || echo "$run $all" > "$RISA_CHECK_COUNTS"
-  what="every unit test, and the integration and component tests the diff adds or edits"
+  what="$unit_what, and the integration and component tests the diff adds or edits"
   if ((all_int)); then
     what+=", plus every integration test (the diff couldn't be listed)"
   elif ((narrowed)); then
@@ -323,7 +342,11 @@ else
   fi
   echo "$mode check: $run of $all test files ($what)"
   projects=("${unit[@]}")
+  if ((scripts_only)); then
+    while IFS= read -r f; do [[ -z $f ]] || targets+=("$f"); done <<< "$script_units"
+  fi
   tests unit
+  targets=()
   projects=(--project integration)
   if [[ $mode == quick ]] && ((all_int)); then
     tests integration

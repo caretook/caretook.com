@@ -1,5 +1,5 @@
 import { MAX_FILE_BYTES, SEAL_IV_BYTES, SEAL_OVERHEAD, SEAL_TAG_BYTES } from "@caretook/data/domain";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import {
   FILE_AAD,
   newFileKey,
@@ -79,6 +79,18 @@ describe("prepareFile", () => {
     const preview = file.preview ?? new Uint8Array();
     expect(sniffType(preview)).toBe("image/jpeg");
     expect(await sizeOf(preview)).toEqual({ width: PREVIEW_MAX_SIDE, height: PREVIEW_MAX_SIDE / 2 });
+  });
+
+  test("an image prepares in a tab that never has idle time", async () => {
+    const png = await drawn(600, 300, "image/png");
+    // canvas.toBlob encodes only in the tab's idle time, which a busy tab may lack for a second
+    // per call, two per photo: stood in for here by never calling back.
+    const starved = vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(() => {});
+    try {
+      expect(prepared(await prepareFile(png)).mime).toBe("image/jpeg");
+    } finally {
+      starved.mockRestore();
+    }
   });
 
   test("a PDF comes back unchanged with no preview; an over-cap file is too large", async () => {
