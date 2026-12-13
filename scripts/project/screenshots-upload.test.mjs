@@ -55,7 +55,7 @@ describe("mergeManifest", () => {
   it("replaces the pictures uploaded and keeps the rest", () => {
     const next = mergeManifest(old, four("vitals", "cccc3333"), ORIGIN);
     expect(next.members).toEqual(old.members);
-    expect(next.vitals?.dark[840]).toBe(`${ORIGIN}/marketing/screenshots/vitals-dark-840-cccc3333.webp`);
+    expect(next.vitals?.en?.dark[840]).toBe(`${ORIGIN}/marketing/screenshots/vitals-dark-840-cccc3333.webp`);
   });
 
   it("gives the same manifest on a rerun of the same files, in any order", () => {

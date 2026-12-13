@@ -49,7 +49,8 @@ const RUNBOOK = 'ops/runbook.md, "Marketing pictures (Vercel Blob)"';
 
 /**
  * @typedef {{ name: string, theme: "light" | "dark", width: 420 | 840 }} Picture
- * @typedef {Record<string, Record<"light" | "dark", Record<"420" | "840", string>>>} Manifest
+ * @typedef {Record<"light" | "dark", Record<"420" | "840", string>>} LanguageUrls
+ * @typedef {Record<string, { en?: LanguageUrls, es?: LanguageUrls }>} Manifest
  * @typedef {Picture & { url: string }} Uploaded
  */
 
@@ -114,7 +115,8 @@ export function pictureFrames(source) {
 
 /**
  * The manifest after an upload: every uploaded picture replaced whole, the rest
- * kept; names in order, so the same uploads give the same manifest. Refuses a
+ * kept (English only for now: uploads go under `en`); names in order, so the same
+ * uploads give the same manifest. Refuses a
  * picture without all four files, and kept URLs on another host than `origin`.
  * @param {Manifest} old
  * @param {Uploaded[]} uploaded
@@ -133,13 +135,18 @@ export function mergeManifest(old, uploaded, origin) {
       return found.url;
     };
     next[name] = {
-      light: { 420: urls("light", 420), 840: urls("light", 840) },
-      dark: { 420: urls("dark", 420), 840: urls("dark", 840) },
+      en: {
+        light: { 420: urls("light", 420), 840: urls("light", 840) },
+        dark: { 420: urls("dark", 420), 840: urls("dark", 840) },
+      },
     };
   }
   for (const [name, entry] of Object.entries(old)) {
     if (names.includes(name)) continue;
-    for (const url of Object.values(entry).flatMap((sizes) => Object.values(sizes))) {
+    const urls = Object.values(entry).flatMap((themes) =>
+      Object.values(themes).flatMap((sizes) => Object.values(sizes)),
+    );
+    for (const url of urls) {
       if (new URL(url).origin !== origin)
         throw new Error(`${name} is on ${new URL(url).origin}, not ${origin}: upload every picture again`);
     }
@@ -156,16 +163,19 @@ export function manifestSource(manifest) {
   const origins = [
     ...new Set(
       Object.values(manifest).flatMap((entry) =>
-        Object.values(entry).flatMap((sizes) => Object.values(sizes).map((url) => new URL(url).origin)),
+        Object.values(entry).flatMap((themes) =>
+          Object.values(themes).flatMap((sizes) => Object.values(sizes).map((url) => new URL(url).origin)),
+        ),
       ),
     ),
   ];
   if (origins.length > 1) throw new Error(`pictures on more than one host: ${origins.join(", ")}`);
   return [
     HEADER,
+    'import type { Language } from "@caretook/data/language";',
     'import type { ScreenshotName } from "./screenshots";',
     "",
-    'export type ScreenshotUrls = Record<"light" | "dark", Record<420 | 840, string>>;',
+    'export type ScreenshotUrls = Partial<Record<Language, Record<"light" | "dark", Record<420 | 840, string>>>>;',
     "",
     `export const SCREENSHOT_ORIGIN: string | null = ${JSON.stringify(origins[0] ?? null)};`,
     "",

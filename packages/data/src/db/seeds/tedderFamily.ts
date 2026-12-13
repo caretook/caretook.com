@@ -50,7 +50,7 @@ import { SERIES_AHEAD_DAYS, seriesVisitId } from "../../domain/appointments/repe
 import { sharedContact, sharesAnything } from "../../domain/profiles/profileVisibility";
 
 // "Tedder Family": a care group with normal, everyday activity, beside
-// Grandma Edie's heavy use (Dev Family). Grandpa Hal's timeline is quieter but
+// Grandma Edie's heavy use (Edie's Family). Grandpa Hal's timeline is quieter but
 // goes back about six months, with gaps of days and a few longer breaks;
 // providers, medications and passes are fully set up; the profile is mostly
 // filled in; a few upcoming events with one repeating series; todos mostly
@@ -85,6 +85,7 @@ type LocalTime = `${number}:${number}`;
 const tedderId = (range: string, n: number) =>
   `0b6f3c1e-5d1a-4c2e-9a77-3f1d2c${range}${String(n).padStart(4, "0")}`;
 export const TEDDER_GROUP_ID = tedderId("00", 1);
+export const TEDDER_GROUP_NAME = "Tedder Family";
 export const TEDDER_RECIPIENT_ID = tedderId("00", 2);
 const DETAILS_ID = tedderId("00", 3);
 const entryId = (i: number) => tedderId("10", 1001 + i);
@@ -357,7 +358,7 @@ const SCHEDULED_KEYS = ["lisinopril", "calcium", "atorvastatin"];
 const SKIPPED = "calcium 2 18:00";
 
 // ---------------------------------------------------------------------------
-// Timeline: about six months, quieter than Dev Family
+// Timeline: about six months, quieter than Edie's Family
 // ---------------------------------------------------------------------------
 
 type TedderEntry = Omit<SeedEntry, "author"> & { author: Email };
@@ -875,7 +876,7 @@ export const seed = async (now: number) => {
   // Group, recipient, members, profile.
   await db
     .insert(careGroupSchema)
-    .values({ id: TEDDER_GROUP_ID, name: "Tedder Family", ...owner })
+    .values({ id: TEDDER_GROUP_ID, name: TEDDER_GROUP_NAME, ...owner })
     .onConflictDoNothing({ target: careGroupSchema.id });
   await db
     .insert(careRecipientSchema)

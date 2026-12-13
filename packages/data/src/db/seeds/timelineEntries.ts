@@ -631,7 +631,7 @@ const routineVitals = (): SeedEntry[] => {
   return out;
 };
 
-/** Every Dev Family entry. New entries go at the end, so existing ids don't move. */
+/** Every Edie's Family entry. New entries go at the end, so existing ids don't move. */
 export const SEED_ENTRIES: SeedEntry[] = [...ENTRIES, ...MORE_ENTRIES, ...routineVitals()];
 
 /** The UTC instant of a wall-clock time in `timeZone` (two passes, so DST edges land right). */
