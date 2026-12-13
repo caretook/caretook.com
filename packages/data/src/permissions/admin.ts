@@ -37,4 +37,8 @@ export const ADMIN_PERMISSIONS = {
   // Each background job's latest outcome: only the cron wrapper writes it
   // and only the health check reads it, both as the system.
   jobRunSchema: SYSTEM_ONLY_SCHEMA,
+
+  // Server errors per five-minute bucket: only the server's error logs
+  // write it and only the health check reads it, both as the system.
+  serverErrorCountSchema: SYSTEM_ONLY_SCHEMA,
 } as const satisfies PartialPermissions;

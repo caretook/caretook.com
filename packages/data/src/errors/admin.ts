@@ -157,4 +157,10 @@ export const ADMIN_ERRORS = {
   "jobRunModel:list": {
     message: "Failed to read the job runs",
   },
+  "serverErrorCountModel:record": {
+    message: "Failed to count the server error",
+  },
+  "serverErrorCountModel:since": {
+    message: "Failed to read the server error counts",
+  },
 } as const;
