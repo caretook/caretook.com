@@ -58,7 +58,7 @@ Every secret the workflows and `checkDeployEnv` (`apps/web/app/.server/deployEnv
 | `MAIL_FROM`               | e.g. `Caretook <no-reply@mail.caretook.com>`; the domain must start with `mail.`                                        | yes            |
 | `SUPPORT_EMAIL`           | the team's real support inbox (not `@example.com`)                                                                      | yes            |
 | `CRON_SECRET`             | `openssl rand -base64 32`; Vercel sends it as the crons' bearer                                                         | yes            |
-| `HEALTH_SECRET`           | `openssl rand -base64 32` (32+ chars); `/api/cron/health`'s bearer, opens nothing else (also `production-watch`)            | yes            |
+| `HEALTH_SECRET`           | `openssl rand -base64 32` (32+ chars); `/api/cron/health`'s bearer, opens nothing else (also `production-watch`)        | yes            |
 | `INVITE_LINK_KEY`         | `openssl rand -base64 32`                                                                                               | yes            |
 | `GOOGLE_CLIENT_ID`        | optional until Google Calendar launches: Google Cloud → APIs & Services → Credentials → the OAuth client (step 5a)      | yes            |
 | `GOOGLE_CLIENT_SECRET`    | the same OAuth client's secret                                                                                          | yes            |
