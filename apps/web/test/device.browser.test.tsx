@@ -328,7 +328,11 @@ describe("the first settle waits for the route to mount", () => {
   });
 
   test("a render that never mounts returns at the limit instead of hanging or throwing", async () => {
-    await renderWithDevice({ route: lateRoute(() => new Promise(() => undefined)), url: lateUrl });
+    await renderWithDevice({
+      route: lateRoute(() => new Promise(() => undefined)),
+      url: lateUrl,
+      settle: { timeout: 300 },
+    });
     expect(mounted()).toBe(false);
   });
 });

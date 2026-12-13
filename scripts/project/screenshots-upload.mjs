@@ -58,20 +58,38 @@ const RUNBOOK = 'ops/runbook.md, "Marketing pictures (Vercel Blob)"';
 const LANGUAGES = /** @type {const} */ (["en", "es"]);
 
 /**
- * Which picture a generated file is (`timeline-rows-dark-840.webp`, English;
- * `timeline-rows-dark-840.es.webp`, Spanish).
+ * A language's ending in a generated file's name, before `.webp` or `.html`:
+ * none for English, `.es` for Spanish.
+ * @param {"en" | "es"} language
+ */
+export const languageSuffix = (language) => (language === "en" ? "" : `.${language}`);
+
+/**
+ * The file the generator writes for a picture (`timeline-rows-dark-840.webp`,
+ * English; `timeline-rows-dark-840.es.webp`, Spanish): what `pictureOf` reads.
+ * @param {Picture} picture
+ */
+export const pictureFile = ({ name, theme, width, language }) =>
+  `${name}-${theme}-${width}${languageSuffix(language)}.webp`;
+
+const PICTURE_FILE = new RegExp(
+  `^([a-z0-9]+(?:-[a-z0-9]+)*)-(light|dark)-(420|840)(?:\\.(${LANGUAGES.filter((l) => l !== "en").join("|")}))?\\.webp$`,
+);
+
+/**
+ * Which picture a generated file is: `pictureFile`'s form, read back.
  * @param {string} file
  * @returns {Picture}
  */
 export function pictureOf(file) {
-  const match = /^([a-z0-9]+(?:-[a-z0-9]+)*)-(light|dark)-(420|840)(\.es)?\.webp$/.exec(basename(file));
+  const match = PICTURE_FILE.exec(basename(file));
   if (!match) throw new Error(`${file}: not a <name>-<light|dark>-<420|840>.webp or .es.webp picture`);
-  const [, name = "", theme, width, es] = match;
+  const [, name = "", theme, width, language] = match;
   return {
     name,
     theme: /** @type {"light" | "dark"} */ (theme),
     width: width === "420" ? 420 : 840,
-    language: es ? "es" : "en",
+    language: /** @type {"en" | "es"} */ (language ?? "en"),
   };
 }
 

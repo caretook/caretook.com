@@ -40,6 +40,7 @@ export const PHOTO_MAX_SIDE = 2000;
 /** The longest side of a preview, in pixels. */
 export const PREVIEW_MAX_SIDE = 320;
 const JPEG_QUALITY = 0.85;
+const JPEG_DATA_URL = "data:image/jpeg;base64,";
 
 export type PreparedFile = {
   mime: DocumentMime;
@@ -57,7 +58,7 @@ const fitWithin = (width: number, height: number, max: number) => {
 };
 
 /** The image drawn as a JPEG, its longest side at most `max` (a white ground under any transparency). */
-const toJpeg = async (image: ImageBitmap, max: number) => {
+const toJpeg = (image: ImageBitmap, max: number) => {
   const { width, height } = fitWithin(image.width, image.height, max);
   const canvas = document.createElement("canvas");
   canvas.width = width;
@@ -67,11 +68,13 @@ const toJpeg = async (image: ImageBitmap, max: number) => {
   context.fillStyle = "#fff";
   context.fillRect(0, 0, width, height);
   context.drawImage(image, 0, 0, width, height);
-  const blob = await new Promise<Blob | null>((resolve) =>
-    canvas.toBlob(resolve, "image/jpeg", JPEG_QUALITY),
-  );
-  if (!blob) throw new Error("Could not encode the image");
-  return new Uint8Array(await blob.arrayBuffer());
+  // toDataURL encodes at once; toBlob waits for the tab's idle time, which a busy
+  // or background tab may not have for a second or more. Every engine we ship on
+  // (Chromium, Safari, the iOS and Android WebViews) has it, unlike OffscreenCanvas.
+  const url = canvas.toDataURL("image/jpeg", JPEG_QUALITY);
+  if (!url.startsWith(JPEG_DATA_URL)) throw new Error("Could not encode the image");
+  // Plain base64 has no "-" or "_", so the base64url decoder reads it as is.
+  return fromBase64Url(url.slice(JPEG_DATA_URL.length));
 };
 
 /**
@@ -96,8 +99,8 @@ export const prepareFile = async (file: Blob): Promise<PreparedFile | { refusal:
     try {
       prepared = {
         mime: "image/jpeg",
-        bytes: await toJpeg(image, PHOTO_MAX_SIDE),
-        preview: await toJpeg(image, PREVIEW_MAX_SIDE),
+        bytes: toJpeg(image, PHOTO_MAX_SIDE),
+        preview: toJpeg(image, PREVIEW_MAX_SIDE),
       };
     } finally {
       image.close();

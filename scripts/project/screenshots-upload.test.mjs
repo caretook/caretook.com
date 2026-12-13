@@ -15,6 +15,7 @@ import {
   manifestSource,
   mergeManifest,
   pictureFrames,
+  pictureFile,
   pictureNames,
   pictureOf,
   uploadName,
@@ -114,6 +115,16 @@ describe("pictureOf", () => {
     });
     for (const bad of ["a-dark-640.webp", "a-sepia-420.webp", "a-dark-420.fr.webp", "a-dark-420.es.png"])
       expect(() => pictureOf(bad)).toThrow(/not a/);
+  });
+
+  it("reads back every file name the generator writes (pictureFile)", () => {
+    for (const language of /** @type {const} */ (["en", "es"]))
+      for (const theme of /** @type {const} */ (["light", "dark"]))
+        for (const width of /** @type {const} */ ([420, 840])) {
+          const picture = { name: "timeline-rows", theme, width, language };
+          expect(pictureOf(pictureFile(picture))).toEqual(picture);
+        }
+    expect(pictureFile({ name: "a", theme: "dark", width: 420, language: "es" })).toBe("a-dark-420.es.webp");
   });
 });
 
