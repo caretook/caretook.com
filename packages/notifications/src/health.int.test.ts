@@ -169,7 +169,7 @@ describe("handleHealthCheck", () => {
   });
 
   it("refuses a missing or wrong bearer, the cron secret included, with 401", async () => {
-    for (const authorization of [undefined, "Bearer fictional-cron-secret-0123456789", secret]) {
+    for (const authorization of ["", "Bearer fictional-cron-secret-0123456789", secret]) {
       expect((await check(authorization)).status).toBe(401);
     }
   });
