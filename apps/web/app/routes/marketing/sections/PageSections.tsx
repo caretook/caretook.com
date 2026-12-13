@@ -110,7 +110,7 @@ export function Screenshot({
   eager?: boolean;
   className?: string;
 }) {
-  const sources = screenshotSources(image.name);
+  const sources = screenshotSources(image.name, useSiteLanguage());
   const size = screenshotSize(image.name);
   const desktop = screenshotFrame(image.name) === "desktop";
   const sizes = desktop ? DESKTOP_SIZES : PHONE_SIZES;
