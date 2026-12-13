@@ -100,7 +100,7 @@ export default function Faq() {
           </div>
           <div
             role="search"
-            className="flex items-center gap-3 rounded-2xl border border-base-content/25 bg-base-100 pr-1.5 pl-4 shadow-[0_5px_16px_-8px_#24155620] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary"
+            className="flex items-center gap-3 rounded-2xl border border-base-content/25 bg-base-100 pr-1.5 pl-4 shadow-[0_5px_16px_-8px_rgb(0_0_0/0.13)] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary"
           >
             <Search aria-hidden="true" size={20} className="shrink-0 text-primary-ink" />
             <input
