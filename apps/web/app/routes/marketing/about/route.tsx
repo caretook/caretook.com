@@ -2,6 +2,7 @@ import type { Language } from "@caretook/data/language";
 import type { Route } from "./+types/route";
 
 import { CONTAINER, H2, H3 } from "../sections/look";
+import type { ProseContent } from "../sections/types";
 import { CtaBand } from "../sections/Sections";
 import { metaLanguage, useSiteLanguage } from "../site/language";
 import { marketingMeta, pageMeta, siteUrlFrom } from "../site/meta";
@@ -20,7 +21,7 @@ export function meta({ matches }: Route.MetaArgs) {
   });
 }
 
-type Section = (typeof contentEs)["sections"][number];
+type Section = ProseContent;
 
 const SERIF = "font-[family-name:Georgia,serif] italic";
 const TWO_UP = "grid gap-8 min-[901px]:grid-cols-2 min-[901px]:gap-16";
