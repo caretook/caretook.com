@@ -11,14 +11,24 @@ export const isDeadlock = (res: unknown) => {
   return false;
 };
 
-/** Run `run`, a whole transaction, and once more if a deadlock undid it. The second answer stands. */
+/**
+ * How many times `runTwice` runs at most. Two isn't enough: the rollback wakes
+ * the transaction the deadlock let live, but a row lock the rollback frees goes
+ * to whoever asks next, not to that waiter, so a run started at once can take
+ * the row back first and deadlock with it again (the busier the machine, the
+ * later the waiter takes it).
+ */
+export const DEADLOCK_RUNS = 3;
+
+/** Run `run`, a whole transaction, again while a deadlock undid it, at most `DEADLOCK_RUNS` times. The last answer stands. */
 export const runTwice = async <T>(run: () => Promise<T>): Promise<T> => {
-  const first = await run();
-  return isDeadlock(first) ? run() : first;
+  let res = await run();
+  for (let runs = 1; runs < DEADLOCK_RUNS && isDeadlock(res); runs++) res = await run();
+  return res;
 };
 
 /**
- * `withTransaction`, run twice when the transaction is its own. In a caller's
+ * `withTransaction`, run again after a deadlock (`runTwice`) when the transaction is its own. In a caller's
  * (`ctx.tx`) it runs once: the locks the deadlock is over may be the caller's.
  */
 export const withTransactionTwice = <T>(
