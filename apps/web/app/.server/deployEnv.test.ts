@@ -238,7 +238,7 @@ describe("checkDeployEnv", () => {
 
   describe("secrets", () => {
     it.each(TARGETS)("are long enough (%s)", (target) => {
-      for (const name of ["BETTER_AUTH_SECRET", "CRON_SECRET", "INVITE_LINK_KEY"]) {
+      for (const name of ["BETTER_AUTH_SECRET", "CRON_SECRET", "INVITE_LINK_KEY", "HEALTH_SECRET"]) {
         expect(variables(target, { [name]: "short" })).toEqual([name]);
         expect(variables(target, { [name]: "x".repeat(31) })).toEqual([name]);
         expect(variables(target, { [name]: "x".repeat(32) })).toEqual([]);

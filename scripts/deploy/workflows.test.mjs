@@ -34,7 +34,7 @@ const IN_IMAGE = "${{ needs.plan.outputs.chromium_image }}";
 const NO_IMAGE = "${{ needs.plan.outputs.chromium_image == '' }}";
 
 /** Secrets only the Actions hold: never a Vercel or server variable. */
-const CI_ONLY_SECRETS = ["HEALTH_SECRET", "VERCEL_TOKEN", "POWERSYNC_ADMIN_TOKEN", "MIGRATIONS_DATABASE_URL"];
+const CI_ONLY_SECRETS = ["VERCEL_TOKEN", "POWERSYNC_ADMIN_TOKEN", "MIGRATIONS_DATABASE_URL"];
 
 const secretsIn = (text) => [...new Set([...text.matchAll(/\bsecrets\.([A-Za-z0-9_]+)/g)].map((m) => m[1]))];
 

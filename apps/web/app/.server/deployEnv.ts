@@ -84,6 +84,8 @@ export const DEPLOY_ENV_VARIABLES: readonly string[] = [
   ...REQUIRED_STAGING,
   ...REQUIRED_STAGING_DEPLOY,
   "MIGRATIONS_DATABASE_URL",
+  // Optional: the health check's bearer (unset, the endpoint answers 503).
+  "HEALTH_SECRET",
   "NATIVE_APP_ORIGINS",
   "BETTER_AUTH_SECRETS",
   ...STORAGE_VARIABLES,
@@ -189,7 +191,7 @@ export function checkDeployEnv(
     problem("MAIL_ALLOWLIST", "must be empty in production");
 
   // Secrets.
-  for (const name of ["BETTER_AUTH_SECRET", "CRON_SECRET", "INVITE_LINK_KEY"]) {
+  for (const name of ["BETTER_AUTH_SECRET", "CRON_SECRET", "INVITE_LINK_KEY", "HEALTH_SECRET"]) {
     if (has(name) && value(env, name).length < MIN_SECRET_LENGTH)
       problem(name, `must be at least ${MIN_SECRET_LENGTH} characters`);
   }
