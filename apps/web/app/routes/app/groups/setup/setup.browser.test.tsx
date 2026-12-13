@@ -211,8 +211,10 @@ describe("the whole flow", () => {
     await userEvent.click(page.getByRole("button", { name: "Add medication" }));
     await expect.poll(() => stepDone("medications")).toBe(true);
     await expect.element(page.getByRole("link", { name: "Sertraline" })).toBeVisible();
-    const addedSection = document.querySelector("[data-setup-added]");
-    expect(addedSection?.compareDocumentPosition(medForm()!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    const addedFirst =
+      (document.querySelector("[data-setup-added]")?.compareDocumentPosition(medForm() ?? document.body) ??
+        0) & Node.DOCUMENT_POSITION_FOLLOWING;
+    expect(addedFirst).toBeTruthy();
     const [med] = await device.query<{ prescriber_id: string | null }>(
       "SELECT prescriber_id FROM medication WHERE name = 'Sertraline'",
     );
