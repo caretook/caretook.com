@@ -146,10 +146,12 @@ export const homeContentEs = {
 
   waitlist: {
     id: "waitlist",
-    heading: "Únete a la lista de espera",
-    body: "Estamos dejando entrar a unas pocas familias a la vez. Deja tu correo y te avisaremos cuando haya lugar para la tuya. No te enviaremos nada más.",
+    heading: "Ayúdanos a mejorar Caretook",
+    body: "Prueba Caretook con tu familia y cuéntanos qué podemos mejorar. Te avisaremos cuando haya lugar para tu familia. No te enviaremos nada más.",
+    close: "Cerrar",
     form: {
       email: { label: "Correo electrónico" },
+      optional: "Opcional",
       firstName: { label: "Nombre" },
       caringFor: { label: "¿A quién cuidas?", none: "Elige una opción" },
       heardFrom: { label: "¿Cómo conociste Caretook?" },
@@ -160,6 +162,5 @@ export const homeContentEs = {
         body: "Te escribiremos cuando haya lugar para tu familia. Si ya te habías registrado, actualizamos tus datos.",
       },
     },
-    actions: [{ label: "¿Tienes un código de acceso?", href: MARKETING_LINKS.join }],
   },
 } satisfies Translated<HomeContent>;

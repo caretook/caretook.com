@@ -14,7 +14,7 @@ import * as layoutRoute from "./route";
 // landmarks, the skip link, the header at both widths, the phone menu and the
 // calls to action, and home's head tags. What needs the built site (the theme
 // before first paint, production CSS, no third-party request or app chunk,
-// the scroll to the waitlist band) stays in the browser check; the meta
+// the waitlist dialog on a real address) stays in the browser check; the meta
 // builders are site/meta.test.ts's and the hero's links home/content.test.ts's.
 
 const menuPanel = () => document.querySelector<HTMLElement>("[data-marketing-menu]");
@@ -118,7 +118,7 @@ describe("the marketing frame", () => {
     expect(menuShown()).toBe(false);
   });
 
-  test("Join the waitlist goes to home's band; Sign in (the header link at 1280) reaches /sign-in", async () => {
+  test("Join the waitlist links to the dialog's address; Sign in (the header link at 1280) reaches /sign-in", async () => {
     const device = await openMarketing("/features", { width: 1280 });
     const banner = device.screen.getByRole("banner");
     await expect
@@ -216,7 +216,7 @@ describe("the phone menu's motion", () => {
     await expect.poll(menuHeight).toBeGreaterThan(100);
     finish();
     slowMotion();
-    await userEvent.click(device.screen.getByRole("banner").getByRole("link", { name: "Join the waitlist" }));
+    await userEvent.click(device.screen.getByRole("banner").getByRole("link", { name: "FAQ" }));
     await expect.element(button).toHaveAttribute("aria-expanded", "false");
     expect(menuShown()).toBe(false);
     expect(menuHeight()).toBe(0);
