@@ -58,7 +58,7 @@ const fitWithin = (width: number, height: number, max: number) => {
 };
 
 /** The image drawn as a JPEG, its longest side at most `max` (a white ground under any transparency). */
-const toJpeg = async (image: ImageBitmap, max: number) => {
+const toJpeg = (image: ImageBitmap, max: number) => {
   const { width, height } = fitWithin(image.width, image.height, max);
   const canvas = document.createElement("canvas");
   canvas.width = width;
@@ -99,8 +99,8 @@ export const prepareFile = async (file: Blob): Promise<PreparedFile | { refusal:
     try {
       prepared = {
         mime: "image/jpeg",
-        bytes: await toJpeg(image, PHOTO_MAX_SIDE),
-        preview: await toJpeg(image, PREVIEW_MAX_SIDE),
+        bytes: toJpeg(image, PHOTO_MAX_SIDE),
+        preview: toJpeg(image, PREVIEW_MAX_SIDE),
       };
     } finally {
       image.close();
