@@ -29,23 +29,24 @@
 
 ## Component tests
 
-- **Project** `web:components`: Vitest browser mode, Chromium. Files `*.browser.test.tsx` sit by their subject; `pnpm test:components` (`--changed <base>`). Defaults (`test/setup.ts`): 420×900, Los Angeles, en-US, a ticking clock 2027-06-09 12:00 (`VITE_TEST_CLOCK=HH:MM`); `CARETOOK_BROWSER_UNTHROTTLED=1` uncaps frame rate. No `BarcodeDetector` on Linux.
-- **CI:** nine shards in a GHCR Chromium+fonts image. Durations `scripts/ci/component-durations.json` (unit files too; `shards.mjs refresh <run>…`; keys without `apps/web/`); cutoffs at runner pace (≤ 1.35). **The ceiling** (`ceilings.json`) sums table seconds: a speed-up shows after a refresh, which lowers it (total + 3%); a run over it adding seconds fails; only the user raises it. Shard pace: `shards.mjs pace <run>…`/`--days <n>`.
-- **A second zone:** `web:components:ny` runs files importing `test/zone.ts` on a New York device (release's `zone-components-N`: every file); node projects pin `TZ`. `test/zone.ts`: worlds build the recipient's day with `recipientTime`, viewer-zone expectations from `deviceTime`, and `inSecondZone("B-n")` is the only New York skip.
-- **Primitives' tests:** `ui/primitives.browser.test.tsx`, in screens `ui/inScreens.browser.test.tsx`. Frame and primitive tests mount `PROBE`.
-- **The test device** (`apps/web/test/`) is the only data source. `renderWithDevice({ route: { path, module } | element, url, role, fixtures: [fx.note(…)], width, theme, frame, api })` renders real routes on a never-connecting in-memory PowerSync database (`storedDatabases()`: IndexedDB, for a file racing speed) (`frame`: header, tab bar). Offline unless `api` answers oRPC; `connected: true`/`device.connect(bool)` when online-only. `openDevice`: database only; `renderInRouter`: primitives.
-- **Settle:** `device.settle()` (after a write, sync, save) waits for live queries and held sync results, then a frame and task with no DOM change, commit or flush; `renderWithDevice` settles at mount (`settle: false`: first paint). After a saving click, poll (settle sees only the database). `closeDevices` waits out a session check (5 s). Cap idle waits (`requestIdleCallback` `timeout`).
-- **Server-loaded and auth routes:** a `DeviceRoute` with a server `loader` or `action` takes `loaderData` and `actionResult` (a value or function), else throws. `~/.server/*` resolves to throwing stubs (`apps/web/test/server/`). An `api` key starting with `/` answers that path with plain JSON (Better Auth).
-- **Fixtures:** `fx` builders cover every synced kind (fictional, schema-checked). Worlds (`*World.tsx`) sit by routes. Helpers: `refusal(code)`, `apiCalls()`, `commands.colorScheme(...)`, `commands.media("print" | "screen" | null)`.
-- **Keep files cheap** (a render ~200 ms): one screen, many checks; forms sharing a save path (`failedSaveFor`) run once.
-- **No fixed copy** (B-907): find controls by role and name, other text by the code's constant or builder, a `data-*` hook or state. `toHaveTextContent(str)` is exact.
+- **Project** `web:components`: Vitest browser mode, Chromium. Files `*.browser.test.tsx` sit by subject; `pnpm test:components` (`--changed <base>`). Defaults (`test/setup.ts`): 420×900, Los Angeles, en-US, ticking clock 2027-06-09 12:00 (`VITE_TEST_CLOCK=HH:MM`); `CARETOOK_BROWSER_UNTHROTTLED=1` uncaps frames. No `BarcodeDetector` on Linux.
+- **CI:** nine shards, a GHCR Chromium+fonts image. Durations `scripts/ci/component-durations.json` (unit files too; `shards.mjs refresh <run>…`; keys omit `apps/web/`); cutoffs at runner pace (≤ 1.35). **The ceiling** (`ceilings.json`) sums table seconds: a speed-up shows after a refresh, which lowers it (total + 3%); a run over it adding seconds fails; only the user raises it. Shard pace: `shards.mjs pace <run>…`/`--days <n>`.
+- **A second zone:** `web:components:ny` runs files importing `test/zone.ts` on a New York device (release's `zone-components-N`: all files); node projects pin `TZ`. `test/zone.ts`: worlds build the recipient's day with `recipientTime`, viewer-zone expectations with `deviceTime`, and `inSecondZone("B-n")` is the only New York skip.
+- **Primitives' tests:** `ui/primitives.browser.test.tsx`; in screens, `ui/inScreens.browser.test.tsx`. Frame and primitive tests mount `PROBE`.
+- **The test device** (`apps/web/test/`) is the only data source. `renderWithDevice({ route: { path, module } | element, url, role, fixtures: [fx.note(…)], width, theme, frame, api })` renders real routes on a never-connecting in-memory PowerSync database (`storedDatabases()`: IndexedDB, for speed races) (`frame`: header, tab bar). Offline unless `api` answers oRPC; `connected: true`/`device.connect(bool)` if online-only. `openDevice`: database only; `renderInRouter`: primitives.
+- **Settle:** `device.settle()` (after a write, sync, save) waits for live queries and held sync results, then a frame and task without DOM change, commit or flush; it settles at mount (`settle: false`: first paint). After a saving click, poll (settle sees only the database). `closeDevices` waits out a session check (5 s). Cap idle waits (`requestIdleCallback` `timeout`).
+- **Server-loaded and auth routes:** a `DeviceRoute` with a server `loader`/`action` takes `loaderData`, `actionResult` (value or function), else throws. `~/.server/*` resolves to throwing stubs (`apps/web/test/server/`). An `api` key starting with `/` answers that path with plain JSON (Better Auth).
+- **Fixtures:** `fx` builders cover every synced kind (fictional, checked). Worlds (`*World.tsx`) sit by routes. Helpers: `refusal(code)`, `apiCalls()`, `commands.colorScheme(...)`, `commands.media("print" | "screen" | null)`.
+- **Keep files cheap** (render ~200 ms): one screen, many checks; forms sharing a save path (`failedSaveFor`) run once.
+- **No fixed copy** (B-907): find controls by role and name, other text by the code's constant or builder, `data-*` hook or state. `toHaveTextContent(str)` is exact.
 - **Gotchas:**
-  - Test Back with a `BackProbe` capturing `navigate(-1)`, not `history.back()` under `createRoutesStub`; a pending one needs loaders.
+  - Test Back with a `BackProbe` capturing `navigate(-1)`, not `history.back()` (`createRoutesStub`); a pending one needs loaders.
   - On a route whose `clientLoader` calls the `api`, or before the first rows, wait on an element: `await found(() => X()?.querySelector(…))` (`test/found.ts`: `found`, `waitUntil`, `stopsMoving`, `fixClock`, one 5 s `WAIT_TIMEOUT`) before acting; `expect.poll` for values. For a `data-` hook, `getByCss(sel, { within? })` (`test/locators.ts`) strictly retries.
   - **Lint (`caretook/*`, `scripts/eslint/plugin.mjs`):** `no-call-timeout`, `no-fixed-sleep`, `no-non-null-user-event`, `no-non-null-in-expect`. Disable per line `-- <reason>`.
-  - A centred `Sheet` grows to new content ~40 ms late: fit it (`test/sheet.ts`) first.
-  - A closed `<dialog>` drops out of `getByRole` (assert `dialog.open`; poll `dialog[open]` after a `ConfirmDialog`). A menu popover is a `dialog`: find sheets by name.
-  - Click a row's text `{ force: true }` (a link covers it); `hover` takes a locator. Before pressing a button a query renames, wait for its new name.
-  - Set a caret with `setSelectionRange`/a Selection; `{Home}`/`{End}` scroll on macOS.
+  - A centred `Sheet` grows ~40 ms late: fit it (`test/sheet.ts`) first.
+  - A closed `<dialog>` leaves `getByRole` (assert `dialog.open`; poll `dialog[open]` after a `ConfirmDialog`). A menu popover is a `dialog`: find sheets by name.
+  - Click a row's text `{ force: true }` (a link covers it); `hover` takes a locator. Before pressing a renamed button, wait for its new name.
+  - Set a caret with `setSelectionRange`/Selection; `{Home}`/`{End}` scroll on macOS.
   - A `DeviceRoute` child on its parent's path takes an `id`.
+  - Draw test images with `toDataURL` (`drawnJpeg`): `toBlob` waits ~1 s for idle in a CI tab.
   - Clipped sr-only text needs `relative`.
