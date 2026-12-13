@@ -3,17 +3,17 @@ import type { OfferedNudge, SetupNudgeFacts } from "~/lib/app-shell/setupNudges"
 
 import { frame } from "@caretook/data/i18n";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { useLocation, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 import { dismissToast, toast } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useSetupFacts } from "~/lib/app-shell/gettingStarted.sync";
 import { useGroup } from "~/lib/app-shell/group";
 import { firstUnfinishedStep, GROUP_SETUP_STEPS, groupSetupSteps } from "~/lib/app-shell/groupSetup";
 import { saveSettings, useCachedSettings, useSettingsKnown } from "~/lib/app-shell/me";
+import { useInSetupFlow } from "~/lib/app-shell/setupFlow";
 import {
   nextSetupNudge,
   nudgeStillApplies,
-  onSetupPage,
   SETUP_NUDGE_FOLLOW_UP_MS,
   SETUP_NUDGE_TIMEOUT,
   wantsConnected,
@@ -141,7 +141,6 @@ export function useSetupNudges() {
   const live = useSetupFacts(groupId, userId);
   const settings = useCachedSettings(userId);
   const known = useSettingsKnown(userId);
-  const { pathname } = useLocation();
   const navigate = useNavigate();
   const [wake, bump] = useReducer((n: number) => n + 1, 0);
   const followUpAt = useRef<number | null>(null);
@@ -160,7 +159,7 @@ export function useSetupNudges() {
       wantsConnected({ groupId, userId, role, facts: device, settingsKnown: known, settings, lastNudge }),
   );
   const facts = useMemo(() => (live ? { ...live.setup, ...live.facts, connected } : null), [live, connected]);
-  const setupPage = onSetupPage(pathname, groupId);
+  const setupPage = useInSetupFlow(groupId);
 
   useEffect(() => {
     document.addEventListener("visibilitychange", bump);
