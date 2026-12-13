@@ -26,8 +26,8 @@ export const inSetupFlow = (
 
 /** `inSetupFlow` for the current place. */
 export function useInSetupFlow(groupId: string | undefined) {
-  const { pathname, state } = useLocation();
-  return inSetupFlow({ pathname, state }, groupId);
+  const location = useLocation();
+  return inSetupFlow({ pathname: location.pathname, state: location.state as unknown }, groupId);
 }
 
 /** The history state for a link that opens a profile sheet: it keeps the flow when it's opened inside it. */
