@@ -1,9 +1,9 @@
 # Runbook: hosting Caretook
 
-How staging and production are set up, deployed, rotated and recovered. Written for whoever rebuilds or takes over the setup (the hosting PRD, in the inbox store). The register of where care data lives is [`data-copies.md`](data-copies.md); who may look at it, and how, is [`break-glass.md`](break-glass.md); what to do when someone asks for a deletion or a copy is [`data-requests.md`](data-requests.md).
+How staging and production are set up, deployed, rotated and recovered. Written for whoever rebuilds or takes over the setup (the hosting PRD, in the inbox store). The register of where care data lives is [`data-copies.md`](data-copies.md); who may look at it, and how, is [`break-glass.md`](break-glass.md); what to do when someone asks for a deletion or a copy is [`data-requests.md`](data-requests.md); the way back from a database loss, rehearsed on staging, is [`restore-drill.md`](restore-drill.md).
 
 - **No secret, password, connection string or real address goes in this folder.** Values are placeholders: `<…>`.
-- Cells marked **to confirm** are checked when going live (hosting slice 7) and filled in here.
+- Cells marked **to confirm** are checked during the [restore drill](restore-drill.md) and filled in here.
 - Set up **staging first, then production**, following the same checklist. Everything is per environment unless it says otherwise.
 
 ## The shape of it
