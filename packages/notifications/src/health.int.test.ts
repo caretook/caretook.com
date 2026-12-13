@@ -9,9 +9,10 @@ import {
   newError,
   notificationOutboxSchema as outbox,
   serverErrorCountModel,
+  jobRunSchema,
   serverErrorCountSchema,
 } from "@caretook/data";
-import { gte, like } from "drizzle-orm";
+import { gte, inArray, like } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { JOB_MAX_AGE_MS, SLOT_LAG_LIMIT_BYTES, handleHealthCheck } from "./health";
@@ -71,6 +72,10 @@ afterEach(async () => {
   await getDb()
     .delete(serverErrorCountSchema)
     .where(gte(serverErrorCountSchema.bucketStart, ago(60 * MINUTE).toISOString()));
+  // A recorded failure outlives later successes' times: start each test without one.
+  await getDb()
+    .delete(jobRunSchema)
+    .where(inArray(jobRunSchema.name, Object.keys(JOB_MAX_AGE_MS)));
 });
 
 describe("handleHealthCheck", () => {
