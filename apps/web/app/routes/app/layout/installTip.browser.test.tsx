@@ -10,6 +10,7 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { currentInstallWay, promptInstall, resetInstall, watchInstall } from "~/lib/app-shell/install";
 import { installListeners } from "~/lib/app-shell/installWatch";
 import { cacheSettings, forgetSettings } from "~/lib/app-shell/me";
+import { useProfileSheetState } from "~/lib/app-shell/setupFlow";
 import { textOf } from "~/lib/i18n/text";
 import { renderWithDevice } from "../../../../test/device";
 import { TEST_GROUP, TEST_USER } from "../../../../test/fixtures";
@@ -34,21 +35,36 @@ const CACHE = `caretook:settings:${TEST_USER.id}`;
 const KNOWN = `${CACHE}:known`;
 const DISMISSED = `${CACHE}:install-tip`;
 
+const PROFILE = appUrls.profile(TEST_GROUP.id);
+const SHEET = appUrls.profileAllergies(TEST_GROUP.id);
+
+/** Links to the pages the tests go to, the sheet's with the state a real link at this place carries. */
+function Links() {
+  const sheetState = useProfileSheetState();
+  return (
+    <>
+      <Link to={TIMELINE} data-go="timeline">
+        To the timeline
+      </Link>
+      <Link to={SETUP} data-go="setup">
+        To setup
+      </Link>
+      <Link to={PROFILE} data-go="profile">
+        To the profile
+      </Link>
+      <Link to={SHEET} state={sheetState} data-go="sheet">
+        To the allergies
+      </Link>
+    </>
+  );
+}
+
 /** A stand-in at every group path, with a link to each page the tests go to. */
 const PAGES: DeviceRoute = {
   path: "/app/groups/:groupId/*",
   id: "pages",
   module: {
-    default: () => (
-      <>
-        <Link to={TIMELINE} data-go="timeline">
-          To the timeline
-        </Link>
-        <Link to={SETUP} data-go="setup">
-          To setup
-        </Link>
-      </>
-    ),
+    default: Links,
   },
 };
 
@@ -85,7 +101,7 @@ const tips = () => queue.visibleToasts.filter(({ content }) => content.data?.["d
 const button = (key: "install" | "never") =>
   tip().getByRole("button", { name: textOf(frame)(`install.${key}`), exact: true });
 const pressX = () => userEvent.click(tip().getByRole("button", { name: "Dismiss", exact: true }));
-const go = (to: "timeline" | "setup") => userEvent.click(getByCss(`[data-go="${to}"]`));
+const go = (to: "timeline" | "setup" | "profile" | "sheet") => userEvent.click(getByCss(`[data-go="${to}"]`));
 const pending = () =>
   JSON.parse(localStorage.getItem(`caretook:settings-pending:${TEST_USER.id}`) ?? "null") as unknown;
 
@@ -182,6 +198,27 @@ describe("doesn't show", () => {
     cacheSettings(TEST_USER.id, { installTip: "never" });
     await expect.element(tip()).not.toBeInTheDocument();
     expect(localStorage.getItem(DISMISSED)).toBeNull();
+  });
+
+  test("over a sheet opened from a setup page, but it stays for one opened from the profile itself", async () => {
+    device(IPHONE);
+    const opened = await open();
+    await expect.element(tip()).toBeVisible();
+    await go("setup");
+    await expect.element(tip()).not.toBeInTheDocument();
+    await go("sheet");
+    await expect.poll(opened.location).toBe(SHEET);
+    await opened.settle();
+    expect(tips()).toEqual([]);
+    // A sheet opened from that sheet is in the flow too.
+    await go("sheet");
+    await opened.settle();
+    expect(tips()).toEqual([]);
+    await go("profile");
+    await expect.element(tip()).toBeVisible();
+    await go("sheet");
+    await expect.poll(opened.location).toBe(SHEET);
+    await expect.element(tip()).toBeVisible();
   });
 
   test.each([SETUP, WELCOME])("on %s", async (url) => {

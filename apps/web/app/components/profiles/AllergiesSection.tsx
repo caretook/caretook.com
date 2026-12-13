@@ -11,7 +11,7 @@ import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { allergyText } from "~/lib/medications/allergies";
 import { ALLERGY_FIELD } from "~/lib/medications/allergyActions";
-import { PROFILE_SHEET_STATE } from "~/lib/profiles/profileSheetLink";
+import { useProfileSheetState } from "~/lib/app-shell/setupFlow";
 
 /**
  * The recipient's allergies, after Basics and before Conditions, for every
@@ -31,6 +31,7 @@ export function AllergiesSection({
   canWrite: boolean;
 }) {
   const t = useText(setup);
+  const profileSheetState = useProfileSheetState();
   const meds = useText(medications);
   const words = useWords();
   const fetcher = useFetcher<ActionResult>();
@@ -50,7 +51,7 @@ export function AllergiesSection({
         canWrite && (
           <Button
             to={appUrls.profileAllergies(groupId)}
-            state={PROFILE_SHEET_STATE}
+            state={profileSheetState}
             // Loaded ahead, so the sheet opens offline too.
             prefetch="render"
             preventScrollReset
