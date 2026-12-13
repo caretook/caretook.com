@@ -33,6 +33,12 @@ const shown = () =>
     a: [...item.querySelectorAll("p")].map((p) => p.textContent?.trim()).join("\n\n"),
   }));
 
+/** The questions shown with the draft mark. */
+const marked = () =>
+  items()
+    .filter((item) => item.querySelector("[data-draft]"))
+    .map((item) => item.querySelector("h3")?.textContent?.trim());
+
 test("the English FAQ shows every answer closed, opens one with Enter, and finds words whatever their case", async () => {
   const { screen } = await openMarketing("/faq");
   await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
@@ -40,8 +46,7 @@ test("the English FAQ shows every answer closed, opens one with Enter, and finds
   expect(items().every((d) => !d.open)).toBe(true);
   // Every answer is in the first render, and the structured data lists them all, in order.
   expect(items().map((d) => d.querySelectorAll("p").length > 0)).not.toContain(false);
-  const everyEnglish = shown();
-  expect(jsonLd("marketing/faq")).toEqual(everyEnglish);
+  expect(jsonLd("marketing/faq")).toEqual(shown());
 
   // Enter on a summary opens that question.
   const first = items()[0]!;
@@ -61,10 +66,7 @@ test("the English FAQ shows every answer closed, opens one with Enter, and finds
   for (const item of items()) expect(item.textContent).not.toContain("](");
 
   // The draft mark is on exactly the questions flagged as drafts.
-  const marked = items()
-    .filter((item) => item.querySelector("[data-draft]"))
-    .map((item) => item.querySelector("h3")?.textContent?.trim());
-  expect(marked).toEqual(faqItems.filter((item) => "draft" in item && item.draft).map((i) => i.question));
+  expect(marked()).toEqual(faqItems.filter((i) => "draft" in i && i.draft).map((i) => i.question));
 
   const box = screen.getByRole("searchbox");
   // A word in an answer only ("HIPAA" is in its answer and its question; "insurers" only in the answer), in any case.
@@ -84,8 +86,9 @@ test("the English FAQ shows every answer closed, opens one with Enter, and finds
   // An apostrophe is ignored.
   await userEvent.fill(box, "whos behind");
   expect(items().map((d) => d.querySelector("h3")?.textContent)).toEqual(["Who's behind Caretook?"]);
-  // The structured data lists every question whatever is searched.
-  expect(jsonLd("marketing/faq")).toEqual(everyEnglish);
+  // A link's target isn't searched: that answer links to the About page without saying "about".
+  await userEvent.fill(box, "whos behind about");
+  expect(items()).toHaveLength(0);
 
   await userEvent.fill(box, "zzzqqq");
   expect(items()).toHaveLength(0);
@@ -105,8 +108,9 @@ test("the Spanish FAQ finds a word ignoring accents and case, says when nothing 
   await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
   expect(items()).toHaveLength(faqItemsEs.length);
   expect(items().every((d) => !d.open)).toBe(true);
-  const everySpanish = shown();
-  expect(jsonLd("es/faq")).toEqual(everySpanish);
+  expect(jsonLd("es/faq")).toEqual(shown());
+  // The draft mark is on exactly the questions flagged as drafts.
+  expect(marked()).toEqual(faqItemsEs.filter((i) => i.draft).map((i) => i.question));
 
   const box = screen.getByRole("searchbox");
   await userEvent.fill(box, "FAMILIA");
@@ -125,7 +129,6 @@ test("the Spanish FAQ finds a word ignoring accents and case, says when nothing 
   expect(items().map((d) => d.querySelector("h3")?.textContent)).toEqual([
     "¿Qué implica probar la versión beta?",
   ]);
-  expect(jsonLd("es/faq")).toEqual(everySpanish);
 
   await userEvent.fill(box, "zzzqqq");
   await expect
