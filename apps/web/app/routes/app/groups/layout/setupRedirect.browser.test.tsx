@@ -11,7 +11,7 @@ import { forgetSettings } from "~/lib/app-shell/me";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { getByCss } from "../../../../../test/locators";
-import { SETUP_WINDOW_DAYS } from "~/lib/app-shell/gettingStarted";
+import { SETUP_WINDOW_DAYS } from "~/lib/app-shell/setupWindow";
 import * as layout from "../setup/layout/route";
 import * as providers from "../setup/providers/route";
 import * as setupProfile from "../setup/profile/route";

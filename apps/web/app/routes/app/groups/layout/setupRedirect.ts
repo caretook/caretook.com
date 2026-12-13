@@ -4,11 +4,12 @@ import type { SyncDb } from "~/lib/sync";
 import { isGroupRoleName, isOwnerRole } from "@caretook/data/permissions";
 
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { inSetupWindow, welcomeRedirect } from "~/lib/app-shell/gettingStarted";
+import { welcomeRedirect } from "~/lib/app-shell/gettingStarted";
 import { readSetupFacts } from "~/lib/app-shell/gettingStarted.sync";
 import { firstUnfinishedStep, setsUpGroup, setupOpened, setupRedirectStep } from "~/lib/app-shell/groupSetup";
 import { cachedSettings, loadSettings, settingsKnown } from "~/lib/app-shell/me";
 import { onSetupPage } from "~/lib/app-shell/setupNudges";
+import { inSetupWindow } from "~/lib/app-shell/setupWindow";
 
 // A member's first open of a group: its setup pages for the person who sets
 // it up (B-670), the welcome page for anyone else who joined within the
