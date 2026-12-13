@@ -250,6 +250,8 @@ describe("shared watches (B-910)", () => {
     watchLiveQuery(KEY, vi.fn());
     watchCall(1)[2].onResult(result("p2"));
     expect(latest()).toEqual([{ id: "p2" }]);
+    // Handed over now: the next user's unanswered watch would hold the frame past this test.
+    runFrame();
     await closeSync();
     expect(latest()).toBeUndefined();
     await openSync("u2");
