@@ -12,9 +12,9 @@ import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { apiCalls } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, hoursAgo, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
-import { fixClock } from "../../../../../test/found";
+import { fixClock, TEST_NOW } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
-import { dismissWelcomeInSettings, EARLIER_OWNER, invitedHere } from "../timeline/timelineWorld";
+import { dismissWelcomeInSettings, EARLIER_OWNER } from "../timeline/timelineWorld";
 import { forgetShownNudges } from "./useSetupNudges";
 
 // The nudges of a member who was invited (the group has an earlier owner):
@@ -60,6 +60,9 @@ const settingsKnown = ({ dismissed = true } = {}) => {
   localStorage.setItem(`caretook:settings:${TEST_USER.id}:known`, "true");
 };
 
+/** Your membership, invited two days ago: entry is due (from the day after joining). */
+const invitedHere = (role: GroupRole) => fx.member({ userId: TEST_USER.id, role, createdAt: hoursAgo(48) });
+
 /** The timeline page as an invited member, with `mine` as their membership; counts assistant reads. */
 const open = async ({
   role = "caretaker",
@@ -80,7 +83,7 @@ const open = async ({
 
 /** Their membership, with these columns over an invited caretaker's. */
 const caretakerWith = (over: Partial<Parameters<typeof fx.member>[0]>) =>
-  fx.member({ userId: TEST_USER.id, role: "caretaker", createdAt: hoursAgo(1), ...over });
+  fx.member({ userId: TEST_USER.id, role: "caretaker", createdAt: hoursAgo(48), ...over });
 
 const nudge = (which: OfferedNudge) => getByCss(`[role=alertdialog][data-setup-nudge="${which}"]`);
 const anyNudge = () => document.querySelector("[data-setup-nudge]");
@@ -243,6 +246,21 @@ describe("an invited member's nudges", () => {
         expect(document.activeElement?.closest("[role=dialog]")).not.toBeNull();
         expect(document.activeElement).toBe(jotField().element());
       });
+  });
+
+  test("an Easy helper who joined today gets entry as the next day starts, with the page left open; its Open opens Jot", async () => {
+    fixClock();
+    const mine = fx.member({ userId: TEST_USER.id, role: "easy_helper", createdAt: hoursAgo(0) });
+    const { device } = await open({ mine });
+    await device.settle();
+    expect(anyNudge()).toBeNull();
+    const today = new Date(TEST_NOW);
+    const midnight = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1).getTime();
+    vi.advanceTimersByTime(midnight - TEST_NOW);
+    // Seen before the click: the click focuses the window, which looks again too.
+    await expect.element(nudge("entry")).toBeVisible();
+    await userEvent.click(nudge("entry").getByRole("button", { name: "Open" }));
+    await expect.element(jotField()).toHaveFocus();
   });
 
   test("an Easy viewer gets none", async () => {

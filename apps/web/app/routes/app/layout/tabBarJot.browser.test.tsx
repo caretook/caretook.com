@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { JOT } from "~/components/quick-entry/quickEntryCopy";
 import { clearToasts, toast } from "~/components/ui";
+import { SETUP_FLOW_STATE } from "~/lib/app-shell/setupFlow";
 import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { renderWithDevice } from "../../../../test/device";
 import { fx, TEST_GROUP } from "../../../../test/fixtures";
@@ -186,11 +187,16 @@ describe("the Jot circle", () => {
   });
 
   test.each([420, 640])(
-    "at %i a setup page and a welcome page have no tab bar, spacer or Jot button; the timeline does again",
+    "at %i a setup page, a welcome page and a condition sheet opened from setup have no tab bar, spacer or Jot button; the timeline does again",
     async (width) => {
       const spacer = () => document.querySelector("[data-tab-bar-spacer]");
-      for (const url of [`${G}/setup/profile`, `${G}/welcome`]) {
-        const view = await open({ url, width });
+      const places = [
+        { url: `${G}/setup/profile` },
+        { url: `${G}/welcome` },
+        { url: `${G}/profile/conditions/new`, state: SETUP_FLOW_STATE },
+      ];
+      for (const { url, state } of places) {
+        const view = await open({ url, width, state });
         await expect.element(page.getByRole("heading", { level: 1 })).toBeVisible();
         expect(bar(), `a tab bar at ${url}`).toBeNull();
         expect(spacer(), `a spacer at ${url}`).toBeNull();

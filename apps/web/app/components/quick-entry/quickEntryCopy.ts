@@ -1,6 +1,4 @@
-import type { ConditionStatus, QuickEntryMedication, QuickEntryProvider } from "@caretook/data/schema";
-
-import { sortConditions } from "@caretook/data/domain";
+import type { QuickEntryMedication, QuickEntryProvider } from "@caretook/data/schema";
 
 /** The feature name wherever the app says it. */
 export const JOT = "Jot";
@@ -56,43 +54,6 @@ export function quickEntryExamples({
     `${gave}, bp 130/85, slept well`,
   ] as const;
 }
-
-/** Try Jot's one line when the group has no record to name. */
-export const TRY_LINE_WITHOUT_RECORDS = "bp 130/85 hr 72";
-
-/** What the parser splits a line on: a name holding one would come apart in it. */
-const SPLITS_LINE = /[,;&+\r\n]|\b(?:and|then)\b/i;
-
-/**
- * The lines Try Jot offers, from the group's own records: a dose, an event
- * with a provider, a note about an active condition, and a dose, a vital and
- * a note at once. A line whose record is missing is left out, and a name the
- * parser would split is passed over for the next. With none left, one line
- * that needs no record. Each parses as the kind it shows.
- */
-export const tryJotLines = ({
-  providers,
-  medications,
-  conditions,
-}: {
-  providers: readonly NamedProvider[];
-  medications: readonly NamedMedication[];
-  conditions: readonly (Parameters<typeof sortConditions>[0][number] & { status: ConditionStatus })[];
-}): string[] => {
-  const whole = <T extends { name: string }>(rows: readonly T[]) =>
-    named(rows).filter((r) => !SPLITS_LINE.test(r.name.trim()));
-  const provider = providerFor(whole(providers));
-  const medication = medicationFor(whole(medications));
-  const active = sortConditions(conditions.filter((c) => c.status === "active"));
-  const condition = whole(active)[0]?.name.trim();
-  const lines = [
-    medication && `gave ${medication} at 8am`,
-    provider && `${provider} Friday 2pm`,
-    condition && `note: ${condition} was worse this morning`,
-    medication && `gave ${medication} at 8am, bp 130/85, slept well`,
-  ].filter((line): line is string => !!line);
-  return lines.length ? lines : [TRY_LINE_WITHOUT_RECORDS];
-};
 
 /** A Go to line for a day after today. */
 export const GO_TO_AHEAD = "The timeline ends today.";

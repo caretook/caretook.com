@@ -114,6 +114,7 @@ export function MedicationForm({
   zoneNote,
   intervalAnchors = null,
   draft,
+  essentials = false,
   onDone,
   onCancel,
 }: {
@@ -132,6 +133,8 @@ export function MedicationForm({
   zoneNote: string | null;
   /** Editing: what Every few hours' Next dose at starts from (its loader's `loadIntervalAnchors`). */
   intervalAnchors?: IntervalAnchors | null;
+  /** Only the name, type, strength, dose and schedule: no tabs, prescriber, pharmacy, details or refills (the setup pages). */
+  essentials?: boolean;
   /** After a save; adding one passes the new medication's id. The form itself never navigates. */
   onDone: (id?: string) => void;
   /** Without it there's no Cancel (the setup pages' form stays on its page). */
@@ -201,7 +204,7 @@ export function MedicationForm({
       !!medication.lastFilledOn ||
       !!medication.quantity);
 
-  const essentials = (
+  const essentialFields = (
     <div className="space-y-1">
       <NameField
         defaultValue={medication?.name ?? draft?.name ?? ""}
@@ -253,18 +256,22 @@ export function MedicationForm({
         intervalAnchors={intervalAnchors}
       />
 
-      <ProviderPickerField
-        kind="prescriber"
-        providers={providers}
-        initialId={medication?.prescriberId ?? null}
-        error={issueFor(issues, "prescriberId")}
-      />
-      <ProviderPickerField
-        kind="pharmacy"
-        providers={providers}
-        initialId={medication?.pharmacyId ?? null}
-        error={issueFor(issues, "pharmacyId")}
-      />
+      {!essentials && (
+        <>
+          <ProviderPickerField
+            kind="prescriber"
+            providers={providers}
+            initialId={medication?.prescriberId ?? null}
+            error={issueFor(issues, "prescriberId")}
+          />
+          <ProviderPickerField
+            kind="pharmacy"
+            providers={providers}
+            initialId={medication?.pharmacyId ?? null}
+            error={issueFor(issues, "pharmacyId")}
+          />
+        </>
+      )}
     </div>
   );
 
@@ -376,26 +383,30 @@ export function MedicationForm({
       <input type="hidden" name="intent" value={medication ? "update" : "create"} />
 
       {/* Every panel stays mounted: hidden tabs keep their values, submit them and count for Discard. */}
-      <FormTabs
-        label={t("form.sections")}
-        tabs={[
-          { id: "essentials", label: t("form.essentials"), panel: essentials },
-          {
-            id: "details",
-            label: t("form.details"),
-            panel: details,
-            hasContent: detailsSaved,
-            error: hasIssue(DETAILS_PATHS),
-          },
-          {
-            id: "refills",
-            label: t("form.refills"),
-            panel: refills,
-            hasContent: refillsSaved,
-            error: hasIssue(REFILLS_PATHS),
-          },
-        ]}
-      />
+      {essentials ? (
+        essentialFields
+      ) : (
+        <FormTabs
+          label={t("form.sections")}
+          tabs={[
+            { id: "essentials", label: t("form.essentials"), panel: essentialFields },
+            {
+              id: "details",
+              label: t("form.details"),
+              panel: details,
+              hasContent: detailsSaved,
+              error: hasIssue(DETAILS_PATHS),
+            },
+            {
+              id: "refills",
+              label: t("form.refills"),
+              panel: refills,
+              hasContent: refillsSaved,
+              error: hasIssue(REFILLS_PATHS),
+            },
+          ]}
+        />
+      )}
 
       {general && (
         <Message tone="error" data-form-error="">
