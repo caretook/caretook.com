@@ -56,7 +56,8 @@ describe("the deploy workflows", () => {
   });
 
   it.each([...WORKFLOWS, ...ACTIONS])("%s parses", (path) => {
-    const doc = parseYaml(read(path));
+    // The reader refuses an inline `{}` (the watch's empty permissions).
+    const doc = parseYaml(read(path).replace(/^permissions: \{\}$/m, "permissions:"));
     expect(doc).toBeTypeOf("object");
     if (path.includes("/workflows/")) {
       expect(doc).toHaveProperty("on");
