@@ -24,7 +24,6 @@ export const layoutContentEs = {
   skipLink: "Saltar al contenido",
   sections: {
     onThisPage: "En esta página",
-    toBeWritten: "Por escribir",
     previousPicture: "Imagen anterior",
     nextPicture: "Imagen siguiente",
   },

@@ -67,7 +67,7 @@ export default function Home() {
         aria-labelledby={`${words.promise.id}-heading`}
         className="scroll-mt-16 bg-(--cream)"
       >
-        <div className={`${PAIR} min-[901px]:px-8 min-[901px]:py-14`}>
+        <div className={`${PAIR} min-[901px]:px-6 min-[901px]:py-14 min-[1024px]:px-8`}>
           <aside className="max-[901px]:px-4 max-[901px]:py-8 max-[901px]:sm:px-6">
             <blockquote className={`mb-4 ${SERIF} text-[clamp(1.5rem,2.5vw,2.15rem)]/[1.3]`}>
               {STORY_OPENING[language]}
@@ -90,7 +90,7 @@ export default function Home() {
       <section
         id={words.price.id}
         aria-labelledby={`${words.price.id}-heading`}
-        className="mx-auto grid max-w-6xl scroll-mt-20 px-4 py-9 max-[901px]:sm:px-6 min-[901px]:grid-cols-2 min-[901px]:items-center min-[901px]:gap-16 min-[901px]:px-8 min-[901px]:py-14"
+        className="mx-auto grid max-w-6xl scroll-mt-20 px-4 py-9 max-[901px]:sm:px-6 min-[901px]:grid-cols-2 min-[901px]:items-center min-[901px]:gap-16 min-[901px]:px-6 min-[901px]:py-14 min-[1024px]:px-8"
       >
         <div>
           <h2 id={`${words.price.id}-heading`} className={HEADING}>
