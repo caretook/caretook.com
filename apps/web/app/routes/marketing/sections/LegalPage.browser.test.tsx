@@ -1,5 +1,6 @@
 import { userEvent } from "vitest/browser";
 import { describe, expect, test } from "vitest";
+import { stopsMoving } from "../../../../test/found";
 import { openMarketing, scrollsSideways } from "../marketingWorld";
 
 // The legal pages on one device, moved down from marketing.spec.mjs: at both
@@ -30,6 +31,12 @@ describe.each(["/privacy", "/terms", "/health-data-privacy"])("%s", (path) => {
     expect(side && getComputedStyle(side).display !== "none", "side list shows at 1280 only").toBe(
       width >= 1100,
     );
+    if (width >= 1100) {
+      const heading = screen.getByRole("heading", { level: 1 }).element();
+      expect(side?.getBoundingClientRect().left, "the list is right of the text").toBeGreaterThan(
+        heading.getBoundingClientRect().right,
+      );
+    }
     expect(scrollsSideways(), "no horizontal scroll").toBe(false);
   });
 });
@@ -44,17 +51,21 @@ test.each(["/privacy", "/terms", "/health-data-privacy"])(
 );
 
 test("at 420 the contents disclosure is closed, opens with Enter, and a link reaches its section below the header", async () => {
-  const { screen } = await openMarketing("/privacy", { width: 420 });
+  const { screen } = await openMarketing("/privacy", { width: 420, scrolls: true });
   const details = document.querySelector("details") as HTMLDetailsElement;
   expect(details.open).toBe(false);
   const summary = details.querySelector("summary") as HTMLElement;
   summary.focus();
   await userEvent.keyboard("{Enter}");
   expect(details.open).toBe(true);
-  const link = details.querySelector("a") as HTMLAnchorElement;
-  await userEvent.click(link);
+  const link = [...details.querySelectorAll("a")].at(-2)!;
   const target = document.getElementById(link.getAttribute("href")!.split("#")[1]!)!;
-  await expect
-    .poll(() => target.getBoundingClientRect().top)
-    .toBeGreaterThanOrEqual(screen.getByRole("banner").element().getBoundingClientRect().bottom - 1);
+  const gap = () =>
+    target.getBoundingClientRect().top - screen.getByRole("banner").element().getBoundingClientRect().bottom;
+  expect(gap(), "the section starts far down the page").toBeGreaterThan(window.innerHeight);
+  await userEvent.click(link);
+  await expect.poll(gap).toBeLessThan(60);
+  await stopsMoving(() => target);
+  expect(gap()).toBeGreaterThanOrEqual(-1);
+  expect(gap()).toBeLessThan(60);
 });

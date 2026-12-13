@@ -69,6 +69,7 @@ export const content = {
     },
     {
       id: "report-a-barrier",
+      callout: true,
       heading: "How to report a barrier",
       summary:
         "If something on the site or in the app doesn't work for you, tell us through the [contact page](/contact).",

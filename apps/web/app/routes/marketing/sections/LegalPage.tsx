@@ -58,6 +58,9 @@ function Block({ block }: { block: LegalBlock }) {
   return <h3 className="pt-2 text-lg font-semibold text-base-content">{block.subheading}</h3>;
 }
 
+/** The contents' card, the same for the disclosure and the side column. */
+const TOC_CARD = "rounded-[1.25rem] bg-(--wash) p-5 sm:p-6";
+
 /** The contents list, drawn once in the disclosure and once in the side column. */
 function TocList({ content }: { content: LegalPageContent }) {
   return (
@@ -93,23 +96,8 @@ export function LegalPage({
     // The site's container, with the text kept to a reading width inside it.
     <article aria-labelledby="page-heading" className={`${CONTAINER} ${SECTION}`}>
       <div
-        className={
-          toc
-            ? "mx-auto max-w-3xl min-[1100px]:grid min-[1100px]:max-w-[67rem] min-[1100px]:grid-cols-[16rem_minmax(0,1fr)] min-[1100px]:gap-12"
-            : "mx-auto max-w-3xl"
-        }
+        className={`mx-auto max-w-3xl ${toc ? "min-[1100px]:grid min-[1100px]:max-w-none min-[1100px]:grid-cols-[minmax(0,1fr)_300px] min-[1100px]:gap-x-12" : ""}`}
       >
-        {toc && (
-          <nav
-            aria-labelledby="toc-heading"
-            className="sticky top-24 hidden max-h-[calc(100vh-7rem)] self-start overflow-y-auto min-[1100px]:block"
-          >
-            <h2 id="toc-heading" className="font-semibold">
-              {onThisPage}
-            </h2>
-            <TocList content={content} />
-          </nav>
-        )}
         <div className="min-w-0">
           {governed && (
             <div role="note" data-governing className="mb-8">
@@ -141,26 +129,47 @@ export function LegalPage({
           </div>
 
           {toc && (
-            <details className="mt-10 rounded-box bg-base-200 p-5 min-[1100px]:hidden sm:p-6">
-              <summary className="cursor-pointer font-semibold">{onThisPage}</summary>
+            <details className={`group/toc mt-10 min-[1100px]:hidden ${TOC_CARD}`}>
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 font-semibold text-primary-ink marker:hidden [&::-webkit-details-marker]:hidden after:text-[1.4rem] after:leading-none after:content-['+'] group-open/toc:after:content-['\2212']">
+                {onThisPage}
+              </summary>
               <TocList content={content} />
             </details>
           )}
+        </div>
 
+        {/* Between the introduction and the sections, so the keyboard meets it there, as it does the disclosure. */}
+        {toc && (
+          <nav
+            aria-labelledby="toc-heading"
+            className={`sticky top-24 hidden max-h-[80vh] self-start overflow-y-auto min-[1100px]:col-start-2 min-[1100px]:row-span-2 min-[1100px]:row-start-1 min-[1100px]:block ${TOC_CARD}`}
+          >
+            <h2 id="toc-heading" className="font-semibold text-primary-ink">
+              {onThisPage}
+            </h2>
+            <TocList content={content} />
+          </nav>
+        )}
+
+        <div className="min-w-0 min-[1100px]:col-start-1">
           {content.sections.map((s) => (
-            <section key={s.id} aria-labelledby={s.id} className="mt-12">
+            <section
+              key={s.id}
+              aria-labelledby={s.id}
+              className={`mt-12 ${s.callout ? "rounded-2xl bg-(--cream) p-6" : ""}`}
+            >
               <h2 id={s.id} className={`scroll-mt-20 ${H2}`}>
                 {s.heading}
                 <Link
                   to={`#${s.id}`}
-                  className="ml-2 rounded-field font-normal text-base-content/50 no-underline hover:text-primary-ink focus-visible:text-primary-ink"
+                  className="ml-2 rounded-field font-normal text-base-content/65 no-underline hover:text-primary-ink focus-visible:text-primary-ink"
                   aria-label={fillWords(words.sectionLink, { heading: s.heading })}
                   data-anchor
                 >
                   #
                 </Link>
               </h2>
-              <div className="mt-4 rounded-box border-l-4 border-primary bg-primary/5 p-4 sm:p-5">
+              <div className="mt-4 rounded-r-2xl border-l-4 border-primary bg-primary/5 p-4 sm:p-5">
                 <p className="text-sm font-semibold tracking-wide text-primary-ink uppercase">
                   {words.inPlainWords}
                 </p>
