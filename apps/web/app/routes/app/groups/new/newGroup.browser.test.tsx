@@ -1,11 +1,13 @@
 import type { DeviceRoute } from "../../../../../test/device";
 
+import { setup } from "@caretook/data/i18n";
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { apiCalls } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { requiredLabels } from "../../../../../test/required";
+import { textOf } from "~/lib/i18n/text";
 import * as setupLayout from "../setup/layout/route";
 import * as setupProviders from "../setup/providers/route";
 import * as newGroup from "./route";
@@ -121,7 +123,12 @@ describe("the New care group sheet", () => {
 
     await expect.poll(device.location).toBe(`/app/groups/${NEW.group}/setup/providers`);
     await expect
-      .element(page.getByRole("heading", { name: "Who helps with their care?", level: 1 }))
+      .element(
+        page.getByRole("heading", {
+          name: textOf(setup)("steps.providers.title", { name: "Lou" }),
+          level: 1,
+        }),
+      )
       .toBeVisible();
     // A new group takes the zone of the device creating it, wherever the test runs.
     const deviceZone = Intl.DateTimeFormat().resolvedOptions().timeZone;

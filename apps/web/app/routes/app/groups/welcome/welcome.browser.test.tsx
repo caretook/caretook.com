@@ -1,10 +1,10 @@
 import type { DeviceRoute } from "../../../../../test/device";
 import type { GroupRole } from "../../../../../test/fixtures";
 
-import { GROUP_ROLE_NAMES, isLoggerRole } from "@caretook/data/permissions";
+import { GROUP_ROLE_NAMES } from "@caretook/data/permissions";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { jot as jotText, setup } from "@caretook/data/i18n";
+import { setup } from "@caretook/data/i18n";
 import { installSteps as stepsOf } from "~/components/install/installCopy";
 import { textOf } from "~/lib/i18n/text";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -12,30 +12,23 @@ import { timelineWelcome } from "~/lib/app-shell/gettingStarted";
 import { resetInstall, STANDALONE_QUERY, watchInstall } from "~/lib/app-shell/install";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../../../test/fixtures";
-import { getByCss } from "../../../../../test/locators";
 import { forgetShownNudges } from "../layout/useSetupNudges";
 import { EARLIER_OWNER, invitedHere } from "../timeline/timelineWorld";
-import * as install from "./install/route";
-import * as jot from "./jot/route";
 import * as welcome from "./route";
 
 // An invited member's pages on the test device (offline): the welcome as each
-// role shows its text and stores `opened` pending; Next reaches Try Jot for a
-// role that logs, then on a phone the install page, then the Timeline; whoever sets the group up is sent to the
-// Timeline; and no nudge shows over these pages. The Timeline is a stand-in.
+// role shows its text and stores `opened` pending; on a phone the install steps
+// are on the page, and Next reaches the Timeline; whoever sets the group up is
+// sent to the Timeline; and no nudge shows over it. The Timeline is a stand-in.
 
 const ROUTES: DeviceRoute[] = [
   { path: "/app/groups/:groupId/welcome", module: welcome },
-  { path: "/app/groups/:groupId/welcome/jot", module: jot },
-  { path: "/app/groups/:groupId/welcome/install", module: install },
   {
     path: "/app/groups/:groupId/timeline",
     module: { default: () => <p data-timeline-probe="">Timeline</p> },
   },
 ];
 const WELCOME = appUrls.welcome(TEST_GROUP.id);
-const JOT_PAGE = appUrls.welcomeJot(TEST_GROUP.id);
-const INSTALL_PAGE = appUrls.welcomeInstall(TEST_GROUP.id);
 const TIMELINE = appUrls.timeline(TEST_GROUP.id);
 
 /** As a member with `role`, invited by the earlier owner (`earlier` false: nobody was there before). */
@@ -54,13 +47,8 @@ const pending = () =>
   } | null;
 const onWelcome = () => document.querySelector("[data-welcome-page]");
 const heading = () => document.querySelector("h1")?.textContent;
-const tryJot = () => document.querySelector("[data-try-jot]");
 const anyNudge = () => document.querySelector("[data-setup-nudge]");
-// Try Jot's line comes once the device has answered, and moves Next down: a click aimed before it misses.
-const tryLine = () => document.querySelector("[data-try-line]");
 const next = () => userEvent.click(page.getByRole("link", { name: "Next" }));
-
-const READERS = GROUP_ROLE_NAMES.filter((role) => !isLoggerRole(role));
 
 beforeEach(() => {
   localStorage.clear();
@@ -78,35 +66,6 @@ describe("the welcome", () => {
       fixtures: [fx.group({ name: "Harbor Lane" }), EARLIER_OWNER, invitedHere()],
     });
     await expect.poll(heading).toContain("Harbor Lane");
-  });
-});
-
-describe("Try Jot", () => {
-  test("Save writes it and stays", async () => {
-    const device = await open(JOT_PAGE, "caretaker");
-    const count = () => device.query("SELECT id FROM timeline_entry WHERE group_id = ?", [TEST_GROUP.id]);
-    await userEvent.click(getByCss("[data-try-line]"));
-    expect(await count()).toEqual([]);
-    await userEvent.click(page.getByRole("button", { name: /^Save/ }));
-    await expect.poll(async () => (await count()).length).toBeGreaterThan(0);
-    await device.settle();
-    expect(device.location()).toBe(JOT_PAGE);
-  });
-
-  test.each(READERS)("%s is sent to the Timeline", async (role) => {
-    const device = await open(JOT_PAGE, role);
-    await expect.poll(device.location).toBe(TIMELINE);
-    expect(tryJot()).toBeNull();
-  });
-
-  test("a role that can't log, synced in meanwhile, goes to the Timeline", async () => {
-    const device = await open(JOT_PAGE, "caretaker");
-    await expect.poll(tryJot).not.toBeNull();
-    const [mine] = await device.query<{ id: string }>("SELECT id FROM care_group_member WHERE user_id = ?", [
-      TEST_USER.id,
-    ]);
-    await device.sync(fx.member({ id: mine?.id, userId: TEST_USER.id, role: "viewer" }));
-    await expect.poll(device.location).toBe(TIMELINE);
   });
 });
 
@@ -143,19 +102,8 @@ describe("the install page", () => {
     Reflect.deleteProperty(navigator, "userAgent");
   });
 
-  /** Next, past Try Jot for a role that logs. */
-  const toLast = async (device: Awaited<ReturnType<typeof open>>, role: GroupRole) => {
-    await expect.poll(onWelcome).not.toBeNull();
-    await next();
-    if (!isLoggerRole(role)) return;
-    await expect.poll(device.location).toBe(JOT_PAGE);
-    await expect.poll(tryJot).not.toBeNull();
-    await expect.poll(tryLine).not.toBeNull();
-    await next();
-  };
-
   test.each(GROUP_ROLE_NAMES)(
-    "on an iPhone, %s: whose group it is, their text, `opened` pending; Try Jot's box (large for an easy role) if they log; the install page last, then the Timeline",
+    "on an iPhone, %s: whose group it is, their text, `opened` pending; the install steps on the page; Next reaches the Timeline",
     async (role) => {
       phone(IPHONE);
       const device = await open(WELCOME, role);
@@ -163,23 +111,12 @@ describe("the install page", () => {
       expect(document.querySelector("[data-welcome-text]")?.textContent).toBe(
         timelineWelcome({ role, setsUp: false }),
       );
+      expect(document.querySelector("[data-welcome-text]")?.classList.contains("text-lg")).toBe(
+        role === "easy_helper" || role === "easy_viewer",
+      );
       await expect.poll(() => pending()?.groupSetup).toEqual({ [TEST_GROUP.id]: { opened: true } });
-      await next();
-      if (isLoggerRole(role)) {
-        await expect.poll(device.location).toBe(JOT_PAGE);
-        await expect
-          .element(page.getByRole("heading", { name: jotText.text.tryJot.title, level: 1 }))
-          .toBeVisible();
-        await expect.poll(tryJot).not.toBeNull();
-        const hint = getByCss("[data-try-jot]").getByText(jotText.text.box.dictationHint);
-        if (role === "easy_helper") await expect.element(hint).toBeVisible();
-        else expect(hint.query()).toBeNull();
-        await expect.poll(tryLine).not.toBeNull();
-        await next();
-      }
-      await expect.poll(device.location).toBe(INSTALL_PAGE);
       await expect
-        .element(page.getByRole("heading", { name: textOf(setup)("install.title"), level: 1 }))
+        .element(page.getByRole("heading", { name: textOf(setup)("install.title"), level: 2 }))
         .toBeVisible();
       await expect.poll(installSteps).toEqual(stepsOf("ios", textOf(setup)));
       await next();
@@ -187,71 +124,58 @@ describe("the install page", () => {
     },
   );
 
-  test("in iOS Chrome, a caretaker never reaches it", async () => {
+  test("in iOS Chrome, no install steps and Next reaches the Timeline", async () => {
     phone(IOS_CHROME);
     const device = await open(WELCOME, "caretaker");
-    await toLast(device, "caretaker");
+    await expect.poll(onWelcome).not.toBeNull();
+    expect(way()).toBeUndefined();
+    await next();
     await expect.poll(device.location).toBe(TIMELINE);
   });
 
   test("on Android with no prompt offered, the browser's menu steps", async () => {
     phone(ANDROID);
-    await open(INSTALL_PAGE, "viewer");
+    await open(WELCOME, "viewer");
     await expect.poll(way).toBe("menu");
   });
 
-  test("in the installed app, a viewer never reaches it", async () => {
+  test("in the installed app, and on a computer, the steps aren't on the page", async () => {
     phone(IPHONE, { standalone: true });
     const device = await open(WELCOME, "viewer");
-    await toLast(device, "viewer");
-    await expect.poll(device.location).toBe(TIMELINE);
-  });
-
-  test("on a computer, opened by its URL, there's nothing to do, and Next still goes on", async () => {
-    const device = await open(INSTALL_PAGE, "viewer");
-    await expect.poll(way).toBe("none");
+    await expect.poll(onWelcome).not.toBeNull();
+    await device.settle();
+    expect(way()).toBeUndefined();
     await next();
     await expect.poll(device.location).toBe(TIMELINE);
   });
 });
 
 describe("who gets none", () => {
-  test.each([WELCOME, JOT_PAGE, INSTALL_PAGE])(
-    "the person who sets the group up lands on the Timeline (%s)",
-    async (url) => {
-      // Setup was opened, so the first-open redirect leaves the Timeline alone.
-      localStorage.setItem(
-        `caretook:settings:${TEST_USER.id}`,
-        JSON.stringify({ groupSetup: { [TEST_GROUP.id]: { opened: true } } }),
-      );
-      const device = await open(url, "owner", { earlier: false });
-      await expect.poll(device.location).toBe(TIMELINE);
-      expect(onWelcome()).toBeNull();
-      expect(pending()).toBeNull();
-    },
-  );
+  test("the person who sets the group up lands on the Timeline", async () => {
+    // Setup was opened, so the first-open redirect leaves the Timeline alone.
+    localStorage.setItem(
+      `caretook:settings:${TEST_USER.id}`,
+      JSON.stringify({ groupSetup: { [TEST_GROUP.id]: { opened: true } } }),
+    );
+    const device = await open(WELCOME, "owner", { earlier: false });
+    await expect.poll(device.location).toBe(TIMELINE);
+    expect(onWelcome()).toBeNull();
+    expect(pending()).toBeNull();
+  });
 
-  test.each([WELCOME, JOT_PAGE, INSTALL_PAGE])(
-    "a role this build doesn't know lands on the Timeline (%s)",
-    async (url) => {
-      const device = await open(url, "later_role" as GroupRole);
-      await expect.poll(device.location).toBe(TIMELINE);
-      expect(onWelcome()).toBeNull();
-      expect(pending()).toBeNull();
-    },
-  );
+  test("a role this build doesn't know lands on the Timeline", async () => {
+    const device = await open(WELCOME, "later_role" as GroupRole);
+    await expect.poll(device.location).toBe(TIMELINE);
+    expect(onWelcome()).toBeNull();
+    expect(pending()).toBeNull();
+  });
 });
 
 describe("the nudges", () => {
-  test("none shows over either page; one is due on the Timeline", async () => {
+  test("none shows over the welcome; one is due on the Timeline", async () => {
     localStorage.setItem(`caretook:settings:${TEST_USER.id}`, "{}");
     localStorage.setItem(`caretook:settings:${TEST_USER.id}:known`, "true");
     const device = await open(WELCOME, "caretaker");
-    await device.settle();
-    expect(anyNudge()).toBeNull();
-    await next();
-    await expect.poll(tryJot).not.toBeNull();
-    await expect.poll(tryLine).not.toBeNull();
     await device.settle();
     expect(anyNudge()).toBeNull();
     await next();

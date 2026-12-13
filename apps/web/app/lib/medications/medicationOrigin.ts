@@ -36,8 +36,8 @@ const labelFor = (path: string, words: Words): string | null => {
     if (second === "passes") return t("back.passes");
     return null;
   }
-  // The setup flow's medications step lists what it adds; its label is the
-  // step's heading (`SETUP_STEP_META.medications.title`).
+  // The setup flow's medications step lists what it adds; its heading says
+  // Medications too, so it takes the list's label.
   if (first === "setup" && second === "medications" && parts.length === 2) return t("back.list");
   if (first === "timeline") return t("back.timeline");
   if (first === "search" && parts.length === 1) return t("back.search");

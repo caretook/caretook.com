@@ -1,7 +1,9 @@
+import { useParams } from "react-router";
 import { JotIcon } from "~/components/quick-entry/JotIcon";
 import { JOT } from "~/components/quick-entry/quickEntryCopy";
 import { GHOST_BG } from "~/components/ui";
 import { useKeyboardOpen } from "~/lib/app-shell/keyboard";
+import { useInSetupFlow } from "~/lib/app-shell/setupFlow";
 import { openQuickEntry, warmQuickEntry } from "~/lib/assistant/quickEntryOpen";
 
 /**
@@ -21,12 +23,16 @@ import { openQuickEntry, warmQuickEntry } from "~/lib/assistant/quickEntryOpen";
  * - `corner`: from `sm`, fixed lower right (`data-jot-corner`, 56px,
  *   1.5rem in plus the safe area), under modals (`z-40`). It hides while the
  *   on-screen keyboard is open (`useKeyboardOpen`), like the tab bar.
- *   Toasts stop short of it, beside it (app.css).
+ *   Toasts stop short of it, beside it (app.css). In a group's setup flow
+ *   (`useInSetupFlow`) the corner button renders nothing (B-2083).
  */
 export function JotButton({ place, className = "" }: { place: "bar" | "corner"; className?: string }) {
   const keyboard = useKeyboardOpen();
+  const { groupId } = useParams();
+  const inFlow = useInSetupFlow(groupId);
   const corner = place === "corner";
   const hidden = corner && keyboard;
+  if (corner && inFlow) return null;
   return (
     <button
       type="button"

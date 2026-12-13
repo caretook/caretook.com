@@ -1,11 +1,21 @@
 import type { DeviceOptions } from "../../../../../test/device";
 import type { GroupRole } from "../../../../../test/fixtures";
+import type { GroupSetupStep } from "~/lib/app-shell/groupSetup";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../../test/device";
-import { condition, fx, recordTag, tag, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
+import {
+  condition,
+  fx,
+  recordTag,
+  tag,
+  TEST_GROUP,
+  TEST_RECIPIENT,
+  TEST_USER,
+} from "../../../../../test/fixtures";
 import { found } from "../../../../../test/found";
+import { getByCss } from "../../../../../test/locators";
 import * as profileAllergies from "../profile/allergies/route";
 import * as profileEditCondition from "../profile/conditions/edit/route";
 import * as profileNewCondition from "../profile/conditions/new/route";
@@ -20,7 +30,6 @@ import { setup as setupText } from "@caretook/data/i18n";
 import { installSteps as stepsOf } from "~/components/install/installCopy";
 import { textOf } from "~/lib/i18n/text";
 import * as layout from "./layout/route";
-import { SETUP_STEP_META } from "./layout/setupPages";
 import * as medications from "./medications/route";
 import * as period from "./period/route";
 import * as setupProfile from "./profile/route";
@@ -31,8 +40,8 @@ import * as step from "./step/route";
 // lists (with tags), the whole flow (no known allergies and a condition, a
 // medication prescribed by the provider just added, a period at a new place,
 // then Next to the Timeline, finished), on a phone
-// the install page between those two, Later lands on the Timeline with
-// `opened` pending, an unknown step goes to the first, and anyone who doesn't
+// the install page between those two, Later near the top of every page, landing
+// on the Timeline with `opened` pending, an unknown step goes to the first, and anyone who doesn't
 // set the group up is sent to the Timeline. All names are fictional.
 
 const ROUTES = [
@@ -112,7 +121,14 @@ const option = (text: string) =>
   [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
     (o) => o.firstElementChild?.textContent === text,
   );
-const next = () => userEvent.click(page.getByRole("link", { name: "Next" }));
+const stepTitle = (step: GroupSetupStep) =>
+  textOf(setupText)(`steps.${step}.title`, { name: TEST_RECIPIENT.preferredName });
+/** Press Next, which names the step it opens (`to`); with none, it's the last step's or the install page's. */
+const next = (to?: GroupSetupStep) => {
+  const t = textOf(setupText);
+  const name = to ? t("frame.nextStep", { step: t(`steps.${to}.label`) }) : t("frame.next");
+  return userEvent.click(page.getByRole("link", { name }));
+};
 
 describe("a condition's sheets", () => {
   test("opened from the profile step, then its Edit: the edit address still carries setupFlow", async () => {
@@ -131,10 +147,8 @@ describe("the whole flow", () => {
   test("no known allergies and a condition, a medication by the provider just added, a period at a new place; each step done, and Next finishes on the Timeline", async () => {
     const device = await open(SETUP, "owner");
 
-    // 1. Providers: the form has no Cancel; an added provider is listed, with a fresh form.
-    await expect
-      .element(page.getByRole("heading", { name: SETUP_STEP_META.providers.title, level: 1 }))
-      .toBeVisible();
+    // 1. Providers: the form has no Cancel; an added provider is listed above a fresh form.
+    await expect.element(page.getByRole("heading", { name: stepTitle("providers"), level: 1 })).toBeVisible();
     expect(addedList()).toBeNull();
     expect(document.querySelector("[data-form-cancel]")).toBeNull();
     await userEvent.fill(page.getByRole("textbox", { name: "Name" }), "Dr. Imani Castellanos");
@@ -148,13 +162,13 @@ describe("the whole flow", () => {
     );
     expect(providerRows.map((r) => r.name)).toEqual(["Dr. Imani Castellanos"]);
     await expect.poll(() => stepDone("providers")).toBe(true);
-    await next();
+    const providerForm = await found(() => form("data-provider-form"));
+    expect(addedList()?.compareDocumentPosition(providerForm)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    await next("profile");
 
     // 2. Allergies and conditions, as on the Profile.
     await expect.poll(device.location).toBe(`${BASE}/setup/profile`);
-    await expect
-      .element(page.getByRole("heading", { name: SETUP_STEP_META.profile.title, level: 1 }))
-      .toBeVisible();
+    await expect.element(page.getByRole("heading", { name: stepTitle("profile"), level: 1 })).toBeVisible();
     expect(stepDone("profile")).toBe(false);
     await userEvent.click(await found(() => document.querySelector("[data-record-no-known]")));
     await expect.poll(() => document.querySelector("[data-no-known-allergies]")).not.toBeNull();
@@ -179,7 +193,7 @@ describe("the whole flow", () => {
       .poll(() => document.querySelector("[data-setup-page] [data-condition-name]")?.textContent)
       .toBe("Long COVID");
     await expect.poll(() => stepDone("profile")).toBe(true);
-    await next();
+    await next("medications");
 
     // 3. Medications: the prescriber picker has the provider from step 1.
     await expect.poll(device.location).toBe(`${BASE}/setup/medications`);
@@ -205,7 +219,7 @@ describe("the whole flow", () => {
       "SELECT p.name AS prescriber FROM medication m JOIN provider p ON p.id = m.prescriber_id WHERE m.name = 'Sertraline'",
     );
     expect(med?.prescriber).toBe("Dr. Imani Castellanos");
-    await next();
+    await next("period");
 
     // 4. A care period at a new place (the step starts on Home, date only).
     await expect.poll(device.location).toBe(`${BASE}/setup/period`);
@@ -343,17 +357,42 @@ describe("the install page", () => {
 });
 
 describe("Later", () => {
-  test.each([
-    ["the first step", SETUP],
-    ["the install page", INSTALL_PAGE],
-  ])("from %s lands on the Timeline, with opened saved pending", async (_, url) => {
-    const device = await open(url, "owner");
-    await expect.poll(setupPage).not.toBeNull();
-    await expect.poll(() => pending()?.groupSetup?.[TEST_GROUP.id]?.opened).toBe(true);
-    await userEvent.click(page.getByRole("link", { name: "Later, take me to Caretook!" }));
-    await expect.poll(device.location).toBe(TIMELINE);
-    expect(pending()?.groupSetup?.[TEST_GROUP.id]?.opened).toBe(true);
-  });
+  const LONG_NAME = "Great-Grandmother Wilhelmina Featherstonehaugh";
+  const later = () => getByCss("[data-setup-later]");
+  /** On the page's upper half (leaving room for the app's bar) and inside its width, without scrolling. */
+  const laterOnFirstScreen = () => {
+    const box = later().element().getBoundingClientRect();
+    expect(box.bottom + window.scrollY).toBeLessThan(window.innerHeight / 2);
+    expect(box.left).toBeGreaterThanOrEqual(0);
+    expect(box.right).toBeLessThanOrEqual(window.innerWidth);
+  };
+
+  test.each<[string, string, readonly GroupSetupStep[]]>([
+    ["each step, then the last", SETUP, GROUP_SETUP_STEPS],
+    ["the install page", INSTALL_PAGE, []],
+  ])(
+    "on a phone, near the top of %s; it lands on the Timeline, with opened saved pending",
+    async (_, url, steps) => {
+      const device = await open(url, "owner", {
+        width: 390,
+        height: 844,
+        fixtures: [fx.recipient({ preferredName: LONG_NAME })],
+      });
+      for (const [i, id] of steps.entries()) {
+        await expect.poll(() => setupPage()?.getAttribute("data-setup-page")).toBe(id);
+        // Every step's title or description says the person's name.
+        expect(document.querySelector("[data-setup-page] > header")?.textContent).toContain(LONG_NAME);
+        laterOnFirstScreen();
+        const onward = steps[i + 1];
+        if (onward) await next(onward);
+      }
+      laterOnFirstScreen();
+      await expect.poll(() => pending()?.groupSetup?.[TEST_GROUP.id]?.opened).toBe(true);
+      await userEvent.click(later());
+      await expect.poll(device.location).toBe(TIMELINE);
+      expect(pending()?.groupSetup?.[TEST_GROUP.id]?.opened).toBe(true);
+    },
+  );
 });
 
 describe("who gets the pages", () => {

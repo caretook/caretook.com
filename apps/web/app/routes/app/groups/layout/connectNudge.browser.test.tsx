@@ -119,10 +119,10 @@ describe("the connect nudge", () => {
     expect(anyNudge()).toBeNull();
   });
 
-  test("with another nudge next (invite, after help), connections aren't read, on focus either", async () => {
-    knownSettings("entry", "contact");
+  test("with another nudge next (invite, after entry), connections aren't read, on focus either", async () => {
+    knownSettings("help", "contact");
     const { device, reads } = await open(() => []);
-    await expect.element(getByCss('[data-setup-nudge="help"]')).toBeVisible();
+    await expect.element(getByCss('[data-setup-nudge="entry"]')).toBeVisible();
     focus();
     await device.settle();
     expect(reads()).toBe(0);

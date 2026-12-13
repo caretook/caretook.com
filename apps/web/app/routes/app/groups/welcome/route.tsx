@@ -1,23 +1,27 @@
 import type { Route } from "./+types/route";
 
 import { setup } from "@caretook/data/i18n";
-import { Button, Page, PageHeader } from "~/components/ui";
+import { useState } from "react";
+import { InstallSteps } from "~/components/install";
+import { Button, Page, PageHeader, TITLE_SUB } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { timelineWelcome } from "~/lib/app-shell/gettingStarted";
 import { useGroup } from "~/lib/app-shell/group";
 import { setupOpened } from "~/lib/app-shell/groupSetup";
+import { useInstallWay } from "~/lib/app-shell/install";
 import { cachedSettings, saveSettings } from "~/lib/app-shell/me";
 import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { requireInvited } from "./requireInvited";
-import { useAfterWelcome } from "./useAfterWelcome";
 
 // Shared by web + native; client-only. `/app/groups/:groupId/welcome`: what a
-// member who didn't set the group up can do, by role, then Next: to Try Jot
-// for a role that logs, else the install page or the Timeline. Opening it records `opened` for the
-// group on the account (offline, it's pending), as the setup pages do.
+// member who didn't set the group up can do, by role, and on a device that can
+// install the app, how to; once shown in a visit the install part stays, so
+// accepting the prompt says there's nothing left to do. Next goes to the Timeline.
+// Opening it records `opened` for the group on the account (offline, it's
+// pending), as the setup pages do.
 
 export const meta = () => [{ title: pageTitle(textOf(setup)("meta.welcome")) }];
 
@@ -31,17 +35,28 @@ export async function clientLoader({ context }: Route.ClientLoaderArgs) {
 export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function Welcome() {
-  const { id, displayName, role, canLog } = useGroup();
+  const { id, displayName, role, easyRole } = useGroup();
   const t = useText(setup);
   const words = useWords();
-  const after = useAfterWelcome(id);
+  const way = useInstallWay();
+  const [installShown, setInstallShown] = useState(false);
+  if (way !== null && !installShown) setInstallShown(true);
+  const showInstall = installShown || way !== null;
   return (
     <Page data-welcome-page="">
       <PageHeader title={t("welcome.title", { name: displayName })} />
       {/* The loader sends the person who sets the group up away. */}
-      <p data-welcome-text="">{timelineWelcome({ role, setsUp: false }, words)}</p>
+      <p data-welcome-text="" className={easyRole ? "text-lg" : undefined}>
+        {timelineWelcome({ role, setsUp: false }, words)}
+      </p>
+      {showInstall && (
+        <>
+          <h2 className={TITLE_SUB}>{t("install.title")}</h2>
+          <InstallSteps />
+        </>
+      )}
       <div className="flex justify-end pt-2">
-        <Button to={canLog ? appUrls.welcomeJot(id) : after} variant="primary" data-welcome-next="">
+        <Button to={appUrls.timeline(id)} variant="primary" data-welcome-next="">
           {t("frame.next")}
         </Button>
       </div>

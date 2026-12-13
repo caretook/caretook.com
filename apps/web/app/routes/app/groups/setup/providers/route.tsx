@@ -18,7 +18,7 @@ import { readRows } from "~/lib/timeline/timeline.sync";
 
 // Shared by web + native. The setup flow's providers step: the provider form
 // on the page, posting here, written on the device as the directory's add
-// sheet writes it (offline too), then a fresh form; below it, what's added,
+// sheet writes it (offline too), then a fresh form; above it, what's added,
 // live, as the directory lists it (with each one's tags).
 
 export async function clientLoader({ context }: Route.ClientLoaderArgs) {
@@ -53,9 +53,6 @@ export default function SetupProviders({ loaderData }: Route.ComponentProps) {
   const addedId = useId();
   return (
     <>
-      <Card title={t("add.provider")}>
-        <ProviderForm key={formKey} practices={practices} onDone={added} />
-      </Card>
       {providers.length > 0 && (
         <section aria-labelledby={addedId} className="space-y-2" data-setup-added="">
           <h2 id={addedId} className={TITLE_SUB}>
@@ -74,6 +71,9 @@ export default function SetupProviders({ loaderData }: Route.ComponentProps) {
           </List>
         </section>
       )}
+      <Card title={t("add.provider")}>
+        <ProviderForm key={formKey} practices={practices} onDone={added} />
+      </Card>
     </>
   );
 }
