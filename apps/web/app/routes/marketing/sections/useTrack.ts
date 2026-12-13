@@ -5,39 +5,80 @@ import { useLocation } from "react-router";
 
 import type { TourView } from "./types";
 
+/** How long a track that hasn't moved is taken to have stopped, wherever it is. */
+const STOPPED_MS = 300;
+
 /**
  * A swipeable track of `count` views, each as wide as the track. Its scroll
- * position is the only truth about which view shows: `show` moves the track,
- * and `shown` is read back from wherever it has moved to, by `show`, a swipe
- * or a trackpad. A change of width keeps the view that shows.
+ * position is the only truth about which view shows: `show` and `step` move
+ * the track, and `shown` is read back from wherever it has moved to, by them,
+ * a swipe or a trackpad. A change of width keeps the view that shows, or the
+ * one the track was on its way to. `events` go on the track's element.
  */
 export function useTrack(count: number) {
   const track = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState(0);
   /** The width the scroll position was last right for. */
   const width = useRef(0);
+  /**
+   * The view asked for, only while the track is on its way there: a quick
+   * second press counts from it. Forgotten on arrival, when the visitor moves
+   * the track, and once it stops short.
+   */
+  const asked = useRef<number>(undefined);
+  const stopped = useRef<ReturnType<typeof setTimeout>>(undefined);
 
-  const readTrack = () => {
-    const el = track.current;
-    // At a new width the old position names another view until `keepView` has moved it.
-    if (!el?.clientWidth || el.clientWidth !== width.current) return;
-    setShown(Math.max(0, Math.min(count - 1, Math.round(el.scrollLeft / el.clientWidth))));
+  const forget = () => {
+    clearTimeout(stopped.current);
+    asked.current = undefined;
   };
+  /** Wait for the track to arrive, or to stop. */
+  const awaitArrival = () => {
+    const el = track.current;
+    if (!el || asked.current === undefined) return;
+    clearTimeout(stopped.current);
+    // Within a few pixels, as a view's width may be a fraction and the track's is read whole.
+    if (el.clientWidth === width.current && Math.abs(el.scrollLeft - el.clientWidth * asked.current) < 3)
+      forget();
+    else stopped.current = setTimeout(forget, STOPPED_MS);
+  };
+
+  /** The view at the track's position now. At a new width that names another view until `keepView` has moved it. */
+  const atPosition = () => {
+    const el = track.current;
+    if (!el?.clientWidth || el.clientWidth !== width.current) return undefined;
+    return Math.max(0, Math.min(count - 1, Math.round(el.scrollLeft / el.clientWidth)));
+  };
+  const readTrack = () => {
+    awaitArrival();
+    const index = atPosition();
+    if (index !== undefined) setShown(index);
+  };
+  /** The view a move counts from: where the track is going, else where it is. */
+  const from = () => asked.current ?? atPosition() ?? shown;
 
   /** Move to a view: a neighbour slides (where motion is welcome), any other is there at once. */
   const show = (index: number, behavior?: "instant") => {
     const el = track.current;
-    el?.scrollTo({
-      left: el.clientWidth * index,
-      behavior: behavior ?? (Math.abs(index - shown) > 1 ? "instant" : "auto"),
-    });
+    if (!el) return;
+    const far = Math.abs(index - from()) > 1;
+    asked.current = index;
+    el.scrollTo({ left: el.clientWidth * index, behavior: behavior ?? (far ? "instant" : "auto") });
+    awaitArrival();
+  };
+  /** Move one view on (1) or back (-1); past an end, nothing. */
+  const step = (by: 1 | -1) => {
+    const to = from() + by;
+    if (to >= 0 && to < count) show(to);
   };
 
   const keepView = useEffectEvent(() => {
     const el = track.current;
     if (!el || el.clientWidth === width.current) return;
     width.current = el.clientWidth;
-    show(shown, "instant");
+    show(asked.current ?? shown, "instant");
+    // A move made just before this ran scrolled at a width not yet known, so nothing has read it.
+    readTrack();
   });
   // The page may have been swiped before its script ran, so the first position is read, not set.
   const start = useEffectEvent(() => {
@@ -53,7 +94,8 @@ export function useTrack(count: number) {
     return () => observer.disconnect();
   }, []);
 
-  return { track, shown, readTrack, show };
+  const events = { onScroll: readTrack, onPointerDown: forget, onWheel: forget, onKeyDown: forget };
+  return { track, shown, show, step, events };
 }
 
 /**
