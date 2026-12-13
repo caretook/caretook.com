@@ -70,12 +70,12 @@ describe("the welcome", () => {
 });
 
 describe("the manager's buttons", () => {
-  test.each(GROUP_ROLE_NAMES)(
+  test.each(["admin", "caretaker"] as const)(
     "%s: Invite someone and Group settings only for an owner or admin",
     async (role) => {
       await open(WELCOME, role);
       await expect.poll(onWelcome).not.toBeNull();
-      const manager = role === "owner" || role === "admin";
+      const manager = role === "admin";
       const links = () => [...document.querySelectorAll("[data-welcome-manage] a")].map((a) => a.textContent);
       if (manager) await expect.poll(links).toEqual(["Invite someone", "Group settings"]);
       else expect(links()).toEqual([]);

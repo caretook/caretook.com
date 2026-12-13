@@ -184,6 +184,8 @@ describe("the setup nudges", () => {
     await expect.poll(device.location).toBe(appUrls.inviteMember(TEST_GROUP.id));
     await expect.element(page.getByText("Members page")).toBeVisible();
     await expect.element(invite).not.toBeInTheDocument();
+    // The setter's Open retires nothing: someone joining ends it.
+    expect(pendingRetired()).toEqual([]);
   });
 
   const dismiss = async (which: OfferedNudge) => {

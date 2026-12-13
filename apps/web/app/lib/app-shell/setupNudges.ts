@@ -2,7 +2,7 @@ import type { GroupSetupFacts } from "./groupSetup";
 import type { GroupSetup, SetupNudge } from "@caretook/data/schema";
 
 import { endOfDay } from "@caretook/data/domain";
-import { isEasyRole, isGroupRoleName, isLoggerRole } from "@caretook/data/permissions";
+import { isEasyRole, isGroupRoleName, isLoggerRole, isManagerRole } from "@caretook/data/permissions";
 import { groupHome } from "../core/urls";
 import { groupSetupFinished, setsUpGroup, setupOpened } from "./groupSetup";
 import { inSetupWindow } from "./setupWindow";
@@ -57,22 +57,23 @@ export const SETUP_NUDGE_ORDER = [
 ] as const satisfies readonly NudgeStep[];
 
 const MEMBER_CONTACT = { id: "contact", done: (facts) => facts.hasContact } as const satisfies NudgeStep;
+/** Only retiring it ends it: someone else is always in their group. */
+const MEMBER_INVITE = { id: "invite", done: () => false } as const satisfies NudgeStep;
 const MEMBER_ENTRY = { id: "entry", done: (facts) => facts.hasOwnEntry } as const satisfies NudgeStep;
 
 /** A nudge the scheduler offers (the stored record may list more). */
-export type OfferedNudge = (
-  typeof SETUP_NUDGE_ORDER | readonly (typeof MEMBER_CONTACT | typeof MEMBER_ENTRY)[]
-)[number]["id"];
+export type OfferedNudge = (typeof SETUP_NUDGE_ORDER | readonly MemberNudge[])[number]["id"];
+
+type MemberNudge = typeof MEMBER_CONTACT | typeof MEMBER_ENTRY | typeof MEMBER_INVITE;
 
 /**
  * The nudges for a member who didn't set the group up, in order: a
- * first entry of their own for a role that logs, then contact for every regular role. An
+ * first entry of their own for a role that logs, then (an owner or admin) inviting, then contact for every regular role. An
  * Easy viewer, no role and one this build doesn't know get none.
  */
-export const memberNudgeOrder = (
-  role: string | null | undefined,
-): readonly (typeof MEMBER_CONTACT | typeof MEMBER_ENTRY)[] => [
+export const memberNudgeOrder = (role: string | null | undefined): readonly MemberNudge[] => [
   ...(isLoggerRole(role) ? [MEMBER_ENTRY] : []),
+  ...(isManagerRole(role) ? [MEMBER_INVITE] : []),
   ...(isGroupRoleName(role) && !isEasyRole(role) ? [MEMBER_CONTACT] : []),
 ];
 
