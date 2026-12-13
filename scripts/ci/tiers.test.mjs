@@ -213,6 +213,17 @@ describe("the proposed tier", () => {
     expect(propose([".gitattributes", "apps/web/app/x.ts"])).toBe("components");
     expect(propose([".gitattributes", "packages/data/src/x.ts"])).toBe("integration");
   });
+
+  // Only ci.yml, the image it runs in and its actions shape a CI run (B-2058).
+  it("is the full tier for the CI workflow, its image and its actions, unit for any other workflow", () => {
+    expect(propose([".github/workflows/ci.yml"])).toBe("full");
+    expect(propose([".github/workflows/chromium-image.yml"])).toBe("full");
+    expect(propose([".github/actions/setup/action.yml"])).toBe("full");
+    expect(propose([".github/workflows/deploy.yml"])).toBe("unit");
+    expect(
+      propose([".github/workflows/deploy.yml", "scripts/deploy/workflows.test.mjs", "ops/runbook.md"]),
+    ).toBe("unit");
+  });
 });
 
 // The core reads the same file through its own reader: the two must agree on
