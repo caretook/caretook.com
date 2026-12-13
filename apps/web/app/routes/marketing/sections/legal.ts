@@ -23,6 +23,8 @@ export type LegalSection = {
   summary: string;
   /** The formal text below the summary. */
   formal: LegalBlock[];
+  /** A section to act on: the page sets it on a tinted card. */
+  callout?: boolean;
 };
 
 export type LegalPageContent = {

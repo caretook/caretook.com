@@ -25,7 +25,7 @@ export default function Page() {
   return (
     <section aria-labelledby="page-heading" className={BAND_ALT}>
       <div
-        className={`${CONTAINER} ${SECTION} grid gap-10 min-[901px]:grid-cols-[2fr_3fr] min-[901px]:grid-rows-[auto_1fr] min-[901px]:gap-x-14 min-[901px]:gap-y-8`}
+        className={`${CONTAINER} ${SECTION} grid gap-10 md:grid-cols-[2fr_3fr] md:grid-rows-[auto_1fr] md:gap-x-14 md:gap-y-8`}
       >
         <div>
           <h1 id="page-heading" className={H1}>
@@ -33,10 +33,10 @@ export default function Page() {
           </h1>
           <p className={`mt-5 ${LEAD}`}>{words.lead}</p>
         </div>
-        <div className="min-[901px]:col-start-2 min-[901px]:row-span-2 min-[901px]:row-start-1">
+        <div className="md:col-start-2 md:row-span-2 md:row-start-1">
           <ContactForm copy={words.form} />
         </div>
-        <div className="min-[901px]:col-start-1 min-[901px]:row-start-2">
+        <div className="md:col-start-1 md:row-start-2">
           {words.notes.map((note) => (
             <div key={note.heading} className="mt-5 rounded-2xl bg-base-100 p-4 text-base first:mt-0">
               <h2 className={H3}>{note.heading}</h2>
