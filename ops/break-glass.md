@@ -18,7 +18,7 @@ When a person at Caretook may look at a care group's data below the app, how the
 Only for one of these, written down first:
 
 1. **A user's written request** that needs it: a support case they opened (by email to `SUPPORT_EMAIL`), naming their group and what's wrong. The request is kept with the case.
-2. **A security incident**: a suspected breach, abuse, or a bug that may have exposed or damaged data, where looking is needed to find out what happened.
+2. **A security incident**: a suspected breach, abuse, or a bug that may have exposed or damaged data, where looking is needed to find out what happened. A suspected breach also starts the [breach procedure](breach-procedure.md).
 
 Never for curiosity, testing, product research or anything the app's own `/admin` screens can answer (accounts, groups, counts, the outbox, the audit log). Try those first.
 
@@ -59,7 +59,7 @@ Never for curiosity, testing, product research or anything the app's own `/admin
 Within **3 days** of the revoke:
 
 1. **Write what was looked at and why**: the tables and rows (by id), what was found, and what was done. Keep it with the case or incident.
-2. **Tell the group's owners** by email: that a named staff member looked at their group's data, when, why (the request or the incident), what was looked at, and that access has ended. For a user's own request, the requester is told too. If the incident is a breach, the breach procedure (FTC Health Breach Notification Rule) decides the rest of the notice and its timing.
+2. **Tell the group's owners** by email: that a named staff member looked at their group's data, when, why (the request or the incident), what was looked at, and that access has ended. For a user's own request, the requester is told too. If the incident is a breach, the [breach procedure](breach-procedure.md) (FTC Health Breach Notification Rule) decides the rest of the notice and its timing.
 3. **Check the audit log** (`/admin/audit`, filter `db.accessGranted` and `db.accessRevoked`): every grant has a matching revoke. A grant without one is revoked at once and noted.
 
 ## Not covered yet

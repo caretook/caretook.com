@@ -431,6 +431,7 @@ const SCHEMA_EXPORTS = [
   "isUnusual",
   "isVitalDetails",
   "isWebsite",
+  "jobRunSchema",
   "jwksSchema",
   "keepsNewItemLine",
   "languageFromCookies",

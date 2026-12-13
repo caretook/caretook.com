@@ -151,4 +151,10 @@ export const ADMIN_ERRORS = {
   "dbAccess:failed": {
     message: "Failed to change database access",
   },
+  "jobRunModel:record": {
+    message: "Failed to record the job's run",
+  },
+  "jobRunModel:list": {
+    message: "Failed to read the job runs",
+  },
 } as const;

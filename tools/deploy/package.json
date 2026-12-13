@@ -1,0 +1,9 @@
+{
+  "name": "@caretook/deploy-tools",
+  "private": true,
+  "description": "The deploy job's command-line tools, pinned and installed from this folder's own lockfile.",
+  "dependencies": {
+    "powersync": "0.10.3",
+    "vercel": "65.16.0"
+  }
+}
