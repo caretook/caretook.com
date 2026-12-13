@@ -1,6 +1,7 @@
 import { createElement, Fragment, Suspense, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import type * as ReactRouter from "react-router";
+import type * as ServerData from "./.server/data";
 import { RouterContextProvider, type EntryContext } from "react-router";
 
 const MARKER = "Ibuprofen for Rosa";
@@ -11,6 +12,13 @@ let tree: ReactNode = null;
 vi.mock("react-router", async (original) => ({
   ...(await original<typeof ReactRouter>()),
   ServerRouter: () => tree,
+}));
+
+// Counting a logged error writes to the database: here, only whether it's asked.
+const { countServerError } = vi.hoisted(() => ({ countServerError: vi.fn(() => Promise.resolve()) }));
+vi.mock("./.server/data", async (original) => ({
+  ...(await original<typeof ServerData>()),
+  countServerError,
 }));
 
 // After the mock, like entry.server: these read the same modules it does.
@@ -348,6 +356,15 @@ describe("handleError", () => {
   it("prints nothing for an aborted request", () => {
     handle(leakyError(), aborted());
     expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("counts what it logs, and no 4xx or aborted request", () => {
+    countServerError.mockClear();
+    handle(errorResponse(404, new Error(MARKER)));
+    handle(leakyError(), aborted());
+    expect(countServerError).not.toHaveBeenCalled();
+    handle(errorResponse(500, leakyError()));
+    expect(countServerError).toHaveBeenCalledTimes(1);
   });
 
   it.each([400, 404, 405])("doesn't log a %i ErrorResponse", (status) => {

@@ -1,9 +1,11 @@
 // What the server entry (entry.server.tsx) prints for an error: through
 // `logError`, so a code or class and stack frames, never a message or value.
-// No path, URL or params either: ids and tokens ride in them.
+// No path, URL or params either: ids and tokens ride in them. Each error
+// logged is also counted for the health check (`countServerError`).
+import { waitUntil } from "@vercel/functions";
 import { isRouteErrorResponse } from "react-router";
 
-import { logError } from "./data";
+import { countServerError, logError } from "./data";
 
 /**
  * React Router sets this only while its build prerenders pages (the native
@@ -29,6 +31,9 @@ const log = (event: string, error: unknown, request: Request) => {
   // A 4xx is the caller's and isn't logged, as in packages/api's `logFailures`.
   if (isRouteErrorResponse(error) && error.status < 500) return;
   logError(event, causeOf(error));
+  // Never throws; on Vercel `waitUntil` keeps the function alive until it's written.
+  const counted = countServerError();
+  if (process.env.VERCEL) waitUntil(counted);
 };
 
 /** An error React met inside a boundary while rendering a document whose shell succeeded. */

@@ -187,3 +187,8 @@ export type * from "./recipientDocument/types";
 import * as jobRunModel from "./jobRun";
 export { jobRunModel };
 export type * from "./jobRun/types";
+
+import * as serverErrorCountModel from "./serverErrorCount";
+export { serverErrorCountModel };
+export type * from "./serverErrorCount/types";
+export { countServerError } from "./serverErrorCount";

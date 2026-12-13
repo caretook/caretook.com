@@ -68,16 +68,21 @@ const json = (body: unknown, status: number) =>
 /**
  * The outbox sweep behind `/api/cron/outbox` (Vercel Cron sends
  * `Authorization: Bearer $CRON_SECRET`). Without a configured secret it
- * refuses every request.
+ * refuses every request. The run is recorded in `job_run` as `outbox`.
  */
 export const handleOutboxCron = async (
   request: Request,
-  { secret = process.env.CRON_SECRET, sender }: { secret?: string; sender?: Sender } = {},
+  {
+    secret = process.env.CRON_SECRET,
+    sender,
+    sweep = sweepOutbox,
+    record,
+  }: { secret?: string; sender?: Sender; sweep?: typeof sweepOutbox; record?: RecordJobRun } = {},
 ) => {
   if (!secret?.trim()) return json({ error: "CRON_SECRET is not set" }, 503);
   if (!hasCronSecret(request, secret.trim())) return json({ error: "Unauthorized" }, 401);
 
-  const result = await sweepOutbox({ sender });
+  const result = await runCronJob("outbox", () => sweep({ sender }), { record });
   if (isError(result)) {
     logError("mail: outbox sweep failed", result);
     return json({ error: "Sweep failed" }, 500);
