@@ -29,6 +29,9 @@ export const layoutContent = {
   sections: {
     /** The features page's group links, and a legal page's contents. */
     onThisPage: "On this page",
+    /** A product tour's round buttons, beside its picture. */
+    previousPicture: "Previous picture",
+    nextPicture: "Next picture",
   },
   /** The legal pages' own words (`LegalPage`). `{path}` and `{heading}` are filled in. */
   legal: {

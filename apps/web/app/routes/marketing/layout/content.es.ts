@@ -24,6 +24,8 @@ export const layoutContentEs = {
   skipLink: "Saltar al contenido",
   sections: {
     onThisPage: "En esta página",
+    previousPicture: "Imagen anterior",
+    nextPicture: "Imagen siguiente",
   },
   legal: {
     draftTitle: "BORRADOR, aún sin revisar.",
