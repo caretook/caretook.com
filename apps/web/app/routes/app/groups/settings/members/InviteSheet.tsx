@@ -4,9 +4,10 @@ import type { InviteActionResult } from "./inviteApi";
 import { consents, members } from "@caretook/data/i18n";
 import { UserPlus } from "lucide-react";
 import { useEffect, useId, useState } from "react";
-import { useFetcher, useLocation, useSearchParams } from "react-router";
+import { useFetcher, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { LanguagePicker } from "~/components/i18n/LanguagePicker";
 import { Button, CheckField, Field, Message, Notice, Sheet } from "~/components/ui";
+import { useInSetupFlow } from "~/lib/app-shell/setupFlow";
 import { INVITE_PARAM } from "~/lib/care-groups/urls";
 import { useSaveOnce } from "~/lib/core/useSaveOnce";
 import { useLanguage, useText } from "~/lib/i18n/useText";
@@ -29,7 +30,7 @@ import { roleAbout } from "./roleText";
  * arrives when it isn't allowed opens nothing, then or once it is.
  */
 function useInviteParam(allowed: boolean, openSheet: () => void) {
-  const { key } = useLocation();
+  const { key, state } = useLocation();
   const [params, setParams] = useSearchParams();
   const asked = params.get(INVITE_PARAM) === "1";
   // Each arrival is answered once: the replace lands only after the page's
@@ -48,9 +49,10 @@ function useInviteParam(allowed: boolean, openSheet: () => void) {
         next.delete(INVITE_PARAM);
         return next;
       },
-      { replace: true, preventScrollReset: true },
+      // The setup-flow mark outlives the parameter (the button clears it once the sheet is shut).
+      { replace: true, preventScrollReset: true, state },
     );
-  }, [spent, key, setParams]);
+  }, [spent, key, state, setParams]);
 }
 
 export function InviteButton({
@@ -89,6 +91,25 @@ export function InviteButton({
   }
 
   useInviteParam(roles.length > 0 && online && enabled, () => setOpen(true));
+
+  // Opened from the welcome's setup flow (history state): the flow ends when the sheet isn't open, whether
+  // it was closed, sent or never opened (offline); the address stays, without the mark or `?invite=1`.
+  const { groupId } = useParams();
+  const inFlow = useInSetupFlow(groupId);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const flowEnds = inFlow && !open && roles.length > 0;
+  useEffect(() => {
+    if (!flowEnds) return;
+    const search = new URLSearchParams(location.search);
+    search.delete(INVITE_PARAM);
+    const query = search.toString();
+    void navigate(`${location.pathname}${query ? `?${query}` : ""}${location.hash}`, {
+      replace: true,
+      state: null,
+      preventScrollReset: true,
+    });
+  }, [flowEnds, location.pathname, location.search, location.hash, navigate]);
 
   if (!roles.length) return null;
   const issue = (path: string) =>

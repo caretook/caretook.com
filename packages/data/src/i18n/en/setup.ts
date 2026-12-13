@@ -35,7 +35,11 @@ export const setup = defineNamespace("setup", {
   // The steps' forms and what has been added.
   add: { provider: "Add a provider", medication: "Add a medication", period: "Add a care period" },
   added: { title: "Added", providers: "Added providers", medications: "Added medications" },
-  welcome: { title: "Welcome to {{name}}'s care group" },
+  welcome: {
+    title: "Welcome to {{name}}'s care group",
+    invite: "Invite someone",
+    settings: "Group settings",
+  },
   // The profile's two sections: Allergies (its lines are the medications' and the profile's) and Conditions.
   allergies: {
     title: "Allergies",
