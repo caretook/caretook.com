@@ -13,7 +13,7 @@
 //       it can't find.
 //   node scripts/project/doc-budget.mjs land <base> [--head <ref>] [--repo <dir>]
 //       Exits 1 if any doc is over budget AND bigger than at <base>, naming
-//       each with its size, budget and base size; 2 when it can't measure. --head measures that ref
+//       each with its size, budget, base size and the bytes to trim; 2 when it can't measure. --head measures that ref
 //       instead of the working tree (land.sh passes the branch being landed).
 //       Exit 1 is a breach and only that: any other failure (the budgets file
 //       that doesn't load, an uncaught error) exits 2.
@@ -144,6 +144,16 @@ const line = (r) =>
   `  ${r.path}: ${r.size} B (${kb(r.size)}), budget ${r.budget} B (${kb(r.budget)}), ` +
   `${r.base === null ? "new file" : `base ${r.base} B`}`;
 
+/**
+ * A breach's line: the doc, its size, budget and base size, then the bytes to trim for
+ * a landing to take it. A landing refuses a doc over its budget and bigger than at the
+ * base, so the doc must come down to its budget or its base size, whichever is larger.
+ */
+export function breachLine(r) {
+  const to = Math.max(r.budget, r.base ?? 0);
+  return `${line(r)}; trim ${r.size - to} B (to ${to} B, ${to === r.budget ? "its budget" : "its size at the base"})`;
+}
+
 /** The merge base of `head` (the working tree's HEAD when null) with the first of `bases` that has one. */
 function mergeBase(repo, head, bases) {
   for (const b of bases) {
@@ -206,7 +216,7 @@ export function run(argv, { out = console.log, err = console.error, budgets = BU
             err(
               `doc budget: ${grown.length} doc(s) over budget and bigger than at the merge base; a landing refuses them, trim them first:`,
             );
-            for (const r of grown) err(line(r));
+            for (const r of grown) err(breachLine(r));
             code = 1;
           }
         } catch (e) {
@@ -240,7 +250,7 @@ export function run(argv, { out = console.log, err = console.error, budgets = BU
     }
     if (!grown.length) return 0;
     err(`doc budget: this landing grows ${grown.length} doc(s) that are over budget; trim them first:`);
-    for (const r of grown) err(line(r));
+    for (const r of grown) err(breachLine(r));
     return 1;
   }
   err(`unknown mode ${mode} (warn | land <base>)`);
