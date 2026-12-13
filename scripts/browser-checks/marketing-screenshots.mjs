@@ -21,7 +21,7 @@
 //
 // Each screen is written twice, 840 and 420 px wide:
 // <name>-<theme>-840.webp (a phone's 2x render; the desktop's scaled down) and
-// <name>-<theme>-420.webp, for `srcset`; Spanish ones end `.es.webp`. Each
+// <name>-<theme>-420.webp, for `srcset`; Spanish ones end `.es.webp` (the uploader's `pictureFile`). Each
 // file's width is read back from its header and the run fails on a mismatch;
 // one over the uploader's size cap is captured again a quality step lower,
 // down to QUALITY_FLOOR, past which the run fails. The
@@ -52,6 +52,7 @@
 // restores them. Captures are viewport-only (a full-page capture once hung headless
 // Chrome for an hour) and give up after 10 s.
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { registerHooks } from "node:module";
 import { join } from "node:path";
 import { chromium } from "@playwright/test";
 
@@ -62,6 +63,8 @@ import {
   SCREENSHOTS_DIR as OUT,
   SCREENSHOTS_FILE,
   WIDTHS,
+  languageSuffix,
+  pictureFile,
   pictureFrames,
   webpSize,
 } from "../project/screenshots-upload.mjs";
@@ -111,26 +114,44 @@ if (unknown.length) {
   process.exit(1);
 }
 const wanted = (...names) => names.some((n) => SHOTS.includes(n));
-// Each language: its browser locale, its file names' ending, its staged chat,
-// the entry page's field labels the live pictures type into, and whether Jot
-// shows cards (outside English it is a plain box).
+// The app's own modules, loaded as they are: plain Node resolves only full
+// file paths, so an import without its `.ts` (or a folder's `index.ts`) is
+// tried with it.
+registerHooks({
+  resolve(specifier, context, next) {
+    try {
+      return next(specifier, context);
+    } catch (error) {
+      if (!specifier.startsWith(".")) throw error;
+      try {
+        return next(`${specifier}.ts`, context);
+      } catch {
+        return next(`${specifier}/index.ts`, context);
+      }
+    }
+  },
+});
+const APP = new URL("../../apps/web/app/", import.meta.url);
+const TEXT = new URL("../../packages/data/src/i18n/", import.meta.url);
+// When Jot reads a line into cards (English) or is a plain box.
+const { jotMode } = await import(new URL("lib/assistant/jotMode.ts", APP).href);
+// The entry page's Title (EntryHeader) and Place (EntryPlaceRow) field labels, per language.
+const { entryPage } = await import(new URL("en/entryPage.ts", TEXT).href);
+const { entrySections } = await import(new URL("en/entrySections.ts", TEXT).href);
+const { default: entryPageEs } = await import(new URL("es/entryPage.ts", TEXT).href);
+const { default: entrySectionsEs } = await import(new URL("es/entrySections.ts", TEXT).href);
+// Each language: its browser locale, its staged chat, the entry page's field
+// labels the live pictures type into, and whether Jot shows cards.
+const language = (code, locale, page, sections) => ({
+  locale,
+  chat: `marketing-chat${languageSuffix(code)}.html`,
+  title: page.titleLabel,
+  place: sections.place.label,
+  jotCards: jotMode(code) === "parse",
+});
 const LANGUAGES = {
-  en: {
-    locale: "en-US",
-    suffix: "",
-    chat: "marketing-chat.html",
-    title: "Title",
-    place: "Place",
-    jotCards: true,
-  },
-  es: {
-    locale: "es-MX",
-    suffix: ".es",
-    chat: "marketing-chat.es.html",
-    title: "Título",
-    place: "Lugar",
-    jotCards: false,
-  },
+  en: language("en", "en-US", entryPage.text, entrySections.text),
+  es: language("es", "es-MX", entryPageEs.text, entrySectionsEs.text),
 };
 const LANGS = (process.env.LANGS ?? "en,es")
   .split(",")
@@ -253,7 +274,7 @@ async function shoot(page, name, theme, { connected = true, keepFocus = false, s
   // A capture's clip is in page coordinates: start it at the scroll.
   const top = scrollTo ? await page.evaluate(() => window.scrollY) : 0;
   for (const width of WIDTHS) {
-    const file = `${name}-${theme}-${width}${LANGUAGES[lang].suffix}.webp`;
+    const file = pictureFile({ name, theme, width, language: lang });
     let quality = QUALITY;
     let bytes = null;
     for (;;) {
