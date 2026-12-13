@@ -38,7 +38,7 @@ import * as step from "./step/route";
 
 // The setup pages on the test device (offline): the providers step adds and
 // lists (with tags), the whole flow (no known allergies and a condition, a
-// medication prescribed by the provider just added, a period at a new place,
+// medication with only the essentials (no prescriber), a period at a new place,
 // then Next to the Timeline, finished), on a phone
 // the install page between those two, Later near the top of every page, landing
 // on the Timeline with `opened` pending, an unknown step goes to the first, and anyone who doesn't
@@ -144,7 +144,7 @@ describe("a condition's sheets", () => {
 });
 
 describe("the whole flow", () => {
-  test("no known allergies and a condition, a medication by the provider just added, a period at a new place; each step done, and Next finishes on the Timeline", async () => {
+  test("no known allergies and a condition, a medication with only the essentials, a period at a new place; each step done, and Next finishes on the Timeline", async () => {
     const device = await open(SETUP, "owner");
 
     // 1. Providers: the form has no Cancel; an added provider is listed above a fresh form.
@@ -195,30 +195,28 @@ describe("the whole flow", () => {
     await expect.poll(() => stepDone("profile")).toBe(true);
     await next("medications");
 
-    // 3. Medications: the prescriber picker has the provider from step 1.
+    // 3. Medications: only the essentials (no tabs, no prescriber), a refused save focuses the name,
+    // and what's added sits above the form.
     await expect.poll(device.location).toBe(`${BASE}/setup/medications`);
     const medForm = () => form("data-medication-form");
+    await found(() => medForm());
+    expect(medForm()?.querySelector('[role="tablist"], [data-provider-picker]')).toBeNull();
+    await userEvent.click(page.getByRole("button", { name: "Add medication" }));
+    await expect.poll(() => document.activeElement).toBe(medForm()?.querySelector('[name="name"]'));
     await userEvent.fill(
       await found(() => medForm()?.querySelector<HTMLInputElement>('[name="name"]')),
       "Sertraline",
     );
-    await userEvent.click(
-      await found(() =>
-        medForm()?.querySelector<HTMLInputElement>(
-          '[data-provider-picker="prescriber"] input[role="combobox"]',
-        ),
-      ),
-    );
-    await userEvent.keyboard("Imani");
-    await userEvent.click(await found(() => option("Dr. Imani Castellanos")));
     expect(document.querySelector("[data-form-cancel]")).toBeNull();
     await userEvent.click(page.getByRole("button", { name: "Add medication" }));
     await expect.poll(() => stepDone("medications")).toBe(true);
     await expect.element(page.getByRole("link", { name: "Sertraline" })).toBeVisible();
-    const [med] = await device.query<{ prescriber: string }>(
-      "SELECT p.name AS prescriber FROM medication m JOIN provider p ON p.id = m.prescriber_id WHERE m.name = 'Sertraline'",
+    const addedSection = document.querySelector("[data-setup-added]");
+    expect(addedSection?.compareDocumentPosition(medForm()!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    const [med] = await device.query<{ prescriber_id: string | null }>(
+      "SELECT prescriber_id FROM medication WHERE name = 'Sertraline'",
     );
-    expect(med?.prescriber).toBe("Dr. Imani Castellanos");
+    expect(med?.prescriber_id).toBeNull();
     await next("period");
 
     // 4. A care period at a new place (the step starts on Home, date only).

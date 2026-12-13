@@ -21,7 +21,7 @@ import { scheduleZoneNote } from "@caretook/data/schema";
 // Shared by web + native. The setup flow's medications step: the medication
 // form on the page (its prescriber picker lists the providers just added),
 // posting here, written on the device as the list's add sheet writes it
-// (offline too), then a fresh form; below it, what's added, live, as the
+// (offline too), then a fresh form; above it, what's added, live, as the
 // list shows each one.
 
 export async function clientLoader({ context }: Route.ClientLoaderArgs) {
@@ -68,17 +68,6 @@ export default function SetupMedications({ loaderData }: Route.ComponentProps) {
   const addedId = useId();
   return (
     <>
-      <Card title={t("add.medication")}>
-        <MedicationForm
-          key={formKey}
-          providers={providers}
-          passes={passes}
-          names={names}
-          conditions={conditions}
-          zoneNote={zoneNote}
-          onDone={added}
-        />
-      </Card>
       {medications.length > 0 && (
         <section aria-labelledby={addedId} className="space-y-2" data-setup-added="">
           <h2 id={addedId} className={TITLE_SUB}>
@@ -91,6 +80,18 @@ export default function SetupMedications({ loaderData }: Route.ComponentProps) {
           </List>
         </section>
       )}
+      <Card title={t("add.medication")}>
+        <MedicationForm
+          key={formKey}
+          providers={providers}
+          passes={passes}
+          names={names}
+          conditions={conditions}
+          zoneNote={zoneNote}
+          essentials
+          onDone={added}
+        />
+      </Card>
     </>
   );
 }
