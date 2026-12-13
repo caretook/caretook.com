@@ -8,6 +8,7 @@ import { BAND_PAGE, CONTAINER, HEADER_SURFACE } from "../sections/look";
 import { useSiteLanguage } from "../site/language";
 import { MARKETING_LINKS, MARKETING_PAGES, pagePath, waitlistPath } from "../site/pages";
 import { FRAME_WORDS } from "./frameWords";
+import { useWaitlistLink } from "./waitlistLink";
 
 const HEADER_PAGES = MARKETING_PAGES.filter((p) => "header" in p && p.header);
 
@@ -36,6 +37,7 @@ export function MarketingHeader() {
     setOpen(false);
     setChosen(true);
   };
+  const waitlist = useWaitlistLink(waitlistPath(language));
   const toggle = () => {
     setOpen((v) => !v);
     setChosen(false);
@@ -78,8 +80,11 @@ export function MarketingHeader() {
           </Link>
         </nav>
         <Link
-          to={waitlistPath(language)}
-          onClick={close}
+          {...waitlist}
+          onClick={(event) => {
+            close();
+            waitlist.onClick?.(event);
+          }}
           className="btn btn-primary btn-sm max-[380px]:max-w-30 max-[380px]:min-h-[2.6rem] max-[380px]:px-2 max-[380px]:text-[0.78rem] max-[380px]:leading-tight max-[380px]:whitespace-normal sm:btn-md"
         >
           {words.waitlist}

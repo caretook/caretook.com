@@ -20,7 +20,7 @@ export const BAND_PAGE = "bg-base-100";
 /** The alternate tone, set apart from the page's. */
 export const BAND_ALT = "bg-base-200";
 
-/** The accent band (the closing call to action, the waitlist). */
+/** The accent band (the closing call to action). */
 export const BAND_ACCENT =
   "bg-linear-120 from-primary to-[color-mix(in_oklab,var(--color-primary)_78%,black)] text-primary-content";
 
@@ -51,7 +51,7 @@ export const HEADER_SURFACE =
 /** A card: lifted off either band, edged so it holds in dark too. */
 export const CARD = "card border border-base-300 bg-base-100 shadow-sm";
 
-/** A form's surface on a band (waitlist, contact). */
+/** A form's surface on a band (contact). */
 export const FORM_SURFACE =
   "rounded-3xl border border-base-300 bg-base-100 p-5 text-base-content shadow-md sm:p-8";
 
