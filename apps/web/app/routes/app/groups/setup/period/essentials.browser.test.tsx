@@ -27,7 +27,7 @@ const open = () =>
       fx.member({
         userId: TEST_USER.id,
         role: "owner",
-        createdAt: new Date(Date.now() - 3_600_000).toISOString(),
+        createdAt: "2026-01-01T00:00:00.000Z",
       }),
     ],
   });
@@ -58,7 +58,9 @@ describe("the setup period form's essentials", () => {
       "SELECT type, label, date_only FROM care_period",
     );
     expect(made).toMatchObject({ type: "hospital", label: null, date_only: 1 });
-    const added = document.querySelector("[data-setup-added]");
-    expect(added?.compareDocumentPosition(periodForm()!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    const order = document
+      .querySelector("[data-setup-added]")
+      ?.compareDocumentPosition(periodForm() ?? document.body);
+    expect(order).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 });
