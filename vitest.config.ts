@@ -131,6 +131,18 @@ const unit = { maxWorkers: unitWorkerCount };
 // `pnpm test:tooling` and the check's tooling step run them alone.
 const tooling = { sequence: { groupOrder: 3 } };
 
+// What makes `--changed` (the slice and quick checks' related tests) run every test:
+// Vitest's default takes any package.json, so a package outside the workspace
+// (tools/deploy, its own install) ran the whole suite. Here only the root's and the
+// workspace packages' (pnpm-workspace.yaml's apps/* and packages/*), and the Vite and
+// Vitest configs as by default. Vitest matches them against absolute paths.
+const repoRoot = fileURLToPath(new URL(".", import.meta.url));
+const forceRerunTriggers = [
+  `${repoRoot}package.json`,
+  `${repoRoot}{apps,packages}/*/package.json`,
+  "**/{vitest,vite}.config.*",
+];
+
 // Quarantined tests are skipped in every project (scripts/ci/quarantine.txt), or
 // alone are run under CARETOOK_QUARANTINE=run. Outside CI, a file RISA_QUARANTINE_RUN
 // or the command line's file filters name runs them, and a skip says so (`notify`).
@@ -282,6 +294,7 @@ const integrationProject = (name: string, file: string, exclude = [...configDefa
 
 export default defineConfig({
   test: {
+    forceRerunTriggers,
     // `--shard` balances files by their past seconds (scripts/ci/shards.mjs), not by count.
     sequence: { sequencer: DurationSequencer },
     projects: [

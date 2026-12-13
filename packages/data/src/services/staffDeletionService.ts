@@ -25,8 +25,8 @@ import { auditActorId, staffRefusal } from "./staffAccess";
 // transaction each, with a reason: a returned error undoes all of it.
 
 /**
- * Run `fn` in a transaction, once more if a deadlock undid it (a tick or a
- * rollup locks todos the other way). A second one is `tryAgain`.
+ * Run `fn` in a transaction, again if a deadlock undid it (a tick or a
+ * rollup locks todos the other way; `runTwice`). The last one is `tryAgain`.
  */
 const runDeletion = async <T>(ctx: ServiceContext, fn: (tx: Tx) => Promise<T>): Promise<T | AppError> => {
   // Never inline in the caller's transaction: what a failure undoes is this savepoint.
