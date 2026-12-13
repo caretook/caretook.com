@@ -147,7 +147,7 @@ describe("my avatar on a row", () => {
         <TodoRow
           todo={MOVE}
           nameOf={() => "you"}
-          now={Date.now()}
+          now={Date.parse(at)}
           timeZone={TEST_TIME_ZONE}
           onTick={() => undefined}
           busy={false}
