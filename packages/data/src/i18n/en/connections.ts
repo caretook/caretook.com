@@ -60,7 +60,7 @@ export const connections = defineNamespace("connections", {
       explained:
         "Caretook makes a calendar of its own in your Google account and keeps it current. Your other calendars are never read or changed.",
       offline: "Needs a connection to show Google Calendar.",
-      unavailable: "Google Calendar isn't set up here yet.",
+      unavailable: "Google Calendar is coming soon.",
       loadFailed: "Couldn't load Google Calendar. Try again later.",
       loading: "Loading…",
       connect: "Connect Google Calendar",
@@ -93,6 +93,9 @@ export const connections = defineNamespace("connections", {
       title: "Details outside Caretook",
       explained:
         'Emails, your calendar feed and Google Calendar say only "Event for {{recipient}}", the time and a link back to Caretook.',
+      // Where this server has no Google set up.
+      explainedGoogleSoon:
+        'Emails, your calendar feed and Google Calendar (coming soon) say only "Event for {{recipient}}", the time and a link back to Caretook.',
       unknown: "Needs a connection to show your choice.",
       toggle: "Include titles, places and providers",
       forbidden: "Your group's owners keep details private.",

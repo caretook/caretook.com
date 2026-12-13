@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useFetcher } from "react-router";
 import { SettingsCard } from "~/components/settings";
 import { Message, ToggleField } from "~/components/ui";
+import { googleComingSoon, useGoogleStatus } from "~/lib/calendars/useGoogleStatus";
 import { useText } from "~/lib/i18n/useText";
 import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
 
@@ -14,20 +15,24 @@ import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
  * the page was loaded for). `allowed` is the
  * device's copy (live); the choice shows while it saves and until the
  * group's row syncs back, and a refused change shows what's saved with the
- * reason. Offline it's a status line.
+ * reason. Offline it's a status line. Online it reads whether this server
+ * has Google set up, to say Google Calendar is coming soon where it hasn't.
  */
 export function DetailsOutsideCard({
   userId,
+  groupId,
   allowed,
   editable,
 }: {
   userId: string;
+  groupId: string;
   allowed: boolean;
   editable: boolean;
 }) {
   const t = useText(groupSettings);
   const shared = useText(common);
   const saved = useText(settings);
+  const googleSoon = googleComingSoon(useGoogleStatus(userId, groupId, editable).status);
   const fetcher = useFetcher<ActionResult>();
   const busy = fetcher.state !== "idle";
   const failed = !busy && fetcher.data?.ok === false ? fetcher.data.error : null;
@@ -46,7 +51,9 @@ export function DetailsOutsideCard({
 
   return (
     <SettingsCard id="details-outside-allowed" title={t("details.outside.title")}>
-      <p className="text-muted text-sm">{t("details.outside.explained")}</p>
+      <p className="text-muted text-sm">
+        {t(googleSoon ? "details.outside.explainedGoogleSoon" : "details.outside.explained")}
+      </p>
       {editable ? (
         <ToggleField
           label={t("details.outside.label")}
