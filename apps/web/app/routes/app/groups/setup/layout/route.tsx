@@ -22,9 +22,11 @@ import { useText } from "~/lib/i18n/useText";
 // role that can't write, is sent to the Timeline. Opening it records
 // `opened` for the group on the account (offline, it's pending), so the
 // first-open redirect never comes back and leaving any way counts as Later.
-// The frame: the step's heading with Skip for now at its right, progress, the step's page, then Next. The last step's Next goes to the install page when this device can
-// install the app, else the Timeline. The install page is no step: its Next, as every Later, reaches
-// the Timeline.
+// The frame: the page's heading with Later ("Skip for now") in its actions,
+// progress, the step's page, then Next, which names the step it opens. The
+// last step's Next goes to the install page when this device can install the
+// app, else the Timeline. The install page is no step: its Next, as every
+// Later, reaches the Timeline.
 
 export const meta = () => [{ title: pageTitle(textOf(setup)("meta.setup")) }];
 
