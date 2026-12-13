@@ -25,17 +25,22 @@ const used: [string, ScreenshotRef][] = [
 ];
 
 describe("screenshots", () => {
-  it("every picture a page uses is uploaded, both themes at 420 and 840, on the manifest's host", () => {
+  it("every picture a page uses is uploaded in English and Spanish, both themes at 420 and 840, on the manifest's host", () => {
     expect(SCREENSHOT_ORIGIN).toMatch(/^https:\/\//);
     for (const [where, ref] of used) {
-      const urls = SCREENSHOT_MANIFEST[ref.name]?.en;
-      expect(urls, `${where}: ${ref.name}`).toBeDefined();
-      for (const theme of ["light", "dark"] as const) {
-        for (const width of [420, 840] as const) {
-          const url = urls?.[theme][width] ?? "";
-          expect(url, `${where}: ${ref.name} ${theme} ${width}`).toMatch(
-            new RegExp(`/${ref.name}-${theme}-${width}-[0-9a-f]{8}\\.webp$`),
-          );
+      for (const [lang, tag] of [
+        ["en", ""],
+        ["es", "-es"],
+      ] as const) {
+        const urls = SCREENSHOT_MANIFEST[ref.name]?.[lang];
+        expect(urls, `${where}: ${ref.name} ${lang}`).toBeDefined();
+        for (const theme of ["light", "dark"] as const) {
+          for (const width of [420, 840] as const) {
+            const url = urls?.[theme][width] ?? "";
+            expect(url, `${where}: ${ref.name} ${lang} ${theme} ${width}`).toMatch(
+              new RegExp(`/${ref.name}-${theme}-${width}${tag}-[0-9a-f]{8}\\.webp$`),
+            );
+          }
         }
       }
     }
