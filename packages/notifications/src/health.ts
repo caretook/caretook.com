@@ -12,16 +12,16 @@ import {
 } from "@caretook/data";
 import { and, eq, gt, sql } from "drizzle-orm";
 import { hasCronSecret } from "./cron";
+import { JOB_MAX_AGE_MS, type JobName } from "./jobs";
+
+export { JOB_MAX_AGE_MS, type JobName } from "./jobs";
 
 const MINUTE_MS = 60_000;
 
-/** How recently each background job must have succeeded. */
-export const JOB_MAX_AGE_MS = {
-  outbox: 10 * MINUTE_MS,
-  calendar: 10 * MINUTE_MS,
-  files: 26 * 60 * MINUTE_MS,
-} as const;
-/** Server errors in this window fail the check from `SERVER_ERROR_LIMIT` on. */
+/**
+ * Server errors in this window fail the check from `SERVER_ERROR_LIMIT` on;
+ * counted in five-minute buckets, so it reads the last 10 to 15 minutes.
+ */
 export const SERVER_ERROR_WINDOW_MS = 15 * MINUTE_MS;
 export const SERVER_ERROR_LIMIT = 10;
 /** Any mail failed for good in this window fails the check. */
@@ -29,7 +29,6 @@ export const FAILED_MAIL_WINDOW_MS = 30 * MINUTE_MS;
 /** The PowerSync slot fails the check from this much unconfirmed WAL on. */
 export const SLOT_LAG_LIMIT_BYTES = 256 * 1024 * 1024;
 
-export type JobName = keyof typeof JOB_MAX_AGE_MS;
 export type HealthCheckName =
   | `job:${JobName}:stale`
   | `job:${JobName}:failed`

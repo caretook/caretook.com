@@ -536,17 +536,19 @@ describe("the deploy workflows", () => {
     /**
      * Runs the named steps' real scripts in order, each with its env resolved as Actions would
      * (secrets and vars faked, step outputs from the earlier steps' $GITHUB_OUTPUT). The stub
-     * vercel records each call; `vercel inspect` answers with "live" (or fails when null) and
-     * `vercel deploy` prints the new URL.
+     * vercel records each call; `vercel inspect` answers with "live", or when that is null fails
+     * printing "inspectError" (by default what the CLI prints for a 404: Vercel's DeploymentNotFound)
+     * to stderr; `vercel deploy` prints the new URL.
      */
-    const runSteps = (ids, { live }) => {
+    const NOT_FOUND = `Error: Can't find the deployment "staging.example.com" under the context "caretook"`;
+    const runSteps = (ids, { live, inspectError = NOT_FOUND }) => {
       writeFileSync(
         join(dir, "bin", "vercel"),
         [
           "#!/bin/bash",
           'echo "$*" >> "$STUB_DIR/calls"',
           'case "$1" in',
-          '  inspect) if [ -n "$STUB_LIVE" ]; then printf \'{"id":"%s","url":"caretook-old.vercel.app"}\\n\' "$STUB_LIVE"; else exit 1; fi ;;',
+          '  inspect) if [ -n "$STUB_LIVE" ]; then printf \'{"id":"%s","url":"caretook-old.vercel.app"}\\n\' "$STUB_LIVE"; else echo "$STUB_INSPECT_ERROR" >&2; exit 1; fi ;;',
           "  deploy) echo https://caretook-new.vercel.app ;;",
           "esac",
         ].join("\n"),
@@ -578,6 +580,7 @@ describe("the deploy workflows", () => {
             PATH: join(dir, "bin") + ":" + process.env.PATH,
             STUB_DIR: dir,
             STUB_LIVE: live ?? "",
+            STUB_INSPECT_ERROR: inspectError,
             GITHUB_OUTPUT: output,
             ...env,
           },
@@ -624,6 +627,16 @@ describe("the deploy workflows", () => {
       expect(results["vercel-current"].stdout).toMatch(/^::warning::/m);
       expect(results.rollback.status).toBe(1);
       expect(calls.filter((c) => c.startsWith("rollback"))).toEqual([]);
+    });
+
+    it("fails before deploying when the live deployment can't be read for any reason but not-found", () => {
+      const { results } = runSteps(["vercel-current"], {
+        live: null,
+        inspectError:
+          "Error: The token provided via `--token` argument is not valid. Please provide a valid token.",
+      });
+      expect(results["vercel-current"].status).not.toBe(0);
+      expect(results["vercel-current"].stdout).toMatch(/^::error::/m);
     });
 
     it("rolls back after any failure once the deploy step succeeded, a failed promote included", () => {

@@ -1,3 +1,4 @@
+import type { JobName } from "./jobs";
 import type { Sender } from "./senders";
 
 import { isError, jobRunModel, logError } from "@caretook/data";
@@ -15,7 +16,7 @@ export const hasCronSecret = (request: Request, secret: string) => {
 
 /** Records one run of a job (jobRunModel.record's shape). */
 export type RecordJobRun = (
-  name: string,
+  name: JobName,
   run: { ok: boolean; failedSteps: readonly string[]; now: Date },
 ) => unknown;
 
@@ -27,14 +28,15 @@ const failedStepsOf = (result: unknown): string[] => {
 };
 
 /**
- * Run a cron job and record its outcome in `job_run` under `name`. The run
+ * Run a cron job and record its outcome in `job_run` under `name`, one of the
+ * health check's watched jobs (`JOB_MAX_AGE_MS`). The run
  * failed when `work` returns an error value, throws, or returns a result
  * carrying a non-empty `failedSteps` list (step names). Answers what `work`
  * returned and rethrows what it threw, after recording. A failed record is
  * logged once and never changes the answer.
  */
 export const runCronJob = async <T>(
-  name: string,
+  name: JobName,
   work: () => Promise<T> | T,
   { record = jobRunModel.record }: { record?: RecordJobRun } = {},
 ): Promise<T> => {

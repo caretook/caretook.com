@@ -108,10 +108,10 @@ describe("runCronJob", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const record = vi.fn();
     const failure = newError({ code: "notify:send" });
-    expect(await runCronJob("job", () => failure, { record })).toBe(failure);
+    expect(await runCronJob("outbox", () => failure, { record })).toBe(failure);
     await expect(
       runCronJob(
-        "job",
+        "outbox",
         () => {
           throw new Error("down");
         },
