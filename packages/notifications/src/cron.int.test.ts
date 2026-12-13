@@ -7,7 +7,7 @@ const secret = "outbox-cron-secret";
 const request = () =>
   new Request("http://localhost/api/cron/outbox", { headers: { authorization: `Bearer ${secret}` } });
 const counts = { claimed: 0, sent: 0, failed: 0 };
-const sweepOk = (async () => counts) as never;
+const sweepOk = (() => Promise.resolve(counts)) as never;
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -30,7 +30,7 @@ describe("handleOutboxCron records its run", () => {
   it("records a failure and still answers 500 when the sweep returns an error", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const before = await outboxRun();
-    const sweep = (async () => newError({ code: "notify:send" })) as never;
+    const sweep = (() => Promise.resolve(newError({ code: "notify:send" }))) as never;
     const res = await handleOutboxCron(request(), { secret, sweep });
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ error: "Sweep failed" });
@@ -47,7 +47,7 @@ describe("handleOutboxCron records its run", () => {
     const ok = await handleOutboxCron(request(), { secret, sweep: sweepOk, record });
     expect(ok.status).toBe(200);
     expect(await ok.json()).toEqual(counts);
-    const failing = (async () => newError({ code: "notify:send" })) as never;
+    const failing = (() => Promise.resolve(newError({ code: "notify:send" }))) as never;
     expect((await handleOutboxCron(request(), { secret, sweep: failing, record })).status).toBe(500);
   });
 });
