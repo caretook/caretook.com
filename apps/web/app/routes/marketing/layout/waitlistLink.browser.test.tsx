@@ -27,7 +27,8 @@ describe("a waitlist link in the frame", () => {
     await expect.element(cta).toHaveAttribute("href", "/#waitlist");
 
     for (const link of [header, cta]) {
-      await userEvent.click(link);
+      // A scripted click moves no focus, as a press in Safari doesn't: the link has to take it itself.
+      (link.element() as HTMLElement).click();
       await expect.poll(isOpen).toBe(true);
       expect(address()).toBe("/features");
       await userEvent.keyboard("{Escape}");
@@ -37,11 +38,16 @@ describe("a waitlist link in the frame", () => {
     }
   });
 
-  test("with Cmd held the link is left to the browser: the dialog stays closed", async () => {
+  test("with Cmd held the click is left to the browser, not taken to open the dialog", async () => {
     const { screen } = await openMarketing("/features", { width: 1280 });
     const link = screen.getByRole("banner").getByRole("link", { name: layoutContent.header.waitlist });
-    // The browser's own new tab is out of this test's reach: stop it after the router has looked.
-    const stop = (event: Event) => event.preventDefault();
+    // The browser's own new tab is out of this test's reach: stop it, once the link and the router
+    // have had the click, and note whether either had taken it.
+    let taken: boolean | undefined;
+    const stop = (event: Event) => {
+      taken = event.defaultPrevented;
+      event.preventDefault();
+    };
     document.addEventListener("click", stop);
     try {
       link
@@ -50,8 +56,7 @@ describe("a waitlist link in the frame", () => {
     } finally {
       document.removeEventListener("click", stop);
     }
-    expect(isOpen()).toBe(false);
-    expect(address()).toBe("/features");
+    expect(taken).toBe(false);
   });
 
   test("on the Spanish FAQ the header link opens it, and a signup carries that page as its source", async () => {
