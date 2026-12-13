@@ -10,6 +10,7 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { forgetSettings } from "~/lib/app-shell/me";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
+import { getByCss } from "../../../../../test/locators";
 import { SETUP_WINDOW_DAYS } from "~/lib/app-shell/gettingStarted";
 import * as layout from "../setup/layout/route";
 import * as providers from "../setup/providers/route";
@@ -68,7 +69,7 @@ const open = (url: string, options: Partial<DeviceOptions> = {}) =>
   renderWithDevice({ route: ROUTES, url, noSetupRecord: true, ...options });
 
 const setupPage = () => document.querySelector("[data-setup-page]")?.getAttribute("data-setup-page");
-const later = () => userEvent.click(page.getByRole("link", { name: "Later, take me to Caretook!" }));
+const later = () => userEvent.click(getByCss("[data-setup-later]"));
 
 beforeEach(() => {
   // What this page knows of the settings, too: a server's answer in one test isn't the next one's.

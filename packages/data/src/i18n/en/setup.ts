@@ -7,29 +7,30 @@ export const setup = defineNamespace("setup", {
   steps: {
     providers: {
       label: "Providers",
-      title: "Who helps with their care?",
+      title: "Who helps with {{name}}'s care?",
       description: "Doctors, clinics, pharmacies and anyone else. Medications and visits can link to them.",
     },
     profile: {
       label: "Allergies and conditions",
       title: "Allergies and conditions",
-      description: "What everyone helping should know.",
+      description: "What everyone helping {{name}} should know.",
     },
     medications: {
       label: "Medications",
       title: "Medications",
-      description: "What they take, and who prescribed it.",
+      description: "What {{name}} takes, and when.",
     },
     period: {
       label: "Care period",
-      title: "Where is care happening?",
+      title: "Where is {{name}}'s care happening?",
       description: "At home, in a hospital or somewhere else.",
     },
   },
   progress: { label: "Setup steps", step: "Step {{at}} of {{total}}", done: "(done)" },
   frame: {
-    later: "Later, take me to Caretook!",
+    later: "Skip for now",
     next: "Next",
+    nextStep: "Next: {{step}}",
   },
   // The steps' forms and what has been added.
   add: { provider: "Add a provider", medication: "Add a medication", period: "Add a care period" },
