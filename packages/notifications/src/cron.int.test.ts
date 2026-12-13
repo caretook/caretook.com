@@ -19,12 +19,19 @@ const outboxRun = async () => {
 
 describe("handleOutboxCron records its run", () => {
   it("records outbox as ok when the sweep succeeds", async () => {
-    await jobRunModel.record("outbox", { ok: false, failedSteps: [] });
+    // Another file on this worker may already have recorded outbox as ok:
+    // seed an old success, then the run must move it later.
+    const seeded = await jobRunModel.record("outbox", { ok: true, now: new Date("2020-01-01T00:00:00Z") });
+    if (isError(seeded)) throw seeded;
+    const before = await outboxRun();
     const res = await handleOutboxCron(request(), { secret, sender: createMemorySender(), sweep: sweepOk });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual(counts);
-    const before = await outboxRun();
-    expect(before?.lastOkAt).toBeTruthy();
+    const row = await outboxRun();
+    expect(row?.lastOkAt).toBeTruthy();
+    expect(row?.lastOkAt).not.toEqual(before?.lastOkAt);
+    expect(Date.parse(row?.lastOkAt ?? "")).toBeGreaterThan(Date.parse(before?.lastOkAt ?? ""));
+    expect(row?.failedSteps).toBe("");
   });
 
   it("records a failure and still answers 500 when the sweep returns an error", async () => {
