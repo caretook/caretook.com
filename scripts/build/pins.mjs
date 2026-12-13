@@ -32,9 +32,13 @@ export const workspaceGlobs = (yaml) => {
   return globs;
 };
 
-// The manifests of the root and every workspace package, relative to root.
+// Manifests outside the workspace globs: packages installed on their own.
+const STANDALONE = ["tools/deploy/package.json"];
+
+// The manifests of the root, every workspace package and the standalone ones,
+// relative to root.
 export const manifestPaths = (root) => {
-  const paths = ["package.json"];
+  const paths = ["package.json", ...STANDALONE.filter((path) => existsSync(join(root, path)))];
   for (const glob of workspaceGlobs(readFileSync(join(root, "pnpm-workspace.yaml"), "utf8"))) {
     const dirs = glob.endsWith("/*")
       ? readdirSync(join(root, glob.slice(0, -2)), { withFileTypes: true })

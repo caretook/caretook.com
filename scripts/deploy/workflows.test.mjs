@@ -1,7 +1,7 @@
 // The deploy Actions, read as YAML: they parse, the deploy
 // runs its steps in the agreed order, every secret they name is one the
-// deploy env check knows (or a CI-only one), the CLIs come from the one
-// pinned-versions file, and inputs never reach a shell unquoted. Parsed with
+// deploy env check knows (or a CI-only one), the CLIs come from tools/deploy's
+// lockfile, and inputs never reach a shell unquoted. Parsed with
 // the sync config's YAML reader (no YAML dependency), which refuses what it
 // doesn't know, so the workflows stay plain.
 import { execFileSync, spawnSync } from "node:child_process";
@@ -493,6 +493,7 @@ describe("the deploy workflows", () => {
     expect(steps.map((s) => s.id)).toEqual([
       "checkout",
       "setup",
+      "deploy-tools",
       "env",
       "vercel-pull",
       "vercel-build",
@@ -511,9 +512,9 @@ describe("the deploy workflows", () => {
     expect(run.env).toBe('pnpm deploy:env "$DEPLOY_TARGET"');
     expect(run.migrate).toBe("pnpm datastore:migrate");
     expect(run.roles).toBe("pnpm db:roles");
-    expect(run.powersync).toMatch(/pnpm dlx "\$POWERSYNC_CLI" deploy sync-config .*--instance-id/);
-    expect(run["vercel-pull"]).toMatch(/^pnpm dlx "\$VERCEL_CLI" pull --yes --environment=production /);
-    expect(run["vercel-build"]).toMatch(/^pnpm dlx "\$VERCEL_CLI" build --prod /);
+    expect(run.powersync).toMatch(/^powersync deploy sync-config .*--instance-id/m);
+    expect(run["vercel-pull"]).toMatch(/^vercel pull --yes --environment=production /);
+    expect(run["vercel-build"]).toMatch(/^vercel build --prod /);
     expect(run.smoke).toBe('pnpm deploy:smoke "$DEPLOY_TARGET"');
   });
 
@@ -531,17 +532,16 @@ describe("the deploy workflows", () => {
     /**
      * Runs the named steps' real scripts in order, each with its env resolved as Actions would
      * (secrets and vars faked, step outputs from the earlier steps' $GITHUB_OUTPUT). The stub
-     * pnpm records each call; `vercel inspect` answers with "live" (or fails when null) and
+     * vercel records each call; `vercel inspect` answers with "live" (or fails when null) and
      * `vercel deploy` prints the new URL.
      */
     const runSteps = (ids, { live }) => {
       writeFileSync(
-        join(dir, "bin", "pnpm"),
+        join(dir, "bin", "vercel"),
         [
           "#!/bin/bash",
           'echo "$*" >> "$STUB_DIR/calls"',
-          'if [ "$1" = --silent ]; then shift; fi',
-          'case "$3" in',
+          'case "$1" in',
           '  inspect) if [ -n "$STUB_LIVE" ]; then printf \'{"id":"%s","url":"caretook-old.vercel.app"}\\n\' "$STUB_LIVE"; else exit 1; fi ;;',
           "  deploy) echo https://caretook-new.vercel.app ;;",
           "esac",
@@ -575,7 +575,6 @@ describe("the deploy workflows", () => {
             STUB_DIR: dir,
             STUB_LIVE: live ?? "",
             GITHUB_OUTPUT: output,
-            VERCEL_CLI: "vercel@65.16.0",
             ...env,
           },
           timeout: 15_000,
@@ -604,10 +603,10 @@ describe("the deploy workflows", () => {
         live: "dpl_previous",
       });
       expect(calls).toEqual([
-        `--silent dlx vercel@65.16.0 inspect https://staging.example.com --format=json ${TOKEN}`,
-        `--silent dlx vercel@65.16.0 deploy --prebuilt --prod ${TOKEN}`,
-        `dlx vercel@65.16.0 promote https://caretook-new.vercel.app --yes ${TOKEN}`,
-        `dlx vercel@65.16.0 rollback dpl_previous --yes ${TOKEN}`,
+        `inspect https://staging.example.com --format=json ${TOKEN}`,
+        `deploy --prebuilt --prod ${TOKEN}`,
+        `promote https://caretook-new.vercel.app --yes ${TOKEN}`,
+        `rollback dpl_previous --yes ${TOKEN}`,
       ]);
       expect(results["vercel-current"].status).toBe(0);
       expect(results["vercel-promote"].status).toBe(0);
@@ -620,7 +619,7 @@ describe("the deploy workflows", () => {
       expect(results["vercel-current"].status).toBe(0);
       expect(results["vercel-current"].stdout).toMatch(/^::warning::/m);
       expect(results.rollback.status).toBe(1);
-      expect(calls.filter((c) => c.includes(" rollback"))).toEqual([]);
+      expect(calls.filter((c) => c.startsWith("rollback"))).toEqual([]);
     });
 
     it("rolls back after any failure once the deploy step succeeded, a failed promote included", () => {
@@ -759,27 +758,43 @@ describe("the deploy workflows", () => {
   });
 });
 
-describe("the pinned CLI versions", () => {
-  const versions = Object.fromEntries(
-    read(".github/cli-versions.env")
-      .split("\n")
-      .filter((line) => /^[A-Z_]+=/.test(line))
-      .map((line) => line.split("=")),
-  );
+describe("the pinned deploy tools", () => {
+  const manifest = JSON.parse(read("tools/deploy/package.json"));
+  const settings = read("tools/deploy/pnpm-workspace.yaml");
 
-  it("are exact", () => {
-    expect(Object.keys(versions).sort()).toEqual(["POWERSYNC_CLI", "VERCEL_CLI"]);
-    expect(versions.VERCEL_CLI).toMatch(/^vercel@\d+\.\d+\.\d+$/);
-    expect(versions.POWERSYNC_CLI).toMatch(/^powersync@\d+\.\d+\.\d+$/);
+  it("pin both CLIs exactly, with a lockfile and their own day-long release wait", () => {
+    expect(Object.keys(manifest.dependencies).sort()).toEqual(["powersync", "vercel"]);
+    for (const version of Object.values(manifest.dependencies)) expect(version).toMatch(/^\d+\.\d+\.\d+$/);
+    const lock = read("tools/deploy/pnpm-lock.yaml");
+    for (const [name, version] of Object.entries(manifest.dependencies))
+      expect(lock).toContain(`${name}@${version}`);
+    expect(settings).toMatch(/^minimumReleaseAge: 1440$/m);
+    // Its own workspace root: listing packages would pull others into its install.
+    expect(settings).not.toMatch(/^packages:/m);
   });
 
-  it("are read by the setup action", () => {
-    expect(read(".github/actions/setup/action.yml")).toContain(".github/cli-versions.env");
+  it("stay out of the repo's workspace", () => {
+    expect(read("pnpm-workspace.yaml")).not.toMatch(/tools\//);
   });
 
-  it.each(WORKFLOWS)("are the only CLI versions %s uses", (path) => {
-    for (const [, command] of read(path).matchAll(/pnpm dlx (\S+)/g))
-      expect(command).toMatch(/^"\$[A-Z_]+_CLI"$/);
+  it("are installed frozen and put on the PATH before any step runs a CLI", () => {
+    const steps = parseYaml(read(".github/workflows/deploy.yml")).jobs.deploy.steps;
+    const install = steps.findIndex((s) => s.id === "deploy-tools");
+    expect(steps[install].run).toContain("pnpm --dir tools/deploy install --frozen-lockfile");
+    expect(steps[install].run).toContain(
+      '"$GITHUB_WORKSPACE/tools/deploy/node_modules/.bin" >> "$GITHUB_PATH"',
+    );
+    const first = steps.findIndex((s) => /^\s*(?:.*\$\()?(vercel|powersync) /m.test(s.run ?? ""));
+    expect(first).toBeGreaterThan(install);
+  });
+
+  it("leave the setup action without a CLI versions file", () => {
+    expect(read(".github/actions/setup/action.yml")).not.toMatch(/cli-versions|GITHUB_ENV/);
+    expect(() => read(".github/cli-versions.env")).toThrow();
+  });
+
+  it.each(WORKFLOWS)("leave %s with no pnpm dlx", (path) => {
+    expect(read(path)).not.toMatch(/\bpnpm (?:--silent )?dlx\b/);
   });
 });
 
