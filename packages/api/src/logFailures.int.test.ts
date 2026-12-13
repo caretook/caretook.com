@@ -1,6 +1,6 @@
 import type { AuthUser } from "@caretook/data";
 
-import { newError } from "@caretook/data";
+import { isError, newError, serverErrorCountModel } from "@caretook/data";
 import { ORPCError, createRouterClient } from "@orpc/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -70,5 +70,19 @@ describe("logFailures", () => {
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     await expect(client.notes.refused()).rejects.toThrow();
     expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("counts each 500 for the health check, and no 4xx", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const from = new Date();
+    const counted = async () => {
+      const total = await serverErrorCountModel.since(from);
+      if (isError(total)) throw total;
+      return total;
+    };
+    const before = await counted();
+    await expect(client.notes.crash({ title: TITLE })).rejects.toThrow();
+    await expect(client.notes.refused()).rejects.toThrow();
+    expect(await counted()).toBe(before + 1);
   });
 });

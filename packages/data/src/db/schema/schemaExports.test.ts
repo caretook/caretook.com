@@ -605,6 +605,7 @@ const SCHEMA_EXPORTS = [
   "seriesCrossFieldIssues",
   "seriesRoleId",
   "seriesRoleZSchema",
+  "serverErrorCountSchema",
   "sessionSchema",
   "setGroupLimitZSchema",
   "setRoleZSchema",

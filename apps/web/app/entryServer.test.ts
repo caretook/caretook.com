@@ -13,6 +13,13 @@ vi.mock("react-router", async (original) => ({
   ServerRouter: () => tree,
 }));
 
+// Counting a logged error writes to the database: here, only whether it's asked.
+const { countServerError } = vi.hoisted(() => ({ countServerError: vi.fn(() => Promise.resolve()) }));
+vi.mock("./.server/data", async (original) => ({
+  ...(await original<typeof import("./.server/data")>()),
+  countServerError,
+}));
+
 // After the mock, like entry.server: these read the same modules it does.
 const { auth } = await import("@caretook/data/i18n");
 const { textOf } = await import("./lib/i18n/text");
@@ -348,6 +355,15 @@ describe("handleError", () => {
   it("prints nothing for an aborted request", () => {
     handle(leakyError(), aborted());
     expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("counts what it logs, and no 4xx or aborted request", () => {
+    countServerError.mockClear();
+    handle(errorResponse(404, new Error(MARKER)));
+    handle(leakyError(), aborted());
+    expect(countServerError).not.toHaveBeenCalled();
+    handle(errorResponse(500, leakyError()));
+    expect(countServerError).toHaveBeenCalledTimes(1);
   });
 
   it.each([400, 404, 405])("doesn't log a %i ErrorResponse", (status) => {

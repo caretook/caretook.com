@@ -575,6 +575,13 @@
       "when": 1797124987752,
       "tag": "0081_job_run",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1797127717667,
+      "tag": "0082_server_error_count",
+      "breakpoints": true
     }
   ]
 }

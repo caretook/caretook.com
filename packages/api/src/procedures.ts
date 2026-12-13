@@ -1,7 +1,7 @@
 import type { AppError, AuthUser, StaffCapability } from "@caretook/data";
 import type { IpLimitName, IpLimits, UserLimitName, UserLimits } from "./rateLimit";
 
-import { appSettingService, isError, logError, newError, staffCan } from "@caretook/data";
+import { appSettingService, countServerError, isError, logError, newError, staffCan } from "@caretook/data";
 import { twoFactorRequirement } from "@caretook/data/domain";
 import { ORPCError, os } from "@orpc/server";
 import { toORPCError, unwrap } from "./errors";
@@ -96,7 +96,8 @@ const isServerFailure = (error: unknown) => !(error instanceof ORPCError) || err
  * Logs every server failure once, through `logError`: the AppError's code
  * (or the thrown error's class), the procedure, the actor and the group.
  * Never the input, the message or `meta` (security review S-8). 4xx errors
- * are the caller's and aren't logged.
+ * are the caller's and aren't logged. Each logged failure is also counted
+ * (`countServerError`, for the health check), which never throws.
  */
 export const logFailures = os.$context<ApiContext>().middleware(async ({ context, path, next }, input) => {
   try {
@@ -109,6 +110,7 @@ export const logFailures = os.$context<ApiContext>().middleware(async ({ context
         actorId: (context.authUser ?? context.getAuthUser?.resolved())?.id,
         groupId: groupIdOf(input),
       });
+      await countServerError();
     }
     throw error;
   }
