@@ -13,7 +13,10 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { DEPLOY_ENV_VARIABLES } from "../../apps/web/app/.server/deployEnv.ts";
-import { parseYaml } from "../../packages/data/src/db/roles/syncConfig.ts";
+import { parseYaml as parseYamlStrict } from "../../packages/data/src/db/roles/syncConfig.ts";
+
+/** The reader refuses an inline `{}` (the watch's empty permissions); those lines are checked as text. */
+const parseYaml = (text) => parseYamlStrict(text.replace(/^permissions: \{\}$/m, "permissions:"));
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const read = (path) => readFileSync(`${root}${path}`, "utf8");
@@ -56,8 +59,7 @@ describe("the deploy workflows", () => {
   });
 
   it.each([...WORKFLOWS, ...ACTIONS])("%s parses", (path) => {
-    // The reader refuses an inline `{}` (the watch's empty permissions).
-    const doc = parseYaml(read(path).replace(/^permissions: \{\}$/m, "permissions:"));
+    const doc = parseYaml(read(path));
     expect(doc).toBeTypeOf("object");
     if (path.includes("/workflows/")) {
       expect(doc).toHaveProperty("on");
@@ -802,8 +804,7 @@ describe("the pinned deploy tools", () => {
 
 describe("the production watch workflow", () => {
   const text = read(".github/workflows/watch.yml");
-  // The sync config's YAML reader refuses an inline `{}`: the empty permissions are checked as text.
-  const doc = parseYaml(text.replace(/^permissions: \{\}$/m, "permissions:"));
+  const doc = parseYaml(text);
   const step = doc.jobs.watch.steps[0];
 
   it("runs every 15 minutes and by hand, in the production-watch environment", () => {
