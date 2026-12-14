@@ -1,0 +1,6640 @@
+{
+  "name": "symptoms-dictated",
+  "kind": "symptom",
+  "voice": "dictated",
+  "version": 1,
+  "date": "2026-12-14",
+  "prompt": "You write realistic lines that people who look after someone at home put into a care diary on their phone, and for each line what a person would expect to see saved. Everything is made up: no real people, no real health records.\n\nThe voice is DICTATED. Write each line the way a phone's speech-to-text writes down what someone said out loud: a capital at the start and often a period at the end, whole words and no short forms, numbers often as words (\"seven out of ten\", \"a four\") and sometimes as digits, clock times as it writes them (\"2 PM\", \"2:30 p.m.\", \"two thirty\"), filler words (\"um\", \"uh\", \"okay so\", \"like\"), people correcting themselves, commas in odd places or none at all, now and then a word heard wrong. Vary all of this from line to line.\n\nIt is now Thursday, November 19, 2026 at 3:20 PM. The day is written 2026-11-19, the time 15:20.\n\nThe medications of the person being cared for:\n- Metformin 500 mg; the usual amount is 1 tablet; directions: \"With breakfast\"\n- Lisinopril 10 mg; the usual amount is 1 tablet\n- Acetaminophen 500 mg; the usual amount is 2 tablets; directions: \"Tylenol, as needed for pain\"\n- Atorvastatin 20 mg; no usual amount is noted; directions: \"Lipitor, at bedtime\"\n- Furosemide 40 mg; the usual amount is 1 tablet; directions: \"Lasix, for swelling\"\n- Donepezil 5 mg; no usual amount is noted\n- Lactulose; the usual amount is 15 ml; directions: \"Syrup, after dinner\"\n- Latanoprost 0.005%; the usual amount is 1 drop; directions: \"In each eye\"\n\nThe people who share the care: Sam Rivera, Jo Okafor, Nina Patel.\n\nThe doctors and places of care: Dr. Sandra Lee, Dr. Elena Alvarez, Riverside Dialysis.\n\nThe daily medication rounds:\n- Morning meds, at 08:00\n- Noon meds, at 12:00\n- Evening meds, at 18:00\n- Bedtime meds, at 21:00\n\nSymptoms noted before, by these names: Pain, Headache, Nausea, Dizziness, Fatigue, Shortness of breath, Cough, Swelling, Confusion, Trouble sleeping. Others can come up too.\n\nWrite a JSON array of phrases. A phrase is:\n\n{\n  \"id\": \"a short id, different for every phrase\",\n  \"line\": \"what the person types or says\",\n  \"persona\": \"who is speaking\",\n  \"style\": \"how they put it\",\n  \"cell\": \"which things the line says\",\n  \"expected\": [the entries a person would expect to see saved]\n}\n\nAn entry is a dose or a symptom. Leave out what the line doesn't say.\n\nDose: { \"kind\": \"dose\", \"medication\": a name from the list above, spelled as there,\n  \"status\": \"given\" or \"skipped\" or \"refused\", \"amount\": \"2 tablets\", \"note\": \"anything else worth keeping\", \"time\": a time }\n\nSymptom: { \"kind\": \"symptom\", \"name\": \"Headache\", or [\"Headache\", \"Head pain\"] when several names are right,\n  \"severity\": a whole number from 0 to 10, \"note\": \"anything else worth keeping\", \"time\": a time }\n\nA time is one of these, and every entry has one:\n- \"now\", when the line says no time;\n- { \"day\": \"2026-11-19\", \"at\": \"08:00\" }, a day and a 24-hour time;\n- { \"day\": \"2026-11-19\", \"part\": \"morning\" }, when only a part of the day is said: morning is 5:00 to 12:00, afternoon is 12:00 to 17:00, evening is 17:00 to 21:00, night is 21:00 to 5:00. A night belongs to the day it starts on;\n- { \"day\": \"2026-11-19\" }, when only a day is said.\n\nTHIS LIST IS SYMPTOMS ONLY. Every line records exactly one symptom, so \"expected\" holds exactly one symptom entry. What a person can record about a symptom:\n- what it is. Give every spelling of its name a person would accept, best first, as an array: the plain name, the name in the line's own words, the name from the list of symptoms noted before when it is the same thing. Use those names often, and plenty of others too (itching, fever, chills, constipation, heartburn, cramps, tremor, rash, blurry vision, poor appetite, agitation, and so on);\n- how bad it is, a whole number from 0 to 10, only when the line gives a number. Never turn words like \"bad\" or \"mild\" into a number; they are something worth keeping in the note;\n- where in the body (kept in the note, or in the name if it is naturally part of it: then give both spellings);\n- when it happened. Everything has already happened or is going on now; nothing is later than the time given above as now;\n- what went with it: what set it off, what helped, what came along with it. That goes in the note, not in a second entry.\nWrite the note in the line's own words, only the words worth keeping: no filler, not who it is about (\"mom\", \"she\"), not what another field already says, no final period.\n\nTHE GRID. Fill it evenly. \"persona\", \"style\" and \"cell\" must be exactly one of these strings.\n- persona: \"daughter in a hurry\", \"paid caretaker\", \"grandfather\" (looks after his wife), \"nurse friend\"\n- style: \"clipped\" (a few words), \"full sentence\", \"chatty\" (rambling, with words that don't matter), \"with a slip\" (a misheard word, a false start, or a correction)\n- cell: what the line says besides the symptom itself, and nothing more: \"symptom alone\", \"how bad\", \"where\", \"when\", \"what went with it\", \"how bad and where\", \"how bad and when\"\nThat is 4 x 4 x 7 = 112 combinations. One batch has each combination exactly once.\n\nWrite three batches, 336 lines. Ids are \"sd-001\" to \"sd-336\". No two lines may be the same once case, spaces and punctuation are dropped, and across batches the lines for one combination should differ in symptom, wording and order of the parts (the number first, the time first, the place last, and so on), the way different people on different days would. In \"when\" cells mix clock times, parts of the day, yesterday, last night, weekdays, \"an hour ago\", and the like, and work out the day and time with care. Think about each expected entry on its own: what would the person who wrote this line want to find in the diary? If two answers seem possible, pick the one most people would expect.\n\nWrite the lines yourself, one by one: no script that fills templates.",
+  "phrases": [
+    {
+      "id": "sd-001",
+      "line": "Mom's nauseous.",
+      "persona": "daughter in a hurry",
+      "style": "clipped",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Nausea", "Nauseous"],
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2197"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-002",
+      "line": "Headache, six out of ten.",
+      "persona": "daughter in a hurry",
+      "style": "clipped",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Headache", "Head pain"],
+          "severity": 6,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-003",
+      "line": "Itchy rash on her left forearm",
+      "persona": "daughter in a hurry",
+      "style": "clipped",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Rash", "Itchy rash", "Itching"],
+          "note": "left forearm",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2200"
+      }
+    },
+    {
+      "id": "sd-004",
+      "line": "Dizzy at 2 PM.",
+      "persona": "daughter in a hurry",
+      "style": "clipped",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Dizziness", "Dizzy"],
+          "time": {
+            "day": "2026-11-19",
+            "at": "14:00"
+          }
+        }
+      ]
+    },
+    {
+      "id": "sd-005",
+      "line": "Heartburn after the chili.",
+      "persona": "daughter in a hurry",
+      "style": "clipped",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Heartburn", "Acid reflux"],
+          "note": "after the chili",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1189"
+      }
+    },
+    {
+      "id": "sd-006",
+      "line": "Right hip pain, seven.",
+      "persona": "daughter in a hurry",
+      "style": "clipped",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Right hip pain",
+          "severity": 7,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-007",
+      "line": "Fatigue last night, eight out of 10.",
+      "persona": "daughter in a hurry",
+      "style": "clipped",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Fatigue", "Tiredness"],
+          "severity": 8,
+          "time": {
+            "day": "2026-11-18",
+            "part": "night"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-008",
+      "line": "Dad is having the chills.",
+      "persona": "daughter in a hurry",
+      "style": "full sentence",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Chills",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-009",
+      "line": "Mom says her stomach cramps are a five out of ten.",
+      "persona": "daughter in a hurry",
+      "style": "full sentence",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Stomach cramps", "Cramps", "Abdominal cramps"],
+          "severity": 5,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-010",
+      "line": "Dad has some numbness in the fingers of his right hand.",
+      "persona": "daughter in a hurry",
+      "style": "full sentence",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Numbness", "Numb fingers"],
+          "note": "fingers of his right hand",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2200"
+      }
+    },
+    {
+      "id": "sd-011",
+      "line": "Mom was confused yesterday evening.",
+      "persona": "daughter in a hurry",
+      "style": "full sentence",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Confusion", "Confused"],
+          "time": {
+            "day": "2026-11-18",
+            "part": "evening"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2201"
+      }
+    },
+    {
+      "id": "sd-012",
+      "line": "Dad got short of breath carrying the laundry up the stairs.",
+      "persona": "daughter in a hurry",
+      "style": "full sentence",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Shortness of breath", "Short of breath"],
+          "note": "carrying the laundry up the stairs",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2200"
+      }
+    },
+    {
+      "id": "sd-013",
+      "line": "The pain in Mom's lower back is a nine out of ten.",
+      "persona": "daughter in a hurry",
+      "style": "full sentence",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Back pain", "Pain", "Lower back pain"],
+          "severity": 9,
+          "note": "lower back",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-014",
+      "line": "At 11:30 a.m. Mom rated her nausea a four.",
+      "persona": "daughter in a hurry",
+      "style": "full sentence",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Nausea",
+          "severity": 4,
+          "time": {
+            "day": "2026-11-19",
+            "at": "11:30"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-015",
+      "line": "Okay so I'm about to run out the door, I have like two minutes, but um, Dad's got a cough, so I'm just putting that in here.",
+      "persona": "daughter in a hurry",
+      "style": "chatty",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Cough", "Coughing"],
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-016",
+      "line": "Hi, quick one from the car, I asked Mom about the itching and she goes oh I don't know, honey, and then she finally said it's a three out of ten.",
+      "persona": "daughter in a hurry",
+      "style": "chatty",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Itching", "Itchiness"],
+          "severity": 3,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-017",
+      "line": "So I'm helping Mom with her socks, and I've got a work call coming up, but anyway both her ankles are swollen, just so everybody knows.",
+      "persona": "daughter in a hurry",
+      "style": "chatty",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Swelling", "Swollen ankles", "Ankle swelling"],
+          "note": "both ankles",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-018",
+      "line": "Okay I forgot to put this in because the kids had practice and it was just crazy, but um Dad threw up on Tuesday.",
+      "persona": "daughter in a hurry",
+      "style": "chatty",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Vomiting", "Threw up"],
+          "time": {
+            "day": "2026-11-17"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-019",
+      "line": "Alright so I'm typing, well, talking, whatever, Mom got a headache and I'm pretty sure it's because the neighbors were running that leaf blower, and um, a cold cloth helped.",
+      "persona": "daughter in a hurry",
+      "style": "chatty",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Headache",
+          "note": "neighbors were running leaf blower, a cold cloth helped",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-020",
+      "line": "Okay so like, I'm in the kitchen, the pasta's boiling over, and Dad yells that his left knee hurts, and I say how much, and he says um, six out of ten.",
+      "persona": "daughter in a hurry",
+      "style": "chatty",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Knee pain", "Pain", "Left knee pain"],
+          "severity": 6,
+          "note": "left knee",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-021",
+      "line": "So before I forget, because I forget everything these days, this morning Mom had some dizziness and I made her give me a number, and it was a five, so there you go.",
+      "persona": "daughter in a hurry",
+      "style": "chatty",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Dizziness",
+          "severity": 5,
+          "time": {
+            "day": "2026-11-19",
+            "part": "morning"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-022",
+      "line": "Dad is constant pated. Constipated.",
+      "persona": "daughter in a hurry",
+      "style": "with a slip",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Constipation", "Constipated"],
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-023",
+      "line": "Mom's anxiety is a seven, no sorry, an eight out of ten.",
+      "persona": "daughter in a hurry",
+      "style": "with a slip",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Anxiety", "Anxious"],
+          "severity": 8,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-024",
+      "line": "Mom has a bruise on her left, wait, right shin.",
+      "persona": "daughter in a hurry",
+      "style": "with a slip",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Bruise", "Bruising"],
+          "note": "right shin",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-025",
+      "line": "Dad had a nose bleed at nine, no, at 10 this morning.",
+      "persona": "daughter in a hurry",
+      "style": "with a slip",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Nosebleed", "Nose bleed"],
+          "time": {
+            "day": "2026-11-19",
+            "at": "10:00"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-026",
+      "line": "Mom felt knock us, um, nauseous after the car ride",
+      "persona": "daughter in a hurry",
+      "style": "with a slip",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Nausea", "Nauseous"],
+          "note": "after the car ride",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-027",
+      "line": "Dad's got tooth ache, upper left, um, a four. No, he's saying five.",
+      "persona": "daughter in a hurry",
+      "style": "with a slip",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Toothache", "Tooth pain", "Pain"],
+          "severity": 5,
+          "note": "upper left",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-028",
+      "line": "Yesterday, no, Monday, Mom's short nose of breath was a six out of ten.",
+      "persona": "daughter in a hurry",
+      "style": "with a slip",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Shortness of breath",
+          "severity": 6,
+          "time": {
+            "day": "2026-11-16"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-029",
+      "line": "Client is fatigued.",
+      "persona": "paid caretaker",
+      "style": "clipped",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Fatigue", "Fatigued", "Tiredness"],
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2197"
+      }
+    },
+    {
+      "id": "sd-030",
+      "line": "Pain level four.",
+      "persona": "paid caretaker",
+      "style": "clipped",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Pain",
+          "severity": 4,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-031",
+      "line": "Redness, right heel.",
+      "persona": "paid caretaker",
+      "style": "clipped",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Redness", "Skin redness"],
+          "note": "right heel",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2198"
+      }
+    },
+    {
+      "id": "sd-032",
+      "line": "9:15 a.m., coughing.",
+      "persona": "paid caretaker",
+      "style": "clipped",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Cough", "Coughing"],
+          "time": {
+            "day": "2026-11-19",
+            "at": "09:15"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2199"
+      }
+    },
+    {
+      "id": "sd-033",
+      "line": "Agitated during her bath.",
+      "persona": "paid caretaker",
+      "style": "clipped",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Agitation", "Agitated"],
+          "note": "during her bath",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1189"
+      }
+    },
+    {
+      "id": "sd-034",
+      "line": "Three out of ten pain, left shoulder.",
+      "persona": "paid caretaker",
+      "style": "clipped",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Shoulder pain", "Pain", "Left shoulder pain"],
+          "severity": 3,
+          "note": "left shoulder",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-035",
+      "line": "Noon, dizziness, seven out of 10.",
+      "persona": "paid caretaker",
+      "style": "clipped",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Dizziness",
+          "severity": 7,
+          "time": {
+            "day": "2026-11-19",
+            "at": "12:00"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-036",
+      "line": "Mr. Alden is complaining of a sore throat.",
+      "persona": "paid caretaker",
+      "style": "full sentence",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Sore throat", "Throat pain"],
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2200"
+      }
+    },
+    {
+      "id": "sd-037",
+      "line": "The client gave her headache a two out of ten.",
+      "persona": "paid caretaker",
+      "style": "full sentence",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Headache",
+          "severity": 2,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-038",
+      "line": "I noticed some swelling around his left eye.",
+      "persona": "paid caretaker",
+      "style": "full sentence",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Swelling", "Eye swelling", "Swollen eye"],
+          "note": "around his left eye",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2200"
+      }
+    },
+    {
+      "id": "sd-039",
+      "line": "She had trouble sleeping last night.",
+      "persona": "paid caretaker",
+      "style": "full sentence",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Trouble sleeping", "Insomnia"],
+          "time": {
+            "day": "2026-11-18",
+            "part": "night"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2198"
+      }
+    },
+    {
+      "id": "sd-040",
+      "line": "He became lightheaded when he stood up from the recliner.",
+      "persona": "paid caretaker",
+      "style": "full sentence",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Lightheadedness", "Dizziness", "Lightheaded"],
+          "note": "when he stood up from the recliner",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2200"
+      }
+    },
+    {
+      "id": "sd-041",
+      "line": "She rates the cramps in her right calf at eight out of ten.",
+      "persona": "paid caretaker",
+      "style": "full sentence",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Cramps", "Calf cramps", "Leg cramps"],
+          "severity": 8,
+          "note": "right calf",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-042",
+      "line": "Yesterday at 4:30 p.m. his nausea was a six out of ten.",
+      "persona": "paid caretaker",
+      "style": "full sentence",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Nausea",
+          "severity": 6,
+          "time": {
+            "day": "2026-11-18",
+            "at": "16:30"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-043",
+      "line": "Okay so this is me checking in, um, we just finished our puzzle, the one with the boats, and she's got the hiccups, bless her.",
+      "persona": "paid caretaker",
+      "style": "chatty",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Hiccups",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-044",
+      "line": "Alright, um, so I always ask him for a number because the family likes to have one, and for the shortness of breath, let me see, he told me five out of ten.",
+      "persona": "paid caretaker",
+      "style": "chatty",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Shortness of breath",
+          "severity": 5,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-045",
+      "line": "So we were watching her game show and she keeps wanting me to look, and I looked, and um, her skin is dry on both elbows, so I thought I'd write that down.",
+      "persona": "paid caretaker",
+      "style": "chatty",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Dry skin",
+          "note": "both elbows",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-046",
+      "line": "I meant to log this earlier but the phone was on the charger and you know how that goes, anyway he was having tremors about an hour ago.",
+      "persona": "paid caretaker",
+      "style": "chatty",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Tremor", "Tremors", "Shaking"],
+          "time": {
+            "day": "2026-11-19",
+            "at": "14:20"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-047",
+      "line": "Okay so, um, he's a sweetheart, he never complains, but he did get a stomach ache after he drank that big glass of milk, and then the heating pad helped, so that's good.",
+      "persona": "paid caretaker",
+      "style": "chatty",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Stomach ache", "Stomach pain", "Pain"],
+          "note": "after he drank a big glass of milk, the heating pad helped",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-048",
+      "line": "So her daughter asked me to keep track, and I'm happy to, so um, the itching on her back, she says like a four out of ten, and that's what I've got.",
+      "persona": "paid caretaker",
+      "style": "chatty",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Itching", "Itchy back"],
+          "severity": 4,
+          "note": "back",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-049",
+      "line": "Let me see, it was Wednesday morning, I remember because the trash truck was coming by, and he told me his fatigue was a nine, and I said a nine, really, and he said yes.",
+      "persona": "paid caretaker",
+      "style": "chatty",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Fatigue",
+          "severity": 9,
+          "time": {
+            "day": "2026-11-18",
+            "part": "morning"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-050",
+      "line": "She has a favor, I mean a fever.",
+      "persona": "paid caretaker",
+      "style": "with a slip",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Fever",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-051",
+      "line": "His cough is a, um, a three, correction, a two out of ten.",
+      "persona": "paid caretaker",
+      "style": "with a slip",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Cough",
+          "severity": 2,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-052",
+      "line": "She has tingling in her left foot, sorry, both feet.",
+      "persona": "paid caretaker",
+      "style": "with a slip",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Tingling", "Tingling feet"],
+          "note": "both feet",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-053",
+      "line": "Client had die a rhea at 1 PM, no, 1:30 p.m.",
+      "persona": "paid caretaker",
+      "style": "with a slip",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Diarrhea",
+          "time": {
+            "day": "2026-11-19",
+            "at": "13:30"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-054",
+      "line": "Confusion, she was asking where her sister was, no I'm sorry, her brother.",
+      "persona": "paid caretaker",
+      "style": "with a slip",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Confusion",
+          "note": "asking where her brother was",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-055",
+      "line": "He has pane in his right wrist, seven out of ten.",
+      "persona": "paid caretaker",
+      "style": "with a slip",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Wrist pain", "Pain", "Right wrist pain"],
+          "severity": 7,
+          "note": "right wrist",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-056",
+      "line": "Headache was a five at 10, uh, let me fix that, at 11 AM.",
+      "persona": "paid caretaker",
+      "style": "with a slip",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Headache",
+          "severity": 5,
+          "time": {
+            "day": "2026-11-19",
+            "at": "11:00"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-057",
+      "line": "She's dizzy.",
+      "persona": "grandfather",
+      "style": "clipped",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Dizziness", "Dizzy"],
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2197"
+      }
+    },
+    {
+      "id": "sd-058",
+      "line": "Her nausea, a seven.",
+      "persona": "grandfather",
+      "style": "clipped",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Nausea",
+          "severity": 7,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-059",
+      "line": "My wife's neck is stiff.",
+      "persona": "grandfather",
+      "style": "clipped",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Stiff neck", "Stiffness", "Neck stiffness"],
+          "note": "neck",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2203"
+      }
+    },
+    {
+      "id": "sd-060",
+      "line": "Yesterday, no appetite.",
+      "persona": "grandfather",
+      "style": "clipped",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Poor appetite", "No appetite", "Loss of appetite"],
+          "time": {
+            "day": "2026-11-18"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2198"
+      }
+    },
+    {
+      "id": "sd-061",
+      "line": "Coughing, worse lying down.",
+      "persona": "grandfather",
+      "style": "clipped",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Cough", "Coughing"],
+          "note": "worse lying down",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2199"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-062",
+      "line": "Both knees ache. Eight.",
+      "persona": "grandfather",
+      "style": "clipped",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Knee pain", "Pain", "Aching knees"],
+          "severity": 8,
+          "note": "both knees",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-063",
+      "line": "Headache Sunday, a six.",
+      "persona": "grandfather",
+      "style": "clipped",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Headache",
+          "severity": 6,
+          "time": {
+            "day": "2026-11-15"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-064",
+      "line": "My wife is feeling short of breath.",
+      "persona": "grandfather",
+      "style": "full sentence",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Shortness of breath", "Short of breath"],
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2200"
+      }
+    },
+    {
+      "id": "sd-065",
+      "line": "She tells me the heartburn is four out of ten.",
+      "persona": "grandfather",
+      "style": "full sentence",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Heartburn", "Acid reflux"],
+          "severity": 4,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-066",
+      "line": "There is a rash across her shoulders.",
+      "persona": "grandfather",
+      "style": "full sentence",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Rash",
+          "note": "across her shoulders",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2200"
+      }
+    },
+    {
+      "id": "sd-067",
+      "line": "At three o'clock this morning she was confused.",
+      "persona": "grandfather",
+      "style": "full sentence",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Confusion", "Confused"],
+          "time": {
+            "day": "2026-11-19",
+            "at": "03:00"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2201"
+      }
+    },
+    {
+      "id": "sd-068",
+      "line": "Her hands were shaking while she buttoned her blouse.",
+      "persona": "grandfather",
+      "style": "full sentence",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Shaking hands", "Tremor", "Shaking"],
+          "note": "while she buttoned her blouse",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2200"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-069",
+      "line": "My wife has a five out of ten earache in her right ear.",
+      "persona": "grandfather",
+      "style": "full sentence",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Earache", "Ear pain", "Pain"],
+          "severity": 5,
+          "note": "right ear",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-070",
+      "line": "Her pain was a nine on Saturday night.",
+      "persona": "grandfather",
+      "style": "full sentence",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Pain",
+          "severity": 9,
+          "time": {
+            "day": "2026-11-14",
+            "part": "night"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-071",
+      "line": "Well now, I'm not much good with these telephones, my grandson set this up for me, but uh, my wife is all worn out, that's what I wanted to say.",
+      "persona": "grandfather",
+      "style": "chatty",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Fatigue", "Worn out", "Tiredness"],
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-072",
+      "line": "Okay, uh, the doctor's girl told us to use numbers, one to ten, which I think is silly, but my wife says her dizziness is a two.",
+      "persona": "grandfather",
+      "style": "chatty",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Dizziness",
+          "severity": 2,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-073",
+      "line": "Let me put my glasses on. There we are. So, uh, my wife says she's got an itch on her scalp, and I had a look, and well, I can't see a thing up there.",
+      "persona": "grandfather",
+      "style": "chatty",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Itching", "Itchy scalp", "Itch"],
+          "note": "scalp",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-074",
+      "line": "Now we had the radio on, the old songs, and uh, I guess it was about two thirty, my wife got nauseous, yes, two thirty.",
+      "persona": "grandfather",
+      "style": "chatty",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Nausea", "Nauseous"],
+          "time": {
+            "day": "2026-11-19",
+            "at": "14:30"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-075",
+      "line": "You know she loves that garden, fifty one years she's had that garden, and uh, her back got sore from pulling weeds, and I told her, I said sit down, and the sitting helped.",
+      "persona": "grandfather",
+      "style": "chatty",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Back pain", "Sore back", "Pain"],
+          "note": "back, from pulling weeds, sitting helped",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-076",
+      "line": "Well, she didn't want me to fuss, she never does, but there's swelling in her left hand, and uh, I said from one to ten, dear, and she said three.",
+      "persona": "grandfather",
+      "style": "chatty",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Swelling", "Hand swelling", "Swollen hand"],
+          "severity": 3,
+          "note": "left hand",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-077",
+      "line": "I was going to write this on the calendar, but the pen ran dry, so here I am talking to the phone, uh, yesterday afternoon she had a cough, and we called it a five.",
+      "persona": "grandfather",
+      "style": "chatty",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Cough",
+          "severity": 5,
+          "time": {
+            "day": "2026-11-18",
+            "part": "afternoon"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-078",
+      "line": "My wife has a head egg. Headache.",
+      "persona": "grandfather",
+      "style": "with a slip",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Headache",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-079",
+      "line": "The constipation is a six. No, hold on, she says seven.",
+      "persona": "grandfather",
+      "style": "with a slip",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Constipation",
+          "severity": 7,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-080",
+      "line": "She has a saw spot on her tailbone.",
+      "persona": "grandfather",
+      "style": "with a slip",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Sore spot", "Sore", "Pain", "Soreness"],
+          "note": "tailbone",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2196"
+      }
+    },
+    {
+      "id": "sd-081",
+      "line": "She had a dizzy smell on Monday, uh, dizzy spell.",
+      "persona": "grandfather",
+      "style": "with a slip",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Dizziness", "Dizzy spell"],
+          "time": {
+            "day": "2026-11-16"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-082",
+      "line": "My wife was short of breadth after walking to the mail box.",
+      "persona": "grandfather",
+      "style": "with a slip",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Shortness of breath", "Short of breath"],
+          "note": "after walking to the mailbox",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2196"
+      }
+    },
+    {
+      "id": "sd-083",
+      "line": "Her right, no, I'm looking at it backwards, her left hip hurts, and it's a four.",
+      "persona": "grandfather",
+      "style": "with a slip",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Hip pain", "Pain", "Left hip pain"],
+          "severity": 4,
+          "note": "left hip",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-084",
+      "line": "Last night, no, night before last, her leg cramps were an eight.",
+      "persona": "grandfather",
+      "style": "with a slip",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Leg cramps", "Cramps"],
+          "severity": 8,
+          "time": {
+            "day": "2026-11-17",
+            "part": "night"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-085",
+      "line": "Edema noted.",
+      "persona": "nurse friend",
+      "style": "clipped",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Swelling", "Edema"],
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2198"
+      }
+    },
+    {
+      "id": "sd-086",
+      "line": "Fatigue, five over ten.",
+      "persona": "nurse friend",
+      "style": "clipped",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Fatigue",
+          "severity": 5,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-087",
+      "line": "Numbness, left side of face.",
+      "persona": "nurse friend",
+      "style": "clipped",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Numbness", "Facial numbness"],
+          "note": "left side of face",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2199"
+      }
+    },
+    {
+      "id": "sd-088",
+      "line": "Vomited at 6:45 a.m.",
+      "persona": "nurse friend",
+      "style": "clipped",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Vomiting", "Vomited"],
+          "time": {
+            "day": "2026-11-19",
+            "at": "06:45"
+          }
+        }
+      ],
+      "reviewed": true
+    },
+    {
+      "id": "sd-089",
+      "line": "Nausea with sweating.",
+      "persona": "nurse friend",
+      "style": "clipped",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Nausea",
+          "note": "with sweating",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1189"
+      }
+    },
+    {
+      "id": "sd-090",
+      "line": "Abdominal pain, lower right, six out of ten.",
+      "persona": "nurse friend",
+      "style": "clipped",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Abdominal pain", "Pain", "Stomach pain"],
+          "severity": 6,
+          "note": "lower right",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-091",
+      "line": "Shortness of breath, three out of ten, 8 AM.",
+      "persona": "nurse friend",
+      "style": "clipped",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Shortness of breath",
+          "severity": 3,
+          "time": {
+            "day": "2026-11-19",
+            "at": "08:00"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-092",
+      "line": "She is showing signs of confusion.",
+      "persona": "nurse friend",
+      "style": "full sentence",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Confusion",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2197"
+      }
+    },
+    {
+      "id": "sd-093",
+      "line": "On a scale of zero to ten, he puts his pain at a one.",
+      "persona": "nurse friend",
+      "style": "full sentence",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Pain",
+          "severity": 1,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-094",
+      "line": "He reports blurry vision in his right eye.",
+      "persona": "nurse friend",
+      "style": "full sentence",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Blurry vision", "Blurred vision"],
+          "note": "right eye",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2198"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-095",
+      "line": "She had a headache this morning.",
+      "persona": "nurse friend",
+      "style": "full sentence",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Headache",
+          "time": {
+            "day": "2026-11-19",
+            "part": "morning"
+          }
+        }
+      ]
+    },
+    {
+      "id": "sd-096",
+      "line": "His cough brought up some yellow phlegm.",
+      "persona": "nurse friend",
+      "style": "full sentence",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Cough", "Productive cough"],
+          "note": "brought up some yellow phlegm",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2200"
+      }
+    },
+    {
+      "id": "sd-097",
+      "line": "She describes the burning in the soles of her feet as a seven out of 10.",
+      "persona": "nurse friend",
+      "style": "full sentence",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Burning feet", "Burning", "Pain", "Foot pain"],
+          "severity": 7,
+          "note": "soles of her feet",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-098",
+      "line": "His anxiety was an eight out of ten at quarter past one.",
+      "persona": "nurse friend",
+      "style": "full sentence",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Anxiety",
+          "severity": 8,
+          "time": {
+            "day": "2026-11-19",
+            "at": "13:15"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-099",
+      "line": "Hey, so I stopped by with the casserole dish I borrowed, and um, I'm sitting with her and yeah, she's itchy, so I said I'd log it for you guys.",
+      "persona": "nurse friend",
+      "style": "chatty",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Itching", "Itchy", "Itchiness"],
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-100",
+      "line": "Okay, nurse hat on for a second, um, I asked about his nausea and you know how he shrugs everything off, so I pushed him a bit, and he said two out of ten.",
+      "persona": "nurse friend",
+      "style": "chatty",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Nausea",
+          "severity": 2,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-101",
+      "line": "So I brought her the magazines and we got to chatting, like we do, and um, she mentioned some pain between her shoulder blades, so I'm just making a note of it.",
+      "persona": "nurse friend",
+      "style": "chatty",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Pain", "Upper back pain", "Back pain"],
+          "note": "between her shoulder blades",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-102",
+      "line": "Sorry this is late, I've been on shift and I finally got to sit down, so um, for the record he was wheezing yesterday at 5 PM when I dropped in.",
+      "persona": "nurse friend",
+      "style": "chatty",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Wheezing",
+          "time": {
+            "day": "2026-11-18",
+            "at": "17:00"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-103",
+      "line": "Okay so fun visit, she beat me at cards twice, and um, she did get dizzy when she bent down for a card she dropped, and it passed after a glass of water.",
+      "persona": "nurse friend",
+      "style": "chatty",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Dizziness", "Dizzy"],
+          "note": "when she bent down for a card, passed after a glass of water",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-104",
+      "line": "So like, I'm no doctor, ha, but I did have a look at him, and he's got cramping in his left thigh, and um, he gave me a five out of ten for it.",
+      "persona": "nurse friend",
+      "style": "chatty",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Cramps", "Cramping", "Thigh cramps", "Leg cramps"],
+          "severity": 5,
+          "note": "left thigh",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-105",
+      "line": "I was chatting with her over tea and it came up that, um, on Friday her trouble sleeping was like a seven out of ten, and I said oh honey, you should've called me.",
+      "persona": "nurse friend",
+      "style": "chatty",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Trouble sleeping", "Insomnia"],
+          "severity": 7,
+          "time": {
+            "day": "2026-11-13"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-106",
+      "line": "He has a trimmer. Tremor, T R E M O R.",
+      "persona": "nurse friend",
+      "style": "with a slip",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Tremor",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-107",
+      "line": "Itching, four out of ten, scratch that, six out of ten.",
+      "persona": "nurse friend",
+      "style": "with a slip",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Itching",
+          "severity": 6,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-108",
+      "line": "She has pitting a demon, um, edema in both lower legs.",
+      "persona": "nurse friend",
+      "style": "with a slip",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Pitting edema", "Edema", "Swelling"],
+          "note": "both lower legs",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-109",
+      "line": "Heart palpitations around, what was it, 12:30, no, 12:45 p.m.",
+      "persona": "nurse friend",
+      "style": "with a slip",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Palpitations", "Heart palpitations"],
+          "time": {
+            "day": "2026-11-19",
+            "at": "12:45"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-110",
+      "line": "He was fatigued after die Alice's. Dialysis.",
+      "persona": "nurse friend",
+      "style": "with a slip",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Fatigue", "Fatigued"],
+          "note": "after dialysis",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-111",
+      "line": "Chest pain, left side, two out of ten, sorry, I misspoke, three out of ten.",
+      "persona": "nurse friend",
+      "style": "with a slip",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Chest pain", "Pain"],
+          "severity": 3,
+          "note": "left side",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-112",
+      "line": "Her swelling was a four on Monday, no, Tuesday evening.",
+      "persona": "nurse friend",
+      "style": "with a slip",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Swelling",
+          "severity": 4,
+          "time": {
+            "day": "2026-11-17",
+            "part": "evening"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-113",
+      "line": "Mom, short of breath.",
+      "persona": "daughter in a hurry",
+      "style": "clipped",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Shortness of breath", "Short of breath"],
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2199"
+      }
+    },
+    {
+      "id": "sd-114",
+      "line": "Dad's pain is an eight",
+      "persona": "daughter in a hurry",
+      "style": "clipped",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Pain",
+          "severity": 8,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-115",
+      "line": "Left foot, swollen.",
+      "persona": "daughter in a hurry",
+      "style": "clipped",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Swelling", "Swollen foot", "Foot swelling"],
+          "note": "left foot",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2203"
+      }
+    },
+    {
+      "id": "sd-116",
+      "line": "Yesterday morning, diarrhea.",
+      "persona": "daughter in a hurry",
+      "style": "clipped",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Diarrhea",
+          "time": {
+            "day": "2026-11-18",
+            "part": "morning"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2199"
+      }
+    },
+    {
+      "id": "sd-117",
+      "line": "Dizzy getting out of the shower.",
+      "persona": "daughter in a hurry",
+      "style": "clipped",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Dizziness", "Dizzy"],
+          "note": "getting out of the shower",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2200"
+      }
+    },
+    {
+      "id": "sd-118",
+      "line": "Four out of ten, sore left elbow.",
+      "persona": "daughter in a hurry",
+      "style": "clipped",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Sore left elbow", "Left elbow pain"],
+          "severity": 4,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-119",
+      "line": "1 PM headache, a three.",
+      "persona": "daughter in a hurry",
+      "style": "clipped",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Headache",
+          "severity": 3,
+          "time": {
+            "day": "2026-11-19",
+            "at": "13:00"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-120",
+      "line": "My mother is confused.",
+      "persona": "daughter in a hurry",
+      "style": "full sentence",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Confusion", "Confused"],
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2197"
+      }
+    },
+    {
+      "id": "sd-121",
+      "line": "Dad gave his tiredness a seven out of ten.",
+      "persona": "daughter in a hurry",
+      "style": "full sentence",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Fatigue", "Tiredness"],
+          "severity": 7,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-122",
+      "line": "Mom has a sore on the inside of her bottom lip.",
+      "persona": "daughter in a hurry",
+      "style": "full sentence",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Sore", "Mouth sore", "Lip sore"],
+          "note": "inside of her bottom lip",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2200"
+      }
+    },
+    {
+      "id": "sd-123",
+      "line": "Half an hour ago Dad started shivering.",
+      "persona": "daughter in a hurry",
+      "style": "full sentence",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Shivering", "Chills"],
+          "time": {
+            "day": "2026-11-19",
+            "at": "14:50"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2198"
+      }
+    },
+    {
+      "id": "sd-124",
+      "line": "Mom coughed all the way through dinner and some warm tea calmed it down.",
+      "persona": "daughter in a hurry",
+      "style": "full sentence",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Cough", "Coughing"],
+          "note": "all the way through dinner, warm tea calmed it down",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2200"
+      }
+    },
+    {
+      "id": "sd-125",
+      "line": "Dad says the itching on his chest is a two out of ten.",
+      "persona": "daughter in a hurry",
+      "style": "full sentence",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Itching", "Itchy chest"],
+          "severity": 2,
+          "note": "chest",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-126",
+      "line": "On Tuesday night Mom's heartburn was a six out of ten.",
+      "persona": "daughter in a hurry",
+      "style": "full sentence",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Heartburn",
+          "severity": 6,
+          "time": {
+            "day": "2026-11-17",
+            "part": "night"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-127",
+      "line": "Okay I'm in the school pickup line so this is gonna be quick, um, Mom called and she's dizzy, and oh my gosh, move, sir, okay, that's it, dizzy.",
+      "persona": "daughter in a hurry",
+      "style": "chatty",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Dizziness", "Dizzy"],
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-128",
+      "line": "So Dad did his whole it's nothing routine, and I'm like Dad, just pick a number, and um, for the nausea he picked nine, so I'm writing nine.",
+      "persona": "daughter in a hurry",
+      "style": "chatty",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Nausea",
+          "severity": 9,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-129",
+      "line": "Ugh, okay, I was painting Mom's nails, which she loves by the way, and I saw there's a rash on the back of her neck, so Sam or Jo, if you read this, now you know.",
+      "persona": "daughter in a hurry",
+      "style": "chatty",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Rash",
+          "note": "back of her neck",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-130",
+      "line": "I keep meaning to put this in, I swear my brain is mush, anyway, um, Dad had a cough on Sunday, and that's the whole update.",
+      "persona": "daughter in a hurry",
+      "style": "chatty",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Cough",
+          "time": {
+            "day": "2026-11-15"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-131",
+      "line": "So we had my cousin's kids over, total chaos, and um, Mom got super agitated with all the noise, and then I put her music on and she settled, thank goodness.",
+      "persona": "daughter in a hurry",
+      "style": "chatty",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Agitation", "Agitated"],
+          "note": "all the noise, settled with her music on",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-132",
+      "line": "I've got groceries in both arms so hopefully this thing can hear me, um, Dad says his big toe hurts, the right one, and he says it's a ten out of ten.",
+      "persona": "daughter in a hurry",
+      "style": "chatty",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Toe pain", "Pain", "Big toe pain"],
+          "severity": 10,
+          "note": "right big toe",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-133",
+      "line": "Okay so, what else, what else, oh right, yesterday at like 3 PM Mom was short of breath and I asked her and she said four out of ten, and now I really do have to go.",
+      "persona": "daughter in a hurry",
+      "style": "chatty",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Shortness of breath", "Short of breath"],
+          "severity": 4,
+          "time": {
+            "day": "2026-11-18",
+            "at": "15:00"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-134",
+      "line": "Mom's got heart bird. Heartburn.",
+      "persona": "daughter in a hurry",
+      "style": "with a slip",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Heartburn",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-135",
+      "line": "Dad's head ache is a five out of, wait he's shaking his head, a six.",
+      "persona": "daughter in a hurry",
+      "style": "with a slip",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Headache",
+          "severity": 6,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-136",
+      "line": "Mom has cramps in her left, her left calve.",
+      "persona": "daughter in a hurry",
+      "style": "with a slip",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Cramps", "Calf cramps", "Leg cramps"],
+          "note": "left calf",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-137",
+      "line": "Mom didn't sleep, uh, had trouble sleeping Monday night, no, Tuesday night.",
+      "persona": "daughter in a hurry",
+      "style": "with a slip",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Trouble sleeping", "Insomnia"],
+          "time": {
+            "day": "2026-11-17",
+            "part": "night"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-138",
+      "line": "Dad got a stomach egg, stomach ache, from the leftover shrimp.",
+      "persona": "daughter in a hurry",
+      "style": "with a slip",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Stomach ache", "Stomach pain", "Pain"],
+          "note": "from the leftover shrimp",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-139",
+      "line": "Pain in Mom's right thumb, I mean her pointer finger, right hand, six out of ten.",
+      "persona": "daughter in a hurry",
+      "style": "with a slip",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Finger pain", "Pain", "Hand pain"],
+          "severity": 6,
+          "note": "pointer finger, right hand",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-140",
+      "line": "This morning Dad's dizziness was an ate out of ten.",
+      "persona": "daughter in a hurry",
+      "style": "with a slip",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Dizziness",
+          "severity": 8,
+          "time": {
+            "day": "2026-11-19",
+            "part": "morning"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-141",
+      "line": "Constipated.",
+      "persona": "paid caretaker",
+      "style": "clipped",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Constipation", "Constipated"],
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-142",
+      "line": "Cough, seven out of ten.",
+      "persona": "paid caretaker",
+      "style": "clipped",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Cough",
+          "severity": 7,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-143",
+      "line": "Skin tear on right forearm",
+      "persona": "paid caretaker",
+      "style": "clipped",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Skin tear",
+          "note": "right forearm",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2198"
+      }
+    },
+    {
+      "id": "sd-144",
+      "line": "Nausea at 10:20 a.m.",
+      "persona": "paid caretaker",
+      "style": "clipped",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Nausea",
+          "time": {
+            "day": "2026-11-19",
+            "at": "10:20"
+          }
+        }
+      ]
+    },
+    {
+      "id": "sd-145",
+      "line": "Short of breath on the stairs.",
+      "persona": "paid caretaker",
+      "style": "clipped",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Shortness of breath", "Short of breath"],
+          "note": "on the stairs",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2200"
+      }
+    },
+    {
+      "id": "sd-146",
+      "line": "Swelling, left ankle, five.",
+      "persona": "paid caretaker",
+      "style": "clipped",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Swelling", "Swollen ankle", "Ankle swelling"],
+          "severity": 5,
+          "note": "left ankle",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-147",
+      "line": "Yesterday, pain, nine out of ten.",
+      "persona": "paid caretaker",
+      "style": "clipped",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Pain",
+          "severity": 9,
+          "time": {
+            "day": "2026-11-18"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-148",
+      "line": "The client has a runny nose.",
+      "persona": "paid caretaker",
+      "style": "full sentence",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Runny nose",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2198"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-149",
+      "line": "He says that his dizziness is a six.",
+      "persona": "paid caretaker",
+      "style": "full sentence",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Dizziness",
+          "severity": 6,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-150",
+      "line": "She has a blister on her left heel.",
+      "persona": "paid caretaker",
+      "style": "full sentence",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Blister",
+          "note": "left heel",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2198"
+      }
+    },
+    {
+      "id": "sd-151",
+      "line": "Mrs. Whitlow was agitated yesterday afternoon.",
+      "persona": "paid caretaker",
+      "style": "full sentence",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Agitation", "Agitated"],
+          "time": {
+            "day": "2026-11-18",
+            "part": "afternoon"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2201"
+      }
+    },
+    {
+      "id": "sd-152",
+      "line": "His headache came on after he read the newspaper without his glasses.",
+      "persona": "paid caretaker",
+      "style": "full sentence",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Headache",
+          "note": "came on after he read the newspaper without his glasses",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2200"
+      }
+    },
+    {
+      "id": "sd-153",
+      "line": "The client reports a four out of ten pain in her right knee.",
+      "persona": "paid caretaker",
+      "style": "full sentence",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Knee pain", "Pain", "Right knee pain"],
+          "severity": 4,
+          "note": "right knee",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-154",
+      "line": "His fatigue was an eight out of ten when I arrived at 8:30 this morning.",
+      "persona": "paid caretaker",
+      "style": "full sentence",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Fatigue",
+          "severity": 8,
+          "time": {
+            "day": "2026-11-19",
+            "at": "08:30"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2200"
+      }
+    },
+    {
+      "id": "sd-155",
+      "line": "Hello, um, this is for the family, so I got her all tucked in with the blue blanket, and she's telling me her mouth is dry, so dry mouth, um, that's it, thank you.",
+      "persona": "paid caretaker",
+      "style": "chatty",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Dry mouth",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-156",
+      "line": "Okay so we did the faces chart, you know, with the smiley faces, he gets a kick out of that, and um, he pointed to the two for his headache.",
+      "persona": "paid caretaker",
+      "style": "chatty",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Headache",
+          "severity": 2,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-157",
+      "line": "So I was putting lotion on her, the lavender one she likes, and, um, I saw a bruise on her left hip, and I always write those down, it's just my habit.",
+      "persona": "paid caretaker",
+      "style": "chatty",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Bruise", "Bruising"],
+          "note": "left hip",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-158",
+      "line": "Let me back up, my day's been a blur, the plumber was here, um, but at twelve thirty he was having chills, so I got that written on my napkin.",
+      "persona": "paid caretaker",
+      "style": "chatty",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Chills",
+          "time": {
+            "day": "2026-11-19",
+            "at": "12:30"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-159",
+      "line": "So um, we took our little walk to the corner and back, it's so nice out, and her legs got weak on the way home, and she sat on the neighbor's bench and that helped.",
+      "persona": "paid caretaker",
+      "style": "chatty",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Weakness", "Weak legs", "Leg weakness"],
+          "note": "on the way home from a walk, sitting helped",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-160",
+      "line": "I asked him three times because he likes to tell stories, um, something about a fishing boat, but anyway the pain is in his upper back, and it's a seven, he was clear on the seven.",
+      "persona": "paid caretaker",
+      "style": "chatty",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Back pain", "Pain", "Upper back pain"],
+          "severity": 7,
+          "note": "upper back",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-161",
+      "line": "Okay, um, going through my notes here, I have terrible handwriting, so Monday afternoon, itching, and it says three out of ten, yeah, that's a three.",
+      "persona": "paid caretaker",
+      "style": "chatty",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Itching",
+          "severity": 3,
+          "time": {
+            "day": "2026-11-16",
+            "part": "afternoon"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-162",
+      "line": "He has nausea, no, let me start over, he has dizziness.",
+      "persona": "paid caretaker",
+      "style": "with a slip",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Dizziness",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-163",
+      "line": "Her cramps are for out of ten.",
+      "persona": "paid caretaker",
+      "style": "with a slip",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Cramps",
+          "severity": 4,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-164",
+      "line": "There's a rush on his belly. Rash, not rush.",
+      "persona": "paid caretaker",
+      "style": "with a slip",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Rash",
+          "note": "belly",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-165",
+      "line": "She was confused at a quarter to two, no, a quarter to three.",
+      "persona": "paid caretaker",
+      "style": "with a slip",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Confusion", "Confused"],
+          "time": {
+            "day": "2026-11-19",
+            "at": "14:45"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-166",
+      "line": "He was coffin after he drank his juice too fast, coughing, I mean.",
+      "persona": "paid caretaker",
+      "style": "with a slip",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Cough", "Coughing"],
+          "note": "after he drank his juice too fast",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-167",
+      "line": "Client has numbness in her left hand, um, five out of ten, no, the right hand, five out of ten.",
+      "persona": "paid caretaker",
+      "style": "with a slip",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Numbness", "Numb hand", "Hand numbness"],
+          "severity": 5,
+          "note": "right hand",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-168",
+      "line": "Her no see uh, nausea, was a seven at nine forty five this morning.",
+      "persona": "paid caretaker",
+      "style": "with a slip",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Nausea",
+          "severity": 7,
+          "time": {
+            "day": "2026-11-19",
+            "at": "09:45"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-169",
+      "line": "She's got a cough.",
+      "persona": "grandfather",
+      "style": "clipped",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Cough",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2197"
+      }
+    },
+    {
+      "id": "sd-170",
+      "line": "Tired. Nine out of ten.",
+      "persona": "grandfather",
+      "style": "clipped",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Fatigue", "Tired", "Tiredness"],
+          "severity": 9,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-171",
+      "line": "Right shoulder's hurting her.",
+      "persona": "grandfather",
+      "style": "clipped",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Shoulder pain", "Pain", "Right shoulder pain"],
+          "note": "right shoulder",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2203"
+      }
+    },
+    {
+      "id": "sd-172",
+      "line": "Headache, two hours ago.",
+      "persona": "grandfather",
+      "style": "clipped",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Headache",
+          "time": {
+            "day": "2026-11-19",
+            "at": "13:20"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2199"
+      }
+    },
+    {
+      "id": "sd-173",
+      "line": "Swollen feet, too much salt.",
+      "persona": "grandfather",
+      "style": "clipped",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Swollen feet", "Foot swelling"],
+          "note": "too much salt",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2199"
+      }
+    },
+    {
+      "id": "sd-174",
+      "line": "Sore gums, a three.",
+      "persona": "grandfather",
+      "style": "clipped",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Sore gums", "Gum pain"],
+          "severity": 3,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-175",
+      "line": "Dizzy at noon. A four.",
+      "persona": "grandfather",
+      "style": "clipped",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Dizziness", "Dizzy"],
+          "severity": 4,
+          "time": {
+            "day": "2026-11-19",
+            "at": "12:00"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-176",
+      "line": "My wife has an upset stomach.",
+      "persona": "grandfather",
+      "style": "full sentence",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Upset stomach", "Nausea", "Indigestion"],
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2198"
+      }
+    },
+    {
+      "id": "sd-177",
+      "line": "She would call the pain a five out of ten.",
+      "persona": "grandfather",
+      "style": "full sentence",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Pain",
+          "severity": 5,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-178",
+      "line": "My wife has ringing in her left ear.",
+      "persona": "grandfather",
+      "style": "full sentence",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Ringing in the ear", "Tinnitus", "Ear ringing", "Ringing"],
+          "note": "left ear",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2198"
+      }
+    },
+    {
+      "id": "sd-179",
+      "line": "She was sick to her stomach on Friday evening.",
+      "persona": "grandfather",
+      "style": "full sentence",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Nausea", "Sick to her stomach", "Upset stomach"],
+          "time": {
+            "day": "2026-11-13",
+            "part": "evening"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2200"
+      }
+    },
+    {
+      "id": "sd-180",
+      "line": "She gets confused whenever the television is too loud, and holding her hand settles her.",
+      "persona": "grandfather",
+      "style": "full sentence",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Confusion", "Confused"],
+          "note": "whenever the television is too loud, holding her hand settles her",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "question",
+        "ask": "The line says what brings a symptom on, or that it is easing, and not that it is happening now. Should Jot log the symptom now with those words as its note, or keep the line as a note?"
+      }
+    },
+    {
+      "id": "sd-181",
+      "line": "The cramp in her left foot is a seven out of ten, she tells me.",
+      "persona": "grandfather",
+      "style": "full sentence",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Cramps", "Cramp", "Foot cramp"],
+          "severity": 7,
+          "note": "left foot",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-182",
+      "line": "Last night my wife's cough was an eight out of ten.",
+      "persona": "grandfather",
+      "style": "full sentence",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Cough",
+          "severity": 8,
+          "time": {
+            "day": "2026-11-18",
+            "part": "night"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-183",
+      "line": "Is it on? I think it's on. Well, uh, I'm supposed to say how she is, and she's got the shivers, my poor girl, so I've fetched the quilt her mother made.",
+      "persona": "grandfather",
+      "style": "chatty",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Chills", "Shivers", "Shivering"],
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-184",
+      "line": "Now I asked her about the itching, and she gave me that look, you know the one, fifty years I've been getting that look, and uh, she said it's a six.",
+      "persona": "grandfather",
+      "style": "chatty",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Itching",
+          "severity": 6,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-185",
+      "line": "I was helping her on with her slippers, the pink ones, and uh, I noticed her right big toe is red, so I thought well, I'd better tell the phone.",
+      "persona": "grandfather",
+      "style": "chatty",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Redness", "Red toe"],
+          "note": "right big toe",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-186",
+      "line": "Well, we'd had our oatmeal, and I was doing the crossword, and uh, she was short of breath, that was this morning, and I'm only now getting around to telling you.",
+      "persona": "grandfather",
+      "style": "chatty",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Shortness of breath", "Short of breath"],
+          "time": {
+            "day": "2026-11-19",
+            "part": "morning"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-187",
+      "line": "My daughter in law, she means well, she brought over a curry, and uh, my wife had two helpings, two, and now she's got gas, and the peppermint tea is helping some.",
+      "persona": "grandfather",
+      "style": "chatty",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Gas", "Bloating"],
+          "note": "had two helpings of curry, peppermint tea is helping some",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-188",
+      "line": "Uh, let me see now, she was knitting, a scarf for the little one, and both her wrists are aching, and I asked how much out of ten and she said five, and kept right on knitting.",
+      "persona": "grandfather",
+      "style": "chatty",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Wrist pain", "Pain", "Aching wrists"],
+          "severity": 5,
+          "note": "both wrists",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-189",
+      "line": "I don't sleep so well myself, but this is about my wife, she had trouble sleeping on Sunday night, and uh, she told me over breakfast it was a seven out of ten.",
+      "persona": "grandfather",
+      "style": "chatty",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Trouble sleeping", "Insomnia"],
+          "severity": 7,
+          "time": {
+            "day": "2026-11-15",
+            "part": "night"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-190",
+      "line": "She has high cups. Hiccups, for heaven's sake.",
+      "persona": "grandfather",
+      "style": "with a slip",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Hiccups",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-191",
+      "line": "Her shortness of breath is a four, uh, beg your pardon, a three.",
+      "persona": "grandfather",
+      "style": "with a slip",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Shortness of breath",
+          "severity": 3,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-192",
+      "line": "Her ankles, no, not her ankles, her fingers are swollen.",
+      "persona": "grandfather",
+      "style": "with a slip",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Swelling", "Swollen fingers", "Finger swelling"],
+          "note": "fingers",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-193",
+      "line": "She threw up at four, no, what am I saying, at five o'clock this morning.",
+      "persona": "grandfather",
+      "style": "with a slip",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Vomiting", "Threw up"],
+          "time": {
+            "day": "2026-11-19",
+            "at": "05:00"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-194",
+      "line": "My wife was busy, dizzy, when she got up too quick from the sofa",
+      "persona": "grandfather",
+      "style": "with a slip",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Dizziness", "Dizzy"],
+          "note": "when she got up too quick from the sofa",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-195",
+      "line": "Tooth ache, bottom right, it's a sicks out of ten.",
+      "persona": "grandfather",
+      "style": "with a slip",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Toothache", "Tooth pain", "Pain"],
+          "severity": 6,
+          "note": "bottom right",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-196",
+      "line": "Her fatigue was a seven yesterday morning, uh no, I tell a lie, yesterday evening.",
+      "persona": "grandfather",
+      "style": "with a slip",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Fatigue",
+          "severity": 7,
+          "time": {
+            "day": "2026-11-18",
+            "part": "evening"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-197",
+      "line": "Febrile.",
+      "persona": "nurse friend",
+      "style": "clipped",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Fever", "Febrile"],
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2198"
+      }
+    },
+    {
+      "id": "sd-198",
+      "line": "Nausea, three out of ten.",
+      "persona": "nurse friend",
+      "style": "clipped",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Nausea",
+          "severity": 3,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-199",
+      "line": "Weakness in the left arm.",
+      "persona": "nurse friend",
+      "style": "clipped",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Weakness", "Arm weakness"],
+          "note": "left arm",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1189"
+      }
+    },
+    {
+      "id": "sd-200",
+      "line": "Monday night, shortness of breath.",
+      "persona": "nurse friend",
+      "style": "clipped",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Shortness of breath",
+          "time": {
+            "day": "2026-11-16",
+            "part": "night"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2198"
+      }
+    },
+    {
+      "id": "sd-201",
+      "line": "Headache, light sensitive.",
+      "persona": "nurse friend",
+      "style": "clipped",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Headache",
+          "note": "light sensitive",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2199"
+      }
+    },
+    {
+      "id": "sd-202",
+      "line": "Itching, both shins, six out of ten.",
+      "persona": "nurse friend",
+      "style": "clipped",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Itching", "Itchy shins"],
+          "severity": 6,
+          "note": "both shins",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-203",
+      "line": "Two out of ten pain at 7 AM.",
+      "persona": "nurse friend",
+      "style": "clipped",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Pain",
+          "severity": 2,
+          "time": {
+            "day": "2026-11-19",
+            "at": "07:00"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-204",
+      "line": "He has been experiencing palpitations.",
+      "persona": "nurse friend",
+      "style": "full sentence",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Palpitations", "Heart palpitations"],
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2198"
+      }
+    },
+    {
+      "id": "sd-205",
+      "line": "I would put her confusion at a five out of ten.",
+      "persona": "nurse friend",
+      "style": "full sentence",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Confusion",
+          "severity": 5,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-206",
+      "line": "She has some bruising on the back of her right hand.",
+      "persona": "nurse friend",
+      "style": "full sentence",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Bruising", "Bruise"],
+          "note": "back of her right hand",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2200"
+      }
+    },
+    {
+      "id": "sd-207",
+      "line": "He was dizzy at ten past eleven this morning.",
+      "persona": "nurse friend",
+      "style": "full sentence",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Dizziness", "Dizzy"],
+          "time": {
+            "day": "2026-11-19",
+            "at": "11:10"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2201"
+      }
+    },
+    {
+      "id": "sd-208",
+      "line": "Her ankle swelling went down after she kept her feet up for an hour.",
+      "persona": "nurse friend",
+      "style": "full sentence",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Ankle swelling", "Swollen ankles"],
+          "note": "went down after she kept her feet up for an hour",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "question",
+        "ask": "The line says what brings a symptom on, or that it is easing, and not that it is happening now. Should Jot log the symptom now with those words as its note, or keep the line as a note?"
+      }
+    },
+    {
+      "id": "sd-209",
+      "line": "He rated the pain under his left ribs an eight out of 10.",
+      "persona": "nurse friend",
+      "style": "full sentence",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Rib pain", "Pain"],
+          "severity": 8,
+          "note": "under his left ribs",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-210",
+      "line": "On Wednesday her stomach cramps were a six out of ten.",
+      "persona": "nurse friend",
+      "style": "full sentence",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Stomach cramps", "Cramps", "Abdominal cramps"],
+          "severity": 6,
+          "time": {
+            "day": "2026-11-18"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-211",
+      "line": "Hi guys, just me, I let myself in with the spare key, hope that's okay, and um, he's a bit of a grump, we had a laugh about it, but he's constipated, so putting that in the log.",
+      "persona": "nurse friend",
+      "style": "chatty",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Constipation", "Constipated"],
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-212",
+      "line": "So okay, I did my usual twenty questions with her, sorry, occupational hazard, and um, when we got to fatigue she landed on a four, so let's go with a four.",
+      "persona": "nurse friend",
+      "style": "chatty",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Fatigue",
+          "severity": 4,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-213",
+      "line": "We were doing her hair, um, rollers and everything, very glamorous, and I spotted some flaky skin behind her right ear, so just flagging it here.",
+      "persona": "nurse friend",
+      "style": "chatty",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Flaky skin", "Dry skin"],
+          "note": "behind her right ear",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-214",
+      "line": "Okay so his neighbor told me, and then he told me, and then the neighbor told me again, um, he had a nosebleed yesterday, so I figure one of us should write it down.",
+      "persona": "nurse friend",
+      "style": "chatty",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Nosebleed",
+          "time": {
+            "day": "2026-11-18"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-215",
+      "line": "So um, funny story, she was trying to teach me that dance from her wedding, and well, she got short of breath from the dancing, and it eased off once she sat by the window.",
+      "persona": "nurse friend",
+      "style": "chatty",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Shortness of breath", "Short of breath"],
+          "note": "from the dancing, eased off once she sat by the window",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-216",
+      "line": "I came by to drop off soup and I ended up staying, you know me, and um, he says there's a stiffness in his neck, and out of ten, he thought about it forever, and he said two.",
+      "persona": "nurse friend",
+      "style": "chatty",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Stiff neck", "Stiffness", "Neck stiffness"],
+          "severity": 2,
+          "note": "neck",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-217",
+      "line": "Right, so, um, I'm in the parking garage and I wanna get this down before I lose signal, her headache at 1:40 p.m. was a seven out of ten, okay, hope that saved.",
+      "persona": "nurse friend",
+      "style": "chatty",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Headache",
+          "severity": 7,
+          "time": {
+            "day": "2026-11-19",
+            "at": "13:40"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-218",
+      "line": "She's having hard burn, sorry, heartburn.",
+      "persona": "nurse friend",
+      "style": "with a slip",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Heartburn",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-219",
+      "line": "Pain is ate out of ten, uh, no, he's saying nine out of ten.",
+      "persona": "nurse friend",
+      "style": "with a slip",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Pain",
+          "severity": 9,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-220",
+      "line": "Tingling in the right arm, um, no, the right leg.",
+      "persona": "nurse friend",
+      "style": "with a slip",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Tingling", "Tingling leg"],
+          "note": "right leg",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-221",
+      "line": "She was itching this afternoon, sorry, wrong day, yesterday afternoon.",
+      "persona": "nurse friend",
+      "style": "with a slip",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Itching",
+          "time": {
+            "day": "2026-11-18",
+            "part": "afternoon"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-222",
+      "line": "He's weezing, wheezing, around the neighbor's cat.",
+      "persona": "nurse friend",
+      "style": "with a slip",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Wheezing",
+          "note": "around the neighbor's cat",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-223",
+      "line": "Lower back spasms, three out of ten, correction, five out of ten.",
+      "persona": "nurse friend",
+      "style": "with a slip",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Lower back spasms", "Lower back pain"],
+          "severity": 5,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-224",
+      "line": "Saturday, um, sorry, Sunday morning, coff was a four out of ten.",
+      "persona": "nurse friend",
+      "style": "with a slip",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Cough",
+          "severity": 4,
+          "time": {
+            "day": "2026-11-15",
+            "part": "morning"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-225",
+      "line": "Dad has a headache.",
+      "persona": "daughter in a hurry",
+      "style": "clipped",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Headache",
+          "time": "now"
+        }
+      ]
+    },
+    {
+      "id": "sd-226",
+      "line": "Five out of ten on the cough.",
+      "persona": "daughter in a hurry",
+      "style": "clipped",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Cough",
+          "severity": 5,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-227",
+      "line": "Mom's right eyelid, twitching.",
+      "persona": "daughter in a hurry",
+      "style": "clipped",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Twitching", "Eyelid twitching", "Eye twitching"],
+          "note": "right eyelid",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2203"
+      }
+    },
+    {
+      "id": "sd-228",
+      "line": "Trouble sleeping Wednesday night.",
+      "persona": "daughter in a hurry",
+      "style": "clipped",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Trouble sleeping", "Insomnia"],
+          "time": {
+            "day": "2026-11-18",
+            "part": "night"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2198"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-229",
+      "line": "Too much coffee, Mom's jittery.",
+      "persona": "daughter in a hurry",
+      "style": "clipped",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Jitteriness", "Jittery", "Jitters"],
+          "note": "too much coffee",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2198"
+      }
+    },
+    {
+      "id": "sd-230",
+      "line": "Swollen right knee, um, two out of ten.",
+      "persona": "daughter in a hurry",
+      "style": "clipped",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Swollen right knee", "Right knee swelling"],
+          "severity": 2,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-231",
+      "line": "Nausea, a nine, Tuesday morning",
+      "persona": "daughter in a hurry",
+      "style": "clipped",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Nausea",
+          "severity": 9,
+          "time": {
+            "day": "2026-11-17",
+            "part": "morning"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-232",
+      "line": "Mom is itching, so I am writing it down.",
+      "persona": "daughter in a hurry",
+      "style": "full sentence",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Itching", "Itchiness"],
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2199"
+      }
+    },
+    {
+      "id": "sd-233",
+      "line": "If you ask Mom, her dizziness is a three out of ten.",
+      "persona": "daughter in a hurry",
+      "style": "full sentence",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Dizziness",
+          "severity": 3,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-234",
+      "line": "The skin on Dad's left cheek is red.",
+      "persona": "daughter in a hurry",
+      "style": "full sentence",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Redness", "Skin redness", "Red skin"],
+          "note": "left cheek",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2203"
+      }
+    },
+    {
+      "id": "sd-235",
+      "line": "Dad was exhausted on Saturday.",
+      "persona": "daughter in a hurry",
+      "style": "full sentence",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Fatigue", "Exhaustion", "Exhausted"],
+          "time": {
+            "day": "2026-11-14"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2201"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-236",
+      "line": "Skipping lunch gave Mom a headache, and a banana helped.",
+      "persona": "daughter in a hurry",
+      "style": "full sentence",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Headache",
+          "note": "from skipping lunch, a banana helped",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2200"
+      }
+    },
+    {
+      "id": "sd-237",
+      "line": "Mom has a seven out of ten cramp in her right foot.",
+      "persona": "daughter in a hurry",
+      "style": "full sentence",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Cramps", "Cramp", "Foot cramp"],
+          "severity": 7,
+          "note": "right foot",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-238",
+      "line": "Dad said the pain was an eight at a quarter past six this morning.",
+      "persona": "daughter in a hurry",
+      "style": "full sentence",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Pain",
+          "severity": 8,
+          "time": {
+            "day": "2026-11-19",
+            "at": "06:15"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-239",
+      "line": "Hey Siri, oh no, this is the diary thing, okay, um, so I'm between meetings, and Dad just texted that he's nauseous, and he spelled it wrong, of course he did.",
+      "persona": "daughter in a hurry",
+      "style": "chatty",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Nausea", "Nauseous"],
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-240",
+      "line": "Six, she says six, I was asking Mom about her heartburn, and the dog's barking, hang on, quiet, um, yeah six out of ten.",
+      "persona": "daughter in a hurry",
+      "style": "chatty",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Heartburn",
+          "severity": 6,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-241",
+      "line": "So I finally got Dad to take his hat off, it's like glued to him, and um, he's got a scab on the top of his head, so yeah, for the log, a scab.",
+      "persona": "daughter in a hurry",
+      "style": "chatty",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Scab", "Head scab"],
+          "note": "top of his head",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-242",
+      "line": "I'm so behind on this, I've got sticky notes everywhere, um, this one says confused, Mom, one fifteen, so that's today at 1:15 p.m., okay, next.",
+      "persona": "daughter in a hurry",
+      "style": "chatty",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Confusion", "Confused"],
+          "time": {
+            "day": "2026-11-19",
+            "at": "13:15"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-243",
+      "line": "Dad insisted on mowing the lawn, I can't even, he's seventy nine, and um, so now he's totally wiped out from it, and he's got his feet up with the paper, typical.",
+      "persona": "daughter in a hurry",
+      "style": "chatty",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Fatigue", "Wiped out", "Exhaustion"],
+          "note": "mowing the lawn",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-244",
+      "line": "Okay so Mom's on speaker, and she's going on about her bridge club, and in the middle of all that she says her left shoulder's a five out of ten, the pain, so um, noted.",
+      "persona": "daughter in a hurry",
+      "style": "chatty",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Shoulder pain", "Pain", "Left shoulder pain"],
+          "severity": 5,
+          "note": "left shoulder",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-245",
+      "line": "So last night, I was already in my pajamas, the phone rings, and it's Dad, and um, his itching was a seven out of ten, he couldn't have told me that at dinner, no.",
+      "persona": "daughter in a hurry",
+      "style": "chatty",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Itching",
+          "severity": 7,
+          "time": {
+            "day": "2026-11-18",
+            "part": "night"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-246",
+      "line": "Mom is fat eagued, ugh, fatigued.",
+      "persona": "daughter in a hurry",
+      "style": "with a slip",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Fatigue", "Fatigued"],
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-247",
+      "line": "Two, no, not two, the cough is a four out of ten.",
+      "persona": "daughter in a hurry",
+      "style": "with a slip",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Cough",
+          "severity": 4,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-248",
+      "line": "Dad has a rash on his, um, armpit, the left, I mean the right one.",
+      "persona": "daughter in a hurry",
+      "style": "with a slip",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Rash",
+          "note": "right armpit",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-249",
+      "line": "An hour ago, no, more like two hours ago, Mom had a head ache.",
+      "persona": "daughter in a hurry",
+      "style": "with a slip",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Headache",
+          "time": {
+            "day": "2026-11-19",
+            "at": "13:20"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-250",
+      "line": "Dad's short of breath from shoveling the snow, not snow, the leaves.",
+      "persona": "daughter in a hurry",
+      "style": "with a slip",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Shortness of breath", "Short of breath"],
+          "note": "from shoveling the leaves",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-251",
+      "line": "Mom's ankles, I said uncles, ankles, are swollen, an eight out of ten.",
+      "persona": "daughter in a hurry",
+      "style": "with a slip",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Swelling", "Swollen ankles", "Ankle swelling"],
+          "severity": 8,
+          "note": "ankles",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-252",
+      "line": "Dad's stomach pain was a three at 8 p.m. last night, shoot, no, 9 p.m. last night.",
+      "persona": "daughter in a hurry",
+      "style": "with a slip",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Stomach pain", "Pain", "Stomach ache"],
+          "severity": 3,
+          "time": {
+            "day": "2026-11-18",
+            "at": "21:00"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-253",
+      "line": "Patient coughing.",
+      "persona": "paid caretaker",
+      "style": "clipped",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Cough", "Coughing"],
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2197"
+      }
+    },
+    {
+      "id": "sd-254",
+      "line": "Anxiety, a six.",
+      "persona": "paid caretaker",
+      "style": "clipped",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Anxiety",
+          "severity": 6,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-255",
+      "line": "Left leg, pain.",
+      "persona": "paid caretaker",
+      "style": "clipped",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Leg pain", "Pain", "Left leg pain"],
+          "note": "left leg",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2203"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-256",
+      "line": "This morning, loose stools.",
+      "persona": "paid caretaker",
+      "style": "clipped",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Diarrhea", "Loose stools"],
+          "time": {
+            "day": "2026-11-19",
+            "part": "morning"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2198"
+      }
+    },
+    {
+      "id": "sd-257",
+      "line": "Gagging on her toast.",
+      "persona": "paid caretaker",
+      "style": "clipped",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Gagging",
+          "note": "on her toast",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2198"
+      }
+    },
+    {
+      "id": "sd-258",
+      "line": "Tailbone pain, six out of ten",
+      "persona": "paid caretaker",
+      "style": "clipped",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Tailbone pain",
+          "severity": 6,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-259",
+      "line": "Shortness of breath, a two, 2:15 p.m.",
+      "persona": "paid caretaker",
+      "style": "clipped",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Shortness of breath",
+          "severity": 2,
+          "time": {
+            "day": "2026-11-19",
+            "at": "14:15"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-260",
+      "line": "He is restless.",
+      "persona": "paid caretaker",
+      "style": "full sentence",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Restlessness", "Restless", "Agitation"],
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-261",
+      "line": "Her swelling looks like a five out of ten to me.",
+      "persona": "paid caretaker",
+      "style": "full sentence",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Swelling",
+          "severity": 5,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-262",
+      "line": "Under her right breast, the client has a rash.",
+      "persona": "paid caretaker",
+      "style": "full sentence",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Rash",
+          "note": "under her right breast",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2199"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-263",
+      "line": "Forty minutes ago Mr. Alden felt dizzy.",
+      "persona": "paid caretaker",
+      "style": "full sentence",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Dizziness", "Dizzy"],
+          "time": {
+            "day": "2026-11-19",
+            "at": "14:40"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2200"
+      }
+    },
+    {
+      "id": "sd-264",
+      "line": "She feels nauseous from the smell of the paint in the hallway, and opening a window helped.",
+      "persona": "paid caretaker",
+      "style": "full sentence",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Nausea", "Nauseous"],
+          "note": "from the smell of the paint in the hallway, opening a window helped",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2199"
+      }
+    },
+    {
+      "id": "sd-265",
+      "line": "He tells me the soreness in his neck is a three out of ten.",
+      "persona": "paid caretaker",
+      "style": "full sentence",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Neck pain", "Sore neck", "Soreness", "Pain"],
+          "severity": 3,
+          "note": "neck",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-266",
+      "line": "Her confusion was a seven out of ten on Sunday evening.",
+      "persona": "paid caretaker",
+      "style": "full sentence",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Confusion",
+          "severity": 7,
+          "time": {
+            "day": "2026-11-15",
+            "part": "evening"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-267",
+      "line": "Good afternoon everybody, um, so I've got the kettle on, and she's asking about her cat, the cat's fine, and um, she is wheezing, so I wanted the family to have that.",
+      "persona": "paid caretaker",
+      "style": "chatty",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Wheezing",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-268",
+      "line": "He's a retired teacher so he grades everything, um, he gave my soup a B plus, and he gave his pain a seven out of ten.",
+      "persona": "paid caretaker",
+      "style": "chatty",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Pain",
+          "severity": 7,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-269",
+      "line": "Okay, um, so she likes me to read to her, we're on the chapter with the train, and I noticed her right hand is trembling, so I put the book down to write this.",
+      "persona": "paid caretaker",
+      "style": "chatty",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Tremor", "Trembling", "Hand tremor", "Trembling hand"],
+          "note": "right hand",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-270",
+      "line": "I switched shifts with the other girl so I'm all turned around on my days, um, but it was Monday, yeah, Monday, he had heartburn, and I'm just catching up the log.",
+      "persona": "paid caretaker",
+      "style": "chatty",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Heartburn",
+          "time": {
+            "day": "2026-11-16"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-271",
+      "line": "Well her son came by, such a nice young man, and um, when he left she got real anxious, and so I sat with her and we folded towels, and that calmed her down.",
+      "persona": "paid caretaker",
+      "style": "chatty",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Anxiety", "Anxious"],
+          "note": "when her son left, folding towels calmed her down",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-272",
+      "line": "So, um, he wouldn't let me look at first, he's shy, and I said it's okay, I've seen it all, so there's swelling in his right calf, and I'd say, I mean he'd say, a four out of ten.",
+      "persona": "paid caretaker",
+      "style": "chatty",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Swelling", "Calf swelling", "Swollen calf"],
+          "severity": 4,
+          "note": "right calf",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-273",
+      "line": "Okay the bus was late, so I got here late, I'm sorry about that, um, and at 9:30 a.m. she had a cough, I'd just hung up my coat, and she said it was a six.",
+      "persona": "paid caretaker",
+      "style": "chatty",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Cough",
+          "severity": 6,
+          "time": {
+            "day": "2026-11-19",
+            "at": "09:30"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-274",
+      "line": "Client is short of bread. Breath, short of breath.",
+      "persona": "paid caretaker",
+      "style": "with a slip",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Shortness of breath", "Short of breath"],
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-275",
+      "line": "Fatigue seven, I'm sorry, I read that upside down, fatigue two out of ten.",
+      "persona": "paid caretaker",
+      "style": "with a slip",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Fatigue",
+          "severity": 2,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-276",
+      "line": "He has a pressure saw on his left heal.",
+      "persona": "paid caretaker",
+      "style": "with a slip",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Pressure sore", "Bedsore", "Sore"],
+          "note": "left heel",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2196"
+      }
+    },
+    {
+      "id": "sd-277",
+      "line": "Yesterday at 2, um, yesterday at 3:30 p.m. she was vomiting.",
+      "persona": "paid caretaker",
+      "style": "with a slip",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Vomiting",
+          "time": {
+            "day": "2026-11-18",
+            "at": "15:30"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-278",
+      "line": "He got dizzy bending over to tie his shirt, his shoe.",
+      "persona": "paid caretaker",
+      "style": "with a slip",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Dizziness", "Dizzy"],
+          "note": "bending over to tie his shoe",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-279",
+      "line": "Itchy on both arms, I'd put, she'd put it at a nine, no, an eight out of ten.",
+      "persona": "paid caretaker",
+      "style": "with a slip",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Itching", "Itchy arms", "Itchiness"],
+          "severity": 8,
+          "note": "both arms",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-280",
+      "line": "Monday morning, no, Tuesday, Tuesday afternoon, her pane was a five.",
+      "persona": "paid caretaker",
+      "style": "with a slip",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Pain",
+          "severity": 5,
+          "time": {
+            "day": "2026-11-17",
+            "part": "afternoon"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-281",
+      "line": "The wife's nauseated.",
+      "persona": "grandfather",
+      "style": "clipped",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Nausea", "Nauseated"],
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2197"
+      }
+    },
+    {
+      "id": "sd-282",
+      "line": "Eight for the headache.",
+      "persona": "grandfather",
+      "style": "clipped",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Headache",
+          "severity": 8,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-283",
+      "line": "Bump on her forehead.",
+      "persona": "grandfather",
+      "style": "clipped",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Bump", "Swelling", "Bump on forehead"],
+          "note": "forehead",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2198"
+      }
+    },
+    {
+      "id": "sd-284",
+      "line": "Coughing Tuesday night.",
+      "persona": "grandfather",
+      "style": "clipped",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Cough", "Coughing"],
+          "time": {
+            "day": "2026-11-17",
+            "part": "night"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2201"
+      }
+    },
+    {
+      "id": "sd-285",
+      "line": "Confused, couldn't find the bathroom.",
+      "persona": "grandfather",
+      "style": "clipped",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Confusion", "Confused"],
+          "note": "couldn't find the bathroom",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2199"
+      }
+    },
+    {
+      "id": "sd-286",
+      "line": "A nine, her lower back, hurting.",
+      "persona": "grandfather",
+      "style": "clipped",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Back pain", "Pain", "Lower back pain"],
+          "severity": 9,
+          "note": "lower back",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-287",
+      "line": "Yesterday evening, heartburn, a five.",
+      "persona": "grandfather",
+      "style": "clipped",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Heartburn",
+          "severity": 5,
+          "time": {
+            "day": "2026-11-18",
+            "part": "evening"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-288",
+      "line": "My wife says she has a bellyache.",
+      "persona": "grandfather",
+      "style": "full sentence",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Stomach ache", "Bellyache", "Stomach pain", "Pain"],
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2198"
+      }
+    },
+    {
+      "id": "sd-289",
+      "line": "By her own count the fatigue is a six out of ten.",
+      "persona": "grandfather",
+      "style": "full sentence",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Fatigue",
+          "severity": 6,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-290",
+      "line": "Her left eye is watering.",
+      "persona": "grandfather",
+      "style": "full sentence",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Watery eye", "Watery eyes", "Watering eye"],
+          "note": "left eye",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2203"
+      }
+    },
+    {
+      "id": "sd-291",
+      "line": "My wife had a dizzy spell the day before yesterday.",
+      "persona": "grandfather",
+      "style": "full sentence",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Dizziness", "Dizzy spell"],
+          "time": {
+            "day": "2026-11-17"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2200"
+      }
+    },
+    {
+      "id": "sd-292",
+      "line": "The cold air made her cough when we went out to feed the birds.",
+      "persona": "grandfather",
+      "style": "full sentence",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Cough", "Coughing"],
+          "note": "from the cold air when we went out to feed the birds",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2200"
+      }
+    },
+    {
+      "id": "sd-293",
+      "line": "My wife says the numbness in her toes is a two out of ten.",
+      "persona": "grandfather",
+      "style": "full sentence",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Numbness", "Numb toes"],
+          "severity": 2,
+          "note": "toes",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-294",
+      "line": "Her shortness of breath was a seven at half past ten this morning.",
+      "persona": "grandfather",
+      "style": "full sentence",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Shortness of breath",
+          "severity": 7,
+          "time": {
+            "day": "2026-11-19",
+            "at": "10:30"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-295",
+      "line": "Uh, hello. This is for the diary. I was going to wait for Nina to call, but I thought no, do it yourself, old man, so, uh, my wife is constipated, there, I said it.",
+      "persona": "grandfather",
+      "style": "chatty",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Constipation", "Constipated"],
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-296",
+      "line": "Well I used to keep score for the bowling league so I know my numbers, and uh, my wife's nausea, I asked her and she said it's a three, out of ten that is.",
+      "persona": "grandfather",
+      "style": "chatty",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Nausea",
+          "severity": 3,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-297",
+      "line": "We were looking at the old photographs, the ones from the lake, and uh, she was rubbing her leg, and it turns out she's got a cramp in her right thigh, so I'm writing that in.",
+      "persona": "grandfather",
+      "style": "chatty",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Cramps", "Cramp", "Thigh cramp", "Leg cramps"],
+          "note": "right thigh",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-298",
+      "line": "Now, the ball game was on, so it must have been Sunday afternoon, yes, uh, she had a headache Sunday afternoon, and we lost that game too.",
+      "persona": "grandfather",
+      "style": "chatty",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Headache",
+          "time": {
+            "day": "2026-11-15",
+            "part": "afternoon"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-299",
+      "line": "She will not let anybody else do the ironing, never has, and uh, so there she was, ironing my shirts, and her ankles swelled up from all that standing, and I got her the footstool, and that brought it down.",
+      "persona": "grandfather",
+      "style": "chatty",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Swelling", "Ankle swelling", "Swollen ankles"],
+          "note": "ankles, from standing ironing, the footstool brought it down",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-300",
+      "line": "I told her I'd trade backs with her if I could, mine's no prize either, but uh, my wife's got a pain in her left side, and I said what number, and she said eight, so eight it is.",
+      "persona": "grandfather",
+      "style": "chatty",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Pain", "Side pain", "Left side pain"],
+          "severity": 8,
+          "note": "left side",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-301",
+      "line": "The clock in the hall chimed, that's how I know, it was one o'clock, and uh, she told me she was dizzy, a six out of ten, and I sat right down beside her.",
+      "persona": "grandfather",
+      "style": "chatty",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Dizziness", "Dizzy"],
+          "severity": 6,
+          "time": {
+            "day": "2026-11-19",
+            "at": "13:00"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-302",
+      "line": "My wife has the chilis, uh, the chills.",
+      "persona": "grandfather",
+      "style": "with a slip",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Chills",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-303",
+      "line": "Her itching is a won out of ten, the number one.",
+      "persona": "grandfather",
+      "style": "with a slip",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Itching",
+          "severity": 1,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-304",
+      "line": "She has a bruise on her right need, uh, knee.",
+      "persona": "grandfather",
+      "style": "with a slip",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Bruise", "Bruising"],
+          "note": "right knee",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-305",
+      "line": "She couldn't sleep on Saturday night, no, wait a minute, it was Sunday night.",
+      "persona": "grandfather",
+      "style": "with a slip",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Trouble sleeping", "Insomnia", "Couldn't sleep"],
+          "time": {
+            "day": "2026-11-15",
+            "part": "night"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-306",
+      "line": "She got a head ache from my sister, no, from my sister's perfume.",
+      "persona": "grandfather",
+      "style": "with a slip",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Headache",
+          "note": "from my sister's perfume",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-307",
+      "line": "Swelling in her right food, foot, I'd call it a five, no, she'd call it a seven.",
+      "persona": "grandfather",
+      "style": "with a slip",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Swelling", "Foot swelling", "Swollen foot"],
+          "severity": 7,
+          "note": "right foot",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-308",
+      "line": "On Friday, uh, Saturday, my wife's know zia, nausea, was a four.",
+      "persona": "grandfather",
+      "style": "with a slip",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Nausea",
+          "severity": 4,
+          "time": {
+            "day": "2026-11-14"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-309",
+      "line": "He's lethargic",
+      "persona": "nurse friend",
+      "style": "clipped",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Lethargy", "Fatigue", "Lethargic"],
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2197"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-310",
+      "line": "Dizziness, eight on ten.",
+      "persona": "nurse friend",
+      "style": "clipped",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Dizziness",
+          "severity": 8,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-311",
+      "line": "Swelling, right side of jaw.",
+      "persona": "nurse friend",
+      "style": "clipped",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Swelling", "Jaw swelling", "Swollen jaw"],
+          "note": "right side of jaw",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2199"
+      }
+    },
+    {
+      "id": "sd-312",
+      "line": "Confused at 5:30 this morning.",
+      "persona": "nurse friend",
+      "style": "clipped",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Confusion", "Confused"],
+          "time": {
+            "day": "2026-11-19",
+            "at": "05:30"
+          }
+        }
+      ]
+    },
+    {
+      "id": "sd-313",
+      "line": "Dry cough, honey helped.",
+      "persona": "nurse friend",
+      "style": "clipped",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Dry cough",
+          "note": "honey helped",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2199"
+      }
+    },
+    {
+      "id": "sd-314",
+      "line": "Right ankle, four out of ten pain.",
+      "persona": "nurse friend",
+      "style": "clipped",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Ankle pain", "Pain", "Right ankle pain"],
+          "severity": 4,
+          "note": "right ankle",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-315",
+      "line": "Itching last night, nine out of ten.",
+      "persona": "nurse friend",
+      "style": "clipped",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Itching",
+          "severity": 9,
+          "time": {
+            "day": "2026-11-18",
+            "part": "night"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-316",
+      "line": "She is complaining of shortness of breath.",
+      "persona": "nurse friend",
+      "style": "full sentence",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Shortness of breath",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2198"
+      }
+    },
+    {
+      "id": "sd-317",
+      "line": "Her headache has been sitting at a six out of ten.",
+      "persona": "nurse friend",
+      "style": "full sentence",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Headache",
+          "severity": 6,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-318",
+      "line": "I found hives on his stomach.",
+      "persona": "nurse friend",
+      "style": "full sentence",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Hives", "Rash"],
+          "note": "stomach",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2198"
+      }
+    },
+    {
+      "id": "sd-319",
+      "line": "On Tuesday evening she was nauseated.",
+      "persona": "nurse friend",
+      "style": "full sentence",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Nausea", "Nauseated"],
+          "time": {
+            "day": "2026-11-17",
+            "part": "evening"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2201"
+      }
+    },
+    {
+      "id": "sd-320",
+      "line": "Standing in line at the pharmacy left him tired, and a short nap perked him up.",
+      "persona": "nurse friend",
+      "style": "full sentence",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Fatigue", "Tired", "Tiredness"],
+          "note": "from standing in line at the pharmacy, a short nap perked him up",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2200"
+      }
+    },
+    {
+      "id": "sd-321",
+      "line": "The stiffness in her left hip is a three out of ten.",
+      "persona": "nurse friend",
+      "style": "full sentence",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Hip stiffness", "Stiffness", "Stiff hip"],
+          "severity": 3,
+          "note": "left hip",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-322",
+      "line": "Two hours ago she scored her fatigue at seven out of ten.",
+      "persona": "nurse friend",
+      "style": "full sentence",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Fatigue",
+          "severity": 7,
+          "time": {
+            "day": "2026-11-19",
+            "at": "13:20"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-323",
+      "line": "Oh, um, hi, so I only meant to stay for five minutes and here I am, we've had two cups of tea, and he's got a fever, so that's going in here, and I'm gonna stick around.",
+      "persona": "nurse friend",
+      "style": "chatty",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Fever",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-324",
+      "line": "So I made her do the whole zero means nothing, ten means the worst thing ever speech, um, she's heard it a million times, and the cramps got a five.",
+      "persona": "nurse friend",
+      "style": "chatty",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Cramps",
+          "severity": 5,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-325",
+      "line": "I was showing him pictures of my new puppy, and um, he was holding the phone kinda funny, and it turns out his left thumb is numb, so yeah, just logging that one.",
+      "persona": "nurse friend",
+      "style": "chatty",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Numbness", "Numb thumb"],
+          "note": "left thumb",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-326",
+      "line": "Okay so I'm finally home, shoes off, um, and I told her I'd do this for her, she had palpitations this morning, and yeah, that's all I have.",
+      "persona": "nurse friend",
+      "style": "chatty",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Palpitations", "Heart palpitations"],
+          "time": {
+            "day": "2026-11-19",
+            "part": "morning"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-327",
+      "line": "You guys, he tried to fix the garage door by himself, I know, I know, and um, his arms are sore from the lifting, and we put an ice pack on and he says it's easing.",
+      "persona": "nurse friend",
+      "style": "chatty",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Sore arms", "Arm pain", "Pain", "Soreness"],
+          "note": "arms, from lifting the garage door, easing with an ice pack",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-328",
+      "line": "So um, I noticed she was chewing on one side, like a little chipmunk, and I asked, and it's jaw pain, on the right, and she goes, um, maybe a six, yeah, six out of ten.",
+      "persona": "nurse friend",
+      "style": "chatty",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Jaw pain", "Pain"],
+          "severity": 6,
+          "note": "on the right",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
+    },
+    {
+      "id": "sd-329",
+      "line": "Okay, what day is it, Thursday, right, so yesterday morning, um, we were on the phone and he said his dizziness was a three out of ten, and then we talked about football for an hour.",
+      "persona": "nurse friend",
+      "style": "chatty",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Dizziness",
+          "severity": 3,
+          "time": {
+            "day": "2026-11-18",
+            "part": "morning"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      },
+      "reviewed": true
+    },
+    {
+      "id": "sd-330",
+      "line": "He's con fused, one word, confused.",
+      "persona": "nurse friend",
+      "style": "with a slip",
+      "cell": "symptom alone",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Confusion", "Confused"],
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-331",
+      "line": "Short nest of breath, shortness of breath, seven out of ten.",
+      "persona": "nurse friend",
+      "style": "with a slip",
+      "cell": "how bad",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Shortness of breath",
+          "severity": 7,
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "sd-332",
+      "line": "She's got pain in her left risk, um, wrist.",
+      "persona": "nurse friend",
+      "style": "with a slip",
+      "cell": "where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Wrist pain", "Pain", "Left wrist pain"],
+          "note": "left wrist",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-333",
+      "line": "He was sweating at 3 AM, no, sorry, 4 AM today.",
+      "persona": "nurse friend",
+      "style": "with a slip",
+      "cell": "when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Sweating", "Sweats", "Night sweats"],
+          "time": {
+            "day": "2026-11-19",
+            "at": "04:00"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-334",
+      "line": "Heart burn after the orange, no, grapefruit juice.",
+      "persona": "nurse friend",
+      "style": "with a slip",
+      "cell": "what went with it",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Heartburn",
+          "note": "after the grapefruit juice",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-335",
+      "line": "Robbing pain, throbbing, in his right temple, a seven. No, a nine.",
+      "persona": "nurse friend",
+      "style": "with a slip",
+      "cell": "how bad and where",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": ["Headache", "Pain", "Throbbing pain", "Temple pain"],
+          "severity": 9,
+          "note": "throbbing, right temple",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "sd-336",
+      "line": "Her head ache was a two, make that a four, yesterday at noon.",
+      "persona": "nurse friend",
+      "style": "with a slip",
+      "cell": "how bad and when",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Headache",
+          "severity": 4,
+          "time": {
+            "day": "2026-11-18",
+            "at": "12:00"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    }
+  ]
+}
