@@ -13,8 +13,6 @@ import { asNeededGivenThen, passStateText, passTimingText, scheduleZoneNote } fr
 import { clockText } from "@caretook/data/domain";
 import { activeWords } from "~/lib/i18n/useWords";
 import { applyLanguage } from "~/lib/i18n/language";
-import { activeWords } from "~/lib/i18n/useWords";
-import { clockText } from "@caretook/data/domain";
 import { messageText } from "~/lib/i18n/errorText";
 import {
   clockAt,
