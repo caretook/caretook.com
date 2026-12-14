@@ -21,6 +21,8 @@ import { JOT } from "./quickEntryCopy";
 // sheet (its exit animated and not) and from the timeline's own box.
 
 const ALVAREZ = fx.provider({ name: "Dr. Elena Alvarez" });
+/** A note of yours from before: only your first opens no page. */
+const EARLIER = fx.note({ title: "Slept well" });
 const LONG = "Slept through the whole afternoon and then asked for soup and some bread";
 
 const PROVIDERS_URL = `/app/groups/${TEST_GROUP.id}/providers`;
@@ -54,18 +56,9 @@ const TIMELINE: Place = { place: "the timeline's box", sheet: false, reduced: fa
 type Way = "Enter" | "the button" | "the card";
 type Device = Awaited<ReturnType<typeof renderWithDevice>>;
 
-/** The box open in this place with `line` typed, its cards reading as `kinds`. */
-const typed = async ({ sheet, reduced }: Place, line: string, kinds: string[]) => {
-  await reduceMotion(reduced);
-  const device = await renderWithDevice({
-    route: ROUTES,
-    url: sheet ? PROVIDERS_URL : TIMELINE_URL,
-    frame: sheet,
-    fixtures: [ALVAREZ],
-  });
-  if (sheet) await userEvent.click(jot());
-  const box = await found(BOX);
-  await userEvent.fill(box, line);
+/** `line` in the open box, its cards reading as `kinds`. */
+const type = async (line: string, kinds: readonly string[]) => {
+  await userEvent.fill(await found(BOX), line);
   await waitUntil(
     () =>
       CARDS()
@@ -73,6 +66,24 @@ const typed = async ({ sheet, reduced }: Place, line: string, kinds: string[]) =
         .join() === kinds.join(),
     "the cards",
   );
+};
+
+/** The box open in this place with `line` typed, its cards reading as `kinds`. */
+const typed = async (
+  { sheet, reduced }: Place,
+  line: string,
+  kinds: string[],
+  fixtures = [ALVAREZ, EARLIER],
+) => {
+  await reduceMotion(reduced);
+  const device = await renderWithDevice({
+    route: ROUTES,
+    url: sheet ? PROVIDERS_URL : TIMELINE_URL,
+    frame: sheet,
+    fixtures,
+  });
+  if (sheet) await userEvent.click(jot());
+  await type(line, kinds);
   if (sheet) await sheetFits();
   return device;
 };
@@ -236,6 +247,33 @@ describe("a save that opens a page", () => {
 });
 
 describe("a save that opens no page", () => {
+  test("your first note from the sheet stays where you are, with Undo; the next opens its page", async () => {
+    const device = await typed(SHEET, NOTE.line, ["note"], [ALVAREZ]);
+    // The device has said there's no note of yours yet.
+    await device.settle();
+    const from = device.location();
+    const first = record("submit");
+    await press("the button");
+    await waitUntil(() => !document.querySelector("[data-sheet=overlay]"), "the sheet to go");
+    await expect.element(page.getByRole("button", { name: "Undo", exact: true })).toBeVisible();
+    await device.settle();
+    first.stop();
+    expect(first.seen.length).toBeGreaterThan(0);
+    expect(first.seen).not.toContain("text: hidden");
+    expect(device.location()).toBe(from);
+    expect(await device.query("SELECT kind, title FROM timeline_entry WHERE deleted_at IS NULL")).toEqual([
+      { kind: "note", title: "Went for a walk" },
+    ]);
+
+    await userEvent.click(jot());
+    await type("n: Ate a good lunch", ["note"]);
+    await sheetFits();
+    await device.settle();
+    const next = record("submit");
+    await press("the button");
+    await landsIn(device, next, "editor");
+  });
+
   test("a refused save leaves focus in the box, its text kept, and no hidden field", async () => {
     const device = await typed(TIMELINE, NOTE.line, ["note"]);
     // The clock goes back: the card's time is now ahead, which the write refuses.

@@ -17,6 +17,8 @@ import { formatTime, formatTimeInZone, localTimeZone } from "~/lib/core/format";
 import { useLanguage, useText } from "~/lib/i18n/useText";
 import { cancelledLabel } from "~/lib/appointments/upcomingLabels";
 import { entryLabel, rowDayLabel } from "~/lib/timeline/entryLabels";
+import { entrySince, sinceText } from "~/lib/timeline/entrySince";
+import { useWords } from "~/lib/i18n/useWords";
 import { EntryOpenTarget } from "./EntryOpenTarget";
 import { FilesMark } from "./FilesMark";
 import { LiveDot } from "./LiveDot";
@@ -165,7 +167,8 @@ export function TimelineEntryRow({
   trailing?: ReactNode;
 } & DataHooks) {
   const language = useLanguage();
-  const otherZone = formatTimeInZone(entry.occurredAt, entry.timeZone, language);
+  // A condition's since is a date, not a moment: no zone note.
+  const otherZone = entrySince(entry) ? null : formatTimeInZone(entry.occurredAt, entry.timeZone, language);
   // Plain icon and author: easy mode, and away from the timeline.
   const plain = easy || elsewhere;
   const full = look === "full";
@@ -241,24 +244,32 @@ export function TimelineEntryRow({
 function EntryTime({ entry, elsewhere }: { entry: TimelineEntry; elsewhere?: boolean }) {
   const t = useText(entries);
   const language = useLanguage();
+  const words = useWords();
+  const since = entrySince(entry);
   return (
     <>
       <time
         dateTime={entry.occurredAt}
         className="text-muted text-right text-sm whitespace-nowrap tabular-nums"
       >
-        {elsewhere && (
-          <span className="block" data-row-day="">
-            {/* An all-day entry's day is its own zone's date, not the device's. */}
-            {rowDayLabel(
-              entry.occurredAt,
-              entry.allDay ? entry.timeZone : localTimeZone(),
-              new Date(),
-              language,
+        {since ? (
+          sinceText(since, words, "short")
+        ) : (
+          <>
+            {elsewhere && (
+              <span className="block" data-row-day="">
+                {/* An all-day entry's day is its own zone's date, not the device's. */}
+                {rowDayLabel(
+                  entry.occurredAt,
+                  entry.allDay ? entry.timeZone : localTimeZone(),
+                  new Date(),
+                  language,
+                )}
+              </span>
             )}
-          </span>
+            {entry.allDay ? t("row.allDay") : formatTime(entry.occurredAt, language)}
+          </>
         )}
-        {entry.allDay ? t("row.allDay") : formatTime(entry.occurredAt, language)}
       </time>
       <RepeatMark seriesId={entry.seriesId} className="text-muted" />
     </>

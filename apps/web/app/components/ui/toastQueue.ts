@@ -30,7 +30,10 @@ export type ToastOptions = {
   undo?: () => void;
   /** Milliseconds until it closes itself (paused while hovered or focused); `null` stays until dismissed or used. */
   timeout?: number | null;
-  /** A nudge or tip: only the newest of these shows, the others wait for it to go; a "first" one goes before the rest, however new. */
+  /**
+   * A nudge or tip: only the newest of these shows, the others wait for it to go; a "first" one goes before the rest, however new.
+   * None shows while any other toast (not fading out) is up; one sent back to wait returns with its full time.
+   */
   nudge?: boolean | "first";
   /** Data hooks on the toast (`data-*`). */
   data?: Record<`data-${string}`, string>;
@@ -56,10 +59,11 @@ const exitsChanged = () => exitListeners.forEach((l) => l());
 /** Told before a toast on screen goes back to waiting (a newer one takes its place). */
 let onHide: ((toast: HTMLElement) => void) | null = null;
 
-/** Those to show, of all of them newest first: the newest `MAX_TOASTS`, one nudge among them (a "first" one before any other), and any fading out. */
+/** Those to show, of all of them newest first: the newest `MAX_TOASTS`, one nudge among them (a "first" one before any other; none while another toast is up), and any fading out. */
 function pick(all: QueuedToast<ToastContent>[]) {
   let room = MAX_TOASTS;
-  const nudges = all.filter(({ key, content }) => content.nudge && !exiting.has(key));
+  const otherUp = all.some(({ key, content }) => !content.nudge && !exiting.has(key));
+  const nudges = otherUp ? [] : all.filter(({ key, content }) => content.nudge && !exiting.has(key));
   const nudge = nudges.find(({ content }) => content.nudge === "first") ?? nudges[0];
   return all.filter(({ key, content }) => {
     if (exiting.has(key)) return true;

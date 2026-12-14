@@ -76,6 +76,7 @@ export default {
       addPhoto: "Agregar imagen",
       openFullScreen: "Abrir en pantalla completa",
       exitFullScreen: "Salir de pantalla completa",
+      empty: "Aún no hay texto",
     },
     mentions: {
       list: "Profesionales de salud para mencionar",

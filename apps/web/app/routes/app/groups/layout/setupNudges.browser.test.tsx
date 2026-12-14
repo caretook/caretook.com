@@ -293,7 +293,7 @@ describe("the setup nudges", () => {
     await expect.element(help).not.toBeInTheDocument();
   });
 
-  test("a page opened inside the group keeps the nudge; a shown nudge goes when another group opens", async () => {
+  test("a page opened inside the group dismisses the nudge and it does not come back at once", async () => {
     knownSettings();
     const device = await openNew({
       route: LINKED_ROUTES,
@@ -304,11 +304,10 @@ describe("the setup nudges", () => {
     await userEvent.click(page.getByRole("link", { name: "New note" }));
     await expect.element(page.getByText("Entry page")).toBeVisible();
     await device.settle();
-    await expect.element(help).toBeVisible();
+    await expect.element(help).not.toBeInTheDocument();
     await userEvent.click(page.getByRole("link", { name: "Back to the timeline" }));
     await userEvent.click(page.getByRole("link", { name: "Grandpa Lou" }));
     await expect.poll(device.location).toBe(appUrls.timeline(LOU.id));
-    await expect.element(help).not.toBeInTheDocument();
     await device.settle();
     expect(anyNudge()).toBeNull();
   });

@@ -138,7 +138,7 @@ function ToastItem({ toast }: { toast: QueuedToast<ToastContent> }) {
     () => isExiting(toast.key),
     () => false,
   );
-  const { message, actions, data } = toast.content;
+  const { message, actions, data, nudge } = toast.content;
 
   useLayoutEffect(() => {
     if (ref.current) return markShown(toast.key, ref.current);
@@ -183,10 +183,10 @@ function ToastItem({ toast }: { toast: QueuedToast<ToastContent> }) {
       {...data}
       data-toast=""
       data-exiting={exiting || undefined}
-      className="alert text-base-content border-(--toast-edge) bg-(--toast-fill) flex items-start gap-2 py-2 pr-2 shadow-lg outline-offset-2"
+      className={`alert text-base-content border-(--toast-edge) bg-(--toast-fill) flex items-start gap-2 pr-2 shadow-lg outline-offset-2 ${nudge ? "py-1 text-sm" : "py-2"}`}
     >
       <div className="flex min-w-0 grow flex-wrap items-center gap-x-2">
-        <AriaToastContent className="min-w-0 grow py-1.5 wrap-anywhere">
+        <AriaToastContent className={`min-w-0 grow wrap-anywhere ${nudge ? "py-1" : "py-1.5"}`}>
           <Text slot="title">{message}</Text>
         </AriaToastContent>
         {actions.length > 0 && (

@@ -2,6 +2,7 @@ import type { PredictionRow } from "~/lib/assistant/quickEntrySuggestions.sync";
 
 import { useMemo } from "react";
 import { useGroup } from "~/lib/app-shell/group";
+import { useHasOwnNote } from "~/lib/assistant/firstNote.sync";
 import { USUAL_DAYS, usualAtHour } from "~/lib/assistant/quickEntryPredictions";
 import { predictionEntriesQuery, toPredictionEntries } from "~/lib/assistant/quickEntrySuggestions.sync";
 import { useNow } from "~/lib/live-notes/editors.sync";
@@ -42,18 +43,20 @@ function useUsualAtHour(groupId: string) {
 /**
  * Everything quick entry reads from the device, live (so it works offline):
  * the names it matches (`useQuickEntryData`), the passes and which are due
- * (`useQuickEntryPasses`), the symptom catalog, and what's usually logged
- * around now. One hook, so the quick entry sheet can hold them while it's
- * closed and hand them to its box (`QuickEntryBox`'s `reads`).
+ * (`useQuickEntryPasses`), the symptom catalog, what's usually logged
+ * around now, and whether you've written a note here yet (`useHasOwnNote`).
+ * One hook, so the quick entry sheet can hold them while it's closed and
+ * hand them to its box (`QuickEntryBox`'s `reads`).
  */
 export function useQuickEntryReads(groupId: string) {
   const { medications, providers, members, loaded } = useQuickEntryData(groupId);
   const { passes, dueNow, dueAt } = useQuickEntryPasses(groupId);
   const symptoms = useSymptomTypes(groupId);
   const usual = useUsualAtHour(groupId);
+  const hasOwnNote = useHasOwnNote(groupId, useGroup().userId);
   return useMemo(
-    () => ({ medications, providers, members, loaded, passes, dueNow, dueAt, symptoms, usual }),
-    [medications, providers, members, loaded, passes, dueNow, dueAt, symptoms, usual],
+    () => ({ medications, providers, members, loaded, passes, dueNow, dueAt, symptoms, usual, hasOwnNote }),
+    [medications, providers, members, loaded, passes, dueNow, dueAt, symptoms, usual, hasOwnNote],
   );
 }
 

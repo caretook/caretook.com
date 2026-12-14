@@ -129,6 +129,7 @@ const DOMAIN_EXPORTS = [
   "canManageEmergencyContacts",
   "canReadRecipient",
   "clampDue",
+  "clockText",
   "comparePeriods",
   "compareSiblings",
   "completedText",

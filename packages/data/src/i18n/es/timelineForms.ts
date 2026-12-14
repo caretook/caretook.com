@@ -44,6 +44,8 @@ export default {
       newMedication: "+ Medicamento nuevo",
       warning: "{{warnings}} ¿Quieres registrarla de todos modos?",
       roundOption: "{{name}} · {{medications}}",
+      pickOne: "Primero elige un medicamento.",
+      more: "Más",
       none: "Aún no hay medicamentos actuales. Agrega uno al registrar su dosis.",
       noneToAdd: "Aún no hay medicamentos actuales.",
       emptyRound: "Esa ronda no tiene medicamentos actuales que dar.",

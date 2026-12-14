@@ -494,7 +494,7 @@ describe("the floating tab bar", () => {
     const style = getComputedStyle(bar());
     expect(style.backdropFilter).toMatch(/blur\(/);
     const surface = rgba(style.backgroundColor)[3];
-    expect(surface).toBeCloseTo(0.4, 1);
+    expect(surface).toBeCloseTo(0.85, 1);
     // The pill moves by transform, on --motion, at its real length.
     realMotion();
     const motion = getComputedStyle(indicator());
@@ -571,7 +571,7 @@ describe("the floating tab bar", () => {
         surfaceOf(pill),
       );
       if (theme === "dark") {
-        // The 40% glass (was 70%) still stands off the page, but over it reads
+        // The 85% glass (was 40%, B-2091) still stands off the page, but over it reads
         // about as a card does: its shadow and blur set it apart from one.
         expect(onPage).toBeGreaterThanOrEqual(1.2);
         expect(getComputedStyle(bar()).boxShadow).not.toBe("none");

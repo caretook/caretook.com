@@ -6,7 +6,8 @@ import type { EntryMemberRow } from "~/lib/timeline/entryMembers.sync";
 import type { WindowNeedRow } from "~/lib/timeline/entryNeeds.sync";
 import type { EntryRow, MemberRow } from "~/lib/timeline/timeline.sync";
 
-import { formatReading, clockTime } from "@caretook/data/schema";
+import { clockText } from "@caretook/data/domain";
+import { formatReading } from "@caretook/data/schema";
 import { useMemo, useState } from "react";
 import { useGroup } from "~/lib/app-shell/group";
 import { useWords } from "~/lib/i18n/useWords";
@@ -128,7 +129,7 @@ export function useTodayCard({
       }),
       vital: newest ? formatReading(newest.reading, units, words) : null,
       appointments: next.today,
-      medications: meds && meds.state === "next" ? clockTime(meds.pass.time) : null,
+      medications: meds && meds.state === "next" ? clockText(meds.pass.time, words) : null,
       todos: todo ? todo.more + 1 : 0,
     },
     words,
