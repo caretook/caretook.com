@@ -1,0 +1,15 @@
+{
+  "name": "@caretook/docs",
+  "private": true,
+  "description": "The public help site, docs.caretook.com: static pages, installed from this folder's own lockfile.",
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev --port 4321",
+    "build": "astro build",
+    "preview": "astro preview --port 4321"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "0.43.3",
+    "astro": "7.5.1"
+  }
+}

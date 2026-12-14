@@ -14,6 +14,8 @@ export default defineConfig(
     "**/build/",
     "**/coverage/",
     "**/.react-router/",
+    "apps/docs/dist/",
+    "apps/docs/.astro/",
     "**/db/migrations/",
     ".postgres/",
     ".loops/",

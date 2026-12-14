@@ -1,5 +1,7 @@
 build/
 coverage/
+apps/docs/dist/
+apps/docs/.astro/
 .react-router/
 .postgres/
 .loops/

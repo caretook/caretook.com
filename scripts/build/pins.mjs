@@ -33,7 +33,7 @@ export const workspaceGlobs = (yaml) => {
 };
 
 // Manifests outside the workspace globs: packages installed on their own.
-const STANDALONE = ["tools/deploy/package.json"];
+const STANDALONE = ["tools/deploy/package.json", "apps/docs/package.json"];
 
 // The manifests of the root, every workspace package and the standalone ones,
 // relative to root.
@@ -42,13 +42,17 @@ export const manifestPaths = (root) => {
     if (!existsSync(join(root, path))) throw new Error(`standalone manifest missing: ${path}`);
   }
   const paths = ["package.json", ...STANDALONE];
-  for (const glob of workspaceGlobs(readFileSync(join(root, "pnpm-workspace.yaml"), "utf8"))) {
+  const globs = workspaceGlobs(readFileSync(join(root, "pnpm-workspace.yaml"), "utf8"));
+  // A `!` entry leaves a folder out of the workspace; it's in STANDALONE.
+  const left = globs.filter((glob) => glob.startsWith("!")).map((glob) => glob.slice(1));
+  for (const glob of globs.filter((g) => !g.startsWith("!"))) {
     const dirs = glob.endsWith("/*")
       ? readdirSync(join(root, glob.slice(0, -2)), { withFileTypes: true })
           .filter((d) => d.isDirectory())
           .map((d) => `${glob.slice(0, -2)}/${d.name}`)
       : [glob];
-    for (const dir of dirs) if (existsSync(join(root, dir, "package.json"))) paths.push(`${dir}/package.json`);
+    for (const dir of dirs)
+      if (!left.includes(dir) && existsSync(join(root, dir, "package.json"))) paths.push(`${dir}/package.json`);
   }
   return paths;
 };

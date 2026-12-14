@@ -9,11 +9,12 @@ import { manifestPaths, unpinned, workspaceGlobs } from "./pins.mjs";
 const root = fileURLToPath(new URL("../../", import.meta.url));
 
 describe("dependency pins", () => {
-  it("finds the root, apps/web and every package", () => {
+  it("finds the root, apps/web, every package and, once, the help site outside the workspace", () => {
     const paths = manifestPaths(root);
     expect(paths).toContain("package.json");
     expect(paths).toContain("apps/web/package.json");
     expect(paths).toContain("packages/data/package.json");
+    expect(paths.filter((path) => path === "apps/docs/package.json")).toHaveLength(1);
   });
 
   it("fails, naming the path, when a standalone manifest is missing", () => {

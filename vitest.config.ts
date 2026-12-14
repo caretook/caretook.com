@@ -133,13 +133,14 @@ const tooling = { sequence: { groupOrder: 3 } };
 
 // What makes `--changed` (the slice and quick checks' related tests) run every test:
 // Vitest's default takes any package.json, so a package outside the workspace
-// (tools/deploy, its own install) ran the whole suite. Here only the root's and the
-// workspace packages' (pnpm-workspace.yaml's apps/* and packages/*), and the Vite and
-// Vitest configs as by default. Vitest matches them against absolute paths.
+// (tools/deploy and apps/docs, each its own install) ran the whole suite. Here only the
+// root's and the workspace packages' (pnpm-workspace.yaml's), and the Vite and Vitest
+// configs as by default. Vitest matches them against absolute paths.
 const repoRoot = fileURLToPath(new URL(".", import.meta.url));
 const forceRerunTriggers = [
   `${repoRoot}package.json`,
-  `${repoRoot}{apps,packages}/*/package.json`,
+  `${repoRoot}apps/web/package.json`,
+  `${repoRoot}packages/*/package.json`,
   "**/{vitest,vite}.config.*",
 ];
 
