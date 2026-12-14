@@ -41,7 +41,7 @@ const KNEE = "Sore knee";
 const RATED = fx.symptom({
   name: KNEE,
   severity: 7,
-  occurredAt: at(new Date(Date.now() - 60 * 60_000)),
+  occurredAt: at(new Date(Date.UTC(2027, 5, 9, 18, 0))),
 });
 const openEdit = async () => {
   const device = await openTimeline({ url: `${T}/${RATED.id}/edit`, role: "caretaker", fixtures: [RATED] });
@@ -148,7 +148,7 @@ describe("the layout and colors", () => {
         expect(contrast(n), `${n}`).toBeGreaterThanOrEqual(4.5);
         await userEvent.click(number(n));
         // The fill fades in.
-        await expect.poll(() => contrast(n), `${n} chosen`).toBeGreaterThanOrEqual(4.5);
+        await expect.poll(() => contrast(n), { message: `${n} chosen` }).toBeGreaterThanOrEqual(4.5);
       }
     },
   );
