@@ -112,6 +112,14 @@ describe("condition changes on the timeline", () => {
     const row = await found(() => rowWith("Added Asthma"));
     expect(row.querySelector("time")?.textContent?.trim()).toBe("2018");
     expect(row.textContent).not.toMatch(/Jan|12:00/);
+    // Its spoken names (open link, ⋯ menu, tags) carry the year too, never a clock time.
+    const names = [row, ...row.querySelectorAll("[aria-label]")].map(
+      (el) => el.getAttribute("aria-label") ?? "",
+    );
+    expect(names.join(" | ")).not.toContain("12:00");
+    expect(row.querySelector('button[aria-label^="Actions for"]')?.getAttribute("aria-label")).toContain(
+      "2018",
+    );
     expect(row.closest("section")?.querySelector("[data-day-header] h3")?.textContent).toContain("2018");
   });
 
