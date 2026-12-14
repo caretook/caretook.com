@@ -1,0 +1,113 @@
+# Deploy docs: publishes the help site (apps/docs) on its own, apart from the
+# app's Deploy. A push to `main` that changes it goes live at
+# docs.caretook.com; one to `staging` goes to docs-staging.caretook.com. Both
+# come from one Vercel project: `main` is its production target, `staging` a
+# preview the last step points the staging address at. Run it by hand after a
+# push too big for GitHub's folder filter (it reads the first 3,000 changed
+# files). Setup: ops/runbook.md, The docs site.
+#
+# The docs' install and build run inside `vercel build`, which needs no token
+# once `vercel pull` has written the project's settings, so it gets none.
+#
+# Secrets (GitHub environment secrets, in `docs-staging` and `docs-production`):
+#   VERCEL_TOKEN
+# Variables (GitHub environment variables, not secret, the same in both):
+#   VERCEL_ORG_ID, VERCEL_PROJECT_ID (the docs' Vercel project). With
+#   VERCEL_PROJECT_ID unset the run says it isn't set up, and passes.
+name: Deploy docs
+
+on:
+  push:
+    branches:
+      - staging
+      - main
+    paths:
+      - apps/docs/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One at a time per environment (each has one branch); a newer run waits. Keyed
+# by the ref, so a hand run on another branch can't displace a waiting deploy.
+concurrency:
+  group: deploy-docs-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: ${{ github.ref == 'refs/heads/main' && 'docs-production' || 'docs-staging' }}
+    env:
+      # Vercel's target: pull, build and deploy must agree, or the CLI refuses the deploy.
+      DOCS_TARGET: ${{ github.ref == 'refs/heads/main' && 'production' || 'preview' }}
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+    steps:
+      - id: not-set-up
+        name: Not set up
+        if: env.VERCEL_PROJECT_ID == ''
+        run: |
+          echo "::notice::The docs deploy is not set up (no VERCEL_PROJECT_ID): nothing published. See ops/runbook.md, The docs site."
+
+      - id: checkout
+        if: env.VERCEL_PROJECT_ID != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: setup
+        if: env.VERCEL_PROJECT_ID != ''
+        uses: ./.github/actions/setup
+
+      # The Vercel CLI from its own lockfile, run from the repo root as in deploy.yml.
+      - id: deploy-tools
+        name: Deploy tools
+        if: env.VERCEL_PROJECT_ID != ''
+        run: |
+          pnpm --dir tools/deploy install --frozen-lockfile
+          echo "$GITHUB_WORKSPACE/tools/deploy/node_modules/.bin" >> "$GITHUB_PATH"
+
+      - id: vercel-pull
+        name: Vercel pull
+        if: env.VERCEL_PROJECT_ID != ''
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: vercel pull --yes --environment="$DOCS_TARGET" --token="$VERCEL_TOKEN"
+
+      # No token here: this step runs the docs' packages.
+      - id: vercel-build
+        name: Vercel build
+        if: env.VERCEL_PROJECT_ID != ''
+        run: |
+          if [ "$DOCS_TARGET" = production ]; then
+            vercel build --prod
+          else
+            vercel build
+          fi
+
+      # The staging address is an alias set here, never a domain of the Vercel
+      # project: a production deploy would take a project domain with it.
+      - id: vercel-deploy
+        name: Vercel deploy
+        if: env.VERCEL_PROJECT_ID != ''
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          if [ "$DOCS_TARGET" = production ]; then
+            vercel deploy --prebuilt --prod --scope "$VERCEL_ORG_ID" --token="$VERCEL_TOKEN"
+            exit 0
+          fi
+          url=$(vercel deploy --prebuilt --scope "$VERCEL_ORG_ID" --token="$VERCEL_TOKEN")
+          if [ -z "$url" ]; then
+            echo "::error::vercel deploy printed no URL."
+            exit 1
+          fi
+          echo "Deployed $url"
+          vercel alias set "$url" docs-staging.caretook.com --scope "$VERCEL_ORG_ID" --token="$VERCEL_TOKEN"
