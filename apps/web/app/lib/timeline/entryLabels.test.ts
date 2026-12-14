@@ -3,6 +3,7 @@ import { formatDayLabel, formatTime } from "../core/format";
 import { applyLanguage } from "../i18n/language";
 import { titleField } from "../live-notes/liveEntry";
 import { activeWords } from "../i18n/useWords";
+import { startOfDay } from "@caretook/data/domain";
 import { entryShell } from "@caretook/data/i18n";
 import { conditionChangeRow, entrySummary } from "./entryDisplay";
 import { entryOriginFrom, entryOriginState } from "./entryOrigin";
@@ -20,6 +21,46 @@ describe("entryLabel", () => {
   it("falls back to the kind, lower case", () => {
     expect(entryLabel({ kind: "note", title: null, occurredAt: AT })).toBe(`note at ${time}`);
     expect(entryLabel({ kind: "vital", title: "", occurredAt: AT })).toBe(`vitals at ${time}`);
+  });
+});
+
+describe("a condition's names", () => {
+  const LA = "America/Los_Angeles";
+  const condition = (after: object, occurredAt = startOfDay("2018-01-01", LA).toISOString()) =>
+    ({
+      kind: "conditionChange",
+      title: null,
+      timeZone: LA,
+      occurredAt,
+      details: { conditionId: "c", conditionName: "Asthma", change: "added", after },
+    }) as const;
+  it("hold the year alone, with no clock time, in English and Spanish", () => {
+    const entry = condition({ name: "Asthma", status: "active", sinceYear: 2018 });
+    for (const language of ["en", "es"] as const) {
+      const names = [
+        entryLabel(entry, language),
+        openLabel(entry, false, language),
+        openLabel(entry, true, language),
+        actionsLabel(entry, language),
+      ];
+      for (const name of names) {
+        expect(name).toContain("2018");
+        expect(name).not.toMatch(/\d:\d\d/);
+      }
+    }
+    expect(openLabel(entry, false, "en")).toBe("Open condition change from 2018");
+  });
+  it("hold the month and year when given", () => {
+    const entry = condition(
+      { name: "Asthma", status: "active", sinceYear: 2018, sinceMonth: 3 },
+      startOfDay("2018-03-01", LA).toISOString(),
+    );
+    expect(actionsLabel(entry, "en")).toBe("Actions for condition change from March 2018");
+  });
+  it("name the time with no since", () => {
+    const entry = condition({ name: "Asthma", status: "active" }, AT);
+    expect(entryLabel(entry, "en")).toBe(`condition change at ${time}`);
+    expect(actionsLabel(entry, "en")).toBe(`Actions for condition change at ${time}`);
   });
 });
 
