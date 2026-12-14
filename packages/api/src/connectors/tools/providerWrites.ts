@@ -8,6 +8,7 @@ import {
   PROVIDER_TYPES,
   providerPhoneZSchema,
   providerService,
+  sharesContactDetails,
 } from "@caretook/data";
 import { z } from "zod";
 import { linkTo, providerPath, providersPath } from "../links";
@@ -34,7 +35,7 @@ const providerHere = async (ctx: ToolContext, id: string) => {
 const shown = async (ctx: ToolContext, p: Provider) => {
   const practice = p.practiceId ? await providerService.getById(asMember(ctx), p.practiceId) : null;
   if (isError(practice)) return practice;
-  const business = p.type !== "other";
+  const business = sharesContactDetails(p.type);
   const provider = {
     id: p.id,
     type: p.type,

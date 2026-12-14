@@ -282,15 +282,23 @@ export const openKept = async (userId: string, id: string): Promise<OpenedFile |
   };
 };
 
+/** How many wipes have begun so far: an outbox add notes it as it starts, for `wait`'s `since`. */
+export const wipesBegun = () => wipes.length;
+
 /**
  * Store a file added offline to upload later. False when a wipe that takes
- * `entry`'s user's waiting files began meanwhile, so it wasn't stored.
+ * `entry`'s user's waiting files began meanwhile, so it wasn't stored: since
+ * `since` (`wipesBegun` when the add started, before preparing the file), else
+ * since this call.
  */
 export const wait = async (
   entry: WaitingFileIn,
-  { addedAt = Date.now(), begun }: { addedAt?: number; begun?: WaitingFile["begun"] } = {},
+  {
+    addedAt = Date.now(),
+    begun,
+    since = wipes.length,
+  }: { addedAt?: number; begun?: WaitingFile["begun"]; since?: number } = {},
 ) => {
-  const since = wipes.length;
   const db = await ready();
   const stored: WaitingFile = { ...(await toStored(db, entry)), addedAt, ...(begun ? { begun } : {}) };
   return putWaiting(stored, since);

@@ -1,4 +1,4 @@
-import { isError, PROVIDER_TYPES, providerService } from "@caretook/data";
+import { isError, PROVIDER_TYPES, providerService, sharesContactDetails } from "@caretook/data";
 import { z } from "zod";
 import { defineTool, READ_ANNOTATIONS } from "../registry";
 import { LIST_PAGE_MAX, pageOf, pagingInput } from "./readSupport";
@@ -46,7 +46,7 @@ export const listProviders = defineTool({
     if (isError(byRecord)) return byRecord;
 
     const providers = page.items.map((p) => {
-      const business = p.type !== "other";
+      const business = sharesContactDetails(p.type);
       return {
         id: p.id,
         type: p.type,
