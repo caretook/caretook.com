@@ -14,7 +14,8 @@ import {
   groupSetupSteps,
   setsUpGroup,
 } from "~/lib/app-shell/groupSetup";
-import { saveSettings, useCachedSettings, useSettingsKnown } from "~/lib/app-shell/me";
+import { useCachedSettings, useSettingsKnown } from "~/lib/app-shell/me";
+import { inviteNudgeState, retireNudge } from "~/lib/app-shell/retireNudge";
 import { useInSetupFlow } from "~/lib/app-shell/setupFlow";
 import {
   nextSetupNudge,
@@ -298,14 +299,10 @@ export function useSetupNudges() {
           label: t("nudge.open"),
           onAction: () => {
             shownToast.current = null;
-            // A member's invite message is said once: opening it retires it (the setter's ends with someone joining).
-            if (nudge === "invite" && !setsUpGroup({ userId, role, facts })) {
-              void saveSettings(userId, { groupSetup: { [groupId]: { retired: [nudge] } } }).catch(
-                () => undefined,
-              );
-            }
-            if (nudge === "entry") openQuickEntry();
-            else void navigate(OPEN_URLS[nudge](groupId, step));
+            if (nudge === "entry") return openQuickEntry();
+            // A member's invite message is said once: the form, if it opens, retires it (the setter's ends with someone joining).
+            const said = nudge === "invite" && !setsUpGroup({ userId, role, facts });
+            void navigate(OPEN_URLS[nudge](groupId, step), { state: said ? inviteNudgeState(userId) : null });
           },
         },
         secondAction: {
@@ -313,9 +310,7 @@ export function useSetupNudges() {
           onAction: () => {
             shownToast.current = null;
             followUpAt.current = Date.now() + SETUP_NUDGE_FOLLOW_UP_MS;
-            void saveSettings(userId, { groupSetup: { [groupId]: { retired: [nudge] } } }).catch(
-              () => undefined,
-            );
+            retireNudge(userId, groupId, nudge);
             bump();
           },
         },

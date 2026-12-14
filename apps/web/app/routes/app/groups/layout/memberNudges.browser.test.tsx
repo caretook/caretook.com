@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 import { JOT } from "~/components/quick-entry/quickEntryCopy";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { inviteNudgeState } from "~/lib/app-shell/retireNudge";
 import { SETUP_WINDOW_DAYS } from "~/lib/app-shell/setupWindow";
 import { SETUP_NUDGE_FOLLOW_UP_MS, SETUP_NUDGE_INTERVAL_MS } from "~/lib/app-shell/setupNudges";
 import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
@@ -264,7 +265,7 @@ describe("an invited member's nudges", () => {
     await expect.element(jotField()).toHaveFocus();
   });
 
-  test("an invited admin's invite message opens the invite form and doesn't return", async () => {
+  test("an invited admin's invite message asks for the invite form, and its Open alone retires nothing", async () => {
     const mine = caretakerWith({ role: "admin", relationship: "Friend" });
     const { device } = await open({ role: "admin", mine, fixtures: fx.note() });
     await userEvent.click(nudge("invite").getByRole("button", { name: "Open" }));
@@ -276,7 +277,9 @@ describe("an invited member's nudges", () => {
           groupSetup?: Record<string, { retired?: string[] }>;
         } | null
       )?.groupSetup?.[TEST_GROUP.id]?.retired;
-    expect(retired()).toEqual(["invite"]);
+    expect(retired()).toBeUndefined();
+    // The form retires it once open, told by the link which arrival it is.
+    expect(device.locationState()).toEqual(inviteNudgeState(TEST_USER.id));
   });
 
   test("an Easy viewer gets none", async () => {

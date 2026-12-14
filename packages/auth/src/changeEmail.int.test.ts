@@ -1,8 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { accountSchema, getDb, notificationOutboxSchema, userSchema } from "@caretook/data";
+import {
+  accountSchema,
+  emailSuppressionSchema,
+  getDb,
+  notificationOutboxSchema,
+  SYSTEM_USER,
+  userSchema,
+} from "@caretook/data";
 import { setBackgroundRunner, sharedMemorySender } from "@caretook/notifications";
 import { createUser } from "../../data/test/fixtures";
 import { createAuth, createAuthLimits, getAuth } from ".";
@@ -225,6 +232,45 @@ describe("approving and confirming", () => {
     expect(confirmed.status).toBe(200);
     expect(await emailOf(a.id)).toBe(to);
     expect(await queuedTo(to)).toEqual(["confirmNewEmail"]);
+  });
+
+  it("confirming, not approving, blanks the old address's cleared suppressions and nothing else", async () => {
+    const a = await signedIn();
+    const to = freeEmail();
+    const cleared = { clearedAt: "2026-11-21T12:00:00.000Z", clearedBy: randomUUID(), clearReason: "Fixed" };
+    const row = (address: string, set: Partial<typeof cleared> = {}) => ({
+      address,
+      reason: "bounce" as const,
+      eventId: `msg_${randomUUID()}`,
+      createdBy: SYSTEM_USER.id,
+      updatedBy: SYSTEM_USER.id,
+      ...set,
+    });
+    const made = await getDb()
+      .insert(emailSuppressionSchema)
+      .values([row(a.email, cleared), row(a.email), row(to, cleared), row(freeEmail(), cleared)])
+      .returning();
+    const ids = made.map(({ id }) => id);
+    const rows = async () => {
+      const found = await getDb()
+        .select()
+        .from(emailSuppressionSchema)
+        .where(inArray(emailSuppressionSchema.id, ids));
+      return ids.map((id) => found.find((r) => r.id === id));
+    };
+
+    await changeEmail(a.headers, to);
+    await verify(await linkToken(a.email, "approveEmailChange"), a.headers);
+    expect(await queuedTo(to)).toEqual(["confirmNewEmail"]);
+    expect(await rows()).toEqual(made);
+
+    await verify(await linkToken(to, "confirmNewEmail"), a.headers);
+    expect(await emailOf(a.id)).toBe(to);
+    const [old, ...others] = made;
+    expect(await rows()).toEqual([
+      { ...old, address: "", clearReason: null, updatedAt: expect.any(String) as string },
+      ...others,
+    ]);
   });
 
   it("an approval past the new address's limit emails it nothing", async () => {

@@ -1,0 +1,75 @@
+import { z } from "zod";
+
+// A problem report, as a signed-in person sends it from inside the app. Pure
+// and client-safe: the app builds one, the API takes it and the service
+// stores it, all through these schemas.
+
+/** Where staff are with a report. */
+export const PROBLEM_REPORT_STATUSES = ["new", "looking", "done"] as const;
+export type ProblemReportStatus = (typeof PROBLEM_REPORT_STATUSES)[number];
+
+/** The longest message (characters). */
+export const PROBLEM_MESSAGE_MAX = 5000;
+
+/** The largest picture, in bytes of JPEG (its base64 is a third longer). */
+export const PROBLEM_PICTURE_MAX_BYTES = 2 * 1024 * 1024;
+
+/** How long a report is kept after staff mark it done. */
+export const PROBLEM_REPORT_KEEP_DAYS = 90;
+
+/** A browser's or system's own name ("Samsung Internet"), never a whole user agent. */
+const productNameZSchema = z
+  .string()
+  .regex(/^[A-Za-z][A-Za-z ]{0,39}$/)
+  .nullable();
+
+/**
+ * The technical details that go with a report, and nothing else: strict, and
+ * each value too narrow for an address or an error's message. Only `screen`
+ * refuses an id: `appVersion` and `errorCodes` would take one, so whoever
+ * fills them keeps ids out.
+ */
+export const problemReportDetailsZSchema = z.strictObject({
+  /** The build's short commit id, or `dev`. */
+  appVersion: z.string().regex(/^[A-Za-z0-9.-]{1,40}$/),
+  /** The kind of screen: a route's name (`groups/timeline/new-dose`). No digits, so no id fits. */
+  screen: z
+    .string()
+    .max(80)
+    .regex(/^[a-z]+(?:[/-][a-z]+)*$/),
+  browser: productNameZSchema,
+  os: productNameZSchema,
+  online: z.boolean(),
+  /** The sync state, and how many changes wait to upload. */
+  sync: z.strictObject({
+    state: z.enum(["unknown", "offline", "ok", "failing"]),
+    waiting: z.int().min(0),
+  }),
+  /** The last few errors' codes (`timelineEntryService:invalid`), never their messages. */
+  errorCodes: z.array(z.string().regex(/^[A-Za-z0-9.:_-]{1,80}$/)).max(5),
+});
+export type ProblemReportDetails = z.infer<typeof problemReportDetailsZSchema>;
+
+/**
+ * A report as sent. The device makes the id, so a repeat is the same report;
+ * lower-cased, as Postgres keeps it. A NUL is dropped from the message
+ * (Postgres refuses one). The picture is a JPEG's base64: the service checks
+ * its size and that it is one.
+ */
+export const problemReportSendZSchema = z.strictObject({
+  id: z.uuid().toLowerCase(),
+  /**
+   * Which try at sending this report it is, from 1: the device raises it each
+   * time it sends, so the server keeps the latest try, not the last to arrive.
+   */
+  attempt: z.int32().min(1),
+  message: z
+    .string()
+    .overwrite((text) => text.replaceAll("\u0000", ""))
+    .trim()
+    .min(1)
+    .max(PROBLEM_MESSAGE_MAX),
+  details: problemReportDetailsZSchema,
+  picture: z.base64().optional(),
+});
+export type ProblemReportSendInput = z.input<typeof problemReportSendZSchema>;

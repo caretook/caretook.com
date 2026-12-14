@@ -30,7 +30,7 @@ import { PASS_FIELD } from "./passActions";
 import { zonedInstant } from "@caretook/data/domain";
 import { clockText } from "@caretook/data/domain";
 import { activeWords } from "~/lib/i18n/useWords";
-import { clockTime, PASS_REWRITE_METADATA, passOtherSlotsIssue, passTimingText } from "@caretook/data/schema";
+import { PASS_REWRITE_METADATA, passOtherSlotsIssue, passTimingText } from "@caretook/data/schema";
 import { textContrast } from "../../../../../../test/contrast";
 
 // The Passes tab (B-424; medications.mjs's passes steps): the group's passes
@@ -691,7 +691,7 @@ describe("today on the tab, on a fixed clock", () => {
       expect(shownTiming(ROUNDS.id)).toBeNull();
       const time = state(ROUNDS.id)?.querySelector<HTMLTimeElement>("[data-pass-time]");
       expect(time?.dateTime).toBe(clockAt(-7));
-      expect(time?.textContent).toBe(clockTime(clockAt(-7)));
+      expect(time?.textContent).toBe(clockText(clockAt(-7), activeWords()));
     });
 
     test("after today's last round is given it's done, with no Given all, though the next is at 01:00", async () => {

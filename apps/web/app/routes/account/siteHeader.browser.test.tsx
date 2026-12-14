@@ -85,6 +85,11 @@ describe.each(PAGES)("%s", (name, path, module, url) => {
       expect(scrolls()).toBe(false);
     }
 
+    // Only plain sign-in offers the waitlist: the other pages are for people already joining.
+    const waitlist = page.getByRole("link", { name: "Join the waitlist" });
+    if (name === "sign-in") await expect.element(waitlist.first()).toBeVisible();
+    else expect(document.querySelector("header")?.textContent).not.toContain("Join the waitlist");
+
     installed();
     await expect.element(banner()).not.toBeInTheDocument();
     await expect.element(page.getByRole("link", { name: "Skip to content" })).not.toBeInTheDocument();
@@ -106,6 +111,18 @@ describe.each(PAGES.filter(([name]) => name === "sign-in" || name === "join"))(
     });
   },
 );
+
+describe("the waitlist button on sign-in", () => {
+  const gone = () => expect(document.querySelector("header")?.textContent).not.toContain("Join the waitlist");
+  test("is left out when an invitation sent the person there", async () => {
+    await open("/sign-in", signIn, "/sign-in?redirectTo=%2Finvite%2Ftok-fictional");
+    gone();
+  });
+  test("is left out of the two-step code page", async () => {
+    await open("/sign-in", signIn, "/sign-in?step=two-factor");
+    gone();
+  });
+});
 
 // The header's phone menu is the marketing layout's (layout.browser.test.tsx).
 describe("the header on an account page", () => {

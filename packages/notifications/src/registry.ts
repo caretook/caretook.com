@@ -5,6 +5,7 @@ import { approveEmailChange, confirmNewEmail } from "./templates/emailChange";
 import { groupInvite } from "./templates/groupInvite";
 import { joinApproved, joinDeclined, joinRequested } from "./templates/joinRequests";
 import { ownerInvite } from "./templates/ownerInvite";
+import { problemReport } from "./templates/problemReport";
 import { appointmentReminder, todoDue } from "./templates/reminders";
 import { resetPassword } from "./templates/resetPassword";
 import { signInEmail } from "./templates/signInEmail";
@@ -35,6 +36,7 @@ export const NOTIFICATIONS = {
   approveEmailChange,
   confirmNewEmail,
   twoFactorChanged,
+  problemReport,
 } as const;
 
 export type Notifications = typeof NOTIFICATIONS;

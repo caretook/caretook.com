@@ -1,10 +1,10 @@
 import type { DeviceRoute } from "../../../../test/device";
 
 import { consents } from "@caretook/data/i18n";
-import { ATTESTATION_TEXT, CONSENT_TEXT, SHARED_WITH_MEMBERS } from "@caretook/data/schema";
+import { ATTESTATION_TEXT, CONSENT_TEXT } from "@caretook/data/schema";
 import { useEffect } from "react";
 import { useNavigate, useRevalidator } from "react-router";
-import { describe, expect, onTestFinished, test } from "vitest";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { apiCalls, refusal } from "../../../../test/api";
 import { renderWithDevice } from "../../../../test/device";
@@ -12,6 +12,7 @@ import { OTHER_USER, sessionOf, switchSession } from "../../app/settings/account
 import { TEST_USER } from "../../../../test/fixtures";
 import { found } from "../../../../test/found";
 import { authMessages } from "~/lib/auth/authMessages";
+import { HOLD_MS } from "~/lib/core/useHold";
 import { applyLanguage } from "~/lib/i18n/language";
 import { serverText } from "@caretook/data/i18n/server";
 import { inviteView, invitedLine, LINK_APPROVAL_NOTE, roleMeaning } from "./invitePage";
@@ -23,7 +24,8 @@ import { LEGAL_REQUIRED_MESSAGE } from "@caretook/data/domain";
 // `/invite/:token` (invites.mjs's screen steps 5 to 8, 10 and 11, on the test
 // device): what each invite state says (and that an unusable one names
 // nobody), the sign-up form (an email invite's address locked, a link's open
-// and undeclinable), the consent form, the wrong-account view and Decline.
+// and undeclinable), the consent form, the wrong-account view, Decline and
+// its Undo.
 // The server's side (a token's state after resend, revoke and expiry, the
 // account `invite.signUp` makes, consent recorded, the member joined) is
 // packages/api/src/invites.int.test.ts's and joinRequests.int.test.ts's; the
@@ -32,6 +34,8 @@ import { LEGAL_REQUIRED_MESSAGE } from "@caretook/data/domain";
 
 const TOKEN = "tok-AbC123_xyz";
 const PATH = `/invite/${TOKEN}`;
+/** Sign-in, and back to the invite. */
+const SIGN_IN = `/sign-in?redirectTo=${encodeURIComponent(PATH)}`;
 const stubPage = (title: string) => ({
   default: () => (
     <main>
@@ -97,7 +101,7 @@ describe("an invite that can't be used", () => {
       expect(document.querySelector<HTMLElement>("[data-invite-state]")?.dataset.inviteState).toBe(state);
       expect(document.querySelector("[data-invite-form]")).toBeNull();
       expect(document.querySelector("main")?.textContent).not.toMatch(/Grandma|Sam Okafor|example\.com/);
-      await expect.element(page.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in");
+      await expect.element(page.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", SIGN_IN);
       await device.screen.unmount();
     }
   });
@@ -150,9 +154,7 @@ describe("an email invite, signed out", () => {
     const email = field("Email");
     await expect.element(email).toHaveValue("avery.invited@example.com");
     await expect.element(email).toHaveAttribute("readonly");
-    await expect
-      .element(page.getByRole("link", { name: "Sign in" }))
-      .toHaveAttribute("href", `/sign-in?redirectTo=${encodeURIComponent(PATH)}`);
+    await expect.element(page.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", SIGN_IN);
     expect(form("decline")).not.toBeNull();
     // A password manager can read the form: username, new password, one form, a real submit (B-666).
     await expect.element(email).toHaveAttribute("autocomplete", "username");
@@ -242,13 +244,15 @@ describe("an email invite, signed out", () => {
     await expect.element(field("Your name")).toHaveValue("Avery Invited");
   });
 
-  test("Decline tells the server and says so, with nothing left to do", async () => {
+  test("Decline tells the server and says so, with Undo and Sign in", async () => {
     const calls = apiCalls();
     await open(calls.record({ "invite.preview": () => emailInvite, "invite.decline": () => ({}) }));
     await userEvent.click(page.getByRole("button", { name: "Decline invitation" }));
     await expect.element(page.getByRole("status")).toBeVisible();
     expect(calls.of("invite.decline")).toEqual([{ token: TOKEN, forNobody: true }]);
-    expect(document.querySelector("[data-invite-form]")).toBeNull();
+    expect(form("undoDecline")).not.toBeNull();
+    expect(form("signUp")).toBeNull();
+    await expect.element(page.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", SIGN_IN);
   });
 });
 
@@ -285,12 +289,11 @@ describe("a link invite, signed out", () => {
 });
 
 describe("the consent form", () => {
-  test("an email invite: what the group shares, the inviter's confirmation and the consent, then Join", async () => {
+  test("an email invite: the inviter's confirmation and the consent, then Join", async () => {
     await open({ "invite.preview": () => emailInvite, ...signedIn("Avery.Invited@example.com") });
     await expect.element(heading()).toHaveTextContent("Join Grandma Edie's care group");
     const consent = form("accept")!;
-    expect(consent.textContent).toContain("Grandma Edie's care group shares:");
-    for (const item of SHARED_WITH_MEMBERS) expect(consent.textContent).toContain(item);
+    expect(consent.querySelector("ul")).toBeNull();
     expect(consent.textContent).toContain(ATTESTATION_TEXT);
     await expect.element(page.getByLabelText(labelled(CONSENT_TEXT))).not.toBeChecked();
     await expect.element(page.getByRole("button", { name: "Join the care group" })).toBeVisible();
@@ -398,10 +401,10 @@ describe("the consent form", () => {
     await expect.element(page.getByRole("alert")).toBeVisible();
     ended = true;
     await userEvent.click(page.getByRole("button", { name: "Join the care group" }));
-    await expect.poll(device.location).toBe(`/sign-in?redirectTo=${encodeURIComponent(PATH)}`);
+    await expect.poll(device.location).toBe(SIGN_IN);
   });
 
-  test("Decline from the consent form says so", async () => {
+  test("Decline from the consent form says so, with Undo and Go to Caretook", async () => {
     await open({
       "invite.preview": () => emailInvite,
       "invite.decline": () => ({}),
@@ -409,14 +412,122 @@ describe("the consent form", () => {
     });
     await userEvent.click(page.getByRole("button", { name: "Decline invitation" }));
     await expect.element(page.getByRole("status")).toBeVisible();
+    expect(form("undoDecline")).not.toBeNull();
+    await expect.element(page.getByRole("link", { name: "Go to Caretook" })).toHaveAttribute("href", "/app");
+  });
+});
+
+describe("a declined invite's Undo", () => {
+  const DECLINED = () => ({ state: "declined" });
+  const ours = { ...emailInvite, email: TEST_USER.email };
+  const button = (name: string) => page.getByRole("button", { name });
+  const undo = () => userEvent.click(button("Undo"));
+  const signedInAs = ({ email }: { email: string }) => page.getByText(`You're signed in as ${email}.`);
+  const closedPage = () => document.querySelector('[data-invite-state="declined"]');
+
+  /** The declined invite, as the server has it: Decline and Undo change it. */
+  const opened = async ({
+    user = null,
+    declined = true,
+    api = {},
+  }: { user?: typeof TEST_USER | null; declined?: boolean; api?: Api } = {}) => {
+    const calls = apiCalls();
+    const world = { declined, session: user && sessionOf(user) };
+    const device = await open(
+      calls.record({
+        "invite.preview": () => (world.declined ? DECLINED() : ours),
+        "invite.legalNeeded": () => ({ needed: false }),
+        "invite.decline": () => ((world.declined = true), { ok: true }),
+        "invite.undoDecline": () => ((world.declined = false), { ok: true }),
+        "/api/auth/get-session": () => world.session,
+        ...api,
+      }),
+    );
+    return { calls, device, world };
+  };
+  /** The same, declined here. */
+  const justDeclined = async (options: Parameters<typeof opened>[0] = {}) => {
+    const world = await opened({ ...options, declined: false });
+    await userEvent.click(button("Decline invitation"));
+    await expect.element(page.getByRole("status")).toBeVisible();
+    return world;
+  };
+
+  test("right after Decline, signed out: it names nobody, and the sign-up form is back", async () => {
+    const { calls } = await justDeclined();
+    await undo();
+    await expect.element(button("Create account")).toBeVisible();
+    expect(form("decline")).not.toBeNull();
+    expect(calls.of("invite.undoDecline")).toEqual([{ token: TOKEN, forNobody: true }]);
+  });
+
+  test("opened later, signed in: it names whom the page was shown to, and the consent form is back", async () => {
+    const { calls } = await opened({ user: TEST_USER });
+    await expect.element(page.getByRole("link", { name: "Go to Caretook" })).toHaveAttribute("href", "/app");
+    await undo();
+    await found(() => form("accept"));
+    expect(calls.of("invite.undoDecline")).toEqual([{ token: TOKEN, forUser: TEST_USER.id }]);
+  });
+
+  test("refused, the reason shows and the page stays, right after Decline and opened later", async () => {
+    const api = { "invite.undoDecline": () => refusal("careGroupInviteService:unusable") };
+    const later = await opened({ api });
+    await expect.element(page.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", SIGN_IN);
+    await undo();
+    await expect.element(page.getByRole("alert")).toBeVisible();
+    expect(closedPage()).not.toBeNull();
+    await expect.element(button("Undo")).toBeEnabled();
+    await later.device.screen.unmount();
+
+    await justDeclined({ api });
+    await undo();
+    await expect.element(page.getByRole("alert")).toBeVisible();
+    await expect.element(page.getByRole("status")).toBeVisible();
+    expect(closedPage()).toBeNull();
+    await expect.element(button("Undo")).toBeEnabled();
+  });
+
+  test.each([
+    ["right after Decline", justDeclined],
+    ["opened later", opened],
+  ])("someone else signed in since, %s: nothing is undone, and the page says who", async (_, start) => {
+    const { calls, world } = await start({ user: TEST_USER });
+    await expect.element(signedInAs(TEST_USER)).toBeVisible();
+    await expect.element(button("Undo")).toBeEnabled();
+    world.session = sessionOf(OTHER_USER);
+    await undo();
+    await expect.element(signedInAs(OTHER_USER)).toBeVisible();
+    expect(closedPage()).not.toBeNull();
+    expect(calls.of("invite.undoDecline")).toEqual([]);
+  });
+
+  test("a double press on Decline declines once and undoes nothing: the button stays for the rest of it", async () => {
+    // The hold's timer waits for `release`, so a slow machine can't outlast it.
+    const held: (() => void)[] = [];
+    const setTimer = window.setTimeout.bind(window);
+    const timers = vi.spyOn(window, "setTimeout");
+    onTestFinished(() => timers.mockRestore());
+    timers.mockImplementation(((run: () => void, ms?: number, ...args: unknown[]) =>
+      ms === HOLD_MS ? held.push(run) + 99_999_000 : setTimer(run, ms, ...args)) as typeof setTimeout);
+    const { calls, device, world } = await opened({ declined: false });
+    await userEvent.dblClick(button("Decline invitation"));
+    await expect.poll(() => world.declined).toBe(true);
+    await device.settle();
+    await expect.element(button("Decline invitation")).toBeDisabled();
+    expect(form("undoDecline")).toBeNull();
+    held.splice(0).forEach((run) => run());
+    await expect.element(button("Undo")).toBeEnabled();
+    expect(calls.of("invite.decline")).toHaveLength(1);
+    expect(calls.of("invite.undoDecline")).toEqual([]);
   });
 });
 
 describe("an email invite, signed in as someone else", () => {
-  test("says it's for another address, offers no Join, and signs out back to the invite", async () => {
+  test("says it's for another address, offers no Join, leads to the app, and signs out back to the invite", async () => {
     await open({ "invite.preview": () => emailInvite, ...signedIn("existing@example.com") });
     await expect.element(page.getByText("existing@example.com")).toBeVisible();
     expect(document.querySelector("[data-invite-form]")).toBeNull();
+    await expect.element(page.getByRole("link", { name: "Go to Caretook" })).toHaveAttribute("href", "/app");
     const signOut = page.getByRole("button", { name: "Sign out" }).element().closest("form")!;
     expect(signOut.getAttribute("action")).toBe("/sign-out");
     expect(signOut.querySelector<HTMLInputElement>('input[name="redirectTo"]')?.value).toBe(PATH);
@@ -1284,7 +1395,7 @@ describe("a reload with the sign-up form mounted, on screen or kept behind someo
       // Nobody signed in, still closed; then usable, but no word of who; then usable with someone.
       opened.world.session = nobody;
       await comeBack(opened);
-      await expect.element(page.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in");
+      await expect.element(page.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", SIGN_IN);
       keptHidden();
       opened.usable();
       opened.world.session = unanswered;
@@ -1378,7 +1489,7 @@ describe("in Spanish", () => {
     const accept = await found(() => form("accept"));
     expect(es("join")).not.toBe(consents.text.join);
     expect(accept.textContent).toContain(es("attestation"));
-    expect(accept.textContent).toContain(es("shared.timeline"));
+    expect(accept.querySelector("ul")).toBeNull();
     await userEvent.click(page.getByLabelText(labelled(es("join"))));
     await userEvent.click(page.getByRole("checkbox", { name: /18 años o más/ }));
     await userEvent.click(page.getByRole("button", { name: "Unirme al grupo de cuidado" }));

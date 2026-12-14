@@ -10,6 +10,8 @@ import { deviceZone } from "../../../../../test/zone";
 import { clearUndo } from "~/lib/medications/passUndo";
 import { HOLD_MS } from "~/lib/core/useHold";
 import { asNeededGivenThen, passStateText, passTimingText, scheduleZoneNote } from "@caretook/data/schema";
+import { clockText } from "@caretook/data/domain";
+import { activeWords } from "~/lib/i18n/useWords";
 import { applyLanguage } from "~/lib/i18n/language";
 import { messageText } from "~/lib/i18n/errorText";
 import {
@@ -134,6 +136,11 @@ describe("times of their own", () => {
     const device = await open([DONEPEZIL]);
     expect(slotState(DONEPEZIL.id, T1)).toBe("due");
     expect(slotState(DONEPEZIL.id, T2)).toBe("due");
+    // Each time block's heading reads by the locale; its data attribute keeps the stored "HH:MM".
+    for (const time of [T1, T2]) {
+      const block = TODAY()?.querySelector<HTMLElement>(`[data-slot-time="${time}"]`);
+      expect(block?.querySelector("h3")?.textContent).toBe(clockText(time, activeWords()));
+    }
     // Her times need no note where the device is too; in New York they say whose they are.
     const note = scheduleZoneNote(TEST_TIME_ZONE, deviceZone());
     // Here, not the note a device elsewhere would show.
@@ -446,6 +453,10 @@ describe("passes", () => {
   test("Today groups by pass: its name, Due and Given all for writers; a slot in it shows the pass's amount", async () => {
     await open(passWorld);
     expect(cardState(ROUNDS.id)).toBe("due");
+    const shown = clockText(R1, activeWords());
+    expect(shown).not.toBe(R1);
+    expect(card(ROUNDS.id)?.getAttribute("aria-label")).toContain(shown);
+    expect(card(ROUNDS.id)?.querySelector("time")?.textContent).toBe(shown);
     expect(card(ROUNDS.id)?.querySelector("[data-pass-name]")?.textContent).toBe("Rounds");
     expect(card(ROUNDS.id)?.querySelector("[data-pass-badge]")?.textContent).toBe(
       passStateText({ state: "due", partly: false, open: [] }),

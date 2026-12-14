@@ -325,6 +325,11 @@ export default {
         entryNotFound: "Ese registro ya no está. Es posible que se haya eliminado.",
         wrongEntry: "Solo una nota o un evento del grupo de cuidado del papel admite un papel propio",
       },
+      problemReportService: {
+        invalid: "Revisa el informe e inténtalo de nuevo",
+        pictureTooLarge: "Esta imagen es demasiado grande",
+        pictureUnavailable: "En este momento no se pueden enviar ni abrir imágenes",
+      },
     },
     validation: {
       bloodPressureOrder: "El número de abajo debe ser menor que el de arriba.",

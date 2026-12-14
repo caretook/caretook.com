@@ -6,8 +6,11 @@ import { useSiteLanguage } from "../site/language";
 import { MARKETING_LINKS, MARKETING_PAGES, pagePath } from "../site/pages";
 import { FRAME_WORDS } from "./frameWords";
 
-const SITE_PAGES = MARKETING_PAGES.filter((p) => p.area === "site");
-const LEGAL_PAGES = MARKETING_PAGES.filter((p) => p.area === "legal");
+type Page = (typeof MARKETING_PAGES)[number];
+/** Accessibility is listed under Legal; its area stays `site`, so it shows no "English governs" notice. */
+const inLegalColumn = (page: Page) => page.area === "legal" || page.id === "accessibility";
+const SITE_PAGES = MARKETING_PAGES.filter((p) => !inLegalColumn(p));
+const LEGAL_PAGES = MARKETING_PAGES.filter(inLegalColumn);
 
 const linkClass = "link link-hover text-base-content/80";
 

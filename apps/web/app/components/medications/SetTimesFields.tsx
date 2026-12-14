@@ -6,8 +6,9 @@ import type { TimeRow } from "~/lib/medications/scheduleSlots";
 import { Plus, X } from "lucide-react";
 import { useId } from "react";
 import { Link } from "react-router";
+import { clockText } from "@caretook/data/domain";
 import { medications } from "@caretook/data/i18n";
-import { MEDICATION_LIMITS, clockTime, passLabel, passTimingText } from "@caretook/data/schema";
+import { MEDICATION_LIMITS, passLabel, passTimingText } from "@caretook/data/schema";
 import { Button, CheckField, EmptyState, Field, IconButton, LINK, TimeSelect } from "~/components/ui";
 import { currentHourTime } from "~/lib/core/timeOfDay";
 import { useMessageText } from "~/lib/i18n/errorText";
@@ -97,7 +98,7 @@ export function SetTimesFields({
                       <>
                         <span className="font-medium">{passLabel(pass, words)}</span>{" "}
                         <span className="text-muted">
-                          {passTimingText(pass.timing, words) ?? clockTime(pass.time)}
+                          {passTimingText(pass.timing, words) ?? clockText(pass.time, words)}
                         </span>
                       </>
                     }

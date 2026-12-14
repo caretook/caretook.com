@@ -13,14 +13,17 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
+  appendRecords,
   failedFiles,
   failureKey,
+  flakedTests,
   slowestFiles,
   stepOf,
   unhandledError,
@@ -36,10 +39,13 @@ let root, bin, calls, state;
 // pairs, are the passing files a first run reports with their times, each in its
 // project's run (integration for .int.test.ts, components for .browser.test.tsx).
 // $STUB_RESULTS, a JSON object of files to their tests' results, adds those to a
-// failed file's report; a failing .browser.test.tsx fails only in a components run.
+// failed file's report (a string is the file's own message, with no test run); a
+// failing .browser.test.tsx fails only in a components run.
 // $STUB_CODE is a failed first run's exit code (default 1).
 // $STUB_NY, comma-separated files, stands in for web:components:ny's include list.
 // $STUB_RELATED, comma-separated files, are what an integration `--changed` listing names;
+// with $STUB_PICKS, a JSON object of changed files to the test each picks, it names those of the
+// files changed (the run's own vcsProvider says which, else $STUB_DIFF) instead.
 // $STUB_RELATED_UNIT what a unit one names. $STUB_SCRIPT_UNITS: what a listing of
 // project:unit alone names.
 // $STUB_ALL, comma-separated files, are what a listing of every Node and browser test names.
@@ -54,7 +60,15 @@ if (process.env.STUB_FAIL && line.includes(process.env.STUB_FAIL)) process.exit(
 if (args.includes("list") && args.includes("web:components:ny"))
   for (const file of (process.env.STUB_NY || "").split(",").filter(Boolean))
     if (args.some((a) => file.includes(a))) console.log("[web:components:ny (chromium)] " + file);
-if (args.includes("list") && args.includes("--changed") && args.includes("integration"))
+const picks = JSON.parse(process.env.STUB_PICKS || "null");
+if (picks && args.includes("list") && args.includes("--changed") && args.includes("integration")) {
+  const provider = args.find((a) => a.startsWith("--experimental.vcsProvider="))?.split("=")[1];
+  const ask = "const { default: p } = await import(process.argv[1]); console.log(p.findChangedFiles({ root: process.cwd(), changedSince: 'base' }).join());";
+  const changed = provider
+    ? require("node:child_process").execFileSync(process.execPath, ["--input-type=module", "-e", ask, provider], { encoding: "utf8" })
+    : process.env.STUB_DIFF;
+  for (const file of changed.trim().split(",")) if (picks[file]) console.log("[integration] " + picks[file]);
+} else if (args.includes("list") && args.includes("--changed") && args.includes("integration"))
   for (const file of (process.env.STUB_RELATED || "").split(",").filter(Boolean)) console.log("[integration] " + file);
 if (args.includes("list") && args.includes("--changed") && args.includes("data:unit"))
   for (const file of (process.env.STUB_RELATED_UNIT || "").split(",").filter(Boolean)) console.log("[web:unit] " + file);
@@ -81,7 +95,11 @@ for (const pair of (process.env.STUB_TESTS || "").split(",").filter(Boolean)) {
 }
 fs.writeFileSync(seen, JSON.stringify(counts));
 const tests = JSON.parse(process.env.STUB_RESULTS || "{}");
-const results = failed.map((name) => ({ name: process.cwd() + "/" + name, status: "failed", assertionResults: tests[name] }));
+const results = failed.map((name) => ({
+  name: process.cwd() + "/" + name,
+  status: "failed",
+  ...(typeof tests[name] === "string" ? { message: tests[name], assertionResults: [] } : { assertionResults: tests[name] }),
+}));
 const project = args.includes("integration") ? "int" : args.includes("web:components") ? "browser" : "unit";
 for (const pair of rerun ? [] : (process.env.STUB_TIMES || "").split(",").filter(Boolean)) {
   const [file, secs] = pair.split(":");
@@ -113,21 +131,33 @@ beforeAll(() => {
   // The check-areas lint a slice or quick check runs with node: an empty script here.
   mkdirSync(join(root, "scripts/project"), { recursive: true });
   writeFileSync(join(root, "scripts/project/check-areas.mjs"), "");
-  for (const f of ["check-body.sh", "check-failed.mjs", "check-companions.mjs", "catalog-reach.mjs"])
+  for (const f of [
+    "check-body.sh",
+    "check-failed.mjs",
+    "check-companions.mjs",
+    "catalog-reach.mjs",
+    "index-reach.mjs",
+    "same-code.mjs",
+    "changed-files.mjs",
+  ])
     copyFileSync(join(HERE, f), join(root, "scripts/project", f));
 });
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
-const body = (args, fail = "", extra = {}) => {
+const body = (args, fail = "", extra = {}, cwd = root) => {
   writeFileSync(calls, "");
   rmSync(`${calls}.seen`, { force: true });
   rmSync(state, { recursive: true, force: true });
   mkdirSync(state);
   const r = spawnSync("bash", [join(root, "scripts/project/check-body.sh"), ...args], {
-    cwd: root,
+    cwd,
     encoding: "utf8",
     env: {
       ...process.env,
+      // A hook's GIT_DIR would name the real repository, so its flake log; CI keeps none.
+      GIT_DIR: undefined,
+      GIT_COMMON_DIR: undefined,
+      CI: "",
       PATH: `${bin}:${process.env.PATH}`,
       STUB_CALLS: calls,
       STUB_FAIL: fail,
@@ -137,6 +167,7 @@ const body = (args, fail = "", extra = {}) => {
       STUB_TITLE: "",
       STUB_NY: "",
       STUB_RELATED: "",
+      STUB_PICKS: "",
       STUB_RELATED_UNIT: "",
       STUB_SCRIPT_UNITS: "",
       STUB_ALL: "",
@@ -174,6 +205,16 @@ const UNIT =
 const ALL = "exec vitest run --project !tooling:browser --project !project:tooling";
 // A failed test's result, as Vitest's JSON report has it.
 const failedTest = (message) => ({ status: "failed", failureMessages: [message] });
+const REAL_GIT = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
+/** The real git, in the throwaway folder. */
+const git = (...args) => {
+  const r = spawnSync(
+    REAL_GIT,
+    ["-c", "user.name=T", "-c", "user.email=t@example.com", "-c", "core.hooksPath=/dev/null", ...args],
+    { cwd: root, encoding: "utf8", env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null" } },
+  );
+  expect(r.status, r.stderr).toBe(0);
+};
 const runs = (r) => r.ran.filter((c) => !c.startsWith("exec vitest list"));
 // The three static tools run side by side, so their order is free.
 const afterStatic = (r) => {
@@ -593,6 +634,119 @@ describe("check-body.sh", () => {
   });
 });
 
+describe("check-body.sh picks no test for a package file whose comments alone changed (B-2115)", () => {
+  const TABLE = "packages/data/src/db/schema/notes/note.ts";
+  const RULES = "packages/data/src/domain/rules.ts";
+  const APP = "apps/server/cron.ts";
+  const EXPORT = "packages/data/src/services/accountExport.int.test.ts";
+  const PICKS = {
+    STUB_GIT: REAL_GIT,
+    STUB_PICKS: JSON.stringify({
+      [TABLE]: "table.int.test.ts",
+      [RULES]: "rules.int.test.ts",
+      [APP]: "app.int.test.ts",
+    }),
+  };
+  const write = (file, text) => {
+    mkdirSync(join(root, file, ".."), { recursive: true });
+    writeFileSync(join(root, file), text);
+  };
+  const commit = (message) => {
+    git("add", "packages", "apps");
+    git("commit", "-q", "--no-gpg-sign", "-m", message);
+  };
+  const integration = (r) => runs(r).filter((c) => c.includes("--project integration"));
+  beforeEach(() => {
+    mkdirSync(join(root, "node_modules"));
+    symlinkSync(join(HERE, "../../node_modules/typescript"), join(root, "node_modules/typescript"));
+    for (const file of [TABLE, RULES, APP]) write(file, "// One.\nexport const A = 1;\n");
+    write(EXPORT, "");
+    git("init", "-q");
+    commit("base");
+    git("tag", "base");
+  });
+  afterEach(() => {
+    for (const f of [".git", "apps", "packages", "node_modules"])
+      rmSync(join(root, f), { recursive: true, force: true });
+  });
+
+  it("a comment-only diff runs no related test, nor the companions its path would add", () => {
+    write(TABLE, "// Two.\nexport const A = 1;\n");
+    commit("comment");
+    for (const mode of ["slice", "quick"]) {
+      const r = body([mode, "base"], "", PICKS);
+      expect(r.status).toBe(0);
+      expect(integration(r)).toEqual([]);
+      expect(r.out.split("\n")[0]).toMatch(/the 0 integration tests .*1 file\(s\) under packages\//);
+    }
+  });
+
+  it("a comment beside a code change runs the tests that change picks, and an app file's", () => {
+    write(TABLE, "// Two.\nexport const A = 1;\n");
+    write(RULES, "// One.\nexport const A = 2;\n");
+    write(APP, "// Two.\nexport const A = 1;\n");
+    commit("both");
+    for (const mode of ["slice", "quick"])
+      // The fixture has no vitest.config.ts, so the module graph can't be sure: all the tests picked run.
+      expect(integration(body([mode, "base"], "", PICKS))).toEqual([
+        "exec vitest run --project integration app.int.test.ts rules.int.test.ts",
+      ]);
+  });
+
+  it("a directive comment is code", () => {
+    write(TABLE, "// One.\n// @ts-expect-error\nexport const A = 1;\n");
+    commit("directive");
+    const r = body(["slice", "base"], "", { ...PICKS, STUB_DIFF: TABLE });
+    expect(integration(r)).toEqual([`exec vitest run --project integration ${EXPORT} table.int.test.ts`]);
+  });
+});
+
+describe("check-body.sh narrows a package change to the tests that use it (B-2115)", () => {
+  const RULES = "packages/data/src/domain/rules.ts";
+  const reader = () => join(root, "scripts/project/index-reach.mjs");
+  // The reader's verdict, faked; it passes on the tests Vitest names for the files it leaves.
+  beforeEach(() =>
+    writeFileSync(
+      reader(),
+      `import { readFileSync } from "node:fs";
+const [mode, , rest] = process.argv.slice(2);
+if (mode === "--rest") console.log("apps/server/cron.ts");
+else if (mode !== "--probe") console.log(process.env.STUB_REACH + readFileSync(rest, "utf8"));
+`,
+    ),
+  );
+  afterEach(() => copyFileSync(join(HERE, "index-reach.mjs"), reader()));
+
+  it("runs the kept tests alone, and its opening line says how many", () => {
+    for (const mode of ["slice", "quick"]) {
+      const r = body([mode, "base"], "", {
+        STUB_DIFF: `${RULES},apps/server/cron.ts`,
+        STUB_RELATED: "app.int.test.ts",
+        STUB_REACH: "narrowed 2 211\nrules.int.test.ts\n",
+      });
+      expect(r.status).toBe(0);
+      expect(runs(r).filter((c) => c.includes("--project integration"))).toEqual([
+        `exec vitest run --project integration rules.int.test.ts app.int.test.ts`,
+      ]);
+      expect(r.out.split("\n")[0]).toMatch(
+        /of the 211 integration tests related to the diff the 2 .*narrowed/,
+      );
+    }
+  });
+
+  it("runs today's selection and says why when the graph can't be sure", () => {
+    const r = body(["quick", "base"], "", {
+      STUB_DIFF: RULES,
+      STUB_REACH: "whole the module graph can't be sure: a require() import in x.ts",
+    });
+    expect(r.status).toBe(0);
+    expect(afterStatic(r)).toContain(
+      "exec vitest run --changed base --passWithNoTests --project integration",
+    );
+    expect(r.err).toMatch(/Not narrowed .*a require\(\) import in x\.ts/);
+  });
+});
+
 describe("check-body.sh runs the build budget when the diff can change the bundle (B-1614)", () => {
   const runsBudget = (r) => {
     expect(r.status).toBe(0);
@@ -634,15 +788,6 @@ describe("check-body.sh runs the build budget when the diff can change the bundl
   });
 
   it("runs it for a committed move of a file out of the app, which git's rename detection lists only by its new path", () => {
-    const real = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
-    const git = (...args) => {
-      const r = spawnSync(
-        real,
-        ["-c", "user.name=T", "-c", "user.email=t@example.com", "-c", "core.hooksPath=/dev/null", ...args],
-        { cwd: root, encoding: "utf8", env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null" } },
-      );
-      expect(r.status, r.stderr).toBe(0);
-    };
     try {
       mkdirSync(join(root, "apps/web/app"), { recursive: true });
       writeFileSync(join(root, "apps/web/app/moved.ts"), "export const moved = 1;\n");
@@ -652,7 +797,7 @@ describe("check-body.sh runs the build budget when the diff can change the bundl
       git("tag", "base");
       git("mv", "apps/web/app/moved.ts", "scripts/moved.ts");
       git("commit", "-q", "--no-gpg-sign", "-m", "move");
-      const r = body(["slice", "base"], "", { STUB_GIT: real });
+      const r = body(["slice", "base"], "", { STUB_GIT: REAL_GIT });
       expect(r.status).toBe(0);
       expect(afterStatic(r).at(-1)).toBe("build:budget");
     } finally {
@@ -845,7 +990,148 @@ describe("check-body.sh reruns a failed test file", () => {
   });
 });
 
+describe("check-body.sh keeps what a flaked test said (B-2120)", () => {
+  let wt, log;
+  const test = (title, message) => ({ ...failedTest(message), ancestorTitles: ["notes"], title });
+  const RESULTS = {
+    "a.test.ts": [
+      test("saves", "\x1b[31mError: late row\x1b[39m\n    at a.test.ts:3:1"),
+      test("loads", "Error: gone"),
+    ],
+    "b.test.ts": [test("breaks", "Error: really broken")],
+  };
+  const check = (tests, extra = {}) =>
+    body(
+      ["slice", "base"],
+      "",
+      { STUB_GIT: REAL_GIT, STUB_TESTS: tests, STUB_RESULTS: JSON.stringify(RESULTS), ...extra },
+      wt,
+    );
+  const kept = () =>
+    readFileSync(log, "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l));
+  const A = {
+    file: "a.test.ts",
+    tests: [
+      { name: "notes > saves", message: "Error: late row\n    at a.test.ts:3:1" },
+      { name: "notes > loads", message: "Error: gone" },
+    ],
+  };
+  beforeEach(() => {
+    git("init", "-q");
+    git("add", "scripts");
+    git("commit", "-q", "--no-gpg-sign", "-m", "base");
+    git("tag", "base");
+    wt = join(root, ".loops/topic-1");
+    log = join(root, ".loops/.check-flakes.log");
+    git("worktree", "add", "-q", "-b", "slice/topic/1", wt);
+  });
+  afterEach(() => {
+    for (const f of [".git", ".loops"]) rmSync(join(root, f), { recursive: true, force: true });
+  });
+
+  it("prints each failed test and keeps them in the main checkout, not the worktree", () => {
+    const r = check("a.test.ts:1");
+    expect(r.status).toBe(0);
+    expect(r.flaky).toEqual(["a.test.ts"]);
+    for (const { name, message } of A.tests) {
+      expect(r.out).toContain(`a.test.ts: ${name}`);
+      expect(r.out).toContain(message.split("\n")[0]);
+    }
+    expect(kept()).toEqual([{ time: expect.any(String), branch: "slice/topic/1", step: "unit", ...A }]);
+    expect(existsSync(join(wt, ".loops"))).toBe(false);
+  });
+
+  it("keeps no file that fails again, beside one that passed", () => {
+    const r = check("a.test.ts:1,b.test.ts:2");
+    expect(r.status).toBe(1);
+    expect(kept()).toEqual([expect.objectContaining(A)]);
+    expect(r.out).not.toContain("b.test.ts: notes > breaks");
+  });
+
+  it("keeps the file's own message when no test ran", () => {
+    const r = check("i.test.ts:1", {
+      STUB_RESULTS: JSON.stringify({ "i.test.ts": "Cannot find module './x'" }),
+    });
+    expect(r.out).toContain("Cannot find module './x'");
+    expect(kept()[0].tests).toEqual([{ name: null, message: "Cannot find module './x'" }]);
+  });
+
+  it("passes, with a warning, when the record can't be written", () => {
+    mkdirSync(log);
+    const r = check("a.test.ts:1");
+    expect(r.status).toBe(0);
+    expect(r.flaky).toEqual(["a.test.ts"]);
+    expect(r.out).toContain("notes > saves");
+    expect(r.err).toContain("The flake log wasn't written");
+  });
+
+  it("prints but keeps nothing in CI", () => {
+    const r = check("a.test.ts:1", { CI: "true" });
+    expect(r.status).toBe(0);
+    expect(r.out).toContain("notes > saves");
+    expect(existsSync(log)).toBe(false);
+  });
+
+  it("a full log is set aside whole, and deleted once newer ones hold enough", () => {
+    const dir = join(root, ".loops");
+    const all = () =>
+      readdirSync(dir)
+        .filter((f) => f.startsWith(".check-flakes.log"))
+        .flatMap((f) => readFileSync(join(dir, f), "utf8").trim().split("\n"))
+        .map((l) => JSON.parse(l).n)
+        .sort((a, b) => a - b);
+    // Two fuller logs, the older one past need; a writer that lost the race to set one aside left a short one.
+    const line = (n) => `${JSON.stringify({ n })}\n`;
+    writeFileSync(`${log}.1000000000001-7`, line(1) + line(2) + line(3));
+    writeFileSync(`${log}.1000000000002-7`, line(4) + line(5) + line(6));
+    writeFileSync(`${log}.1000000000003-8`, line(7));
+    appendRecords(log, [{ n: 8 }], 3);
+    expect(all()).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    appendRecords(log, [{ n: 9 }, { n: 10 }], 3);
+    expect(existsSync(log)).toBe(false);
+    expect(all()).toEqual([8, 9, 10]);
+  });
+});
+
 describe("check-failed.mjs", () => {
+  it("takes from the reporter's messages what the JSON report leaves out of a flake", () => {
+    const FILE = "w.browser.test.tsx";
+    const report = (result) =>
+      JSON.stringify({ testResults: [{ name: `/r/${FILE}`, status: "failed", ...result }] });
+    const json = report({
+      message: "",
+      assertionResults: [
+        {
+          status: "failed",
+          ancestorTitles: ["menu"],
+          title: "opens",
+          failureMessages: ["Error: STACK_TRACE_ERROR\n    at x"],
+        },
+        { status: "skipped", ancestorTitles: ["sheet"], title: "closes", failureMessages: [] },
+      ],
+    });
+    const messages = report({
+      assertionResults: [
+        { status: "failed", fullName: "menu > opens", failureMessages: ["Cannot find element"] },
+      ],
+      suites: [{ fullName: "sheet", message: "Hook timed out" }],
+    });
+    expect(flakedTests(json, messages, "/r", [FILE])).toEqual([
+      {
+        file: FILE,
+        tests: [
+          { name: "menu > opens", message: "Cannot find element" },
+          { name: "sheet", message: "Hook timed out" },
+        ],
+      },
+    ]);
+    const [broken] = flakedTests("not json", "", "/r", [FILE]);
+    expect(broken).toEqual({ file: FILE, tests: [{ name: null, message: expect.any(String) }] });
+  });
+
   it("finds an unhandled error only in Vitest's own report line, never in a test's title", () => {
     expect(unhandledError("\nVitest caught 1 unhandled error during the test run.\nThis might cause")).toBe(
       true,

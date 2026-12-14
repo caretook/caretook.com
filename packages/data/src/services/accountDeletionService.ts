@@ -2,7 +2,7 @@ import type { SQL, SQLWrapper } from "drizzle-orm";
 import type { Tx } from "../db";
 import type { ServiceContext } from "./types";
 
-import { and, eq, inArray, isNotNull, isNull, ne, not, notInArray, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, not, notInArray, or, sql } from "drizzle-orm";
 import { alias, union } from "drizzle-orm/pg-core";
 import { OWNER_ROLES, SYSTEM_USER } from "../constants";
 import { dbMayFail, txOrDb, withTransaction } from "../db";
@@ -13,7 +13,6 @@ import {
   careGroupMemberSchema,
   careGroupSchema,
   contactMessageSchema,
-  emailSuppressionSchema as suppression,
   isStaff,
   normalizeAddress,
   notificationOutboxSchema as outbox,
@@ -30,6 +29,7 @@ import { voidPendingLinks } from "./accountAdminService";
 import * as adminAuditService from "./adminAuditService";
 import { leaveSteps } from "./careGroupMemberService";
 import { deleteGroup } from "./careGroupService";
+import { blankCleared } from "./emailSuppressionService";
 import { groupDisplayName } from "./groupNames";
 import { dropSignUpUses } from "./linkSignUpUses";
 import { withTransactionTwice } from "./runTwice";
@@ -301,10 +301,8 @@ const addressLeft = ({ emailKey }: Account, tx: Tx) =>
 
 /**
  * What's kept under the account's exact address with no tie to an account: its
- * waitlist entry and contact messages go, and a cleared suppression loses the
- * address and staff's reason but keeps its event id, so a replayed webhook
- * can't suppress the address again. An active one stays: it stops mail to an
- * address that bounced or complained. Null when done.
+ * waitlist entry and contact messages go, and its cleared suppressions are
+ * blanked (`blankCleared`); an active one stays. Null when done.
  */
 const clearExactAddress = async (email: string, tx: Tx) => {
   const address = normalizeAddress(email);
@@ -317,13 +315,7 @@ const clearExactAddress = async (email: string, tx: Tx) => {
     tx.delete(contactMessageSchema).where(eq(sql`lower(btrim(${contactMessageSchema.email}))`, address)),
   );
   if (isError(messages)) return messages;
-  const cleared = await dbFails(() =>
-    tx
-      .update(suppression)
-      .set({ address: "", clearReason: null, updatedBy: SYSTEM_USER.id })
-      .where(and(eq(suppression.address, address), isNotNull(suppression.clearedAt))),
-  );
-  return isError(cleared) ? cleared : null;
+  return blankCleared(address, { tx });
 };
 
 /**

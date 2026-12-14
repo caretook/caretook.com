@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import config, { browserLaunchOptions } from "../../vitest.config.ts";
-import { DurationSequencer } from "./shard-sequencer.mjs";
+import { DURATIONS_FILE, readDurations, shardSpecs } from "./shards.mjs";
 import { PRIMARY_ZONE, SECOND_ZONE, secondZoneEnv, testZone } from "./zones.mjs";
 
 /** @type {{ test: { name: string, env?: Record<string, string>, browser?: { enabled?: boolean } } }[]} */
@@ -93,8 +93,18 @@ describe("the second zone's files (B-772)", () => {
     });
   });
 
-  it("shards balance by the durations table", () => {
-    expect(/** @type {any} */ (config).test.sequence.sequencer).toBe(DurationSequencer);
+  it("the config's sequencer balances a shard by the durations table, and leaves a run without one alone", async () => {
+    const Sequencer = /** @type {any} */ (config).test.sequence.sequencer;
+    const table = readDurations(DURATIONS_FILE);
+    const root = "/repo/apps/web";
+    const project = { name: "web:components (chromium)", config: { root, browser: { enabled: true } } };
+    const files = Object.keys(table["web:components"]).map((f) => ({ moduleId: `${root}/${f}`, project }));
+    const run = (/** @type {{ index: number, count: number } | undefined} */ shard) =>
+      new Sequencer({ config: { shard } }).shard(files);
+
+    expect(await run(undefined)).toBe(files);
+    for (const index of [1, 2])
+      expect(await run({ index, count: 2 })).toEqual(shardSpecs(files, { index, count: 2 }, table));
   });
 });
 

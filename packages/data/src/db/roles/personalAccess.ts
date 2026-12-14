@@ -50,6 +50,9 @@ export const PERSONAL_ACCESS_EXCLUDED = [
   "google_ended_access",
   // A care group's file key, wrapped by the key service: with it, the group's files open.
   "group_file_key.wrapped_key",
+  // Problem reports: people's own words and pictures, which can show health information.
+  // Staff open one in /admin, where each opening is recorded.
+  "problem_report",
 ] as const;
 
 /** A table or column name that looks like it holds a secret. */

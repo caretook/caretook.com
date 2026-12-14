@@ -57,7 +57,7 @@ export const ButtonLink = ({ href, children }: { href: string; children: ReactNo
     <Button
       href={href}
       style={{
-        backgroundColor: "#2f6f5e",
+        backgroundColor: "#432dd7",
         color: "#ffffff",
         padding: "12px 20px",
         borderRadius: 6,

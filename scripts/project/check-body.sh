@@ -21,6 +21,11 @@
 #   A slice or quick check whose diff's only package changes, past Markdown, are i18n catalogs runs,
 #   of those related integration tests, only the ones the catalogs reach by the module
 #   graph (catalog-reach.mjs), and its opening line says so and how many it kept.
+#   One whose diff changes modules under packages/ otherwise runs, of them, only the ones
+#   that use what it changes, an index file followed by the names taken from it
+#   (index-reach.mjs), and says so the same way.
+#   A file under packages/ whose comments or whitespace alone changed (same-code.mjs) picks
+#   no integration or companion test; the opening line counts those files.
 #   One whose diff is only Markdown runs Prettier on those files, the guard tests
 #   that read Markdown by path, the check-areas lint and the docs budget, no more.
 #   One whose diff, past its Markdown, is only under scripts/ runs, of the unit
@@ -35,7 +40,9 @@
 # The static steps: one typegen, then tsc, ESLint and Prettier side by side (they
 # only read), each one's output printed whole, in that order, once all are done.
 # A test step that fails reruns only its failed files, once, one at a time. A
-# pass there passes the step and names the files as flakes. No rerun after an
+# pass there passes the step and names the files as flakes, with each test that
+# failed the first time and its message: printed, and (but in CI) kept in the main
+# checkout's .loops/.check-flakes.log (check-failed.mjs --flaky). No rerun after an
 # unhandled error (no file owns it) or past CARETOOK_CHECK_RERUN_MAX failed files
 # (20: that many is a real break). Nor of a component file whose tests (three or
 # more) all failed the same way (not by a timeout), a real break too: the other failed files still
@@ -113,27 +120,82 @@ if [[ $mode != full ]] && ((md_only == 0)) && sc_diff=$(git diff --name-only --n
     echo "Every unit test: Vitest couldn't list the unit tests of a diff that changes only scripts/" >&2
   fi
 fi
-# A slice or quick check whose diff's only package changes, past Markdown, are i18n catalogs runs, of
-# the integration tests related to it (`--changed`, which reaches every service through
-# the catalog indexes), only those its catalogs reach by the module graph
-# (catalog-reach.mjs: the rule and when it can't be sure). Unsure, or a listing or
-# reader that fails, runs today's selection and says why. narrowed_int: the kept tests.
-narrowed=0 narrowed_int="" related_what="the integration tests related to the diff"
-if [[ $mode != full ]] && ((md_only == 0)) && diff_files=$(git diff --name-only --no-renames "$base" --) &&
-  node "$here/catalog-reach.mjs" --probe <<< "$diff_files"; then
-  verdict=""
-  if files --project integration --changed "$base" > "$work/related"; then
-    verdict=$(node "$here/catalog-reach.mjs" "$work/related" <<< "$diff_files") || verdict="whole catalog-reach.mjs failed (its error is above)"
-  else
-    verdict="whole Vitest couldn't list the integration tests related to the diff"
+# The integration tests related to the diff, narrowed where that is sure. First, a file
+# under packages/ whose code is the same as before (same-code.mjs) is left out of the
+# diff: code_files is the rest, and `since` what makes Vitest's `--changed` leave it out
+# too (changed-files.mjs). Then, of the tests related to code_files:
+#   - code_files' only package changes, past Markdown, are i18n catalogs: those the
+#     catalogs reach by the module graph (catalog-reach.mjs; `--changed` reaches every
+#     service through the catalog indexes);
+#   - they change other modules under packages/: those that use one, by the names taken
+#     from each index (index-reach.mjs).
+# Each reader says when it can't be sure; then, or when a listing or reader fails, the
+# check runs every test related to code_files and says why. narrowed_int: the tests to run,
+# when that isn't just what `--changed` picks (narrowed=1).
+narrowed=0 narrowed_int="" narrowed_why="" code_files="" left_note=""
+related_what="the integration tests related to the diff"
+related_tests() { files --project integration "${since[@]}"; } # what `--changed` picks for the files not left out
+leave_out() { # leave_out FILE: Vitest's `--changed` leaves out the paths FILE lists
+  export CARETOOK_LEFT_OUT=$1
+  since=(--changed "$base" --experimental.vcsProvider="$here/changed-files.mjs")
+}
+# index_verdict: index-reach.mjs's, told which tests Vitest names for the files it can't
+# follow (an app, a script, a package.json): those always run.
+index_verdict() {
+  : > "$work/rest"
+  node "$here/index-reach.mjs" --rest <<< "$code_files" > "$work/rest-files" || return
+  if grep -qv '\.md$' "$work/rest-files"; then
+    grep -vxFf "$work/rest-files" <<< "$diff_files" > "$work/followed" || return
+    if ! (leave_out "$work/followed"; related_tests) > "$work/rest"; then
+      echo "whole Vitest couldn't list the integration tests related to the files outside the packages' code"
+      return
+    fi
   fi
-  if [[ $verdict == narrowed* ]]; then
-    narrowed=1
-    narrowed_int=$(tail -n +2 <<< "$verdict")
-    read -r _ kept of <<< "$(head -n 1 <<< "$verdict")"
-    related_what="of the $of integration tests related to the diff the $kept its i18n catalogs reach by the module graph (narrowed: its only package changes are catalogs and any Markdown)"
-  else
-    echo "Not narrowed to what the diff's i18n catalogs reach: ${verdict#whole }" >&2
+  node "$here/index-reach.mjs" "$base" "$work/related" "$work/rest" <<< "$code_files"
+}
+since=(--changed "$base")
+if [[ $mode != full ]] && ((md_only == 0)) && code_files=$(git diff --name-only --no-renames "$base" --) &&
+  grep -q '^packages/' <<< "$code_files"; then
+  diff_files=$code_files
+  if ! node "$here/same-code.mjs" "$base" <<< "$diff_files" > "$work/same"; then
+    echo "Not left out: files that changed only in comments (same-code.mjs failed, its error is above)" >&2
+  elif [[ -s $work/same ]]; then
+    leave_out "$work/same"
+    code_files=$(grep -vxFf "$work/same" <<< "$diff_files" || true)
+    left_note=" ($(grep -c . "$work/same") file(s) under packages/ changed only in comments or whitespace, which no test can tell)"
+  fi
+  reader=""
+  if node "$here/catalog-reach.mjs" --probe <<< "$code_files"; then reader=catalog-reach.mjs
+  elif node "$here/index-reach.mjs" --probe <<< "$code_files"; then reader=index-reach.mjs; fi
+  if [[ -n $reader || -n $left_note ]]; then
+    verdict="" related_listed=1
+    if ! related_tests > "$work/related"; then
+      related_listed=0 verdict="whole Vitest couldn't list the integration tests related to the diff"
+    elif [[ $reader == catalog-reach.mjs ]]; then
+      verdict=$(node "$here/$reader" "$work/related" <<< "$code_files") || verdict="whole $reader failed (its error is above)"
+    elif [[ $reader == index-reach.mjs ]]; then
+      verdict=$(index_verdict) || verdict="whole $reader failed (its error is above)"
+    fi
+    if [[ $verdict == narrowed* ]]; then
+      narrowed=1
+      narrowed_int=$(tail -n +2 <<< "$verdict")
+      read -r _ kept of <<< "$(head -n 1 <<< "$verdict")"
+      if [[ $reader == catalog-reach.mjs ]]; then
+        narrowed_why="the integration tests its i18n catalogs reach"
+        related_what="of the $of integration tests related to the diff the $kept its i18n catalogs reach by the module graph (narrowed: its only package changes are catalogs and any Markdown)$left_note"
+      else
+        narrowed_why="the integration tests that use the modules it changes"
+        related_what="of the $of integration tests related to the diff the $kept that use the modules it changes (narrowed: an index file reaches only what is taken from it)$left_note"
+      fi
+    elif [[ $reader == catalog-reach.mjs ]]; then
+      echo "Not narrowed to what the diff's i18n catalogs reach: ${verdict#whole }" >&2
+    elif [[ -n $verdict ]]; then
+      echo "Not narrowed to the tests that use what the diff changes: ${verdict#whole }" >&2
+    fi
+    if ((narrowed == 0 && related_listed)) && [[ -n $left_note ]]; then
+      narrowed=1 narrowed_int=$(< "$work/related") narrowed_why="the integration tests related to it"
+      related_what="the $(grep -c . "$work/related" || true) integration tests related to the diff$left_note"
+    fi
   fi
 fi
 if ((md_only)); then
@@ -153,6 +215,13 @@ begin() { step "$1"; clock "${2:-$1}"; }
 record() { # record failed|flaky FILE…
   local kind=$1; shift
   [[ -z $state ]] || (($# == 0)) || printf '%s\n' "$@" >> "$state/$kind"
+}
+flakes() { # flakes STEP REPORT MESSAGES FILE…: files whose rerun passed
+  (($# > 3)) || return 0
+  local name=$1 json=$2 messages=$3; shift 3
+  echo "$name: passed alone, logged as flaky: $*"
+  record flaky "$@"
+  node "$here/check-failed.mjs" --flaky "$name" "$json" "$messages" "$@" || true
 }
 
 static() {
@@ -215,7 +284,7 @@ tests() {
   pnpm exec vitest run --no-file-parallelism "${projects[@]}" "${failed[@]}" \
     --reporter=default --reporter=json --outputFile.json="$again" 2>&1 | tee "$out" || recode=$?
   if ((recode == 0)); then
-    echo "$name: passed alone, logged as flaky: ${failed[*]}"; record flaky "${failed[@]}"
+    flakes "$name" "$json" "$messages" "${failed[@]}"
     ((${#whole[@]} == 0)) || exit "$code"
     return 0
   fi
@@ -226,7 +295,7 @@ tests() {
     [[ " ${still[*]} " == *" $f "* ]] || flaky+=("$f")
   done
   record failed "${still[@]}"
-  record flaky ${flaky[@]+"${flaky[@]}"}
+  flakes "$name" "$json" "$messages" ${flaky[@]+"${flaky[@]}"}
   echo "$name: failed again: ${still[*]}"
   ((${#whole[@]} == 0)) || exit "$code"
   exit "$recode"
@@ -261,6 +330,7 @@ else
   # check's second run.
   listed=1 all_int=0 comp_int=() reach=0
   if changed=$(git diff --name-only --no-renames "$base" --); then
+    changed=$code_files
     companions=$(printf '%s\n' "$changed" | node "$here/check-companions.mjs")
   else
     listed=0
@@ -280,7 +350,7 @@ else
   # each once. A diff git or Vitest can't list runs every integration test, and says so.
   # A narrowed check's related tests are the ones it kept.
   if [[ $mode == slice ]]; then
-    if ((narrowed)) || { ((listed)) && related=$(files --project integration --changed "$base"); }; then
+    if ((narrowed)) || { ((listed)) && related=$(related_tests); }; then
       ((narrowed == 0)) || related=$narrowed_int
       reach=$(grep -c . <<< "$related" || true)
       own=" ${own_int[*]-} "
@@ -306,7 +376,7 @@ else
   # (all of them when that listing fails).
   related="" extra_int=()
   if [[ $mode == quick ]]; then
-    if ((narrowed)) || related=$(files --project integration --changed "$base"); then
+    if ((narrowed)) || related=$(related_tests); then
       ((narrowed == 0)) || related=$narrowed_int
       reach=$(grep -c . <<< "$related" || true)
       for f in ${comp_int[@]+"${comp_int[@]}"}; do
@@ -336,7 +406,7 @@ else
   if ((all_int)); then
     what+=", plus every integration test (the diff couldn't be listed)"
   elif ((narrowed)); then
-    what+=", plus its companion tests and the integration tests its i18n catalogs reach"
+    what+=", plus its companion tests and $narrowed_why"
   else
     what+=", plus its companion tests and the integration tests related to it"
   fi
@@ -354,7 +424,7 @@ else
     if ((narrowed)); then
       while IFS= read -r f; do [[ -z $f ]] || extra_int+=("$f"); done <<< "$narrowed_int"
     else
-      selection=(--changed "$base" --passWithNoTests)
+      selection=("${since[@]}" --passWithNoTests)
       tests integration
       selection=()
     fi

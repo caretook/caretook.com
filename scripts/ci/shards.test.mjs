@@ -1,10 +1,9 @@
-// The shards balanced by past durations (shards.mjs, shard-sequencer.mjs).
+// The shards balanced by past durations (shards.mjs).
 import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
 import config from "../../vitest.config.ts";
-import { shardSpecs } from "./shard-sequencer.mjs";
 import {
   DURATIONS_FILE,
   PROJECT_ROOTS,
@@ -27,6 +26,7 @@ import {
   refreshArgs,
   shardJobs,
   shardKey,
+  shardSpecs,
   tierShortfall,
   tierTotal,
 } from "./shards.mjs";

@@ -20,8 +20,8 @@ The api area's rules and decisions. Landings fold theirs in here.
   - `me.get`, `updatePreferences`, `setName`, `twoFactor`; `account.export`, `deleteBlockers`, `delete` (the caller's own);
   - `careGroup.listMine`, `members` and `export` (one group; any member);
   - `careGroup.update` (the name; owners and admins), `careGroup.recipient` (the profile with the date of birth, which is also synced; any member) and `careGroup.updateRecipient` (owners, admins and caretakers; fields left out keep their value, and an empty preferred name clears it). A non-member gets a 404, a member without the role a 403 (`updated()` maps `baseModel:update:nothingUpdated`, which has no status code);
-  - `invite.listForGroup`, `invite.createEmail`, `invite.resend`, `invite.revoke` (owners and admins), the public `invite.preview`, `invite.signUp` and `invite.decline`, and `invite.accept` (`packages/api/src/care-groups/invites.ts`);
-  - `invite.listLinks`, `invite.createLink` (returns the token), `invite.copyLink`; `joinRequest.list`, `mine`, `approve`, `decline`, `withdraw` (`packages/api/src/care-groups/joinRequests.ts`; requesters' name and email go to managers only);
+  - `invite.listForGroup`, `invite.createEmail`, `invite.resend`, `invite.revoke` (managers), the public `invite.preview`, `invite.signUp`, `invite.decline`, `undoDecline`; `invite.accept` (`packages/api/src/care-groups/invites.ts`);
+  - `invite.listLinks`, `invite.createLink` (its token), `invite.copyLink`; `joinRequest.list`, `mine`, `approve`, `decline`, `withdraw` (`packages/api/src/care-groups/joinRequests.ts`; requesters' name and email: managers only);
   - `careGroup.create` (signed in: the group, its recipient and the creator as owner, one transaction); the public `accessCode.preview` and `accessCode.signUp`; `admin.accessCode.list|get|create|revoke` and `admin.careGroup.createWithOwnerInvite` behind `staffProcedure(capability)`; `admin.audit`, `admin.users`, `admin.groups`, `admin.settings` and the public `public.announcement` (see [admin](admin.md); `packages/api/src/care-groups/groups.ts`);
   - `careGroup.changeRole` and `careGroup.removeMember` (removing yourself is leaving), thin over `careGroupMemberService`, returning public profiles only. `removed()` maps `baseModel:remove:nothingRemoved` to a 403;
   - `timeline.list`, `create`, `update`, `remove` and `latestVitals`;
@@ -40,12 +40,12 @@ The api area's rules and decisions. Landings fold theirs in here.
 
 ## Limits
 
-From `CALL_LIMITS` (`src/callLimits.ts`). Its tests fail on a call missing, unlimited or gone (`.int`), or on `betterAuth.*` or HTTP entries drifting from the auth config, `routes.ts` or the BA pin. **A new call adds its entry.** Calls: per user · per IP · other. BA: Better Auth's per-IP rule.
+From `CALL_LIMITS` (`src/callLimits.ts`). Tests fail on a call missing, unlimited or gone (`.int`), or on `betterAuth.*` or HTTP entries drifting from the auth config, `routes.ts` or the BA pin. **New calls add one.** Per user · per IP · other. BA: Better Auth's per-IP rule.
 
 - `me` `account.deleteBlockers` `careGroup` `timeline` `joinRequest` `admin` `search` `connector` `calendars`, the rest of `invite`: 300/min · 6,000/min
-- `account.export` `careGroup.export` (shared), `account.delete`: 10/h · 6,000/min
+- `account.export` `careGroup.export` (shared), `account.delete`, `problemReports.send`: 10/h · 6,000/min
 - `invite.createEmail` `resend` (shared), `accept`: 30/h · 6,000/min; `sync.upload`: 600/min · 6,000/min
-- `invite.preview` `decline`, `accessCode`, `public.announcement`: · 120/min; `public.waitlist` `contact`: · 120/min, 10/min a form; `invite.signUp` `accessCode.signUp`: · 120/min, 10/h · 20/h a domain, 30/h a link
+- `invite.preview` `decline` `undoDecline`, `accessCode`, `public.announcement`: · 120/min; `public.waitlist` `contact`: · 120/min, 10/min a form; `invite.signUp` `accessCode.signUp`: · 120/min, 10/h · 20/h a domain, 30/h a link
 - `/api/auth/sign-in/magic-link`: · BA 5/min · 5/h an address (`magic-link/verify`: BA 5/min); `sign-in/email-otp`: · BA 3/min · 10/h an address
 - `request-password-reset`, `send-verification-email`: · BA 3/min · 5/h an address; `sign-in/email`, `change-email`: · BA 3/10 s · its email's 5/h an address
 - `sign-in/social`, `sign-up/email`, `change-password`: · BA 3/10 s

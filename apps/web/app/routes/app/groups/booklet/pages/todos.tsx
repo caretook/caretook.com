@@ -5,7 +5,7 @@ import type { LocalTodo, TodoRow } from "~/lib/todos/todos.sync";
 import type { MemberRow } from "~/lib/timeline/timeline.sync";
 
 import { describedPage } from "~/lib/booklet/booklet";
-import { assigneeOf, todoState } from "@caretook/data/domain";
+import { assigneeOf, clockText, todoState } from "@caretook/data/domain";
 import { formatDate } from "@caretook/data/schema";
 import { booklet, bookletLogs } from "@caretook/data/i18n";
 import { useId, useMemo } from "react";
@@ -39,8 +39,8 @@ const dueCell = (todo: LocalTodo, now: Date, timeZone: string, words: Words) => 
   if (!todo.dueOn) return "";
   const t = words.of(bookletLogs);
   const day = formatDate(todo.dueOn, words.locale);
-  // The due time is a 24-hour clock time, as stored.
-  const when = todo.dueTime ? t("todos.dueAt", { day, time: todo.dueTime }) : day;
+  // The due time is stored "HH:MM"; it reads by the person's clock.
+  const when = todo.dueTime ? t("todos.dueAt", { day, time: clockText(todo.dueTime, words) }) : day;
   return todoState(todo, now, timeZone) === "overdue" ? t("todos.overdue", { when }) : when;
 };
 

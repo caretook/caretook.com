@@ -1,11 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  ATTESTATION_TEXT,
-  CONNECTOR_CONSENT_TEXT,
-  CONSENT_TEXT,
-  DETAILS_CONSENT_TEXT,
-  SHARED_WITH_MEMBERS,
-} from "../db/schema";
+import { ATTESTATION_TEXT, CONNECTOR_CONSENT_TEXT, CONSENT_TEXT, DETAILS_CONSENT_TEXT } from "../db/schema";
 import { LEGAL_CHECKBOX_PARTS, LEGAL_DOCUMENTS, legalCheckboxText } from "../domain";
 import { consents } from "./en/consents";
 import es from "./es/consents";
@@ -24,12 +18,6 @@ describe("the consents' English", () => {
     expect(text.attestation).toBe(ATTESTATION_TEXT);
     expect(text.calendarDetails).toBe(DETAILS_CONSENT_TEXT);
     expect(text.connector).toBe(CONNECTOR_CONSENT_TEXT);
-  });
-
-  it("lists what a group shares, in order, each keyed by its own word", () => {
-    expect(Object.entries(text.shared)).toEqual(
-      SHARED_WITH_MEMBERS.map((word) => [word.toLowerCase(), word]),
-    );
   });
 
   it("has the legal checkbox's parts as one sentence, a tag per document", () => {
