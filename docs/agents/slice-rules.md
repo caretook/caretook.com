@@ -7,7 +7,8 @@ Caretook's own, on top of Risa's:
 - Yjs and live notes;
 - migrations and the schema;
 - auth (`packages/auth`, Better Auth config, sign-in and sign-out);
-- `apps/web/app/root.tsx`;
+- a send's retries: its ids and attempts, and what stays on the device when it fails;
+- `apps/web/app/root.tsx`, a layout's `ErrorBoundary` and the app's oRPC client (`lib/core/rpc.ts`);
 - the CSP (`securityHeaders.ts`) and the service worker.
 
 ## Done referees
