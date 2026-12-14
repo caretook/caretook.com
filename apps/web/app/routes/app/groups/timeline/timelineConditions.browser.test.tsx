@@ -112,7 +112,7 @@ describe("condition changes on the timeline", () => {
     const row = await found(() => rowWith("Added Asthma"));
     expect(row.querySelector("time")?.textContent?.trim()).toBe("2018");
     expect(row.textContent).not.toMatch(/Jan|12:00/);
-    expect(document.querySelector("[data-day-header] h3")?.textContent).toContain("2018");
+    expect(row.closest("section")?.querySelector("[data-day-header] h3")?.textContent).toContain("2018");
   });
 
   test("rows and cards say what changed behind the Condition change icon; the Filter sheet and the icon list only them; a change opens nothing and its ⋯ is Copy link and Delete", async () => {
