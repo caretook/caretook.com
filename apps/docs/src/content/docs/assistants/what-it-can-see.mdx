@@ -1,6 +1,6 @@
 ---
 title: What a connected assistant can see and change
-description: What Claude or ChatGPT can read and change in Caretook once you connect it, what it never gets, and how to disconnect it.
+description: What Claude or ChatGPT can read and change in Caretook once you connect it, what is left out, and how to disconnect it.
 sidebar:
   order: 3
 ---
@@ -18,33 +18,55 @@ doesn't take back what was already sent.
 
 In each care group you ticked:
 
-- **The timeline:** notes, events, symptoms, vitals, doses, and changes to medications and conditions, with who
-  wrote each one.
-- **Medications:** current and past ones, their schedules and Med times, and which doses were given or missed.
-- **Todos,** and who each is for.
-- **Care periods:** where the person has been cared for, such as home, a hospital or rehab.
+- **The timeline:** notes, events, symptoms, vitals, doses, and changes to medications and conditions, however far back
+  they go. It gets the full text, who wrote each one and when. That includes:
+  - an event's place, as it was saved, and why an event was cancelled
+  - how bad a symptom was, and every vital you log, such as weight, sleep or bowel movements
+  - a dose's amount and note, and whether it was given, skipped or refused
+  - what a medication or condition said before and after a change
+- **Medications:** current and past ones, with the strength, form, type, dose, directions and schedule, what each is for,
+  who prescribed it, the pharmacy, when it was started and stopped, why it was stopped and any note about that, the last
+  fill date and the refills left.
+- **Doses:** what's due, given, skipped, refused or missed, and who logged it. It also gets your Med times.
+- **Todos:** what each one says, who it's for, when it's due, if it repeats, who finished it, and the notes, events,
+  providers and medications it's linked to.
+- **Care periods:** where the person has been cared for, such as home, a hospital, rehab or hospice, with the dates, the
+  name of the place and the room or bed.
 - **Tags,** and what carries them.
-- **Providers:** names and specialties, with the phone numbers, addresses and websites of clinicians, practices and
-  pharmacies.
-- **The profile of the person you care for:** name, age, pronouns, language, allergies, conditions, blood type, code
-  status and the note for helpers.
-- **Members' names and roles.**
-- **Emergency contacts:** names and the order to call them. For people outside the care group, it also gets how they're
-  related and whether a phone number is saved. A viewer's assistant doesn't get the people outside the group.
+- **Providers:** names, specialties, practices, and who is primary or past. For clinicians, practices and pharmacies,
+  also their phone numbers, addresses and websites.
+- **The profile of the person you care for:** name and preferred name, age, pronouns, language, time zone, blood type,
+  code status and the note for helpers. Also:
+  - allergies, with the reaction and how severe it is
+  - conditions, current and past, with since when, the note, who diagnosed each one and who manages it
+- **The care group and its members:** the group's name, and each member's name and role. It also gets the units you
+  prefer, such as pounds or kilograms.
+- **Emergency contacts:** names, the order to call them and who is the primary contact. For people outside the care
+  group, it also gets how they're related and whether a phone number is saved. A viewer's assistant doesn't get the
+  people outside the group.
 
-## What it never gets
+## What Caretook leaves out
 
-Caretook doesn't give an assistant:
+Caretook leaves these saved details out of what it sends. A few can still reach an assistant another way, as explained
+below the list.
 
-- phone numbers, email addresses or home addresses of members, the person you care for or emergency contacts
+- phone numbers, email addresses or home addresses from the profiles of members and the person you care for, or from
+  emergency contacts
 - the birthday of the person you care for (it gets their age)
 - insurance details
-- prescription numbers and quantities
-- a provider's email address, or the phone number and address of a provider listed as "other", such as a neighbor
+- a medication's prescription number, or the quantity in a fill (it does get the dose, the last fill date and the refills
+  left)
+- a provider's email address
+- the phone number, address and website saved for a provider listed as "other", such as a neighbor
 - invites and access codes
 
-**One thing to watch:** an assistant reads notes and other text as they were written. If someone typed a phone
-number or a birthday into a note, the assistant can read it there.
+**The same details can still reach it another way.** An assistant reads what's written in Caretook as it was saved:
+
+- **An event's place may hold an address.** When you add an event with Jot and name a provider, Jot can fill in the place
+  with that provider's saved address. This happens for "other" providers too, so an event with a neighbor can carry the
+  neighbor's home address.
+- **Anything someone typed is read as it is.** If a phone number, an address or a birthday is in a note, a todo or any
+  other text the assistant can read, it gets that too.
 
 ## What it can change
 
