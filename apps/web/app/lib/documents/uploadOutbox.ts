@@ -44,7 +44,10 @@ import { isNetworkError } from "../sync/networkError";
 // fault, a store 403 (an expired link; up to `STORE_FORBIDDEN_TRIES`) or a
 // server fault leave the entry for the next drain; any other
 // refusal, the store's 4xx too (`storeRefused`), stays on it (`refused`, its
-// code) until someone removes it. Logs name the document id and the error
+// code) until someone removes it. Sign-out, and a session ended elsewhere, close
+// the database under a drain: once it's closing the drain ends there, starting no
+// other entry and saying nothing; the file it was on is neither refused nor
+// settled, so it waits (or stays confirmed) for the next sign-in's drain. Logs name the document id and the error
 // object, never a key or byte.
 
 /** How long the server holds a pending row for its adder's repeat `begin`. */
@@ -95,10 +98,20 @@ const resealed = async (userId: string, entry: WaitingFile) => {
 /** How long a confirmed entry waits for its row before it goes anyway. */
 const CONFIRMED_KEEP_MS = 24 * 60 * 60 * 1000;
 
+/** What a drain runs on: whose files, their open database, and `closing`, aborted as that database closes. */
+type Drain = { db: SyncDb; userId: string; closing: AbortSignal };
+
+/** Settle the entry `id` if its row is on the device; not once the database is closing. Says whether it did. */
+const settleOnDevice = async ({ db, userId, closing }: Drain, id: string) => {
+  if (!(await documentOnDevice(db, id)) || closing.aborted) return false;
+  await settle(userId, id);
+  return true;
+};
+
 /** Settle the confirmed entry `id` once its row is on the device, or `confirmed` is over a day ago. */
-const settleIfArrived = async (db: SyncDb, userId: string, id: string, confirmed: string) => {
-  if (Date.now() - Date.parse(confirmed) > CONFIRMED_KEEP_MS || (await documentOnDevice(db, id)))
-    await settle(userId, id);
+const settleIfArrived = async (drain: Drain, id: string, confirmed: string) => {
+  if (Date.now() - Date.parse(confirmed) > CONFIRMED_KEEP_MS) await settle(drain.userId, id);
+  else await settleOnDevice(drain, id);
 };
 
 /**
@@ -112,9 +125,9 @@ export const settleArrived = async (userId: string, readyIds: ReadonlySet<string
 };
 
 /** The server confirmed `id`: it stays, shown, until its row arrives; uploaded, it never begins again. */
-const uploaded = async (db: SyncDb, userId: string, id: string) => {
-  await markConfirmed(userId, id);
-  if (await documentOnDevice(db, id)) await settle(userId, id);
+const uploaded = async (drain: Drain, id: string) => {
+  await markConfirmed(drain.userId, id);
+  await settleOnDevice(drain, id);
 };
 
 /**
@@ -122,24 +135,27 @@ const uploaded = async (db: SyncDb, userId: string, id: string) => {
  * a ready document as is. False when it refuses (not theirs, gone, or a
  * pending one it drops), null when it can't say now (no connection, a fault).
  */
-const readyOnServer = async (id: string, userId: string): Promise<boolean | null> => {
+const readyOnServer = async ({ userId, closing }: Drain, id: string): Promise<boolean | null> => {
   try {
     await rpc.documents.confirm({ id }, { context: { forUser: userId } });
     return true;
   } catch (error) {
     if (refusalCode(error)) return false;
-    console.warn(`Outbox: couldn't ask whether document ${id} is uploaded; it waits`, error);
+    if (!closing.aborted)
+      console.warn(`Outbox: couldn't ask whether document ${id} is uploaded; it waits`, error);
     return null;
   }
 };
 
 /**
  * What became of one entry: `next` goes on to the next entry; `unreachable`
- * (no connection) and `stop` (no session, a "slow down") end the drain.
+ * (no connection) and `stop` (no session, a "slow down", the database
+ * closing) end the drain.
  */
 type Outcome = "unreachable" | "stop" | "next";
 
-const uploadOne = async (db: SyncDb, userId: string, entry: WaitingFile, again = true): Promise<Outcome> => {
+const uploadOne = async (drain: Drain, entry: WaitingFile, again = true): Promise<Outcome> => {
+  const { db, userId, closing } = drain;
   const { id, groupId } = entry;
   const context = { context: { forUser: userId } };
   try {
@@ -163,9 +179,11 @@ const uploadOne = async (db: SyncDb, userId: string, entry: WaitingFile, again =
     if (entry.preview && links.previewUploadUrl)
       await upload(links.previewUploadUrl, links.uploadHeaders, entry.preview);
     await rpc.documents.confirm({ id }, context);
-    await uploaded(db, userId, id);
+    await uploaded(drain, id);
     return "next";
   } catch (error) {
+    // Whatever failed, the file waits as it is; a refusal is answered again next time.
+    if (closing.aborted) return "stop";
     if (error instanceof UploadFailed) {
       const forbidden = error.status === 403 ? (entry.storeForbidden ?? 0) + 1 : 0;
       if (forbidden > 0 && forbidden < STORE_FORBIDDEN_TRIES) {
@@ -189,21 +207,20 @@ const uploadOne = async (db: SyncDb, userId: string, entry: WaitingFile, again =
       return asksToWait(error) ? "stop" : "next";
     }
     if (code === "documentService:exists") {
-      if (await documentOnDevice(db, id)) {
-        await settle(userId, id);
-        return "next";
-      }
+      if (await settleOnDevice(drain, id)) return "next";
+      if (closing.aborted) return "stop";
       // Past the hold the server's pending row isn't this entry's any more: it goes as a new document,
       // unless the server already has it ready (a confirm that went through, its mark failing after).
       if (again && entry.begun && Date.now() - entry.begun.at > BEGIN_HOLD_MS) {
-        const ready = await readyOnServer(id, userId);
+        const ready = await readyOnServer(drain, id);
         if (ready === null) return "next";
         if (ready) {
-          await uploaded(db, userId, id);
+          await uploaded(drain, id);
           return "next";
         }
+        if (closing.aborted) return "stop";
         const next = await resealed(userId, entry);
-        return next ? uploadOne(db, userId, next, false) : "next";
+        return next ? uploadOne(drain, next, false) : "next";
       }
       return "next";
     }
@@ -216,19 +233,21 @@ const uploadOne = async (db: SyncDb, userId: string, entry: WaitingFile, again =
       (await entryOnItsWay(db, entry.target.entryId))
     )
       return "next";
+    if (closing.aborted) return "stop";
     console.warn(`Outbox: document ${id} was refused (${code})`);
     await markRefused(userId, id, code);
     return "next";
   }
 };
 
-/** One pass over `userId`'s waiting files; false when it ended for want of a connection. */
-const drainOnce = async (db: SyncDb, userId: string): Promise<boolean> => {
+/** One pass over the drain's waiting files; false when it ended for want of a connection. */
+const drainOnce = async (drain: Drain): Promise<boolean> => {
+  const { db, userId, closing } = drain;
   for (const entry of await waiting(userId)) {
-    if (syncUserId() !== userId) return true;
+    if (closing.aborted || syncUserId() !== userId) return true;
     if (!navigator.onLine) return false;
     if (entry.confirmed) {
-      await settleIfArrived(db, userId, entry.id, entry.confirmed);
+      await settleIfArrived(drain, entry.id, entry.confirmed);
       continue;
     }
     if (entry.refused) continue;
@@ -236,33 +255,52 @@ const drainOnce = async (db: SyncDb, userId: string): Promise<boolean> => {
     // Removed meanwhile (its Remove, or another tab's drain).
     const current = await waitingFile(userId, entry.id);
     if (!current || current.refused || current.confirmed) continue;
-    const outcome = await uploadOne(db, userId, current);
+    if (closing.aborted) return true;
+    const outcome = await uploadOne(drain, current);
     if (outcome !== "next") return outcome !== "unreachable";
   }
   return true;
 };
 
+/** `drainOnce` in its turn, ending quietly if `db` closes; it listens for that only while it runs. */
+const drainWhileOpen = async (db: SyncDb, userId: string): Promise<boolean> => {
+  const controller = new AbortController();
+  const closing = controller.signal;
+  const unlisten = db.powersync.registerListener({ closing: () => controller.abort() });
+  // Asked for before it closed, its turn come after.
+  if (db.powersync.closed) controller.abort();
+  try {
+    return await oneAtATime("caretook-outbox", () => drainOnce({ db, userId, closing }));
+  } catch (error) {
+    if (closing.aborted) return true;
+    throw error;
+  } finally {
+    unlisten();
+  }
+};
+
 let tail: Promise<unknown> = Promise.resolve();
-let next: Promise<boolean> | null = null;
+/** The drain waiting its turn, and the database it's for. */
+let next: { db: SyncDb; drain: Promise<boolean> } | null = null;
 
 /**
  * Upload `userId`'s waiting files, oldest first. One drain runs at a time;
- * asked while one runs, one more follows it (asks meanwhile share it).
- * Resolves to false when it ended because the server or store couldn't be
- * reached.
+ * asked while one runs, one more follows it (asks meanwhile on the same
+ * database share it: one for a closed database uploads nothing). Resolves to
+ * false when it ended because the server or store couldn't be reached.
  */
 export const drainOutbox = (db: SyncDb, userId: string): Promise<boolean> => {
-  if (next) return next;
+  if (next?.db === db) return next.drain;
   const drain = tail
     .then(() => {
-      next = null;
-      return oneAtATime("caretook-outbox", () => drainOnce(db, userId));
+      if (next?.db === db) next = null;
+      return drainWhileOpen(db, userId);
     })
     .catch((error: unknown) => {
       console.warn("Outbox: the drain failed", error);
       return true;
     });
-  next = drain;
+  next = { db, drain };
   tail = drain;
   return drain;
 };
