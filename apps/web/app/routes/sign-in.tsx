@@ -200,7 +200,7 @@ export default function SignIn({ loaderData, actionData }: Route.ComponentProps)
     );
 
   return (
-    <AuthCard title={t("signIn.heading")}>
+    <AuthCard title={t("signIn.heading")} waitlist={!redirectTo.startsWith(accountUrls.invite(""))}>
       {offlineTooLong && <StatusMessage>{t("messages.offlineTooLong")}</StatusMessage>}
       {rateLimited && <StatusMessage>{t("messages.sessionRateLimited")}</StatusMessage>}
       {twoFactorEnded && <ErrorMessage>{t(`messages.${twoFactorEndKey[twoFactorEnded]}`)}</ErrorMessage>}
