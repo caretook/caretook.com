@@ -1,7 +1,7 @@
 import type { PurgeLimits } from "../db";
 import type { AppError } from "../errors";
 
-import { and, isNotNull, isNull, lt, notExists, or, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, lt, notExists, or, sql } from "drizzle-orm";
 import { dbMayFail, deleteInBatches, getDb } from "../db";
 import {
   connectorGrantSchema,
@@ -9,13 +9,15 @@ import {
   oauthClientSchema,
   oauthConsentSchema,
   oauthRefreshTokenSchema,
+  problemReportSchema,
   sessionSchema,
 } from "../db/schema";
+import { PROBLEM_REPORT_KEEP_DAYS } from "../domain/admin/problemReportRules";
 
-// Retention for Better Auth's own tables: what nobody can use any more is
-// deleted by the outbox cron's sweep, in batches like the sent-mail purge.
-// Not a model service: the tables are system-only and written by Better
-// Auth's adapter, so the queries are direct, like the rate limits'.
+// Retention for Better Auth's own tables (what nobody can use any more) and
+// for closed problem reports: deleted by the outbox cron's sweep, in batches
+// like the sent-mail purge. Not a model service: the tables are system-only,
+// so the queries are direct, like the rate limits'.
 
 /** A registered OAuth client nobody connected is deleted this many days after it registered. */
 export const UNUSED_CLIENT_DAYS = 30;
@@ -27,6 +29,7 @@ export type RetentionPurged = {
   accessTokens: number;
   refreshTokens: number;
   clients: number;
+  problemReports: number;
 };
 
 /**
@@ -36,14 +39,17 @@ export type RetentionPurged = {
  * over UNUSED_CLIENT_DAYS ago with no access token, refresh token, consent
  * or connector grant (a client with no `created_at` stays). Deleting a
  * client cascades to its connector grants, so one with any grant never
- * qualifies. Each kind goes oldest first, at most `maxBatches` batches a
- * run: the rest waits for the next one. Returns how many of each.
+ * qualifies. Problem reports (words and picture) go once staff closed them
+ * over PROBLEM_REPORT_KEEP_DAYS ago; an open one stays, however old. Each
+ * kind goes oldest first, at most `maxBatches` batches a run: the rest waits
+ * for the next one. Returns how many of each.
  */
 export const purge = async ({ now = Date.now(), ...limits }: { now?: number } & PurgeLimits = {}): Promise<
   RetentionPurged | AppError
 > => {
   const at = new Date(now);
   const registeredBefore = new Date(now - UNUSED_CLIENT_DAYS * DAY_MS);
+  const closedBefore = new Date(now - PROBLEM_REPORT_KEEP_DAYS * DAY_MS).toISOString();
   const db = getDb();
   const access = oauthAccessTokenSchema;
   const refresh = oauthRefreshTokenSchema;
@@ -97,6 +103,14 @@ export const purge = async ({ now = Date.now(), ...limits }: { now?: number } & 
       },
       limits,
     );
-    return { sessions, accessTokens, refreshTokens, clients };
+    const problemReports = await deleteInBatches(
+      {
+        table: problemReportSchema,
+        where: and(eq(problemReportSchema.status, "done"), lt(problemReportSchema.closedAt, closedBefore))!,
+        oldest: problemReportSchema.closedAt,
+      },
+      limits,
+    );
+    return { sessions, accessTokens, refreshTokens, clients, problemReports };
   }, "retentionService:purge");
 };

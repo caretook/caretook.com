@@ -1,5 +1,7 @@
+import type { ProblemReportStatus } from "../domain/admin/problemReportRules";
+
 import { randomUUID } from "node:crypto";
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { createGroup, createUser } from "../../test/fixtures";
 import { getDb } from "../db";
@@ -10,13 +12,14 @@ import {
   oauthClientSchema,
   oauthConsentSchema,
   oauthRefreshTokenSchema,
+  problemReportSchema,
   sessionSchema,
 } from "../db/schema";
 import { isError } from "../errors";
 import * as retentionService from "./retentionService";
 
-// The retention purge of Better Auth's tables, run by the outbox cron's
-// sweep: expired sessions and OAuth tokens, and OAuth clients nobody uses.
+// The retention purge, run by the outbox cron's sweep: expired sessions and
+// OAuth tokens, OAuth clients nobody uses, and problem reports closed long ago.
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -176,6 +179,46 @@ describe("retentionService.purge", () => {
     expect(left.map((c) => c.clientId).sort()).toEqual(
       [young, undated, liveAccess, liveRefresh, consented, granted].sort(),
     );
+  });
+
+  it("deletes a problem report closed 91 days ago, and keeps one closed 89 days ago and an open one of any age", async () => {
+    const { user } = await createUser("retention-report");
+    // All as old as each other, so only the closing date tells them apart.
+    const newReport = async (status: ProblemReportStatus, closedAt: Date | null = null) => {
+      const [row] = await getDb()
+        .insert(problemReportSchema)
+        .values({
+          userId: user.id,
+          message: "The button did nothing",
+          details: {
+            appVersion: "abc1234",
+            screen: "groups/timeline",
+            browser: null,
+            os: null,
+            online: true,
+            sync: { state: "ok", waiting: 0 },
+            errorCodes: [],
+          },
+          status,
+          closedAt: closedAt?.toISOString() ?? null,
+          createdAt: at(-400 * DAY).toISOString(),
+          updatedAt: at(-400 * DAY).toISOString(),
+          createdBy: user.id,
+          updatedBy: user.id,
+        })
+        .returning({ id: problemReportSchema.id });
+      return row!.id;
+    };
+    await newReport("done", at(-91 * DAY));
+    const kept = [await newReport("done", at(-89 * DAY)), await newReport("new"), await newReport("looking")];
+
+    expect((await purge({ now: NOW })).problemReports).toBe(1);
+
+    const left = await getDb()
+      .select({ id: problemReportSchema.id })
+      .from(problemReportSchema)
+      .where(eq(problemReportSchema.userId, user.id));
+    expect(idsOf(left)).toEqual(kept.sort());
   });
 
   it("stops at the run's cap, oldest first, and the next run takes the rest", async () => {
