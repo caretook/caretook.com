@@ -1,8 +1,6 @@
 // The recorded rates: a floor for each rate a run prints. Pure; run.ts reads and
 // writes the file.
 
-/** A version a floor was recorded for: a list's own, or each list of a voice. */
-type Stamp = number | Record<string, number>;
 /**
  * One list's or one voice's rates, as floors.json keeps them: the stamp
  * (`version`, or `versions` by list name) beside each rate as a percentage.
@@ -20,7 +18,7 @@ export const percentOf = ({ right, of }: { right: number; of: number }): number 
 const stampOf = (set: RateSet): string =>
   JSON.stringify(
     [...STAMPS].map((key) => {
-      const stamp = set[key] as Stamp | undefined;
+      const stamp = set[key];
       return typeof stamp === "object" ? Object.entries(stamp).sort(([a], [b]) => (a < b ? -1 : 1)) : stamp;
     }),
   );
