@@ -315,10 +315,12 @@ describe("mentions on the entry page", () => {
       .poll(mentionChips)
       .toEqual([{ id: WESTSIDE.id, text: "Westside Family Medicine", href: providerUrl(WESTSIDE.id) }]);
     await expect.poll(() => NOTES()?.getAttribute("contenteditable")).toBe("false");
-    await userEvent.click(await found(NOTES));
+    // On the text before the chip: a viewer's note is one line tall, so its middle is the chip's link.
+    await userEvent.click(await found(NOTES), { position: { x: 4, y: 8 } });
     await userEvent.keyboard("@");
     await device.settle();
     expect(POPUP()).toBeNull();
+    expect(device.location()).toBe(entryUrl(SEEN.id));
 
     await userEvent.click(
       await found(() => document.querySelector<HTMLElement>(".ProseMirror [data-mention] a")),

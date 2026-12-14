@@ -18,7 +18,6 @@ import { useGroup } from "~/lib/app-shell/group";
 import { offerUndo } from "~/lib/medications/passUndo";
 import { beginLanding, releaseLanding } from "~/lib/assistant/quickEntryLanding";
 import { draftState, eventDraftFor, eventDraftFrom } from "~/lib/assistant/quickEntryDraft";
-import { useHasOwnNote } from "~/lib/assistant/firstNote.sync";
 import { recentLineFor, recordLine } from "~/lib/assistant/recentLines";
 import { getSync } from "~/lib/sync";
 import { inNewTab, runCommand } from "~/lib/assistant/runCommand";
@@ -91,9 +90,8 @@ export function useQuickEntry({
   const group = useGroup();
   const navigate = useNavigate();
   const { pathname, search, state: pageState } = useLocation() as Location<unknown>;
-  const { medications, providers, members, passes, dueNow, dueAt, symptoms } = reads;
+  const { medications, providers, members, passes, dueNow, dueAt, symptoms, hasOwnNote } = reads;
   const passLog = usePassLog(groupId);
-  const hasOwnNote = useHasOwnNote(groupId, group.userId);
   const t = useText(jot);
   const words = useWords();
   // In a language the parser doesn't read, the line is saved as one note, as typed (`jotMode`).
