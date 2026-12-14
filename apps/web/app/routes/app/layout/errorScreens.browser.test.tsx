@@ -64,7 +64,7 @@ test("a screen that throws can be reported: the report holds the error's name an
 });
 
 test("with no one known on the device, the support address shows instead", async () => {
-  await renderInRouter(<ErrorBoundary {...({ error: new Error(SECRET), params: {} } as never)} />);
+  await renderInRouter(<ErrorBoundary {...{ error: new Error(SECRET), params: {} }} />);
   await expect
     .element(page.getByRole("link", { name: SUPPORT_EMAIL }))
     .toHaveAttribute("href", `mailto:${SUPPORT_EMAIL}`);
