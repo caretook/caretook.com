@@ -162,7 +162,7 @@ describe("several toasts", () => {
     const nudge = toast({ message: "Nudge", nudge: true, timeout: 5000 });
     await expect.poll(names).toEqual(["Nudge"]);
     await vi.advanceTimersByTimeAsync(4000);
-    const [saved] = still("Saved");
+    const saved = toast({ message: "Saved", timeout: null });
     await expect.poll(names).toEqual(["Saved"]);
     await vi.advanceTimersByTimeAsync(10_000);
     expect(names()).toEqual(["Saved"]);
@@ -177,7 +177,12 @@ describe("several toasts", () => {
   test("a nudge is small: a one-line message is at most 72 px tall", async () => {
     await page.viewport(390, 800);
     await open();
-    toast({ message: "Add a note", nudge: true, timeout: null, action: { label: "Open", onAction: () => {} } });
+    toast({
+      message: "Add a note",
+      nudge: true,
+      timeout: null,
+      action: { label: "Open", onAction: () => {} },
+    });
     await expect.poll(names).toEqual(["Add a note"]);
     expect(rect(shown("Add a note").element()).height).toBeLessThanOrEqual(72);
   });

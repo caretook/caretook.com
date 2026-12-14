@@ -163,9 +163,12 @@ export function useSetupNudges() {
   const [wake, bump] = useReducer(lookNow, null, lookNow);
   const followUpAt = useRef<number | null>(null);
   /** The nudge this group showed, its step (help's) and its toast, while it may still be on screen. */
-  const shownToast = useRef<{ id: string; nudge: OfferedNudge; step: GroupSetupStep | null; pathname: string } | null>(
-    null,
-  );
+  const shownToast = useRef<{
+    id: string;
+    nudge: OfferedNudge;
+    step: GroupSetupStep | null;
+    pathname: string;
+  } | null>(null);
 
   /** The connect nudge on screen (its toast's id): its answer is still read, so it goes once connected. */
   const [connectToast, setConnectToast] = useState<string | null>(null);
