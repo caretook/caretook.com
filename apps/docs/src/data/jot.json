@@ -1,0 +1,986 @@
+{
+  "examples": [
+    {
+      "id": "vital",
+      "title": "Vitals",
+      "examples": [
+        {
+          "line": "bp 130/85 hr 72",
+          "says": "Blood pressure and heart rate",
+          "reads": [
+            "vital"
+          ]
+        },
+        {
+          "line": "temp 37.4 C",
+          "says": "A temperature, in the unit you type",
+          "reads": [
+            "vital"
+          ]
+        },
+        {
+          "line": "sugar 142 before breakfast",
+          "says": "Blood sugar, with a note",
+          "reads": [
+            "vital"
+          ]
+        },
+        {
+          "line": "o2 96%",
+          "says": "Oxygen",
+          "reads": [
+            "vital"
+          ]
+        },
+        {
+          "line": "weight 154 lb",
+          "says": "Weight",
+          "reads": [
+            "vital"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "symptom",
+      "title": "Symptoms",
+      "examples": [
+        {
+          "line": "pain 4 left knee",
+          "says": "A symptom, how bad from 0 to 10, and where",
+          "reads": [
+            "symptom"
+          ]
+        },
+        {
+          "line": "headache yesterday 8pm",
+          "says": "A symptom that happened earlier",
+          "reads": [
+            "symptom"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dose",
+      "title": "Medications",
+      "examples": [
+        {
+          "line": "gave metformin",
+          "says": "A dose given now",
+          "reads": [
+            "dose"
+          ]
+        },
+        {
+          "line": "gave tylenol at 2pm",
+          "says": "A dose given earlier",
+          "reads": [
+            "dose"
+          ]
+        },
+        {
+          "line": "skipped metformin",
+          "says": "A dose skipped",
+          "reads": [
+            "dose"
+          ]
+        },
+        {
+          "line": "refused metformin",
+          "says": "A dose refused",
+          "reads": [
+            "dose"
+          ]
+        },
+        {
+          "line": "gave evening meds",
+          "says": "Everything still to give in that med time",
+          "reads": [
+            "dose"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "note",
+      "title": "Notes",
+      "examples": [
+        {
+          "line": "slept well",
+          "says": "Anything else you type is a note",
+          "reads": [
+            "note"
+          ]
+        },
+        {
+          "line": "n: slept well, ate half of breakfast",
+          "says": "Always one note, commas and all",
+          "reads": [
+            "note"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "event",
+      "title": "Events",
+      "examples": [
+        {
+          "line": "Dr Lee Friday 2pm",
+          "says": "A visit with a provider",
+          "reads": [
+            "event"
+          ]
+        },
+        {
+          "line": "e: PT Tuesday 10am",
+          "says": "Always an event",
+          "reads": [
+            "event"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "todo",
+      "title": "To-dos",
+      "examples": [
+        {
+          "line": "to-do call pharmacy tomorrow",
+          "says": "A to-do with a due day",
+          "reads": [
+            "todo"
+          ]
+        },
+        {
+          "line": "to-do water plants every Monday",
+          "says": "A to-do that repeats",
+          "reads": [
+            "todo"
+          ]
+        },
+        {
+          "line": "to-do pick up meds for Sam tomorrow",
+          "says": "A to-do for someone in the group",
+          "reads": [
+            "todo"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "medication",
+      "title": "New medications",
+      "examples": [
+        {
+          "line": "new med lisinopril 10 mg tablet",
+          "says": "Opens a new medication, filled in",
+          "reads": [
+            "medication"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "provider",
+      "title": "New providers",
+      "examples": [
+        {
+          "line": "add provider Dr Kim cardiology 555-0100",
+          "says": "Opens a new provider, filled in",
+          "reads": [
+            "provider"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "times",
+      "title": "Times",
+      "examples": [
+        {
+          "line": "bp 130/85 this morning",
+          "says": "Say when, and it goes at that time",
+          "reads": [
+            "vital"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "several",
+      "title": "Several at once",
+      "examples": [
+        {
+          "line": "gave metformin at 8am, bp 130/85, slept well",
+          "says": "Each clear log splits off; the rest stays one note",
+          "reads": [
+            "dose",
+            "vital",
+            "note"
+          ]
+        },
+        {
+          "line": "bp 130/85 & gave metformin",
+          "says": "“&”, “and” and “+” split too",
+          "reads": [
+            "vital",
+            "dose"
+          ]
+        },
+        {
+          "line": "bp 130/85 gave metformin pain 4",
+          "says": "No comma needed between logs",
+          "reads": [
+            "vital",
+            "dose",
+            "symptom"
+          ]
+        },
+        {
+          "line": "had soup, crackers and tea",
+          "says": "Commas in a note keep it whole",
+          "reads": [
+            "note"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "commands",
+      "title": "Commands",
+      "examples": [
+        {
+          "line": "go to meds",
+          "says": "Opens a page",
+          "reads": "command"
+        },
+        {
+          "line": "go to last tuesday",
+          "says": "Opens the timeline on a day",
+          "reads": "command"
+        },
+        {
+          "line": "planner in a new tab",
+          "says": "Opens a page in a new tab",
+          "reads": "command"
+        },
+        {
+          "line": "help",
+          "says": "Opens this page, and so does \"what can I say\" or \"what can you do\"",
+          "reads": "command"
+        }
+      ]
+    }
+  ],
+  "words": [
+    {
+      "id": "prefix",
+      "title": "Starting a line",
+      "groups": [
+        {
+          "id": "prefix-vital",
+          "title": "Starts a vital",
+          "words": [
+            "v:"
+          ]
+        },
+        {
+          "id": "prefix-symptom",
+          "title": "Starts a symptom",
+          "words": [
+            "s:"
+          ]
+        },
+        {
+          "id": "prefix-dose",
+          "title": "Starts a dose",
+          "words": [
+            "d:"
+          ]
+        },
+        {
+          "id": "prefix-note",
+          "title": "Starts a note",
+          "words": [
+            "n:",
+            "note"
+          ]
+        },
+        {
+          "id": "prefix-event",
+          "title": "Starts an event",
+          "words": [
+            "e:",
+            "event"
+          ]
+        },
+        {
+          "id": "prefix-todo",
+          "title": "Starts a to-do",
+          "words": [
+            "t:",
+            "task",
+            "todo",
+            "to-do",
+            "to do"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "vital",
+      "title": "Vitals",
+      "groups": [
+        {
+          "id": "vital-bloodPressure",
+          "title": "Blood pressure",
+          "words": [
+            "blood pressure",
+            "bp",
+            "b/p"
+          ]
+        },
+        {
+          "id": "vital-heartRate",
+          "title": "Heart rate",
+          "words": [
+            "heart rate",
+            "heartrate",
+            "hr",
+            "pulse"
+          ]
+        },
+        {
+          "id": "vital-temperature",
+          "title": "Temperature",
+          "words": [
+            "temperature",
+            "temp",
+            "fever"
+          ]
+        },
+        {
+          "id": "vital-spo2",
+          "title": "Oxygen (SpO₂)",
+          "words": [
+            "pulse ox",
+            "oxygen saturation",
+            "oxygen sat",
+            "oxygen sats",
+            "o2 sat",
+            "o2 sats",
+            "oxygen",
+            "spo2",
+            "sp02",
+            "sats",
+            "sat",
+            "o2"
+          ]
+        },
+        {
+          "id": "vital-respiratoryRate",
+          "title": "Breathing rate",
+          "words": [
+            "respiratory rate",
+            "breathing rate",
+            "resp rate",
+            "respirations",
+            "breaths",
+            "resp",
+            "rr"
+          ]
+        },
+        {
+          "id": "vital-weight",
+          "title": "Weight",
+          "words": [
+            "weight",
+            "weighs",
+            "weighed",
+            "wt"
+          ]
+        },
+        {
+          "id": "vital-bloodGlucose",
+          "title": "Blood sugar",
+          "words": [
+            "blood sugar",
+            "blood glucose",
+            "sugar",
+            "glucose",
+            "bg",
+            "bs",
+            "bgl",
+            "cbg"
+          ]
+        },
+        {
+          "id": "vital-bowelMovement",
+          "title": "Bowel movement",
+          "words": [
+            "bowel movement",
+            "bowels",
+            "bowel",
+            "bm",
+            "stool",
+            "poop",
+            "pooped"
+          ]
+        },
+        {
+          "id": "vital-urineOutput",
+          "title": "Urine output",
+          "words": [
+            "urine output",
+            "urine",
+            "urinated",
+            "pee",
+            "peed",
+            "voided",
+            "uo"
+          ]
+        },
+        {
+          "id": "vital-sleep",
+          "title": "Sleep",
+          "words": [
+            "slept",
+            "sleep"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "unit",
+      "title": "Units",
+      "groups": [
+        {
+          "id": "unit-temperature",
+          "title": "Temperature units",
+          "words": [
+            "f",
+            "°f",
+            "fahrenheit",
+            "c",
+            "°c",
+            "celsius",
+            "°",
+            "degrees"
+          ]
+        },
+        {
+          "id": "unit-weight",
+          "title": "Weight units",
+          "words": [
+            "kg",
+            "kgs",
+            "kilo",
+            "kilos",
+            "lb",
+            "lbs",
+            "pound",
+            "pounds"
+          ]
+        },
+        {
+          "id": "unit-glucose",
+          "title": "Blood sugar units",
+          "words": [
+            "mg/dl",
+            "mgdl",
+            "mmol",
+            "mmol/l"
+          ]
+        },
+        {
+          "id": "unit-volume",
+          "title": "Volume units",
+          "words": [
+            "ml",
+            "mls",
+            "cc",
+            "oz",
+            "floz"
+          ]
+        },
+        {
+          "id": "unit-bloodPressure",
+          "title": "Blood pressure units",
+          "words": [
+            "mmhg"
+          ]
+        },
+        {
+          "id": "unit-heartRate",
+          "title": "Heart rate units",
+          "words": [
+            "bpm"
+          ]
+        },
+        {
+          "id": "unit-spo2",
+          "title": "Oxygen (SpO₂) units",
+          "words": [
+            "%"
+          ]
+        },
+        {
+          "id": "unit-respiratoryRate",
+          "title": "Breathing rate units",
+          "words": [
+            "bpm",
+            "/min"
+          ]
+        },
+        {
+          "id": "unit-sleep",
+          "title": "Sleep units",
+          "words": [
+            "h",
+            "hr",
+            "hrs",
+            "hour",
+            "hours"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dose",
+      "title": "Doses",
+      "groups": [
+        {
+          "id": "dose-given",
+          "title": "A dose given",
+          "words": [
+            "give",
+            "gave",
+            "given",
+            "giving",
+            "took",
+            "taken",
+            "take",
+            "administered"
+          ]
+        },
+        {
+          "id": "dose-skipped",
+          "title": "A dose skipped",
+          "words": [
+            "skip",
+            "skipped",
+            "missed",
+            "held",
+            "hold",
+            "withheld",
+            "omitted"
+          ]
+        },
+        {
+          "id": "dose-refused",
+          "title": "A dose refused",
+          "words": [
+            "refuse",
+            "refused",
+            "refuses",
+            "declined",
+            "rejected"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "symptoms",
+      "title": "Symptoms",
+      "groups": [
+        {
+          "id": "symptoms",
+          "title": "Symptoms",
+          "words": [
+            "pain",
+            "aches",
+            "achy",
+            "aching",
+            "sore",
+            "hurts",
+            "dizzy",
+            "lightheaded",
+            "faint",
+            "nausea",
+            "vomiting",
+            "threw up",
+            "headache",
+            "migraine",
+            "cough",
+            "tired",
+            "fatigue",
+            "exhausted",
+            "weak",
+            "confused",
+            "disoriented",
+            "anxious",
+            "agitated",
+            "restless",
+            "constipated",
+            "diarrhea",
+            "itchy",
+            "rash",
+            "swelling",
+            "swollen",
+            "chills",
+            "cramps",
+            "bloated",
+            "insomnia",
+            "numb",
+            "tingling",
+            "wheezing",
+            "breathless",
+            "short of breath",
+            "sob",
+            "fever",
+            "feverish",
+            "sweating",
+            "shaky",
+            "tremor",
+            "heartburn",
+            "reflux",
+            "depressed",
+            "low mood",
+            "sad",
+            "tearful",
+            "hallucinating",
+            "drowsy",
+            "sleepy",
+            "lethargic",
+            "groggy",
+            "unwell",
+            "sick",
+            "stiff",
+            "burning",
+            "bleeding",
+            "bruise"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "role",
+      "title": "What happened and what's next",
+      "groups": [
+        {
+          "id": "role-symptomIncident",
+          "title": "Incidents logged as symptoms",
+          "words": [
+            "fell",
+            "fall",
+            "fallen",
+            "seizure",
+            "seizures",
+            "passed out",
+            "choked",
+            "choking",
+            "wandered",
+            "wandering"
+          ]
+        },
+        {
+          "id": "role-noteIncident",
+          "title": "Incidents kept as notes",
+          "words": [
+            "911",
+            "er",
+            "emergency room",
+            "urgent care",
+            "ambulance",
+            "hospital",
+            "hospitalized",
+            "admitted",
+            "discharged"
+          ]
+        },
+        {
+          "id": "role-visitVerb",
+          "title": "A visit that happened",
+          "words": [
+            "saw",
+            "visited",
+            "went to",
+            "went",
+            "had"
+          ]
+        },
+        {
+          "id": "role-contactVerb",
+          "title": "Getting in touch with a provider",
+          "words": [
+            "called",
+            "phoned",
+            "talked to",
+            "talked with",
+            "spoke to",
+            "spoke with",
+            "emailed",
+            "texted",
+            "messaged"
+          ]
+        },
+        {
+          "id": "role-appointmentWord",
+          "title": "An event ahead",
+          "words": [
+            "appt",
+            "appts",
+            "apt",
+            "appointment",
+            "appointments",
+            "visit",
+            "checkup",
+            "check-up",
+            "consult",
+            "consultation",
+            "event",
+            "events"
+          ]
+        },
+        {
+          "id": "role-requestVerb",
+          "title": "Something to do, at the start",
+          "words": [
+            "call",
+            "text",
+            "email",
+            "fax",
+            "remind",
+            "ask",
+            "tell",
+            "book",
+            "schedule",
+            "reschedule",
+            "cancel",
+            "confirm",
+            "order",
+            "refill",
+            "renew",
+            "pick up",
+            "drop off",
+            "buy",
+            "bring",
+            "send",
+            "pay",
+            "check",
+            "follow up"
+          ]
+        },
+        {
+          "id": "role-requestLead",
+          "title": "A request, at the start",
+          "words": [
+            "please",
+            "need to",
+            "i need to",
+            "we need to",
+            "have to",
+            "i have to",
+            "we have to",
+            "must",
+            "remember to",
+            "don't forget to"
+          ]
+        },
+        {
+          "id": "role-reportWord",
+          "title": "Telling what happened",
+          "words": [
+            "was",
+            "were",
+            "came",
+            "arrived",
+            "happened",
+            "did",
+            "didn't"
+          ]
+        },
+        {
+          "id": "role-newMedication",
+          "title": "Adding a medication",
+          "words": [
+            "new med",
+            "new meds",
+            "new medication",
+            "new medicine",
+            "add med",
+            "add medication",
+            "add a medication",
+            "add new med",
+            "add new medication",
+            "started"
+          ]
+        },
+        {
+          "id": "role-newProvider",
+          "title": "Adding a provider",
+          "words": [
+            "new provider",
+            "new doctor",
+            "add provider",
+            "add a provider",
+            "add new provider",
+            "add doctor",
+            "add a doctor"
+          ]
+        },
+        {
+          "id": "role-repeatWord",
+          "title": "A to-do that repeats",
+          "words": [
+            "every",
+            "daily",
+            "weekly",
+            "monthly"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "page",
+      "title": "Going to a page",
+      "groups": [
+        {
+          "id": "page-timeline",
+          "title": "Go to the timeline",
+          "words": [
+            "timeline"
+          ]
+        },
+        {
+          "id": "page-todos",
+          "title": "Go to to-dos",
+          "words": [
+            "todos",
+            "to-dos",
+            "to dos",
+            "todo list"
+          ]
+        },
+        {
+          "id": "page-planner",
+          "title": "Go to the planner",
+          "words": [
+            "planner",
+            "upcoming",
+            "calendar"
+          ]
+        },
+        {
+          "id": "page-medications",
+          "title": "Go to medications",
+          "words": [
+            "medications",
+            "meds"
+          ]
+        },
+        {
+          "id": "page-medicationSchedule",
+          "title": "Go to the medication schedule",
+          "words": [
+            "schedule",
+            "med schedule",
+            "medication schedule"
+          ]
+        },
+        {
+          "id": "page-providers",
+          "title": "Go to providers",
+          "words": [
+            "providers",
+            "doctors"
+          ]
+        },
+        {
+          "id": "page-carePeriods",
+          "title": "Go to care periods",
+          "words": [
+            "care periods"
+          ]
+        },
+        {
+          "id": "page-profile",
+          "title": "Go to the profile",
+          "words": [
+            "profile"
+          ]
+        },
+        {
+          "id": "page-allergies",
+          "title": "Go to allergies",
+          "words": [
+            "allergies"
+          ]
+        },
+        {
+          "id": "page-settings",
+          "title": "Go to settings",
+          "words": [
+            "settings"
+          ]
+        },
+        {
+          "id": "page-members",
+          "title": "Go to members",
+          "words": [
+            "members"
+          ]
+        },
+        {
+          "id": "page-tags",
+          "title": "Go to tags",
+          "words": [
+            "tags"
+          ]
+        },
+        {
+          "id": "page-search",
+          "title": "Go to search",
+          "words": [
+            "search"
+          ]
+        },
+        {
+          "id": "page-cheatSheet",
+          "title": "Go to the cheat sheet",
+          "words": [
+            "cheat sheet",
+            "cheatsheet"
+          ]
+        },
+        {
+          "id": "page-words",
+          "title": "Go to the words",
+          "words": [
+            "words",
+            "vocabulary"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "newTab",
+      "title": "In a new tab",
+      "groups": [
+        {
+          "id": "newTab",
+          "title": "In a new tab",
+          "words": [
+            "in a new tab",
+            "in new tab",
+            "in a new window",
+            "new tab",
+            "pop out"
+          ]
+        }
+      ]
+    }
+  ]
+}
