@@ -62,6 +62,9 @@ export const shortDay = (date: string, today: string, words: Words = ENGLISH): s
 export const dayHeading = (date: string, today: string, words: Words = ENGLISH): string =>
   daysBetween(today, date) === 1 ? words.of(planText)("day.heading") : formatUtc("long", date, words);
 
+/** A todo's stored time as it reads: as stored with no locale ("07:00", what connected AI apps read), else by the clock. */
+const dueClock = (time: string, words: Words) => (words.locale === undefined ? time : clockText(time, words));
+
 /**
  * The due line: "Due today", "Due today 17:00", "Due tomorrow", "Due Fri
  * 14:00", "Due Nov 28", "Overdue · 2 days", "Overdue · since 09:00", "No
@@ -82,11 +85,11 @@ export const dueText = (
     const late = daysBetween(todo.dueOn, today);
     return late > 0
       ? t("todo.late", { count: late })
-      : t("todo.lateSince", { time: clockText(todo.dueTime ?? "", words) });
+      : t("todo.lateSince", { time: dueClock(todo.dueTime ?? "", words) });
   }
   const day = shortDay(todo.dueOn, today, words);
   return todo.dueTime
-    ? t("todo.dueAt", { day, time: clockText(todo.dueTime, words) })
+    ? t("todo.dueAt", { day, time: dueClock(todo.dueTime, words) })
     : t("todo.due", { day });
 };
 

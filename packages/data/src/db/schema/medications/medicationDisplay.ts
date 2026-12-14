@@ -38,9 +38,6 @@ import { clockText } from "../../../domain/core/clockText";
 
 const say = (words: Words) => words.of(medicationText);
 
-/** A schedule time ("08:00") as it reads: "8:00", "20:00". */
-export const clockTime = (time: string) => time.replace(/^0(\d:)/, "$1");
-
 /** "a", "a and b", "a, b and c". */
 export const listText = listWords;
 
