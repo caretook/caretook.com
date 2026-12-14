@@ -218,8 +218,8 @@ describe("kept files", () => {
         if (order.startsWith("the runner")) run.stop();
         await powersync.close();
         await fail(2);
-        // The count's rejection, and its handler, have run by the next task.
-        await new Promise((resolve) => setTimeout(resolve));
+        // IndexedDB answers in a later task, so the rejection's handlers have run by then.
+        await kept();
         expect(warnings()).toHaveLength(1);
       } finally {
         warn.mockRestore();
