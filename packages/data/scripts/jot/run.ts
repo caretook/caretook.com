@@ -1,4 +1,4 @@
-import type { Sizes, Violation } from "./combos";
+import type { Combo, Sizes, Violation } from "./combos";
 import type { JotList } from "./phrases";
 import type { LineResult, PinResult, Problem, Rate, Reader, Summary } from "./score";
 
@@ -6,7 +6,6 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { parseQuickEntry } from "../../src/db/schema/assistant/quickEntry";
 import {
   checkInvariants,
   CHECKS,
@@ -17,8 +16,9 @@ import {
   scoreCombo,
   scorePin,
 } from "./combos";
-import { CAST_CONTEXT, castBrief, formatBrief, loadLists, loadPinned } from "./phrases";
-import { entriesOf, scorePhrase, summarize } from "./score";
+import { castBrief, formatBrief, loadLists, loadPinned } from "./phrases";
+import { jotReader } from "./reader";
+import { scorePhrase, summarize } from "./score";
 
 // pnpm test:jot: how often Jot reads the made-up lines in lists/ right, per
 // list and per field, on their own and several to a line, with the failures
@@ -64,6 +64,15 @@ const readArgs = () => {
   return values;
 };
 
+/** JSON with a line for each row of a list: thousands of failures, indented, would be twice the size. */
+const reportJson = (report: Record<string, unknown>) =>
+  `{\n${Object.entries(report)
+    .map(([key, value]) => {
+      const rows = Array.isArray(value) ? value.map((row) => JSON.stringify(row)) : null;
+      return `${JSON.stringify(key)}: ${rows ? `[\n${rows.join(",\n")}\n]` : JSON.stringify(value, null, 2)}`;
+    })
+    .join(",\n")}\n}\n`;
+
 /** Rounded down, so only a rate with nothing wrong reads 100.0%. */
 const percent = ({ right, of }: Rate) =>
   `${of ? (Math.floor((1000 * right) / of) / 10).toFixed(1) : "–"}% (${right}/${of})`;
@@ -98,6 +107,7 @@ const setLines = (sets: Summary["sets"], pass: "fixed" | "random") =>
       ...Object.entries(set.sizes).map(
         ([size, rate]) => `  ${set.voice}, ${size} to a line: ${percent(rate)}`,
       ),
+      `    lines wrong in a way none of their phrases is alone: ${set.joining}`,
       ...fieldLines(set.fields),
     ]);
 
@@ -152,53 +162,50 @@ const pickLists = (lists: JotList[], name: string | undefined): JotList[] => {
   return picked;
 };
 
-/** Jot's reader, reading each line once: shrinking and the checks come back to the same ones. */
-const jotReader = (): Reader => {
-  const known = new Map<string, ReturnType<Reader>>();
-  return (line) => {
-    const read = known.get(line) ?? entriesOf(parseQuickEntry(line, CAST_CONTEXT));
-    known.set(line, read);
-    return read;
+/** The combinations of a run. */
+type Drawn = { fixed: Combo[]; random: Combo[]; seed: number };
+const drawAll = (lists: readonly JotList[], seed: number): Drawn => {
+  const pool = poolOf(lists);
+  return {
+    fixed: drawCombos(pool, FIXED.seed, FIXED.sizes),
+    random: drawCombos(pool, seed, RANDOM_SIZES),
+    seed,
   };
 };
 
-const runCombined = (lists: readonly JotList[], read: Reader, seed: number): Combined => {
+const runCombined = (lists: readonly JotList[], drawn: Drawn, read: Reader): Combined => {
   const pinned = loadPinned(lists);
-  const pool = poolOf(lists);
-  const fixed = drawCombos(pool, FIXED.seed, FIXED.sizes).flatMap((combo) => [
+  const fixed = drawn.fixed.flatMap((combo) => [
     scoreCombo(combo, read, { pass: "fixed", order: "forward" }, pinned),
     scoreCombo(reversed(combo), read, { pass: "fixed", order: "reversed" }, pinned),
   ]);
-  const drawn = drawCombos(pool, seed, RANDOM_SIZES);
   return {
     results: [
       ...fixed,
-      ...drawn.map((combo) => scoreCombo(combo, read, { pass: "random", order: "forward" }, pinned)),
+      ...drawn.random.map((combo) => scoreCombo(combo, read, { pass: "random", order: "forward" }, pinned)),
     ],
     pins: pinned.map((pin) => scorePin(pin, read)),
-    seed,
-    broken: drawn.flatMap((combo) =>
+    seed: drawn.seed,
+    broken: drawn.random.flatMap((combo) =>
       checkInvariants(combo, read).map((v) => ({ ...v, line: lineOf(combo) })),
     ),
   };
 };
 
-const main = () => {
+const main = async () => {
   const args = readArgs();
   if (args.help) return console.log(USAGE);
   if (args.brief) return console.log(`${castBrief()}\n\n${formatBrief()}`);
 
   const all = loadLists();
   const lists = pickLists(all, args.list);
-  const read = jotReader();
-  const combined =
-    args.bare || args.list !== undefined
-      ? null
-      : runCombined(
-          all,
-          read,
-          args.seed === undefined ? Math.floor(Math.random() * SEEDS) : Number(args.seed),
-        );
+  const seed = args.seed === undefined ? Math.floor(Math.random() * SEEDS) : Number(args.seed);
+  const drawn = args.bare || args.list !== undefined ? null : drawAll(all, seed);
+  const read = await jotReader([
+    ...lists.flatMap((list) => list.phrases.map((phrase) => phrase.line)),
+    ...[...(drawn?.fixed ?? []), ...(drawn?.random ?? [])].flatMap((c) => [lineOf(c), lineOf(reversed(c))]),
+  ]);
+  const combined = drawn && runCombined(all, drawn, read);
   const results = [
     ...lists.flatMap((list) => list.phrases.map((phrase) => scorePhrase(list, phrase, read))),
     ...(combined?.results ?? []),
@@ -218,12 +225,12 @@ const main = () => {
     random: combined && { problems: randomProblems, checks: combined.broken },
   };
   mkdirSync(`${ROOT}ci-results`, { recursive: true });
-  writeFileSync(`${ROOT}${REPORT}`, `${JSON.stringify(report, null, 2)}\n`);
+  writeFileSync(`${ROOT}${REPORT}`, reportJson(report));
   console.log(`\nReport: ${REPORT}`);
 };
 
 try {
-  main();
+  await main();
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);
   process.exitCode = 1;

@@ -92,6 +92,10 @@ describe("fields", () => {
     ["five hundred milligrams", "500 mg", []],
     ["twelve units", "12 units", []],
     ["two thousand one hundred and twenty five", "2,125", []],
+    ["tablet and a half", "1.5 tablets", []],
+    ["tablet and a half", "half a tablet", ["dose · amount · wrong"]],
+    ["a couple of tablets", "2", []],
+    ["40 mg half tablet", "40.5 mg", ["dose · amount · wrong"]],
     // Two numbers aren't one amount.
     ["500 mg 2 tablets", "502 mg", ["dose · amount · wrong"]],
   ])("an amount %j read as %j", (want, got, expected) => {
