@@ -37,9 +37,6 @@ export const CONSENT_TEXT =
 export const ATTESTATION_TEXT =
   "The care recipient (or the person who speaks for them) agreed to share their health information with this person.";
 
-/** What a care group shares with a new member, as a list for the consent screen. */
-export const SHARED_WITH_MEMBERS = ["Timeline", "Notes", "Vitals", "Medications", "Providers"] as const;
-
 /**
  * Link invites can make caretakers, viewers and the two easy roles only, so
  * a leaked link never makes an owner or admin.

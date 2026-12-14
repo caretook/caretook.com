@@ -90,8 +90,6 @@ export const joining = defineNamespace("joining", {
     createAccount: "Create account",
     creatingAccount: "Creating your account…",
     signedInAs: "You're signed in as {{email}}.",
-    sharesNamed: "{{name}}'s care group shares:",
-    sharesUnnamed: "This care group shares:",
     attested: "The person who invited you confirmed: “{{text}}”",
     approvalNote:
       "An owner or admin of the group approves each request. Until then you won't see anything in it.",
