@@ -4,7 +4,7 @@ import { clockText } from "./clockText";
 
 const at = (locale: string | undefined): Words => ({ ...ENGLISH, locale });
 /** Narrow no-break spaces read as plain ones. */
-const plain = (text: string) => text.replace(/[  ]/g, " ");
+const plain = (text: string) => text.replace(new RegExp("[\\u202f\\u00a0]", "g"), " ");
 
 describe("clockText", () => {
   it("keeps the 24-hour clock, minus a leading zero, with no locale", () => {
