@@ -165,8 +165,9 @@ export const list = async (ctx: ServiceContext, input: SuppressionSearchInput) =
 /**
  * Staff (`users.help`): clear `address`'s active suppression, with why, so
  * it gets mail again. The row stays (cleared); when no account has the
- * address, without the address and the reason, as `blankCleared` leaves it. `mail.suppressionCleared` is recorded in the same transaction, naming
- * the account with that address when there is one.
+ * address, without the address and the reason, as `blankCleared` leaves it.
+ * `mail.suppressionCleared` is recorded in the same transaction, naming the
+ * account with that address when there is one.
  * `emailSuppression:notFound` when it isn't suppressed.
  */
 export const clear = (ctx: ServiceContext, input: ClearSuppressionInput) =>
