@@ -2,7 +2,7 @@ import type { ShouldRevalidateFunctionArgs } from "react-router";
 import type { InvitePreview, UsablePreview } from "./invitePage";
 import type { Route } from "./+types/route";
 
-import { consents, joining } from "@caretook/data/i18n";
+import { common, consents, joining } from "@caretook/data/i18n";
 import { SHARED_WITH_MEMBERS } from "@caretook/data/schema";
 import { ORPCError } from "@orpc/client";
 import { useLayoutEffect, useRef } from "react";
@@ -23,6 +23,7 @@ import {
 } from "~/lib/auth/authMessages";
 import { useSubmitOnce } from "~/lib/auth/useSubmitOnce";
 import { formString } from "~/lib/core/form";
+import { HOLD_MS } from "~/lib/core/useHold";
 import { rpc } from "~/lib/core/rpc";
 import { requireSession } from "~/lib/auth/session";
 import { waitForMembership } from "~/lib/care-groups/members.sync";
@@ -47,10 +48,11 @@ import { isNetworkError } from "~/lib/sync/networkError";
 // admin approves), with the legal box only for an account that hasn't agreed
 // to the current versions (sign-up always has it); signed in as someone else than an email invite's
 // address, it says so and offers to sign out. An invite that can't be used
-// says why without naming the group.
+// says why without naming the group, and leads on: to the app, or to sign-in and
+// back here. A declined one has Undo, right after Decline and later.
 //
 // The page may be stale: someone else signed in, or the person out, from
-// another tab. Join and Decline carry the user it was shown to and act only
+// another tab. Join, Decline and Undo carry the user it was shown to and act only
 // while the session is theirs, and Create account only while nobody is signed
 // in; otherwise nothing is done, and the page loads again to say who is signed
 // in now. The sign-up form refused that way is kept, hidden, as it was filled
@@ -146,6 +148,7 @@ type ActionData = {
   intent: string;
   error?: string;
   legalIssue?: string;
+  /** Show the page right after Decline: it went through, or its Undo was refused. */
   declined?: boolean;
   /** The account was made, and signing in to it failed. */
   made?: boolean;
@@ -179,6 +182,41 @@ const apiFailure = (e: unknown): string => {
   throw e;
 };
 
+/**
+ * Decline or its Undo (`call`), as whom the page was shown to ("" for nobody).
+ * Neither `done` nor an `error`: the session is no longer theirs, nothing was
+ * done, and the page loads again to say whose it is.
+ */
+const answerInvite = async (
+  call: typeof rpc.invite.decline | typeof rpc.invite.undoDecline,
+  token: string,
+  userId: string,
+): Promise<{ done?: boolean; error?: string }> => {
+  // Asked first, and said to the server, which refuses a session begun since.
+  const session = await sessionNow(userId);
+  if (session === "unknown") return { error: authMessages.offline };
+  if (session !== "theirs") return {};
+  try {
+    await Promise.all([
+      userId
+        ? call({ token, forUser: userId }, { context: { forUser: userId } })
+        : call({ token, forNobody: true }),
+      // The pressed button stays, busy, for the rest of a double press: the next page's may undo this one.
+      new Promise((resolve) => setTimeout(resolve, HOLD_MS)),
+    ]);
+    return { done: true };
+  } catch (e) {
+    // Signed out, or someone else in, since the question. A page shown to
+    // nobody was refused for a session, even one that has ended again.
+    if (isSignedOut(e)) {
+      const now = await sessionNow(userId);
+      if (now === "unknown") return { error: authMessages.offline };
+      if (now !== "theirs" || !userId) return {};
+    }
+    return { error: apiFailure(e) };
+  }
+};
+
 export async function clientAction({ request, params }: Route.ClientActionArgs): Promise<ActionData> {
   const { token } = params;
   const form = await request.formData();
@@ -187,24 +225,14 @@ export async function clientAction({ request, params }: Route.ClientActionArgs):
   const userId = formString(form, "userId");
 
   if (intent === "decline") {
-    // Asked first, and said to the server, which refuses a session begun since.
-    const session = await sessionNow(userId);
-    if (session === "unknown") return { intent, error: authMessages.offline };
-    if (session !== "theirs") return { intent };
-    try {
-      if (userId) await rpc.invite.decline({ token, forUser: userId }, { context: { forUser: userId } });
-      else await rpc.invite.decline({ token, forNobody: true });
-      return { intent, declined: true };
-    } catch (e) {
-      // Signed out, or someone else in, since the question. A page shown to
-      // nobody was refused for a session, even one that has ended again.
-      if (isSignedOut(e)) {
-        const now = await sessionNow(userId);
-        if (now === "unknown") return { intent, error: authMessages.offline };
-        if (now !== "theirs" || !userId) return { intent };
-      }
-      return { intent, error: apiFailure(e) };
-    }
+    const { done, error } = await answerInvite(rpc.invite.decline, token, userId);
+    return { intent, error, declined: done };
+  }
+
+  if (intent === "undoDecline") {
+    const { error } = await answerInvite(rpc.invite.undoDecline, token, userId);
+    // Refused, it stays on the page it was pressed on.
+    return { intent, error, declined: !!error && form.get("justDeclined") === "on" };
   }
 
   if (intent === "signUp") {
@@ -314,6 +342,7 @@ export default function Invite({ loaderData, actionData }: Route.ComponentProps)
     return (
       <AuthCard title={t("invite.declinedHeading")}>
         <StatusMessage>{t("invite.declined")}</StatusMessage>
+        <DeclinedSteps token={token} user={user} error={pick(actionData, "undoDecline")} justDeclined />
       </AuthCard>
     );
   }
@@ -342,9 +371,11 @@ export default function Invite({ loaderData, actionData }: Route.ComponentProps)
           <p data-invite-state={preview?.state} className="text-sm">
             {view.message}
           </p>
-          <Button to={user ? appUrls.home() : accountUrls.signIn()} block>
-            {user ? t("form.goHome") : t("form.signIn")}
-          </Button>
+          {preview?.state === "declined" ? (
+            <DeclinedSteps token={token} user={user} error={pick(actionData, "undoDecline")} />
+          ) : (
+            <WayOn token={token} user={user} />
+          )}
         </>
       )}
       {wrongAccount ? (
@@ -372,7 +403,12 @@ export default function Invite({ loaderData, actionData }: Route.ComponentProps)
           </Button>
         </>
       )}
-      {wrongAccount && <SignOutButton token={token} userId={user?.id} />}
+      {wrongAccount && (
+        <>
+          <SignOutButton token={token} userId={user?.id} />
+          <WayOn token={token} user={user} />
+        </>
+      )}
       {made && view?.view === "signUp" && (
         <>
           {signUpError && <ErrorMessage>{signUpError}</ErrorMessage>}
@@ -629,6 +665,66 @@ function DeclineForm({ userId, error }: { userId?: string; error?: string }) {
       {error && <ErrorMessage>{error}</ErrorMessage>}
       <Button type="submit" variant="ghost" size="sm" busy={busy}>
         {t("invite.decline")}
+      </Button>
+    </Form>
+  );
+}
+
+type PageUser = Route.ComponentProps["loaderData"]["user"];
+
+/** Where a page with no invite to answer leads: the app, or sign-in and back here. */
+function WayOn({ token, user }: { token: string; user: PageUser }) {
+  const t = useText(joining);
+  return (
+    <Button to={user ? appUrls.home() : accountUrls.signIn("password", accountUrls.invite(token))} block>
+      {user ? t("form.goHome") : t("form.signIn")}
+    </Button>
+  );
+}
+
+/** What a declined invite offers, right after Decline and later: Undo, and the way on. */
+function DeclinedSteps({
+  token,
+  user,
+  error,
+  justDeclined = false,
+}: {
+  token: string;
+  user: PageUser;
+  error?: string;
+  justDeclined?: boolean;
+}) {
+  const t = useText(joining);
+  return (
+    <>
+      {user && <p className="text-muted text-sm">{t("invite.signedInAs", { email: user.email })}</p>}
+      <UndoDeclineForm userId={user?.id} error={error} justDeclined={justDeclined} />
+      <WayOn token={token} user={user} />
+    </>
+  );
+}
+
+function UndoDeclineForm({
+  userId,
+  error,
+  justDeclined,
+}: {
+  userId?: string;
+  error?: string;
+  /** On the page right after Decline, which a refusal keeps. */
+  justDeclined: boolean;
+}) {
+  const submitOnce = useSubmitOnce();
+  const t = useText(common);
+  const busy = useNavigation().state !== "idle";
+  return (
+    <Form method="post" onSubmit={submitOnce} className="space-y-3" data-invite-form="undoDecline">
+      <input type="hidden" name="intent" value="undoDecline" />
+      <ShownTo userId={userId} />
+      {justDeclined && <input type="hidden" name="justDeclined" value="on" />}
+      {error && <ErrorMessage>{error}</ErrorMessage>}
+      <Button type="submit" block busy={busy}>
+        {t("kit.undo")}
       </Button>
     </Form>
   );
