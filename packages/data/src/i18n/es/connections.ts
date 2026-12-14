@@ -194,10 +194,10 @@ export default {
       claude: {
         help: "Ayuda de Claude sobre conectores personalizados",
         steps: {
-          open: "En Claude, abre Configuración y luego Conectores.",
-          add: "Elige Agregar conector personalizado, ponle el nombre Caretook y pega la dirección de arriba.",
+          open: "En Claude, abre Personalizar y luego Conectores.",
+          add: "Elige Agregar y luego Agregar conector personalizado. Pega la dirección de arriba, elige Continuar, ponle el nombre Caretook y elige Agregar.",
           connect: "Elige Conectar, inicia sesión en Caretook, elige el grupo de cuidado y acepta.",
-          ask: "En un chat, activa Caretook en el menú de herramientas y pregunta lo que quieras.",
+          ask: "En un chat, pulsa el botón más, elige Conectores, activa Caretook y pregunta lo que quieras.",
         },
       },
       chatgpt: {

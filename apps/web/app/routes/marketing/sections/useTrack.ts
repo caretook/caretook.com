@@ -16,7 +16,7 @@ const PICTURE_MS = 1000;
  * the last view before the first and one of the first after the last. A move
  * past an end slides on to the copy there, and the track then moves, unseen,
  * to the real view. Places count from the first view (0), so the copies are
- * at -1 and `count`.
+ * at -1 and `count`; a place asked for may be past them, further round.
  *
  * The scroll position is the only truth about which view shows: `show` and
  * `step` move the track, and `shown` is read back from wherever it has moved
@@ -39,9 +39,10 @@ export function useTrack(count: number) {
   /** Whether a finger is on the track. */
   const held = useRef(false);
 
-  /** The view at a place: a copy's is the one it copies. */
-  const viewAt = (place: number) => (place + count) % count;
+  /** The view at a place: a copy's is the one it copies, and further round they go on in turn. */
+  const viewAt = (place: number) => ((place % count) + count) % count;
   const isCopy = (place: number) => place !== viewAt(place);
+  const isPastCopies = (place: number) => place < -1 || place > count;
   /** How many copies stand before the first view, as drawn now. */
   const lead = (el: HTMLElement) => (el.children.length > count ? 1 : 0);
   const leftOf = (el: HTMLElement, place: number) => el.clientWidth * (place + lead(el));
@@ -64,15 +65,23 @@ export function useTrack(count: number) {
     return Math.max(-lead(el), Math.min(count - 1 + lead(el), place));
   };
   /**
-   * From a copy, or on the way to one, to the same spot by the view it copies,
-   * in the middle of a slide or a swipe, which goes on from there unbroken.
-   * Snapping would move the track to a view, and a swipe's own snap slide pull
-   * it back to the copy: it's off until the track stops or the finger lifts.
+   * From a copy, or on the way to one or past it, to the same spot one time
+   * round nearer the views, in the middle of a slide or a swipe, which goes on
+   * from there unbroken; the place asked for moves with it. Until the track has
+   * passed the last view before the copy there's no such spot: it stays, and
+   * this is false. Snapping would move the track to a view, and a swipe's own
+   * snap slide pull it back to the copy: it's off until the track stops or the
+   * finger lifts.
    */
-  const carry = (el: HTMLElement, copy: number) => {
-    const left = el.scrollLeft + leftOf(el, viewAt(copy)) - leftOf(el, copy);
+  const carry = (el: HTMLElement, place: number) => {
+    if (!isCopy(place)) return false;
+    const round = place < 0 ? count : -count;
+    const left = el.scrollLeft + el.clientWidth * round;
+    if (left < 0 || left > el.scrollWidth - el.clientWidth) return false;
     el.style.scrollSnapType = "none";
     jump(el, left);
+    if (asked.current !== undefined) asked.current += round;
+    return true;
   };
   /** From a copy the track is at to the view it copies, once its picture is ready to draw, unless something has moved it or holds it. */
   const leaveCopy = (el: HTMLElement) => {
@@ -93,7 +102,7 @@ export function useTrack(count: number) {
       const el = track.current;
       if (!el || held.current) return;
       const place = asked.current;
-      if (place !== undefined && !isAt(el, place)) jump(el, leftOf(el, place));
+      if (place !== undefined && !isAt(el, place)) jump(el, leftOf(el, viewAt(place)));
       forget();
       leaveCopy(el);
     }, STOPPED_MS);
@@ -109,6 +118,7 @@ export function useTrack(count: number) {
     awaitStop();
     // Until the finger moves, the swipe before it may still slide the track back to the copy.
     if (held.current && track.current?.style.scrollSnapType) carryHeld();
+    goOnRound();
     const place = atPosition();
     if (place === undefined) return;
     const view = viewAt(place);
@@ -120,31 +130,39 @@ export function useTrack(count: number) {
   const from = () => asked.current ?? atPosition() ?? shown;
 
   /**
-   * Move to a place: a neighbour slides (where motion is welcome), any other is
-   * there at once, unless the track is sliding already: Chrome can leave a
-   * jump made during a slide between two views, so the slide goes on to it.
+   * Move to the place `to` gives, counted from where the track is or is going.
+   * A neighbour slides (where motion is welcome), any other is there at once,
+   * unless the track is sliding already: Chrome can leave a jump made during a
+   * slide between two views, so the slide goes on to it. A place past the
+   * copies slides as far as the copy, and `goOnRound` takes it from there.
    */
-  const go = (to: number, behavior?: "instant") => {
+  const go = (to: (at: number) => number, behavior?: "instant") => {
     const el = track.current;
     if (!el) return;
     const sliding = asked.current !== undefined && !isAt(el, asked.current);
+    carry(el, from());
     const at = from();
-    if (isCopy(at)) carry(el, at);
     const slides = !behavior && lead(el) > 0 && getComputedStyle(el).scrollBehavior === "smooth";
-    const place = slides ? to : viewAt(to);
-    const far = !sliding && Math.abs(place - viewAt(at)) > 1;
+    const place = slides ? to(at) : viewAt(to(at));
+    const far = !sliding && Math.abs(place - at) > 1;
     asked.current = place;
     el.scrollTo({ left: leftOf(el, place), behavior: behavior ?? (far ? "instant" : "auto") });
     awaitStop();
   };
+  /** On the way to a place past the copies: on to it by the views, as soon as the track has come where it can be carried. */
+  const goOnRound = () => {
+    const [el, place] = [track.current, asked.current];
+    if (el && place !== undefined && isPastCopies(place) && carry(el, place)) go((at) => at);
+  };
+  const show = (view: number, behavior?: "instant") => go(() => view, behavior);
   /** Move one view on (1) or back (-1), round the ends. */
-  const step = (by: 1 | -1) => go(viewAt(from()) + by);
+  const step = (by: 1 | -1) => go((at) => at + by);
 
   const keepView = useEffectEvent(() => {
     const el = track.current;
     if (!el || el.clientWidth === width.current) return;
     width.current = el.clientWidth;
-    go(viewAt(asked.current ?? shown), "instant");
+    show(viewAt(asked.current ?? shown), "instant");
     // A move made just before this ran scrolled at a width not yet known, so nothing has read it.
     readTrack();
   });
@@ -198,7 +216,7 @@ export function useTrack(count: number) {
     onTouchEnd: letGo,
     onTouchCancel: letGo,
   };
-  return { track, shown, show: go, step, copies, events };
+  return { track, shown, show, step, copies, events };
 }
 
 /** A view's picture loaded and decoded, so a jump to it draws it in the same frame; a slow or missing one isn't waited for long. */
