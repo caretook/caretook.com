@@ -3773,13 +3773,17 @@
           "kind": "dose",
           "medication": "Lactulose",
           "status": "skipped",
-          "note": "loose stools",
+          "time": "now"
+        },
+        {
+          "kind": "symptom",
+          "name": ["Loose stools", "Diarrhea"],
           "time": "now"
         }
       ],
       "sorted": {
         "as": "bug",
-        "item": "B-2212"
+        "item": "B-1189"
       }
     },
     {
@@ -6085,34 +6089,18 @@
           "kind": "dose",
           "medication": "Lisinopril",
           "status": "skipped",
-          "note": "dizzy",
           "time": {
             "day": "2026-11-19",
             "at": "08:00"
           }
+        },
+        {
+          "kind": "symptom",
+          "name": ["Dizziness", "Dizzy"],
+          "time": "now"
         }
       ],
-      "reviewed": true,
-      "sorted": {
-        "as": "exception",
-        "why": "A symptom said beside a dose not given can be an entry of its own, as in known.json",
-        "accept": [
-          {
-            "kind": "dose",
-            "medication": "Lisinopril",
-            "status": "skipped",
-            "time": {
-              "day": "2026-11-19",
-              "at": "08:00"
-            }
-          },
-          {
-            "kind": "symptom",
-            "name": ["Dizzy", "Dizziness"],
-            "time": "now"
-          }
-        ]
-      }
+      "reviewed": true
     },
     {
       "id": "dt-307",
@@ -6347,11 +6335,15 @@
           "kind": "dose",
           "medication": "Lactulose",
           "status": "skipped",
-          "note": "tummy cramps",
           "time": {
             "day": "2026-11-18",
             "part": "evening"
           }
+        },
+        {
+          "kind": "symptom",
+          "name": ["Stomach cramps", "Tummy cramps", "Abdominal cramps", "Cramps"],
+          "time": "now"
         }
       ],
       "reviewed": true,
@@ -6418,7 +6410,12 @@
           "medication": "Lactulose",
           "status": "skipped",
           "amount": "15 ml",
-          "note": "diarrhea x3",
+          "time": "now"
+        },
+        {
+          "kind": "symptom",
+          "name": "Diarrhea",
+          "note": "x3",
           "time": "now"
         }
       ],
@@ -6595,17 +6592,21 @@
           "kind": "dose",
           "medication": "Donepezil",
           "status": "refused",
-          "note": "agitated",
           "time": {
             "day": "2026-11-18",
             "part": "night"
           }
+        },
+        {
+          "kind": "symptom",
+          "name": ["Agitation", "Agitated"],
+          "time": "now"
         }
       ],
       "reviewed": true,
       "sorted": {
         "as": "bug",
-        "item": "B-2212"
+        "item": "B-1189"
       }
     },
     {
@@ -6780,11 +6781,15 @@
           "kind": "dose",
           "medication": "Donepezil",
           "status": "refused",
-          "note": "c/o nausea",
           "time": {
             "day": "2026-11-18",
             "at": "21:00"
           }
+        },
+        {
+          "kind": "symptom",
+          "name": "Nausea",
+          "time": "now"
         }
       ],
       "sorted": {
