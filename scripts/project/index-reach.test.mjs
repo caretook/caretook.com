@@ -92,6 +92,50 @@ describe("index-reach.mjs", () => {
     expect(await narrow(RULES, before)).toEqual({ kept: RELATED });
   });
 
+  describe("a module whose change can be told apart, by the names taken", () => {
+    const EXTRA = "export const EXTRA = 2;\n";
+    // The other service takes the new name; the "all" test takes every service.
+    beforeEach(() => write({ [TAGS]: TREE[TAGS].replace("{ WORDS }", "{ WORDS, EXTRA }") }));
+
+    it("an added export keeps only the tests that take it", async () => {
+      write({ [RULES]: `${TREE[RULES]}${EXTRA}` });
+      expect(await narrow(RULES, TREE[RULES])).toEqual({ kept: [TESTS.all, TESTS.other] });
+    });
+
+    it("so does an index that adds an `export *`", async () => {
+      const index = `${SRC}/domain/index.ts`;
+      const extra = `${SRC}/domain/extra.ts`;
+      write({ [index]: `${TREE[index]}export * from "./extra";\n`, [extra]: EXTRA });
+      const before = new Map([
+        [index, TREE[index]],
+        [extra, null],
+      ]);
+      expect(await narrowIndexTests({ changed: [index, extra], before, related: RELATED }, root)).toEqual({
+        kept: [TESTS.all, TESTS.other],
+      });
+    });
+
+    it("a changed declaration keeps the importers of each export that uses it", async () => {
+      const rules = (base) => `const BASE = ${base};\nexport const VERSION = BASE;\n${EXTRA}`;
+      write({ [RULES]: rules(1) });
+      expect(await narrow(RULES, rules(0))).toEqual({ kept: USERS });
+    });
+
+    it("an added export that acts as it loads keeps today's selection", async () => {
+      write({ [RULES]: `${TREE[RULES]}${EXTRA}export const MORE = register();\n` });
+      expect(await narrow(RULES, TREE[RULES])).toEqual({ kept: RELATED });
+    });
+
+    it("so does a module in an import cycle", async () => {
+      const before = `import { WORDS } from "./words";\n${TREE[RULES]}export const both = () => WORDS;\n`;
+      write({
+        [`${SRC}/domain/words.ts`]: `import { VERSION } from "./rules";\nexport const WORDS = [VERSION];\n`,
+        [RULES]: `${before}${EXTRA}`,
+      });
+      expect(await narrow(RULES, before)).toEqual({ kept: RELATED });
+    });
+  });
+
   it("a test that runs another program is kept: its imports don't say what it uses", async () => {
     write({ [TESTS.other]: `import { execFileSync } from "node:child_process";\n${TREE[TESTS.other]}` });
     expect(await narrow(RULES)).toEqual({ kept: RELATED });
@@ -110,6 +154,11 @@ describe("index-reach.mjs", () => {
       "a name no module behind the index exports",
       TAGS,
       `import { GONE } from "../domain";\nexport { GONE };`,
+    ],
+    [
+      "a name taken from a changed module that doesn't declare it",
+      TAGS,
+      `import { GONE } from "../domain/rules";\nexport { GONE };`,
     ],
   ])("%s keeps today's selection", async (_kind, file, line) => {
     write({ [file]: `${TREE[file]}${line}\n` });

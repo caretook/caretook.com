@@ -128,7 +128,7 @@ fi
 #     catalogs reach by the module graph (catalog-reach.mjs; `--changed` reaches every
 #     service through the catalog indexes);
 #   - they change other modules under packages/: those that use one, by the names taken
-#     from each index (index-reach.mjs).
+#     from each index and each changed module (index-reach.mjs).
 # Each reader says when it can't be sure; then, or when a listing or reader fails, the
 # check runs every test related to code_files and says why. narrowed_int: the tests to run,
 # when that isn't just what `--changed` picks (narrowed=1).
@@ -185,7 +185,7 @@ if [[ $mode != full ]] && ((md_only == 0)) && code_files=$(git diff --name-only 
         related_what="of the $of integration tests related to the diff the $kept its i18n catalogs reach by the module graph (narrowed: its only package changes are catalogs and any Markdown)$left_note"
       else
         narrowed_why="the integration tests that use the modules it changes"
-        related_what="of the $of integration tests related to the diff the $kept that use the modules it changes (narrowed: an index file reaches only what is taken from it)$left_note"
+        related_what="of the $of integration tests related to the diff the $kept that use the modules it changes (narrowed: an index file, or a module whose change can be told apart, reaches only what is taken from it)$left_note"
       fi
     elif [[ $reader == catalog-reach.mjs ]]; then
       echo "Not narrowed to what the diff's i18n catalogs reach: ${verdict#whole }" >&2

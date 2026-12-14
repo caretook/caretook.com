@@ -22,6 +22,15 @@ const DIRECTIVE =
 const codeOf = (ts, file, text) => {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   if (source.parseDiagnostics.length > 0) return null;
+  return nodeCode(ts, source, source);
+};
+
+/**
+ * One node's tokens and tree shape, its directive comments in place: two nodes are the
+ * same code when these are equal.
+ */
+export const nodeCode = (ts, source, root) => {
+  const text = source.text;
   /** @type {(string | number)[]} */
   const out = [];
   const visit = (node) => {
@@ -38,7 +47,7 @@ const codeOf = (ts, file, text) => {
     for (const line of before.split("\n")) if (DIRECTIVE.test(line.trim())) out.push(line.trim());
     out.push(node.kind, text.slice(start, node.end));
   };
-  visit(source);
+  visit(root);
   return JSON.stringify(out);
 };
 
