@@ -1,16 +1,16 @@
 # Sync: PowerSync
 
 - Each device keeps a SQLite copy; writes upload through **our** API (`sync.upload`), so permissions and audits apply. Last write wins per row; live notes merge (Yjs).
-- **Hosting:** PowerSync Cloud; locally the `journeyapps/powersync-service:1.28.3` on :8080.
-- **Sync Streams** (`powersync/sync-config.yaml`, edition 3). **Queries name their columns**: add one there, then `docker compose restart powersync`.
+- **Hosting:** PowerSync Cloud; locally `journeyapps/powersync-service:1.28.3`.
+- **Sync Streams** (`powersync/sync-config.yaml`, edition 3). **Queries name their columns**: add one there, then restart `powersync`.
   - `care_groups`: one bucket per group the user is in: the care tables (most with soft-deleted rows), and the link tables `medication_condition`, `condition_manager` and `timeline_entry_todo` (hard deletes; [todos](todos.md)). `care_recipient` carries `no_known_allergies_at` and `no_known_conditions_at`, `note_document` `todo_id`, `care_group` `details_outside_allowed` ([calendars](calendars.md)).
   - `member_profiles`: co-members' `PUBLIC_PROFILE_FIELDS`.
   - `care_group_writers`: `care_recipient_details` for writers' groups. PowerSync rejects `role IN (...)`: it lists excluded roles (`viewer`, `easy_helper`, `easy_viewer`): **exclude every new non-writer role there too**.
   - `care_group_managers`: files at `admins` (`manager_groups` also excludes `caretaker`; **exclude every new non-manager role there too**). Ready files by audience: `care_groups` `everyone`, writers also `writers`, managers `admins` (`audienceStreams.int.test.ts` vs `fileVisibleTo`).
-- **Publication** (`powersync`): the care tables plus `user`'s public columns. To change them, drop and re-add `user`; never `SET TABLE`.
-- **Local:** `datastore:start` starts it and waits till ready; `datastore:reset` ends with `datastore:powersync` (fresh slot, storage). `serve` and browser checks refuse a worktree stack whose migrations or `sync-config.yaml` trail (`stack.sh behind`); a reset clears it. JWKS: `PS_JWKS_URL`.
+- **Publication** (`powersync`): the care tables, `user`'s public columns. To change them, drop and re-add `user`; never `SET TABLE`.
+- **Local:** `datastore:start` waits till it's ready; `datastore:reset` ends with fresh slot, storage. `serve` and browser checks refuse a trailing stack (`stack.sh behind`): reset. JWKS: `PS_JWKS_URL`.
 - **Upload** (`sync.upload`, `packages/api/src/sync.ts`): ops in order onto **services** via `UPLOAD_REGISTRY` (`syncRegistry.ts`); other tables, `__proto__` too, → `sync:readOnlyTable`. **A write** (consecutive ops sharing `write`, the device's transaction id; none: its own) runs in one `withTransaction`, `tx` in the context. ≤ 100 ops, or the limit in one write.
-  - Scrubbed rows sync as ordinary updates. Restores carry scrubbed columns; mappers (`toProvider`, `toPass`) keep a deleted row with an empty name and drop only a nameless live (half-synced) one.
+  - Scrubbed rows sync as updates. Restores carry scrubbed columns; mappers (`toProvider`, `toPass`) keep a deleted row with an empty name and drop only a nameless live (half-synced) one.
   - One `softDelete(spec)` handler for each soft-delete care table (`syncRegistry.ts` lists them): PUT → `upsert`, PATCH → `update` (`remove` when it sets `deleted_at`), DELETE → `remove`; a PATCH clearing `deleted_at` → the spec's `restore` if any (null → `applied`). A changed group or recipient → `immutable`; a reader who can't write → `permissions:unauthorized`. Booleans arrive 1/0, JSON as text. Dose PUT and PATCH: [medications](medications.md).
   - Each entry exports its column lists (`content`, `fixed`, `handled`, `serverSet`); a PATCH naming a column in none → `sync:unknownColumn`. `syncRegistry.test.ts` checks them. `via`, `connectors_enabled` sync down only.
   - `todo` hooks: a PATCH of only `done_at`/`done_by` is `complete`/`reopen` (a viewer's tick passes, [todos](todos.md)); transitions lock the row (`FOR UPDATE`) first; the twin is `put` (a tick's never creates); `parent_id` is `createOnly`. Live notes: PUT → `create`/`appendUpdate` (the device's `subject`), else read-only. Link tables (`linkTable`): PUT → link (a repeat is one row), DELETE → unlink, PATCH → `sync:readOnlyTable`. `condition_manager`: a PATCH of only `updated_at` is the unlink at that save's time (`changedAt` keys the derived entry id; `occurred_at`: the earlier of it and now). `care_recipient`: only the no-known PATCHes.
@@ -18,7 +18,7 @@
   - **Results**, one per op: `applied`; `rejected` (a 4xx rolls it back: that op its code, the rest `sync:writeRefused` + `refusedId`; the loop goes on); `failed` (`sync:failed`, a throw: at the write's first op; then a database probe: a 200 and stop, or a 500, no try counted). `40P01`/`40001` retries the write once. A NUL → `sync:invalid`.
   - **Statement budget** (`syncStatements.int.test.ts`): provider PATCH 5, ten ops 32. `inline` specs skip the savepoint: only if `remove` writes nothing before `notFound`.
 - **Timestamps:** `…T21:45:25.229000Z`; local writes match (`toLocalTimestamp`).
-- **Device:** plumbing: `apps/web/app/lib/sync/`; device queries and local writes are `lib/<area>/<name>.sync.ts` (guard: `libLayout.test.ts`). Local writes: Zod schemas, check `canWrite`/`canLog`, refuse by `refuse`/`invalid`, write just changed columns (`core/changedColumns.ts`, JSON by value).
+- **Device:** plumbing: `apps/web/app/lib/sync/`; device queries and local writes are `lib/<area>/<name>.sync.ts` (guard: `libLayout.test.ts`). Local writes: Zod schemas, check `canWrite`/`canLog`, refuse by `refuse`/`invalid`, write changed columns (`core/changedColumns.ts`, JSON by value).
   - **One save, one transaction:** every multi-row `*.sync.ts` save, ≤ `SYNC_WRITE_LIMIT` (1000, `@caretook/data/domain`) ops; a series split: 437 (pinned).
   - **Raw reads** (lints): `DeviceRow` rows; lists ORDER BY unless one row.
   - `schema.ts`: Drizzle sqlite tables; `LOCAL_ONLY_TABLES` (never synced, cleared with the copy): `unsaved_change`.
