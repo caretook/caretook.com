@@ -1,6 +1,7 @@
-import { entrySections } from "@caretook/data/i18n";
+import { entrySections, profilePages } from "@caretook/data/i18n";
 import { useEffect, useRef, useState } from "react";
-import { ChipList } from "~/components/ui";
+import { ChipList, Message } from "~/components/ui";
+import { type FileRefusal, prepareFile } from "~/lib/documents/documentFile";
 import { useText } from "~/lib/i18n/useText";
 import { AddFileButton } from "../entry/EntryFiles";
 import { DOCUMENT_ACCEPT } from "../profile/documents/DocumentForm";
@@ -15,13 +16,27 @@ type PickedFile = { id: string; file: File };
  * (`pickedFiles.ts`), which stores them once the symptom has saved. The hidden
  * `pickedFiles` posts their key; until then it holds their names, for the
  * sheet's "Discard changes?", which reads fields: the picker itself is emptied
- * after each pick, so the same file can be picked again.
+ * after each pick, so the same file can be picked again. A file is checked
+ * when picked (the save's own preparation, its result dropped): one that would
+ * be refused leaves the picked files and is named with its reason under them
+ * (each of several whose checks overlap), until the next pick. A check that
+ * throws refuses nothing (it is logged), and a save that comes before the
+ * check ends is caught after it (`attachSymptomFile`).
  */
 export function NewEntryFiles({ busy }: { busy: boolean }) {
   const t = useText(entrySections);
+  const docs = useText(profilePages);
   const input = useRef<HTMLInputElement>(null);
   const [picked, setPicked] = useState<PickedFile[]>([]);
+  /** What was picked, as of now: a check that ends reads it, never a render's copy. */
+  const live = useRef<PickedFile[]>([]);
+  const [refused, setRefused] = useState<{ id: string; name: string; refusal: FileRefusal }[]>([]);
   const [key] = useState(() => crypto.randomUUID());
+
+  const change = (next: (now: PickedFile[]) => PickedFile[]) => {
+    live.current = next(live.current);
+    setPicked(live.current);
+  };
 
   // `formdata` fires when the form is read to be posted, so not for a submit the symptom gate stops.
   useEffect(() => {
@@ -31,6 +46,24 @@ export function NewEntryFiles({ busy }: { busy: boolean }) {
     form?.addEventListener("formdata", handOver);
     return () => form?.removeEventListener("formdata", handOver);
   }, [key, picked]);
+
+  /** Whether the pick would be refused, run without waiting; a throw refuses nothing (the save decides). */
+  const check = async ({ id, file }: PickedFile) => {
+    let result: Awaited<ReturnType<typeof prepareFile>>;
+    try {
+      result = await prepareFile(file);
+    } catch (error) {
+      // Never the file's name or bytes: the pick's own id and the error.
+      console.warn(`New entry files: couldn't check pick ${id}; the save will`, error);
+      return;
+    }
+    if (!("refusal" in result)) return;
+    // Only a pick still in the list is named; one removed meanwhile says nothing.
+    if (!live.current.some((p) => p.id === id)) return;
+    const { refusal } = result;
+    change((now) => now.filter((p) => p.id !== id));
+    setRefused((now) => [...now, { id, name: file.name, refusal }]);
+  };
 
   return (
     <div className="space-y-2 py-2" data-new-entry-files="">
@@ -44,7 +77,11 @@ export function NewEntryFiles({ busy }: { busy: boolean }) {
         onChange={(e) => {
           const file = e.target.files?.[0];
           e.target.value = "";
-          if (file) setPicked((now) => [...now, { id: crypto.randomUUID(), file }]);
+          setRefused([]);
+          if (!file) return;
+          const pick = { id: crypto.randomUUID(), file };
+          change((now) => [...now, pick]);
+          void check(pick);
         }}
       />
       <AddFileButton disabled={busy} onClick={() => input.current?.click()} />
@@ -55,10 +92,17 @@ export function NewEntryFiles({ busy }: { busy: boolean }) {
             id,
             label: file.name,
             to: null,
-            onRemove: busy ? undefined : () => setPicked((now) => now.filter((p) => p.id !== id)),
+            onRemove: busy ? undefined : () => change((now) => now.filter((p) => p.id !== id)),
           }))}
         />
       )}
+      <Message tone="error" className="break-words" data-file-refused="">
+        {refused.map(({ id, name, refusal }) => (
+          <span key={id} className="block">
+            {name}: {docs(`documents.refused.${refusal}`)}
+          </span>
+        ))}
+      </Message>
     </div>
   );
 }

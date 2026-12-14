@@ -9,6 +9,7 @@ import { rpc } from "../core/rpc";
 import { syncUserId } from "../sync/index";
 import { beginFields, upload, UploadFailed } from "./addDocument";
 import {
+  clearRefused,
   markBegun,
   markConfirmed,
   markRefused,
@@ -44,7 +45,8 @@ import { isNetworkError } from "../sync/networkError";
 // fault, a store 403 (an expired link; up to `STORE_FORBIDDEN_TRIES`) or a
 // server fault leave the entry for the next drain; any other
 // refusal, the store's 4xx too (`storeRefused`), stays on it (`refused`, its
-// code) until someone removes it. Sign-out, and a session ended elsewhere, close
+// code) until a retry (`retryWaiting`, a press: nothing retries by itself) or
+// a removal. Sign-out, and a session ended elsewhere, close
 // the database under a drain: once it's closing the drain ends there, starting no
 // other entry and saying nothing; the file it was on is neither refused nor
 // settled, so it waits (or stays confirmed) for the next sign-in's drain. Logs name the document id and the error
@@ -65,6 +67,8 @@ export type WaitingEntry = {
   refused?: string;
   /** Uploaded, its row not on the device yet: it shows, but no longer counts as waiting. */
   confirmed?: true;
+  /** The id it was first stored under: it stays when the file is sealed again under a new id. */
+  firstId: string;
 };
 
 /** Where screens list waiting files: the profile's documents, or one note's or event's Files. */
@@ -321,8 +325,10 @@ const toEntry = ({
   addedAt,
   refused,
   confirmed,
+  firstId,
 }: WaitingFile): WaitingEntry => ({
   id,
+  firstId: firstId ?? id,
   groupId,
   target,
   name,
@@ -397,6 +403,23 @@ export const discardWaiting = async (id: string): Promise<WaitingFile | null> =>
   const entry = await waitingFile(userId, id);
   if (entry) await settle(userId, id);
   return entry;
+};
+
+/**
+ * Try the refused waiting file `entry` again, as `db`'s user: its refusal
+ * goes, the outbox drains, and it resolves to whether the file still waits
+ * (there, neither uploaded nor refused: no connection, say). It's found by its
+ * first id, since past the server's hold it goes under a new one. Throws,
+ * doing nothing, when `db` isn't the open user's database.
+ */
+export const retryWaiting = async (db: SyncDb, entry: Pick<WaitingEntry, "id" | "firstId">) => {
+  const userId = syncUserId();
+  if (!userId || userId !== db.userId)
+    throw new Error(`Outbox: document ${entry.id} wasn't retried: its database isn't the open user's`);
+  await clearRefused(userId, entry.id);
+  await drainOutbox(db, userId);
+  const now = (await waiting(userId)).find((file) => (file.firstId ?? file.id) === entry.firstId);
+  return !!now && !now.refused && !now.confirmed;
 };
 
 /** The Undo of `discardWaiting`: the file waits again, as it was. False once its user's files were wiped. */
