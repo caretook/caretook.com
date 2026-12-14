@@ -36,14 +36,15 @@ Admins only: `/admin/users/<id>`, the id from the case (or from the audit log: f
 
 ## What goes, and what stays
 
-- **With the account:** the account and sign-in, and care groups only they were in, with all their records.
+- **With the account:** the account and sign-in, and care groups only they were in, with all their records; the waitlist entry and contact messages under the account's exact address (a plus-tagged form of it stays). A bounce or complaint record that staff had cleared loses the address.
 - **With the records:** the notes, events, doses, vitals and symptoms, and the todos, that they added in any group, for every member; the visits Caretook made for the event series they set up; and what other people typed in those notes and todos.
 - **Stays for the other members:** medications, dose times, providers, conditions, allergies, care periods and event series (a series goes on making visits), and medication and condition changes. Without the records, also their entries and todos. What stays shows as added by "Former member".
 - **Todos that stay:** one with another member's subtask under it, as "Deleted todo" with its words gone. **Later occurrences of a repeating todo stay**, words and all, also the ones this person made.
-- **Evidence stays**, by bare id: consent, acceptance of the legal pages, and the audit log.
+- **Evidence stays**, by bare id: consent, acceptance of the legal pages, and the audit log, where some entries hold the address (one for a cleared bounce names it).
+- **The address stays** on an active bounce or complaint record, which stops mail to it, and in our support inbox's copy of a contact message until someone deletes it there (the outbox's own copy goes within about 30 days).
 - **Their other devices** keep an unsent copy for up to 30 days; a device with nothing unsent clears its copy when it's next online. Tell the person to sign out, or clear the site's data, on devices they share.
 - **Backups and sync storage** keep what was deleted until they roll over ([`data-copies.md`](data-copies.md); the times are **to confirm**).
-- **Elsewhere:** deleting the account or a group removes Caretook's calendar, anything typed into it included, from each Google account still connected, retried for up to 7 days. Not reached: one whose connection was already disconnected, left or ended by removal, or whose token Google refuses, and the calendar of a connect that failed. Two members sharing one Google account: a delete for one can end the other's access before its calendar is removed, which then stays. Disconnecting, leaving and removal leave the calendar there. Calendar subscriptions, downloads, email already sent and what an assistant read aren't reached. A waitlist entry, contact message or bounced address for the same email isn't removed.
+- **Elsewhere:** deleting the account or a group removes Caretook's calendar, anything typed into it included, from each Google account still connected, retried for up to 7 days. Not reached: one whose connection was already disconnected, left or ended by removal, or whose token Google refuses, and the calendar of a connect that failed. Two members sharing one Google account: a delete for one can end the other's access before its calendar is removed, which then stays. Disconnecting, leaving and removal leave the calendar there. Calendar subscriptions, downloads, email already sent and what an assistant read aren't reached.
 
 ## A copy
 
