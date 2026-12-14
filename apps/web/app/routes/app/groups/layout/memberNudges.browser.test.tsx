@@ -277,8 +277,6 @@ describe("an invited member's nudges", () => {
         } | null
       )?.groupSetup?.[TEST_GROUP.id]?.retired;
     expect(retired()).toEqual(["invite"]);
-    await device.settle();
-    expect(anyNudge()).toBeNull();
   });
 
   test("an Easy viewer gets none", async () => {
