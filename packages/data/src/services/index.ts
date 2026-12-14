@@ -239,3 +239,8 @@ export { documentBeginZSchema, documentUpdateZSchema } from "./documentService";
 import * as documentPurgeService from "./documentPurgeService";
 export { documentPurgeService };
 export type { PurgeResult as DocumentPurgeResult } from "./documentPurgeService";
+
+// Not in `services`: no model behind it (problem reports, the system's only).
+import * as problemReportService from "./problemReportService";
+export { problemReportService };
+export type { ProblemReportMailer } from "./problemReportService";

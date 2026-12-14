@@ -41,4 +41,8 @@ export const ADMIN_PERMISSIONS = {
   // Server errors per five-minute bucket: only the server's error logs
   // write it and only the health check reads it, both as the system.
   serverErrorCountSchema: SYSTEM_ONLY_SCHEMA,
+
+  // Problem reports: the words and the picture can show health information.
+  // Written and read directly by its services, after their own checks.
+  problemReportSchema: SYSTEM_ONLY_SCHEMA,
 } as const satisfies PartialPermissions;
