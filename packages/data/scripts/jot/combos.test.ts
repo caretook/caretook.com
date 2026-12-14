@@ -11,6 +11,7 @@ import {
   reversed,
   scoreCombo,
   scorePin,
+  separatorsFor,
   shrink,
 } from "./combos";
 import { CAST, checkPinned } from "./phrases";
@@ -112,6 +113,17 @@ describe("drawing", () => {
     expect(new Set(drawn.flatMap((c) => c.separators))).toEqual(new Set(["; ", ". ", "\n"]));
   });
 
+  test("a time or a severity set off by a comma never stands where it would end the phrase before it", () => {
+    const led = { ...pain, line: "Four out of ten, pain" };
+    expect(separatorsFor("dictated", metformin, led)).toEqual([". "]);
+    expect(separatorsFor("typed", { ...cough, line: "Yesterday, cough" }, metformin)).toEqual([
+      "; ",
+      ". ",
+      "\n",
+    ]);
+    expect(separatorsFor("dictated", metformin, { ...pain, line: "Pain, the left knee" })).toContain(" and ");
+  });
+
   test("the known misreadings and the lines still in question are left out", () => {
     const asked = { ...pain, sorted: { as: "question" as const, ask: "Which?" } };
     expect(poolOf([list([metformin, asked]), list([cough], { name: "known", kind: "known" })])).toEqual({
@@ -133,10 +145,12 @@ describe("shrinking", () => {
   test("finds the failing pair inside a four, in its order", () => {
     const four = combo(cough, metformin, lisinopril, pain);
     const read = losing("gave metformin", "pain 4");
-    expect(shrink(four, read)).toMatchObject({
-      phrases: ["gave metformin", "pain 4"],
-      differences: [{ entry: "symptom", mismatch: "missing" }],
-    });
+    expect(shrink(four, read)).toMatchObject([
+      {
+        phrases: ["gave metformin", "pain 4"],
+        differences: [{ entry: "symptom", mismatch: "missing" }],
+      },
+    ]);
     expect(scoreCombo(reversed(four), read, { pass: "fixed", order: "reversed" }).right).toBe(true);
   });
 
@@ -152,6 +166,23 @@ describe("shrinking", () => {
       { signature: "symptom · missing", status: "sorted", count: 2, items: ["B-1"], ids: ["pain 4"] },
     ]);
   });
+});
+
+test("a phrase's own failure doesn't hide what the joining does to its neighbour", () => {
+  // "pain 4" is always a note; "gave metformin" reads right, but not beside another phrase.
+  const read: Reader = (line) => (line.includes("pain 4") ? [{ kind: "note", text: line }] : reader(line));
+  const bug = symptom("Pain", { sorted: { as: "bug", item: "B-1" } });
+  const result = scoreCombo(combo(metformin, bug), read, { pass: "fixed", order: "forward" });
+  expect(result.causes).toMatchObject([
+    { phrases: ["pain 4"], differences: [{ entry: "symptom" }, { entry: "note", mismatch: "extra" }] },
+    { phrases: ["gave metformin", "pain 4"], differences: [{ entry: "dose", mismatch: "missing" }] },
+  ]);
+  // Two symptoms lost, one of them the known bug's: the same signature, and still new.
+  const alike = scoreCombo(combo(cough, bug), read, { pass: "fixed", order: "forward" });
+  expect(summarize([], [alike]).problems).toMatchObject([
+    { signature: "symptom · missing", status: "new", count: 1, ids: ["cough 4 + pain 4", "pain 4"] },
+    { signature: "note · extra", status: "sorted" },
+  ]);
 });
 
 describe("pinned combinations", () => {

@@ -181,6 +181,7 @@ const TENS = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty"
 const WHOLE_WORDS = new Map<string, number>([
   ...ONES.map((word, i): [string, number] => [word, i + 1]),
   ...TENS.map((word, i): [string, number] => [word, (i + 2) * 10]),
+  ["couple", 2],
 ]);
 const FRACTION_WORDS = new Map<string, number>([
   ["half", 0.5],
@@ -218,7 +219,7 @@ const fractionOf = (word: string) => {
 /**
  * An amount as a number and its unit: "1 1/2 tabs", "half a tablet", "a
  * tablet and a half", "three quarters", "twenty five mg", "15ml". Null when
- * it isn't one number.
+ * it isn't one number: "40 mg half tablet" is a strength and an amount.
  */
 const amountOf = (amount: string) => {
   const tokens = amount
@@ -236,12 +237,17 @@ const amountOf = (amount: string) => {
   let unit: string | null = null;
   /** Whether the token before was part of the whole number, so a word can go on with it: "twenty five". */
   let counting = false;
+  /** Whether an "and" came since the unit: "a tablet and a half" adds up. */
+  let joined = false;
   for (const [i, word] of tokens.entries()) {
-    if (word === "and") continue;
+    if (word === "and") {
+      joined = true;
+      continue;
+    }
     const next = tokens[i + 1] ?? "";
     if (word === "a" || word === "an") {
-      // "a half" and "a hundred" are the number's own; "half a tablet" has its number; "a tablet" is one.
-      const leads = fractionOf(next) !== undefined || next === "hundred" || next === "thousand";
+      // "a half", "a couple" and "a hundred" are the number's own; "half a tablet" has its number; "a tablet" is one.
+      const leads = fractionOf(next) !== undefined || ["couple", "hundred", "thousand"].includes(next);
       if (!leads && whole === null && fraction === null) whole = 1;
       counting = false;
       continue;
@@ -256,21 +262,25 @@ const amountOf = (amount: string) => {
       continue;
     }
     const part = fractionOf(word);
+    const apart = whole !== null && unit !== null && !joined;
     if (part !== undefined) {
-      if (fraction !== null) return null;
+      if (fraction !== null || apart) return null;
       fraction = part;
       counting = false;
       continue;
     }
     const n = wholeOf(word);
     if (n === undefined) {
+      // "tablet and a half", with no "a" before it.
+      if (whole === null && fraction === null && next === "and") whole = 1;
       unit ??= unitOf(word);
+      joined = false;
       counting = false;
       continue;
     }
     if (FRACTION_WORDS.has(next)) {
       // "three quarters", after a whole number too: "one and three quarters". The next token is spent.
-      if (fraction !== null) return null;
+      if (fraction !== null || apart) return null;
       fraction = n * FRACTION_WORDS.get(next)!;
       tokens.splice(i + 1, 1);
       counting = false;
@@ -450,9 +460,10 @@ export type Pass = "bare" | "fixed" | "random" | "pinned";
 export type ComboKey = { phrases: string[]; separators: string[] };
 export const comboId = ({ phrases }: Pick<ComboKey, "phrases">) => phrases.join(" + ");
 
-/** The smallest part of a combination that fails by itself, down to one phrase. */
+/** The smallest part of a combination that fails in some way by itself, down to one phrase. */
 export type Cause = ComboKey & {
   line: string;
+  /** What it accounts for of the combination's failure, as the part itself fails. */
   differences: Difference[];
   /** How the phrase was sorted, when it is one. */
   sorted?: Sorted;
@@ -473,8 +484,8 @@ export type LineResult = {
   differences: Difference[];
   right: boolean;
   sorted?: Sorted;
-  /** Why a drawn combination failed. */
-  cause?: Cause;
+  /** Why a drawn combination failed: together they account for all its differences. */
+  causes?: Cause[];
 };
 
 /** A pinned combination, and the signatures it marks as sorted: its own, while it still fails as it was sorted. */
@@ -549,6 +560,8 @@ export type SetSummary = {
   voice: JotList["voice"];
   pass: "fixed" | "random";
   sizes: Record<string, Rate>;
+  /** Lines with a failure none of their phrases has alone. */
+  joining: number;
   fields: Record<string, Rate>;
 };
 export type Problem = {
@@ -597,35 +610,54 @@ const rateOf = (results: readonly LineResult[]): Rate => ({
   of: results.length,
 });
 
+/** A cause of two phrases or more: they fail by being joined. */
+const isJoining = ({ phrases }: ComboKey) => phrases.length > 1;
+
 const problemsOf = (results: readonly LineResult[], pins: readonly PinResult[]): Problem[] => {
-  type Failure = { id: string; line: string; difference: Difference; sorted: boolean; items: string[] };
+  type Failure = {
+    id: string;
+    line: string;
+    difference: Difference;
+    sorted: boolean;
+    items: string[];
+    /** The line run, which can have several causes. */
+    result: LineResult;
+  };
   const groups = new Map<string, Failure[]>();
-  for (const result of results) {
-    // A combination fails as its smallest failing part does.
-    const { differences, line, sorted } = result.cause ?? result;
-    const together = !!result.cause && result.cause.phrases.length > 1;
+  const add = (
+    result: LineResult,
+    id: string,
+    line: string,
+    differences: readonly Difference[],
+    marksFor: (signature: string) => Sorted[],
+  ) => {
     const seen = new Set<string>();
     for (const difference of differences) {
       const signature = signatureOf(difference);
       if (seen.has(signature)) continue;
       seen.add(signature);
-      const marks = together
-        ? pins.flatMap((pin) => (pin.sorts.includes(signature) && pin.sorted ? [pin.sorted] : []))
-        : // An exception that still fails was read a third way, which nobody has sorted.
-          sorted && sorted.as !== "exception"
-          ? [sorted]
-          : [];
-      const failure: Failure = {
-        id: result.cause ? comboId(result.cause) : result.id,
-        line,
-        difference,
-        sorted: marks.length > 0,
-        items: marks.flatMap((mark) => (mark.as === "bug" ? [mark.item] : [])),
-      };
+      const marks = marksFor(signature);
+      const items = marks.flatMap((mark) => (mark.as === "bug" ? [mark.item] : []));
+      const failure: Failure = { id, line, difference, sorted: marks.length > 0, items, result };
       const group = groups.get(signature);
       if (group) group.push(failure);
       else groups.set(signature, [failure]);
     }
+  };
+  // An exception that still fails was read a third way, which nobody has sorted.
+  const own = (sorted: Sorted | undefined) => (sorted && sorted.as !== "exception" ? [sorted] : []);
+  for (const result of results) {
+    if (!result.causes) {
+      add(result, result.id, result.line, result.differences, () => own(result.sorted));
+      continue;
+    }
+    // A combination fails as its smallest failing parts do.
+    for (const cause of result.causes)
+      add(result, comboId(cause), cause.line, cause.differences, (signature) =>
+        isJoining(cause)
+          ? pins.flatMap((pin) => (pin.sorts.includes(signature) && pin.sorted ? [pin.sorted] : []))
+          : own(cause.sorted),
+      );
   }
   return [...groups]
     .map(([signature, failures]): Problem => {
@@ -637,7 +669,7 @@ const problemsOf = (results: readonly LineResult[], pins: readonly PinResult[]):
       return {
         signature,
         status: unsorted.length ? "new" : "sorted",
-        count: failures.length,
+        count: new Set(failures.map((f) => f.result)).size,
         items: [...new Set(failures.flatMap((f) => f.items))],
         ids: [...distinct.keys()],
         examples: [...distinct.values()].slice(0, EXAMPLES).map(({ id, line, difference }) => ({
@@ -664,6 +696,7 @@ const setsOf = (results: readonly LineResult[]): SetSummary[] =>
           sizes: Object.fromEntries(
             sizes.map((size) => [size, rateOf(mine.filter((r) => r.combo?.phrases.length === size))]),
           ),
+          joining: mine.filter((r) => r.causes?.some(isJoining)).length,
           fields: fieldRates(mine),
         },
       ];

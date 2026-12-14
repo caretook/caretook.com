@@ -1,5 +1,5 @@
 import type { Entry, JotList, Phrase, Pinned } from "./phrases";
-import type { Cause, ComboKey, LineResult, PinResult, ReadEntry, Reader } from "./score";
+import type { Cause, ComboKey, Difference, LineResult, PinResult, ReadEntry, Reader } from "./score";
 
 import { similarSymptoms, symptomKey } from "../../src/db/schema/timeline/symptomCatalog";
 import { CAST, SEPARATORS } from "./phrases";
@@ -109,11 +109,28 @@ const runsOn = (phrase: Phrase, beside: Phrase) =>
   (isVerbless(phrase) && dosesOf(beside).length > 0) ||
   (dosesOf(phrase).some((d) => d.status !== "given") && hasUnrated(beside));
 
+/** The words a severity or a time is said in. */
+const LEAD_WORDS: ReadonlySet<string> = new Set(
+  (
+    "a an half quarter oh zero one two three four five six seven eight nine ten eleven twelve fifteen twenty " +
+    "thirty forty fifty out of over severity level at around about on in by from since after before this last " +
+    "early earlier late yesterday today tonight now just noon midnight morning afternoon evening night " +
+    "breakfast lunch lunchtime dinner supper bedtime the hour hours minute minutes day days ago o'clock am pm " +
+    "a.m p.m monday tuesday wednesday thursday friday saturday sunday"
+  ).split(" "),
+);
+
+/** "Yesterday, no appetite", "Four out of ten, sore elbow": what it opens with could end the phrase before it. */
+const leadsIn = ({ line }: Phrase) => {
+  const [lead = "", ...rest] = line.split(/[,;]/);
+  return rest.length > 0 && words(lead).every((w) => /^\d/.test(w) || LEAD_WORDS.has(w));
+};
+
 /** The separators that leave two neighbours one right answer, whichever comes first. */
 export const separatorsFor = (voice: Voice, a: Phrase, b: Phrase): string[] => {
   const either = (test: (phrase: Phrase, beside: Phrase) => boolean) => test(a, b) || test(b, a);
   const all: readonly string[] = SEPARATORS[voice];
-  if (either(borrows) || either(takesIn)) return all.filter((s) => FIRM.has(s));
+  if (either(borrows) || either(takesIn) || either(leadsIn)) return all.filter((s) => FIRM.has(s));
   return either(runsOn) ? all.filter((s) => s !== " ") : [...all];
 };
 
@@ -198,71 +215,144 @@ export const drawCombos = (pool: Pool, seed: number, sizes: Sizes): Combo[] =>
 // Scoring and shrinking
 // ---------------------------------------------------------------------------
 
-const runAt = (combo: Combo, pin: Pinned, at: number) =>
+const runAt = (combo: Combo, pin: Pick<Pinned, "phrases" | "separators">, at: number) =>
   pin.phrases.every((p, i) => combo.phrases[at + i]?.id === p.id) &&
   pin.separators.every((s, i) => combo.separators[at + i] === s);
 
+/** An answer, with the place in the combination of the phrase each entry comes from. */
+type Answer = { entries: Entry[]; from: number[] };
+
 /** Every right answer of a combination: its phrases' entries together, and the second readings of its exceptions. */
-const comboAnswers = (combo: Combo, pins: readonly Pinned[]): [Entry[], ...Entry[][]] => {
-  const from = (at: number): [Entry[], ...Entry[][]] => {
+const comboAnswers = (combo: Combo, pins: readonly Pinned[]): [Answer, ...Answer[]] => {
+  const join = (at: number, entries: Entry[], after: Answer): Answer => ({
+    entries: [...entries, ...after.entries],
+    from: [...entries.map(() => at), ...after.from],
+  });
+  const startingAt = (at: number): [Answer, ...Answer[]] => {
     const phrase = combo.phrases[at];
-    if (!phrase) return [[]];
+    if (!phrase) return [{ entries: [], from: [] }];
     const [first, ...others] = answersOf(phrase);
-    const rest = from(at + 1);
-    const pinned = pins.flatMap((pin) =>
-      pin.sorted.as === "exception" && runAt(combo, pin, at)
-        ? from(at + pin.phrases.length).map((after) => [
-            ...(pin.sorted as { accept: Entry[] }).accept,
-            ...after,
-          ])
+    const rest = startingAt(at + 1);
+    const pinned = pins.flatMap(({ phrases, separators, sorted }) =>
+      sorted.as === "exception" && runAt(combo, { phrases, separators }, at)
+        ? startingAt(at + phrases.length).map((after) => join(at, sorted.accept, after))
         : [],
     );
     return [
-      [...first, ...rest[0]],
-      ...rest.slice(1).map((after) => [...first, ...after]),
-      ...others.flatMap((mine) => rest.map((after) => [...mine, ...after])),
+      join(at, first, rest[0]),
+      ...rest.slice(1).map((after) => join(at, first, after)),
+      ...others.flatMap((mine) => rest.map((after) => join(at, mine, after))),
       ...pinned,
     ];
   };
-  return from(0);
+  return startingAt(0);
 };
 
-const scoreParts = (combo: Combo, read: Reader, pins: readonly Pinned[]) =>
-  readAndScore(lineOf(combo), comboAnswers(combo, pins), read);
+const scoreParts = (combo: Combo, read: Reader, pins: readonly Pinned[]) => {
+  const [first, ...others] = comboAnswers(combo, pins);
+  const scored = readAndScore(lineOf(combo), [first.entries, ...others.map((a) => a.entries)], read);
+  const answer = others.find((a) => a.entries === scored.expected) ?? first;
+  return { scored, from: answer.from };
+};
 
-/** Every choice of `size` places out of `of`, in order. */
-const placesOf = (size: number, of: number, from = 0): number[][] =>
+/** Every choice of `size` places out of `of`, each in order. */
+const choosePlaces = (size: number, of: number, from = 0): number[][] =>
   size === 0
     ? [[]]
     : Array.from({ length: Math.max(0, of - from) }, (_, i) => from + i).flatMap((at) =>
-        placesOf(size - 1, of, at + 1).map((rest) => [at, ...rest]),
+        choosePlaces(size - 1, of, at + 1).map((rest) => [at, ...rest]),
       );
+/** The same, the closest together first: phrases mostly fail by their neighbours, as they stand in the line. */
+const placesOf = (size: number, of: number) => {
+  const spread = (places: readonly number[]) => (places.at(-1) ?? 0) - (places[0] ?? 0);
+  return choosePlaces(size, of).sort((a, b) => spread(a) - spread(b));
+};
 
 /** Every choice of one from each. */
 const choicesOf = (options: readonly string[][]): string[][] =>
   options.reduce<string[][]>((all, some) => all.flatMap((c) => some.map((one) => [...c, one])), [[]]);
 
-/**
- * The smallest part of a failing combination that fails too, its phrases in
- * the order they had. Phrases that weren't neighbours get a separator that
- * stood between them, if it leaves them one right answer. One phrase means
- * the failure is that phrase's own.
- */
-export const shrink = (combo: Combo, read: Reader, pins: readonly Pinned[] = []): Cause => {
-  const causeOf = (part: Combo): Cause | null => {
-    const { line, differences } = scoreParts(part, read, pins);
-    if (!differences.length) return null;
-    const [only, ...others] = part.phrases;
+/** A difference by whose it is: the place of its phrase and what its entry is about, or null for one no phrase asked for. */
+type Failing = { difference: Difference; signature: string; place: number | null; about: string };
+
+/** How a part of a combination fails; `places` are its phrases' in the combination. */
+const failingOf = (part: Combo, places: readonly number[], read: Reader, pins: readonly Pinned[]) => {
+  const { scored, from } = scoreParts(part, read, pins);
+  const failing = scored.differences.map((difference): Failing => {
+    const { index } = difference;
+    const entry = index === null ? undefined : scored.expected[index];
     return {
-      ...keyOf(part),
-      line,
-      differences,
-      ...(only?.sorted && !others.length && { sorted: only.sorted }),
+      difference,
+      signature: signatureOf(difference),
+      place: index === null ? null : places[from[index]!]!,
+      about: entry ? (aboutOf(entry)[0] ?? entry.kind) : "",
     };
-  };
+  });
+  return { line: scored.line, failing };
+};
+
+/**
+ * Whether a part's failure is the one seen in the whole: the same entry wrong
+ * the same way, or lost as a whole, which leaves none of its fields right.
+ */
+const accountsFor = (mine: Failing, seen: Failing) =>
+  mine.place !== null &&
+  mine.place === seen.place &&
+  mine.about === seen.about &&
+  (mine.signature === seen.signature || mine.difference.field === null);
+
+/**
+ * Why a combination fails: the smallest parts of it that fail too, which
+ * together account for every one of its differences. A part of one phrase is
+ * that phrase's own failure. A larger one is only named for what none of its
+ * phrases does alone, so a phrase with a known bug can't hide what a joining
+ * does to its neighbour. Phrases keep their order; two that weren't neighbours
+ * get a separator that stood between them, if it leaves them one right answer.
+ */
+export const shrink = (combo: Combo, read: Reader, pins: readonly Pinned[] = []): Cause[] => {
   const { voice } = combo;
-  for (let size = 1; size < combo.phrases.length; size++)
-    for (const places of placesOf(size, combo.phrases.length)) {
+  const all = combo.phrases.map((_, at) => at);
+  let open = failingOf(combo, all, read, pins).failing;
+  const causes: Cause[] = [];
+  /** Extra entries and crashes each phrase makes alone, by signature. */
+  const alone = all.map(() => new Map<string, number>());
+
+  /** Takes what the part accounts for off the open differences, and names it as a cause when that's anything. */
+  const settle = (part: Combo, places: readonly number[]) => {
+    const { line, failing } = failingOf(part, places, read, pins);
+    const single = places.length === 1 ? alone[places[0]!] : undefined;
+    const used = new Set<Failing>();
+    const crash = failing.find((f) => f.difference.mismatch === "crash");
+    open = open.filter((seen) => {
+      if (seen.place === null) return true;
+      const mine =
+        failing.find((f) => accountsFor(f, seen)) ?? (places.includes(seen.place) ? crash : undefined);
+      if (mine) used.add(mine);
+      return !mine;
+    });
+    // One nobody asked for has no phrase to go by: a part accounts for as many as it makes beyond its phrases' own.
+    for (const signature of new Set(failing.filter((f) => f.place === null).map((f) => f.signature))) {
+      const made = failing.filter((f) => f.place === null && f.signature === signature);
+      single?.set(signature, made.length);
+      const own = single ? 0 : places.reduce((sum, at) => sum + (alone[at]!.get(signature) ?? 0), 0);
+      for (const mine of made.slice(own)) {
+        const at = open.findIndex((seen) => seen.place === null && seen.signature === signature);
+        if (at < 0) break;
+        open = open.filter((_, i) => i !== at);
+        used.add(mine);
+      }
+    }
+    if (!used.size) return;
+    const sorted = single && part.phrases[0]?.sorted;
+    const differences = failing.filter((f) => used.has(f)).map((f) => f.difference);
+    causes.push({ ...keyOf(part), line, differences, ...(sorted && { sorted }) });
+  };
+
+  for (let size = 1; size <= all.length; size++)
+    for (const places of placesOf(size, all.length)) {
+      if (!open.length) return causes;
+      // Nothing left is wrong with these phrases, and nothing nobody asked for is left.
+      if (size > 1 && !open.some((f) => f.place === null || places.includes(f.place))) continue;
       const phrases = places.map((at) => combo.phrases[at]!);
       const between = places.slice(1).map((at, i) => {
         const stood = combo.separators.slice(places[i], at);
@@ -272,23 +362,21 @@ export const shrink = (combo: Combo, read: Reader, pins: readonly Pinned[] = [])
         return kept.length ? kept : fit.slice(0, 1);
       });
       for (const separators of choicesOf(between)) {
-        const cause = causeOf({ voice, phrases, separators });
-        if (cause) return cause;
+        settle({ voice, phrases, separators }, places);
+        if (!open.length) return causes;
       }
     }
-  const whole = causeOf(combo);
-  if (!whole) throw new Error(`Nothing to shrink: ${lineOf(combo)}`);
-  return whole;
+  return causes;
 };
 
-/** Reads a drawn combination and scores it, with its cause when it fails. */
+/** Reads a drawn combination and scores it, with its causes when it fails. */
 export const scoreCombo = (
   combo: Combo,
   read: Reader,
   run: { pass: "fixed" | "random"; order: "forward" | "reversed" },
   pins: readonly Pinned[] = [],
 ): LineResult => {
-  const scored = scoreParts(combo, read, pins);
+  const { scored } = scoreParts(combo, read, pins);
   const right = !scored.differences.length;
   const key = keyOf(combo);
   return {
@@ -299,7 +387,7 @@ export const scoreCombo = (
     combo: { ...key, order: run.order },
     ...scored,
     right,
-    ...(!right && { cause: shrink(combo, read, pins) }),
+    ...(!right && { causes: shrink(combo, read, pins) }),
   };
 };
 
@@ -311,8 +399,8 @@ export const scorePin = (pin: Pinned, read: Reader): PinResult => {
   const { voice, sorted } = pin;
   const key = keyOf(pin);
   // Against its phrases' own answers, then with its second reading too.
-  const plain = scoreParts(pin, read, []);
-  const scored = scoreParts(pin, read, [pin]);
+  const { scored: plain } = scoreParts(pin, read, []);
+  const { scored } = scoreParts(pin, read, [pin]);
   const settled = sorted.as !== "exception" || !scored.differences.length;
   return {
     id: comboId(key),
