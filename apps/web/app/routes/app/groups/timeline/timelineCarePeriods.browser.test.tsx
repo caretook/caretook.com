@@ -69,6 +69,9 @@ const inOrder = (list: ReturnType<typeof listOrder>) =>
 
 const ready = () => waitUntil(() => rows().length > 0, "the first rows");
 
+/** `Intl` puts a narrow no-break space before AM and PM; read it as a plain one. */
+const plain = (text: string | null | undefined) => text?.replace(/[\u00a0\u202f]/g, " ");
+
 describe("today's line", () => {
   test("names the current period with its day, links to it, and gives a writer Change; Change opens the add sheet, and saving comes back to the filtered timeline with the line and a marker for it under Today, read as one sentence", async () => {
     const device = await open("?kind=symptom");
@@ -100,8 +103,10 @@ describe("today's line", () => {
     const list = listOrder();
     const mine = list.find((r) => r.marker === id)!;
     expect(mine.day).toBe("Today");
-    expect(mine.text).toMatch(/^Home → Rehab · Line stay · \d\d:\d\d$/);
-    expect(mine.label).toMatch(/^Moved from Home to Rehab, Line stay, at \d\d:\d\d$/);
+    expect(mine.text).toMatch(/^Home → Rehab · Line stay · \d{1,2}:\d{2}[\s\u00a0\u202f][AP]M$/);
+    expect(mine.label).toMatch(
+      /^Moved from Home to Rehab, Line stay, at \d{1,2}:\d{2}[\s\u00a0\u202f][AP]M$/,
+    );
     expect(inOrder(list)).toBe(true);
   });
 
@@ -167,7 +172,7 @@ describe("the markers", () => {
     await open(`?author=${TEST_USER.id}`);
     await ready();
     await waitUntil(() => !!markerLi(HOME_NOW.id), "the marker under the author filter");
-    expect(markerLi(HOME_NOW.id)?.textContent?.trim()).toMatch(/^Rehab → Home · 15:30$/);
+    expect(plain(markerLi(HOME_NOW.id)?.textContent?.trim())).toMatch(/^Rehab → Home · 3:30 PM$/);
     await setView("Full");
     await waitUntil(
       () => !!document.querySelector(`main ol[data-view="cards"] > li[data-marker="${HOME_NOW.id}"]`),
@@ -203,7 +208,7 @@ describe("places", () => {
     )!;
     const marker = markerLi(stay.id)!;
     expect(line.querySelector("[data-period-current]")?.textContent?.trim()).toBe("In hospital · day 1");
-    expect(marker.textContent?.trim()).toMatch(/^Started: Hospital · \d\d:\d\d$/);
+    expect(marker.textContent?.trim()).toMatch(/^Started: Hospital · \d{1,2}:\d{2}[\s\u00a0\u202f][AP]M$/);
     for (const text of [
       line.textContent,
       marker.textContent,
@@ -267,8 +272,8 @@ describe("scrolling back", () => {
     const all = listOrder().filter((r) => r.marker);
     expect(all.map((r) => r.marker)).toEqual([HOME_NOW.id, REHAB.id, HOSPITAL.id, ER.id, HOME_FIRST.id]);
     expect(all.at(-1)?.text).toBe("Started: Home");
-    expect(all.find((r) => r.marker === HOSPITAL.id)?.text).toBe(
-      "Emergency room → Hospital · Cardiac unit (4 West) · 03:15",
+    expect(plain(all.find((r) => r.marker === HOSPITAL.id)?.text)).toBe(
+      "Emergency room → Hospital · Cardiac unit (4 West) · 3:15 AM",
     );
     expect(inOrder(listOrder())).toBe(true);
     await expect.element(page.getByText(END)).toBeVisible();

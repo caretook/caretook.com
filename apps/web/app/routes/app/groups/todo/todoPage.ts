@@ -1,7 +1,7 @@
 import type { TodoRuleFields, TodoState } from "@caretook/data/domain";
 import type { Words } from "@caretook/data/i18n";
 
-import { localDate, assigneeLabel, dueText, shortDay } from "@caretook/data/domain";
+import { localDate, assigneeLabel, clockText, dueText, shortDay } from "@caretook/data/domain";
 import { todoPages } from "@caretook/data/i18n";
 import { activeWords } from "~/lib/i18n/useWords";
 
@@ -60,7 +60,7 @@ const longDay = (date: string, words: Words, year: boolean) => {
 };
 
 const clockFormats = new Map<string, Intl.DateTimeFormat>();
-/** A time of day on the 24-hour clock ("14:05") in `timeZone`. */
+/** A time of day in the words' locale ("2:05 PM", "14:05") in `timeZone`. */
 const clock = (iso: string, timeZone: string, words: Words) => {
   const locale = words.locale ?? "en-US";
   const key = `${locale}|${timeZone}`;
@@ -69,9 +69,8 @@ const clock = (iso: string, timeZone: string, words: Words) => {
     clockFormats.set(
       key,
       (format = new Intl.DateTimeFormat(locale, {
-        hour: "2-digit",
+        hour: "numeric",
         minute: "2-digit",
-        hourCycle: "h23",
         timeZone,
       })),
     );
@@ -94,7 +93,7 @@ export const dueLines = (
   const thisYear = localDate(now, timeZone).slice(0, 4) === todo.dueOn.slice(0, 4);
   const day = longDay(todo.dueOn, words, !thisYear);
   return {
-    day: todo.dueTime ? t("page.due.at", { day, time: todo.dueTime }) : day,
+    day: todo.dueTime ? t("page.due.at", { day, time: clockText(todo.dueTime, words) }) : day,
     status: todo.doneAt ? null : dueText(todo, now, timeZone, words),
   };
 };

@@ -369,6 +369,7 @@ export const withDoseWarnings = (
   cards: QuickEntryCard[],
   dueAt: DueAt | null,
   now = new Date(),
+  words: Words = ENGLISH,
 ): QuickEntryCard[] => {
   if (!dueAt || !cards.some(givesDose)) return cards;
   const input = dueAt(now);
@@ -385,7 +386,7 @@ export const withDoseWarnings = (
       // Checked as the slot Save's runner writes it against (`slotNameFor`).
       const named = slotNameFor(due, medicationId, new Date(occurredAt));
       for (const warning of doseWarnings(due, { medicationId, status, occurredAt, ...named }, now))
-        notices.push(doseWarningText(warning, input.timeZone));
+        notices.push(doseWarningText(warning, input.timeZone, words));
     }
     return notices.length ? { ...card, notices: [...card.notices, ...notices] } : card;
   });

@@ -24,7 +24,7 @@ describe("dueText", () => {
     [open(null), "No due date"],
     [open("2026-11-20"), "Due today"],
     [open("2026-11-20", "17:00"), "Due today 17:00"],
-    [open("2026-11-20", "09:00"), "Overdue · since 09:00"],
+    [open("2026-11-20", "09:00"), "Overdue · since 9:00"],
     [open("2026-11-21"), "Due tomorrow"],
     [open("2026-11-24", "14:00"), "Due Tue 14:00"],
     [open("2026-12-15"), "Due Dec 15"],

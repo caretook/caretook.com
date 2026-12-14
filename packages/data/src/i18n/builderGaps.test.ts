@@ -3,11 +3,14 @@ import type { ScheduleSlot } from "../db/schema/medications/medication";
 import { describe, expect, it } from "vitest";
 import * as m from "../db/schema/medications/medicationDisplay";
 import { completedText, dayHeading } from "../domain/todos/todoDisplay";
+import { clockText } from "../domain/core/clockText";
 import { serverText } from "./server";
 import { ENGLISH, wordsOf } from "./words";
 
 const SPANISH = wordsOf(serverText("es", { throwOnMissing: true }), "es");
 const ZONE = "America/Los_Angeles";
+/** A stored time as the Spanish words write it. */
+const es = (time: string) => clockText(time, SPANISH);
 /** What a builder writes: in English unless told, the same when told, and in Spanish. */
 const both = (write: (words?: typeof ENGLISH) => string | null) => {
   expect(write(ENGLISH)).toBe(write());
@@ -25,7 +28,7 @@ describe("doses, in English and Spanish", () => {
       both((words) => m.doseWarningText(w, ZONE, words));
     expect(warning({ type: "alreadyGiven", time: "08:00", givenAt: "2026-11-18T16:05:00Z" })).toEqual([
       "The 8:00 dose was already given at 8:05.",
-      "Esta dosis (8:00) ya se dio (8:05).",
+      `Esta dosis (${es("08:00")}) ya se dio (${es("08:05")}).`,
     ]);
     expect(warning({ type: "overMax", count: 1, max: 1 })).toEqual([
       "1 of 1 already given today, the most a day.",
@@ -42,10 +45,13 @@ describe("doses, in English and Spanish", () => {
     const given = (...doses: Slot["extra"]) => extra({ state: "given", dose: dose(16), extra: doses });
     expect(given()).toEqual([null, null]);
     expect(extra({ state: "skipped", dose: dose(16), extra: [dose(17)] })).toEqual([null, null]);
-    expect(given(dose(16, "00"))).toEqual(["Given twice: 8:00 and 8:05", "Se dio dos veces: 8:00 y 8:05"]);
+    expect(given(dose(16, "00"))).toEqual([
+      "Given twice: 8:00 and 8:05",
+      `Se dio dos veces: ${es("08:00")} y ${es("08:05")}`,
+    ]);
     expect(given(dose(18), dose(17))).toEqual([
       "Given 3 times: 8:05, 9:05 and 10:05",
-      "Se dio 3 veces: 8:05, 9:05 y 10:05",
+      `Se dio 3 veces: ${es("08:05")}, ${es("09:05")} y ${es("10:05")}`,
     ]);
   });
 
@@ -54,11 +60,11 @@ describe("doses, in English and Spanish", () => {
       both((w) => m.dueSlotLabel({ time: "08:00", state, medication: { name: "Metformin", strength } }, w));
     expect(label("due", "500 mg")).toEqual([
       "Metformin 500 mg · 8:00 dose",
-      "Metformin 500 mg · dosis (8:00)",
+      `Metformin 500 mg · dosis (${es("08:00")})`,
     ]);
     expect(label("overdue", null)).toEqual([
       "Metformin · 8:00 dose, overdue",
-      "Metformin · dosis (8:00), atrasada",
+      `Metformin · dosis (${es("08:00")}), atrasada`,
     ]);
   });
 
@@ -69,7 +75,7 @@ describe("doses, in English and Spanish", () => {
     expect(state("due")).toEqual(["Due", "Pendiente"]);
     expect(state("overdue")).toEqual(["Overdue", "Atrasada"]);
     expect(state("missed")).toEqual(["Missed", "No registrada"]);
-    expect(state("given", dose(16))).toEqual(["Given 8:05", "Dada (8:05)"]);
+    expect(state("given", dose(16))).toEqual(["Given 8:05", `Dada (${es("08:05")})`]);
     expect(state("given")).toEqual(["Given", "Dada"]);
     expect(state("skipped")).toEqual(["Skipped", "Omitida"]);
     expect(state("refused")).toEqual(["Refused", "Rechazada"]);
@@ -78,7 +84,7 @@ describe("doses, in English and Spanish", () => {
   it("name the slot a dose answers, if any", () => {
     const slot = (scheduledFor?: string) => both((w) => m.doseSlotText({ scheduledFor }, w));
     expect(slot()).toEqual([null, null]);
-    expect(slot("08:00")).toEqual(["8:00 dose", "Dosis (8:00)"]);
+    expect(slot("08:00")).toEqual(["8:00 dose", `Dosis (${es("08:00")})`]);
   });
 });
 
@@ -97,13 +103,13 @@ describe("medications and their changes, in English and Spanish", () => {
       );
     expect(line("tablet", "500 mg", { time: "08:00" }, { time: "20:00" })).toEqual([
       "Tablet · 500 mg · 8:00 and 20:00",
-      "Tableta · 500 mg · 8:00 y 20:00",
+      `Tableta · 500 mg · ${es("08:00")} y ${es("20:00")}`,
     ]);
-    expect(line(null, " ", { time: "20:00" })).toEqual(["20:00", "20:00"]);
+    expect(line(null, " ", { time: "20:00" })).toEqual(["20:00", es("20:00")]);
     expect(line("patch", null)).toEqual(["Patch · Every day", "Parche · Todos los días"]);
     expect(
       line(null, "500 mg", { passId: PASS.id, amount: "250 mg" }, { time: "20:00", amount: "500 mg" }),
-    ).toEqual(["500 mg · Comfort (250 mg) and 20:00", "500 mg · Comfort (250 mg) y 20:00"]);
+    ).toEqual(["500 mg · Comfort (250 mg) and 20:00", `500 mg · Comfort (250 mg) y ${es("20:00")}`]);
   });
 
   it("sum up one given at an interval, alone or in a med time", () => {
@@ -140,14 +146,17 @@ describe("medications and their changes, in English and Spanish", () => {
           w,
         ),
       );
-    expect(moved({})).toEqual(["Comfort moved 8:00 → 8:30", "Comfort: pasó de 8:00 a 8:30"]);
+    expect(moved({})).toEqual([
+      "Comfort moved 8:00 → 8:30",
+      `Comfort: pasó de ${es("08:00")} a ${es("08:30")}`,
+    ]);
     expect(moved({ beforeTiming: null, afterTiming: every(4) })).toEqual([
       "Comfort: from 8:00 to every 4 hours, from when given",
-      "Comfort: antes, 8:00; ahora, cada 4 horas, desde que se dio",
+      `Comfort: antes, ${es("08:00")}; ahora, cada 4 horas, desde que se dio`,
     ]);
     expect(moved({ beforeTiming: every(1), afterTiming: null })).toEqual([
       "Comfort: from every hour, from when given to 8:30",
-      "Comfort: antes, cada hora, desde que se dio; ahora, 8:30",
+      `Comfort: antes, cada hora, desde que se dio; ahora, ${es("08:30")}`,
     ]);
     expect(moved({ beforeTiming: every(4), afterTiming: every(4) })).toEqual([
       "Comfort: next dose time changed",
@@ -178,7 +187,7 @@ describe("medications and their changes, in English and Spanish", () => {
       ),
     ).toEqual([
       "added to Comfort (2 mg); 8:00 amount usual dose → 5 mg",
-      "se agregó a Comfort (2 mg); cantidad de 8:00: dosis habitual → 5 mg",
+      `se agregó a Comfort (2 mg); cantidad de ${es("08:00")}: dosis habitual → 5 mg`,
     ]);
   });
 

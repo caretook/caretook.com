@@ -8,7 +8,9 @@ import { allergy, at, fx, medicationPass, TEST_GROUP } from "../../../../../test
 import { medicationChangeId } from "@caretook/data/schema";
 import { clearAddedNotice } from "~/lib/medications/addedNotice";
 import { allergyWarning } from "~/lib/medications/allergies";
+import { clockText } from "@caretook/data/domain";
 import { medications } from "@caretook/data/i18n";
+import { activeWords } from "~/lib/i18n/useWords";
 import { clearUndo } from "~/lib/medications/passUndo";
 import { updatePass } from "~/lib/medications/medicationPasses.sync";
 import { updateMedication } from "~/lib/medications/medications.sync";
@@ -247,7 +249,7 @@ describe("on the timeline", () => {
     await expect.poll(texts).toContain("Metoprolol: Removed from Evening; Morning amount 50 mg → 75 mg");
     await device.settle();
     expect([...document.querySelectorAll("main [data-pass-moved]")].map((el) => el.textContent)).toEqual([
-      "Morning moved 8:00 → 8:30",
+      `Morning moved ${clockText("08:00", activeWords())} → ${clockText("08:30", activeWords())}`,
     ]);
   });
 

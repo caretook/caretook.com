@@ -188,12 +188,12 @@ describe("care periods", () => {
     ]);
   });
   it("writes a time", async () => {
-    expect(await both((l) => timeText(start, LA, l))).toEqual(["14:20", "14:20"]);
+    expect(await both((l) => timeText(start, LA, l))).toEqual(["2:20 PM", "2:20 p.m."]);
   });
   it("writes a start", async () => {
     expect(await both((l) => startText(start, false, LA, now, l))).toEqual([
-      "Nov 12, 14:20",
-      "12 nov, 14:20",
+      "Nov 12, 2:20 PM",
+      "12 nov, 2:20 p.m.",
     ]);
   });
   it("writes a date-only start", async () => {
@@ -204,14 +204,14 @@ describe("care periods", () => {
   });
   it("writes a marker's time", async () => {
     expect(await both((l) => markerText(marker, LA, l))).toEqual([
-      "Started: Home · 14:20",
-      "Inicio: Casa · 14:20",
+      "Started: Home · 2:20 PM",
+      "Inicio: Casa · 2:20 p.m.",
     ]);
   });
   it("writes a marker's time for a screen reader", async () => {
     expect(await both((l) => markerSentence(marker, LA, l))).toEqual([
-      "Started: Home at 14:20",
-      "Inicio: Casa a las 14:20",
+      "Started: Home at 2:20 PM",
+      "Inicio: Casa a las 2:20 p.m.",
     ]);
   });
 });
