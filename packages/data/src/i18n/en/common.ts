@@ -115,6 +115,8 @@ export const common = defineNamespace("common", {
     notFoundTitle: "404",
     notFound: "Page not found.",
     unexpected: "An unexpected error occurred.",
+    // The support address follows, as a link.
+    help: "If this keeps happening, email us:",
   },
   // Timeline: entries, live notes, Jot (quick entry).
   // Medications.

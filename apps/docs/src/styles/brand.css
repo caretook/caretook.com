@@ -1,0 +1,23 @@
+/* The app's colors (apps/web/app/app.css and daisyUI's indigo), in Starlight's
+   names. Starlight's grays run from text (1) to surfaces (6, 7), and swap ends
+   between the themes; `black` is the page and `white` the strongest text. */
+:root {
+  --sl-color-accent-low: oklch(33% 0.09 277);
+  --sl-color-accent: oklch(58% 0.233 277.117);
+  --sl-color-accent-high: oklch(79% 0.11 277);
+
+  --sl-color-gray-5: oklch(40% 0.025 270);
+  --sl-color-gray-6: oklch(30% 0.022 270);
+  --sl-color-black: oklch(23% 0.02 270);
+}
+
+:root[data-theme="light"] {
+  --sl-color-accent-low: oklch(93% 0.034 272.788);
+  --sl-color-accent: oklch(45% 0.24 277.023);
+  --sl-color-accent-high: oklch(35% 0.17 277);
+
+  --sl-color-gray-5: oklch(84% 0.012 255);
+  --sl-color-gray-6: oklch(94% 0.01 255);
+  --sl-color-gray-7: oklch(96.5% 0.007 255);
+  --sl-color-black: oklch(100% 0 0);
+}

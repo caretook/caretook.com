@@ -16,7 +16,7 @@ export const content = {
       "How Caretook collects, uses and protects your information and your family's health information, and the choices you have.",
   },
   heading: "Privacy policy",
-  lastUpdated: "2026-12-14",
+  lastUpdated: "2026-12-17",
   draft: false,
   intro: [
     "Caretook helps a family keep track of someone's care. That means you trust us with health information about a person you love. This policy explains what we collect, why, who can see it, and what you can do about it.",
@@ -64,6 +64,7 @@ export const content = {
             "If you connect Google Calendar: the key Google gives us to your Caretook calendar, stored encrypted; the calendar's id and name; which of its events match which records; and when it last synced, with any error. Within 7 days of a disconnect, all of this is gone except the dates and the last error, which stay until your account or the care group is deleted.",
             "What you agreed to: which version of our legal documents and of each consent, and when.",
             "If you join our waitlist or write to us: your email address, first name, who you care for and how you heard about us (all optional except email), with the page and link that brought you; or your name, email, topic and message.",
+            "If you report a problem: what you write, and technical details about the app and your device, which we show you before you send. You can also add a picture. A picture may show health information about the person being cared for.",
           ],
         },
         { subheading: "Information collected automatically" },
@@ -72,7 +73,7 @@ export const content = {
             "Cookies and tokens that keep you signed in, and a cookie that remembers your language if you choose one. These are strictly necessary for the Service.",
             "The IP address and browser of each sign-in session. We keep them until the session ends or the account is deleted, and our staff can see them. We also keep an IP address for about an hour to limit abuse.",
             "Connection logs: our web host and our sync service record technical information when your device connects (such as IP address, browser type and request times), used for security and to keep the Service running. They are kept for up to 30 days.",
-            "On your device, the app keeps a copy of your care groups' records so it works offline, and remembers small things such as your theme and recent searches. Signing out deletes the offline copy from that device, along with any changes not sent yet, after a warning. If your session ends another way while changes are waiting to be sent, the copy stays on the device for you for up to 30 days, and is cleared the next time the app opens after that.",
+            "On your device, the app keeps a copy of your care groups' records so it works offline, and remembers small things such as your theme and recent searches. Signing out deletes the offline copy from that device, along with any changes not sent yet, after a warning. If your session ends another way while changes are waiting to be sent, the copy stays on the device for you for up to 30 days, and is cleared the next time the app opens after that. The words of a problem report you write without a connection, never a picture, also wait on your device until they are sent or you discard them, and the same rules apply to them.",
           ],
         },
         "We do not use advertising cookies, tracking pixels, cross-site trackers or third-party analytics on the website or in the app.",
@@ -94,7 +95,7 @@ export const content = {
             "comply with law and enforce our [Terms](/terms).",
           ],
         },
-        "We do not use health information for advertising, marketing to you on behalf of others, or building profiles for anyone else. To run the Service, our staff can see account details: your name and email address, how you sign in and your sign-in sessions, your care groups and their members, the name of the person being cared for, and which emails we recently sent you and whether they were delivered, but not what they said. For a care group, they can also see how many entries, medications and providers it has and when it was last active. They can see the waitlist, the messages people send us, and the addresses we stopped writing to after a bounce or a spam report. They can also change a member's role or remove a member, and we email the group's owners when they do. Without that email, they can invite an owner to a group that has none, and delete an account, along with the entries and todos that person added to shared groups, for example when that person asks us. Caretook staff do not browse care records. We look at them only when someone asks us for help that needs it, or to investigate a security problem or a bug that may have exposed or damaged information. Our rules require us to record that access and to tell the care group's owners afterwards. Disclosures the law requires are described under [Who can see your information](#sharing).",
+        "We do not use health information for advertising, marketing to you on behalf of others, or building profiles for anyone else. To run the Service, our staff can see account details: your name and email address, how you sign in and your sign-in sessions, your care groups and their members, the name of the person being cared for, and which emails we recently sent you and whether they were delivered, but not what they said. For a care group, they can also see how many entries, medications and providers it has and when it was last active. They can see the waitlist, the messages people send us, and the addresses we stopped writing to after a bounce or a spam report. Our staff can see the problem reports people send us, with any picture. They can also change a member's role or remove a member, and we email the group's owners when they do. Without that email, they can invite an owner to a group that has none, and delete an account, along with the entries and todos that person added to shared groups, for example when that person asks us. Caretook staff do not browse care records. We look at them only when someone asks us for help that needs it, or to investigate a security problem or a bug that may have exposed or damaged information. Our rules require us to record that access and to tell the care group's owners afterwards. Problem reports are different: when someone sends us one, we open it, and it may show care information. We record each time we open one, but we don't tell the group's owners. Disclosures the law requires are described under [Who can see your information](#sharing).",
       ],
     },
     {
@@ -186,9 +187,9 @@ export const content = {
       id: "security",
       heading: "How we protect it",
       summary:
-        "Care records are encrypted in transit and where we store them, and access is limited by role. Caretook staff don't browse your care information. We look only when you ask for help that needs it, or to investigate a security problem or a bug that may have exposed or damaged your information. No system is perfect, so we also plan for what happens if something goes wrong.",
+        "Care records are encrypted in transit and where we store them, and access is limited by role. Caretook staff don't browse your care information. We look only when you ask for help that needs it, or to investigate a security problem or a bug that may have exposed or damaged your information. We also read the problem reports people send us, which may show it. No system is perfect, so we also plan for what happens if something goes wrong.",
       formal: [
-        "We use administrative and technical safeguards appropriate to the sensitivity of health information. They include encryption in transit (TLS); encryption at rest for our databases and their backups, our sync copies, the documents and photos you add, and the email the Service sends; role-based access controls checked on our servers for every read and every change; hashed passwords; and short-lived access tokens. Staff access to care records is limited to the cases described under [How we use it](#how-we-use-it), and our rules require us to record it and to tell the care group's owners afterwards.",
+        "We use administrative and technical safeguards appropriate to the sensitivity of health information. They include encryption in transit (TLS); encryption at rest for our databases and their backups, our sync copies, the documents and photos you add, and the email the Service sends; role-based access controls checked on our servers for every read and every change; hashed passwords; and short-lived access tokens. Staff access to care records is limited to the cases described under [How we use it](#how-we-use-it), and our rules require us to record it and to tell the care group's owners afterwards. Problem reports are the exception described there.",
         "Documents and photos are also encrypted on your device before they are sent. We hold the keys, so that your group's members can open them: this is not end-to-end encryption.",
         "The offline copy on your device is protected by your device's own security (such as its passcode and storage protections); we do not encrypt it ourselves, except for documents and photos. Signing out deletes it. If your session ends another way while changes are waiting to be sent, it can stay for up to 30 days (see [What we collect](#what-we-collect)). Please keep your device locked and sign out of shared devices.",
         "No method of transmission or storage is completely secure, and we cannot guarantee absolute security.",
@@ -212,7 +213,7 @@ export const content = {
       formal: [
         { subheading: "Your account" },
         "You can delete your account yourself in the app (Settings, Account) while you are online. This cannot be undone. You may also ask us to delete your account and personal information by writing to privacy@caretook.com or using the [contact page](/contact). Either way, if you are the only owner of a care group that has other members, you must first make another member an owner or delete the group. If you write to us, we will verify your request, respond within 45 days (see the [Consumer health data notice](/health-data-privacy) for details), and confirm when the deletion is done.",
-        "Deleting your account deletes your sign-in, your contact details, invitations sent to you, the calendar we made in your Google account if it is still connected, the care groups only you belong to, and any waitlist entry and contact messages under the account's exact email address.",
+        "Deleting your account deletes your sign-in, your contact details, invitations sent to you, the calendar we made in your Google account if it is still connected, the care groups only you belong to, and any waitlist entry and contact messages under the account's exact email address. Problem reports you sent are deleted too, with any picture.",
         "What stays after your account is deleted:",
         {
           list: [
@@ -253,6 +254,7 @@ export const content = {
             "Contact messages: until you ask us to delete them or delete your account. The copy emailed to our support inbox stays until we delete it there.",
             "Waitlist entries: until you ask us to delete them or delete your account.",
             "Documents and photos that were removed, or whose entry was deleted: 30 days.",
+            "Problem reports, with any picture: until you delete your account, or 90 days after we close the report, whichever comes first.",
           ],
         },
       ],

@@ -31,6 +31,7 @@ import { setBackgroundRunner } from "./.server/notifications";
 import { textForRequest, withText } from "./.server/text";
 import { preloadLink, textPreloads } from "./.server/textPreload";
 import { applySecurityHeaders, contentSecurityPolicy, envOptions, newNonce } from "./.server/securityHeaders";
+import { AppVersionContext } from "./lib/app-shell/appVersion";
 import { groupsOf } from "./lib/i18n/language";
 import { CspContext } from "./lib/security-headers/csp";
 
@@ -115,9 +116,11 @@ export default function handleRequest(
 
     const document = (
       <CspContext value={csp}>
-        <I18nextProvider i18n={text}>
-          <ServerRouter context={routerContext} url={request.url} nonce={nonce} />
-        </I18nextProvider>
+        <AppVersionContext value={import.meta.env.APP_VERSION}>
+          <I18nextProvider i18n={text}>
+            <ServerRouter context={routerContext} url={request.url} nonce={nonce} />
+          </I18nextProvider>
+        </AppVersionContext>
       </CspContext>
     );
     const render = (options: RenderToPipeableStreamOptions) =>

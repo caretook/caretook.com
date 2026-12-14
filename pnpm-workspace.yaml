@@ -1,6 +1,8 @@
 packages:
   - "apps/*"
   - "packages/*"
+  # The help site: its own workspace root and lockfile (apps/docs/pnpm-workspace.yaml).
+  - "!apps/docs"
 
 allowBuilds:
   esbuild: true
