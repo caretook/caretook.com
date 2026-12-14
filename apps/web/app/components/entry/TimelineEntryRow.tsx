@@ -67,6 +67,8 @@ export type EntryViewProps = {
   openTodos?: number;
   /** A symptom's files: the "2 files" mark and the list it opens (easy mode too). */
   files?: { count: number; to: string };
+  /** A symptom's files that couldn't be attached, under the files mark (the timeline's rows only). */
+  fileNotice?: ReactNode;
   /**
    * Its tags, from the list's one query: two chips, then "+N", for
    * every role and in the easy view, as chips only unless `tagsReadOnly` is
@@ -156,6 +158,7 @@ export function TimelineEntryRow({
   elsewhere,
   openTodos,
   files,
+  fileNotice,
   tags,
   look = "condensed",
   tagsReadOnly = true,
@@ -210,6 +213,7 @@ export function TimelineEntryRow({
             )}
             <OpenTodosMark count={openTodos} />
             {files && <FilesMark {...files} />}
+            {fileNotice}
             <RowTags entry={entry} tags={tags} readOnly={tagsReadOnly} className="mt-0.5" />
           </>
         }
