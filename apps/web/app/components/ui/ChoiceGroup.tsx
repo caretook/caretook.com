@@ -9,11 +9,13 @@ import { useFittingColumns } from "./useFittingColumns";
 import { useMessageText } from "~/lib/i18n/errorText";
 
 /**
- * One option in the grid: the label is the box, the radio covers it unseen (so
- * a tap lands on the radio itself), and its text wraps rather than truncates.
+ * One option as a box (`grid`, `scale`): the label is the box, the radio covers
+ * it unseen (so a tap lands on the radio itself), and its text wraps rather
+ * than truncates.
  */
-const GRID_OPTION =
-  "relative h-auto justify-start py-2 text-start leading-snug font-normal whitespace-normal has-checked:btn-primary has-focus-visible:outline-2 has-focus-visible:outline-offset-2";
+const BOX_OPTION =
+  "relative h-auto py-2 leading-snug font-normal whitespace-normal has-checked:btn-primary has-focus-visible:outline-2 has-focus-visible:outline-offset-2";
+const GRID_OPTION = `${BOX_OPTION} justify-start text-start`;
 
 /** An option's classes by `layout` and `size`. */
 const OPTION = {
@@ -22,7 +24,14 @@ const OPTION = {
     md: `${buttonClass({ size: "sm" })} min-h-10 ${GRID_OPTION}`,
     lg: `${buttonClass({ size: "lg" })} min-h-14 ${GRID_OPTION}`,
   },
+  scale: {
+    md: `${buttonClass()} min-h-11 px-1 ${BOX_OPTION}`,
+    lg: `${buttonClass({ size: "lg" })} min-h-14 px-1 ${BOX_OPTION}`,
+  },
 };
+
+/** Six columns, four on a screen under 360px. */
+const SCALE = "grid grid-cols-4 gap-2 min-[360px]:grid-cols-6";
 
 const GROUP = {
   row: { md: "join flex-wrap", lg: "join flex-wrap" },
@@ -31,6 +40,7 @@ const GROUP = {
     // A word too long for even the whole width breaks (`useFittingColumns` gives it that width first).
     lg: "grid grid-cols-2 gap-2 data-[columns='1']:grid-cols-1 data-[columns='1']:wrap-anywhere",
   },
+  scale: { md: SCALE, lg: SCALE },
 };
 
 type Props<T extends string> = {
@@ -55,9 +65,10 @@ type Props<T extends string> = {
   /**
    * `row` (the default): joined buttons in a wrapping row, for a few short
    * options. `grid`: two equal columns of plain text boxes, for a longer list
-   * (the care period types).
+   * (the care period types). `scale`: a run of numbers, each a tappable box
+   * at least 44px high, six to a row (four on a very narrow phone).
    */
-  layout?: "row" | "grid";
+  layout?: "row" | "grid" | "scale";
   /**
    * `lg`: easy mode's big buttons in large type; a `grid` of them is one
    * column when a label would wrap past two lines in half the width.
@@ -78,7 +89,7 @@ type Props<T extends string> = {
 
 /**
  * A row of joined buttons that pick one of a few options (or, with `layout`
- * `grid`, two equal columns of them): native radios
+ * `grid`, two equal columns of them, or `scale`, rows of numbers): native radios
  * (`name`, one per option, named by its label) in a `radiogroup`, so the
  * choice posts with its form and arrow keys move it. With an `error` the group
  * is `aria-invalid`, described by the message, and focusable, so a form can
@@ -105,6 +116,7 @@ export function ChoiceGroup<T extends string>(props: Props<T>) {
   const id = useId();
   const labelId = `${id}-label`;
   const control = fieldControl(id, { error: !!error, required });
+  const boxed = layout !== "row";
   const group = useRef<HTMLDivElement>(null);
   useFittingColumns(
     group,
@@ -142,14 +154,12 @@ export function ChoiceGroup<T extends string>(props: Props<T>) {
                 ? { checked: value === option.value, onChange: () => onChange(option.value) }
                 : { defaultChecked: defaultValue === option.value })}
               className={
-                layout === "grid"
-                  ? "absolute inset-0 cursor-pointer appearance-none opacity-0"
-                  : OPTION.row[size]
+                boxed ? "absolute inset-0 cursor-pointer appearance-none opacity-0" : OPTION.row[size]
               }
             />
           );
-          return layout === "grid" ? (
-            <label key={option.value} className={OPTION.grid[size]}>
+          return boxed ? (
+            <label key={option.value} className={OPTION[layout][size]}>
               {radio}
               <span aria-hidden="true" data-choice-text="" className="min-w-0">
                 {option.label}

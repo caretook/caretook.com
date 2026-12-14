@@ -145,6 +145,7 @@ export function EntryForm({
 
       {kind === "symptom" && !easy && (
         <SymptomFields
+          resetKey={resetKey}
           stored={isSymptomDetails(filled?.details) ? filled.details : undefined}
           nameError={issueFor("details.name", "details")}
         />

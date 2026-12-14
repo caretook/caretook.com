@@ -14,9 +14,12 @@ const PLACES = [
   { value: "other", label: "Other" },
 ] as const;
 
+const SCALE = Array.from({ length: 11 }, (_, n) => ({ value: String(n), label: String(n) }));
+
 export function ChoiceGroupSection() {
   const [units, setUnits] = useState<"imperial" | "metric" | null>(null);
   const [place, setPlace] = useState<(typeof PLACES)[number]["value"] | null>("home");
+  const [rating, setRating] = useState<string | null>("3");
   return (
     <>
       <Example label="Controlled, none chosen yet">
@@ -51,6 +54,16 @@ export function ChoiceGroupSection() {
           options={PLACES}
           value={place}
           onChange={setPlace}
+        />
+      </Example>
+      <Example label="Scale: numbers, six to a row (four on a very narrow phone)">
+        <ChoiceGroup
+          name="rating"
+          label="How strong, 0 to 10?"
+          layout="scale"
+          options={SCALE}
+          value={rating}
+          onChange={setRating}
         />
       </Example>
     </>
