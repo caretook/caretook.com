@@ -61,4 +61,4 @@ export const pictureOf = (result: ReportActionResult | undefined) =>
 
 /** The status an answer holds, if it is one. */
 export const statusOf = (result: ReportActionResult | undefined) =>
-  result?.ok && "status" in result ? (result.status as ProblemReportStatus) : undefined;
+  result?.ok && "status" in result ? result.status : undefined;
