@@ -357,6 +357,56 @@ describe("refreshing the table", () => {
     expect(() => refresh([], { gh: () => "", write: () => {}, log: () => {} })).toThrow(/at least one/);
     expect(() => refresh(["1", "x"], { gh: () => "", write: () => {}, log: () => {} })).toThrow(/a run id/);
   });
+
+  // One shard's files against the table before; `long` is most of the shard's seconds,
+  // so its growth would raise a summed pace.
+  const BEFORE = { long: 60, a: 4, b: 6, c: 8, d: 10 };
+  it.each([
+    [
+      "a uniformly slow shard leaves its files' entries as they were",
+      { long: 72, a: 4.8, b: 7.2, c: 9.6, d: 12 },
+      BEFORE,
+    ],
+    [
+      "a uniformly fast shard leaves them as they were too",
+      { long: 48, a: 3.2, b: 4.8, c: 6.4, d: 8 },
+      BEFORE,
+    ],
+    [
+      "a long file that doubled on a normal shard books its doubling",
+      { ...BEFORE, long: 120 },
+      { ...BEFORE, long: 120 },
+    ],
+    [
+      "a new file on a slow shard is booked at its seconds over the pace",
+      { long: 72, a: 4.8, b: 7.2, c: 9.6, d: 12, fresh: 24 },
+      { ...BEFORE, fresh: 20 },
+    ],
+  ])("%s", (_, ran, booked) => {
+    const named = (/** @type {Record<string, number>} */ files) =>
+      Object.fromEntries(Object.entries(files).map(([f, s]) => [`app/${f}.browser.test.tsx`, s]));
+    const log = [
+      "##[group]Run node scripts/ci/test-job.mjs --shard=1/1",
+      ...Object.entries(named(ran)).map(
+        ([f, s]) => ` ✓  web:components (chromium)  ${f} (1 test) ${Math.round(s * 1000)}ms`,
+      ),
+    ].join("\n");
+    /** @type {string[]} */ const written = [];
+    refresh("1", {
+      gh: (args) =>
+        args[0] === "run" ? JSON.stringify({ jobs: [{ name: "components-1", databaseId: 2 }] }) : log,
+      write: (text) => written.push(text),
+      log: () => {},
+      ceiling: {
+        previous: () => ({ "web:components": named(BEFORE) }),
+        read: () => ({}),
+        write: () => {},
+        filePrune: () => false,
+        warn: () => {},
+      },
+    });
+    expect(JSON.parse(written[0])).toEqual({ "web:components": named(booked) });
+  });
 });
 
 // A shard log with a table-driven file: the reporter counts its cases at run time.
