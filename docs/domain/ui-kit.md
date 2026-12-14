@@ -12,7 +12,7 @@ Rules, tests: [components](components.md).
 
 ## Which to use
 
-- **Every labelled form control is a `Field`** (`kind` owns the control's classes; only `ChoiceGroup` callers style one); checkboxes and switches are `CheckField` and `ToggleField`; a card a `Card`, a list box a `List` of `ListRow`s; every one-of-a-few choice a `ChoiceGroup` (native radios in a named `radiogroup`, a joined row, or `layout="grid"` two columns; `value` may be null); **every button a `Button`** (icon only: `icon` and required `label`, name and tooltip; `IconButton`: ghost `sm`); a form's Cancel and submit a `FormFooter`; a back link a `BackLink`; two or three answers a `ChoiceDialog`; an expander a `Chevron` and `Collapse`. Not a `Button`: nav bars, inline links, site header/footer, expand toggles, `Menu` triggers, tabs, chips, row links, menu items, form controls, avatars.
+- **Every labelled form control is a `Field`** (`kind` owns the control's classes; only `ChoiceGroup` callers style one); checkboxes and switches are `CheckField` and `ToggleField`; a card a `Card`, a list box a `List` of `ListRow`s; every one-of-a-few choice a `ChoiceGroup` (native radios, a joined row, or `layout="grid"` two columns; `size="lg"`: easy mode; `value` may be null); **every button a `Button`** (icon only: `icon` and required `label`, name and tooltip; `IconButton`: ghost `sm`); a form's end a `FormFooter`; a back link a `BackLink`; 2-3 answers a `ChoiceDialog`; an expander a `Chevron` and `Collapse`. Not a `Button`: nav bars, inline links, site header/footer, expand toggles, `Menu` triggers, tabs, chips, row links, menu items, form controls, avatars.
 - **Messages:** an inline error or status line `Message`, a box `Notice`, a "No … yet." line `EmptyState`, a wait `Loading` (full page: `PageLoading`), a `Badge`.
 
 ## Contracts
@@ -29,7 +29,7 @@ Rules, tests: [components](components.md).
 - **Accents** (`ui/accents.ts`): `ACCENTS`, `accentClass(accent | "neutral", "solid" | "soft" | "text")` over the `--color-hue-*` tokens; nothing else names one, none is a status colour. `IconChip` is `aria-hidden` unless labelled.
 - `UserAvatar` `look` beats `image`; `AvatarSpace`: empty.
 - `Field` gives its control `id`, `aria-invalid`, `aria-describedby`; a `warning` line (not invalid) if no error. `kind` (`input`, `select`, `textarea`): `<kind> w-full`, `<kind>-error` on error (`fieldControlClass`).
-- **Required fields pass `required`** (`Field`, `ChoiceGroup`, `CheckField`, `DateTimeField`, `TimeSelect`): an `aria-hidden` `*` after the label (`text-error-ink`), `aria-required`, not native `required` (`CheckField` `nativeRequired`: consent boxes). No "(optional)" help.
+- **Required fields pass `required`** (`Field`, `ChoiceGroup`, `CheckField`, `DateTimeField`, `TimeSelect`): an `aria-hidden` `*` after the label (`text-error-ink`), `aria-required`, no native `required` (`CheckField` `nativeRequired`: consent boxes). No "(optional)".
 - `CheckField`, `ToggleField` (input props, `label`, `help?`, `error?`): a native checkbox (toggle: `role="switch"`), label beside, help and error describe it; `aria-label` replaces the label.
 - `Card` (`{ id?, title?, headingId?, actions? }`): `base-100`; titled, a `section` named by its `h2` (`TITLE_SECTION`), `data-section`, `actions` by the title.
 - `List` (`{ label? }`): a `ul` box with dividers. `ListRow` (`{ to?, trailing? }`, `data-*` on the `li`): with `to` one stretched link, `trailing` controls above it; for `href` or `state`, hand-write it.
@@ -41,7 +41,7 @@ Rules, tests: [components](components.md).
 - `Message` (`{ tone, children }`): `error` `role="alert"`, others `status`; empty, it stays mounted.
 - `Notice` (`{ tone, icon?, action? }`): a soft alert, words in the tone's ink, its icon (or `icon`) and role (`role` overrides; `"none"` in a live region); `action`: `to` or `onAction`. `ref`: `useLostFocus(gone)`.
 - `EmptyState`: optional action; `icon`, `accent`: soft circle.
-- `toast({ message, action?, secondAction?, undo?, timeout?, nudge? })` → id, `dismissToast(id)`: newest 3 show (1 `nudge`); actions run once; 10 s, Undo 20 s (`null` stays), hover holds all; `secondAction` ghost. Phones: room at the page's or sheet's end (`--toast-height`).
+- `toast({ message, action?, secondAction?, undo?, timeout?, nudge? })` → id, `dismissToast(id)`: newest 3 show (1 `nudge`, small, only with no other up); actions run once; 10 s, Undo 20 s (`null` stays), hover holds all; `secondAction` ghost. Phones: room at the page's or sheet's end (`--toast-height`).
 - `Loading` (`{ label, lines? }`): a spinner, or with `lines` a `Skeleton` (`aria-hidden`, `data-skeleton`).
 - `PageLoading` (`{ message, back? }`): `LoadingMark`, Go back, slow prompt at 10 s.
 - `Badge` (`{ tone, icon? }`): one size, soft (`badgeClass`); `neutral`, `primary`, `success`, `warning`, `danger`, `info`. **Status tones** (`STATUS_TONE`): current, now `primary`; past, stopped `neutral`; overdue `danger`; due soon `warning`; done `success`.
