@@ -494,7 +494,7 @@ describe("the floating tab bar", () => {
     const style = getComputedStyle(bar());
     expect(style.backdropFilter).toMatch(/blur\(/);
     const surface = rgba(style.backgroundColor)[3];
-    expect(surface).toBeCloseTo(0.4, 1);
+    expect(surface).toBeCloseTo(0.85, 1);
     // The pill moves by transform, on --motion, at its real length.
     realMotion();
     const motion = getComputedStyle(indicator());
