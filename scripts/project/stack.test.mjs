@@ -358,6 +358,172 @@ esac
   });
 });
 
+// The migrationsBehind hook as risa.json has it, run from the main checkout as the
+// core runs it, against a fake docker and a fake diagnostics endpoint.
+describe("behind", () => {
+  const HOOK = JSON.parse(readFileSync(join(HERE, "../../risa.json"), "utf8")).hooks.migrationsBehind;
+  const dir = () => join(loops, "behind-1");
+  const CONFIG = "streams:\n  a: 1\n";
+  const OLD = "streams:\n  a: 0\n";
+  const ENTRIES = [
+    { idx: 0, when: 100, tag: "0000_one" },
+    { idx: 1, when: 200, tag: "0001_two" },
+  ];
+  const container = (name, port) => ({
+    Name: `/caretook-loop8-${name}-1`,
+    State: { Running: true, StartedAt: "2026-01-31T10:00:00.123456789Z" },
+    Config: { Labels: { "com.docker.compose.project.working_dir": dir() } },
+    NetworkSettings: { Ports: { "8080/tcp": [{ HostIp: "127.0.0.1", HostPort: String(port) }] } },
+  });
+
+  beforeEach(() => {
+    const bin = join(root, "behindbin");
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(
+      join(bin, "docker"),
+      `#!/usr/bin/env bash
+echo "docker $*" >> "$FAKE_LOG"
+[[ -z \${FAKE_HANG:-} ]] || exec /bin/sleep 60
+case $1 in
+  inspect) cat "$FAKE_STATE/inspect"; exit 1 ;;
+  exec) cat "$FAKE_STATE/applied" ;;
+esac
+`,
+    );
+    chmodSync(join(bin, "docker"), 0o755);
+    mkdirSync(join(dir(), "packages/data/src/db/migrations/meta"), { recursive: true });
+    mkdirSync(join(dir(), "powersync"), { recursive: true });
+    writeFileSync(join(dir(), ".env"), "CARETOOK_STACK=caretook-loop8\n");
+    writeFileSync(
+      join(dir(), "packages/data/src/db/migrations/meta/_journal.json"),
+      JSON.stringify({ entries: ENTRIES }),
+    );
+    writeFileSync(join(dir(), "powersync/sync-config.yaml"), CONFIG);
+  });
+  afterAll(() => rmSync(dir(), { recursive: true, force: true }));
+
+  // applied: the database's created_at rows, null for a query that fails. data: the
+  // diagnostics' data, null for none. containers: changes what docker inspect prints.
+  const behind = async ({
+    applied = [100, 200],
+    data = { active_sync_rules: { content: CONFIG } },
+    containers = (all) => all,
+    extra = {},
+  } = {}) => {
+    const server = createServer((req, res) => {
+      let body = "";
+      req.on("data", (d) => (body += d));
+      req.on("end", () => {
+        // The service leaves the text out unless it's asked for.
+        if (!data || !JSON.parse(body).sync_rules_content) res.statusCode = 500;
+        res.end(JSON.stringify({ data }));
+      });
+    });
+    await new Promise((r) => server.listen(0, "127.0.0.1", r));
+    const all = [container("postgres", 1), container("powersync", server.address().port)];
+    put("inspect", JSON.stringify(containers(all)));
+    rmSync(join(state, "applied"), { force: true });
+    if (applied) put("applied", applied.map((n) => `${n}\n`).join(""));
+    const child = spawn("bash", ["-c", `${HOOK} "$@"`, "hook", dir()], {
+      cwd: main,
+      env: { ...env, PATH: `${join(root, "behindbin")}:${env.PATH}`, ...extra },
+    });
+    let out = "";
+    for (const s of [child.stdout, child.stderr]) s.on("data", (d) => (out += d));
+    const status = await new Promise((r) => child.on("close", r));
+    server.closeAllConnections();
+    await new Promise((r) => server.close(r));
+    return { status, out };
+  };
+  const PASSES = { status: 0, out: "" };
+
+  it("passes a current stack, only reading its own containers", async () => {
+    expect(await behind()).toEqual(PASSES);
+    const seen = calls().trim().split("\n");
+    expect(seen).toHaveLength(2);
+    expect(seen[0]).toBe("docker inspect caretook-loop8-postgres-1 caretook-loop8-powersync-1");
+    expect(seen[1]).toMatch(/^docker exec caretook-loop8-postgres-1 psql .* SELECT /);
+  });
+
+  it("refuses a database that lacks a migration, even one older than its newest", async () => {
+    for (const [applied, tags] of [
+      [[100], "0001_two"],
+      [[200], "0000_one"],
+      [[], "0000_one, 0001_two"],
+    ]) {
+      const r = await behind({ applied });
+      expect(r.status).toBe(1);
+      expect(r.out).toBe(`caretook-loop8: its database lacks ${tags}\n`);
+    }
+  });
+
+  it("passes a database ahead of the worktree", async () => {
+    expect(await behind({ applied: [100, 200, 300] })).toEqual(PASSES);
+  });
+
+  it("refuses a PowerSync on another sync config, by its text", async () => {
+    const r = await behind({ data: { active_sync_rules: { content: OLD } } });
+    expect(r.status).toBe(1);
+    expect(r.out).toMatch(/^caretook-loop8: .*powersync\/sync-config\.yaml.*\n$/);
+    // Loading one that isn't the worktree's either, with the worktree's still active.
+    const loading = { active_sync_rules: { content: CONFIG }, deploying_sync_rules: { content: OLD } };
+    expect((await behind({ data: loading })).status).toBe(1);
+  });
+
+  it("names both on one line", async () => {
+    const r = await behind({ applied: [100], data: { active_sync_rules: { content: OLD } } });
+    expect(r.out).toMatch(/^.*0001_two; .*sync-config\.yaml.*\n$/);
+  });
+
+  const old = { active_sync_rules: { content: OLD } };
+  const trailing = { applied: [100], data: old };
+  it.each([
+    ["the worktree has no stack", { ...trailing, stack: "" }],
+    ["the project isn't a worktree's", { ...trailing, stack: "CARETOOK_STACK=caretook\n" }],
+    [
+      "the containers are stopped",
+      { ...trailing, containers: (all) => all.map((c) => ({ ...c, State: {} })) },
+    ],
+    ["there are no containers", { ...trailing, containers: () => [] }],
+    [
+      "the containers are another checkout's",
+      {
+        ...trailing,
+        containers: (all) =>
+          all.map((c) => ({ ...c, Config: { Labels: { "com.docker.compose.project.working_dir": root } } })),
+      },
+    ],
+    ["Docker doesn't answer", { ...trailing, extra: { FAKE_HANG: "1", CARETOOK_BEHIND_SECS: "1" } }],
+    ["the query fails", { applied: null }],
+    ["the diagnostics fail", { data: null }],
+    ["no config is active yet", { data: {} }],
+    ["the diagnostics give no text", { data: { active_sync_rules: {} } }],
+    ["the worktree's config is loading", { data: { ...old, deploying_sync_rules: { content: CONFIG } } }],
+    [
+      "PowerSync has only just started",
+      {
+        data: old,
+        containers: (all) =>
+          all.map((c) => ({ ...c, State: { Running: true, StartedAt: new Date().toISOString() } })),
+      },
+    ],
+  ])("passes when %s", async (_, { stack, ...o }) => {
+    if (stack !== undefined) writeFileSync(join(dir(), ".env"), stack);
+    expect(await behind(o)).toEqual(PASSES);
+  });
+
+  it("passes while the main checkout's stack.sh is older and has no such command", async () => {
+    const script = join(main, "scripts/project/stack.sh");
+    const now = readFileSync(script, "utf8");
+    writeFileSync(script, now.replace(/^ {2}behind\)$/m, "  other)"));
+    try {
+      expect(await behind(trailing)).toEqual(PASSES);
+    } finally {
+      writeFileSync(script, now);
+    }
+  });
+});
+
 describe("serve.sh", () => {
   it("runs with no core file present, and serves only a worktree with a stack", () => {
     const r = run("serve.sh", ["t-1"]);

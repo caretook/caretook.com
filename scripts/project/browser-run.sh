@@ -21,8 +21,8 @@
 # The checks read the caller's env: BASE, SEED_USER_PASSWORD, PG_CONTAINER and
 # SMOKE (1: only @smoke tests), as fixtures.mjs says.
 #
-# Before the first check, a worktree whose PowerSync may be older than its sync
-# config gets one warning on stderr (warn_stale_powersync). It only reports.
+# Before the first check, a worktree whose PowerSync may be older than its
+# service.yaml gets one warning on stderr (warn_stale_powersync). It only reports.
 set -euo pipefail
 # Caretook's own: it sources no core file.
 
@@ -98,11 +98,11 @@ older_than_config() {
 utc() { date -u -r "$1" +%FT%TZ 2>/dev/null || date -u -d "@$1" +%FT%TZ; }
 
 # warn_stale_powersync → one warning on stderr when this worktree's PowerSync may
-# be older than its config: it reads powersync/ only as it starts, so a merge's new
-# streams aren't served until a restart, and a sync check then fails on a column or
-# table that never arrives. It compares the container's start with the files'
-# modification times, not commit times: a merge brings an old commit in later. A
-# checkout that rewrites the same text also moves them, so it says "may".
+# be older than its service.yaml, which it reads only as it starts. (An older
+# sync-config.yaml refuses the server before any check: stack.sh behind.) It
+# compares the container's start with the file's modification time, not its commit
+# time: a merge brings an old commit in later. A checkout that rewrites the same
+# text also moves it, so it says "may".
 # The container is the stack's own, by the Compose project in the worktree's .env,
 # and must be running from this folder. It reads Docker (docker inspect, at most
 # 3 s) and changes nothing; with no stack, no Docker, no config, a time it can't
@@ -116,11 +116,8 @@ warn_stale_powersync() (
   source "$facts" || exit 0
   proj=$(stack_project "$top")
   [[ -n $proj ]] || exit 0
-  changed=0 file=""
-  for f in sync-config.yaml service.yaml; do
-    t=$(mtime "$top/powersync/$f") && ((t > changed)) && changed=$t file=powersync/$f
-  done
-  [[ -n $file ]] || exit 0
+  file=powersync/service.yaml
+  changed=$(mtime "$top/$file") || exit 0
   # node bounds the call (macOS has no timeout command).
   IFS='|' read -r running started dir < <(node -e '
     const r = require("node:child_process").spawnSync(process.argv[1], process.argv.slice(2),
@@ -132,7 +129,7 @@ warn_stale_powersync() (
   [[ $(cd "$dir" 2>/dev/null && pwd -P) == "$(cd "$top" && pwd -P)" ]] || exit 0
   started=$(iso_epoch "$started")
   older_than_config "$started" "$changed" || exit 0
-  echo "warning: this worktree's PowerSync may be older than its sync config: $proj-powersync-1 started $(utc "$started"), $file changed $(utc "$changed"). A sync step may fail for that alone. It reads the new one after: docker compose restart powersync (in $top)" >&2
+  echo "warning: this worktree's PowerSync may be older than its config: $proj-powersync-1 started $(utc "$started"), $file changed $(utc "$changed"). A sync step may fail for that alone. It reads the new one after: docker compose restart powersync (in $top)" >&2
 )
 
 warn_stale_powersync </dev/null || true
