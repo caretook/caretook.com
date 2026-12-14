@@ -3,6 +3,7 @@ import type { PrepEntry, PrepPeriod, VisitPrepData, VisitWindow } from "./visitP
 
 import { ENGLISH, visitText, wordsOf } from "@caretook/data/i18n";
 import { serverText } from "@caretook/data/i18n/server";
+import { clockText } from "@caretook/data/domain";
 import { resolveUnits } from "@caretook/data/schema";
 import { describe, expect, it } from "vitest";
 import { hasVisitPrep, visitPrepHeading, visitPrepSection } from "./visitPrep";
@@ -280,7 +281,7 @@ describe("medications, in English and Spanish", () => {
     };
     expect(line({ entries: [entry("medicationChange", DURING, { details })] })).toEqual([
       "AM moved 8:00 → 8:30 (Nov 2)",
-      "AM: pasó de 8:00 a 8:30 (2 nov)",
+      `AM: pasó de ${clockText("08:00", SPANISH)} a ${clockText("08:30", SPANISH)} (2 nov)`,
     ]);
   });
 
