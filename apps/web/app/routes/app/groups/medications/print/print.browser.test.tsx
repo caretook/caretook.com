@@ -445,10 +445,23 @@ describe("the weekly chart", () => {
 
   // The narrowest width and the dark theme at once: the hardest fit and black on white.
   test.each([[420, "dark"]] as const)(
-    "printed at %i (%s theme): no frame or controls, within the page, black on white, on a landscape page",
+    "printed at %i (%s theme): no frame or controls, within the page, each dose's time inside its day's box, black on white, on a landscape page",
     async (width, theme) => {
-      await open(`${MEDS}/print/week`, { width, theme });
+      // One dose a day at ten at night: the widest a time gets ("10:00 PM").
+      const NIGHTLY = fx.medication({
+        name: "Melatonin",
+        strength: "3 mg",
+        dose: "1 tablet",
+        schedule: {
+          type: "interval",
+          everyMinutes: 1440,
+          from: "due",
+          startsAt: new Date(`${monday()}T22:00:00`).toISOString(),
+        },
+      });
+      await open(`${MEDS}/print/week`, { width, theme, fixtures: [world(), NIGHTLY] });
       await waitUntil(onWeek, "the weekly chart");
+      await waitUntil(() => !!document.querySelector("main [data-week-time]"), "the nightly dose's times");
       await commands.media("print");
       const layout = printLayout("[data-week-sheet]", "th[data-week-day]");
       expect(layout).toMatchObject({
@@ -459,6 +472,19 @@ describe("the weekly chart", () => {
         pageFits: true,
         ...BLACK_ON_WHITE,
       });
+      const times = [...document.querySelectorAll<HTMLElement>("main [data-week-time]")];
+      expect(times).toHaveLength(7);
+      expect(times[0]?.textContent).toBe(clockAs("22:00"));
+      expect(times[0]?.textContent).toMatch(/^10:00\sPM$/);
+      // The text's own lines, not its element's box, which stays in the cell while its text runs out.
+      const outside = times.filter((time) => {
+        const cell = time.closest("td")!.getBoundingClientRect();
+        const text = document.createRange();
+        text.selectNodeContents(time);
+        const lines = [...text.getClientRects()];
+        return !lines.length || lines.some((l) => l.left < cell.left || l.right > cell.right);
+      });
+      expect(outside.map((time) => time.textContent)).toEqual([]);
       const box = document.querySelector<HTMLElement>("main td[data-week-cell] [data-week-mark]");
       expect(box && getComputedStyle(box).borderTopColor).toBe("rgb(0, 0, 0)");
       // Its page is the landscape `@page weekly`.
