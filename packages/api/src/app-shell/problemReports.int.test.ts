@@ -59,7 +59,14 @@ describe("problemReports.send", () => {
     const sent = (await mailTo(DEV_SUPPORT_EMAIL)).filter((m) => m.text.includes(input.id));
     expect(sent).toHaveLength(1);
     expect(sent[0]!.text).toContain(`/admin/reports/${input.id}`);
-    for (const part of [mail!.subject, mail!.text, mail!.html, sent[0]!.subject, sent[0]!.text, sent[0]!.html])
+    for (const part of [
+      mail!.subject,
+      mail!.text,
+      mail!.html,
+      sent[0]!.subject,
+      sent[0]!.text,
+      sent[0]!.html,
+    ])
       for (const secret of [words, me.user.name, me.user.email]) expect(part).not.toContain(secret);
   });
 
