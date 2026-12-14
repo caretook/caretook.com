@@ -1,6 +1,6 @@
 # Caretook: Project Context
 
-The **core**: rules every session needs, and pointers to role and area docs (_Area index_). History: `pnpm log`. ✅ built · 🟡 proposed · ❓ open.
+The **core**: rules every session needs, and pointers to role and area docs (_Area index_). ✅ built · 🟡 proposed · ❓ open.
 
 ## Working rules
 
@@ -45,7 +45,7 @@ Caretook: mobile-first tools for caretakers: a timeline (real-time **and** offli
 
 ## Commands
 
-From the repo root, after `nvm use`: `pnpm dev`, `build`, `build:native`; `pnpm datastore:start` (migrate, seed), `reset`, `generate`, `start:test`; `pnpm lint`, `format`, `typecheck`, `test`, and `pnpm check` (all of them); `pnpm log` (no backlog commits unless `--grep`); `pnpm docs:budget`, `build:budget`; `risa backlog`, `risa` (`risa help`); `pnpm deploy:env`, `db:roles`, `db:access` ([ops](ops/runbook.md)); `pnpm hooks:install` (once).
+From the repo root, after `nvm use`: `pnpm dev`, `build`, `build:native`; `pnpm datastore:start` (migrate, seed), `reset`, `generate`, `start:test`; `pnpm lint`, `format`, `typecheck`, `test`, and `pnpm check` (all of them); `test:jot` (Jot's); `pnpm log` (no backlog commits unless `--grep`); `pnpm docs:budget`, `build:budget`; `risa backlog`, `risa help`; `pnpm deploy:env`, `db:roles`, `db:access` ([ops](ops/runbook.md)); `pnpm hooks:install` (once).
 
 ## Area index
 
