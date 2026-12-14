@@ -28,6 +28,8 @@ import { refuse } from "~/lib/core/api";
 import * as newPassSheet from "./new/route";
 import { PASS_FIELD } from "./passActions";
 import { zonedInstant } from "@caretook/data/domain";
+import { clockText } from "@caretook/data/domain";
+import { activeWords } from "~/lib/i18n/useWords";
 import { clockTime, PASS_REWRITE_METADATA, passOtherSlotsIssue, passTimingText } from "@caretook/data/schema";
 import { textContrast } from "../../../../../../test/contrast";
 
@@ -608,7 +610,9 @@ describe("today on the tab, on a fixed clock", () => {
       await openToday(role, [ZC_AGAIN]);
       await expect
         .poll(() => warnings(LATE.id))
-        .toEqual([`Zc 5 mg: Given twice: ${clockTime(clockAt(-2))} and ${clockTime(clockAt(-1))}`]);
+        .toEqual([
+          `Zc 5 mg: Given twice: ${clockText(clockAt(-2), activeWords())} and ${clockText(clockAt(-1), activeWords())}`,
+        ]);
       expect(state(LATE.id)?.querySelector("[data-extra-dose-badge]")?.textContent).toBe("Double dose");
       expect(state(ROUNDS.id)?.querySelector("[data-extra-dose]")).toBeNull();
       if (role === "viewer") {
@@ -668,7 +672,9 @@ describe("today on the tab, on a fixed clock", () => {
         await expect.poll(() => badge(COMFORT_ID)).toBe("Due");
         expect(shownTiming(COMFORT_ID)).toBe(passTimingText(every4(from)));
         expect(state(COMFORT_ID)?.querySelector("[data-pass-time]")).toBeNull();
-        expect(givenAll(COMFORT_ID)?.getAttribute("aria-label")).toContain(clockTime(clockAt(-5)));
+        expect(givenAll(COMFORT_ID)?.getAttribute("aria-label")).toContain(
+          clockText(clockAt(-5), activeWords()),
+        );
         await userEvent.click(await found(() => givenAll(COMFORT_ID)));
         const logged = async () =>
           (await doses(device))

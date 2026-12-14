@@ -7,6 +7,7 @@ import { fixClock, waitUntil } from "../../../../../test/found";
 import { fx, medicationPass, pgJson, TEST_GROUP, TEST_TIME_ZONE } from "../../../../../test/fixtures";
 import { addDays, dayInZone, timeInZone, zonedInstant } from "@caretook/data/domain";
 import { doseWarningText, nothingAtThatTime } from "@caretook/data/schema";
+import { activeWords } from "~/lib/i18n/useWords";
 import { passGivesText } from "~/components/quick-entry/quickEntryCards";
 import { runActions } from "~/lib/assistant/quickEntry.sync";
 import { clearUndo } from "~/lib/medications/passUndo";
@@ -97,7 +98,7 @@ const box = () => page.getByRole("textbox", { name: "What happened?" });
 const NOTICE = passGivesText("Comfort");
 /** The Dose sheet's warning on a dose card whose 10:00 dose was saved at `givenAt`. */
 const alreadyGiven = (givenAt: string) =>
-  doseWarningText({ type: "alreadyGiven", time: "10:00", givenAt }, TEST_TIME_ZONE);
+  doseWarningText({ type: "alreadyGiven", time: "10:00", givenAt }, TEST_TIME_ZONE, activeWords());
 
 /** Types the line and waits for a card naming each of `names`, in order. */
 const type = async (device: { settle: () => Promise<unknown> }, line: string, ...names: string[]) => {

@@ -292,8 +292,8 @@ export default {
       monthly_other: "meses",
     },
     reminderLead: {
-      eveningBefore: "La noche anterior, a las 18:00",
-      morningOf: "La mañana del mismo día, a las 7:00",
+      eveningBefore: "La noche anterior, a las {{time}}",
+      morningOf: "La mañana del mismo día, a las {{time}}",
       "120": "2 h antes",
       "60": "1 h antes",
       "30": "30 min antes",

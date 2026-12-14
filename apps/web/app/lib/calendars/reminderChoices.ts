@@ -2,7 +2,7 @@ import type { Words } from "@caretook/data/i18n";
 import type { ReminderLead } from "@caretook/data/schema";
 
 import { MAX_REMINDER_LEADS } from "@caretook/data/schema";
-import { REMINDER_LEADS } from "@caretook/data/domain";
+import { clockText, REMINDER_LEADS } from "@caretook/data/domain";
 import { connections, labelWords } from "@caretook/data/i18n";
 import { reminderLead } from "@caretook/data/labels/calendars";
 import { activeWords } from "../i18n/useWords";
@@ -15,6 +15,17 @@ import { activeWords } from "../i18n/useWords";
 export const leadsCapNote = (words: Words = activeWords()) =>
   words.of(connections)("calendar.reminders.cap", { max: MAX_REMINDER_LEADS });
 
+/** The hours the two timed leads send at; `reminderPlan.ts` (in `@caretook/data/domain`) is where they are planned. */
+const LEAD_HOURS = { eveningBefore: "18:00", morningOf: "07:00" } as const;
+
+/** A lead's label, its hour (where it has one) read by the locale: "The evening before, at 6:00 PM". */
+export const leadLabel = (lead: ReminderLead, words?: Words): string => {
+  const label = labelWords({ reminderLead }, `${lead}`, words);
+  return lead === "eveningBefore" || lead === "morningOf"
+    ? label.replace("{{time}}", clockText(LEAD_HOURS[lead], words))
+    : label;
+};
+
 export type LeadChoice = { lead: ReminderLead; label: string; checked: boolean; disabled: boolean };
 
 /** Each lead as a checkbox: once three are picked, the others wait. */
@@ -24,7 +35,7 @@ export const leadChoices = (leads: readonly ReminderLead[], words?: Words): Lead
     const checked = leads.includes(lead);
     return {
       lead,
-      label: labelWords({ reminderLead }, `${lead}`, words),
+      label: leadLabel(lead, words),
       checked,
       disabled: !checked && full,
     };

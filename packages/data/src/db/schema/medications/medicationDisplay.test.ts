@@ -27,6 +27,7 @@ import {
   passMovedText,
   passStateText,
   passTitle,
+  clockAt,
 } from "./medicationDisplay";
 import { REMOVED_PASS } from "./medicationPass";
 import {
@@ -542,5 +543,78 @@ describe("passMovedText (check-migration slice 11)", () => {
     expect(passMovedText({ ...moved, beforeTime: "12:00", afterTime: "12:30" })).toBe(
       "Lunch moved 12:00 → 12:30",
     );
+  });
+});
+
+describe("the medication sentences follow the clock (B-2079)", () => {
+  const US = wordsOf(serverText("en"), "en", "en-US");
+  const plain = (text: string | null | undefined) => (text ?? "").replaceAll("\u202f", " ");
+  const given = "2026-11-19T20:05:00.000Z";
+  const slot = (time: string) => ({ time, state: "due" as const, medication: { name: "Metformin" } });
+  const slots = [{ time: "08:00" }, { time: "20:00" }];
+  const moved = { change: "passMoved" as const, passId: NOON, passName: "Lunch", medicationIds: [MED] };
+
+  it("reads AM or PM with en-US words, and as before with none", () => {
+    const both = (
+      none: string | null | undefined,
+      us: string | null | undefined,
+      before: string,
+      after: string,
+    ) => {
+      expect(none).toBe(before);
+      expect(plain(us)).toBe(after);
+    };
+    both(
+      scheduleText({ type: "scheduled", slots }),
+      scheduleText({ type: "scheduled", slots }, [], null, US),
+      "8:00 and 20:00",
+      "8:00 AM and 8:00 PM",
+    );
+    both(
+      doseSlotText({ scheduledFor: "20:00" }),
+      doseSlotText({ scheduledFor: "20:00" }, US),
+      "20:00 dose",
+      "8:00 PM dose",
+    );
+    const before = { type: "scheduled" as const, slots: [{ time: "08:00" }] };
+    const after = { type: "scheduled" as const, slots: [{ time: "08:00" }, { time: "14:00" }] };
+    both(
+      scheduleChangeParts(before, after)?.join(),
+      scheduleChangeParts(before, after, [], US)?.join(),
+      "added 14:00",
+      "added 2:00 PM",
+    );
+    both(
+      passMovedText({ ...moved, beforeTime: "08:00", afterTime: "20:30" }),
+      passMovedText({ ...moved, beforeTime: "08:00", afterTime: "20:30" }, US),
+      "Lunch moved 8:00 → 20:30",
+      "Lunch moved 8:00 AM → 8:30 PM",
+    );
+    both(
+      missedText([slot("20:00")]),
+      missedText([slot("20:00")], US),
+      "Missed yesterday: Metformin at 20:00",
+      "Missed yesterday: Metformin at 8:00 PM",
+    );
+    both(
+      dueSlotLabel(slot("20:00")),
+      dueSlotLabel(slot("20:00"), US),
+      "Metformin · 20:00 dose",
+      "Metformin · 8:00 PM dose",
+    );
+    both(
+      givenAllLabel({ name: "Evening", slots: [], time: "20:00" }),
+      givenAllLabel({ name: "Evening", slots: [], time: "20:00" }, US),
+      "Given all: Evening, 20:00",
+      "Given all: Evening, 8:00 PM",
+    );
+    const warning = { type: "alreadyGiven" as const, time: "20:00", givenAt: given };
+    expect(doseWarningText(warning, "UTC")).toContain("20:05");
+    expect(plain(doseWarningText(warning, "UTC", US))).toContain("8:05 PM");
+    expect(clockAt(given, "UTC")).toBe("20:05");
+    expect(plain(clockAt(given, "UTC", US))).toBe("8:05 PM");
+    expect(
+      plain(slotStateText({ state: "given", dose: { occurredAt: given } } as never, "UTC", US)),
+    ).toContain("8:05 PM");
   });
 });

@@ -8,6 +8,7 @@ import { doseRecord } from "./doseRecord";
 import { duePasses, givenAllWrites, passLogIdFor, passRoundId, slotIdReach } from "./duePasses";
 import { passMoved, scheduleWithPasses } from "./medicationPass";
 import { doseWarningText, nextAllowedText } from "./medicationDisplay";
+import { clockText } from "../../../domain/core/clockText";
 import { serverText } from "../../../i18n/server";
 import { wordsOf } from "../../../i18n/words";
 
@@ -436,6 +437,8 @@ describe("an as-needed least gap between doses", () => {
   const warn = (due: ReturnType<typeof dueDoses>, now: Date, occurredAt?: string) =>
     doseWarnings(due, { medicationId: "p", status: "given", occurredAt: occurredAt ?? null }, now);
   const SPANISH = wordsOf(serverText("es", { throwOnMissing: true }), "es");
+  /** A stored time as the Spanish words write it. */
+  const es = (time: string) => clockText(time, SPANISH);
 
   it("allows the next dose the gap after the latest given one, then shows nothing", () => {
     const doses = [dose("p", iso(10))];
@@ -528,10 +531,10 @@ describe("an as-needed least gap between doses", () => {
   it("words the next dose, today and tomorrow, in English and Spanish", () => {
     const today = run([gapped(240)], [dose("p", iso(10))], at(12));
     expect(nextAllowedText(item(today), today)).toBe("Next dose from 14:00");
-    expect(nextAllowedText(item(today), today, SPANISH)).toBe("Próxima dosis desde: 14:00");
+    expect(nextAllowedText(item(today), today, SPANISH)).toBe(`Próxima dosis desde: ${es("14:00")}`);
     const late = run([gapped(240)], [dose("p", iso(22))], at(23));
     expect(nextAllowedText(item(late), late)).toBe("Next dose from 2:00 tomorrow");
-    expect(nextAllowedText(item(late), late, SPANISH)).toBe("Próxima dosis desde: mañana, 2:00");
+    expect(nextAllowedText(item(late), late, SPANISH)).toBe(`Próxima dosis desde: mañana, ${es("02:00")}`);
     const passed = run([gapped(240)], [dose("p", iso(10))], at(14));
     expect(nextAllowedText(item(passed), passed)).toBeNull();
   });
@@ -542,10 +545,10 @@ describe("an as-needed least gap between doses", () => {
     expect(doseWarningText(hours, LA)).toBe("Given at 23:00. At least 4 hours between doses.");
     expect(doseWarningText(hour, LA)).toBe("Given at 23:00. At least 1 hour between doses.");
     expect(doseWarningText(hours, LA, SPANISH)).toBe(
-      "Se dio (23:00). Deben pasar al menos 4 horas entre dosis.",
+      `Se dio (${es("23:00")}). Deben pasar al menos 4 horas entre dosis.`,
     );
     expect(doseWarningText(hour, LA, SPANISH)).toBe(
-      "Se dio (23:00). Debe pasar al menos 1 hora entre dosis.",
+      `Se dio (${es("23:00")}). Debe pasar al menos 1 hora entre dosis.`,
     );
   });
 });

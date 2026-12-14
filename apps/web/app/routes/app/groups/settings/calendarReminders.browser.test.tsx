@@ -7,7 +7,9 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { forgetCalendarSettings, withChange } from "~/lib/calendars/calendarSettings";
 import { connections } from "@caretook/data/i18n";
+import { clockText } from "@caretook/data/domain";
 import { leadsCapNote } from "~/lib/calendars/reminderChoices";
+import { activeWords } from "~/lib/i18n/useWords";
 import * as calendar from "./calendar/route";
 import * as settingsLayout from "./layout/route";
 import { apiCalls } from "../../../../../test/api";
@@ -21,6 +23,11 @@ import { fx, TEST_GROUP } from "../../../../../test/fixtures";
 // (and what the sweep sends) is in the integration tests.
 
 const { explained: REMINDERS_EXPLAINED, todosNote: TODOS_NOTE } = connections.text.calendar.reminders;
+
+// The two timed leads read by the browser's locale (a narrow no-break space before AM or PM, made plain here).
+const hour = (time: string) => clockText(time, activeWords()).replace(/\u202f/g, " ");
+const EVENING = `The evening before, at ${hour("18:00")}`;
+const MORNING = `The morning of, at ${hour("07:00")}`;
 
 const BASE = "/app/groups/:groupId/settings";
 const ROUTES: DeviceRoute[] = [
@@ -94,9 +101,9 @@ describe("the Reminders card", () => {
     await userEvent.click(onSwitch());
     await expect.poll(() => updates(server)).toEqual([{ groupId: TEST_GROUP.id, remindersOn: true }]);
     await expect.element(onSwitch()).toBeChecked();
-    await expect.element(lead("The evening before, at 18:00")).toBeChecked();
+    await expect.element(lead(EVENING)).toBeChecked();
     await expect.element(lead("1 h before")).toBeChecked();
-    for (const name of ["The morning of, at 7:00", "2 h before", "30 min before"]) {
+    for (const name of [MORNING, "2 h before", "30 min before"]) {
       await expect.element(lead(name)).not.toBeChecked();
     }
     await expect.element(page.getByText("Saved.")).toBeVisible();
@@ -106,16 +113,16 @@ describe("the Reminders card", () => {
       .poll(() => updates(server).at(-1))
       .toEqual({ groupId: TEST_GROUP.id, reminderLeads: ["eveningBefore", 60, 30] });
     await expect.element(lead("30 min before")).toBeChecked();
-    await expect.element(lead("The morning of, at 7:00")).toBeDisabled();
+    await expect.element(lead(MORNING)).toBeDisabled();
     await expect.element(lead("2 h before")).toBeDisabled();
     await expect.element(page.getByText(leadsCapNote())).toBeVisible();
 
     // Dropping one frees the others.
-    await userEvent.click(lead("The evening before, at 18:00"));
+    await userEvent.click(lead(EVENING));
     await expect
       .poll(() => updates(server).at(-1))
       .toEqual({ groupId: TEST_GROUP.id, reminderLeads: [60, 30] });
-    await expect.element(lead("The morning of, at 7:00")).toBeEnabled();
+    await expect.element(lead(MORNING)).toBeEnabled();
     await expect.element(lead("2 h before")).toBeEnabled();
   });
 
@@ -123,7 +130,7 @@ describe("the Reminders card", () => {
     const server = calendarServer("viewer", { remindersOn: true, reminderLeads: ["morningOf"] });
     await open({ role: "viewer", api: server.api });
     await expect.element(onSwitch()).toBeChecked();
-    await expect.element(lead("The morning of, at 7:00")).toBeChecked();
+    await expect.element(lead(MORNING)).toBeChecked();
 
     await userEvent.click(onSwitch());
     await expect.poll(() => updates(server)).toEqual([{ groupId: TEST_GROUP.id, remindersOn: false }]);

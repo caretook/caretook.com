@@ -1,4 +1,6 @@
+import { clockText } from "@caretook/data/domain";
 import { describe, expect, it } from "vitest";
+import { activeWords } from "~/lib/i18n/useWords";
 import {
   changeText,
   doseText,
@@ -147,8 +149,9 @@ describe("medicationEntryText", () => {
       afterTime: "08:30",
       medicationIds: [M],
     };
+    const words = activeWords();
     expect(medicationEntryText({ kind: "medicationChange", details })).toEqual({
-      what: "Morning moved 8:00 → 8:30",
+      what: `Morning moved ${clockText("08:00", words)} → ${clockText("08:30", words)}`,
       note: null,
       standalone: true,
     });
