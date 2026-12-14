@@ -12,7 +12,6 @@ import { PassExtraDoseWarnings } from "./ExtraDoseWarning";
 import { usePassLog } from "./usePassLog";
 import type { DoseSlot, DuePass, PassState } from "@caretook/data/schema";
 import {
-  clockTime,
   givenAllLabel,
   medicationTitle,
   passLoggedText,
@@ -68,7 +67,7 @@ export function PassCard({
 
   return (
     <section
-      aria-label={t("pass.label", { pass: title, time: clockTime(pass.time) })}
+      aria-label={t("pass.label", { pass: title, time: clockText(pass.time, words) })}
       className="rounded-box border-base-300 bg-base-100 border"
       data-pass={pass.key}
       data-pass-state={pass.state}
@@ -78,7 +77,7 @@ export function PassCard({
         <div className="min-w-0 flex-1">
           <h3 className={TITLE_SECTION}>
             <span data-pass-name>{title}</span>{" "}
-            <time className="text-muted font-normal tabular-nums">{clockTime(pass.time)}</time>
+            <time className="text-muted font-normal tabular-nums">{clockText(pass.time, words)}</time>
           </h3>
           <p className="text-muted text-sm" data-pass-summary>
             {logged ??
