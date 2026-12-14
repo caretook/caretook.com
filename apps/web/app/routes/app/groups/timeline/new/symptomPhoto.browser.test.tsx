@@ -241,10 +241,13 @@ describe("a photo picked while logging a symptom", () => {
     const failed = (userId: string) => [...(failedFiles(userId, TEST_GROUP.id, entryId) ?? [])];
     /** A file that can't be read, its reading held until `fail()`. */
     const unreadable = (name: string) => {
-      const held = Promise.withResolvers<ArrayBuffer>();
-      const read = vi.fn(() => held.promise);
+      let fail = () => {};
+      const held = new Promise<ArrayBuffer>((_resolve, reject) => {
+        fail = () => reject(new Error("Fictional unreadable file"));
+      });
+      const read = vi.fn(() => held);
       const file = Object.assign(new File(["Fictional"], name), { arrayBuffer: read });
-      return { file, read, fail: () => held.reject(new Error("Fictional unreadable file")) };
+      return { file, read, fail };
     };
     const attach = (file: File, id?: string) =>
       attachSymptomFile(device.db, TEST_GROUP.id, entryId, file, id);

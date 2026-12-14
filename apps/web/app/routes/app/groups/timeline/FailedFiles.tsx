@@ -1,5 +1,6 @@
 import type { MouseEvent } from "react";
 import type { SyncDb } from "~/lib/sync";
+import type { EntryRow } from "~/lib/timeline/timeline.sync";
 import type { EntryFileRefusal } from "../entry/useAddEntryFile";
 
 import { common, timelineForms } from "@caretook/data/i18n";
@@ -76,7 +77,7 @@ export async function attachSymptomFile(
   if (before) settle({ ...before, busy: true });
   try {
     if (before) {
-      const [live] = await readRows(db, liveEntryQuery(entryId, groupId));
+      const [live] = await readRows<EntryRow>(db, liveEntryQuery(entryId, groupId));
       if (!live) return settle();
       if (!wanted()) return;
     }
@@ -101,22 +102,12 @@ export async function attachSymptomFile(
 }
 
 /**
- * On a symptom's row, for whoever may change it: a notice per file that
- * couldn't be attached, saying why. Retry only when the device couldn't store
- * it (the other reasons fail every time), Dismiss always. The toast speaks, so
- * the notice is no live region.
+ * Keeps focus on the row when a press takes its button away: a retry turns
+ * Retry off and it goes with its notice, as Dismiss does. Focus then goes to
+ * the notice's first button if it's still there, else to the row's link.
+ * Returns what to call with the file's id on each press.
  */
-export function FailedFiles({ entryId }: { entryId: string }) {
-  const { id: groupId, userId } = useGroup();
-  const t = useText(timelineForms);
-  const kit = useText(common);
-  const failed = useSyncExternalStore(
-    subscribe,
-    () => failedFiles(userId, groupId, entryId),
-    () => undefined,
-  );
-
-  // The pressed button that had focus: a retry turns it off, and it goes with its notice.
+function usePressedFocus(failed: FailedFileMap | undefined) {
   const pressed = useRef<{ id: string; row: HTMLElement | null } | null>(null);
   const press = (id: string, e: MouseEvent<HTMLElement>) => {
     const had = document.activeElement === e.currentTarget;
@@ -131,6 +122,25 @@ export function FailedFiles({ entryId }: { entryId: string }) {
     const to = failed?.has(was.id) ? `[data-failed-file="${was.id}"] button` : ":scope > a";
     was.row?.querySelector<HTMLElement>(to)?.focus({ preventScroll: true });
   }, [failed]);
+  return press;
+}
+
+/**
+ * On a symptom's row, for whoever may change it: a notice per file that
+ * couldn't be attached, saying why. Retry only when the device couldn't store
+ * it (the other reasons fail every time), Dismiss always. The toast speaks, so
+ * the notice is no live region.
+ */
+export function FailedFiles({ entryId }: { entryId: string }) {
+  const { id: groupId, userId } = useGroup();
+  const t = useText(timelineForms);
+  const kit = useText(common);
+  const failed = useSyncExternalStore(
+    subscribe,
+    () => failedFiles(userId, groupId, entryId),
+    () => undefined,
+  );
+  const press = usePressedFocus(failed);
 
   if (!failed) return null;
   return [...failed].map(([id, { file, refusal, reason, busy }]) => (
