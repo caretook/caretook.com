@@ -17,4 +17,7 @@ export const DOCUMENTS_PERMISSIONS = {
 
   // A group's wrapped file key: the document service alone, as the system.
   groupFileKeySchema: SYSTEM_ONLY_SCHEMA,
+
+  // Deleted groups' stored objects: queued by the group's deletion, removed by the daily purge.
+  storedFileRemovalSchema: SYSTEM_ONLY_SCHEMA,
 } as const satisfies PartialPermissions;
