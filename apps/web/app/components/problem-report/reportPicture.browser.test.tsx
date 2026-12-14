@@ -1,9 +1,11 @@
 import type { DeviceOptions } from "../../../test/device";
+import type * as Load from "./loadReportSheet";
 
 import { problemReportSendZSchema } from "@caretook/data/domain";
 import { common, problemReport } from "@caretook/data/i18n";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { SUPPORT_EMAIL } from "~/lib/app-shell/supportEmail";
 import { keepReport, updateReport, waitingReports } from "~/lib/app-shell/waitingReports";
 import { fromBase64Url, sniffType } from "~/lib/documents/documentFile";
 import { textOf } from "~/lib/i18n/text";
@@ -21,8 +23,8 @@ import { PROBE } from "../../../test/probe";
 
 /** Holds the sheet's code back, so two asks for it overlap. */
 const gate = vi.hoisted(() => ({ wait: Promise.resolve() as Promise<void> }));
-vi.mock("./loadReportSheet", async (importOriginal) => {
-  const original = await importOriginal<typeof import("./loadReportSheet")>();
+vi.mock("./loadReportSheet", async () => {
+  const original = await vi.importActual<typeof Load>("./loadReportSheet");
   return { default: () => gate.wait.then(() => original.default()) };
 });
 
@@ -155,7 +157,9 @@ describe("the picture on the sheet", () => {
       throw new TypeError("Failed to fetch");
     };
     await send();
-    await expect.element(failed("unreachable")).toHaveTextContent(/remove the picture/);
+    await expect
+      .element(failed("unreachable"))
+      .toHaveTextContent(t("unreachablePicture", { email: SUPPORT_EMAIL }));
     await send();
     await expect.poll(() => sent.length).toBe(2);
     await expect.element(failed("unreachable")).toBeVisible();
@@ -201,7 +205,7 @@ describe("one sheet", () => {
           browser: null,
           os: null,
           online: true,
-          sync: { state: "ok", waiting: 0 },
+          sync: { state: "ok" as const, waiting: 0 },
           errorCodes: [],
         },
       },

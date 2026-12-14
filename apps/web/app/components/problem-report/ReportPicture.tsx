@@ -1,7 +1,7 @@
-import { PROBLEM_PICTURE_MAX_BYTES } from "@caretook/data/domain";
+import { PROBLEM_PICTURE_MAX_BYTES, toBase64 } from "@caretook/data/domain";
 import { problemReport } from "@caretook/data/i18n";
 import { ImagePlus } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, Message, Notice } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 
@@ -31,14 +31,9 @@ export function ReportPicture({
   const hidden = useRef<HTMLInputElement>(null);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [reading, setReading] = useState(false);
-  const [url, setUrl] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!picture) return setUrl(null);
-    const made = URL.createObjectURL(new Blob([picture], { type: "image/jpeg" }));
-    setUrl(made);
-    return () => URL.revokeObjectURL(made);
-  }, [picture]);
+  // A data address, which the page may show and which needs no clean-up.
+  const url = useMemo(() => (picture ? `data:image/jpeg;base64,${toBase64(picture)}` : null), [picture]);
 
   // The sheet's "Discard changes?" reads fields, and counts a change only if a
   // press or an edit caused it: this lands after the picture was prepared.
