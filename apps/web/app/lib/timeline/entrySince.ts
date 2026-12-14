@@ -49,10 +49,10 @@ export const sinceText = (since: EntrySince, words: Words, style: "short" | "lon
 /**
  * A day's heading when all its rows are since entries: the long text when
  * they agree, the year alone when they differ; null when any row has none
- * (the day stays) or there are none.
+ * (a care period marker is passed as null; the day stays) or there are none.
  */
-export const sinceHeading = (entries: readonly SinceEntry[], words: Words): string | null => {
-  const sinces = entries.map(entrySince);
+export const sinceHeading = (entries: readonly (SinceEntry | null)[], words: Words): string | null => {
+  const sinces = entries.map((entry) => (entry ? entrySince(entry) : null));
   const first = sinces[0];
   if (!first || sinces.some((since) => since === null)) return null;
   const texts = new Set(sinces.map((since) => sinceText(since!, words, "long")));

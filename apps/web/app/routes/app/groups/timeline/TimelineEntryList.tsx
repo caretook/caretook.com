@@ -243,6 +243,11 @@ export function TimelineEntryList({
     unfiltered && data.days.length === 0
       ? sectionAccent("timeline", { easy: easy || group.easyRole })
       : undefined;
+  const since = (items: (typeof days)[number]["entries"]) =>
+    sinceHeading(
+      items.map((it) => (it.type === "entry" ? it.entry : null)),
+      words,
+    );
   const sections =
     adding && reachesToday && days[0]?.key !== todayKey
       ? [
@@ -407,8 +412,8 @@ export function TimelineEntryList({
             {day.key === data.jump?.noticeDay && <div className="mb-4">{jumpNotice}</div>}
             <DayHeader
               dayKey={day.key}
-              label={sinceHeading(day.entries, words) ?? day.label}
-              short={sinceHeading(day.entries, words) ?? day.short}
+              label={since(day.entries) ?? day.label}
+              short={since(day.entries) ?? day.short}
               newestAt={day.entries[0]?.occurredAt}
               groupId={groupId}
               periods={data.periods}
