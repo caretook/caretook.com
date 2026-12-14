@@ -27,6 +27,8 @@ import { JOT, READER_REFUSAL } from "./quickEntryCopy";
 
 const ALVAREZ = fx.provider({ name: "Dr. Elena Alvarez" });
 const LEE = fx.provider({ name: "Dr. Sandra Lee" });
+/** A note of yours from before: only your first stays where Jot was opened. */
+const EARLIER = fx.note({ title: "Slept well" });
 const HOME = appUrls.timeline(TEST_GROUP.id);
 const NEW_EVENT = appUrls.newEntry(TEST_GROUP.id, "event");
 const NEW_NOTE = appUrls.newEntry(TEST_GROUP.id, "note");
@@ -102,7 +104,7 @@ const atHome = async (role: GroupRole) => {
     // Wide: a phone's entry page has no tab bar, so only the keys open Jot there.
     width: 900,
     role: null,
-    fixtures: [me(role), ALVAREZ, LEE],
+    fixtures: [me(role), ALVAREZ, LEE, EARLIER],
   });
 };
 
@@ -165,9 +167,11 @@ const back = async (device: Device, url: string | RegExp) => {
     .poll(() => device.location())
     .toEqual(typeof url === "string" ? url : expect.stringMatching(url));
 };
+/** What the test wrote. */
 const entries = (device: Device) =>
   device.query<{ id: string; kind: string; title: string | null; place: string | null }>(
-    "SELECT id, kind, title, place FROM timeline_entry ORDER BY created_at",
+    "SELECT id, kind, title, place FROM timeline_entry WHERE id <> ? ORDER BY created_at",
+    [EARLIER.id],
   );
 
 /** The first draft has its own address: text saves as it is typed, a title or place as the field is left. */

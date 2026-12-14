@@ -578,6 +578,18 @@ export const opensEntryPage = (cards: readonly QuickEntryCard[]) => {
   return openAfterSave(cardActions(rest).map(({ action }) => ({ type: action.type, ids: [""] }))) !== null;
 };
 
+/**
+ * Whether Save leaves you where you are though the line is a lone note: it's
+ * your first in the group (`hasOwnNote` false; null, not known yet, isn't),
+ * and the line writes nothing else. Pure.
+ */
+export const staysPut = (cards: readonly QuickEntryCard[], hasOwnNote: boolean | null) => {
+  if (hasOwnNote !== false) return false;
+  const { draft, rest } = draftCardOf(cards);
+  const [only, ...more] = cardActions(rest);
+  return !draft && !more.length && only?.action.type === "addNote";
+};
+
 // ---------------------------------------------------------------------------
 // The event draft: a provider event opens on the new-event page to finish
 // ---------------------------------------------------------------------------
