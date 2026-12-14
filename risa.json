@@ -120,6 +120,7 @@
     "stackStart": "scripts/project/stack.sh start",
     "stackEngine": "scripts/project/stack.sh engine",
     "stackLeftovers": "scripts/project/stack.sh leftovers",
+    "migrationsBehind": "! grep -qs '^  behind)' scripts/project/stack.sh || scripts/project/stack.sh behind",
     "serve": "scripts/project/serve.sh",
     "browser": "scripts/project/browser-run.sh",
     "testDb": "scripts/project/test-db.sh",
