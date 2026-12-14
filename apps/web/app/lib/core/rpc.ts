@@ -6,6 +6,7 @@ import { RPCLink } from "@orpc/client/fetch";
 import { SimpleCsrfProtectionLinkPlugin } from "@orpc/client/plugins";
 import { noteError } from "../app-shell/recentErrors";
 import { sessionChanged } from "../auth/sessionEpoch";
+import { isNetworkError } from "../sync/networkError";
 
 /**
  * `forUser`: whose call this is. The cookie may already be someone else's (they
@@ -31,8 +32,14 @@ const link = new RPCLink<RpcContext>({
     if (response.status === 401 && context.forUser !== undefined) sessionChanged();
     return response;
   },
-  // Each failed call, for the next problem report's details.
-  interceptors: [onError(noteError)],
+  // Each failed call, for the next problem report's details. Not one that never
+  // reached the server: offline, every navigation has one, and they would push
+  // out the codes that say something (the details say "offline" themselves).
+  interceptors: [
+    onError((error) => {
+      if (!isNetworkError(error)) noteError(error);
+    }),
+  ],
   plugins: [new SimpleCsrfProtectionLinkPlugin()],
 });
 

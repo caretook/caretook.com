@@ -10,11 +10,11 @@ import { FullLogo } from "~/components/brand";
 import { useOfferQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { FirstSyncPending } from "~/components/shell";
 import { useReportProblem } from "~/components/problem-report";
-import { Button, IconButton, LINK, ToastRegion } from "~/components/ui";
+import { SupportHelp } from "~/components/support";
+import { Button, IconButton, ToastRegion } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { startSettings } from "~/lib/app-shell/me";
 import { noteError } from "~/lib/app-shell/recentErrors";
-import { SUPPORT_EMAIL } from "~/lib/app-shell/supportEmail";
 import { useKeptFilesRunner } from "~/lib/documents/keptFiles";
 import { enterApp } from "~/lib/i18n/language";
 import { useSavedLanguage } from "~/lib/i18n/savedLanguage";
@@ -205,6 +205,7 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
   const t = useText(frame);
   const shared = useText(common);
+  // Whose copy is open; no one when the app failed before it opened.
   const userId = syncUserId();
   const problem = useReportProblem(userId ?? "");
   // In the frame's place: the loader's user is still the first person's behind it.
@@ -227,14 +228,7 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
         </Button>
         {userId !== null && <Button onClick={problem.open}>{t("account.report")}</Button>}
       </div>
-      {userId === null && !notFound && (
-        <p>
-          {shared("errorPage.help")}{" "}
-          <a href={`mailto:${SUPPORT_EMAIL}`} className={LINK}>
-            {SUPPORT_EMAIL}
-          </a>
-        </p>
-      )}
+      {userId === null && <SupportHelp />}
       {problem.sheet}
     </main>
   );

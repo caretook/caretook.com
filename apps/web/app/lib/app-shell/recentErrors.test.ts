@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 // The last five error codes: what is noted and what is left out.
 
@@ -6,8 +6,6 @@ const load = async () => {
   vi.resetModules();
   return import("./recentErrors");
 };
-
-beforeEach(() => vi.resetModules());
 
 describe("recent error codes", () => {
   test("keep the last five, the sixth pushing out the first", async () => {
@@ -22,6 +20,15 @@ describe("recent error codes", () => {
     noteError({ code: "UNAUTHORIZED", data: {} });
     noteError(new TypeError("a made-up message"));
     expect(recentErrorCodes()).toEqual(["timelineEntryService:invalid", "UNAUTHORIZED", "TypeError"]);
+  });
+
+  test("hold an error once, though both the failed call and the error screen note it", async () => {
+    const { noteError, recentErrorCodes } = await load();
+    const failed = { code: "NOT_FOUND" };
+    noteError(failed);
+    noteError({ code: "CONFLICT" });
+    noteError(failed);
+    expect(recentErrorCodes()).toEqual(["NOT_FOUND", "CONFLICT"]);
   });
 
   test("leave out an abort, a code the details refuse and what has no code", async () => {

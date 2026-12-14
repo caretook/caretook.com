@@ -15,13 +15,13 @@ import type { Route } from "./+types/root";
 import stylesheet from "./app.css?url";
 import fontSans from "./fonts/AtkinsonHyperlegibleNext-Variable.woff2?url";
 import { useDocumentCsp } from "./lib/security-headers/csp";
-import { SUPPORT_EMAIL } from "./lib/app-shell/supportEmail";
 import { BUILD_APP_ENV, robotsMeta } from "./lib/marketing/noindex";
 import { APP_VERSION_META, useAppVersion } from "./lib/app-shell/appVersion";
 import { THEME_SCRIPT } from "./lib/app-shell/theme";
 import { documentLanguage } from "./lib/i18n/documentLanguage";
 import { useLanguage, useText } from "./lib/i18n/useText";
 import { AppLoading } from "./components/brand";
+import { SupportHelp } from "./components/support";
 
 export const links: Route.LinksFunction = () => [
   { rel: "stylesheet", href: stylesheet },
@@ -117,14 +117,7 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
     <main className="mx-auto max-w-xl p-6">
       <h1 className="text-2xl font-semibold">{message}</h1>
       <p className="mt-2">{details}</p>
-      {!missing && (
-        <p className="mt-2">
-          {t("errorPage.help")}{" "}
-          <a href={`mailto:${SUPPORT_EMAIL}`} className="link">
-            {SUPPORT_EMAIL}
-          </a>
-        </p>
-      )}
+      {!missing && <SupportHelp className="mt-2" />}
     </main>
   );
 }

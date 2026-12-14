@@ -4,6 +4,8 @@ import { PROBLEM_ERROR_CODE_PATTERN, PROBLEM_ERROR_CODES_MAX } from "@caretook/d
 // failed calls (core/rpc.ts) and from the error screen. Never a message.
 
 const codes: string[] = [];
+/** Errors already noted: a failed call that ends in the error screen reaches both. */
+const seen = new WeakSet<object>();
 
 const text = (value: unknown) => (typeof value === "string" ? value : undefined);
 
@@ -13,10 +15,12 @@ const codeOf = (error: unknown) => {
   return text(data?.code) ?? text(code) ?? text(name);
 };
 
-/** Notes an error's code. A code that doesn't fit the details' pattern, and an abort, are left out. */
+/** Notes an error's code, once. A code that doesn't fit the details' pattern, and an abort, are left out. */
 export const noteError = (error: unknown) => {
   const code = codeOf(error);
   if (code === undefined || !PROBLEM_ERROR_CODE_PATTERN.test(code) || code === "AbortError") return;
+  if (seen.has(error as object)) return;
+  seen.add(error as object);
   codes.push(code);
   if (codes.length > PROBLEM_ERROR_CODES_MAX) codes.shift();
 };
