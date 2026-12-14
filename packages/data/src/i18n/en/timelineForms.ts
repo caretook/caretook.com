@@ -25,6 +25,8 @@ export const timelineForms = defineNamespace("timelineForms", {
     addToTimeline: "Add to timeline",
     logDose: "Log dose",
     logAnyway: "Log anyway",
+    retryFile: "Retry",
+    retryingFile: "Retrying…",
   },
   // The sheets' titles.
   titles: {
@@ -86,6 +88,7 @@ export const timelineForms = defineNamespace("timelineForms", {
   },
   // What each field of a save's refusal says, in plain words.
   issues: {
+    file: "Symptom saved. Couldn’t attach {{name}}.",
     symptomName: "Name the symptom.",
     occurredAt: "Enter a date and time.",
     readings: "Add at least one reading, each type once.",
