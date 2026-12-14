@@ -201,7 +201,8 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
 
 // Errors inside /app (a missing group, a failed load) render here, so the
 // page keeps its frame and a way back, and "Report a problem" (the email link
-// when no one is known on this device).
+// when no one is known on this device). With the layout gone, the one sender of
+// waiting reports runs here, `quiet`: there is no toast region to say one was refused.
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
   const t = useText(frame);
   const shared = useText(common);
@@ -210,12 +211,17 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
   const problem = useReportProblem(userId ?? "");
   // In the frame's place: the loader's user is still the first person's behind it.
   useLayoutEffect(() => holdPage(), []);
-  // For the next report's details.
-  useEffect(() => noteError(error), [error]);
   // A new device that hasn't got the group yet (lib/sync/firstSync.ts).
-  if (isFirstSyncPending(error)) return <FirstSyncPending />;
+  const syncing = isFirstSyncPending(error);
   const notFound = isRouteErrorResponse(error) && error.status === 404;
-  if (!notFound) console.error(error);
+  const logs = !syncing && !notFound;
+  useEffect(() => {
+    // For the next report's details.
+    noteError(error);
+    // Here, not in render: the sync state renders this again and again.
+    if (logs) console.error(error);
+  }, [error, logs]);
+  if (syncing) return <FirstSyncPending />;
   return (
     <main className="mx-auto max-w-xl space-y-3 px-4 py-10">
       <h1 className="text-2xl font-semibold">
@@ -230,6 +236,7 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
       </div>
       {userId === null && <SupportHelp />}
       {problem.sheet}
+      {userId !== null && <LayoutChunk on load={loadReportSender} props={{ userId, quiet: true }} />}
     </main>
   );
 }
