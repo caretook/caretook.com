@@ -571,7 +571,7 @@ describe("the floating tab bar", () => {
         surfaceOf(pill),
       );
       if (theme === "dark") {
-        // The 40% glass (was 70%) still stands off the page, but over it reads
+        // The 85% glass (was 40%, B-2091) still stands off the page, but over it reads
         // about as a card does: its shadow and blur set it apart from one.
         expect(onPage).toBeGreaterThanOrEqual(1.2);
         expect(getComputedStyle(bar()).boxShadow).not.toBe("none");
