@@ -5,7 +5,7 @@ import type { TimelineEntry } from "~/lib/core/rpc";
 import type { MedicationNameRow } from "~/lib/medications/medications.sync";
 import type { DoseOption } from "./doseFormData";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { common, timelineForms } from "@caretook/data/i18n";
 import { isDoseDetails, MEDICATION_LIMITS } from "@caretook/data/schema";
 import { ChoiceGroup, Field, FormFooter, Message, Notice } from "~/components/ui";
@@ -13,6 +13,7 @@ import { DateTimeField } from "~/components/ui/date";
 import { formString } from "~/lib/core/form";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
+import { DoseMore } from "./DoseMore";
 import { asNeededPassOf, doseStatusOptions, NEW_MEDICATION_OPTION, parseDoseOption } from "./doseFormData";
 import { parseOccurredAt } from "./entryFormData";
 import { issueForIn } from "./formIssues";
@@ -28,7 +29,12 @@ type Props = {
       options: DoseOption[];
       /** Names the group has used, suggested under the quick add's name. */
       names?: readonly MedicationNameRow[];
-      /** The option to start on; the first when left out. */
+      /**
+       * Easy mode: large buttons with none picked unless `initialOption` says, and the amount, when and
+       * note under "More". Saving with none picked asks for one.
+       */
+      easy?: boolean;
+      /** The option to start on; the first when left out (none in easy mode). */
       initialOption?: string | null;
       /** Why a dose about to be logged may be a mistake ("already given"), asked before saving. */
       warningsFor?: (planned: PlannedDose) => string[];
@@ -45,6 +51,7 @@ type Props = {
       /** Its medication's label ("Lisinopril 10 mg"). */
       medicationName: string;
       options?: never;
+      easy?: never;
       names?: never;
       initialOption?: never;
       warningsFor?: never;
@@ -71,22 +78,34 @@ export function DoseForm(props: Props) {
   const issueFor = (...paths: string[]) => issueForIn(words, issues, ...paths);
   const stored: DoseDetails | undefined = isDoseDetails(entry?.details) ? entry.details : undefined;
   const options = props.options ?? [];
-  const [choice, setChoice] = useState(
-    () => options.find((o) => o.value === props.initialOption)?.value ?? options[0]?.value ?? "",
-  );
-  const picked = parseDoseOption(choice);
+  const easy = props.easy ?? false;
+  const size = easy ? "lg" : "md";
+  const [choice, setChoice] = useState<string | null>(() => {
+    const start = options.find((o) => o.value === props.initialOption)?.value;
+    // "+ New medication" alone is no choice to make: it's the form.
+    const first = easy && options[0]?.value !== NEW_MEDICATION_OPTION ? null : options[0]?.value;
+    return start ?? first ?? null;
+  });
+  // A choice can go while the sheet is open (another device gave it): then none is picked.
+  const chosen = options.find((o) => o.value === choice);
+  // Counts the saves pressed with none picked, so each moves focus to the choices.
+  const [missed, setMissed] = useState(0);
+  useEffect(() => {
+    if (missed) formRef.current?.querySelector<HTMLElement>('[role="radiogroup"][aria-invalid]')?.focus();
+  }, [missed, formRef]);
+  const picked = parseDoseOption(choice ?? "");
   const medicationId = entry ? (stored?.medicationId ?? "") : picked.medicationId;
   // "+ New medication": its dose is the one typed for it.
   const adding = !entry && choice === NEW_MEDICATION_OPTION;
   // An as-needed Med time gives each of its medications its own amount: no Amount to type.
-  const round = !entry && !!asNeededPassOf(choice);
+  const round = !entry && !!asNeededPassOf(choice ?? "");
   const [newDose, setNewDose] = useState("");
-  const doseOf = (value: string) =>
+  const doseOf = (value: string | null) =>
     value === NEW_MEDICATION_OPTION ? newDose : (options.find((o) => o.value === value)?.dose ?? "");
   // A slot in a pass logs the pass too, so the dose still answers it after the pass moves.
-  const passId = options.find((o) => o.value === choice)?.passId ?? null;
+  const passId = chosen?.passId ?? null;
   // An interval slot posts its moment, so its dose keys by it however late it's logged.
-  const slotAt = options.find((o) => o.value === choice)?.slotAt ?? null;
+  const slotAt = chosen?.slotAt ?? null;
   const draft = props.draft ?? null;
   const [status, setStatus] = useState<DoseStatus>(stored?.status ?? draft?.status ?? "given");
   // The amount follows the chosen medication's dose until it's typed in (or came filled in).
@@ -99,6 +118,7 @@ export function DoseForm(props: Props) {
   const [warnings, setWarnings] = useState<string[]>([]);
   const choose = (value: string) => {
     setChoice(value);
+    setMissed(0);
     setWarnings([]);
     // Leaving "+ New medication" unmounts its fields, which start empty on return like the other
     // drafts here (each choice's own), so its typed dose goes with them.
@@ -115,6 +135,11 @@ export function DoseForm(props: Props) {
     setWarnings([]);
   };
   const checkWarnings = (event: FormEvent<HTMLFormElement>) => {
+    if (easy && !chosen) {
+      event.preventDefault();
+      setMissed((n) => n + 1);
+      return;
+    }
     // A new medication has no doses to warn about.
     if (!props.warningsFor || adding) return;
     const occurredAt = parseOccurredAt(formString(new FormData(event.currentTarget), "occurredAt"));
@@ -143,52 +168,9 @@ export function DoseForm(props: Props) {
     if (!(event.target instanceof HTMLTextAreaElement)) event.preventDefault();
   };
 
-  return (
-    <Form
-      method="post"
-      ref={formRef}
-      className="space-y-1"
-      noValidate
-      onSubmit={submitOnce(checkWarnings)}
-      onClick={ignoreRestOfDoubleClick}
-      onKeyDown={ignoreHeldEnter}
-    >
-      {entry ? (
-        <p className="font-semibold" data-dose-medication>
-          {props.medicationName}
-        </p>
-      ) : (
-        <>
-          {options.length === 1 && adding ? (
-            // No medications yet: the quick add is the only choice.
-            <input type="hidden" name="medicationId" value={NEW_MEDICATION_OPTION} />
-          ) : (
-            <ChoiceGroup
-              name="medicationId"
-              label={t("fields.medication")}
-              required
-              options={options}
-              value={choice}
-              onChange={choose}
-              error={issueFor("details.medicationId")}
-            />
-          )}
-          {passId && <input type="hidden" name="passId" value={passId} />}
-          {slotAt && <input type="hidden" name="slotAt" value={slotAt} />}
-          {adding && <QuickAddFields names={props.names ?? []} issues={issues} onDoseChange={typeNewDose} />}
-        </>
-      )}
-
-      <ChoiceGroup
-        name="status"
-        label={t("fields.status")}
-        required
-        options={doseStatusOptions(words)}
-        value={status}
-        onChange={chooseStatus}
-        error={issueFor("details.status")}
-      />
-
+  const refusedDetails = !!issueFor("details.amount", "occurredAt", "details.note");
+  const details = (
+    <>
       {!round && (
         <Field label={t("fields.amount")} kind="input" error={issueFor("details.amount")}>
           {(control) => (
@@ -222,6 +204,65 @@ export function DoseForm(props: Props) {
           />
         )}
       </Field>
+    </>
+  );
+
+  return (
+    <Form
+      method="post"
+      ref={formRef}
+      className="space-y-1"
+      noValidate
+      onSubmit={submitOnce(checkWarnings)}
+      onClick={ignoreRestOfDoubleClick}
+      onKeyDown={ignoreHeldEnter}
+    >
+      {entry ? (
+        <p className="font-semibold" data-dose-medication>
+          {props.medicationName}
+        </p>
+      ) : (
+        <>
+          {options.length === 1 && adding ? (
+            // No medications yet: the quick add is the only choice.
+            <input type="hidden" name="medicationId" value={NEW_MEDICATION_OPTION} />
+          ) : (
+            <ChoiceGroup
+              name="medicationId"
+              label={t("fields.medication")}
+              required
+              options={options}
+              value={choice}
+              onChange={choose}
+              error={missed ? t("dose.pickOne") : issueFor("details.medicationId")}
+              layout={easy ? "grid" : "row"}
+              size={size}
+            />
+          )}
+          {passId && <input type="hidden" name="passId" value={passId} />}
+          {slotAt && <input type="hidden" name="slotAt" value={slotAt} />}
+          {adding && <QuickAddFields names={props.names ?? []} issues={issues} onDoseChange={typeNewDose} />}
+        </>
+      )}
+
+      <ChoiceGroup
+        name="status"
+        label={t("fields.status")}
+        required
+        options={doseStatusOptions(words)}
+        value={status}
+        onChange={chooseStatus}
+        error={issueFor("details.status")}
+        size={size}
+      />
+
+      {easy ? (
+        <DoseMore startOpen={!!(draft || props.initialAt)} refusal={refusedDetails ? result : undefined}>
+          {details}
+        </DoseMore>
+      ) : (
+        details
+      )}
 
       {warnings.length > 0 && (
         <Notice tone="warning" role="alert" data-dose-warning="">
@@ -235,6 +276,7 @@ export function DoseForm(props: Props) {
         submitLabel={
           entry ? t("actions.saveChanges") : warnings.length ? t("actions.logAnyway") : t("actions.logDose")
         }
+        size={size}
         busy={busy}
         busyLabel={kit("actions.saving")}
         cancel={onCancel && { label: kit("kit.cancel"), onCancel }}

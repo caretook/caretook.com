@@ -42,6 +42,17 @@ export function ChoiceGroupSection() {
           onChange={setPlace}
         />
       </Example>
+      <Example label="Large grid (easy mode): one column when a label needs more than two lines">
+        <ChoiceGroup
+          name="place-large"
+          label="Where is care now?"
+          layout="grid"
+          size="lg"
+          options={PLACES}
+          value={place}
+          onChange={setPlace}
+        />
+      </Example>
     </>
   );
 }
