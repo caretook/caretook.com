@@ -172,7 +172,7 @@ if [[ $mode != full ]] && ((md_only == 0)) && code_files=$(git diff --name-only 
     if ! related_tests > "$work/related"; then
       related_listed=0 verdict="whole Vitest couldn't list the integration tests related to the diff"
     elif [[ $reader == catalog-reach.mjs ]]; then
-      verdict=$(node "$here/$reader" "$work/related" <<< "$code_files") || verdict="whole $reader failed (its error is above)"
+      verdict=$(node "$here/$reader" "$base" "$work/related" <<< "$code_files") || verdict="whole $reader failed (its error is above)"
     elif [[ $reader == index-reach.mjs ]]; then
       verdict=$(index_verdict) || verdict="whole $reader failed (its error is above)"
     fi
