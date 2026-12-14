@@ -218,8 +218,9 @@ describe("When's date picker", () => {
 describe("a refused save", () => {
   test("a symptom with no name puts focus on the name, every time", async () => {
     await openTimeline({ url: `${T}/new/symptom?kind=symptom`, role: "caretaker" });
+    await expect.poll(NAME).not.toBeNull();
     const sheet = page.getByRole("dialog", { name: "Add symptom" });
-    const name = sheet.getByRole("textbox", { name: /Symptom/ }).first();
+    const name = page.elementLocator(NAME()!);
     const save = sheet.getByRole("button", { name: "Add symptom", exact: true });
     const notes = sheet.getByRole("textbox", { name: "Notes" });
     await userEvent.click(save);
