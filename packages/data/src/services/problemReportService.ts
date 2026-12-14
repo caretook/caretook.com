@@ -47,11 +47,12 @@ const sealPicture = (picture: string, id: string) => {
 
 /**
  * The signed-in person sends a report: stored, and the team's email queued,
- * in one transaction. The same report sent again (a lost answer) replaces
+ * in one transaction. A later try at the same report (a lost answer) replaces
  * what was stored while it is still new, so a picture removed since is gone,
- * and queues nothing; once staff have moved it on it changes nothing. Both
- * answer as sent. An id another person used is refused. Call
- * `deliverSoon(queued)` after it returns (the transaction has committed).
+ * and queues nothing. A try that isn't later (held up on the way), or any once
+ * staff have moved it on, changes nothing. All answer as sent. An id another
+ * person used is refused. Call `deliverSoon(queued)` after it returns (the
+ * transaction has committed).
  */
 export const send = async (
   ctx: ServiceContext,
@@ -62,10 +63,10 @@ export const send = async (
   if (isError(person)) return person;
   const parsed = problemReportSendZSchema.safeParse(input);
   if (!parsed.success) return invalid("problemReportService:invalid", parsed.error);
-  const { id, message, details, picture } = parsed.data;
+  const { id, attempt, message, details, picture } = parsed.data;
   const pictureSealed = picture === undefined ? null : sealPicture(picture, id);
   if (isError(pictureSealed)) return pictureSealed;
-  const content = { message, details, pictureSealed, updatedBy: person.id };
+  const content = { attempt, message, details, pictureSealed, updatedBy: person.id };
 
   return withTransaction(async (tx): Promise<{ id: string; queued: string[] } | AppError> => {
     const inserted = await dbMayFail(
@@ -83,11 +84,11 @@ export const send = async (
       return isError(queued) ? queued : { id, queued: [queued.id] };
     }
 
-    // Locked, so staff can't move it on between this read and the write.
+    // Locked, so neither staff nor another try can change it between this read and the write.
     const stored = await dbMayFail(
       () =>
         tx
-          .select({ userId: report.userId, status: report.status })
+          .select({ userId: report.userId, status: report.status, attempt: report.attempt })
           .from(report)
           .where(eq(report.id, id))
           .for("update"),
@@ -96,7 +97,7 @@ export const send = async (
     if (isError(stored)) return stored;
     if (stored[0]?.userId !== person.id)
       return invalid("problemReportService:invalid", [{ path: ["id"], message: "Already used" }]);
-    if (stored[0].status === "new") {
+    if (stored[0].status === "new" && attempt > stored[0].attempt) {
       const replaced = await dbMayFail(
         () => tx.update(report).set(content).where(eq(report.id, id)),
         "problemReportService:query",
