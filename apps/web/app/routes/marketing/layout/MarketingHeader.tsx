@@ -17,7 +17,7 @@ const FADE =
   "motion-safe:transition-opacity motion-safe:duration-(--motion) motion-safe:ease-(--motion-ease)";
 
 /**
- * The marketing header: the wordmark, the header pages, Sign in and Join the waitlist, in the page's
+ * The marketing header (`waitlist` false leaves out Join the waitlist): the wordmark, the header pages, Sign in and Join the waitlist, in the page's
  * language (a page not written in it is linked at its English address; the browser's language picks the page, there is no switch). Below `md` the pages and Sign in move into a disclosure menu: a
  * button with `aria-expanded` that slides and fades open a panel under the
  * header (`Collapse`; at once under "reduce motion"). It traps nothing; Escape
@@ -25,7 +25,7 @@ const FADE =
  * once: a panel still sliding shut would move the page under the scroll to
  * where the link goes.
  */
-export function MarketingHeader() {
+export function MarketingHeader({ waitlist = true }: { waitlist?: boolean }) {
   const language = useSiteLanguage();
   const { header: words, pages } = FRAME_WORDS[language];
   const [open, setOpen] = useState(false);
@@ -37,7 +37,7 @@ export function MarketingHeader() {
     setOpen(false);
     setChosen(true);
   };
-  const waitlist = useWaitlistLink(waitlistPath(language));
+  const waitlistLink = useWaitlistLink(waitlistPath(language));
   const toggle = () => {
     setOpen((v) => !v);
     setChosen(false);
@@ -79,16 +79,18 @@ export function MarketingHeader() {
             {words.signIn}
           </Link>
         </nav>
-        <Link
-          {...waitlist}
-          onClick={(event) => {
-            close();
-            waitlist.onClick?.(event);
-          }}
-          className="btn btn-primary btn-sm max-[380px]:max-w-30 max-[380px]:min-h-[2.6rem] max-[380px]:px-2 max-[380px]:text-[0.78rem] max-[380px]:leading-tight max-[380px]:whitespace-normal sm:btn-md"
-        >
-          {words.waitlist}
-        </Link>
+        {waitlist && (
+          <Link
+            {...waitlistLink}
+            onClick={(event) => {
+              close();
+              waitlistLink.onClick?.(event);
+            }}
+            className="btn btn-primary btn-sm max-[380px]:max-w-30 max-[380px]:min-h-[2.6rem] max-[380px]:px-2 max-[380px]:text-[0.78rem] max-[380px]:leading-tight max-[380px]:whitespace-normal sm:btn-md"
+          >
+            {words.waitlist}
+          </Link>
+        )}
         <IconButton
           ref={buttonRef}
           label={words.menu}
