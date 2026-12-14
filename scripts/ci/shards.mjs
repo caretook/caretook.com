@@ -8,10 +8,13 @@
 // tooling files ran up to 28 s longer). It is refreshed from CI runs' unit and component
 // jobs, `node scripts/ci/shards.mjs refresh <run-id>…`: it reads each
 // shard's test step from the job log (the default reporter's file lines name the
-// project, which the JSON report doesn't) and writes each file's median over the
-// runs. Give it several (B-1037): a shard's runner sets the pace of every file on
-// it (one run's shards ran 0.8× to 1.2× the table), so one run's table books the
-// files that ran on a fast runner short and the shard that gets them runs long.
+// project, which the JSON report doesn't), divides its files' seconds by the shard's
+// pace against the table being replaced (refreshPace, printed per shard) and writes each
+// file's median over the runs. A shard's runner sets the pace of every file on it (one
+// run's shards ran 0.8× to 1.35× the table), so without that division a few slow runners
+// raise the whole table. Still give it several runs (B-1037): the pace is an estimate, and
+// a file's own time varies. What it can't tell from a runner's pace: a change that makes
+// most files slower or faster at once stays out of the table, up to the pace's cap.
 //
 // The census, `node scripts/ci/shards.mjs census <run-id>…`, reads the same logs for
 // the suite's size: per project, its files, tests (the reporter's run-time counts, so
@@ -236,6 +239,29 @@ export function medianRows(runs) {
   });
 }
 
+/** The fewest files a refresh's pace is read from: with fewer, one file's growth would set it. */
+const MIN_PACE_FILES = 3;
+/** A file booked under this many seconds is too short for its ratio to say anything. */
+const MIN_PACE_SECONDS = 1;
+
+/**
+ * A shard's runner pace for the refresh: the median of its files' measured over table
+ * seconds. Not the time gate's summed ratio (shardPace): there one long file's growth
+ * raises the pace and so shrinks its own new entry, while a median barely moves. Nor
+ * the gate's floor of 1: with only slow shards corrected, the fast ones would pull the
+ * table down at each refresh. Capped to MAX_PACE either way, past which the change is
+ * taken as the tests' own; 1 when too few files are in the table to tell.
+ * @param {{ project: string, file: string, seconds: number }[]} rows @param {Durations} table
+ */
+export function refreshPace(rows, table) {
+  const ratios = rows.flatMap((r) => {
+    const booked = Number(durationOf(table, r.project, r.file));
+    return booked >= MIN_PACE_SECONDS ? [r.seconds / booked] : [];
+  });
+  if (ratios.length < MIN_PACE_FILES) return 1;
+  return Math.min(MAX_PACE, Math.max(1 / MAX_PACE, Number(medianOf(ratios))));
+}
+
 /** The tier's total in a table: the sum of its files' seconds, to a tenth. */
 export function tierTotal(/** @type {Durations} */ table) {
   const seconds = Object.values(table[CEILING_TIER] ?? {}).reduce((sum, s) => sum + Number(s), 0);
@@ -330,7 +356,9 @@ function shardLogs(cmd, runId, io) {
  */
 
 /**
- * Refresh the table from runs' shard jobs: each file's median over the runs. With
+ * Refresh the table from runs' shard jobs: each file's median over the runs, its
+ * seconds divided by its shard's pace against the table before (refreshPace; without
+ * `io.ceiling` there's no table before, so every pace is 1). With
  * `io.ceiling`, it then ratchets the tier's ceiling (ratchetCeiling) and files the
  * prune item it asks for, but only when every run ran the whole component tier
  * (tierShortfall): a partial run's low total would lower the ceiling for good.
@@ -339,32 +367,33 @@ function shardLogs(cmd, runId, io) {
  */
 export function refresh(runIds, io) {
   const ids = checkRunIds("refresh", runIds);
+  const previous = io.ceiling?.previous() ?? {};
   /** @type {string[]} */ const partial = [];
   const runs = ids.map((runId) => {
     const { logs, shortfall } = shardLogs("refresh", runId, io);
     if (shortfall.length) partial.push(`${runId} (${shortfall.join(", ")})`);
     const rows = logs.flatMap((j) => {
       const found = parseShardLog(j.text);
+      const pace = refreshPace(found, previous);
       io.log(
-        `${runId} ${j.name}: ${found.length} files, ${Math.round(found.reduce((s, r) => s + r.seconds, 0))} s in all`,
+        `${runId} ${j.name}: ${found.length} files, ${Math.round(found.reduce((s, r) => s + r.seconds, 0))} s in all, pace ${thousandths(pace)}`,
       );
-      return found;
+      return found.map((r) => ({ ...r, seconds: r.seconds / pace }));
     });
     if (!rows.length) throw new Error(`shards refresh: no file lines in run ${runId}'s shard logs`);
     return rows;
   });
   const rows = medianRows(runs);
-  const previous = io.ceiling?.previous();
   const table = durationsTable(rows);
   io.write(`${JSON.stringify(table, null, 2)}\n`);
   io.log(
-    `wrote ${rows.length} files' median seconds over ${ids.length} run(s) to scripts/ci/component-durations.json`,
+    `wrote ${rows.length} files' median seconds, over their shards' pace, from ${ids.length} run(s) to scripts/ci/component-durations.json`,
   );
   if (io.ceiling && partial.length)
     io.log(
       `the ${CEILING_TIER} ceiling is left alone: not every run ran the whole component tier: ${partial.join("; ")}`,
     );
-  else if (io.ceiling) ratchet(table, /** @type {Durations} */ (previous), io.ceiling, io.log);
+  else if (io.ceiling) ratchet(table, previous, io.ceiling, io.log);
 }
 
 /** The refresh's ceiling step: lower the ceiling, file the prune item it asks for. */
