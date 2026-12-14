@@ -186,7 +186,6 @@ describe("a photo picked while logging a symptom", () => {
     const [symptom] = await entries(device);
     expect((await waiting(TEST_USER.id)).map((f) => f.target)).toEqual([{ entryId: symptom?.id }]);
   });
-
 });
 
 /** The form with nothing to close it: after a save it's empty, for the next entry. */

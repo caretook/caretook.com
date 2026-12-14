@@ -319,7 +319,8 @@ describe("at 420, light", () => {
     await expect
       .poll(() => !document.querySelector('[role="dialog"]') || !!document.querySelector("dialog[open]"))
       .toBe(true);
-    if (document.querySelector("dialog[open]")) await userEvent.click(page.getByRole("button", { name: "Discard" }));
+    if (document.querySelector("dialog[open]"))
+      await userEvent.click(page.getByRole("button", { name: "Discard" }));
     await expect.poll(() => document.querySelector('[role="dialog"]')).toBeNull();
     await userEvent.click(addButton());
     await expect.poll(() => document.querySelector(MENU)).not.toBeNull();
