@@ -409,12 +409,13 @@ export const discardWaiting = async (id: string): Promise<WaitingFile | null> =>
  * Try the refused waiting file `entry` again, as `db`'s user: its refusal
  * goes, the outbox drains, and it resolves to whether the file still waits
  * (there, neither uploaded nor refused: no connection, say). It's found by its
- * first id, since past the server's hold it goes under a new one. False,
+ * first id, since past the server's hold it goes under a new one. Throws,
  * doing nothing, when `db` isn't the open user's database.
  */
 export const retryWaiting = async (db: SyncDb, entry: Pick<WaitingEntry, "id" | "firstId">) => {
   const userId = syncUserId();
-  if (!userId || userId !== db.userId) return false;
+  if (!userId || userId !== db.userId)
+    throw new Error(`Outbox: document ${entry.id} wasn't retried: its database isn't the open user's`);
   await clearRefused(userId, entry.id);
   await drainOutbox(db, userId);
   const now = (await waiting(userId)).find((file) => (file.firstId ?? file.id) === entry.firstId);

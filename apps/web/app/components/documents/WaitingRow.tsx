@@ -64,7 +64,8 @@ const retry = async (entry: WaitingEntry) => {
  * Retry for refused waiting files: `trying`, the first ids (`WaitingEntry`'s
  * `firstId`) being tried now, each with the refusal it had, and `retry(entry)`, which asks nothing for one
  * already being tried. A file that still waits after it (no connection) gets
- * the toast saying it will upload; a device store that fails, the general one.
+ * the toast saying it will upload; a device store that fails, or a database
+ * no longer the open one, is logged with the general toast.
  */
 export function useRetryWaiting() {
   const now = useSyncExternalStore(
