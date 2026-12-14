@@ -20,7 +20,7 @@ How staging and production are set up, deployed, rotated and recovered. Written 
 | Data                | fictional seed only                      | real users                                     |
 
 - `APP_ENV` (`staging` | `production`) names the target; both run with `NODE_ENV=production`. The deploy derives it from the branch.
-- **The app's deploy** (`.github/workflows/deploy.yml`, on a push to `staging` or `main`, unless it changes only `apps/docs/`, which [the docs' own deploy](#the-docs-site) publishes): env check (`pnpm deploy:env`) → `vercel pull`, `vercel build` → migrate (`pnpm datastore:migrate`, as the migrations role) → roles (`pnpm db:roles`) → sync config (PowerSync CLI) → note the live deployment (`vercel inspect <APP_URL>`; inspect, promote and rollback pass `--scope "$VERCEL_ORG_ID"`; any failure but not-found, the first deploy, stops the run before deploying) → `vercel deploy --prebuilt --prod` → `vercel promote <that url>` (a 409 saying it is "already the current production deployment" passes: the deploy moved the domain itself) → smoke check (`pnpm deploy:smoke`) → on a failure after the deploy, `vercel rollback <the noted deployment>`. A failed step stops the run and the previous deploy stays live (after a failed promote or smoke, the rollback puts it back). One deploy per environment at a time; a newer push waits.
+- **The app's deploy** (`.github/workflows/deploy.yml`, on a push to `staging` or `main`, unless it changes only `apps/docs/`, which [Vercel publishes by itself](#the-docs-site)): env check (`pnpm deploy:env`) → `vercel pull`, `vercel build` → migrate (`pnpm datastore:migrate`, as the migrations role) → roles (`pnpm db:roles`) → sync config (PowerSync CLI) → note the live deployment (`vercel inspect <APP_URL>`; inspect, promote and rollback pass `--scope "$VERCEL_ORG_ID"`; any failure but not-found, the first deploy, stops the run before deploying) → `vercel deploy --prebuilt --prod` → `vercel promote <that url>` (a 409 saying it is "already the current production deployment" passes: the deploy moved the domain itself) → smoke check (`pnpm deploy:smoke`) → on a failure after the deploy, `vercel rollback <the noted deployment>`. A failed step stops the run and the previous deploy stays live (after a failed promote or smoke, the rollback puts it back). One deploy per environment at a time; a newer push waits.
 - **Manual Actions** (GitHub → Actions → Run workflow): `Grant staff` (`admin-grant.yml`), `Seed staging` (`seed-staging.yml`), `Reset staging` (`reset-staging.yml`), `Database access` (`db-access.yml`), `Rotate JWT keys` (`rotate-jwks.yml`).
 - **CI** (`.github/workflows/ci.yml`) runs only when requested: `risa ci run <tier>` pushes the commit to a `ci/<tier>/<name>` ref. No PR or push to `dev`, `staging` or `main` starts it. It reads no secrets, its env is fictional and generated per job, and its logs are public. Every whole run, from `static` up, has a `build` job (build budget, `build:native`, a grep of both built clients for `caretookSync`; its env from `node scripts/ci/env.mjs build`), so each landing is measured; `full` adds no job of its own. The `components` tier adds nine Chromium shards (`components-1` to `-9`); `candidate` adds a `browser` job (35-minute limit, about 7 in practice): the Docker stack, then the served check build and `browser.sh --suite` in America/Los_Angeles, with its env from `node scripts/ci/env.mjs browser`. A narrowed run starts neither `build` nor `browser`, and a failure before its setup finishes reads as `infra`. Lint runs with a 6 GB heap, since type-aware ESLint outgrew Node's default on the runner.
 - **A run's verdict** has a kind, and `risa ci run --wait` exits by it: 0 green, 1 brake, 2 file, 3 flake, 4 infra, 5 unknown, 64 usage, 75 timeout. A failed test file reruns once in its job. A flake's GitHub run shows `success`, so read the verdict, not the colour.
@@ -36,7 +36,7 @@ How staging and production are set up, deployed, rotated and recovered. Written 
   - `risa ci blame` compares a `file` or `brake` verdict with dev's tip and exits 0 all dev's, 2 some the branch's, 5 unknown (an infra, truncated or flaky dev result, a quarantined test that didn't pass on dev, or a named test in a file dev couldn't load stays unknown). `risa ci file` files flakes.
   - Filing keeps a `[ci-key <key>]` in the item's first note. `backlog ci-file` is one locked commit, never amended, pushed without force. A dev brake posts one notice, withdrawn by a later blame that passes its key. Done items' quarantine entries leave on any write and in `risa tidy`.
   - A dev commit changing only the brake list or the quarantine isn't drift and keeps a check pass; a branch changing only a list still needs a check.
-- Vercel's own Git deploys are off (`apps/web/vercel.json`: `git.deploymentEnabled: false`). The app's deploy Action is the only way the app's code goes live, and the docs' (`deploy-docs.yml`, [The docs site](#the-docs-site)) the only way the help site's does. There are no per-PR previews.
+- Vercel's own Git deploys are off (`apps/web/vercel.json`: `git.deploymentEnabled: false`). The app's deploy Action is the only way the app's code goes live. The help site is the exception: Vercel deploys it from Git, `staging` and `main` only ([The docs site](#the-docs-site)). There are no per-PR previews.
 - Tool versions: the Vercel and PowerSync CLIs are pinned in `tools/deploy/package.json` (its own pnpm settings, `minimumReleaseAge` kept) and the deploy jobs install them from its lockfile. Node comes from `.nvmrc`, pnpm from `package.json`'s `packageManager`.
 
 ## Secrets and variables
@@ -294,27 +294,36 @@ The public site's app pictures live on one public Vercel Blob store, shared by s
 
 ## The docs site
 
-The help site (`apps/docs`) is static pages with no personal or health data, published apart from the app by `.github/workflows/deploy-docs.yml` (**Deploy docs**): on a push to `staging` or `main` that changes `apps/docs/`, or by hand on either branch (on any other it does nothing). It runs `vercel pull`, `vercel build` (without the token: that step runs the docs' packages), then `vercel deploy --prebuilt`.
+The help site (`apps/docs`) is static pages with no personal or health data, published apart from the app by Vercel's own Git deploys, from one Vercel project. No GitHub workflow, environment, token or variable is involved.
 
-|                    | Staging                                                                 | Live                          |
-| ------------------ | ----------------------------------------------------------------------- | ----------------------------- |
-| Branch             | `staging`                                                               | `main`                        |
-| Address            | `https://docs-staging.caretook.com`                                     | `https://docs.caretook.com`   |
-| GitHub environment | `docs-staging`                                                          | `docs-production`             |
-| Vercel             | a preview of the one docs project, then `vercel alias set` points to it | the same project's production |
+|         | Staging                                           | Live                          |
+| ------- | ------------------------------------------------- | ----------------------------- |
+| Branch  | `staging`                                         | `main`                        |
+| Address | `https://docs-staging.caretook.com`               | `https://docs.caretook.com`   |
+| Vercel  | a preview; the address is tied to `staging` there | the same project's production |
 
-**Setup (the user's, once).** Until `VERCEL_PROJECT_ID` is set the workflow says it isn't set up, and passes.
+The rules are in `apps/docs/vercel.json`:
 
-1. **One Vercel project** (e.g. `caretook-docs`) on the team: Root Directory `apps/docs`, framework Astro, Node 24, no environment variables. Web Analytics and Speed Insights **off**. Vercel's own Git deploys are off in `apps/docs/vercel.json`.
-2. **Its domain:** `docs.caretook.com`, the only one. **Never add `docs-staging.caretook.com` to the project**: as a production domain, the next production publish would move it to the live build. Only the workflow's `vercel alias set` points it.
-3. **DNS** (Cloudflare, DNS only, as in _DNS_ above): a CNAME each for `docs.caretook.com` (what Vercel shows for the domain) and `docs-staging.caretook.com` (the same value; **to confirm**: the first staging run's `vercel alias set` says if Vercel wants another).
-4. **Two GitHub environments**, `docs-staging` and `docs-production`. An earlier run may already have made them, with no limits. Deployment branches: `staging` only for `docs-staging`, `main` only for `docs-production`. In each, the secret `VERCEL_TOKEN` (scoped to the team) and the variables `VERCEL_ORG_ID` (the team id) and `VERCEL_PROJECT_ID` (the docs project's id, the same in both). Nothing else: the docs build never runs where the database and mail secrets are.
-5. **Publish each once by hand, `main` first, then `staging`** (Actions → Deploy docs → Run workflow; the workflow and `apps/docs` must be on `main`). Vercel makes a project's first deployment production whatever its branch, so the first must be the live one. Until then a `staging` run fails at its deploy step, which names its target (`--environment=preview`) so that the CLI refuses: nothing goes live and no address moves. Run it again after the live publish.
-6. **Once both are up, check that a live publish leaves staging alone**: with a docs change published on `staging` that isn't on `main`, run the workflow on `main` again, and see the change still on `docs-staging.caretook.com` and not on `docs.caretook.com`.
+- **Branches** (`git.deploymentEnabled`): `main` and `staging` deploy, every other branch is off (`**`: a lone `*` would miss names with a slash). Vercel holds a fork's pull request until a team member authorizes it (Git Fork Protection): never authorize one.
+- **Unchanged pushes** (`ignoreCommand`): Vercel skips a push (the deployment shows as Canceled) when `apps/docs/` is the same as in the branch's last successful deployment, so a failed publish is retried by the next push. With nothing to compare it builds: a branch's first deployment, or a last one older than the ten levels of history Vercel clones (now and then a release rebuilds the same pages).
+
+**Setup (the user's, once)**, when `apps/docs` with these rules is on `staging`; `main` can come later.
+
+1. **Import the project** (Vercel → Create New → Project → the caretook repository): name e.g. `caretook-docs`, Root Directory `apps/docs`, framework Astro, build settings as detected, no environment variables. Deploy. Vercel makes a project's first deployment production, from `main`. While `main` has no `apps/docs` it fails, which is fine: a failed one still counts as the first.
+2. **Settings:**
+   - Environments → Production → Branch Tracking: `main`.
+   - Build and Deployment → Root Directory → **Skip deployment**: Disabled (it reads the root pnpm workspace, which leaves `apps/docs` out; `ignoreCommand` does this job).
+   - Environment Variables → **Automatically expose System Environment Variables**: on (`ignoreCommand` reads one).
+   - Security → **Git Fork Protection**: on.
+   - Web Analytics and Speed Insights: off.
+3. **The staging address:** Settings → Domains → add `docs-staging.caretook.com`, then Edit → Connect to an environment → **Preview**, Git Branch `staging`. Never leave it on Production: the next live publish would take it.
+4. **DNS** (Cloudflare, DNS only, as in _DNS_ above): the CNAME Vercel shows for it.
+5. **Publish staging:** Deployments → Create Deployment → `staging`. It must show as **Preview**; if it shows as Production (it was the project's first), create it once more.
+6. **The live address, only once `main` has published** (a Ready production deployment from `main`): add `docs.caretook.com` on Production, and the CNAME Vercel shows for it.
+7. **Check that a live publish leaves staging alone**: with a docs change on `staging` that isn't on `main`, redeploy the live one (Deployments → … → Redeploy, "Use project's Ignore Build Step" unticked), and see the change still on `docs-staging.caretook.com` and not on `docs.caretook.com`.
 
 - **Vercel's login may stand before the staging address** (Deployment Protection covers previews by default). That's fine: sign in as a team member. The live address must open signed out.
 - **A docs fix outside a release:** a branch off `main` with only the fix, by PR into `staging` (look at it there), then by PR into `main` (live), then merged into `dev` so the next release keeps it. Neither push deploys the app if every changed file is under `apps/docs/`. Help for a new feature travels with that feature's release instead.
-- **After a release that changes over 3,000 files, run it by hand** on that branch: GitHub's folder filter reads only the first 3,000, so it can miss the docs.
 - **After an Instant Rollback** of the docs, Vercel no longer moves the domain by itself: promote the next production deployment in Vercel.
 
 ## Rotation

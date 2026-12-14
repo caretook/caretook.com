@@ -7,7 +7,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, matchesGlob } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -50,7 +50,6 @@ describe("the deploy workflows", () => {
       ".github/workflows/chromium-image.yml",
       ".github/workflows/ci.yml",
       ".github/workflows/db-access.yml",
-      ".github/workflows/deploy-docs.yml",
       ".github/workflows/deploy.yml",
       ".github/workflows/reset-staging.yml",
       ".github/workflows/rotate-jwks.yml",
@@ -80,7 +79,7 @@ describe("the deploy workflows", () => {
     expect(deploy.jobs.deploy.environment).toMatch(/main.*production.*staging/);
   });
 
-  it.each(WORKFLOWS.filter((p) => !/\/(deploy|deploy-docs|ci|chromium-image|watch)\.yml$/.test(p)))(
+  it.each(WORKFLOWS.filter((p) => !/\/(deploy|ci|chromium-image|watch)\.yml$/.test(p)))(
     "%s runs only by hand",
     (path) => {
       expect(Object.keys(parseYaml(read(path)).on)).toEqual(["workflow_dispatch"]);
@@ -800,117 +799,77 @@ describe("the deploy workflows", () => {
   });
 });
 
-describe("the docs deploy", () => {
-  const text = read(".github/workflows/deploy-docs.yml");
-  const doc = parseYaml(text);
-  const job = doc.jobs.deploy;
-  const step = (id) => job.steps.find((s) => s.id === id);
+describe("the docs site's own Vercel deploys", () => {
+  const config = JSON.parse(read("apps/docs/vercel.json"));
 
-  /** A job value that differs by branch, as Actions would resolve it. */
-  const onBranch = (value, branch) => {
-    const [, main, other] = value.match(
-      /^\$\{\{ github\.ref == 'refs\/heads\/main' && '([\w-]+)' \|\| '([\w-]+)' \}\}$/,
+  /** Vercel's rule: a branch deploys if any pattern it matches is true, or if it matches none. */
+  const deploys = (branch) => {
+    const matched = Object.entries(config.git.deploymentEnabled).filter(([glob]) =>
+      matchesGlob(branch, glob),
     );
-    return branch === "main" ? main : other;
+    return matched.length === 0 || matched.some(([, on]) => on);
   };
 
-  it("runs on a push to staging or main that changes the help site, and by hand on those two only", () => {
-    expect(Object.keys(doc.on).sort()).toEqual(["push", "workflow_dispatch"]);
-    expect(doc.on.push).toEqual({ branches: ["staging", "main"], paths: ["apps/docs/**"] });
-    expect(Object.keys(doc.jobs)).toEqual(["deploy"]);
-    expect(job.if).toBe("github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging'");
-    // By ref: a hand run on another branch must not displace a waiting deploy.
-    expect(doc.concurrency).toEqual({
-      group: "deploy-docs-${{ github.ref }}",
-      "cancel-in-progress": "false",
+  it("publish main and staging, and no other branch", () => {
+    expect(["main", "staging"].filter(deploys)).toEqual(["main", "staging"]);
+    const others = ["dev", "prd/docs", "slice/docs/1", "hotfix/main", "rc/20261214-1554", "staging-2"];
+    expect(others.filter(deploys)).toEqual([]);
+  });
+
+  it("leave the app's off", () => {
+    expect(JSON.parse(read("apps/web/vercel.json")).git).toEqual({ deploymentEnabled: false });
+  });
+
+  it("build with the repo's Node major", () => {
+    const docs = JSON.parse(read("apps/docs/package.json"));
+    expect(docs.engines.node).toBe(`${read(".nvmrc").trim().split(".")[0]}.x`);
+  });
+
+  describe("skip a push that leaves the help site as it was", () => {
+    let dir;
+    const git = (...args) =>
+      execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.com", ...args], {
+        cwd: dir,
+        encoding: "utf8",
+      }).trim();
+    const commit = (path, text) => {
+      writeFileSync(join(dir, path), text);
+      git("add", ".");
+      git("commit", "-qm", "test: a change");
+      return git("rev-parse", "HEAD");
+    };
+    /** The command's exit, run where Vercel runs it: 0 skips the build, 1 builds. */
+    const ignore = (previous) =>
+      spawnSync("/bin/bash", ["-c", config.ignoreCommand], {
+        cwd: join(dir, "apps/docs"),
+        env: { PATH: process.env.PATH, ...(previous !== undefined && { VERCEL_GIT_PREVIOUS_SHA: previous }) },
+      }).status;
+
+    let published;
+    beforeEach(() => {
+      dir = mkdtempSync(join(tmpdir(), "docs-skip-"));
+      mkdirSync(join(dir, "apps/docs"), { recursive: true });
+      git("init", "-q");
+      published = commit("apps/docs/page.mdx", "one");
     });
-  });
+    afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-  it("runs in the docs' own environments, never the app's", () => {
-    expect(onBranch(job.environment, "main")).toBe("docs-production");
-    expect(onBranch(job.environment, "staging")).toBe("docs-staging");
-  });
-
-  it("reads one secret, only in the steps that call Vercel, and leaves no GitHub token behind", () => {
-    expect(secretsIn(text)).toEqual(["VERCEL_TOKEN"]);
-    expect(text).not.toMatch(/github\.token/);
-    expect(doc.permissions).toEqual({ contents: "read" });
-    expect(job.permissions).toBeUndefined();
-    expect(step("checkout").with["persist-credentials"]).toBe("false");
-    expect(JSON.stringify([doc.env, job.env])).not.toContain("secrets.");
-    // Not the build: it installs and runs the docs' packages.
-    expect(job.steps.filter((s) => JSON.stringify(s).includes("secrets.")).map((s) => s.id)).toEqual([
-      "vercel-pull",
-      "vercel-deploy",
-    ]);
-  });
-
-  it("passes without doing anything until the Vercel project is set", () => {
-    const [first, ...rest] = job.steps;
-    expect(first.if).toBe("env.VERCEL_PROJECT_ID == ''");
-    expect(first.run).toContain("not set up");
-    expect(rest.map((s) => s.if)).toEqual(rest.map(() => "env.VERCEL_PROJECT_ID != ''"));
-  });
-
-  /** Runs pull, build and deploy's real scripts for a branch; the stub vercel records each call. */
-  const publish = (branch, { url = "https://docs-new.vercel.app" } = {}) => {
-    const dir = mkdtempSync(join(tmpdir(), "deploy-docs-"));
-    try {
-      writeFileSync(
-        join(dir, "vercel"),
-        '#!/bin/bash\necho "$*" >> "$STUB_DIR/calls"\nif [ "$1" = deploy ]; then echo "$STUB_URL"; fi\n',
-        { mode: 0o755 },
-      );
-      const statuses = ["vercel-pull", "vercel-build", "vercel-deploy"].map(
-        (id) =>
-          spawnSync("/bin/bash", ["-eo", "pipefail", "-c", step(id).run], {
-            cwd: dir,
-            encoding: "utf8",
-            env: {
-              PATH: `${dir}:/usr/bin:/bin`,
-              STUB_DIR: dir,
-              STUB_URL: url,
-              DOCS_TARGET: onBranch(job.env.DOCS_TARGET, branch),
-              VERCEL_ORG_ID: "team_fake",
-              ...(step(id).env && { VERCEL_TOKEN: "fake" }),
-            },
-            timeout: 15_000,
-          }).status,
-      );
-      return { statuses, calls: readFileSync(join(dir, "calls"), "utf8").trim().split("\n") };
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  };
-
-  it("pulls, builds and deploys main for production, leaving the staging address alone", () => {
-    expect(publish("main")).toEqual({
-      statuses: [0, 0, 0],
-      calls: [
-        "pull --yes --environment=production --token=fake",
-        "build --prod",
-        "deploy --prebuilt --prod --scope team_fake --token=fake",
-      ],
+    it("skips when only other files changed", () => {
+      commit("app.ts", "one");
+      expect(ignore(published)).toBe(0);
     });
-  });
 
-  it("pulls, builds and deploys staging as a preview, then points the staging address at it", () => {
-    expect(publish("staging")).toEqual({
-      statuses: [0, 0, 0],
-      calls: [
-        "pull --yes --environment=preview --token=fake",
-        "build",
-        // Named, or Vercel would publish a project's first deployment as production.
-        "deploy --prebuilt --environment=preview --scope team_fake --token=fake",
-        "alias set https://docs-new.vercel.app docs-staging.caretook.com --scope team_fake --token=fake",
-      ],
+    it("builds a change made several commits before the push's last", () => {
+      commit("apps/docs/page.mdx", "two");
+      commit("app.ts", "one");
+      expect(ignore(published)).toBe(1);
     });
-  });
 
-  it("fails, moving no address, when the staging deploy prints no URL", () => {
-    const { statuses, calls } = publish("staging", { url: "" });
-    expect(statuses.at(-1)).toBe(1);
-    expect(calls.filter((call) => call.startsWith("alias"))).toEqual([]);
+    it("builds with nothing to compare: no deployment yet, or one outside the shallow clone", () => {
+      expect(ignore("")).toBe(1);
+      expect(ignore(undefined)).toBe(1);
+      expect(ignore("0123456789abcdef0123456789abcdef01234567")).toBe(1);
+    });
   });
 });
 
@@ -933,8 +892,8 @@ describe("the pinned deploy tools", () => {
     expect(read("pnpm-workspace.yaml")).not.toMatch(/tools\//);
   });
 
-  it.each(["deploy", "deploy-docs"])("are installed frozen and on the PATH before %s runs a CLI", (name) => {
-    const steps = parseYaml(read(`.github/workflows/${name}.yml`)).jobs.deploy.steps;
+  it("are installed frozen and on the PATH before the deploy runs a CLI", () => {
+    const steps = parseYaml(read(".github/workflows/deploy.yml")).jobs.deploy.steps;
     const install = steps.findIndex((s) => s.id === "deploy-tools");
     expect(steps[install].run).toContain("pnpm --dir tools/deploy install --frozen-lockfile");
     expect(steps[install].run).toContain(
