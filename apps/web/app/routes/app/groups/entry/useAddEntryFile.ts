@@ -22,6 +22,8 @@ type AddOptions = {
   hold?: boolean;
   /** Called when it was refused, with why and the words the toast says. */
   onRefused?: (refusal: EntryFileRefusal, message: string) => void;
+  /** With `whenOffline`: `wipesBegun` when the add started (`addDocument`'s `since`). */
+  since?: number;
 };
 
 /**
@@ -40,6 +42,7 @@ export async function addFileToEntry(
     whenOffline,
     hold,
     onRefused,
+    since,
   }: { groupId: string; entryId: string; file: File } & AddOptions,
 ): Promise<string | null> {
   const t = textOf(profilePages);
@@ -50,6 +53,7 @@ export async function addFileToEntry(
         ...add,
         entryId,
         hold,
+        since,
         // Connected, it uploads by itself shortly; its row in the band says it waits.
         onUnreachable: () => toast({ message: t("documents.waiting.saved") }),
       }).catch((error: unknown): AddDocumentResult => {

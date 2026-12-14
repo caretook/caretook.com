@@ -1765,6 +1765,33 @@ describe("the user's lines (B-220)", () => {
     });
   });
 
+  test("an 'other' provider's address never fills the place; a typed place and a doctor's still do", () => {
+    const NEIGHBOR = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    const home = "9 Quiet Lane, Springfield";
+    const over = {
+      providers: [
+        ...context().providers,
+        { id: NEIGHBOR, name: "Annabel Neighbor", type: "other" as const, address: home },
+      ],
+    };
+    expect(action(top("Annabel Neighbor friday 2pm", over))).toMatchObject({
+      providerIds: [NEIGHBOR],
+      place: null,
+    });
+    // At the provider: the words typed, not the saved address.
+    expect(action(top("visit at Annabel Neighbor friday", over))).toMatchObject({
+      place: "Annabel Neighbor",
+    });
+    expect(
+      JSON.stringify(parse("appointment friday", { ...over, page: { providerId: NEIGHBOR } })),
+    ).not.toContain(home);
+    expect(action(top("Annabel Neighbor friday at the park", over))).toMatchObject({ place: "the park" });
+    expect(action(top("Dr. Alvarez friday 2pm", over))).toMatchObject({
+      place: ALV_ADDRESS,
+      providerIds: [ALV],
+    });
+  });
+
   test("a first name alone doesn't make an event", () => {
     expect(top("Sandra said she's fine").kind).toBe("note");
     expect(top("Elena said she's fine").kind).toBe("note");
