@@ -126,11 +126,11 @@ describe("the user menu", () => {
     await expect.element(page.getByText(TEST_USER.email)).toBeVisible();
     await expect.poll(() => active()?.textContent?.trim()).toBe("Settings");
     await userEvent.keyboard("{ArrowDown}");
-    await expect.poll(() => active()?.textContent?.trim()).toBe("System");
+    await expect.poll(() => active()?.textContent?.trim()).toBe("Report a problem");
     const items = [...menu.element().querySelectorAll('[role^="menuitem"]')].map((el) =>
       el.textContent?.trim(),
     );
-    expect(items).toEqual(["Settings", "System", "Light", "Dark", "Sign out"]);
+    expect(items).toEqual(["Settings", "Report a problem", "System", "Light", "Dark", "Sign out"]);
     expect(items.some((t) => t?.includes(TEST_USER.email))).toBe(false);
     await userEvent.keyboard("{Escape}");
     await expect.element(menu).not.toBeInTheDocument();

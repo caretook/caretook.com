@@ -127,6 +127,7 @@ export default {
       notFoundTitle: "404",
       notFound: "No encontramos esta página.",
       unexpected: "Ocurrió un error inesperado.",
+      help: "Si sigue pasando, escríbenos:",
     },
     // Timeline.
     // Medications.
