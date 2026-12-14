@@ -93,7 +93,9 @@ jobs:
           fi
 
       # The staging address is an alias set here, never a domain of the Vercel
-      # project: a production deploy would take a project domain with it.
+      # project: a production deploy would take a project domain with it. The
+      # preview is named, though it's the default: Vercel makes a project's first
+      # deployment production, and the CLI refuses that only for a named target.
       - id: vercel-deploy
         name: Vercel deploy
         if: env.VERCEL_PROJECT_ID != ''
@@ -104,7 +106,7 @@ jobs:
             vercel deploy --prebuilt --prod --scope "$VERCEL_ORG_ID" --token="$VERCEL_TOKEN"
             exit 0
           fi
-          url=$(vercel deploy --prebuilt --scope "$VERCEL_ORG_ID" --token="$VERCEL_TOKEN")
+          url=$(vercel deploy --prebuilt --environment=preview --scope "$VERCEL_ORG_ID" --token="$VERCEL_TOKEN")
           if [ -z "$url" ]; then
             echo "::error::vercel deploy printed no URL."
             exit 1
