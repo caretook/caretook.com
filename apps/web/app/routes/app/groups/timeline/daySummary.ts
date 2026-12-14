@@ -51,6 +51,8 @@ export type SummaryPart = {
   directionLabel?: string;
   /** Stands out, so the highlights line shows it: a vital with an arrow, a new or severe symptom, an event. */
   highlight?: true;
+  /** A symptom's score and where it starts in `text` (the badge's place); none when it's unrated. */
+  rating?: { value: number; start: number };
 };
 
 /** One line of the expanded summary: "Vitals: BP …, HR …" (`label` is its heading). */
@@ -270,9 +272,13 @@ export const daySummary = (
     .map(([key, s]): SummaryPart => {
       const isNew = !seenBefore.has(key);
       const what = `${s.name}${s.severity == null ? "" : ` ${s.severity}`}`;
+      const text = isNew ? t("summary.newSymptom", { what }) : what;
       return {
         kind: "symptom",
-        text: isNew ? t("summary.newSymptom", { what }) : what,
+        text,
+        ...(s.severity != null && {
+          rating: { value: s.severity, start: text.indexOf(what) + s.name.length + 1 },
+        }),
         ...((isNew || (s.severity ?? 0) >= SEVERE_SYMPTOM) && { highlight: true as const }),
       };
     });

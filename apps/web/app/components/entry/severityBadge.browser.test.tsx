@@ -4,7 +4,8 @@ import { textContrast } from "../../../test/contrast";
 import { renderInRouter } from "../../../test/device";
 import { at, fx } from "../../../test/fixtures";
 import { found, waitUntil } from "../../../test/found";
-import { openTimeline, rowWith, setView } from "../../routes/app/groups/timeline/timelineWorld";
+import { openTimeline, rows, rowWith, setView } from "../../routes/app/groups/timeline/timelineWorld";
+import { DaySummaryLine } from "../../routes/app/groups/timeline/DaySummaryLine";
 import { SeverityBadge } from "./index";
 
 // A symptom's severity is a colored "n/10" badge on its row in both looks; an
@@ -20,6 +21,8 @@ const FIXTURES = [
   fx.vital({ occurredAt: earlier(20), readings: [{ type: "heartRate", value: 66 }] } as never),
 ];
 
+/** The rows' badges alone: the day's summary above them draws its own. */
+const rowBadges = () => rows().flatMap((li) => [...li.querySelectorAll("[data-severity]")]);
 const badgeIn = (name: string) => rowWith(name)?.querySelector<HTMLElement>("[data-severity]") ?? null;
 
 describe("the severity badge on rows", () => {
@@ -32,8 +35,33 @@ describe("the severity badge on rows", () => {
       expect(badgeIn("Dizzy")?.textContent, look).toBe("0/10");
       expect(await found(() => rowWith("Cough")), look).not.toBeNull();
       expect(badgeIn("Cough"), look).toBeNull();
-      expect(document.querySelectorAll("[data-severity]").length, look).toBe(2);
+      expect(rowBadges().length, look).toBe(2);
     }
+  });
+});
+
+describe("the compact badge in a day's summary", () => {
+  test("keeps the line and the expanded list as tall as an unrated symptom's", async () => {
+    const unrated = { kind: "symptom" as const, text: "Cough" };
+    const rated = { ...unrated, text: "Cough 10", rating: { value: 10, start: 6 } };
+    await renderInRouter(
+      <>
+        {[unrated, rated].map((part) => (
+          <DaySummaryLine
+            key={part.text}
+            summary={{ parts: [part], highlights: [part], lines: [{ label: "Symptoms", parts: [part] }] }}
+          />
+        ))}
+      </>,
+    );
+    const [plain, badged] = [...document.querySelectorAll("[data-day-summary]")].map((summary) => ({
+      badges: summary.querySelectorAll("[data-severity]").length,
+      heights: [...summary.querySelectorAll("button, li")].map((el) => el.getBoundingClientRect().height),
+    }));
+    expect(plain?.badges).toBe(0);
+    expect(badged?.badges, "one in the line, one in the list").toBe(2);
+    expect(plain?.heights[0]).toBeGreaterThan(0);
+    expect(badged?.heights).toEqual(plain?.heights);
   });
 });
 
