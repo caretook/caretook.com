@@ -109,7 +109,7 @@ describe("doseSheetOptions", () => {
     ({ medication: { id, schedule: { type: "scheduled", slots: [] } }, time, state }) as unknown as DoseSlot;
 
   it("lists due slots first, then every medication, then + New medication", () => {
-    const { options, initial } = doseSheetOptions(
+    const { options, asked, initial } = doseSheetOptions(
       choices,
       { slots: [slot(A, "08:00", "overdue"), slot(B, "08:00", "given"), slot(A, "20:00", "due")] },
       { medicationId: null, slot: null },
@@ -122,19 +122,30 @@ describe("doseSheetOptions", () => {
       [NEW_MEDICATION_OPTION, "+ New medication", null],
     ]);
     expect(initial).toBe(`${A}@08:00`);
+    // Opened for nothing in particular.
+    expect(asked).toBeNull();
     expect(parseDoseOption(`${A}@08:00`)).toEqual({ medicationId: A, slot: "08:00" });
     expect(parseDoseOption(B)).toEqual({ medicationId: B, slot: null });
   });
 
   it("starts on the slot it was opened for, even one that isn't due", () => {
-    const { options, initial } = doseSheetOptions(
+    const { options, asked, initial } = doseSheetOptions(
       choices,
       { slots: [slot(A, "20:00", "upcoming")] },
       { medicationId: A, slot: "20:00" },
     );
     expect(options[0]).toMatchObject({ value: `${A}@20:00`, label: "Metformin 500 mg · 20:00 dose" });
     expect(initial).toBe(`${A}@20:00`);
-    expect(doseSheetOptions(choices, { slots: [] }, { medicationId: B, slot: null }).initial).toBe(B);
+    expect(asked).toBe(`${A}@20:00`);
+    expect(doseSheetOptions(choices, { slots: [] }, { medicationId: B, slot: null })).toMatchObject({
+      asked: B,
+      initial: B,
+    });
+    // One that isn't a choice (any more) asks for nothing.
+    expect(doseSheetOptions(choices, { slots: [] }, { medicationId: "gone", slot: null })).toMatchObject({
+      asked: null,
+      initial: B,
+    });
   });
 
   it("leaves out due slots of the rounds shown above it, unless asked for", () => {
@@ -153,6 +164,7 @@ describe("doseSheetOptions", () => {
   it("with no current medications, + New medication is the only choice, and the one to start on", () => {
     expect(doseSheetOptions([], { slots: [] }, { medicationId: null, slot: null })).toMatchObject({
       options: [{ value: NEW_MEDICATION_OPTION, label: "+ New medication" }],
+      asked: null,
       initial: NEW_MEDICATION_OPTION,
     });
   });
@@ -507,8 +519,9 @@ describe("an as-needed Med time on the Dose sheet", () => {
     const { due, rounds, asNeeded } = sheet(at("08:10"), KIT);
     expect(rounds.map((r) => (isAsNeededRound(r) ? r.passId : r.key))).toEqual([KIT, `pass:${MORNING}`]);
     const requested = { medicationId: null, slot: null, passId: KIT };
-    const { options, initial } = doseSheetOptions(choices, due, requested, new Set(), asNeeded);
+    const { options, asked, initial } = doseSheetOptions(choices, due, requested, new Set(), asNeeded);
     expect(options[0]?.value).toBe(`pass:${KIT}`);
+    expect(asked).toBe(`pass:${KIT}`);
     expect(initial).toBe(`pass:${KIT}`);
   });
 
