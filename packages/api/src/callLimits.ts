@@ -215,6 +215,7 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
   "invite.legalNeeded": signedIn,
   "invite.options": signedIn,
   "invite.decline": publicRpc(),
+  "invite.undoDecline": publicRpc(),
   "joinRequest.list": signedIn,
   "joinRequest.mine": signedIn,
   "joinRequest.approve": signedIn,

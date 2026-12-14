@@ -2,7 +2,7 @@ import type { GroupRoleName } from "../constants";
 import type { Tx } from "../db";
 import type { AppError } from "../errors";
 import type { CareGroupInviteModel } from "../models";
-import type { Language, LinkInviteOptions } from "../db/schema";
+import type { InviteState, Language, LinkInviteOptions } from "../db/schema";
 import type { JoinMailer } from "./joinRequestService";
 import type { ServiceContext, ServiceSelectArgs } from "./types";
 
@@ -674,6 +674,80 @@ export const decline = (token: string) =>
       data: { status: "declined", respondedAt: new Date().toISOString() },
     });
     if (isError(declined)) return declined;
+    return { groupId: invite.groupId };
+  });
+
+/** Whether `res` is Postgres refusing a second waiting invite to one address in one group. */
+const isSecondWaiting = (res: unknown) => {
+  for (let cause = res; cause instanceof Error; cause = cause.cause) {
+    const { code, constraint } = cause as { code?: unknown; constraint?: unknown };
+    if (code === "23505" && constraint === "care_group_invite_pending_unique") return true;
+  }
+  return false;
+};
+
+/**
+ * Take back the decline of an email invite, so it waits again with its role
+ * and expiry as they were. Anyone holding the link may, as with `decline`;
+ * one already waiting answers the same. Refused as `unusable`, with the
+ * state: accepted, withdrawn or run out; its maker may no longer make it; or
+ * the group invited the address again since, even if that one was withdrawn
+ * (an older role must not come back over a newer answer): both `revoked`.
+ *
+ * The locks are `accept`'s. They don't hold off a `createEmail` running now,
+ * whose invite can't be read until it commits: the unique index on waiting
+ * invites refuses this one then.
+ */
+export const undoDecline = (token: string) =>
+  withTransaction(async (tx) => {
+    const unusable = (state: InviteState) =>
+      newError({ code: "careGroupInviteService:unusable", meta: { state } });
+
+    // Read for whom to lock, then locked and read again, as `accept` does.
+    const found = await careGroupInviteModel.getByToken(token, { tx });
+    if (isError(found)) return found;
+    if (!found) return newError({ code: "careGroupInviteService:notFound" });
+    if (found.kind !== "email") return newError({ code: "careGroupInviteService:wrongKind" });
+    const held = await careGroupMemberModel.lockForJoin(
+      { userIds: [found.consentAttestedBy], groupId: found.groupId },
+      tx,
+    );
+    if (isError(held)) return held;
+    const invite = await careGroupInviteModel.getByToken(token, { tx, lock: true });
+    if (isError(invite)) return invite;
+    if (!invite) return newError({ code: "careGroupInviteService:notFound" });
+
+    if (invite.status !== "declined") {
+      const state = inviteState({ invite });
+      return state === "usable" ? { groupId: invite.groupId } : unusable(state);
+    }
+
+    // What it would be if it were waiting.
+    const { expiresAt, maxUses, useCount } = invite;
+    const state = inviteState({ invite: { status: "pending", expiresAt, maxUses, useCount } });
+    if (state !== "usable") return unusable(state);
+    const may = await makerMayStill(invite, tx);
+    if (isError(may)) return may;
+    if (!may) return unusable("revoked");
+
+    if (invite.email === null) return newError({ code: "careGroupInviteService:wrongKind" });
+    const later = await careGroupInviteModel.get({
+      ...system(tx),
+      filter: {
+        groupId: { type: "eq", value: invite.groupId },
+        email: { type: "eq", value: invite.email },
+        createdAt: { type: "gt", value: invite.createdAt },
+      },
+    });
+    if (isError(later)) return later;
+    if (later) return unusable("revoked");
+
+    const undone = await careGroupInviteModel.update({
+      ...system(tx),
+      filter: byId(invite.id),
+      data: { status: "pending", respondedAt: null },
+    });
+    if (isError(undone)) return isSecondWaiting(undone) ? unusable("revoked") : undone;
     return { groupId: invite.groupId };
   });
 
