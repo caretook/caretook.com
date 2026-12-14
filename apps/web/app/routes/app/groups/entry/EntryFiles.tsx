@@ -28,7 +28,7 @@ import { useAddEntryFile } from "./useAddEntryFile";
  * then this user's files waiting to upload to it. Everyone who sees the entry
  * sees them; whoever may change its text (`canAdd`: not on a rescheduled
  * event, whose files stay as they were) gets Add (offline too: the file
- * waits), and the band shows for them even with no
+ * waits) and Retry on a refused one, and the band shows for them even with no
  * files: then it's no disclosure, just "None" and the compact Add on its
  * right.
  */
@@ -69,6 +69,7 @@ export function EntryFiles({
           <DocumentList
             documents={files}
             waiting={waiting}
+            mayRetry={canAdd}
             to={(file) => to?.(file.id) ?? appUrls.entryFile(group.id, entryId, file.id)}
             state={ENTRY_FILE_STATE}
           />
@@ -92,6 +93,7 @@ export function EntryFiles({
         <DocumentList
           documents={files}
           waiting={waiting}
+          mayRetry={canAdd}
           to={(file) => to?.(file.id) ?? appUrls.entryFile(group.id, entryId, file.id)}
           state={ENTRY_FILE_STATE}
           onOpen={leaving}

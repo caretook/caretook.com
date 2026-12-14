@@ -1,7 +1,7 @@
 {
   "name": "@caretook/docs",
   "private": true,
-  "description": "The public help site, docs.caretook.com: static pages, installed from this folder's own lockfile.",
+  "description": "The public help site, help.caretook.com: static pages, installed from this folder's own lockfile.",
   "type": "module",
   "engines": {
     "node": "24.x"
