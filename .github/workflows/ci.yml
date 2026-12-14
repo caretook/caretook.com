@@ -182,7 +182,9 @@ jobs:
         name: Jot's phrase rates (can't fail the run)
         if: ${{ !cancelled() }}
         continue-on-error: true
-        run: pnpm test:jot --if-changed ${{ needs.plan.outputs.candidate == 'true' && 'staging' || 'dev' }}
+        env:
+          JOT_BASE: ${{ needs.plan.outputs.candidate == 'true' && 'staging' || 'dev' }}
+        run: pnpm test:jot --if-changed "$JOT_BASE"
 
   unit-2:
     needs:
