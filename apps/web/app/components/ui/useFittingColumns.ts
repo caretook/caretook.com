@@ -24,16 +24,16 @@ export function useFittingColumns(grid: RefObject<HTMLElement | null>, enabled: 
       // Only the height changes when the columns do.
       if (el.clientWidth === width) return;
       width = el.clientWidth;
-      delete el.dataset.columns;
+      el.removeAttribute("data-columns");
       const texts = [...el.querySelectorAll<HTMLElement>("[data-choice-text]")];
-      if (!texts.every(fits)) el.dataset.columns = "1";
+      if (!texts.every(fits)) el.setAttribute("data-columns", "1");
     };
     fit();
     const sizes = new ResizeObserver(fit);
     sizes.observe(el);
     return () => {
       sizes.disconnect();
-      delete el.dataset.columns;
+      el.removeAttribute("data-columns");
     };
   }, [grid, enabled, key]);
 }

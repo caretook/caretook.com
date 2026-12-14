@@ -10,7 +10,7 @@ import * as newDose from "./new-dose/route";
 import * as newSheet from "./new/route";
 import * as timeline from "./route";
 import { chooseEasyMode, TIMELINE_URL } from "./timelineWorld";
-import { found, waitUntil } from "../../../../../test/found";
+import { found, TEST_NOW, waitUntil } from "../../../../../test/found";
 
 // Easy mode's tiles, on the test device and offline:
 // which four show for each of the group's choices (learned from use, the
@@ -342,7 +342,7 @@ describe("the easy Dose sheet", () => {
       status: "given",
       amount: "1 tablet",
     });
-    expect(Math.abs(Date.now() - Date.parse(saved?.data?.occurred_at as string))).toBeLessThan(120_000);
+    expect(Math.abs(TEST_NOW - Date.parse(saved?.data?.occurred_at as string))).toBeLessThan(120_000);
   });
 
   test("a Med time due now has no card: its doses are buttons, none picked, in one column when a name is long", async () => {
