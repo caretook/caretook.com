@@ -15,6 +15,7 @@ import type { Route } from "./+types/root";
 import stylesheet from "./app.css?url";
 import fontSans from "./fonts/AtkinsonHyperlegibleNext-Variable.woff2?url";
 import { useDocumentCsp } from "./lib/security-headers/csp";
+import { SUPPORT_EMAIL } from "./lib/app-shell/supportEmail";
 import { BUILD_APP_ENV, robotsMeta } from "./lib/marketing/noindex";
 import { APP_VERSION_META, useAppVersion } from "./lib/app-shell/appVersion";
 import { THEME_SCRIPT } from "./lib/app-shell/theme";
@@ -103,9 +104,12 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
   const t = useText(common);
   let message: string = t("errorPage.title");
   let details: string = t("errorPage.unexpected");
-  if (isRouteErrorResponse(error)) {
-    message = error.status === 404 ? t("errorPage.notFoundTitle") : message;
-    details = error.status === 404 ? t("errorPage.notFound") : error.statusText || details;
+  const missing = isRouteErrorResponse(error) && error.status === 404;
+  if (missing) {
+    message = t("errorPage.notFoundTitle");
+    details = t("errorPage.notFound");
+  } else if (isRouteErrorResponse(error)) {
+    details = error.statusText || details;
   } else if (import.meta.env.DEV && error instanceof Error) {
     details = error.message;
   }
@@ -113,6 +117,14 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
     <main className="mx-auto max-w-xl p-6">
       <h1 className="text-2xl font-semibold">{message}</h1>
       <p className="mt-2">{details}</p>
+      {!missing && (
+        <p className="mt-2">
+          {t("errorPage.help")}{" "}
+          <a href={`mailto:${SUPPORT_EMAIL}`} className="link">
+            {SUPPORT_EMAIL}
+          </a>
+        </p>
+      )}
     </main>
   );
 }
