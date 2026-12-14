@@ -53,6 +53,7 @@ export function ciEnv(
 /** What a build reads that the build job leaves unset on purpose, and why. */
 export const BUILD_UNSET = {
   APP_ENV: "only a deployed build names its environment",
+  APP_VERSION: "vite.config.ts defines it, from the commit",
   BUILD_TARGET: "set by `build:native` itself",
   GITHUB_SHA: "GitHub sets it itself",
   VERCEL_GIT_COMMIT_SHA: "Vercel sets it itself, on the deploy",
