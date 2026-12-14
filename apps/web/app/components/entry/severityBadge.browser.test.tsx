@@ -11,12 +11,13 @@ import { SeverityBadge } from "./index";
 // unrated symptom and a vital have none. The badge's words stay readable at
 // the green, amber and red ends in both themes.
 
-const minutesAgo = (m: number) => at(new Date(Date.now() - m * 60_000));
+// Minutes before the test clock's noon on 2027-06-08.
+const earlier = (m: number) => at(new Date(Date.UTC(2027, 5, 8, 18, 0) - m * 60_000));
 const FIXTURES = [
-  fx.symptom({ occurredAt: minutesAgo(5), name: "Headache", severity: 7 }),
-  fx.symptom({ occurredAt: minutesAgo(10), name: "Dizzy", severity: 0 }),
-  fx.symptom({ occurredAt: minutesAgo(15), name: "Cough", severity: null as never }),
-  fx.vital({ occurredAt: minutesAgo(20), readings: [{ type: "heartRate", value: 66 }] } as never),
+  fx.symptom({ occurredAt: earlier(5), name: "Headache", severity: 7 }),
+  fx.symptom({ occurredAt: earlier(10), name: "Dizzy", severity: 0 }),
+  fx.symptom({ occurredAt: earlier(15), name: "Cough", severity: null as never }),
+  fx.vital({ occurredAt: earlier(20), readings: [{ type: "heartRate", value: 66 }] } as never),
 ];
 
 const badgeIn = (name: string) => rowWith(name)?.querySelector<HTMLElement>("[data-severity]") ?? null;
