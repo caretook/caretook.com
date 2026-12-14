@@ -1,29 +1,29 @@
 import { problemReport } from "@caretook/data/i18n";
-import { useEffect, useRef } from "react";
-import { toast } from "~/components/ui";
+import { useEffect, useEffectEvent, useRef } from "react";
+import { useReportProblem } from "~/components/problem-report";
+import { refusedToast } from "~/lib/app-shell/refusedToast";
 import { sendWaiting } from "~/lib/app-shell/sendReport";
 import { SUPPORT_EMAIL } from "~/lib/app-shell/supportEmail";
-import { waitingReports } from "~/lib/app-shell/waitingReports";
+import { refusedReport } from "~/lib/app-shell/waitingReports";
 import { useText } from "~/lib/i18n/useText";
 
 /**
  * Sends `userId`'s problem reports waiting on the device, as the app opens and
  * as it comes back online, and says once each time the app opens that one was
- * refused, while it is kept. Draws nothing.
+ * refused, while it is kept, with a button that opens it in the report sheet.
  */
 export function ReportSender({ userId }: { userId: string }) {
   const t = useText(problemReport);
   const told = useRef(false);
+  const { open, sheet } = useReportProblem(userId);
+  const openSheet = useEffectEvent(open);
   useEffect(() => {
     let live = true;
     const tellRefused = () => {
-      if (!live || told.current || !waitingReports(userId).some((report) => report.refused !== undefined))
-        return;
-      told.current = true;
-      toast({
+      if (!live || told.current || refusedReport(userId) === undefined) return;
+      told.current = refusedToast({
         message: t("refusedToast", { email: SUPPORT_EMAIL }),
-        timeout: null,
-        data: { "data-report-refused": "" },
+        action: { label: t("refusedOpen"), onAction: () => openSheet() },
       });
     };
     const run = () => void sendWaiting(userId).then(tellRefused);
@@ -35,5 +35,5 @@ export function ReportSender({ userId }: { userId: string }) {
       window.removeEventListener("online", run);
     };
   }, [userId, t]);
-  return null;
+  return sheet;
 }

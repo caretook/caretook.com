@@ -16,6 +16,7 @@ import stylesheet from "./app.css?url";
 import fontSans from "./fonts/AtkinsonHyperlegibleNext-Variable.woff2?url";
 import { useDocumentCsp } from "./lib/security-headers/csp";
 import { BUILD_APP_ENV, robotsMeta } from "./lib/marketing/noindex";
+import { APP_VERSION_META, useAppVersion } from "./lib/app-shell/appVersion";
 import { THEME_SCRIPT } from "./lib/app-shell/theme";
 import { documentLanguage } from "./lib/i18n/documentLanguage";
 import { useLanguage, useText } from "./lib/i18n/useText";
@@ -42,6 +43,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   // neither, and the nonce is "": browsers hide a nonce attribute's value, so
   // "" is what hydration finds there.
   const { nonce = "", policy } = useDocumentCsp();
+  const version = useAppVersion();
   // A switch of language renders this again, so the route's title follows it.
   const lang = documentLanguage(
     useLanguage(),
@@ -66,6 +68,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         {ROBOTS && <meta name={ROBOTS.name} content={ROBOTS.content} />}
         {/* The CSP for pages served as files (prerendered, native); before any script. */}
         {policy && <meta httpEquiv="Content-Security-Policy" content={policy} />}
+        {version && <meta name={APP_VERSION_META} content={version} />}
         {/* Applies the saved theme before first paint (both targets; app-shell slice 2).
             The CSP allows it by its hash (THEME_SCRIPT_HASH). */}
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />

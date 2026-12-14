@@ -106,6 +106,11 @@ export default defineConfig({
   // (build-target.ts's rule, read here directly: Vite's native config loader can't import it.)
   define: {
     "import.meta.env.BUILD_TARGET": JSON.stringify(process.env.BUILD_TARGET === "native" ? "native" : "web"),
+    // The commit this is built from (Vercel's, then GitHub's). Read only in entry.server.tsx, which
+    // puts it in the page: in client code it would rename the hashed files on every commit.
+    "import.meta.env.APP_VERSION": JSON.stringify(
+      (process.env.VERCEL_GIT_COMMIT_SHA || process.env.GITHUB_SHA || "dev").slice(0, 7),
+    ),
   },
   // Component tests (Vitest's `web:components` project) load this config for
   // `~/`, Tailwind, daisyUI and the dedupes, but render routes in React

@@ -4,8 +4,19 @@ import type { EasyModeState } from "~/lib/assistant/useEasyMode";
 import type { Theme } from "~/lib/app-shell/theme";
 
 import { frame } from "@caretook/data/i18n";
-import { LayoutGrid, LogOut, Monitor, Moon, Settings, ShieldCheck, Sun, Users } from "lucide-react";
+import {
+  LayoutGrid,
+  LogOut,
+  MessageSquareWarning,
+  Monitor,
+  Moon,
+  Settings,
+  ShieldCheck,
+  Sun,
+  Users,
+} from "lucide-react";
 import { useState } from "react";
+import { useReportProblem } from "~/components/problem-report";
 import { ConfirmDialog, Menu, SEPARATOR, UserAvatar } from "~/components/ui";
 import { adminLink } from "~/lib/admin/adminLink";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -25,7 +36,9 @@ const isTheme = (id: string): id is Theme => THEME_ITEMS.some((t) => t.id === id
 /**
  * The header's `user` region: the signed-in user's avatar, opening their
  * account menu. The header (name, email) isn't an item, so it's never focused.
- * In easy mode (`easy`) it's reduced to Settings, "Your care groups"
+ * "Report a problem" (`useReportProblem`), for everyone, comes after Settings
+ * (after Admin, for staff).
+ * In easy mode (`easy`) it's reduced to Settings, "Report a problem", "Your care groups"
  * (with `severalGroups`: easy mode has no group menu), "Full app" (unless
  * locked) and Sign out. Sign out asks first when changes haven't reached
  * the server (`useSignOut`).
@@ -41,6 +54,7 @@ export function UserMenu({
 }) {
   const t = useText(frame);
   const signOutFlow = useSignOut(user.id);
+  const problem = useReportProblem(user.id);
   const look = useMyAvatar(user.id);
   const who = user.name || user.email;
   const admin = adminLink(user.role, import.meta.env.VITE_API_ORIGIN);
@@ -63,6 +77,12 @@ export function UserMenu({
     />
   );
   const settings = { id: "settings", label: t("account.settings"), icon: Settings, href: appUrls.settings() };
+  const report = {
+    id: "report",
+    label: t("account.report"),
+    icon: MessageSquareWarning,
+    onAction: problem.open,
+  };
 
   if (easy)
     return (
@@ -81,6 +101,7 @@ export function UserMenu({
               header: { title: user.name || undefined, subtitle: user.email },
               items: [
                 settings,
+                report,
                 ...(severalGroups
                   ? [{ id: "groups", label: t("account.groups"), icon: Users, href: appUrls.groupList() }]
                   : []),
@@ -96,6 +117,7 @@ export function UserMenu({
           <UserAvatar name={user.name} email={user.email} image={user.image} look={look} size="md" />
         </Menu>
         {dialog}
+        {problem.sheet}
       </>
     );
 
@@ -131,6 +153,7 @@ export function UserMenu({
                     },
                   ]
                 : []),
+              report,
             ],
           },
           SEPARATOR,
@@ -156,6 +179,7 @@ export function UserMenu({
         <UserAvatar name={user.name} email={user.email} image={user.image} look={look} size="md" />
       </Menu>
       {dialog}
+      {problem.sheet}
     </>
   );
 }

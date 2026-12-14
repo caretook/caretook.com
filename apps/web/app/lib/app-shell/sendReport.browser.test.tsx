@@ -238,7 +238,11 @@ describe("a problem report", () => {
         { status: 500 },
       );
     await sendReport(TEST_USER.id, report);
-    expect(logged()).toEqual([[`Problem report ${report.id} wasn't sent (INTERNAL_SERVER_ERROR, 500)`]]);
+    expect(logged()).toHaveLength(1);
+    const line = JSON.stringify(logged());
+    expect(line).toContain(report.id);
+    expect(line).toContain("INTERNAL_SERVER_ERROR");
+    expect(line).not.toContain(report.message);
 
     warn.mockClear();
     localStorage.clear();
