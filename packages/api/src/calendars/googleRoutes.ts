@@ -87,9 +87,9 @@ export const handleGoogleConnect = async (request: Request, deps: Deps) => {
   });
   if (isError(started)) {
     if (started.code === "googleConnectionService:notMember") return new Response(null, { status: 404 });
-    if (started.code !== "googleConnectionService:notConfigured")
-      logError("calendars: Google connect failed", started, { groupId });
-    return back(groupId, "unavailable");
+    if (started.code === "googleConnectionService:notConfigured") return back(groupId, "unavailable");
+    logError("calendars: Google connect failed", started, { groupId });
+    return back(groupId, "failed");
   }
   return redirectTo(started.url);
 };

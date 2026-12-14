@@ -2,9 +2,11 @@ import type { AuthUser, FakeGoogleCalendar } from "@caretook/data";
 
 import { ORPCError } from "@orpc/server";
 import {
+  careGroupMemberModel,
   fakeGoogleCalendar,
   getDb,
   googleOauthStateSchema,
+  newError,
   setCalendarBackgroundRunner,
   setGoogleCalendarClient,
 } from "@caretook/data";
@@ -27,6 +29,7 @@ beforeEach(() => {
   setCalendarBackgroundRunner((work) => pushes.push(work));
 });
 afterEach(async () => {
+  vi.restoreAllMocks();
   await Promise.all(pushes);
   pushes = [];
 });
@@ -138,6 +141,20 @@ describe("/api/google/connect", () => {
       client: null,
     });
     expect(location(res)).toBe(`/app/groups/${group.id}/settings/calendar?google=unavailable`);
+  });
+
+  it("says it failed, not that Google isn't set up, when the database fails", async () => {
+    const { owner, group } = await setup();
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(careGroupMemberModel, "getRole").mockResolvedValueOnce(
+      newError({ code: "careGroupMemberModel:getRole" }),
+    );
+    const res = await handleGoogleConnect(
+      new Request(`${APP}/api/google/connect?groupId=${group.id}`),
+      signedIn(owner.ctx.authUser),
+    );
+    expect(location(res)).toBe(`/app/groups/${group.id}/settings/calendar?google=failed`);
+    expect(logged).toHaveBeenCalledOnce();
   });
 });
 
