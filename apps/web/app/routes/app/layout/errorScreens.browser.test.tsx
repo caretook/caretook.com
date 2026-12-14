@@ -1,18 +1,21 @@
 import { problemReportSendZSchema } from "@caretook/data/domain";
-import { problemReport } from "@caretook/data/i18n";
+import { frame, problemReport } from "@caretook/data/i18n";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { SUPPORT_EMAIL } from "~/lib/app-shell/supportEmail";
+import { keepReport, waitingReports } from "~/lib/app-shell/waitingReports";
 import { rpc } from "~/lib/core/rpc";
 import { textOf } from "~/lib/i18n/text";
 import { refusal } from "../../../../test/api";
 import { renderInRouter, renderWithDevice } from "../../../../test/device";
-import { TEST_GROUP } from "../../../../test/fixtures";
+import { TEST_GROUP, TEST_USER } from "../../../../test/fixtures";
+import { getByCss } from "../../../../test/locators";
 import { ErrorBoundary } from "./route";
 
 // The /app error screen: "Report a problem" is on it, and its report holds the
-// error's name and the codes of calls that failed, never a message; with no
-// one known, the support address. Made-up errors only.
+// error's name and the codes of calls that failed, never a message; one sent
+// offline goes from there too; with no one known, the support address; and the
+// error is logged once. Made-up errors only.
 
 const t = textOf(problemReport);
 const SECRET = "a made-up message that must stay on the device";
@@ -21,13 +24,38 @@ const SECRET = "a made-up message that must stay on the device";
 beforeEach(() => void vi.spyOn(console, "error").mockImplementation(() => undefined));
 afterEach(() => void vi.restoreAllMocks());
 
+/** What the broken screen throws: one error, however often it's rendered. */
+const FAULT = new Error(SECRET);
+
 /** A screen that throws, shown by the frame's error screen. */
 function Broken(): never {
-  throw new Error(SECRET);
+  throw FAULT;
 }
 
+type Sent = ReturnType<typeof problemReportSendZSchema.parse>;
+
+/** The app's frame with a broken timeline and a home that works, on a server that answers each report with `answer`. */
+const startBroken = async (answer: () => unknown = () => ({ ok: true })) => {
+  const sent: Sent[] = [];
+  const device = await renderWithDevice({
+    route: [
+      { path: "/app/groups/:groupId/timeline", module: { default: Broken } },
+      { path: "/app", id: "home", module: { default: () => <h1>Home</h1> } },
+    ],
+    url: `/app/groups/${TEST_GROUP.id}/timeline`,
+    frame: true,
+    api: {
+      "problemReports.send": (input) => {
+        sent.push(problemReportSendZSchema.parse(input));
+        return answer();
+      },
+    },
+  });
+  return { device, sent };
+};
+
 test("a screen that throws can be reported: the report holds the error's name and a refused call's code, no message", async () => {
-  const sent: ReturnType<typeof problemReportSendZSchema.parse>[] = [];
+  const sent: Sent[] = [];
   // The settings aren't answered (`me.get`): a call that never reached the server isn't in the list below.
   await renderWithDevice({
     route: {
@@ -69,4 +97,68 @@ test("with no one known on the device, the support address shows instead", async
     .element(page.getByRole("link", { name: SUPPORT_EMAIL }))
     .toHaveAttribute("href", `mailto:${SUPPORT_EMAIL}`);
   expect(page.getByRole("button").elements()).toHaveLength(0);
+});
+
+test("a report sent offline goes once when the device is back online, with the error screen still there", async () => {
+  let online = false;
+  vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
+  const { sent } = await startBroken();
+  await userEvent.click(page.getByRole("button", { name: "Report a problem" }));
+  const sheet = page.getByRole("dialog", { name: "Report a problem" });
+  await userEvent.fill(sheet.getByRole("textbox", { name: t("question") }), "The made-up screen broke");
+  await userEvent.click(sheet.getByRole("button", { name: t("send") }));
+  await expect.element(getByCss("[data-report-done]")).toBeVisible();
+  expect(sent).toEqual([]);
+  expect(waitingReports(TEST_USER.id)).toHaveLength(1);
+
+  online = true;
+  // The sender's code may still be loading: it hears a later one.
+  await expect
+    .poll(() => {
+      window.dispatchEvent(new Event("online"));
+      return waitingReports(TEST_USER.id);
+    })
+    .toEqual([]);
+  expect(sent.map(({ message }) => message)).toEqual(["The made-up screen broke"]);
+  await expect.element(getByCss("[data-report-done]")).toBeVisible();
+});
+
+test("a report refused while the error screen shows is told once the person is back, with a button that opens it", async () => {
+  const details = {
+    appVersion: "dev",
+    screen: "unknown",
+    browser: null,
+    os: null,
+    online: true,
+    sync: { state: "ok" as const, waiting: 0 },
+    errorCodes: [],
+  };
+  keepReport(TEST_USER.id, { id: crypto.randomUUID(), message: "The made-up screen broke", details }, 0);
+  vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  await startBroken(() =>
+    Response.json(
+      { json: { defined: false, code: "BAD_REQUEST", status: 400, message: "no" }, meta: [] },
+      { status: 400 },
+    ),
+  );
+  await expect.poll(() => waitingReports(TEST_USER.id)[0]?.refused).toBe("BAD_REQUEST");
+
+  await userEvent.click(page.getByRole("link", { name: textOf(frame)("error.back") }));
+  await expect.element(page.getByRole("heading", { name: "Home" })).toBeVisible();
+  // Strict: a second toast, left from the error screen, would fail this.
+  await userEvent.click(getByCss("[data-report-refused]").getByRole("button", { name: t("refusedOpen") }));
+  await expect
+    .element(page.getByRole("dialog").getByRole("textbox", { name: t("question") }))
+    .toHaveValue("The made-up screen broke");
+});
+
+test("an error is logged once, however often the screen renders again", async () => {
+  const { device } = await startBroken();
+  const logged = () => vi.mocked(console.error).mock.calls.filter(([first]) => first === FAULT);
+  await expect.poll(logged).toHaveLength(1);
+  for (const connected of [true, false, true]) {
+    device.connect(connected);
+    await device.settle();
+  }
+  expect(logged()).toHaveLength(1);
 });
