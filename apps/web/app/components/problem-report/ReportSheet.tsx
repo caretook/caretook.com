@@ -1,9 +1,9 @@
 import type { SendOutcome } from "~/lib/app-shell/sendReport";
 import type { SyncState } from "~/lib/sync";
 
-import { PROBLEM_MESSAGE_MAX } from "@caretook/data/domain";
+import { PROBLEM_MESSAGE_MAX, toBase64 } from "@caretook/data/domain";
 import { common, frame, problemReport } from "@caretook/data/i18n";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { useMatches } from "react-router";
 import { Button, ConfirmDialog, Field, FormFooter, Message, Notice, Sheet } from "~/components/ui";
 import { holdRefusedToast } from "~/lib/app-shell/refusedToast";
@@ -14,12 +14,23 @@ import { discardReport, readReport, refusedReport } from "~/lib/app-shell/waitin
 import { useSaveOnce } from "~/lib/core/useSaveOnce";
 import { useText } from "~/lib/i18n/useText";
 import { ReportDetails } from "./ReportDetails";
+import { ReportPicture } from "./ReportPicture";
+
+const subscribeOnline = (notify: () => void) => {
+  window.addEventListener("online", notify);
+  window.addEventListener("offline", notify);
+  return () => {
+    window.removeEventListener("online", notify);
+    window.removeEventListener("offline", notify);
+  };
+};
 
 /**
  * "Report a problem" (`useReportProblem` opens it): what happened, what goes
  * with it, and Send; then whether it was sent or waits on the device, said
  * here rather than in a toast, which an error screen has no place for. One
- * that didn't go keeps the words in the box. A report the server refused
+ * that didn't go keeps the words in the box. A picture is held in memory and
+ * needs a connection: one that didn't go keeps it too, under the same report id. A report the server refused
  * earlier opens with its words, to send again as a new report or to discard.
  */
 export function ReportSheet({
@@ -44,6 +55,16 @@ export function ReportSheet({
   const [message, setMessage] = useState(before?.message ?? "");
   const [wordless, setWordless] = useState(false);
   const [outcome, setOutcome] = useState<SendOutcome | null>(null);
+  const [picture, setPicture] = useState<Uint8Array<ArrayBuffer> | null>(null);
+  /** A try with a picture didn't get an answer: the server may hold it under this id. */
+  const pictureTried = useRef(false);
+  /** Counts the answers, so each shows as a new alert (a guard on closing reads a repeat as nothing new). */
+  const [answers, setAnswers] = useState(0);
+  const online = useSyncExternalStore(
+    subscribeOnline,
+    () => navigator.onLine,
+    () => true,
+  );
   const [busy, setBusy] = useState(false);
   const [discarding, setDiscarding] = useState(false);
   const { saveOnce } = useSaveOnce(busy ? "submitting" : "idle", outcome);
@@ -54,14 +75,27 @@ export function ReportSheet({
   const send = async () => {
     setBusy(true);
     setOutcome(null);
-    const result = await sendReport(userId, { id, message, details });
+    const result = await sendReport(userId, {
+      id,
+      message,
+      details,
+      picture: picture ? toBase64(picture) : undefined,
+    });
     const kept = readReport(userId, id) !== null;
     // The words are safe elsewhere now: the report they came from goes.
     if (refusedId !== undefined && (result === "sent" || kept)) discardReport(userId, refusedId);
     if (result === "refused" && kept) setRefusedId(id);
+    if (picture && result === "unreachable") pictureTried.current = true;
     // The next try is a new report: the server won't take this one, or (another
-    // tab sent it) already has it and would keep its first words.
-    setId(crypto.randomUUID());
+    // tab sent it) already has it and would keep its first words. Not after a
+    // picture's try that got no answer: the server may hold it, and only a
+    // repeat under the same id, with a higher attempt, replaces it, so a
+    // picture removed since goes too.
+    if (!pictureTried.current || result === "sent" || result === "refused") {
+      pictureTried.current = false;
+      setId(crypto.randomUUID());
+    }
+    setAnswers((n) => n + 1);
     setOutcome(result);
     setBusy(false);
   };
@@ -122,8 +156,12 @@ export function ReportSheet({
             )}
           </Field>
           <ReportDetails details={details} />
-          <Message tone="error" data-report-failed={outcome ?? undefined}>
-            {outcome && t(outcome, { email: SUPPORT_EMAIL })}
+          <ReportPicture picture={picture} onChange={setPicture} offline={!online} busy={busy} />
+          <Message key={answers} tone="error" data-report-failed={outcome ?? undefined}>
+            {outcome &&
+              t(outcome === "unreachable" && picture ? "unreachablePicture" : outcome, {
+                email: SUPPORT_EMAIL,
+              })}
           </Message>
           <FormFooter submitLabel={t("send")} busy={busy} busyLabel={t("sending")} />
           {/* Asked, like every loss of written words, rather than undone: the sheet closes, perhaps with no toasts to undo in. */}

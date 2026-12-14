@@ -19,6 +19,22 @@ export const problemReport = defineNamespace("problemReport", {
   sent: "Thanks for telling us. We got your report.",
   waiting:
     "Thanks. Your report is saved on this device. It goes by itself when you're back online, or the next time you open Caretook.",
+  picture: {
+    warning:
+      "A picture may show health information about the person you care for, and Caretook staff will see it.",
+    add: "Add a picture",
+    remove: "Remove",
+    alt: "The picture that will be sent with your report",
+    needsConnection: "A picture needs a connection. Words you write can wait until you're back online.",
+    refused: {
+      notAllowedType: "Only a photo or a screenshot can be added here.",
+      heicUnsupported: "This phone can't read that picture. Take it again as a JPEG, or choose another.",
+      tooLarge: "That picture is too big. Choose a smaller one.",
+      unreadable: "That picture couldn't be read. Choose another.",
+    },
+  },
+  unreachablePicture:
+    "Your report and picture couldn't be sent. What you wrote is still here: try again, or remove the picture and send the words on their own. You can also email us at {{email}}.",
   details: {
     title: "Sent with your report",
     appVersion: "App version",

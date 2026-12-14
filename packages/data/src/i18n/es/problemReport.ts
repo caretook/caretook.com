@@ -22,6 +22,23 @@ export default {
     sent: "Gracias por avisarnos. Recibimos tu informe.",
     waiting:
       "Gracias. Tu informe está guardado en este dispositivo. Se enviará solo cuando vuelvas a tener conexión o la próxima vez que abras Caretook.",
+    picture: {
+      warning:
+        "Una imagen puede mostrar información de salud de la persona a la que cuidas, y el equipo de Caretook la verá.",
+      add: "Agregar una imagen",
+      remove: "Quitar",
+      alt: "La imagen que se enviará con tu informe",
+      needsConnection:
+        "Una imagen necesita conexión. Lo que escribas puede esperar hasta que vuelvas a tener conexión.",
+      refused: {
+        notAllowedType: "Aquí solo se puede agregar una foto o una captura de pantalla.",
+        heicUnsupported: "Este teléfono no puede leer esa imagen. Tómala de nuevo como JPEG o elige otra.",
+        tooLarge: "Esa imagen es demasiado grande. Elige una más pequeña.",
+        unreadable: "No se pudo leer esa imagen. Elige otra.",
+      },
+    },
+    unreachablePicture:
+      "Tu informe y la imagen no se pudieron enviar. Lo que escribiste sigue aquí: vuelve a intentarlo, o quita la imagen y envía solo las palabras. También puedes escribirnos a {{email}}.",
     details: {
       title: "Se envía con tu informe",
       appVersion: "Versión de la aplicación",
