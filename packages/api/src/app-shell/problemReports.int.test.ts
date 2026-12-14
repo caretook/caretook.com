@@ -26,8 +26,9 @@ const reportRow = (id: string) =>
   getDb().query.problemReportSchema.findFirst({ where: (t, { eq }) => eq(t.id, id) });
 
 /** The one place a send's input is built. */
-const sendInput = (message: string, id = randomUUID()) => ({
+const sendInput = (message: string, id = randomUUID(), attempt = 1) => ({
   id,
+  attempt,
   message,
   details: {
     appVersion: "abc1234",
@@ -75,9 +76,11 @@ describe("problemReports.send", () => {
     const api = clientFor(me.ctx.authUser);
     const input = sendInput("It froze again");
     await api.problemReports.send(input);
-    expect(await api.problemReports.send({ ...input, message: "It froze again, twice" })).toEqual({
-      ok: true,
-    });
+    expect(await api.problemReports.send({ ...input, attempt: 2, message: "It froze again, twice" })).toEqual(
+      {
+        ok: true,
+      },
+    );
     expect(await outboxFor(input.id)).toHaveLength(1);
     expect(await reportRow(input.id)).toMatchObject({ message: "It froze again, twice" });
   });
