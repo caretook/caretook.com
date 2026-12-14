@@ -578,7 +578,6 @@ describe("deleting a care group", () => {
 });
 
 describe("a deleted group's stored files", () => {
-  const HOUR = 60 * 60 * 1000;
   const objects = new Set<string>();
   const stuck = new Set<string>();
   /** The file store, in memory; a key in `stuck` fails to go. */
@@ -632,7 +631,12 @@ describe("a deleted group's stored files", () => {
 
   const queuedKeys = async () =>
     (await getDb().select().from(storedFileRemovalSchema)).map((row) => row.storageKey).sort();
-  const purge = async (now: number, limits = {}) => {
+  /** The purge as it runs `hours` from now, by the database's clock. */
+  const purgeIn = async (hours: number, limits = {}) => {
+    const { rows } = await getDb().execute<{ ms: number }>(
+      sql`SELECT floor(extract(epoch FROM clock_timestamp()) * 1000)::float8 AS ms`,
+    );
+    const now = Number(rows[0]!.ms) + hours * 60 * 60 * 1000;
     const result = ok(await documentPurgeService.purge({ now, store, limits }));
     if ("skipped" in result) throw new Error("The purge skipped");
     return result;
@@ -644,7 +648,7 @@ describe("a deleted group's stored files", () => {
     const keys = [
       await addDocument(world),
       await addDocument(world, { mime: "application/pdf" }),
-      await addDocument(world, { deletedAt: new Date().toISOString() }),
+      await addDocument(world, { deletedAt: "2026-11-17T12:00:00.000Z" }),
       await addDocument(world, { state: "pending" }),
     ]
       .flat()
@@ -655,10 +659,10 @@ describe("a deleted group's stored files", () => {
     expect(await queuedKeys()).toEqual(keys);
 
     // A link made just before the deletion still works.
-    expect((await purge(Date.now())).groupDeleted).toBe(0);
+    expect((await purgeIn(0)).groupDeleted).toBe(0);
     expect(objects.size).toBe(keys.length + kept.length);
 
-    expect(await purge(Date.now() + 2 * HOUR)).toMatchObject({ groupDeleted: keys.length, objectsFailed: 0 });
+    expect(await purgeIn(2)).toMatchObject({ groupDeleted: keys.length, objectsFailed: 0 });
     expect([...objects].sort()).toEqual([...kept].sort());
     expect(await queuedKeys()).toEqual([]);
   });
@@ -683,7 +687,7 @@ describe("a deleted group's stored files", () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
 
     // One object a batch: the failed one comes first, and the run goes on past it.
-    const result = await purge(Date.now() + 2 * HOUR, { batchSize: 1 });
+    const result = await purgeIn(2, { batchSize: 1 });
     expect(result).toMatchObject({ groupDeleted: 1, objectsFailed: 1 });
     expect(await queuedKeys()).toEqual([first]);
     expect([...objects]).toEqual([first]);
@@ -691,7 +695,7 @@ describe("a deleted group's stored files", () => {
     log.mockRestore();
 
     stuck.clear();
-    expect(await purge(Date.now() + 26 * HOUR)).toMatchObject({ groupDeleted: 1, objectsFailed: 0 });
+    expect(await purgeIn(26)).toMatchObject({ groupDeleted: 1, objectsFailed: 0 });
     expect(await queuedKeys()).toEqual([]);
     expect(objects.size).toBe(0);
   });
