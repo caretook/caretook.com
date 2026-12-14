@@ -7,8 +7,10 @@ import type {
   EmergencySection,
 } from "./emergencyPrintSheet";
 
+import { clockText } from "@caretook/data/domain";
 import { serverWords } from "@caretook/data/i18n/server";
 import { describe, expect, it } from "vitest";
+import { activeWords } from "~/lib/i18n/useWords";
 import { allergyState } from "~/lib/medications/allergies";
 import { profile } from "@caretook/data/i18n";
 import { conditionState } from "~/lib/profiles/conditions";
@@ -293,7 +295,10 @@ describe("emergencySheet", () => {
   it("lists current medications only, by name, with dose and schedule", () => {
     expect(section(full(), "medications")?.medications.map((m) => [m.title, m.howTaken])).toEqual([
       ["Acetaminophen 500 mg", "As needed, up to 4 a day"],
-      ["Metformin 500 mg", "1 tablet · 8:00 and 20:00"],
+      [
+        "Metformin 500 mg",
+        `1 tablet · ${clockText("08:00", activeWords())} and ${clockText("20:00", activeWords())}`,
+      ],
     ]);
   });
 

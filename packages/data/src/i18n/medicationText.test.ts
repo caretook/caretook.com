@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import * as m from "../db/schema/medications/medicationDisplay";
 import { intervalText } from "../db/schema/medications/intervalText";
 import { passLabel } from "../db/schema/medications/medicationPass";
+import { clockText } from "../domain/core/clockText";
 import { serverText } from "./server";
 import { medicationForm } from "./en/labels/medications";
 import { labelWords } from "./labelWords";
@@ -9,6 +10,8 @@ import { ENGLISH, listWords, wordsOf } from "./words";
 
 const SPANISH = wordsOf(serverText("es", { throwOnMissing: true }), "es");
 const ZONE = "America/Los_Angeles";
+/** A stored time as the Spanish words write it. */
+const es = (time: string) => clockText(time, SPANISH);
 /** What a builder writes: in English unless told, the same when told, and in Spanish. */
 const both = (write: (words?: typeof ENGLISH) => string | null | undefined) => {
   expect(write(ENGLISH)).toBe(write());
@@ -67,8 +70,8 @@ describe("medications, in English and Spanish", () => {
     const schedule = (...times: string[]) =>
       both((w) => m.scheduleText({ type: "scheduled", slots: times.map((time) => ({ time })) }, [], null, w));
     expect(schedule()).toEqual(["Every day", "Todos los días"]);
-    expect(schedule("08:00")).toEqual(["8:00", "8:00"]);
-    expect(schedule("08:00", "20:00")).toEqual(["8:00 and 20:00", "8:00 y 20:00"]);
+    expect(schedule("08:00")).toEqual(["8:00", es("08:00")]);
+    expect(schedule("08:00", "20:00")).toEqual(["8:00 and 20:00", `${es("08:00")} y ${es("20:00")}`]);
     expect(both((w) => m.scheduleText({ type: "asNeeded", maxPerDay: 4 }, [], null, w))).toEqual([
       "As needed, up to 4 a day",
       "Según se necesite, hasta 4 al día",
@@ -118,7 +121,10 @@ describe("medications, in English and Spanish", () => {
         before: slots("08:00"),
         after: slots("09:00", "21:00"),
       }),
-    ).toEqual(["Added 9:00 and 21:00; removed 8:00", "Se agregó 9:00 y 21:00; se quitó 8:00"]);
+    ).toEqual([
+      "Added 9:00 and 21:00; removed 8:00",
+      `Se agregó ${es("09:00")} y ${es("21:00")}; se quitó ${es("08:00")}`,
+    ]);
   });
 
   it("read a dose, and warn of one too many", () => {
@@ -134,13 +140,15 @@ describe("medications, in English and Spanish", () => {
       );
     expect(over(1)).toEqual([
       "Given once today (most 1 a day): 8:00",
-      "Hoy se dio una vez (máximo 1 al día): 8:00",
+      `Hoy se dio una vez (máximo 1 al día): ${es("08:00")}`,
     ]);
     expect(over(2)).toEqual([
       "Given twice today (most 1 a day): 8:00 and 10:00",
-      "Hoy se dio dos veces (máximo 1 al día): 8:00 y 10:00",
+      `Hoy se dio dos veces (máximo 1 al día): ${es("08:00")} y ${es("10:00")}`,
     ]);
-    expect(over(3)[1]).toBe("Hoy se dio 3 veces (máximo 1 al día): 8:00, 10:00 y 12:00");
+    expect(over(3)[1]).toBe(
+      `Hoy se dio 3 veces (máximo 1 al día): ${es("08:00")}, ${es("10:00")} y ${es("12:00")}`,
+    );
   });
 
   it("read yesterday's missed doses: none, one and two", () => {
@@ -148,10 +156,10 @@ describe("medications, in English and Spanish", () => {
     expect(both((w) => m.missedText([], w))).toEqual([null, null]);
     expect(both((w) => m.missedText([slot("Metformin", "20:00")], w))).toEqual([
       "Missed yesterday: Metformin at 20:00",
-      "Sin registrar ayer: Metformin (20:00)",
+      `Sin registrar ayer: Metformin (${es("20:00")})`,
     ]);
     expect(both((w) => m.missedText([slot("Metformin", "20:00"), slot("Insulin", "21:00")], w))[1]).toBe(
-      "Sin registrar ayer: Metformin (20:00) e Insulin (21:00)",
+      `Sin registrar ayer: Metformin (${es("20:00")}) e Insulin (${es("21:00")})`,
     );
   });
 
@@ -167,7 +175,7 @@ describe("medications, in English and Spanish", () => {
     ]);
     expect(both((w) => m.givenAllLabel(pass, w))).toEqual([
       "Given all: Evening, 20:00",
-      "Todo dado: Evening, 20:00",
+      `Todo dado: Evening, ${es("20:00")}`,
     ]);
     const logged = (...ids: string[]) =>
       both((w) =>

@@ -935,6 +935,21 @@ describe("withDoseWarnings", () => {
   );
   const most = doseWarningText({ type: "overMax", count: 1, max: 1 }, "UTC");
 
+  test("with en-US words a dose already given warns with an AM or PM time", () => {
+    const us = wordsOf(serverText("en"), "en", "en-US");
+    const [notices] = withDoseWarnings([card(CLOCK, "2026-11-19T08:30:00.000Z")], due, now, us).map(
+      (c) => c.notices,
+    );
+    expect(notices?.map((n) => n.replaceAll("\u202f", " "))).toEqual([
+      doseWarningText(
+        { type: "alreadyGiven", time: "08:00", givenAt: "2026-11-19T08:05:00.000Z" },
+        "UTC",
+        us,
+      ).replaceAll("\u202f", " "),
+    ]);
+    expect(notices?.[0]).toMatch(/8:05\sAM/);
+  });
+
   test("a dose given earlier today says so, as the Dose sheet does, and still saves", () => {
     expect(noticesOf([card(CLOCK, "2026-11-19T08:30:00.000Z")])).toEqual([[given]]);
     expect(noticesOf([card(PRN, "2026-11-19T17:00:00.000Z")])).toEqual([[most]]);
