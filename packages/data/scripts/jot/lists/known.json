@@ -249,6 +249,25 @@
       }
     },
     {
+      "id": "known-event-word-place-on",
+      "line": "event dentist at the Elm Street Medical Center on Friday at 3pm",
+      "expected": [
+        {
+          "kind": "event",
+          "title": "Dentist",
+          "place": "the Elm Street Medical Center",
+          "start": {
+            "day": "2026-11-20",
+            "at": "15:00"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1189"
+      }
+    },
+    {
       "id": "known-todo-word",
       "line": "todo call pharmacy",
       "expected": [

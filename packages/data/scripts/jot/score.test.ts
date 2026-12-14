@@ -2,8 +2,12 @@ import type { QuickEntryReading } from "../../src/db/schema/assistant/quickEntry
 import type { Entry, Phrase } from "./phrases";
 import type { ReadEntry } from "./score";
 
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { describe, expect, test } from "vitest";
-import { CAST, checkLists } from "./phrases";
+import { CAST, checkLists, loadLists } from "./phrases";
 import { entriesOf, scoreLine, scorePhrase, signatureOf, summarize } from "./score";
 
 // The suite's own scoring, on made-up readings: never Jot's parser, so a
@@ -80,6 +84,16 @@ describe("fields", () => {
     ["half a tablet", "1/2", []],
     ["5 ml", "5 mg", ["dose · amount · wrong"]],
     ["2 tablets", "12 tablets", ["dose · amount · wrong"]],
+    ["a tablet and a half", "1.5 tablets", []],
+    ["a tablet and a half", "half a tablet", ["dose · amount · wrong"]],
+    ["three quarters of a tablet", "0.75", []],
+    ["one and three quarters", "1 3/4 tablets", []],
+    ["twenty five mg", "25 mg", []],
+    ["five hundred milligrams", "500 mg", []],
+    ["twelve units", "12 units", []],
+    ["two thousand one hundred and twenty five", "2,125", []],
+    // Two numbers aren't one amount.
+    ["500 mg 2 tablets", "502 mg", ["dose · amount · wrong"]],
   ])("an amount %j read as %j", (want, got, expected) => {
     expect(signatures([dose({ amount: got })], [dose({ amount: want })])).toEqual(expected);
   });
@@ -183,6 +197,16 @@ describe("loading", () => {
   test("refuses a name that isn't in the cast", () => {
     const stranger = { ...dose(), medication: "Madeupolol" };
     expect(() => load([{ ...first, expected: [stranger] }])).toThrow(/medication/);
+  });
+
+  test("names the file whose JSON is broken", () => {
+    const folder = mkdtempSync(join(tmpdir(), "jot-lists-"));
+    try {
+      writeFileSync(join(folder, "broken.json"), "{");
+      expect(() => loadLists(pathToFileURL(`${folder}/`))).toThrow(/^broken\.json: /);
+    } finally {
+      rmSync(folder, { recursive: true });
+    }
   });
 
   test("refuses a repeated id", () => {
