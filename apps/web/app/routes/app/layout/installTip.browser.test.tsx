@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { Link } from "react-router";
 import { frame, setup } from "@caretook/data/i18n";
-import { installSteps } from "~/components/install/installCopy";
 import { queue } from "~/components/ui/toastQueue";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { currentInstallWay, promptInstall, resetInstall, watchInstall } from "~/lib/app-shell/install";
@@ -37,6 +36,8 @@ const DISMISSED = `${CACHE}:install-tip`;
 
 const PROFILE = appUrls.profile(TEST_GROUP.id);
 const SHEET = appUrls.profileAllergies(TEST_GROUP.id);
+const MEDICATIONS = appUrls.medicationSchedule(TEST_GROUP.id);
+const TIMELINE_SHEET = appUrls.newSheet(TEST_GROUP.id, "symptom");
 
 /** Links to the pages the tests go to, the sheet's with the state a real link at this place carries. */
 function Links() {
@@ -54,6 +55,12 @@ function Links() {
       </Link>
       <Link to={SHEET} state={sheetState} data-go="sheet">
         To the allergies
+      </Link>
+      <Link to={MEDICATIONS} data-go="medications">
+        To Medications
+      </Link>
+      <Link to={TIMELINE_SHEET} data-go="timelineSheet">
+        To the symptom sheet
       </Link>
     </>
   );
@@ -98,10 +105,11 @@ const tip = (way?: "prompt" | "ios" | "chrome" | "menu") =>
   getByCss(`[role=alertdialog]${way ? `[data-install-tip="${way}"]` : "[data-install-tip]"}`);
 /** Tips queued, shown or not yet drawn: none once the hook has run means none will show. */
 const tips = () => queue.visibleToasts.filter(({ content }) => content.data?.["data-install-tip"]);
-const button = (key: "install" | "never") =>
+const button = (key: "install" | "never" | "how") =>
   tip().getByRole("button", { name: textOf(frame)(`install.${key}`), exact: true });
 const pressX = () => userEvent.click(tip().getByRole("button", { name: "Dismiss", exact: true }));
-const go = (to: "timeline" | "setup" | "profile" | "sheet") => userEvent.click(getByCss(`[data-go="${to}"]`));
+const go = (to: "timeline" | "setup" | "profile" | "sheet" | "medications" | "timelineSheet") =>
+  userEvent.click(getByCss(`[data-go="${to}"]`));
 const pending = () =>
   JSON.parse(localStorage.getItem(`caretook:settings-pending:${TEST_USER.id}`) ?? "null") as unknown;
 
@@ -136,10 +144,14 @@ describe("shows", () => {
     await expect.element(button("never")).toBeVisible();
   });
 
-  test("for iOS, with Never and no Install", async () => {
+  test("for iOS, one line with Show me how and Never, and no Install", async () => {
     device(IPHONE);
     await open();
     await expect.element(tip("ios")).toBeVisible();
+    await expect
+      .element(tip("ios").getByText(textOf(frame)("install.prompt"), { exact: true }))
+      .toBeVisible();
+    await expect.element(button("how")).toBeVisible();
     await expect.element(button("never")).toBeVisible();
     expect(button("install").elements()).toEqual([]);
   });
@@ -148,9 +160,10 @@ describe("shows", () => {
     device(ANDROID_CHROME);
     await open();
     await expect.element(tip("chrome")).toBeVisible();
-    const steps = installSteps("chrome", textOf(setup)).join(" ");
-    const words = textOf(frame)("install.steps", { steps });
-    await expect.element(tip("chrome").getByText(words, { exact: true })).toBeVisible();
+    await expect
+      .element(tip("chrome").getByText(textOf(frame)("install.prompt"), { exact: true }))
+      .toBeVisible();
+    await expect.element(button("how")).toBeVisible();
     expect(button("install").elements()).toEqual([]);
     offerPrompt();
     await expect.element(tip("prompt")).toBeVisible();
@@ -200,7 +213,7 @@ describe("doesn't show", () => {
     expect(localStorage.getItem(DISMISSED)).toBeNull();
   });
 
-  test("over a sheet opened from a setup page, but it stays for one opened from the profile itself", async () => {
+  test("over a sheet opened from a setup page, and over the profile and Medications; it comes back on the timeline", async () => {
     device(IPHONE);
     const opened = await open();
     await expect.element(tip()).toBeVisible();
@@ -215,9 +228,20 @@ describe("doesn't show", () => {
     await opened.settle();
     expect(tips()).toEqual([]);
     await go("profile");
+    await expect.poll(opened.location).toBe(PROFILE);
+    await opened.settle();
+    expect(tips()).toEqual([]);
+    await go("medications");
+    await expect.poll(opened.location).toBe(MEDICATIONS);
+    await opened.settle();
+    expect(tips()).toEqual([]);
+    // Leaving it isn't a dismissal.
+    await go("timeline");
     await expect.element(tip()).toBeVisible();
-    await go("sheet");
-    await expect.poll(opened.location).toBe(SHEET);
+    expect(localStorage.getItem(DISMISSED)).toBeNull();
+    // A sheet over the timeline keeps it.
+    await go("timelineSheet");
+    await expect.poll(opened.location).toBe(TIMELINE_SHEET);
     await expect.element(tip()).toBeVisible();
   });
 
@@ -288,6 +312,25 @@ describe("its buttons", () => {
     answer("accepted");
     await expect.poll(currentInstallWay).toBeNull();
     expect(localStorage.getItem(DISMISSED)).toBeNull();
+  });
+
+  test("Show me how opens the steps in a sheet and counts as seen: closed, it stays away, on a remount too", async () => {
+    device(IPHONE);
+    const first = await open();
+    await userEvent.click(button("how"));
+    const sheet = page.getByRole("dialog", { name: textOf(setup)("install.title") });
+    await expect.element(sheet).toBeVisible();
+    await expect.element(sheet.getByRole("listitem").first()).toBeVisible();
+    await expect.element(tip()).not.toBeInTheDocument();
+    expect(localStorage.getItem(DISMISSED)).not.toBeNull();
+    expect(pending()).toBeNull();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(sheet).not.toBeInTheDocument();
+    await first.settle();
+    expect(tips()).toEqual([]);
+    await first.screen.unmount();
+    await open();
+    expect(tips()).toEqual([]);
   });
 
   test("Never is pending in the settings", async () => {
