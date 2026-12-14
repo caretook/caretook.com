@@ -184,4 +184,46 @@ describe("kept files", () => {
     expect(warn.mock.calls.flat().join(" ")).not.toContain(missing.id);
     warn.mockRestore();
   });
+
+  // Sign-out and a session ended elsewhere close the database under an /app
+  // layout still mounted; leaving /app first stops the runner before it.
+  test.each(["the runner stops, then the database closes", "the database closes under the runner"])(
+    "a read under way as %s says nothing; a failure while it runs still warns (B-2157)",
+    async (order) => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      const warnings = () => warn.mock.calls.filter(([said]) => String(said).startsWith("Kept files:"));
+      try {
+        const { device, run } = await start([{ kind: "directive", name: "DNR form" }]);
+        await expect.poll(kept).toHaveLength(1);
+        const { powersync } = device.db;
+        // Each count of the upload queue waits here, then fails as a closed database's does.
+        const counts: (() => void)[] = [];
+        vi.spyOn(powersync, "get").mockImplementation(
+          () =>
+            new Promise((_, reject) => {
+              counts.push(() => reject(new Error("Client has already been closed")));
+            }),
+        );
+        const fail = async (nth: number) => {
+          await expect.poll(() => counts.length).toBe(nth);
+          counts[nth - 1]?.();
+        };
+
+        device.connect(true);
+        await fail(1);
+        await expect.poll(warnings).toHaveLength(1);
+
+        device.connect(false);
+        await expect.poll(() => counts.length).toBe(2);
+        if (order.startsWith("the runner")) run.stop();
+        await powersync.close();
+        await fail(2);
+        // The count's rejection, and its handler, have run by the next task.
+        await new Promise((resolve) => setTimeout(resolve));
+        expect(warnings()).toHaveLength(1);
+      } finally {
+        warn.mockRestore();
+      }
+    },
+  );
 });
