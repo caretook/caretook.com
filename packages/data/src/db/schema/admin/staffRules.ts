@@ -6,7 +6,8 @@ import { z } from "zod";
 // API's `staffProcedure`, the services, `requireStaff` and the app's account
 // menu all ask this module, and it's the only one that knows what the two
 // staff roles (`admin`, `support`) are allowed. Neither grants any care data:
-// group data is still decided by group membership alone (see PERMISSIONS).
+// group data is still decided by group membership alone (see PERMISSIONS). A
+// problem report can show some, as its sender wrote or pictured it.
 
 // Defined with the role names, where the pure domain can import them too
 // (it imports no value from this folder).
@@ -50,6 +51,8 @@ export const STAFF_CAPABILITIES = {
   "settings.read": BOTH,
   /** Change the app settings. */
   "settings.write": ADMIN,
+  /** List, open and change the problem reports people send, their pictures included. */
+  "problemReports.handle": BOTH,
 } as const satisfies Record<string, readonly StaffRoleName[]>;
 
 export type StaffCapability = keyof typeof STAFF_CAPABILITIES;
