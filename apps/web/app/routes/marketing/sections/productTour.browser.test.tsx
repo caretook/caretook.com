@@ -39,15 +39,24 @@ const swipeTo = (id: string, place: number) => {
   el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
   el.scrollTo({ left: el.clientWidth * (place + 1), behavior: "instant" });
 };
-/** A finger across most of an element, on to the next view (1) or back (-1), then lifted. */
+/**
+ * A finger across most of an element, on to the next view (1) or back (-1),
+ * then lifted. A lifted track slides on by the finger's speed, and one quick
+ * enough passes two views, as on a phone. So each touch carries its own time,
+ * a steady pace whatever the machine's, and is never sent before it.
+ */
 const swipe = async (el: HTMLElement, way: 1 | -1) => {
   // The browser takes points of the whole page; the test is in a frame of it.
   const frame = window.frameElement as HTMLElement;
   const [outer, box] = [frame.getBoundingClientRect(), el.getBoundingClientRect()];
   const scale = outer.width / frame.clientWidth;
+  // Seconds on the real clock, as devtools takes them: the tests' `Date` is another day.
+  const now = () => (performance.timeOrigin + performance.now()) / 1000;
+  let at = now();
   const touch = (type: string, across?: number) =>
     devtools().send("Input.dispatchTouchEvent", {
       type,
+      timestamp: at,
       touchPoints:
         across === undefined
           ? []
@@ -60,10 +69,11 @@ const swipe = async (el: HTMLElement, way: 1 | -1) => {
     });
   await touch("touchStart", -0.35);
   // A finger is down for a moment before it moves, while a slide under it goes on.
-  for (let i = 0; i < 6; i++) await new Promise(requestAnimationFrame);
+  at += 0.1;
   for (const across of [-0.25, -0.15, -0.05, 0.05, 0.15, 0.25, 0.35]) {
+    while (now() < at) await new Promise(requestAnimationFrame);
     await touch("touchMove", across);
-    await new Promise(requestAnimationFrame);
+    at += 0.035;
   }
   await touch("touchEnd");
 };
