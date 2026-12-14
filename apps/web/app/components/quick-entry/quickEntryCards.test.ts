@@ -458,8 +458,13 @@ describe("staysPut", () => {
     confidence: 0.8,
     warnings: [],
   });
-  const haircut = { type: "addEvent", title: "Haircut", occurredAt: at, providerIds: [] } as const;
-  const event = reading("event", { ...haircut, timeZone: "America/Los_Angeles" });
+  const event = reading("event", {
+    type: "addEvent",
+    title: "Haircut",
+    occurredAt: at,
+    providerIds: [],
+    timeZone: "America/Los_Angeles",
+  });
   const todo = reading("todo", { type: "addTodo", title: "Call the pharmacy" });
   const cardsOf = (...readings: QuickEntryReading[]) =>
     markDraft(
