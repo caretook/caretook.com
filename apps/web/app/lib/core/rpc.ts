@@ -1,9 +1,10 @@
 import type { Router } from "@caretook/api";
 import type { InferRouterOutputs, RouterClient } from "@orpc/server";
 
-import { createORPCClient } from "@orpc/client";
+import { createORPCClient, onError } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import { SimpleCsrfProtectionLinkPlugin } from "@orpc/client/plugins";
+import { noteError } from "../app-shell/recentErrors";
 import { sessionChanged } from "../auth/sessionEpoch";
 
 /**
@@ -30,6 +31,8 @@ const link = new RPCLink<RpcContext>({
     if (response.status === 401 && context.forUser !== undefined) sessionChanged();
     return response;
   },
+  // Each failed call, for the next problem report's details.
+  interceptors: [onError(noteError)],
   plugins: [new SimpleCsrfProtectionLinkPlugin()],
 });
 
