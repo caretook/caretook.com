@@ -3,15 +3,30 @@ import type { DaySummary, SummaryPart } from "./daySummary";
 
 import { timeline } from "@caretook/data/i18n";
 import { Fragment, useId, useState } from "react";
+import { SeverityBadge } from "~/components/entry/SeverityBadge";
 import { Chevron, Collapse } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { ARROW, summaryLabel } from "./daySummary";
+
+/** A part's text, with its score drawn as the compact severity badge when it has one. */
+function PartLabel({ part }: { part: SummaryPart }) {
+  const { rating, text } = part;
+  if (!rating) return <>{text}</>;
+  const end = rating.start + String(rating.value).length;
+  return (
+    <>
+      {text.slice(0, rating.start)}
+      <SeverityBadge value={rating.value} compact />
+      {text.slice(end)}
+    </>
+  );
+}
 
 /** A part's text, its arrow shown but read in words ("higher than last week"). */
 function PartText({ part }: { part: SummaryPart }) {
   return (
     <>
-      {part.text}
+      <PartLabel part={part} />
       {part.direction && (
         <>
           {" "}
@@ -33,7 +48,8 @@ function PartText({ part }: { part: SummaryPart }) {
  * Enter/Space), the summary's lines slide open below it (`Collapse`, the
  * chevron turning), one per kind of thing.
  * Parts are bare text inside their line (no element per part), so an
- * event's title never matches on its own. The expanded state isn't
+ * event's title never matches on its own; a symptom's score is the exception,
+ * drawn as the compact severity badge. The expanded state isn't
  * remembered. `mode` (the viewer's setting) picks the line: `highlights`
  * shows only what stands out, `full` everything; the expanded lines are
  * always the full breakdown. Nothing for a day with nothing to show in the
@@ -67,7 +83,7 @@ export function DaySummaryLine({
           {parts.map((part, i) => (
             <Fragment key={i}>
               {i > 0 && " · "}
-              {part.text}
+              <PartLabel part={part} />
               {part.direction && ` ${ARROW[part.direction]}`}
             </Fragment>
           ))}

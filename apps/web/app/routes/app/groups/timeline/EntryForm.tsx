@@ -2,10 +2,10 @@ import type { TimelineEntryKind, UnitChoices, VitalType } from "@caretook/data/s
 import type { EntryDraft } from "~/lib/assistant/quickEntryDraft";
 import type { TimelineEntry } from "~/lib/core/rpc";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { common, timelineForms } from "@caretook/data/i18n";
 import { isKnownReading, isSymptomDetails, isVitalDetails, TIMELINE_LIMITS } from "@caretook/data/schema";
-import { Field, FormFooter, Message } from "~/components/ui";
+import { Field, FormFooter, Message, revealField } from "~/components/ui";
 import { DateTimeField } from "~/components/ui/date";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
@@ -81,6 +81,14 @@ export function EntryForm({
     adding: !entry,
     onDone,
   });
+  // Every refusal brings the first invalid field to the middle of the view with focus.
+  useEffect(() => {
+    if (!result || result.ok) return;
+    const frame = requestAnimationFrame(() => {
+      revealField(formRef.current)?.scrollIntoView({ block: "center" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [result, formRef]);
   const issueFor = (...paths: string[]) => issueForIn(words, issues, ...paths);
   // Editing fills the form from the entry; a draft fills a new one the same way.
   const filled = entry ?? draft ?? undefined;
@@ -104,7 +112,7 @@ export function EntryForm({
     <Form
       method="post"
       ref={formRef}
-      className="space-y-1"
+      className="space-y-4 pt-2"
       noValidate
       onSubmit={submitOnce(kind === "symptom" ? symptomGate.onSubmit : undefined)}
       onInput={symptomGate.onInput}
@@ -151,34 +159,37 @@ export function EntryForm({
         />
       )}
 
-      {!easy && (
-        <Field label={t("fields.notes")} kind="textarea" error={issueFor("body")}>
-          {(control) => (
-            <textarea
-              {...control}
-              name="body"
-              rows={3}
-              maxLength={TIMELINE_LIMITS.body}
-              defaultValue={filled?.body ?? ""}
-            />
-          )}
-        </Field>
-      )}
+      <div className="border-base-300 space-y-2 border-t pt-2">
+        <DateTimeField
+          name="occurredAt"
+          label={t("fields.when")}
+          required
+          defaultValue={filled?.occurredAt ?? initialAt ?? undefined}
+          max={latest}
+          error={issueFor("occurredAt")}
+        />
 
-      {!entry && kind === "symptom" && <NewEntryFiles key={resetKey} busy={busy} />}
+        {!easy && (
+          <Field label={t("fields.notes")} kind="textarea" error={issueFor("body")}>
+            {(control) => (
+              <textarea
+                {...control}
+                name="body"
+                rows={2}
+                maxLength={TIMELINE_LIMITS.body}
+                defaultValue={filled?.body ?? ""}
+              />
+            )}
+          </Field>
+        )}
 
-      <DateTimeField
-        name="occurredAt"
-        label={t("fields.when")}
-        required
-        defaultValue={filled?.occurredAt ?? initialAt ?? undefined}
-        max={latest}
-        error={issueFor("occurredAt")}
-      />
+        {!entry && kind === "symptom" && <NewEntryFiles key={resetKey} busy={busy} />}
+      </div>
 
       {result && !result.ok && !issues.length && <Message tone="error">{result.error}</Message>}
 
       <FormFooter
+        className="border-base-300 border-t"
         submitLabel={
           entry
             ? t("actions.saveChanges")

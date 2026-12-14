@@ -12,11 +12,16 @@ import { errorText } from "~/lib/i18n/errorText";
 import { textOf } from "~/lib/i18n/text";
 import { getSync } from "~/lib/sync";
 
+/** Why a file was refused (`AddDocumentResult`). */
+export type EntryFileRefusal = Extract<AddDocumentResult, { ok: false }>["refusal"];
+
 type AddOptions = {
   /** Keep a file added with no connection, or while the device still has changes to send, to upload later. */
   whenOffline?: "wait";
   /** With `whenOffline`: store it on the device first, online too, for an entry logged a moment ago. */
   hold?: boolean;
+  /** Called when it was refused, with why and the words the toast says. */
+  onRefused?: (refusal: EntryFileRefusal, message: string) => void;
 };
 
 /**
@@ -34,6 +39,7 @@ export async function addFileToEntry(
     file,
     whenOffline,
     hold,
+    onRefused,
   }: { groupId: string; entryId: string; file: File } & AddOptions,
 ): Promise<string | null> {
   const t = textOf(profilePages);
@@ -56,13 +62,12 @@ export async function addFileToEntry(
     if (!added.waiting && !added.arrived) toast({ message: t("documents.sheet.notYetHere") });
     return added.id;
   }
-  if (added.refusal === "failed") {
-    toast({ message: errorText(added.error) });
-  } else {
-    if (added.refusal === "uploadFailed")
-      console.error(`Couldn't upload document ${added.id}: the store answered ${added.status}`);
-    toast({ message: t(`documents.refused.${added.refusal}`) });
-  }
+  if (added.refusal === "uploadFailed")
+    console.error(`Couldn't upload document ${added.id}: the store answered ${added.status}`);
+  const message =
+    added.refusal === "failed" ? errorText(added.error) : t(`documents.refused.${added.refusal}`);
+  toast({ message });
+  onRefused?.(added.refusal, message);
   return null;
 }
 

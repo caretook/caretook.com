@@ -28,6 +28,8 @@ export default {
       addToTimeline: "Agregar a la cronología",
       logDose: "Registrar dosis",
       logAnyway: "Registrar de todos modos",
+      retryFile: "Reintentar",
+      retryingFile: "Reintentando…",
     },
     titles: {
       addSymptom: "Agregar síntoma",
@@ -86,6 +88,7 @@ export default {
       gone: "Ese registro ya no existe. Puede que se haya eliminado.",
     },
     issues: {
+      file: "Síntoma guardado. No se pudo adjuntar {{name}}.",
       symptomName: "Ponle nombre al síntoma.",
       occurredAt: "Escribe una fecha y una hora.",
       readings: "Agrega al menos una medición, y solo una de cada tipo.",
