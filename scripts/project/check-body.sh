@@ -40,7 +40,9 @@
 # The static steps: one typegen, then tsc, ESLint and Prettier side by side (they
 # only read), each one's output printed whole, in that order, once all are done.
 # A test step that fails reruns only its failed files, once, one at a time. A
-# pass there passes the step and names the files as flakes. No rerun after an
+# pass there passes the step and names the files as flakes, with each test that
+# failed the first time and its message: printed, and (but in CI) kept in the main
+# checkout's .loops/.check-flakes.log (check-failed.mjs --flaky). No rerun after an
 # unhandled error (no file owns it) or past CARETOOK_CHECK_RERUN_MAX failed files
 # (20: that many is a real break). Nor of a component file whose tests (three or
 # more) all failed the same way (not by a timeout), a real break too: the other failed files still
@@ -214,6 +216,13 @@ record() { # record failed|flaky FILE…
   local kind=$1; shift
   [[ -z $state ]] || (($# == 0)) || printf '%s\n' "$@" >> "$state/$kind"
 }
+flakes() { # flakes STEP REPORT MESSAGES FILE…: files whose rerun passed
+  (($# > 3)) || return 0
+  local name=$1 json=$2 messages=$3; shift 3
+  echo "$name: passed alone, logged as flaky: $*"
+  record flaky "$@"
+  node "$here/check-failed.mjs" --flaky "$name" "$json" "$messages" "$@" || true
+}
 
 static() {
   begin typecheck typegen
@@ -275,7 +284,7 @@ tests() {
   pnpm exec vitest run --no-file-parallelism "${projects[@]}" "${failed[@]}" \
     --reporter=default --reporter=json --outputFile.json="$again" 2>&1 | tee "$out" || recode=$?
   if ((recode == 0)); then
-    echo "$name: passed alone, logged as flaky: ${failed[*]}"; record flaky "${failed[@]}"
+    flakes "$name" "$json" "$messages" "${failed[@]}"
     ((${#whole[@]} == 0)) || exit "$code"
     return 0
   fi
@@ -286,7 +295,7 @@ tests() {
     [[ " ${still[*]} " == *" $f "* ]] || flaky+=("$f")
   done
   record failed "${still[@]}"
-  record flaky ${flaky[@]+"${flaky[@]}"}
+  flakes "$name" "$json" "$messages" ${flaky[@]+"${flaky[@]}"}
   echo "$name: failed again: ${still[*]}"
   ((${#whole[@]} == 0)) || exit "$code"
   exit "$recode"
