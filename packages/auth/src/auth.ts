@@ -30,7 +30,7 @@ import {
   connectorTokens,
 } from "./connectors";
 import { isDisabledEmail, isDisabledUser, noSession, wrongCode, wrongPassword } from "./disabled";
-import { refuseTakenAddress } from "./emailChange";
+import { blankOldAddress, refuseTakenAddress } from "./emailChange";
 import {
   sendChangeEmailConfirmation,
   sendResetPassword,
@@ -329,6 +329,8 @@ export const createAuth = ({
           },
         },
       },
+      // An address change's confirmation is the only update it acts on (emailChange.ts).
+      user: { update: { after: blankOldAddress } },
     },
     // Account settings' Devices page lists the account's sessions. Better
     // Auth's list-sessions refuses a session older than `freshAge` (a day by

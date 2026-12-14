@@ -2,7 +2,7 @@ import type { ClearSuppressionInput, SuppressionReason, SuppressionSearchInput }
 import type { Tx } from "../db";
 import type { ServiceContext } from "./types";
 
-import { and, count, desc, eq, ilike, inArray, isNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, ilike, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { SYSTEM_USER } from "../constants";
 import { dbMayFail, getDb, txOrDb, withTransaction } from "../db";
 import {
@@ -105,6 +105,25 @@ export const isSuppressed = async (address: string) => {
 };
 
 /**
+ * The system: the cleared suppressions of `address`, which its account no
+ * longer has, lose the address and staff's reason. Each keeps its event id,
+ * so a replayed webhook can't suppress the address again. An active one
+ * stays whole: it stops mail to an address that bounced or complained. Null
+ * when done.
+ */
+export const blankCleared = async (address: string, opts: { tx?: Tx } = {}) => {
+  const blanked = await dbMayFail(
+    () =>
+      txOrDb(opts.tx)
+        .update(suppression)
+        .set({ address: "", clearReason: null, updatedBy: SYSTEM_USER.id })
+        .where(and(eq(suppression.address, normalizeAddress(address)), isNotNull(suppression.clearedAt))),
+    "emailSuppression:query",
+  );
+  return isError(blanked) ? blanked : null;
+};
+
+/**
  * Staff (`users.read`): the active suppressions whose address contains
  * `query` (all of them without one), newest first, a page at a time, with
  * how many match.
@@ -146,8 +165,7 @@ export const list = async (ctx: ServiceContext, input: SuppressionSearchInput) =
 /**
  * Staff (`users.help`): clear `address`'s active suppression, with why, so
  * it gets mail again. The row stays (cleared); when no account has the
- * address, without the address and the reason, as deleting an account leaves
- * it. `mail.suppressionCleared` is recorded in the same transaction, naming
+ * address, without the address and the reason, as `blankCleared` leaves it. `mail.suppressionCleared` is recorded in the same transaction, naming
  * the account with that address when there is one.
  * `emailSuppression:notFound` when it isn't suppressed.
  */
@@ -161,8 +179,9 @@ export const clear = (ctx: ServiceContext, input: ClearSuppressionInput) =>
     const actorId = auditActorId(ctx);
 
     // The account, then the suppression: the order deleting that account locks them in, so the two can't
-    // deadlock. This lock conflicts with the deletion's `FOR UPDATE`. A deletion that has the account is
-    // waited for, and none is found here; one that comes second waits for this, then blanks the row.
+    // deadlock. This lock conflicts with the deletion's `FOR UPDATE`, and with the row lock a change of the
+    // account's address takes. A deletion or change that has the account is waited for, and none is found
+    // here; one that comes second waits for this, then blanks the row.
     const account = await dbMayFail(
       () =>
         tx
