@@ -8,7 +8,7 @@ import type { ServiceContext, ServiceSelectArgs } from "./types";
 
 import { randomBytes, randomUUID } from "node:crypto";
 import { DEFAULT_PAGE_SIZE, isManagerRole, isOwnerRole, isStaff, SYSTEM_USER } from "../constants";
-import { withTransaction } from "../db";
+import { isUniqueRefusal, withTransaction } from "../db";
 import {
   CONSENT_VERSION,
   emailKey,
@@ -678,13 +678,7 @@ export const decline = (token: string) =>
   });
 
 /** Whether `res` is Postgres refusing a second waiting invite to one address in one group. */
-const isSecondWaiting = (res: unknown) => {
-  for (let cause = res; cause instanceof Error; cause = cause.cause) {
-    const { code, constraint } = cause as { code?: unknown; constraint?: unknown };
-    if (code === "23505" && constraint === "care_group_invite_pending_unique") return true;
-  }
-  return false;
-};
+const isSecondWaiting = (res: unknown) => isUniqueRefusal(res, ["care_group_invite_pending_unique"]);
 
 /**
  * Take back the decline of an email invite, so it waits again with its role
