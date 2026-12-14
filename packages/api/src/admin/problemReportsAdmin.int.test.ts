@@ -1,7 +1,7 @@
-import { ok, problemReportService } from "@caretook/data";
+import { problemReportService } from "@caretook/data";
 import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
-import { createUser } from "../../../data/test/fixtures";
+import { createUser, ok } from "../../../data/test/fixtures";
 import { clientFor, codeOf } from "../testing";
 
 // admin.problemReports.*: staff only, the list without words, the answers as

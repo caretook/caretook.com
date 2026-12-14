@@ -97,7 +97,7 @@ const staffApi = (messages: Record<string, string> = {}) => {
 const open = (url: string, messages?: Record<string, string>) => {
   const { api, of } = staffApi(messages);
   let current = "";
-  const posted = postedForms((form) => reportAction(form, form.get("id")?.toString() ?? current, api));
+  const posted = postedForms((form) => reportAction(form, current, api));
   const device = openAdmin({
     routes: [
       {

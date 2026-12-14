@@ -54,3 +54,11 @@ export const reportAction = async (
     return adminFailure(e);
   }
 };
+
+/** The picture an answer holds, if it is one. */
+export const pictureOf = (result: ReportActionResult | undefined) =>
+  result?.ok && "picture" in result && typeof result.picture === "string" ? result.picture : undefined;
+
+/** The status an answer holds, if it is one. */
+export const statusOf = (result: ReportActionResult | undefined) =>
+  result?.ok && "status" in result ? (result.status as ProblemReportStatus) : undefined;

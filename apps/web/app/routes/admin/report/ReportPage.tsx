@@ -1,12 +1,13 @@
 import type { ReportActionResult, ReportData } from "./reportData";
 
+import { PROBLEM_REPORT_STATUSES } from "@caretook/data/domain";
 import { Link, useFetcher } from "react-router";
 import { BackLink, Button, LINK, Message } from "~/components/ui";
 import { adminTime } from "../accountDisplay";
 import { AdminCard } from "../AdminCard";
 import { adminUrls } from "../adminUrls";
-import { PROBLEM_REPORT_STATUSES } from "@caretook/data/domain";
 import { REPORT_STATUS_LABEL } from "../reports/reportSearch";
+import { pictureOf, statusOf } from "./reportData";
 
 // /admin/reports/:reportId: who sent it and when, their words as plain text
 // with their line breaks, the technical details that went with it, the
@@ -19,7 +20,7 @@ const STATUS_FETCHER = "report-status";
 
 export function ReportPage({ report }: { report: ReportData }) {
   const status = useFetcher<ReportActionResult>({ key: STATUS_FETCHER });
-  const shown = status.data && "status" in status.data ? status.data.status : report.status;
+  const shown = statusOf(status.data) ?? report.status;
   const { sender, details } = report;
   return (
     <>
@@ -90,11 +91,12 @@ export function ReportPage({ report }: { report: ReportData }) {
 function PictureSection() {
   const fetcher = useFetcher<ReportActionResult>({ key: PICTURE_FETCHER });
   const data = fetcher.state === "idle" ? fetcher.data : undefined;
+  const picture = pictureOf(data);
   return (
     <AdminCard id="report-picture" titleSize="base" title="Picture" data-report-picture="">
-      {data && "picture" in data ? (
+      {picture ? (
         <img
-          src={`data:image/jpeg;base64,${data.picture}`}
+          src={`data:image/jpeg;base64,${picture}`}
           alt="What the sender attached"
           className="rounded-box max-w-full"
         />
