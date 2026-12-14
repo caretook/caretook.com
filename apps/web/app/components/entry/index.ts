@@ -29,3 +29,4 @@ export { useSymptomFileCounts } from "./FilesMark";
 export { CopyLinkButton, useCopyLink } from "./CopyLinkButton";
 export { EntryOpenTarget } from "./EntryOpenTarget";
 export { LiveDot } from "./LiveDot";
+export { SeverityBadge } from "./SeverityBadge";
