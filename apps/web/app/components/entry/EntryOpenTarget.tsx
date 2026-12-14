@@ -24,6 +24,7 @@ export function EntryOpenTarget({ open, entry }: { open: EntryOpen; entry: Timel
       preventScrollReset={open.sheet}
       className="hover:bg-base-content/5 focus-visible:outline-primary absolute inset-0 cursor-pointer rounded-[inherit] focus-visible:-outline-offset-2 focus-visible:outline-2"
       aria-label={openLabel(entry, open.sheet, language)}
+      data-entry-open=""
     />
   );
 }

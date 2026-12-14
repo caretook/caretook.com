@@ -360,6 +360,8 @@ const subscribe = (reader: () => void) => {
     if (readers.size === 0) {
       unwatch?.();
       unwatch = null;
+      // A read still under way would land after this and stand for the next reader's.
+      loads += 1;
       snapshot = { userId: null, entries: NONE };
     }
   };
