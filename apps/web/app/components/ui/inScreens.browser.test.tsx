@@ -256,7 +256,7 @@ describe("at 420, light", () => {
     await userEvent.click(page.getByRole("menuitem", { name: "Blood pressure" }));
     await expect.poll(() => document.querySelector(MENU)).toBeNull();
     await expect.poll(device.location).toBe(`${TIMELINE}/new/vital?type=bloodPressure`);
-    await expect.poll(() => nameOf(top())).toBe("Add to the timeline");
+    await expect.poll(() => nameOf(top())).toBe("Add vitals");
   });
 
   test("the timeline's chips and toggles: Filter opens a sheet whose kind filter is a list of toggles, none on; a tap filters and presses it; Show N entries returns focus; View options a named menu with the layouts, one checked", async () => {
@@ -283,14 +283,14 @@ describe("at 420, light", () => {
     await userEvent.keyboard("{Escape}");
   });
 
-  test("the add and edit sheets (the + menu's closes on Escape with focus back on the + button); the field's error; the calendar inside a sheet (Escape closes only it); the kind picker's and Add a reading's menus", async () => {
+  test("the add and edit sheets (the + menu's closes on Escape with focus back on the + button); the field's error; the calendar inside a sheet (Escape closes only it); Add another reading's menu", async () => {
     await open(TIMELINE, layout);
     await expect.poll(rows).toBe(4);
     await overlay(() => must('main ol > li a[aria-label^="Edit symptom"]'), { name: "Edit symptom" });
 
     // A symptom with no name: labelled, invalid, described by its error.
     await quickAdd("Symptom");
-    await expect.poll(() => nameOf(top())).toBe("Add to the timeline");
+    await expect.poll(() => nameOf(top())).toBe("Add symptom");
     await expect.poll(() => top()?.contains(active()) ?? false).toBe(true);
     // Escape closes it and focus returns to the + button.
     await userEvent.keyboard("{Escape}");
@@ -314,14 +314,19 @@ describe("at 420, light", () => {
     await overlay(PICK, { name: /\S/ });
     expect(document.querySelector('[role="dialog"]')).not.toBeNull();
 
-    // The kind picker's Vitals menu; Enter on a type makes it a vitals form, whose Add a reading menu closes alone.
-    await menu(inSheet("Vitals"), { name: "Vital type", count: 10 });
-    inSheet("Vitals")().focus();
-    await userEvent.keyboard("{Enter}");
+    // A vitals sheet opened on a type: its Add another reading menu offers the other types and closes alone.
+    await userEvent.keyboard("{Escape}");
+    await expect
+      .poll(() => !document.querySelector('[role="dialog"]') || !!document.querySelector("dialog[open]"))
+      .toBe(true);
+    if (document.querySelector("dialog[open]")) await userEvent.click(page.getByRole("button", { name: "Discard" }));
+    await expect.poll(() => document.querySelector('[role="dialog"]')).toBeNull();
+    await userEvent.click(addButton());
     await expect.poll(() => document.querySelector(MENU)).not.toBeNull();
-    await userEvent.keyboard("{Enter}");
-    await expect.poll(() => !document.querySelector(MENU) && !!inSheet("+ Add a reading")()).toBe(true);
-    await menu(inSheet("+ Add a reading"), { name: "Vital type", count: 9 });
+    await userEvent.click(page.getByRole("menuitem", { name: "Vitals" }));
+    await userEvent.click(page.getByRole("menuitem", { name: "Heart rate" }));
+    await expect.poll(() => !!inSheet("Add another reading")()).toBe(true);
+    await menu(inSheet("Add another reading"), { name: "Vital type", count: 9 });
     expect(document.querySelector('[role="dialog"]')).not.toBeNull();
     // The form has a reading on it now, so Escape asks first.
     await userEvent.keyboard("{Escape}");

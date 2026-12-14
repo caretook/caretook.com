@@ -760,15 +760,13 @@ describe("404s and the sheet", () => {
     expect(document.body.textContent).not.toContain("Private");
   });
 
-  test("the add sheet offers only Symptom and Vitals (notes and events have their own page)", async () => {
+  test("the add sheet is named for its kind, with no kind picker (notes and events have their own page)", async () => {
     await open(TIMELINE);
     await waitUntil(() => !!addButton());
     await addFrom("Symptom");
     await waitUntil(() => !!document.querySelector<HTMLElement>("[role=dialog] form"), "the sheet");
-    const kinds = [...document.querySelectorAll("[role=dialog] fieldset .join > *")].map(
-      (el) => el.getAttribute("aria-label") ?? el.textContent?.trim(),
-    );
-    expect(kinds).toEqual(["Symptom", "Vitals ▾"]);
+    expect(document.querySelector("[role=dialog]")?.getAttribute("aria-label")).toBe("Add symptom");
+    expect(document.querySelector("[role=dialog] fieldset .join")).toBeNull();
   });
 });
 

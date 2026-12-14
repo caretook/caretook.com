@@ -79,11 +79,6 @@ const cancel = async () => {
   await userEvent.click(await found(() => sheet()?.querySelector<HTMLElement>("form [data-form-cancel]")));
   await expect.poll(sheet).toBeNull();
 };
-const chooseVitals = async () => {
-  await userEvent.click(page.getByRole("button", { name: /^Vitals/ }));
-  await userEvent.click(page.getByRole("menuitem", { name: "Heart rate" }));
-  await expect.poll(filesField).toBeNull();
-};
 const entries = (device: Awaited<ReturnType<typeof open>>["device"]) =>
   device.query<{ id: string; kind: string }>("SELECT id, kind FROM timeline_entry");
 
@@ -160,10 +155,7 @@ describe("a photo picked while logging a symptom", () => {
     expect((await waiting(TEST_USER.id)).map((f) => f.name)).toEqual(["bruise.jpg"]);
   });
 
-  test.each([
-    ["the sheet is closed", cancel],
-    ["Vitals is chosen", chooseVitals],
-  ])("%s while the save is still writing: the photo is stored under the symptom", async (_, meanwhile) => {
+  test("the sheet is closed while the save is still writing: the photo is stored under the symptom", async () => {
     const { device } = await open();
     const { drizzle } = device.db;
     const write = drizzle.transaction.bind(drizzle);
@@ -176,7 +168,7 @@ describe("a photo picked while logging a symptom", () => {
     await pick(await photo("rash.jpg"));
     await submit();
     await expect.poll(() => transaction.mock.calls.length).toBe(1);
-    await meanwhile();
+    await cancel();
     release();
 
     await expect.poll(() => entries(device)).toMatchObject([{ kind: "symptom" }]);
@@ -195,18 +187,6 @@ describe("a photo picked while logging a symptom", () => {
     expect((await waiting(TEST_USER.id)).map((f) => f.target)).toEqual([{ entryId: symptom?.id }]);
   });
 
-  test("Vitals chosen after picking: the field and its photo go, and the vital saves with nothing stored", async () => {
-    const { device } = await open();
-    await pick(await photo("rash.jpg"));
-    await chooseVitals();
-    await userEvent.fill(
-      await found(() => sheet()?.querySelector<HTMLInputElement>('input[name="vital.0.value"]')),
-      "72",
-    );
-    await save();
-    expect(await entries(device)).toMatchObject([{ kind: "vital" }]);
-    expect(await waiting(TEST_USER.id)).toEqual([]);
-  });
 });
 
 /** The form with nothing to close it: after a save it's empty, for the next entry. */

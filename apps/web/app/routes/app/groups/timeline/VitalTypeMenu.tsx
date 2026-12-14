@@ -10,8 +10,7 @@ import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 
 /**
- * A button that opens the list of vital types. Used by the entry kind
- * picker and "Add a reading". Types in `exclude` (already on the entry)
+ * A button that opens the list of vital types, for "Add another reading". Types in `exclude` (already on the entry)
  * aren't offered.
  */
 export function VitalTypeMenu({

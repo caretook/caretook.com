@@ -10,7 +10,6 @@ import { DateTimeField } from "~/components/ui/date";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
-import { EntryKindPicker } from "./EntryKindPicker";
 import { FeelingFields } from "./FeelingFields";
 import { issueForIn } from "./formIssues";
 import { NewEntryFiles } from "./NewEntryFiles";
@@ -30,12 +29,14 @@ const latestTime = (stored?: string) => {
 
 /**
  * Add or edit a symptom or vitals entry (notes and events are written in
- * their own editor): the shell (kind, notes, when, errors, save and cancel)
+ * their own editor): the shell (notes, when, errors, save and cancel)
  * around the kind's own fields: a symptom's name and severity, or vitals'
  * readings in the user's `units`. Posts to the sheet route's clientAction.
  *
- * `easy` is easy mode's variant (a tile's sheet): no kind picker or
- * notes, a symptom is the 0–10 feelings scale (`FeelingFields`), and vitals
+ * The kind comes from the route (or the edited entry, or the draft) and never
+ * changes while the form is open.
+ *
+ * `easy` is easy mode's variant (a tile's sheet): no notes, a symptom is the 0–10 feelings scale (`FeelingFields`), and vitals
  * are the fields for the one type it opened with.
  *
  * A symptom's name is checked against the group's catalog before it saves
@@ -43,7 +44,7 @@ const latestTime = (stored?: string) => {
  * one asks first ("Use <name>" or "Add new").
  *
  * A new symptom takes files (`NewEntryFiles`), which the action stores once it
- * has saved. A vital takes none, so choosing Vitals drops them.
+ * has saved. A vital takes none.
  */
 export function EntryForm({
   entry,
@@ -74,7 +75,7 @@ export function EntryForm({
   const t = useText(timelineForms);
   const kit = useText(common);
   const words = useWords();
-  const [kind, setKind] = useState<TimelineEntryKind>(entry?.kind ?? draft?.kind ?? initialKind);
+  const kind: TimelineEntryKind = entry?.kind ?? draft?.kind ?? initialKind;
   const { Form, submitOnce, formRef, resetKey, busy, result, issues } = useEntryFormSave({
     adding: !entry,
     onDone,
@@ -111,18 +112,7 @@ export function EntryForm({
       <input type="hidden" name="units" value={JSON.stringify(units)} />
       {entry && <input type="hidden" name="id" value={entry.id} />}
 
-      {entry || easy ? (
-        <input type="hidden" name="kind" value={entry?.kind ?? kind} />
-      ) : (
-        <EntryKindPicker
-          kind={kind}
-          onSymptom={() => setKind("symptom")}
-          onVital={(type) => {
-            setKind("vital");
-            setVitalTypes([type]);
-          }}
-        />
-      )}
+      <input type="hidden" name="kind" value={kind} />
 
       {kind === "vital" && (
         <VitalReadingsFields
@@ -189,7 +179,15 @@ export function EntryForm({
       {result && !result.ok && !issues.length && <Message tone="error">{result.error}</Message>}
 
       <FormFooter
-        submitLabel={entry ? t("actions.saveChanges") : t("actions.addToTimeline")}
+        submitLabel={
+          entry
+            ? t("actions.saveChanges")
+            : easy
+              ? t("actions.addToTimeline")
+              : kind === "vital"
+                ? t("titles.addVital")
+                : t("titles.addSymptom")
+        }
         busy={busy}
         busyLabel={kit("actions.saving")}
         size={easy ? "lg" : "md"}
