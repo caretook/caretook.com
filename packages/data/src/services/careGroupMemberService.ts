@@ -18,7 +18,7 @@ import { getService } from "./baseService";
 import { removeForMember as removeCalendarSettings } from "./calendarSettingService";
 import { revokeForMember } from "./connectorGrantService";
 import { disconnectForMember as disconnectGoogle } from "./googleConnectionService";
-import { withTransactionTwice } from "./runTwice";
+import { withDeadlockRetry } from "./retryOnDeadlock";
 import { releaseAssignee } from "./todoService";
 
 export const schemaName = careGroupMemberModel.schemaName;
@@ -182,7 +182,7 @@ export const leaveSteps = async (
  * before the membership of another's assignee (`holdMember`).
  */
 export const remove = (ctx: ServiceContext, id: string) =>
-  withTransactionTwice(ctx, async (tx) => {
+  withDeadlockRetry(ctx, async (tx) => {
     const target = await getTarget(ctx, id, tx);
     if (isError(target)) return target;
 

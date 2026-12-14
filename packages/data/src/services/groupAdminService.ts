@@ -14,7 +14,7 @@ import * as adminAuditService from "./adminAuditService";
 import * as careGroupInviteService from "./careGroupInviteService";
 import * as careGroupMemberService from "./careGroupMemberService";
 import { groupDisplayName } from "./groupNames";
-import { withTransactionTwice } from "./runTwice";
+import { withDeadlockRetry } from "./retryOnDeadlock";
 import { auditActorId, staffRefusal } from "./staffAccess";
 import type { StaffSettableGroupRole } from "../domain/admin/groupAdminRules";
 import { GROUP_ADMIN_PAGE_SIZE, STAFF_SETTABLE_GROUP_ROLES } from "../domain/admin/groupAdminRules";
@@ -272,7 +272,7 @@ export const removeMember = (
   input: { groupId: string; userId: string; reason: string },
   opts: { mail?: StaffGroupMailer } = {},
 ) =>
-  withTransactionTwice(ctx, async (tx) => {
+  withDeadlockRetry(ctx, async (tx) => {
     const refused = staffRefusal(ctx, "groups.manage");
     if (refused) return refused;
     const reason = reasonOf(input.reason);
