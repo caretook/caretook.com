@@ -1,31 +1,42 @@
 import type { SQL, SQLWrapper } from "drizzle-orm";
 import type { PurgeLimits } from "../db";
+import type { StoredFileRemoval } from "../db/schema";
 import type { AppError } from "../errors";
 import type { FileStore } from "../files";
 
-import { and, asc, eq, exists, inArray, isNotNull, lt } from "drizzle-orm";
+import { and, asc, eq, exists, gt, inArray, isNotNull, lt, or } from "drizzle-orm";
 import { dbMayFail, getDb, PURGE_BATCH_SIZE, PURGE_MAX_BATCHES } from "../db";
-import { recipientDocumentSchema, timelineEntrySchema } from "../db/schema";
+import { recipientDocumentSchema, storedFileRemovalSchema, timelineEntrySchema } from "../db/schema";
 import { isError } from "../errors";
+import { LINK_SECONDS } from "../files";
 import { logError } from "../logging";
 
 // The daily purge of stored files, for good: files removed more than 30 days
 // ago, files of notes and events deleted more than 30 days ago, and uploads
-// never confirmed within a day. Not a model service: it runs as the system,
+// never confirmed within a day. And the objects of deleted groups, queued by
+// their deletion (`storedFileRemovalSchema`). Not a model service: it runs as the system,
 // across every group. Each batch is one `DELETE … RETURNING` whose `WHERE`
 // holds the rule again, so a row restored since it was picked stays; its
 // stored objects are removed only after that delete commits. An object that
 // fails to go is logged by its storage key and stays (a stray object is
-// unreadable without its row's wrapped key; a lost one is worse).
+// unreadable without its row's wrapped key; a lost one is worse). A queued
+// object goes before its row, so one that fails is tried again the next run.
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** How long a removed file, or a deleted entry's file, is kept before the purge. */
 export const PURGE_AFTER_MS = 30 * DAY_MS;
 /** How long an upload may stay unconfirmed before the purge. */
 export const PENDING_PURGE_AFTER_MS = DAY_MS;
+/**
+ * How long a deleted group's object waits in the queue: well past the life of
+ * any upload link made before the deletion, so an upload still running can't
+ * store it again after it went.
+ */
+export const QUEUED_PURGE_AFTER_MS = 6 * LINK_SECONDS * 1000;
 
 const d = recipientDocumentSchema;
 const e = timelineEntrySchema;
+const q = storedFileRemovalSchema;
 
 const iso = (ms: number) => new Date(ms).toISOString();
 
@@ -43,11 +54,13 @@ export type PurgeResult = {
   entryDeleted: number;
   /** Uploads never confirmed, purged. */
   unconfirmed: number;
+  /** Stored objects of deleted groups removed. */
+  groupDeleted: number;
   /** Stored objects that failed to go (logged by key). */
   objectsFailed: number;
 };
 
-const rules = (now: number): Record<keyof Omit<PurgeResult, "objectsFailed">, Rule> => {
+const rules = (now: number): Record<Exclude<keyof PurgeResult, "groupDeleted" | "objectsFailed">, Rule> => {
   const removedWhere = and(isNotNull(d.deletedAt), lt(d.deletedAt, iso(now - PURGE_AFTER_MS)))!;
   const entryGone = and(
     eq(e.groupId, d.groupId),
@@ -81,6 +94,17 @@ const rules = (now: number): Record<keyof Omit<PurgeResult, "objectsFailed">, Ru
   };
 };
 
+/** Remove one stored object; false, logged by its key, when it fails to go. */
+const removeObject = async (store: FileStore, key: string) => {
+  try {
+    await store.remove(key);
+    return true;
+  } catch (error) {
+    logError("documents: a purged file's object wasn't removed", error, { recordId: key });
+    return false;
+  }
+};
+
 /**
  * Delete what one rule takes, a batch per statement, until a batch comes
  * back short or `maxBatches` have run, removing each batch's stored objects
@@ -108,15 +132,64 @@ const purgeRule = async (
     for (const row of gone) {
       for (const key of [row.fileKey, row.previewKey]) {
         if (key === null) continue;
-        try {
-          await store.remove(key);
-        } catch (error) {
-          failed++;
-          logError("documents: a purged file's object wasn't removed", error, { recordId: key });
-        }
+        if (!(await removeObject(store, key))) failed++;
       }
     }
     if (gone.length < batchSize) break;
+  }
+  return { rows, failed, error: null };
+};
+
+/**
+ * Remove the queued objects of deleted groups, oldest first, within `limits`.
+ * Each object's row goes right after it, so a run cut short keeps its
+ * progress; one that fails keeps its row, and the run goes on past it.
+ */
+const purgeQueued = async (
+  now: number,
+  store: FileStore,
+  { batchSize = PURGE_BATCH_SIZE, maxBatches = PURGE_MAX_BATCHES }: PurgeLimits,
+): Promise<{ rows: number; failed: number; error: AppError | null }> => {
+  const due = lt(q.queuedAt, iso(now - QUEUED_PURGE_AFTER_MS));
+  let rows = 0;
+  let failed = 0;
+  let last: StoredFileRemoval | undefined;
+  for (let batch = 0; batch < maxBatches; batch++) {
+    const after =
+      last &&
+      or(
+        gt(q.queuedAt, last.queuedAt),
+        and(eq(q.queuedAt, last.queuedAt), gt(q.storageKey, last.storageKey)),
+      );
+    const picked = await dbMayFail(
+      () =>
+        getDb()
+          .select()
+          .from(q)
+          .where(and(due, after))
+          .orderBy(asc(q.queuedAt), asc(q.storageKey))
+          .limit(batchSize),
+      "baseModel:list",
+      { schemaName: "storedFileRemovalSchema" },
+    );
+    if (isError(picked)) return { rows, failed, error: picked };
+    for (const { storageKey } of picked) {
+      if (!(await removeObject(store, storageKey))) {
+        failed++;
+        continue;
+      }
+      const gone = await dbMayFail(
+        () => getDb().delete(q).where(eq(q.storageKey, storageKey)),
+        "baseModel:remove",
+        {
+          schemaName: "storedFileRemovalSchema",
+        },
+      );
+      if (isError(gone)) return { rows, failed, error: gone };
+      rows++;
+    }
+    last = picked.at(-1);
+    if (picked.length < batchSize) break;
   }
   return { rows, failed, error: null };
 };
@@ -137,12 +210,21 @@ export const purge = async ({
   limits?: PurgeLimits;
 }): Promise<PurgeResult | { skipped: true } | AppError> => {
   if (!store) return { skipped: true };
-  const result: PurgeResult = { removed: 0, entryDeleted: 0, unconfirmed: 0, objectsFailed: 0 };
+  const result: PurgeResult = {
+    removed: 0,
+    entryDeleted: 0,
+    unconfirmed: 0,
+    groupDeleted: 0,
+    objectsFailed: 0,
+  };
   for (const [name, rule] of Object.entries(rules(now)) as [keyof ReturnType<typeof rules>, Rule][]) {
     const { rows, failed, error } = await purgeRule(rule, store, limits);
     result[name] += rows;
     result.objectsFailed += failed;
     if (error) return error;
   }
-  return result;
+  const queued = await purgeQueued(now, store, limits);
+  result.groupDeleted = queued.rows;
+  result.objectsFailed += queued.failed;
+  return queued.error ?? result;
 };

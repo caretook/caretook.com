@@ -25,7 +25,7 @@ vi.mock("~/.server/notifications", async (importOriginal) => {
 });
 
 const SECRET = "fictional-cron-secret-0123456789";
-const COUNTS = { removed: 2, entryDeleted: 1, unconfirmed: 3, objectsFailed: 0 };
+const COUNTS = { removed: 2, entryDeleted: 1, unconfirmed: 3, groupDeleted: 4, objectsFailed: 0 };
 
 const call = (authorization?: string, method = "GET") => {
   const request = new Request("http://localhost/api/cron/files", {
