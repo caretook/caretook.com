@@ -3,7 +3,7 @@ import type { Route } from "./+types/route";
 
 import { useNavigate } from "react-router";
 import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import * as Y from "yjs";
 import {
   FUTURE_DATE_MESSAGE,
@@ -765,7 +765,7 @@ describe("404s and the sheet", () => {
     await waitUntil(() => !!addButton());
     await addFrom("Symptom");
     await waitUntil(() => !!document.querySelector<HTMLElement>("[role=dialog] form"), "the sheet");
-    expect(document.querySelector("[role=dialog]")?.getAttribute("aria-label")).toBe("Add symptom");
+    await expect.element(page.getByRole("dialog", { name: "Add symptom" })).toBeVisible();
     expect(document.querySelector("[role=dialog] fieldset .join")).toBeNull();
   });
 });

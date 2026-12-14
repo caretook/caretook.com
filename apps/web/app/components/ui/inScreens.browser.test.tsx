@@ -329,7 +329,8 @@ describe("at 420, light", () => {
     await expect.poll(() => !!inSheet("Add another reading")()).toBe(true);
     await menu(inSheet("Add another reading"), { name: "Vital type", count: 9 });
     expect(document.querySelector('[role="dialog"]')).not.toBeNull();
-    // The form has a reading on it now, so Escape asks first.
+    // Once a value is typed, Escape asks first.
+    await userEvent.fill(must<HTMLInputElement>('[role="dialog"] input[name="vital.0.value"]'), "72");
     await userEvent.keyboard("{Escape}");
     await expect.poll(() => document.querySelector("dialog[open]")).not.toBeNull();
     await userEvent.click(page.getByRole("button", { name: "Discard" }));
