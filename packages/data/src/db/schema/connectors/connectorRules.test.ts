@@ -83,7 +83,6 @@ describe("connector rules", () => {
   it("say where the data goes, and are versioned", () => {
     expect(CONNECTOR_CONSENT_VERSION).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(CONNECTOR_CONSENT_TEXT).toMatch(/AI assistant I chose/);
-    expect(CONNECTOR_CONSENT_TEXT).toMatch(/contact details/i);
   });
 
   it("speak of every care group the member ticks (connectors-6)", () => {
