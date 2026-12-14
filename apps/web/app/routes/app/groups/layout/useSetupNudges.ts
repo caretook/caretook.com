@@ -159,6 +159,11 @@ export function useSetupNudges() {
   const known = useSettingsKnown(userId);
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  // Read by the show effect without being its dependency: a page change must not rerun the scheduler.
+  const here = useRef(pathname);
+  useEffect(() => {
+    here.current = pathname;
+  }, [pathname]);
   /** Each look at the scheduler, with when it was asked for. */
   const [wake, bump] = useReducer(lookNow, null, lookNow);
   const followUpAt = useRef<number | null>(null);
@@ -315,7 +320,7 @@ export function useSetupNudges() {
           },
         },
       });
-      shownToast.current = { id, nudge, step: nudge === "help" ? step : null, pathname };
+      shownToast.current = { id, nudge, step: nudge === "help" ? step : null, pathname: here.current };
       if (nudge === "connect") setConnectToast(id);
       // Look again, to set the next slot's timer.
       bump();
@@ -338,7 +343,6 @@ export function useSetupNudges() {
     setupPage,
     lastNudge,
     navigate,
-    pathname,
     wake,
   ]);
 }

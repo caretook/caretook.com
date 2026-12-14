@@ -159,7 +159,7 @@ describe("several toasts", () => {
   test("a nudge waits while another toast is up, and returns with its full time", async () => {
     await open();
     fixClock();
-    const nudge = toast({ message: "Nudge", nudge: true, timeout: 5000 });
+    toast({ message: "Nudge", nudge: true, timeout: 5000 });
     await expect.poll(names).toEqual(["Nudge"]);
     await vi.advanceTimersByTimeAsync(4000);
     const saved = toast({ message: "Saved", timeout: null });
@@ -167,24 +167,40 @@ describe("several toasts", () => {
     await vi.advanceTimersByTimeAsync(10_000);
     expect(names()).toEqual(["Saved"]);
     // A nudge that comes meanwhile waits too.
-    toast({ message: "Later", nudge: true, timeout: null });
+    const later = toast({ message: "Later", nudge: true, timeout: null });
     expect(names()).toEqual(["Saved"]);
+    dismissToast(later);
     dismissToast(saved);
-    await expect.poll(names).toEqual(["Later"]);
-    dismissToast(nudge);
+    // It had 1 s left when hidden; it returns with all 5 s.
+    await expect.poll(names).toEqual(["Nudge"]);
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(names()).toEqual(["Nudge"]);
+    await vi.advanceTimersByTimeAsync(1500);
+    await expect.poll(names).toEqual([]);
   });
 
-  test("a nudge is small: a one-line message is at most 72 px tall", async () => {
+  test("a nudge is small: a one-line message is at most 72 px tall, its x and button no smaller", async () => {
     await page.viewport(390, 800);
     await open();
-    toast({
-      message: "Add a note",
-      nudge: true,
-      timeout: null,
-      action: { label: "Open", onAction: () => {} },
-    });
+    const action = { label: "Open", onAction: () => {} };
+    const sizeOf = (name: string, button: string) => {
+      const box = rect(shown(name).getByRole("button", { name: button }).element());
+      return [box.width, box.height];
+    };
+    const nudge = toast({ message: "Add a note", nudge: true, timeout: null, action });
     await expect.poll(names).toEqual(["Add a note"]);
-    expect(rect(shown("Add a note").element()).height).toBeLessThanOrEqual(72);
+    const small = rect(shown("Add a note").element()).height;
+    const nudged = { x: sizeOf("Add a note", "Dismiss"), open: sizeOf("Add a note", "Open") };
+    dismissToast(nudge);
+    await expect.poll(names).toEqual([]);
+    toast({ message: "Plain", timeout: null, action });
+    await expect.poll(names).toEqual(["Plain"]);
+    expect(small).toBeLessThanOrEqual(72);
+    expect(small).toBeLessThan(rect(shown("Plain").element()).height);
+    expect(nudged.x[0]).toBeGreaterThanOrEqual(sizeOf("Plain", "Dismiss")[0]!);
+    expect(nudged.x[1]).toBeGreaterThanOrEqual(sizeOf("Plain", "Dismiss")[1]!);
+    expect(nudged.open[0]).toBeGreaterThanOrEqual(sizeOf("Plain", "Open")[0]!);
+    expect(nudged.open[1]).toBeGreaterThanOrEqual(sizeOf("Plain", "Open")[1]!);
   });
 
   test("focus: back to the field it came from, the others' time running on", async () => {
