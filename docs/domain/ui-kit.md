@@ -41,7 +41,7 @@ Rules, tests: [components](components.md).
 - `Message` (`{ tone, children }`): `error` `role="alert"`, others `status`; empty, it stays mounted.
 - `Notice` (`{ tone, icon?, action? }`): a soft alert, words in the tone's ink, its icon (or `icon`) and role (`role` overrides; `"none"` in a live region); `action`: `to` or `onAction`. `ref`: `useLostFocus(gone)`.
 - `EmptyState`: optional action; `icon`, `accent`: soft circle.
-- `toast({ message, action?, secondAction?, undo?, timeout?, nudge? })` → id, `dismissToast(id)`: newest 3 show (1 `nudge`, smaller, none while another toast is up); actions run once; 10 s, Undo 20 s (`null` stays), hover holds all; `secondAction` ghost. Phones: room at the page's or sheet's end (`--toast-height`).
+- `toast({ message, action?, secondAction?, undo?, timeout?, nudge? })` → id, `dismissToast(id)`: newest 3 show (1 `nudge`); actions run once; 10 s, Undo 20 s (`null` stays), hover holds all; `secondAction` ghost. Phones: room at the page's or sheet's end (`--toast-height`).
 - `Loading` (`{ label, lines? }`): a spinner, or with `lines` a `Skeleton` (`aria-hidden`, `data-skeleton`).
 - `PageLoading` (`{ message, back? }`): `LoadingMark`, Go back, slow prompt at 10 s.
 - `Badge` (`{ tone, icon? }`): one size, soft (`badgeClass`); `neutral`, `primary`, `success`, `warning`, `danger`, `info`. **Status tones** (`STATUS_TONE`): current, now `primary`; past, stopped `neutral`; overdue `danger`; due soon `warning`; done `success`.
