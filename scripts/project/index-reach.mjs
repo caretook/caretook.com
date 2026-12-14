@@ -11,10 +11,20 @@
 // when it loads (`effects`: a statement, an assignment or a call that isn't a known
 // schema builder or collection), or that is in an import cycle (it may read a module not
 // run yet), is reached by every test that loads it, and followed.
+// A changed module counts as reached only by the names that reach its change:
+//   - an index, both before and after: a name it now sends elsewhere than at BASE (an
+//     added `export *` reaches only the names behind it);
+//   - any other module: an export whose declaration changed, or uses (in its body too)
+//     a declaration, import or export the change reaches (changedNames). A change it
+//     can't tell apart from loading the module reaches every test that loads it: a
+//     statement that declares nothing, a declaration the change reaches that acts as it
+//     loads, a changed load for effect or order of declarations, an `export *`, a cycle,
+//     a module added or deleted. A name taken that the module doesn't declare is unsure.
 // A test is kept when:
 //   - Vitest names it for the rest of the diff (REST_LIST);
-//   - or the walk from it and the integration setup files reaches a changed module, now or
-//     as the code was at BASE (an effect, an import or an export the change took away);
+//   - or the walk from it and the integration setup files reaches a changed module's
+//     change, now or as the code was at BASE (an effect, an import or an export the change
+//     took away);
 //   - or the change alters which of those modules it loads, or their order;
 //   - or it runs another program (node:child_process, worker threads) or reads source
 //     files by path (node:fs and ".ts"): its imports don't say what it uses.
@@ -36,7 +46,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { ALL, Unsure, parse, resolver, setupFiles, typescript } from "./catalog-reach.mjs";
-import { PACKAGE_CODE, baseTexts } from "./same-code.mjs";
+import { PACKAGE_CODE, baseTexts, nodeCode } from "./same-code.mjs";
 
 /** A changed module this can follow: a package's code, but not a config that reruns every test. */
 const followed = (/** @type {string} */ f) =>
@@ -53,8 +63,8 @@ const WRITES = new Set(["config", "setErrorMap", "globalRegistry", "register", "
 /** Built-ins that `new` makes without touching anything else. */
 const COLLECTIONS = new Set(["Set", "Map", "WeakSet", "WeakMap"]);
 
-/** Whether a module can do something when it loads beyond defining its own names. */
-const effects = (ts, source) => {
+/** Whether a top-level statement of a module can do something when it loads beyond defining its own names. */
+const actor = (ts, source) => {
   const builders = new Set();
   const declared = new Set();
   for (const s of source.statements) {
@@ -98,7 +108,7 @@ const effects = (ts, source) => {
     if (ts.isFunctionLike(node) && !ts.isCallExpression(node.parent)) return false;
     return ts.forEachChild(node, (child) => acts(child) || undefined) ?? false;
   };
-  return source.statements.some((s) => {
+  return (/** @type {any} */ s) => {
     if (ts.isImportDeclaration(s) || ts.isExportDeclaration(s)) return false;
     if (ts.isFunctionDeclaration(s) || ts.isTypeAliasDeclaration(s) || ts.isInterfaceDeclaration(s))
       return false;
@@ -110,8 +120,11 @@ const effects = (ts, source) => {
     )
       return acts(s);
     return true;
-  });
+  };
 };
+
+/** Whether a module can do something when it loads beyond defining its own names. */
+const effects = (ts, source) => source.statements.some(actor(ts, source));
 
 /**
  * What a module exports: `own` names, `from` (a name's module and its name there, ALL for
@@ -178,6 +191,138 @@ const exportsOf = (ts, source, at) => {
 };
 
 /**
+ * A module that isn't an index, as units the change can be told apart by: each top-level
+ * declaration (keyed by the names it declares, a statement that declares none by its
+ * place among those), with its code, the names it uses and whether it acts as it loads;
+ * the import bindings; what it loads for effect alone; and each exported name's local
+ * (types too, so a name taken is always tied). Null when it can't be split: an
+ * `export *`, a namespace, `export =` or `import x = require()`.
+ */
+const unitsOf = (ts, source) => {
+  const acts = actor(ts, source);
+  const imports = new Map();
+  const loads = [];
+  const exported = new Map();
+  const units = new Map();
+  let nameless = 0;
+  for (const s of source.statements) {
+    if (ts.isImportDeclaration(s)) {
+      const spec = s.moduleSpecifier.text;
+      const c = s.importClause;
+      if (!c) loads.push(spec);
+      else if (!c.isTypeOnly) {
+        if (c.name) imports.set(c.name.text, `${spec}\0default`);
+        const b = c.namedBindings;
+        if (b && ts.isNamespaceImport(b)) imports.set(b.name.text, `${spec}\0*`);
+        else
+          for (const e of b?.elements ?? [])
+            if (!e.isTypeOnly) imports.set(e.name.text, `${spec}\0${(e.propertyName ?? e.name).text}`);
+      }
+      continue;
+    }
+    if (ts.isExportDeclaration(s)) {
+      const clause = s.exportClause;
+      const from = s.moduleSpecifier ? `from\0${s.moduleSpecifier.text}\0` : "local\0";
+      if (!clause) return null;
+      if (ts.isNamespaceExport(clause)) exported.set(clause.name.text, `${from}*`);
+      else
+        for (const e of clause.elements)
+          exported.set(
+            e.name.text,
+            s.isTypeOnly || e.isTypeOnly ? "type" : `${from}${(e.propertyName ?? e.name).text}`,
+          );
+      continue;
+    }
+    if (
+      ts.isModuleDeclaration(s) ||
+      ts.isImportEqualsDeclaration(s) ||
+      (ts.isExportAssignment(s) && s.isExportEquals)
+    )
+      return null;
+    const modifiers = s.modifiers?.map((m) => m.kind) ?? [];
+    /** @type {string[]} */
+    let names = [];
+    if (ts.isVariableStatement(s))
+      names = s.declarationList.declarations.flatMap((d) => boundNames(ts, d.name));
+    else if (ts.isExportAssignment(s)) names = ["default"];
+    else if (s.name && ts.isIdentifier(s.name)) names = [s.name.text];
+    else if (modifiers.includes(ts.SyntaxKind.DefaultKeyword)) names = ["default"];
+    if (modifiers.includes(ts.SyntaxKind.ExportKeyword) || ts.isExportAssignment(s)) {
+      if (modifiers.includes(ts.SyntaxKind.DefaultKeyword) || ts.isExportAssignment(s))
+        exported.set("default", `local\0${names[0]}`);
+      else for (const n of names) exported.set(n, `local\0${n}`);
+    }
+    const key = names.length > 0 ? names.join(",") : `\0${nameless++}`;
+    const uses = new Set();
+    const use = (node) => {
+      if (ts.isIdentifier(node)) uses.add(node.text);
+      ts.forEachChild(node, use);
+    };
+    use(s);
+    const unit = units.get(key);
+    // An overload, or a class and an interface of one name, is one unit.
+    if (unit) unit.code += nodeCode(ts, source, s);
+    units.set(key, {
+      names,
+      code: unit ? unit.code : nodeCode(ts, source, s),
+      uses: unit ? new Set([...unit.uses, ...uses]) : uses,
+      acts: (unit?.acts ?? false) || acts(s),
+    });
+  }
+  return { imports, loads, exported, units };
+};
+
+/** The names a binding pattern declares. */
+const boundNames = (ts, name) =>
+  ts.isIdentifier(name) ? [name.text] : name.elements.flatMap((e) => (e.name ? boundNames(ts, e.name) : []));
+
+/**
+ * Which names a module that isn't an index exports whose code the change reaches: a
+ * declaration whose code changed, or that uses (in its body too) a name the change
+ * reaches, an import binding, or an export's local. `{ names, tied }` (tied: every
+ * name it exports, before or after), or null when the change reaches whatever loads it:
+ * a changed statement that declares nothing, one the change reaches that acts as it
+ * loads, a changed load for effect or order of declarations, `eval`, or a module unitsOf
+ * can't split.
+ */
+const changedNames = (ts, before, after) => {
+  const [a, b] = [unitsOf(ts, before), unitsOf(ts, after)];
+  if (!a || !b || a.loads.join("\n") !== b.loads.join("\n")) return null;
+  const both = [...a.units.values(), ...b.units.values()];
+  if (both.some((u) => u.uses.has("eval"))) return null;
+  const common = (x, y) => [...x.units.keys()].filter((k) => y.units.has(k)).join("\n");
+  if (common(a, b) !== common(b, a)) return null;
+  const reached = new Set();
+  for (const key of new Set([...a.units.keys(), ...b.units.keys()])) {
+    const [u, v] = [a.units.get(key), b.units.get(key)];
+    if (u?.code === v?.code) continue;
+    if (key.startsWith("\0")) return null;
+    for (const n of [...(u?.names ?? []), ...(v?.names ?? [])]) reached.add(n);
+  }
+  for (const n of new Set([...a.imports.keys(), ...b.imports.keys()]))
+    if (a.imports.get(n) !== b.imports.get(n)) reached.add(n);
+  for (let size = -1; size !== reached.size;) {
+    size = reached.size;
+    for (const u of both)
+      if (
+        (u.names.length === 0 || !u.names.every((n) => reached.has(n))) &&
+        [...u.uses].some((n) => reached.has(n))
+      ) {
+        if (u.names.length === 0) return null;
+        for (const n of u.names) reached.add(n);
+      }
+  }
+  if (both.some((u) => u.acts && u.names.some((n) => reached.has(n)))) return null;
+  const names = new Set();
+  const tied = new Set([...a.exported.keys(), ...b.exported.keys()]);
+  for (const n of tied) {
+    const [x, y] = [a.exported.get(n), b.exported.get(n)];
+    if (x !== y || (x.startsWith("local\0") && reached.has(x.slice(6)))) names.add(n);
+  }
+  return { names, tied };
+};
+
+/**
  * The module graph of the repo, or of the repo with other texts in place of some files
  * (`texts`, null for one that isn't there). `parsed` keeps the working tree's modules
  * parsed, shared between graphs.
@@ -207,7 +352,7 @@ const indexGraph = async (root, parsed, texts = new Map()) => {
       const at = (spec) => resolve(file, spec);
       const loads = imports.map((d) => ({ file: at(d.spec), spec: d.spec, names: d.names }));
       const deps = loads.filter((d) => d.file !== null);
-      m = { ...exportsOf(ts, source, at), loads, deps, strings, acts };
+      m = { ...exportsOf(ts, source, at), loads, deps, strings, acts, source };
       modules.set(file, m);
     }
     return m;
@@ -250,19 +395,35 @@ const indexGraph = async (root, parsed, texts = new Map()) => {
   };
   // The modules behind each index's `export *` that have a name taken from it.
   const behind = new Map();
+  const starred = (file, name) => {
+    const key = `${file}\0${name}`;
+    if (!behind.has(key))
+      behind.set(
+        key,
+        read(file).stars.filter((s) => exporting(s, name)),
+      );
+    return behind.get(key);
+  };
   return {
     isThere,
     read,
     loaded,
     cyclic,
+    /** Where an index sends a name: the module and name behind it, or each `export *` that has it. */
+    resolution(/** @type {string} */ file, /** @type {string} */ name) {
+      const m = read(file);
+      return JSON.stringify(m.from.has(name) ? m.from.get(name) : starred(file, name));
+    },
     /**
      * The modules the entries reach, each index by the names taken; `special` ones are
-     * reached by being loaded.
+     * reached by being loaded. Each with the names taken from it: ALL, a name, or LOADED
+     * for a module only loaded.
      * @param {readonly string[]} entries
      * @param {(file: string) => boolean} special
      */
     reached(entries, special) {
-      const seen = new Set();
+      /** @type {Map<string, Set<string | undefined>>} */
+      const seen = new Map();
       const taken = new Set();
       const ran = new Set();
       /** @type {[string, string | undefined][]} */
@@ -272,13 +433,17 @@ const indexGraph = async (root, parsed, texts = new Map()) => {
         else if (names.size === 0) queue.push([file, undefined]);
         else for (const n of names) queue.push([file, n]);
       };
+      const note = (file, name) => {
+        if (!seen.has(file)) seen.set(file, new Set());
+        seen.get(file)?.add(name);
+      };
       const run = (file) => {
         const stack = [file];
         while (stack.length) {
           const f = /** @type {string} */ (stack.pop());
           if (ran.has(f)) continue;
           ran.add(f);
-          if (special(f)) queue.push([f, ALL]);
+          if (special(f)) queue.push([f, undefined]);
           for (const d of read(f).deps) stack.push(d.file);
         }
       };
@@ -286,27 +451,24 @@ const indexGraph = async (root, parsed, texts = new Map()) => {
         const [file, name] = /** @type {[string, string | undefined]} */ (queue.pop());
         const m = read(file);
         if (!m.plain || special(file)) {
-          if (seen.has(file)) continue;
-          seen.add(file);
+          const first = !seen.has(file);
+          note(file, name);
+          if (!first) continue;
           for (const d of m.deps) take(d.file, d.names);
           continue;
         }
         const key = `${file}\0${name ?? ""}`;
         if (taken.has(key)) continue;
         taken.add(key);
-        seen.add(file);
+        note(file, name);
         run(file);
         if (name === undefined) continue;
         if (name === ALL) for (const d of m.deps) queue.push([d.file, ALL]);
         else if (m.from.has(name)) queue.push(m.from.get(name));
         else {
-          if (!behind.has(key))
-            behind.set(
-              key,
-              m.stars.filter((s) => exporting(s, name)),
-            );
-          if (behind.get(key).length === 0) throw new Unsure(`no module behind ${file} exports ${name}`);
-          for (const s of behind.get(key)) queue.push([s, name]);
+          const stars = starred(file, name);
+          if (stars.length === 0) throw new Unsure(`no module behind ${file} exports ${name}`);
+          for (const s of stars) queue.push([s, name]);
         }
       }
       return seen;
@@ -377,14 +539,44 @@ export const narrowIndexTests = async ({ changed, before, related, rest = [] }, 
         known.set(f, cycles.has(f) || [now, then].some((g) => g.isThere(f) && g.read(f).acts));
       return known.get(f);
     };
+    const ts = await typescript();
+    const judged = new Map();
+    /** What of a changed module the change reaches: ALL, or the names it exports that it reaches. */
+    const reachOf = (/** @type {string} */ f) => {
+      if (!judged.has(f)) {
+        let what = ALL;
+        if (!cycles.has(f) && now.isThere(f) && then.isThere(f)) {
+          const [x, y] = [then.read(f), now.read(f)];
+          if (x.plain && y.plain) what = { index: true };
+          else if (!x.plain && !y.plain) what = changedNames(ts, x.source, y.source) ?? ALL;
+        }
+        judged.set(f, what);
+      }
+      return judged.get(f);
+    };
+    /** Whether taking `names` from the changed module `f` reaches its change. */
+    const touches = (/** @type {string} */ f, /** @type {Set<string | undefined>} */ names) => {
+      const what = reachOf(f);
+      if (what === ALL) return true;
+      return [...names].some((n) => {
+        if (n === undefined) return false;
+        if (n === ALL) return what.index || what.names.size > 0;
+        if (what.index) return now.resolution(f, n) !== then.resolution(f, n);
+        if (!what.tied.has(n)) throw new Unsure(`${f} doesn't declare the ${n} taken from it`);
+        return what.names.has(n);
+      });
+    };
     const kept = new Set(related.filter((t) => apart.has(t) || modules.has(t)));
     for (const t of old) {
       const entries = [t, ...setup];
       const order = [...setup, t];
       const reached = now.reached(entries, special);
+      const changes = (/** @type {Map<string, Set<string | undefined>>} */ files) =>
+        [...files].some(([f, names]) => modules.has(f) && touches(f, names));
       if (
-        [...reached].some((f) => modules.has(f) || (!setup.includes(f) && usesUnseen(now.read(f)))) ||
-        [...then.reached(entries, special)].some((f) => modules.has(f)) ||
+        changes(reached) ||
+        [...reached.keys()].some((f) => !setup.includes(f) && usesUnseen(now.read(f))) ||
+        changes(then.reached(entries, special)) ||
         now.order(order, special) !== then.order(order, special)
       )
         kept.add(t);
