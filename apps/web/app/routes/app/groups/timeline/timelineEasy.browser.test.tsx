@@ -138,8 +138,11 @@ describe("the easy view", () => {
     const list = document.querySelector("[data-easy-list]")!;
     expect(section.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const chips = section.parentElement!.nextElementSibling!;
-    expect(chips.querySelector('button[aria-label="Search entries"]')).not.toBeNull();
-    expect(chips.querySelector("button[data-filter-button]")?.getAttribute("aria-label")).toBe("Filter");
+    // Easy mode's three toolbar buttons carry their word and are 44px tall.
+    const toolbar = [...chips.querySelectorAll<HTMLButtonElement>("button")].slice(0, 3);
+    expect(toolbar.map((b) => b.textContent?.trim())).toEqual(["Filter", "Date", "Search"]);
+    for (const b of toolbar) expect(b.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+    expect(chips.querySelector("button[data-filter-button]")?.textContent?.trim()).toBe("Filter");
     // No View options in the easy view's toolbar (the full view's sits at its end).
     expect(chips.querySelector('button[aria-label="View options"]')).toBeNull();
     expect(chips.nextElementSibling).toBe(list);

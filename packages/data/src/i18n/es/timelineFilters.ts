@@ -27,9 +27,11 @@ export default {
       label: "Día",
       future: "La cronología termina hoy.",
       go: "Ir",
+      word: "Fecha",
     },
     search: {
       open: "Buscar registros",
+      word: "Buscar",
       chip: "Coincide con “{{text}}”",
       chipName: "Coincide con “{{text}}”: quitar la búsqueda",
       end: "Esas son todas las coincidencias.",
