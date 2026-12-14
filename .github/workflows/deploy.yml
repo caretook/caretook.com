@@ -1,8 +1,8 @@
 # Deploy (hosting slice 5): a push to `staging` deploys staging, a push to
 # `main` deploys production. Vercel's own Git deploys are off
 # (apps/web/vercel.json), so this is the only way the app's code goes live. A
-# push that changes only apps/docs skips it: deploy-docs.yml publishes the help
-# site. In order:
+# push that changes only apps/docs skips it: Vercel publishes the help site by
+# itself (apps/docs/vercel.json). In order:
 # env check → Vercel pull and build → migrate → roles SQL → PowerSync sync
 # config → note the live deployment → Vercel deploy --prod → promote → smoke.
 # A build failure stops the run before the database changes. A failed step
