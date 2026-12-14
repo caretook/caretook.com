@@ -4,6 +4,7 @@ import type { SyncState } from "~/lib/sync";
 import { problemReportDetailsZSchema } from "@caretook/data/domain";
 import { deviceInfo } from "~/lib/auth/deviceLabel";
 import { APP_VERSION_META } from "./appVersion";
+import { recentErrorCodes } from "./recentErrors";
 
 // The technical details that go with a problem report. Loaded with the report
 // sheet only.
@@ -42,5 +43,5 @@ export const reportDetails = (
   ...deviceInfo(navigator.userAgent),
   online: navigator.onLine,
   sync: syncOf(sync),
-  errorCodes: [],
+  errorCodes: recentErrorCodes(),
 });
