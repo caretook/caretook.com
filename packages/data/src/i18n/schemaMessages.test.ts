@@ -45,6 +45,7 @@ const UNSEEN: Record<string, string> = {
   "A tag's id comes from its group and name": "the app makes the id",
   "A tag goes on exactly one record": "the app makes the link",
   "Duplicate id": "the app makes the ids",
+  "Not a JPEG": "the app redraws a report's picture as one",
   "The id must be the one derived from the group and the name": "the app makes the id",
   "The id must be the built-in's row id in the group": "the app makes the id",
   "A series makes events": "no form sends another kind",
