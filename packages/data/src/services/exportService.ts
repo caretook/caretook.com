@@ -45,6 +45,7 @@ import {
 } from "../models";
 import { isSystemUser, rejectError } from "../permissions";
 import { PUBLIC_PROFILE_FIELDS } from "../permissions/blocks";
+import * as problemReportService from "./problemReportService";
 
 // "Download my data": one file of everything a member can read, or of one
 // care group's part of it, built as that member. Every read goes through a model with the member's own scope,
@@ -287,6 +288,8 @@ const accountPart = async (ctx: ServiceContext, userId: string) => {
   // A manager reads the whole group's consent: only their own is theirs.
   const consents = await careGroupConsentModel.list({ ...ctx, filter: own });
   if (isError(consents)) return consents;
+  const problemReports = await problemReportService.own(ctx);
+  if (isError(problemReports)) return problemReports;
 
   return {
     profile: pick(user, PROFILE_FIELDS),
@@ -294,6 +297,7 @@ const accountPart = async (ctx: ServiceContext, userId: string) => {
     contacts,
     legalAcceptances: legalAcceptances.data,
     consents: consents.data,
+    problemReports,
   };
 };
 

@@ -6,3 +6,4 @@ export * from "./databaseEnvironment";
 export * from "./staffRules";
 export * from "./jobRun";
 export * from "./serverErrorCount";
+export * from "./problemReport";
