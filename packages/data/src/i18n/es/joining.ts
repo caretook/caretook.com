@@ -91,8 +91,6 @@ export default {
       createAccount: "Crear cuenta",
       creatingAccount: "Creando tu cuenta…",
       signedInAs: "Iniciaste sesión como {{email}}.",
-      sharesNamed: "El grupo de cuidado de {{name}} comparte:",
-      sharesUnnamed: "Este grupo de cuidado comparte:",
       attested: "Quien te invitó confirmó: “{{text}}”",
       approvalNote:
         "Un propietario o administrador del grupo aprueba cada solicitud. Hasta entonces no verás nada del grupo.",

@@ -8,13 +8,6 @@ export default {
     join: "Entiendo que este grupo de cuidado comparte conmigo la información de salud de la persona a su cuidado: su cronología, notas, signos vitales, medicamentos y profesionales de salud. La mantendré en privado y la usaré solo para ayudar con su cuidado.",
     attestation:
       "La persona a nuestro cuidado (o quien habla en su nombre) aceptó compartir su información de salud con esta persona.",
-    shared: {
-      timeline: "Cronología",
-      notes: "Notas",
-      vitals: "Signos vitales",
-      medications: "Medicamentos",
-      providers: "Profesionales de salud",
-    },
     calendarDetails:
       "Incluir títulos, lugares y profesionales de salud en mis correos de recordatorio, mi suscripción de calendario y Google Calendar. Esos datos llegan entonces a mi bandeja de entrada y a mi proveedor de calendario, según sus términos. Las notas nunca salen de Caretook.",
     connector:

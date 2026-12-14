@@ -3,7 +3,6 @@ import type { InvitePreview, UsablePreview } from "./invitePage";
 import type { Route } from "./+types/route";
 
 import { common, consents, joining } from "@caretook/data/i18n";
-import { SHARED_WITH_MEMBERS } from "@caretook/data/schema";
 import { ORPCError } from "@orpc/client";
 import { useLayoutEffect, useRef } from "react";
 import { Form, Link, redirect, useNavigation, useRevalidator } from "react-router";
@@ -43,7 +42,7 @@ import { isNetworkError } from "~/lib/sync/networkError";
 // every step is an API call (online only). Signed out, it creates an account
 // (with the invite's address, for an email invite; a link's account confirms
 // its address by email first) or offers sign-in; signed in with that
-// address, it shows what the group shares and asks for agreement before
+// address, it asks for agreement to what the group shares before
 // joining (an email invite) or asking to join (a link, which an owner or
 // admin approves), with the legal box only for an account that hasn't agreed
 // to the current versions (sign-up always has it); signed in as someone else than an email invite's
@@ -72,15 +71,6 @@ export const meta = () => [
   { title: textOf(joining)("invite.title") },
   { name: "robots", content: "noindex" },
 ];
-
-/** The consent's list of what the group shares, each item's key in the `consents` text. */
-const SHARED_KEYS = {
-  Timeline: "timeline",
-  Notes: "notes",
-  Vitals: "vitals",
-  Medications: "medications",
-  Providers: "providers",
-} as const satisfies Record<(typeof SHARED_WITH_MEMBERS)[number], string>;
 
 /**
  * Names nobody, as `forUser` names a user: refused under any session
@@ -629,16 +619,6 @@ function ConsentForm({
       <input type="hidden" name="intent" value="accept" />
       <ShownTo userId={userId} />
       {signedInAs && <p className="text-muted text-sm">{t("invite.signedInAs", { email: signedInAs })}</p>}
-      <div className="text-sm">
-        <p className="font-medium">
-          {invite.groupName ? t("invite.sharesNamed", { name: invite.groupName }) : t("invite.sharesUnnamed")}
-        </p>
-        <ul className="list-disc ps-5">
-          {SHARED_WITH_MEMBERS.map((item) => (
-            <li key={item}>{tc(`shared.${SHARED_KEYS[item]}`)}</li>
-          ))}
-        </ul>
-      </div>
       {isLink(invite) ? (
         <p className="text-muted text-sm">{t("invite.approvalNote")}</p>
       ) : (
