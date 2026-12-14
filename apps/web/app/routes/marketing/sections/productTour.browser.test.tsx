@@ -39,6 +39,34 @@ const swipeTo = (id: string, place: number) => {
   el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
   el.scrollTo({ left: el.clientWidth * (place + 1), behavior: "instant" });
 };
+/** A finger across most of an element, on to the next view (1) or back (-1), then lifted. */
+const swipe = async (el: HTMLElement, way: 1 | -1) => {
+  // The browser takes points of the whole page; the test is in a frame of it.
+  const frame = window.frameElement as HTMLElement;
+  const [outer, box] = [frame.getBoundingClientRect(), el.getBoundingClientRect()];
+  const scale = outer.width / frame.clientWidth;
+  const touch = (type: string, across?: number) =>
+    devtools().send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints:
+        across === undefined
+          ? []
+          : [
+              {
+                x: outer.left + (box.left + box.width * (0.5 - way * across)) * scale,
+                y: outer.top + (box.top + box.height / 2) * scale,
+              },
+            ],
+    });
+  await touch("touchStart", -0.35);
+  // A finger is down for a moment before it moves, while a slide under it goes on.
+  for (let i = 0; i < 6; i++) await new Promise(requestAnimationFrame);
+  for (const across of [-0.25, -0.15, -0.05, 0.05, 0.15, 0.25, 0.35]) {
+    await touch("touchMove", across);
+    await new Promise(requestAnimationFrame);
+  }
+  await touch("touchEnd");
+};
 /** Where the track goes from now on, in widths of a view from its start: the copies are at 0 and one past the views. */
 const route = (id: string) => {
   const el = track(id);
@@ -219,6 +247,33 @@ describe.each([420, 1280])("home's tour at %i", (width) => {
       await besidePicture(tour.id);
     }
   });
+});
+
+// A real finger: its own scroll and snap slide, which an instant scroll and a pointer event don't have.
+test("a second swipe over the seam, as the first still slides on to the copy, counts", async () => {
+  await openMarketing("/", { width: 420 });
+  await expect.poll(() => copies(tour.id)).toHaveLength(2);
+  section(tour.id).scrollIntoView({ block: "center" });
+  const el = track(tour.id);
+  for (const [from, way, first, second] of [
+    [3, 1, 0, 1],
+    [0, -1, 3, 2],
+  ] as const) {
+    switches(tour.id)[from]?.click();
+    await expect.poll(() => showing(tour.id, tour.views)).toEqual(only(ids[from]));
+    const start = el.scrollLeft;
+    // Most of the way to the copy, the finger gone and the snap slide still on.
+    const settling = new Promise<void>((resolve) =>
+      el.addEventListener("scroll", () => {
+        if (Math.abs(el.scrollLeft - start) > el.clientWidth * 0.85) resolve();
+      }),
+    );
+    await swipe(el, way);
+    await settling;
+    expect(switches(tour.id)[first]?.ariaPressed).toBe("true");
+    await swipe(el, way);
+    await expect.poll(() => showing(tour.id, tour.views)).toEqual(only(ids[second]));
+  }
 });
 
 // On a phone a longer text puts its picture lower; the booklet's picture is wide and short, in a flipped group.

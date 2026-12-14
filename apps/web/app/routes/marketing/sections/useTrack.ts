@@ -50,7 +50,7 @@ export function useTrack(count: number) {
   const forget = () => {
     clearTimeout(stopped.current);
     asked.current = undefined;
-    // Off only for a slide that `go` carried over the seam.
+    // Off only since `carry`.
     if (track.current) track.current.style.scrollSnapType = "";
   };
   /** Whether the track is at a place. A few pixels are no miss: a view's width may be a fraction, and the track's is read whole. */
@@ -63,34 +63,52 @@ export function useTrack(count: number) {
     const place = Math.round(el.scrollLeft / el.clientWidth) - lead(el);
     return Math.max(-lead(el), Math.min(count - 1 + lead(el), place));
   };
-  /** Off a copy at once, to the view it copies. */
+  /**
+   * From a copy, or on the way to one, to the same spot by the view it copies,
+   * in the middle of a slide or a swipe, which goes on from there unbroken.
+   * Snapping would move the track to a view, and a swipe's own snap slide pull
+   * it back to the copy: it's off until the track stops or the finger lifts.
+   */
+  const carry = (el: HTMLElement, copy: number) => {
+    const left = el.scrollLeft + leftOf(el, viewAt(copy)) - leftOf(el, copy);
+    el.style.scrollSnapType = "none";
+    jump(el, left);
+  };
+  /** From a copy the track is at to the view it copies, once its picture is ready to draw, unless something has moved it or holds it. */
   const leaveCopy = (el: HTMLElement) => {
-    const place = atPosition();
-    if (place !== undefined && isCopy(place)) jump(el, leftOf(el, viewAt(place)));
+    const at = atPosition();
+    if (at === undefined || !isCopy(at) || !isAt(el, at)) return;
+    void pictureReady(el, viewAt(at)).then(() => {
+      if (!held.current && atPosition() === at && isAt(el, at)) jump(el, leftOf(el, viewAt(at)));
+    });
   };
   /**
    * Once the track stops: finish a move it left short (Chrome can drop one
-   * asked for during another), and leave a copy when its view's picture is
-   * ready to draw, unless a finger is still on it.
+   * asked for during another), and leave a copy. Under a finger it only rests:
+   * lifting it asks again.
    */
   const awaitStop = () => {
     clearTimeout(stopped.current);
     stopped.current = setTimeout(() => {
       const el = track.current;
-      if (!el) return;
+      if (!el || held.current) return;
       const place = asked.current;
       if (place !== undefined && !isAt(el, place)) jump(el, leftOf(el, place));
       forget();
-      const at = atPosition();
-      if (at === undefined || !isCopy(at)) return;
-      void pictureReady(el, viewAt(at)).then(() => {
-        if (!held.current && isAt(el, at)) leaveCopy(el);
-      });
+      leaveCopy(el);
     }, STOPPED_MS);
+  };
+
+  /** Under a finger: off a copy at once, so the track's end doesn't stop the swipe. */
+  const carryHeld = () => {
+    const [el, place] = [track.current, atPosition()];
+    if (el && place !== undefined && isCopy(place)) carry(el, place);
   };
 
   const readTrack = () => {
     awaitStop();
+    // Until the finger moves, the swipe before it may still slide the track back to the copy.
+    if (held.current && track.current?.style.scrollSnapType) carryHeld();
     const place = atPosition();
     if (place === undefined) return;
     const view = viewAt(place);
@@ -111,13 +129,7 @@ export function useTrack(count: number) {
     if (!el) return;
     const sliding = asked.current !== undefined && !isAt(el, asked.current);
     const at = from();
-    if (isCopy(at)) {
-      // As far from the real view as it was from the copy, so the slide goes on
-      // unbroken. Snapping would move it to a view: it's off until the track stops.
-      const left = el.scrollLeft + leftOf(el, viewAt(at)) - leftOf(el, at);
-      el.style.scrollSnapType = "none";
-      jump(el, left);
-    }
+    if (isCopy(at)) carry(el, at);
     const slides = !behavior && lead(el) > 0 && getComputedStyle(el).scrollBehavior === "smooth";
     const place = slides ? to : viewAt(to);
     const far = !sliding && Math.abs(place - viewAt(at)) > 1;
@@ -169,7 +181,7 @@ export function useTrack(count: number) {
   };
   const letGo = (event: TouchEvent) => {
     held.current = event.touches.length > 0;
-    awaitStop();
+    if (!held.current) takeOver();
   };
   const events = {
     onScroll: readTrack,
@@ -177,12 +189,11 @@ export function useTrack(count: number) {
     onKeyDown: takeOver,
     onWheel: () => {
       takeOver();
-      const [el, place] = [track.current, atPosition()];
-      if (el && place !== undefined && isAt(el, place)) leaveCopy(el);
+      if (track.current) leaveCopy(track.current);
     },
     onTouchStart: () => {
       held.current = true;
-      if (track.current) leaveCopy(track.current);
+      carryHeld();
     },
     onTouchEnd: letGo,
     onTouchCancel: letGo,
@@ -192,8 +203,9 @@ export function useTrack(count: number) {
 
 /** A view's picture loaded and decoded, so a jump to it draws it in the same frame; a slow or missing one isn't waited for long. */
 function pictureReady(track: HTMLElement, view: number) {
-  const pictures = [...(viewsOf(track)[view]?.querySelectorAll("img") ?? [])].filter((img) =>
-    img.checkVisibility(),
+  // Not the other theme's, which isn't shown.
+  const pictures = [...(viewsOf(track)[view]?.querySelectorAll("img") ?? [])].filter(
+    (img) => img.getClientRects().length > 0,
   );
   for (const img of pictures) img.loading = "eager";
   return Promise.race([
