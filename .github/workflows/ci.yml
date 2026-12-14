@@ -178,6 +178,11 @@ jobs:
         name: Report the failures
         if: ${{ !cancelled() }}
         run: node scripts/ci/verdict.mjs summarize ci-results/unit-1.json >> "$GITHUB_OUTPUT"
+      - id: jot
+        name: Jot's phrase rates (can't fail the run)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: pnpm test:jot --if-changed ${{ needs.plan.outputs.candidate == 'true' && 'staging' || 'dev' }}
 
   unit-2:
     needs:
