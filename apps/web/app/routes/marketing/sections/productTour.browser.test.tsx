@@ -312,11 +312,8 @@ test("three quick presses over the seam slide on from where the picture is, one 
     window.addEventListener("scroll", starts, true);
     el.addEventListener("scroll", ends);
     const been = route(tour.id);
-    const sliding = new Promise<void>((resolve) =>
-      el.addEventListener("scroll", () => {
-        if (el.scrollLeft % el.clientWidth) resolve();
-      }),
-    );
+    // Its first step, however far that is on a slow machine.
+    const sliding = new Promise((resolve) => el.addEventListener("scroll", resolve, { once: true }));
     press();
     await sliding;
     press();
@@ -343,21 +340,24 @@ test("three quick presses over the seam slide on from where the picture is, one 
 
 test("a trackpad's move on a copy puts the track on the real view at once, not only once it stops", async () => {
   const views: TourView[] = ["a", "b", "c"].map((id) => ({ id, label: id, heading: id, body: [id] }));
-  // Its stop never comes: only the trackpad can move it.
+  // Its stop never comes, so only the trackpad can move it: a poll would move this clock on, hence the frames below.
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   await renderInRouter(<ProductTour id="pad" heading="Pad" views={views} layout="home" />);
   await expect.poll(() => copies("pad")).toHaveLength(2);
   const el = track("pad");
+  const frame = () => new Promise(requestAnimationFrame);
   for (const [copy, view] of [
     [3, 0],
     [-1, 2],
   ] as const) {
     swipeTo("pad", copy);
     const rests = el.scrollLeft;
-    await expect.poll(() => showing("pad", views).pressed).toEqual([views[view]?.id]);
+    for (let i = 0; i < 3; i++) await frame();
+    expect(showing("pad", views).pressed).toEqual([views[view]?.id]);
     expect(el.scrollLeft, "on the copy").toBe(rests);
     el.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
-    await expect.poll(() => el.scrollLeft).toBe(el.clientWidth * (view + 1));
+    await frame();
+    expect(el.scrollLeft).toBe(el.clientWidth * (view + 1));
   }
 });
 
