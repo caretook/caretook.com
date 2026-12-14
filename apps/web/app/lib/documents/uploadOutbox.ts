@@ -3,8 +3,8 @@ import type { DocumentTarget } from "./addDocument";
 import type { WaitingFile } from "./deviceFiles";
 
 import { PENDING_HOLD_MINUTES } from "@caretook/data/domain";
-import { ORPCError } from "@orpc/client";
 import { useMemo, useSyncExternalStore } from "react";
+import { asksToWait, oneAtATime, refusalCode, refuses } from "../core/outboxRules";
 import { rpc } from "../core/rpc";
 import { syncUserId } from "../sync/index";
 import { beginFields, upload, UploadFailed } from "./addDocument";
@@ -73,20 +73,6 @@ export type WaitingTarget = "profile" | { entryId: string };
  * `begin` hands out fresh ones.
  */
 export const STORE_FORBIDDEN_TRIES = 3;
-
-/** HTTP statuses that ask to try again later rather than refuse: a timeout, too many requests. */
-const SLOW_DOWN = new Set([408, 429]);
-
-/** Whether `status` refuses for good: a 4xx other than a "slow down". */
-const refuses = (status: number) => status >= 400 && status < 500 && !SLOW_DOWN.has(status);
-
-/** The refusal code of a server answer that won't change by asking again; null for no connection, a "slow down" or a fault. */
-const refusalCode = (error: unknown): string | null => {
-  if (!(error instanceof ORPCError) || error.code === "UNAUTHORIZED") return null;
-  if (!refuses(error.status)) return null;
-  const code = (error.data as { code?: unknown } | undefined)?.code;
-  return typeof code === "string" ? code : String(error.code);
-};
 
 /** The entry's file and preview sealed again under a new id, with the file key they already have. */
 const resealed = async (userId: string, entry: WaitingFile) => {
@@ -200,9 +186,7 @@ const uploadOne = async (db: SyncDb, userId: string, entry: WaitingFile, again =
       // No connection, no session or a "slow down": nothing else gets through either.
       console.warn(`Outbox: document ${id} waits for the next drain`, error);
       if (isNetworkError(error)) return "unreachable";
-      const blocked =
-        error instanceof ORPCError && (error.code === "UNAUTHORIZED" || SLOW_DOWN.has(error.status));
-      return blocked ? "stop" : "next";
+      return asksToWait(error) ? "stop" : "next";
     }
     if (code === "documentService:exists") {
       if (await documentOnDevice(db, id)) {
@@ -258,10 +242,6 @@ const drainOnce = async (db: SyncDb, userId: string): Promise<boolean> => {
   return true;
 };
 
-/** One drain at a time across this device's tabs, where the browser can say so. */
-const oneAtATime = async (work: () => Promise<boolean>): Promise<boolean> =>
-  typeof navigator.locks?.request === "function" ? navigator.locks.request("caretook-outbox", work) : work();
-
 let tail: Promise<unknown> = Promise.resolve();
 let next: Promise<boolean> | null = null;
 
@@ -276,7 +256,7 @@ export const drainOutbox = (db: SyncDb, userId: string): Promise<boolean> => {
   const drain = tail
     .then(() => {
       next = null;
-      return oneAtATime(() => drainOnce(db, userId));
+      return oneAtATime("caretook-outbox", () => drainOnce(db, userId));
     })
     .catch((error: unknown) => {
       console.warn("Outbox: the drain failed", error);

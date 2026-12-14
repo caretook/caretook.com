@@ -1,18 +1,19 @@
 import { readTime, writeItem } from "./storedItem";
 
-// A person's own unsent settings, avatar and calendar changes, kept on the
-// device after the server ended their session with nothing waiting to upload
-// (with changes waiting, the whole copy is kept instead: keptCopy.ts). The rest
+// A person's own unsent settings, avatar and calendar changes, and problem
+// reports waiting to be sent, kept on the device after the server ended their
+// session with nothing waiting to upload (with changes waiting, the whole copy is kept instead: keptCopy.ts). The rest
 // of the device is wiped. They wait for the same person: their next sign-in
 // spares them from the wipe and sends them as usual, anyone else's deletes
 // them, and so does the limit (`expireKeptCopy`) or a sign-out. A mark says
 // since when. Light: the sign-in page imports it.
 
 /**
- * The unsent changes' keys in me.ts, myAvatar.ts and calendarSettings.ts, up to
- * the owner's whole id: `<userId>`, or `<userId>:<groupId>` for a calendar's.
+ * The unsent changes' keys in me.ts, myAvatar.ts, calendarSettings.ts and
+ * waitingReports.ts, up to the owner's whole id: `<userId>`, then `:<groupId>`
+ * for a calendar's and `:<reportId>` for a report's.
  */
-const PENDING_KEY = /^caretook:(?:settings|avatar|calendar)-pending:([^:]*)/;
+const PENDING_KEY = /^caretook:(?:settings|avatar|calendar|report)-pending:([^:]*)/;
 
 const MARK_KEY = "caretook:pending-kept";
 
