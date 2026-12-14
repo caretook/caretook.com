@@ -143,7 +143,10 @@ const summaryText = (summary: Summary, combined: Combined | null) => {
     );
   if (fixed.length) {
     lines.push("", "Fixed: sorted as wrong, read right now (take the mark off)");
-    for (const f of fixed) lines.push(`  ${f.item ? `${f.item} ` : ""}${f.id}: ${oneLine(f.line)}`);
+    for (const f of fixed) {
+      const pin = f.pinned ? " (joining them breaks nothing; its phrases may still fail alone)" : "";
+      lines.push(`  ${f.item ? `${f.item} ` : ""}${f.id}: ${oneLine(f.line)}${pin}`);
+    }
   }
   const fresh = problems.filter((p) => p.status === "new").length;
   lines.push("", `Problems: ${fresh} new, ${problems.length - fresh} sorted`, ...problemLines(problems));

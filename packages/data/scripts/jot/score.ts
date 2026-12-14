@@ -484,12 +484,16 @@ export type LineResult = {
   differences: Difference[];
   right: boolean;
   sorted?: Sorted;
-  /** Why a drawn combination failed: together they account for all its differences. */
+  /** Why a combination failed: together they account for all its differences. */
   causes?: Cause[];
 };
 
-/** A pinned combination, and the signatures it marks as sorted: its own, while it still fails as it was sorted. */
-export type PinResult = LineResult & { sorts: string[] };
+/**
+ * A pinned combination, and the signatures it marks as sorted: its joining's,
+ * while that still fails as it was sorted. Fixed once the joining breaks
+ * nothing, whatever its phrases do alone.
+ */
+export type PinResult = LineResult & { sorts: string[]; fixed: boolean };
 
 /**
  * Reads a line and scores it against each of its right answers: right as
@@ -582,8 +586,8 @@ export type Summary = {
   problems: Problem[];
   /** Of the random set, which never counts. */
   randomProblems: Problem[];
-  /** Phrases and pinned combinations whose sorting can go: they read right now. */
-  fixed: { id: string; line: string; item?: string }[];
+  /** Phrases that read right now and pinned combinations whose joining does: their sorting can go. */
+  fixed: { id: string; line: string; item?: string; pinned?: true }[];
   questions: { id: string; line: string; ask: string }[];
 };
 
@@ -611,7 +615,7 @@ const rateOf = (results: readonly LineResult[]): Rate => ({
 });
 
 /** A cause of two phrases or more: they fail by being joined. */
-const isJoining = ({ phrases }: ComboKey) => phrases.length > 1;
+export const isJoining = ({ phrases }: ComboKey) => phrases.length > 1;
 
 const problemsOf = (results: readonly LineResult[], pins: readonly PinResult[]): Problem[] => {
   type Failure = {
@@ -728,9 +732,9 @@ export const summarize = (
       ...bare.flatMap(({ id, line, sorted, differences }) =>
         sorted?.as === "bug" && !differences.length ? [{ id, line, item: sorted.item }] : [],
       ),
-      ...pins.flatMap(({ id, line, sorted, differences, sorts }) =>
-        sorted && sorted.as !== "question" && !differences.length && !sorts.length
-          ? [{ id, line, ...(sorted.as === "bug" && { item: sorted.item }) }]
+      ...pins.flatMap(({ id, line, sorted, fixed }) =>
+        sorted && sorted.as !== "question" && fixed
+          ? [{ id, line, pinned: true as const, ...(sorted.as === "bug" && { item: sorted.item }) }]
           : [],
       ),
     ],

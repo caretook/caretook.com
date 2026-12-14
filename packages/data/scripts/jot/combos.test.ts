@@ -211,6 +211,63 @@ describe("pinned combinations", () => {
     expect(partly.fixed).toMatchObject([{ id: "gave metformin + pain 4", item: "B-2" }]);
   });
 
+  describe("with a phrase that has its own bug", () => {
+    // "pain 4" is always a note.
+    const noted = (read: Reader): Reader => {
+      return (line) => [
+        ...read(line.replace("pain 4", "")),
+        ...(line.includes("pain 4") ? [{ kind: "note" as const, text: "pain 4" }] : []),
+      ];
+    };
+    /** "gave metformin" is skipped beside another phrase. */
+    const joinedWrong = noted((line) =>
+      reader(line).map((e) => (e.kind === "dose" && line.includes(",") ? { ...e, status: "skipped" } : e)),
+    );
+    const STATUS = "dose · status · wrong";
+
+    test("sorts only what the joining breaks", () => {
+      const [pin] = pinned(bug).map((p) => scorePin(p, joinedWrong));
+      expect(pin).toMatchObject({ sorts: [STATUS], fixed: false, right: false });
+      const { problems, fixed } = run(bug, joinedWrong);
+      expect(problems.filter((p) => p.status === "sorted")).toMatchObject([
+        { signature: STATUS, count: 2, items: ["B-2"] },
+      ]);
+      expect(problems.filter((p) => p.status === "new")).toMatchObject([
+        { signature: "symptom · missing", items: [], ids: ["pain 4"] },
+        { signature: "note · extra", items: [], ids: ["pain 4"] },
+      ]);
+      expect(fixed).toEqual([]);
+    });
+
+    test("is fixed once the joining is repaired, while the phrase still fails alone", () => {
+      const repaired = noted(reader);
+      const [pin] = pinned(bug).map((p) => scorePin(p, repaired));
+      expect(pin).toMatchObject({ sorts: [], fixed: true, right: false });
+      expect(run(bug, repaired).fixed).toMatchObject([{ id: "gave metformin + pain 4", item: "B-2" }]);
+    });
+  });
+
+  test("an exception sorts its joining's signature only while it reads as the second reading", () => {
+    const skipping: Reader = (line) =>
+      reader(line).map((e) => (e.kind === "dose" && line.includes(",") ? { ...e, status: "skipped" } : e));
+    const second = skipping("gave metformin, pain 4");
+    const exception = { as: "exception", why: "Either is fine", accept: second };
+    expect(run(exception, skipping)).toMatchObject({ problems: [{ status: "sorted", count: 1 }], fixed: [] });
+    const third = run(exception, broken);
+    expect(third.problems).toMatchObject([{ signature: "symptom · missing", status: "new", count: 2 }]);
+    expect(third.fixed).toEqual([]);
+    expect(run(exception, reader).fixed).toMatchObject([{ id: "gave metformin + pain 4" }]);
+  });
+
+  test("a question sorts its joining's signature and is never fixed", () => {
+    const question = { as: "question", ask: "Which?" };
+    expect(run(question, broken)).toMatchObject({
+      problems: [{ status: "sorted", count: 2, items: [] }],
+      questions: [{ id: "gave metformin + pain 4" }],
+    });
+    expect(run(question, reader)).toMatchObject({ fixed: [], questions: [{ ask: "Which?" }] });
+  });
+
   test("an exception's second reading is right inside a longer line too", () => {
     const [pin] = pinned({ as: "exception", why: "Either is fine", accept: metformin.expected });
     const score = (phrases: Phrase[]) =>
