@@ -1,6 +1,7 @@
 import type { DuePass } from "@caretook/data/schema";
 import { ENGLISH, findText, type Words } from "@caretook/data/i18n";
-import { isPassDueNow, clockTime, passTitle } from "@caretook/data/schema";
+import { clockText } from "@caretook/data/domain";
+import { isPassDueNow, passTitle } from "@caretook/data/schema";
 
 // The timeline's medication strip: one line, always there while the group has
 // scheduled medications. Which pass it shows (`medicationStrip`) and what it
@@ -74,7 +75,7 @@ export function medicationStripText(
   const t = words.of(findText);
   const lead = t(`strip.${state}`);
   const title = passTitle(pass);
-  const clock = clockTime(pass.time);
+  const clock = clockText(pass.time, words);
   const time = tomorrow ? t("strip.tomorrow", { time: clock }) : clock;
   const count = !pass.name
     ? null
