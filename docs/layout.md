@@ -18,6 +18,7 @@ scripts/project/          risa's hooks (stack, serve, test-db, check body, landi
 scripts/loops/            three tests of the repo's own config (workspace, lint heap, fixes plans)
 node_modules/risa/        the orchestration tool (interrobangc/risa, pinned): worktrees in .loops/, leases, stacks, the backlog CLI
 .githooks/                protects main, staging and dev; commit-msg checks Conventional Commits (pnpm hooks:install)
+apps/docs/                the public help site (Starlight), its own install outside the workspace (docs/domain/docs-site.md)
 apps/web/                 @caretook/web (React Router 8, Vite 8)
   build-target.ts, react-router.config.ts, vite.config.ts
   app/routes.ts, root.tsx, app.css

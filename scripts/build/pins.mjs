@@ -43,17 +43,22 @@ export const manifestPaths = (root) => {
   }
   const paths = ["package.json", ...STANDALONE];
   const globs = workspaceGlobs(readFileSync(join(root, "pnpm-workspace.yaml"), "utf8"));
-  // A `!` entry leaves a folder out of the workspace; it's in STANDALONE.
-  const left = globs.filter((glob) => glob.startsWith("!")).map((glob) => glob.slice(1));
-  for (const glob of globs.filter((g) => !g.startsWith("!"))) {
-    const dirs = glob.endsWith("/*")
+  const manifestsIn = (glob) =>
+    (glob.endsWith("/*")
       ? readdirSync(join(root, glob.slice(0, -2)), { withFileTypes: true })
           .filter((d) => d.isDirectory())
           .map((d) => `${glob.slice(0, -2)}/${d.name}`)
-      : [glob];
-    for (const dir of dirs)
-      if (!left.includes(dir) && existsSync(join(root, dir, "package.json"))) paths.push(`${dir}/package.json`);
-  }
+      : [glob]
+    )
+      .map((dir) => `${dir}/package.json`)
+      .filter((path) => existsSync(join(root, path)));
+  // A `!` entry leaves a folder out of the workspace, so its manifest must be in STANDALONE.
+  const left = globs.filter((glob) => glob.startsWith("!")).flatMap((glob) => manifestsIn(glob.slice(1)));
+  for (const path of left)
+    if (!STANDALONE.includes(path))
+      throw new Error(`left out of the workspace and unchecked: ${path} (add it to STANDALONE in pins.mjs)`);
+  for (const glob of globs.filter((g) => !g.startsWith("!")))
+    paths.push(...manifestsIn(glob).filter((path) => !left.includes(path)));
   return paths;
 };
 
