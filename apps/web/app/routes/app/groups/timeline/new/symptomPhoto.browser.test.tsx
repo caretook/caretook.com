@@ -1,5 +1,5 @@
 import { common, profilePages, timelineForms } from "@caretook/data/i18n";
-import { MAX_FILE_BYTES } from "@caretook/data/domain";
+import { MAX_FILE_BYTES, MAX_FILE_SIZE_TEXT } from "@caretook/data/domain";
 import { DEFAULT_UNITS } from "@caretook/data/schema";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -44,6 +44,12 @@ const picked = () =>
   [...(filesField()?.querySelectorAll("[data-chip]") ?? [])].map((chip) => chip.textContent);
 /** The form's refusal line, empty when it has none. */
 const refusedLine = () => filesField()?.querySelector("[data-file-refused]")?.textContent ?? null;
+/** What the refusal line says a file was refused for. */
+const refusedFor = (name: string, reason: "notAllowedType" | "tooLarge") =>
+  `${name}: ${profilePages.text.documents.refused[reason].replace("{{maxFileSize}}", MAX_FILE_SIZE_TEXT)}`;
+const textFile = () => new File(["Fictional words"], "notes.txt", { type: "text/plain" });
+const hugePdf = () =>
+  new File(["%PDF", new Uint8Array(MAX_FILE_BYTES)], "huge.pdf", { type: "application/pdf" });
 const photo = async (name: string) => new File([await drawnJpeg()], name, { type: "image/jpeg" });
 
 const open = async () => {
@@ -58,13 +64,15 @@ const open = async () => {
   return { device, store, calls };
 };
 
-/** Choose `file` in the form's picker, not waiting for it to show. */
-const choose = async (file: File) => {
+/** Choose each file in turn in the form's picker, all at once (no check ends between), not waiting for them to show. */
+const choose = async (...files: File[]) => {
   const field = await found(() => filesField()?.querySelector<HTMLInputElement>("input[type=file]"));
-  const chosen = new DataTransfer();
-  chosen.items.add(file);
-  field.files = chosen.files;
-  field.dispatchEvent(new Event("change", { bubbles: true }));
+  for (const file of files) {
+    const chosen = new DataTransfer();
+    chosen.items.add(file);
+    field.files = chosen.files;
+    field.dispatchEvent(new Event("change", { bubbles: true }));
+  }
 };
 /** Choose `file` and wait for its chip. */
 const pick = async (file: File) => {
@@ -179,23 +187,17 @@ describe("a photo picked while logging a symptom", () => {
   });
 
   test.each([
-    ["a text file", "notes.txt", () => new File(["Fictional words"], "notes.txt", { type: "text/plain" })],
-    [
-      "a PDF over the size limit",
-      "huge.pdf",
-      () => new File(["%PDF", new Uint8Array(MAX_FILE_BYTES)], "huge.pdf", { type: "application/pdf" }),
-    ],
-  ])(
+    ["a text file", textFile, "notAllowedType"],
+    ["a PDF over the size limit", hugePdf, "tooLarge"],
+  ] as const)(
     "%s picked beside a photo is refused at once, named with its reason; the rest is kept",
-    async (_, name, make) => {
+    async (_, make, reason) => {
       const { device } = await open();
       await nameIt("Fictional bruise");
       await pick(await photo("bruise.jpg"));
-      await choose(make());
-      const reason = name === "notes.txt" ? "notAllowedType" : "tooLarge";
-      await expect
-        .poll(() => refusedLine())
-        .toBe(`${name}: ${profilePages.text.documents.refused[reason].replace("{{maxFileSize}}", "20 MB")}`);
+      const file = make();
+      await choose(file);
+      await expect.poll(refusedLine).toBe(refusedFor(file.name, reason));
       expect(picked()).toEqual(["bruise.jpg"]);
       expect(sheet()?.querySelector<HTMLInputElement>("input[name=symptomName]")?.value).toBe(
         "Fictional bruise",
@@ -212,6 +214,38 @@ describe("a photo picked while logging a symptom", () => {
       expect(notices()).toEqual([]);
     },
   );
+
+  test("two files refused while both are checked are both named", async () => {
+    await open();
+    await pick(await photo("bruise.jpg"));
+    await choose(textFile(), hugePdf());
+    await expect
+      .poll(() =>
+        [...(filesField()?.querySelectorAll("[data-file-refused] > *") ?? [])].map((l) => l.textContent),
+      )
+      .toEqual(
+        expect.arrayContaining([
+          refusedFor("notes.txt", "notAllowedType"),
+          refusedFor("huge.pdf", "tooLarge"),
+        ]),
+      );
+    expect(picked()).toEqual(["bruise.jpg"]);
+  });
+
+  test("a file that can't be read when picked is kept for the save, and the failed check is logged", async () => {
+    await open();
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const unreadable = new Error("Fictional unreadable file");
+    const file = Object.assign(new File(["Fictional"], "rash.jpg"), {
+      arrayBuffer: () => Promise.reject(unreadable),
+    });
+    await pick(file);
+    await expect.poll(() => warned.mock.calls.some((call) => call.includes(unreadable))).toBe(true);
+    expect(JSON.stringify(warned.mock.calls)).not.toContain("rash.jpg");
+    expect(picked()).toEqual(["rash.jpg"]);
+    expect(refusedLine()).toBe("");
+    warned.mockRestore();
+  });
 
   test("a file of a type that isn't allowed reaching the row: a toast and the row say why, with no Retry", async () => {
     const { device } = await open();
