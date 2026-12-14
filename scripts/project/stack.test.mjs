@@ -499,12 +499,13 @@ esac
     ["no config is active yet", { data: {} }],
     ["the diagnostics give no text", { data: { active_sync_rules: {} } }],
     ["the worktree's config is loading", { data: { ...old, deploying_sync_rules: { content: CONFIG } } }],
+    // A start in the future is always under the limit, whenever the test runs.
     [
       "PowerSync has only just started",
       {
         data: old,
         containers: (all) =>
-          all.map((c) => ({ ...c, State: { Running: true, StartedAt: new Date().toISOString() } })),
+          all.map((c) => ({ ...c, State: { Running: true, StartedAt: "2126-01-31T10:00:00Z" } })),
       },
     ],
   ])("passes when %s", async (_, { stack, ...o }) => {
