@@ -1,6 +1,7 @@
-import { emailKey, getDb, userSchema } from "@caretook/data";
+import { emailKey, emailSuppressionService, getDb, isError, logError, userSchema } from "@caretook/data";
 import { signJWT, verifyJWT } from "better-auth/crypto";
 import { and, eq, ne } from "drizzle-orm";
+import type { GenericEndpointContext } from "better-auth";
 import type { HookContext } from "./twoFactorGate";
 
 import { isDisabledUser } from "./disabled";
@@ -63,4 +64,21 @@ export const refuseTakenAddress = async ({ path, query, context: { secret } }: H
   const refused =
     (await isDisabledUser(change.userId)) || (await isInboxOfAnother(change.updateTo, change.userId));
   return refused ? { ...query, token: await signJWT({ email: change.email }, secret, -60) } : null;
+};
+
+/**
+ * After an account's row is updated (auth.ts's `user.update.after` hook): when
+ * that was an address change's confirmation, the old address's cleared
+ * suppressions are blanked, as deleting the account would have done. The old
+ * address is only in the link's token, which Better Auth verified before it
+ * updated the row. The change has committed, so a failure is only logged.
+ */
+export const blankOldAddress = async (user: { id: string } | null, ctx: GenericEndpointContext | null) => {
+  if (!user || ctx?.path !== "/verify-email") return;
+  const token: unknown = (ctx.query as { token?: unknown } | undefined)?.token;
+  const change = typeof token === "string" ? changeTokenOf(token) : null;
+  if (change?.requestType !== CHANGE_CONFIRMATION) return;
+  const blanked = await emailSuppressionService.blankCleared(change.email);
+  if (isError(blanked))
+    logError("auth: couldn't blank the old address's suppressions", blanked, { actorId: user.id });
 };
