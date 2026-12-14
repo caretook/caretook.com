@@ -17,7 +17,7 @@ import * as accountDeletionService from "./accountDeletionService";
 import * as adminAuditService from "./adminAuditService";
 import { invalid } from "./invalid";
 import * as recordsDeletionService from "./recordsDeletionService";
-import { isDeadlock, runTwice } from "./runTwice";
+import { isDeadlock, retryOnDeadlock } from "./retryOnDeadlock";
 import { auditActorId, staffRefusal } from "./staffAccess";
 
 // Staff deletion (`users.delete`): an account, with or without the records its
@@ -26,11 +26,11 @@ import { auditActorId, staffRefusal } from "./staffAccess";
 
 /**
  * Run `fn` in a transaction, again if a deadlock undid it (a tick or a
- * rollup locks todos the other way; `runTwice`). The last one is `tryAgain`.
+ * rollup locks todos the other way; `retryOnDeadlock`). The last one is `tryAgain`.
  */
 const runDeletion = async <T>(ctx: ServiceContext, fn: (tx: Tx) => Promise<T>): Promise<T | AppError> => {
   // Never inline in the caller's transaction: what a failure undoes is this savepoint.
-  const res = await runTwice(() => withTransaction(fn, { tx: ctx.tx }));
+  const res = await retryOnDeadlock(() => withTransaction(fn, { tx: ctx.tx }));
   return isDeadlock(res) ? newError({ code: "staffDeletionService:tryAgain", cause: res }) : res;
 };
 

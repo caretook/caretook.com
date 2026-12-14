@@ -32,7 +32,7 @@ import { deleteGroup } from "./careGroupService";
 import { blankCleared } from "./emailSuppressionService";
 import { groupDisplayName } from "./groupNames";
 import { dropSignUpUses } from "./linkSignUpUses";
-import { withTransactionTwice } from "./runTwice";
+import { withDeadlockRetry } from "./retryOnDeadlock";
 
 // Deleting an account: `deleteAccount` is the only code that does it, for the
 // person themselves (`remove`) and for staff. Server work, as the system, in
@@ -449,7 +449,7 @@ export const deleteAccount = async (
  * undid it: all it does is in the transaction or, for Google, after its commit.
  */
 export const remove = (ctx: ServiceContext, { confirmEmail }: { confirmEmail: string }) =>
-  withTransactionTwice(ctx, async (tx) => {
+  withDeadlockRetry(ctx, async (tx) => {
     if (!ctx.authUser) return newError({ code: "permissions:unauthenticated" });
     const account = await lockAccount(ctx.authUser.id, tx);
     if (isError(account)) return account;

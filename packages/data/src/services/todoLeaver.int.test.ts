@@ -9,7 +9,7 @@ import { nextTodoId } from "../db/schema/appointments/series";
 import { isError } from "../errors";
 import { todoModel } from "../models";
 import { careGroupMemberService, todoService } from ".";
-import { isDeadlock, runTwice } from "./runTwice";
+import { isDeadlock, retryOnDeadlock } from "./retryOnDeadlock";
 
 // A todo that comes back open after its member was removed while it was done
 // or deleted: it's let go as a removal lets go the open ones (a typed-in
@@ -359,7 +359,7 @@ describe("a rollup that holds its parent's member late", () => {
     // which their removal waits for with the membership the second's rollup needs.
     let removal: Promise<unknown> = Promise.resolve();
     let runs = 0;
-    const res = await runTwice(() =>
+    const res = await retryOnDeadlock(() =>
       withTransaction(async (tx) => {
         runs++;
         ok(await todoService.update({ ...s.writer.ctx, tx }, other.id, { title: "Trim the mint" }));
