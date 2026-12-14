@@ -40,14 +40,15 @@
 - **Keep files cheap** (render ~200 ms): one screen, many checks; forms sharing a save path (`failedSaveFor`) run once.
 - **No fixed copy** (B-907): find controls by role and name, other text by the code's constant or builder, `data-*` hook or state. `toHaveTextContent(str)` is exact.
 - **Gotchas:**
-  - Test Back with a `BackProbe` capturing `navigate(-1)`, not `history.back()` (`createRoutesStub`); a pending one needs loaders.
-  - On a route whose `clientLoader` calls the `api`, or before the first rows, wait on an element: `await found(() => X()?.querySelector(…))` (`test/found.ts`: `found`, `waitUntil`, `stopsMoving`, `fixClock`, 5 s `WAIT_TIMEOUT`) before acting; `expect.poll` for values. `data-` hooks: `getByCss(sel, { within? })` (`test/locators.ts`).
+  - Test Back by a `BackProbe` (`navigate(-1)`), not `history.back()` (`createRoutesStub`); pending needs loaders.
+  - On a route whose `clientLoader` calls the `api`, or before the first rows, wait on an element: `await found(() => X()?.querySelector(…))` (`test/found.ts`: `found`, `waitUntil`, `stopsMoving`, `fixClock`, 5 s `WAIT_TIMEOUT`) first; `expect.poll` for values. `data-` hooks: `getByCss(sel, { within? })` (`test/locators.ts`).
   - **Lint** (`scripts/eslint/plugin.mjs`) bans call timeouts, fixed sleeps and `!`; disable per line `-- <reason>`.
   - A centred `Sheet` grows ~40 ms late: fit it (`test/sheet.ts`) first.
-  - A closed `<dialog>` leaves `getByRole` (assert `dialog.open`; poll `dialog[open]` after a `ConfirmDialog`). A menu popover is one too: find sheets by name.
-  - Click a row's text `{ force: true }` (a link covers it); `hover` needs a locator. Await a renamed button's new name.
-  - Set a caret with `setSelectionRange`/Selection; `{Home}`/`{End}` scroll on macOS.
+  - A closed `<dialog>` leaves `getByRole` (assert `dialog.open`; poll `dialog[open]` after a `ConfirmDialog`). So is a menu popover: find sheets by name.
+  - Click a row's text `{ force: true }` (a link covers it); `hover` needs a locator. Await a renamed button.
+  - Set a caret by `setSelectionRange`/Selection: `{Home}`/`{End}` scroll on macOS.
   - A `DeviceRoute` child on its parent's path takes an `id`.
   - Encode with `toDataURL`, not `toBlob` (~1 s idle wait in CI).
-  - The pointer stays across files: `unhover` before asserting unhovered. A hovered marketing `.btn` lifts 2 px: hover the title first.
+  - The pointer stays across files: `unhover` first. A hovered marketing `.btn` lifts 2 px.
   - Clipped sr-only text needs `relative`.
+  - A request can be answered in the next test: mind it in stand-ins that patch `fetch`.
