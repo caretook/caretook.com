@@ -7,7 +7,7 @@
   - `member_profiles`: co-members' `PUBLIC_PROFILE_FIELDS`.
   - `care_group_writers`: `care_recipient_details` for writers' groups. PowerSync rejects `role IN (...)`: it lists excluded roles (`viewer`, `easy_helper`, `easy_viewer`): **exclude every new non-writer role there too**.
   - `care_group_managers`: files at `admins` (`manager_groups` also excludes `caretaker`; **exclude every new non-manager role there too**). Ready files by audience: `care_groups` `everyone`, writers also `writers`, managers `admins` (`audienceStreams.int.test.ts` vs `fileVisibleTo`).
-- **Publication** (`powersync`): the care tables, `user`'s public columns. To change them, drop and re-add `user`; never `SET TABLE`.
+- **Publication** (`powersync`): the care tables, `user`'s public columns. In a migration, drop and re-add `user`, never `SET TABLE` (it removes every table not named); `pnpm db:roles` may, as it sets the whole list.
 - **Local:** `datastore:start` waits till it's ready; `datastore:reset` ends with fresh slot, storage. `serve` and browser checks refuse a trailing stack (`stack.sh behind`): reset. JWKS: `PS_JWKS_URL`.
 - **Upload** (`sync.upload`, `packages/api/src/sync.ts`): ops in order onto **services** via `UPLOAD_REGISTRY` (`syncRegistry.ts`); other tables, `__proto__` too, → `sync:readOnlyTable`. **A write** (consecutive ops sharing `write`, the device's transaction id; none: its own) runs in one `withTransaction`, `tx` in the context. ≤ 100 ops, or the limit in one write.
   - Scrubbed rows sync as updates. Restores carry scrubbed columns; mappers (`toProvider`, `toPass`) keep a deleted row with an empty name and drop only a nameless live (half-synced) one.
