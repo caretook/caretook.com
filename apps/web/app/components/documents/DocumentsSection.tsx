@@ -94,6 +94,7 @@ export function DocumentsSection({
         <DocumentList
           documents={shown}
           waiting={waiting}
+          mayRetry={canWrite}
           to={(document) => appUrls.document(groupId, document.id)}
           state={PROFILE_SHEET_STATE}
         />
@@ -126,18 +127,22 @@ function AddDocument({ groupId }: { groupId: string }) {
  * note's or event's file, which has none for the person. One display for the
  * profile's Documents and an entry's Files; a file is renamed from its sheet. `waiting` (this user's
  * files added offline, `useWaiting`) follow as rows marked waiting, or
- * refused with the reason and Remove; one whose document has arrived is left out.
+ * refused with the reason, Retry for whoever may add files there (`mayRetry`)
+ * and Remove; one whose document has arrived is left out. Each is keyed by
+ * its first id, so a file sealed again under a new id stays the same row.
  * `onOpen` hears a tap on a row, before its sheet opens.
  */
 export function DocumentList({
   documents,
   waiting = [],
+  mayRetry = false,
   to,
   state,
   onOpen,
 }: {
   documents: readonly LocalDocument[];
   waiting?: readonly WaitingEntry[];
+  mayRetry?: boolean;
   to: (document: LocalDocument) => string;
   state?: unknown;
   onOpen?: () => void;
@@ -151,7 +156,7 @@ export function DocumentList({
       {waiting
         .filter((entry) => !arrived.has(entry.id))
         .map((entry) => (
-          <WaitingRow key={entry.id} entry={entry} />
+          <WaitingRow key={entry.firstId} entry={entry} mayRetry={mayRetry} />
         ))}
     </List>
   );
