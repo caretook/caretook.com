@@ -2,8 +2,9 @@ import type { DeviceOptions } from "../../../test/device";
 
 import { problemReportSendZSchema } from "@caretook/data/domain";
 import { common, problemReport } from "@caretook/data/i18n";
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, onTestFinished, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { APP_VERSION_META } from "~/lib/app-shell/appVersion";
 import { discardReport, keepReport, updateReport, waitingReports } from "~/lib/app-shell/waitingReports";
 import { textOf } from "~/lib/i18n/text";
 import { renderWithDevice } from "../../../test/device";
@@ -98,6 +99,11 @@ describe("report a problem", () => {
   });
 
   test("sends exactly the details it shows, with no id from the page's address, and says thanks", async () => {
+    const meta = document.createElement("meta");
+    meta.name = APP_VERSION_META;
+    meta.content = "abc1234";
+    document.head.append(meta);
+    onTestFinished(() => meta.remove());
     const { sent } = await start({ connected: true });
     await openSheet();
     await send();
@@ -110,12 +116,16 @@ describe("report a problem", () => {
     await expect.element(done()).toHaveTextContent(t("sent"));
     const [report, ...more] = sent;
     expect(more).toEqual([]);
-    expect(report).toMatchObject({ message: WORDS, attempt: 1, details: { screen: "groups/timeline" } });
+    expect(report).toMatchObject({
+      message: WORDS,
+      attempt: 1,
+      details: { appVersion: "abc1234", screen: "groups/timeline" },
+    });
     expect(report?.details.sync).toEqual({ state: "ok", waiting: 0 });
-    const { appVersion, screen, browser, os } = report?.details ?? {};
+    const { screen, browser, os } = report?.details ?? {};
     const rows = [...shown.querySelectorAll("dd")].map((el) => [el.dataset.reportDetail, el.textContent]);
     expect(rows).toEqual([
-      ["appVersion", appVersion],
+      ["appVersion", "abc1234"],
       ["screen", screen],
       ["browser", browser ?? t("details.unknown")],
       ["os", os ?? t("details.unknown")],
