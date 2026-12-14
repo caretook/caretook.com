@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { clockText } from "@caretook/data/domain";
+import { activeWords } from "../i18n/useWords";
 import { canRemind, effectiveLeads, remindSummary } from "./remindMe";
 
 const NOW = new Date("2026-11-18T18:00:00.000Z");
 const base = { id: "e", timeZone: "America/Los_Angeles", kind: "event" };
+// The summary reads the screen's own clock (AM and PM in en-US).
+const EVENING = `The evening before, at ${clockText("18:00", activeWords())}`;
 const on = { remindersOn: true, reminderLeads: ["eveningBefore", 60] as const };
 
 describe("canRemind", () => {
@@ -25,14 +29,12 @@ describe("canRemind", () => {
 
 describe("remindSummary", () => {
   it("says what each choice sends", () => {
-    expect(remindSummary({ mode: "default" }, on)).toBe("Email: The evening before, at 18:00 · 1 h before");
+    expect(remindSummary({ mode: "default" }, on)).toBe(`Email: ${EVENING} · 1 h before`);
     expect(remindSummary({ mode: "mute" }, on)).toBe("No reminders for this one.");
     expect(remindSummary({ mode: "extra", leads: [30, 60] }, on)).toBe(
-      "Email: The evening before, at 18:00 · 1 h before · 30 min before",
+      `Email: ${EVENING} · 1 h before · 30 min before`,
     );
-    expect(remindSummary({ mode: "extra", leads: [] }, on)).toBe(
-      "Email: The evening before, at 18:00 · 1 h before",
-    );
+    expect(remindSummary({ mode: "extra", leads: [] }, on)).toBe(`Email: ${EVENING} · 1 h before`);
   });
 
   it("says so when the member's reminders are off", () => {
