@@ -23,6 +23,10 @@ const reasonOf = (code: string, entry: WaitingEntry): Reason => {
   return known;
 };
 
+/** The words' key for `entry`, refused with `code`: the same in the files' lists and on a symptom's row. */
+export const refusedWords = (code: string, entry: WaitingEntry) =>
+  `documents.waiting.refused.${reasonOf(code, entry)}` as const;
+
 /** A waiting file's preview, opened from this device's copy, as a blob URL; null while it opens or when it has none. */
 function useWaitingPreview(id: string) {
   const load = useCallback(() => openWaitingPreview(id), [id]);
@@ -111,7 +115,7 @@ export function WaitingRow({ entry, mayRetry = false }: { entry: WaitingEntry; m
   // A retry clears the refusal as it starts: its words stay until it ends.
   const code = entry.refused ?? trying.get(entry.firstId);
   const kind = "kind" in entry.target ? entry.target.kind : null;
-  const refused = code ? t(`documents.waiting.refused.${reasonOf(code, entry)}`) : null;
+  const refused = code ? t(refusedWords(code, entry)) : null;
   const Mark = refused ? TriangleAlert : CloudUpload;
   return (
     <li
