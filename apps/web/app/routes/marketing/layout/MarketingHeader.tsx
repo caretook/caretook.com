@@ -17,7 +17,8 @@ const FADE =
   "motion-safe:transition-opacity motion-safe:duration-(--motion) motion-safe:ease-(--motion-ease)";
 
 /**
- * The marketing header (`waitlist` false leaves out Join the waitlist): the wordmark, the header pages, Sign in and Join the waitlist, in the page's
+ * The marketing header: the wordmark, the header pages, Sign in and Join the waitlist (left out when
+ * `waitlist` is false), in the page's
  * language (a page not written in it is linked at its English address; the browser's language picks the page, there is no switch). Below `md` the pages and Sign in move into a disclosure menu: a
  * button with `aria-expanded` that slides and fades open a panel under the
  * header (`Collapse`; at once under "reduce motion"). It traps nothing; Escape
