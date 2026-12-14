@@ -4,4 +4,3 @@
 #
 # One test per line, three tab-separated fields:
 # <repo-relative test file><TAB><full test name><TAB><backlog item>
-apps/web/app/routes/app/groups/setup/setup.browser.test.tsx	the whole flow no known allergies and a condition, a medication with only the essentials, a period at a new place; each step done, and Next finishes on the Timeline	B-2188
