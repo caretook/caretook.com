@@ -72,6 +72,7 @@ export const entryWords = defineNamespace("entryWords", {
     addPhoto: "Add Image",
     openFullScreen: "Open full screen",
     exitFullScreen: "Exit full screen",
+    empty: "No text yet",
   },
   mentions: {
     list: "Providers to mention",

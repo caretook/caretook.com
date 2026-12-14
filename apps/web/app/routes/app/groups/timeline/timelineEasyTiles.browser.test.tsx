@@ -1,16 +1,16 @@
 import type { DeviceRoute } from "../../../../../test/device";
-import type { GroupRole } from "../../../../../test/fixtures";
+import type { Fixture, GroupRole } from "../../../../../test/fixtures";
 
 import { afterEach, describe, expect, test } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 import { rgba, textContrast } from "../../../../../test/contrast";
 import { renderWithDevice } from "../../../../../test/device";
-import { fx, hoursAgo, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
+import { fx, hoursAgo, medicationPass, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import * as newDose from "./new-dose/route";
 import * as newSheet from "./new/route";
 import * as timeline from "./route";
 import { chooseEasyMode, TIMELINE_URL } from "./timelineWorld";
-import { waitUntil } from "../../../../../test/found";
+import { found, TEST_NOW, waitUntil } from "../../../../../test/found";
 
 // Easy mode's tiles, on the test device and offline:
 // which four show for each of the group's choices (learned from use, the
@@ -44,24 +44,28 @@ const open = ({
   pronouns = "she/her",
   entries = [],
   theme,
+  url = TIMELINE_URL,
+  medicines = [METFORMIN],
 }: {
   role?: GroupRole;
   easyTiles?: object | null;
   pronouns?: string | null;
   entries?: ReturnType<typeof fx.note>[];
   theme?: "light" | "dark";
+  url?: string;
+  medicines?: Fixture[];
 } = {}) => {
   chooseEasyMode();
   return renderWithDevice({
     route: ROUTES,
-    url: TIMELINE_URL,
+    url,
     role: null,
     theme,
     fixtures: [
       fx.member({ userId: TEST_USER.id, role }),
       fx.group({ easyTiles: easyTiles ? JSON.stringify(easyTiles) : null }),
       fx.recipient({ pronouns }),
-      METFORMIN,
+      ...medicines,
       ...entries,
     ],
   });
@@ -146,6 +150,18 @@ describe("which tiles", () => {
     expect(tileLabels()).toEqual(["Blood sugar", "Her medicines", "Weight", "How she feels"]);
   });
 });
+
+/** The Dose sheet's medicine buttons, and the values of the picked ones. */
+const medicineRadios = () => [
+  ...document.querySelectorAll<HTMLInputElement>('[role="dialog"] input[name="medicationId"]'),
+];
+const picked = () => medicineRadios().flatMap((r) => (r.checked ? [r.value] : []));
+/** Tap a medicine's button: the radio covers it unseen. */
+const pick = async (value: string) => {
+  await userEvent.click(await found(() => medicineRadios().find((r) => r.value === value)), { force: true });
+  await expect.poll(picked).toEqual([value]);
+};
+const more = () => found(() => document.querySelector<HTMLElement>("[data-dose-more]"));
 
 describe("each tile's sheet saves an entry, offline", () => {
   test("How she feels: the 0–10 face scale, saved as a symptom named Feeling", async () => {
@@ -270,10 +286,89 @@ describe("each tile's sheet saves an entry, offline", () => {
     await userEvent.click(page.getByRole("link", { name: "Her medicines" }));
     const sheet = page.getByRole("dialog", { name: "Log a dose" });
     await expect.element(sheet).toBeVisible();
+    await pick(METFORMIN.id);
     await userEvent.click(sheet.getByRole("button", { name: /^Log (dose|anyway)$/ }));
     await expect.poll(async () => (await queuedEntries(device)).length).toBe(1);
     const [saved] = await queuedEntries(device);
     expect(saved?.data).toMatchObject({ kind: "dose" });
     expect(JSON.parse(saved?.data?.details as string)).toMatchObject({ medicationId: METFORMIN.id });
+  });
+});
+
+describe("the easy Dose sheet", () => {
+  const NEW_DOSE = `${TIMELINE_URL}/new/dose`;
+  const log = () =>
+    userEvent.click(page.getByRole("dialog").getByRole("button", { name: /^Log (dose|anyway)$/ }));
+  const MORNING = medicationPass({ name: "Morning", time: "08:00" });
+  const inMorning = (name: string) =>
+    fx.medication({
+      name,
+      strength: "5 mg",
+      schedule: { type: "scheduled", slots: [{ passId: MORNING.id }] },
+    });
+  const ROUND = [MORNING, inMorning("Donepezil"), inMorning("Fictional Hydrochlorothiazide Extended")];
+  const roundCards = () => document.querySelectorAll('[role="dialog"] [data-dose-passes] [data-pass]');
+
+  test("starts with no medicine picked, even the only one; Log asks for one and writes nothing, then logs the one picked, given now, its usual amount", async () => {
+    const device = await open({ role: "easy_helper" });
+    await ready();
+    await userEvent.click(page.getByRole("link", { name: "Her medicines" }));
+    await waitUntil(() => medicineRadios().length > 0, "the medicines");
+    expect(picked()).toEqual([]);
+    for (const radio of medicineRadios())
+      expect(radio.closest("label")?.getBoundingClientRect().height).toBeGreaterThanOrEqual(56);
+    const given = page.getByRole("dialog").getByRole("radio", { name: "Given", exact: true });
+    await expect.element(given).toBeChecked();
+    expect(given.element().getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+    expect((await more()).getAttribute("aria-expanded")).toBe("false");
+
+    const group = page.getByRole("dialog").getByRole("radiogroup", { name: "Medication" });
+    // Each press says so again: focus goes back to the group.
+    for (let press = 0; press < 2; press++) {
+      await log();
+      await expect.element(group).toHaveFocus();
+      await expect.element(group).toHaveAttribute("aria-invalid", "true");
+    }
+    await device.settle();
+    expect(await queuedEntries(device)).toHaveLength(0);
+
+    await pick(METFORMIN.id);
+    await expect.element(group).not.toHaveAttribute("aria-invalid");
+    await log();
+    await expect.poll(async () => (await queuedEntries(device)).length).toBe(1);
+    const [saved] = await queuedEntries(device);
+    expect(JSON.parse(saved?.data?.details as string)).toMatchObject({
+      medicationId: METFORMIN.id,
+      status: "given",
+      amount: "1 tablet",
+    });
+    expect(Math.abs(TEST_NOW - Date.parse(saved?.data?.occurred_at as string))).toBeLessThan(120_000);
+  });
+
+  test("a Med time due now has no card: its doses are buttons, none picked, in one column when a name is long", async () => {
+    await open({ role: "easy_helper", url: NEW_DOSE, medicines: ROUND });
+    await waitUntil(() => medicineRadios().length > 0, "the medicines");
+    expect(medicineRadios().filter((r) => r.value.endsWith("@08:00"))).toHaveLength(2);
+    expect(picked()).toEqual([]);
+    expect(roundCards()).toHaveLength(0);
+    expect(new Set(medicineRadios().map((r) => r.getBoundingClientRect().left)).size).toBe(1);
+  });
+
+  test("the Med time asked for shows its card, and its doses aren't repeated below", async () => {
+    await open({ role: "easy_helper", url: `${NEW_DOSE}?pass=${MORNING.id}`, medicines: ROUND });
+    await waitUntil(() => medicineRadios().length > 0, "the medicines");
+    expect(roundCards()).toHaveLength(1);
+    expect(medicineRadios().filter((r) => r.value.endsWith("@08:00"))).toHaveLength(0);
+    expect(picked()).toEqual([]);
+  });
+
+  test("a medicine and a time in the address are filled in: it's picked and More is open", async () => {
+    await open({
+      role: "easy_helper",
+      url: `${NEW_DOSE}?medication=${METFORMIN.id}&at=${encodeURIComponent(hoursAgo(26))}`,
+    });
+    await waitUntil(() => medicineRadios().length > 0, "the medicines");
+    expect(picked()).toEqual([METFORMIN.id]);
+    expect((await more()).getAttribute("aria-expanded")).toBe("true");
   });
 });

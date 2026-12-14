@@ -3,7 +3,7 @@ import type { OfferedNudge, SetupNudgeFacts } from "~/lib/app-shell/setupNudges"
 
 import { frame } from "@caretook/data/i18n";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { dismissToast, toast } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useSetupFacts } from "~/lib/app-shell/gettingStarted.sync";
@@ -158,11 +158,22 @@ export function useSetupNudges() {
   const settings = useCachedSettings(userId);
   const known = useSettingsKnown(userId);
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  // Read by the show effect without being its dependency: a page change must not rerun the scheduler.
+  const here = useRef(pathname);
+  useEffect(() => {
+    here.current = pathname;
+  }, [pathname]);
   /** Each look at the scheduler, with when it was asked for. */
   const [wake, bump] = useReducer(lookNow, null, lookNow);
   const followUpAt = useRef<number | null>(null);
   /** The nudge this group showed, its step (help's) and its toast, while it may still be on screen. */
-  const shownToast = useRef<{ id: string; nudge: OfferedNudge; step: GroupSetupStep | null } | null>(null);
+  const shownToast = useRef<{
+    id: string;
+    nudge: OfferedNudge;
+    step: GroupSetupStep | null;
+    pathname: string;
+  } | null>(null);
 
   /** The connect nudge on screen (its toast's id): its answer is still read, so it goes once connected. */
   const [connectToast, setConnectToast] = useState<string | null>(null);
@@ -215,6 +226,14 @@ export function useSetupNudges() {
     dismissToast(shownToast.current.id);
     shownToast.current = null;
   }, [setupPage]);
+
+  // Another page opened (or a sheet over it): the nudge goes, and the scheduler isn't told.
+  useEffect(() => {
+    const shown = shownToast.current;
+    if (!shown || shown.pathname === pathname) return;
+    dismissToast(shown.id);
+    shownToast.current = null;
+  }, [pathname]);
 
   // Its step done, or retired on another device: the nudge goes too.
   useEffect(() => {
@@ -301,7 +320,7 @@ export function useSetupNudges() {
           },
         },
       });
-      shownToast.current = { id, nudge, step: nudge === "help" ? step : null };
+      shownToast.current = { id, nudge, step: nudge === "help" ? step : null, pathname: here.current };
       if (nudge === "connect") setConnectToast(id);
       // Look again, to set the next slot's timer.
       bump();

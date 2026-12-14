@@ -41,6 +41,7 @@ import { sectionAccent } from "~/lib/app-shell/sectionAccents";
 import { useSymptomFilterTypes } from "~/lib/timeline/symptomFilter.sync";
 import { clearSymptoms } from "~/lib/timeline/timelineFilters";
 import { emptyTimelineText } from "~/lib/timeline/entryLabels";
+import { sinceHeading } from "~/lib/timeline/entrySince";
 import { searchAnnouncement, searchEndText, searchStateText } from "./timelineSearch";
 import { entryOpen } from "~/lib/timeline/entryOpen";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -242,6 +243,11 @@ export function TimelineEntryList({
     unfiltered && data.days.length === 0
       ? sectionAccent("timeline", { easy: easy || group.easyRole })
       : undefined;
+  const since = (items: (typeof days)[number]["entries"]) =>
+    sinceHeading(
+      items.map((it) => (it.type === "entry" ? it.entry : null)),
+      words,
+    );
   const sections =
     adding && reachesToday && days[0]?.key !== todayKey
       ? [
@@ -406,8 +412,8 @@ export function TimelineEntryList({
             {day.key === data.jump?.noticeDay && <div className="mb-4">{jumpNotice}</div>}
             <DayHeader
               dayKey={day.key}
-              label={day.label}
-              short={day.short}
+              label={since(day.entries) ?? day.label}
+              short={since(day.entries) ?? day.short}
               newestAt={day.entries[0]?.occurredAt}
               groupId={groupId}
               periods={data.periods}

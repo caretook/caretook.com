@@ -14,6 +14,8 @@ import { textOf } from "~/lib/i18n/text";
 import { MarkDoseDialog, PassCard, PassUndoStatus } from "~/components/medications";
 import { EmptyState, Sheet } from "~/components/ui";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
+import { useCachedSettings } from "~/lib/app-shell/me";
+import { useEasyMode } from "~/lib/assistant/useEasyMode";
 import { doseDraftFrom } from "~/lib/assistant/quickEntryDraft";
 import { sessionContext } from "~/lib/auth/session";
 import { loadDueDoses, toDueDoses, useDueDoses } from "~/lib/medications/dueDoses.sync";
@@ -58,7 +60,10 @@ import { asNeededRounds, isAsNeededRound } from "@caretook/data/schema";
 // given first), and asking before logging a second dose for a slot or one
 // past an as-needed maximum. Its last choice, "+ New medication", adds a
 // medication (name, dose and type) with the dose; with no current
-// medications that's the form. A viewer lands on the timeline. The
+// medications that's the form. In easy mode the form starts with no
+// medication picked (unless the address names one) and the only round above
+// it is the one asked for: on a card one tap logs, so the other rounds' doses
+// are choices in the form. A viewer lands on the timeline. The
 // Medications list mounts it too (`medications/list/dose`, its Log), over
 // the list, which it then closes and sends a viewer back to.
 
@@ -122,6 +127,7 @@ export default function NewDoseSheet({ loaderData, params }: Route.ComponentProp
   const group = useGroup();
   const t = useText(timelineForms);
   const words = useWords();
+  const { easy } = useEasyMode(group.userId, group.id, group, useCachedSettings(group.userId).easyMode);
   // Opened from quick entry's Edit: the card's status, amount, note and time, filled in.
   const location = useLocation();
   const close = useCloseSheet(doseSheetHome(params.groupId, location.pathname, location.search));
@@ -132,9 +138,13 @@ export default function NewDoseSheet({ loaderData, params }: Route.ComponentProp
   // The asked Med time's round (any state), then the other named rounds due now, as cards;
   // the as-needed Med times are choices in the form.
   const rounds = useMemo(() => doseSheetRounds(due, passes, passId), [due, passes, passId]);
-  const shown = useMemo(() => rounds.filter((r): r is DuePass => !isAsNeededRound(r)), [rounds]);
+  const shown = useMemo(() => {
+    const cards = rounds.filter((r): r is DuePass => !isAsNeededRound(r));
+    // The round asked for leads its Med time's others.
+    return easy ? cards.filter((r) => r.passId === passId).slice(0, 1) : cards;
+  }, [rounds, easy, passId]);
   const asNeeded = useMemo(() => rounds.filter((r): r is AsNeededRound => isAsNeededRound(r)), [rounds]);
-  const { options, initial } = useMemo(() => {
+  const { options, asked, initial } = useMemo(() => {
     const sheet = doseSheetOptions(
       choices,
       due,
@@ -183,7 +193,8 @@ export default function NewDoseSheet({ loaderData, params }: Route.ComponentProp
           key={`${medicationId}-${slot}`}
           options={options}
           names={names}
-          initialOption={initial}
+          easy={easy}
+          initialOption={easy ? asked : initial}
           warningsFor={warningsFor}
           draft={draft}
           initialAt={startAtFrom(location.search)}

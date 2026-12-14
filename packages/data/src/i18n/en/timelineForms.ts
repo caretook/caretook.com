@@ -42,6 +42,8 @@ export const timelineForms = defineNamespace("timelineForms", {
     newMedication: "+ New medication",
     warning: "{{warnings}} Log it anyway?",
     roundOption: "{{name}} · {{medications}}",
+    pickOne: "Pick a medication first.",
+    more: "More",
     none: "There are no current medications yet. Add one as you log its dose.",
     noneToAdd: "There are no current medications yet.",
     emptyRound: "That Med time has no current medications to give.",

@@ -53,7 +53,8 @@ describe("the timeline's date picker", () => {
     async (mode) => {
       if (mode === "easy") chooseEasyMode();
       const device = await openTimeline({ role: "viewer", fixtures: farWorld() });
-      await pick("Go to a day", key(40));
+      // Easy mode's button is named by the word on it.
+      await pick(mode === "easy" ? "Date" : "Go to a day", key(40));
       await landedOn("Forty days back");
       expect(paramsOf(device.location()).get("day")).toBe(key(40));
     },

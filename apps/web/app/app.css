@@ -213,8 +213,8 @@ fieldset:disabled :is(.input, .select, .textarea) {
    `base-100` and `neutral` sit too close to the dark page, so there it is
    `base-300` (`light-dark` follows the theme's color-scheme). It paints it as
    --tab-bar-glass: translucent over a strong backdrop blur where
-   `backdrop-filter` is supported (40% of the surface in both themes), else
-   solid (B-803).
+   `backdrop-filter` is supported (85% of the surface in both themes, so list
+   text no longer reads through it, B-2091), else solid (B-803).
 
    The current section (B-1129), in the bar and the header (`navLinkClass`):
    a tint of `primary` (--nav-current-fill: 16% in light, 34% in dark), not
@@ -307,7 +307,7 @@ fieldset:disabled :is(.input, .select, .textarea) {
 }
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   :root {
-    --tab-bar-glass: color-mix(in oklab, var(--tab-bar-surface) 40%, transparent);
+    --tab-bar-glass: color-mix(in oklab, var(--tab-bar-surface) 85%, transparent);
   }
 }
 

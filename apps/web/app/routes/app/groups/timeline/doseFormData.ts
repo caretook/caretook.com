@@ -262,7 +262,8 @@ export function doseSheetWarnings(
  * `choices` orders them (most recently given first); last, "+ New
  * medication". `initial` is the choice to start on: what the sheet was opened
  * for (of several slots, the one due now, else the first), else the first
- * choice (with no medications, the new one).
+ * choice (with no medications, the new one). `asked` is only what it was
+ * opened for, null when that's nothing in particular (easy mode starts there).
  * Slots of `shownRounds` (the keys, `DuePass.key`, of the rounds the sheet
  * shows above, with Given all and each medication) aren't repeated here,
  * unless asked for.
@@ -274,7 +275,7 @@ export function doseSheetOptions(
   shownRounds: ReadonlySet<string> = new Set(),
   asNeeded: readonly AsNeededRound[] = [],
   words: Words = ENGLISH,
-): { options: DoseOption[]; initial: string | null } {
+): { options: DoseOption[]; asked: string | null; initial: string | null } {
   const byId = new Map(choices.map((c) => [c.id, c]));
   const slotOptions: DoseOption[] = [];
   const seen = new Set<string>();
@@ -329,5 +330,6 @@ export function doseSheetOptions(
     })),
     newMedicationChoice(words),
   ];
-  return { options, initial: wanted ?? askedRound?.value ?? options[0]?.value ?? null };
+  const asked = wanted ?? askedRound?.value ?? null;
+  return { options, asked, initial: asked ?? options[0]?.value ?? null };
 }

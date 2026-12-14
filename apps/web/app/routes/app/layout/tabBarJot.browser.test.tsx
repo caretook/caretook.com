@@ -38,6 +38,18 @@ const barOrder = () =>
   [...(bar()?.querySelectorAll("a, button") ?? [])].map((el) => el.getAttribute("aria-label"));
 
 describe("the Jot circle", () => {
+  test.each(["light", "dark"] as const)(
+    "in %s the bar's computed background is at least 85% opaque, so list text does not read through it",
+    async (theme) => {
+      await open({ theme });
+      await expect.element(circle()).toBeVisible();
+      const m = getComputedStyle(bar()!).backgroundColor.match(/\/\s*([\d.]+)(%?)\s*\)|,\s*([\d.]+)\s*\)$/);
+      const raw = (m ? (m[1] ?? m[3]) : undefined) ?? "1";
+      const alpha = m?.[2] ? parseFloat(raw) / 100 : parseFloat(raw);
+      expect(alpha).toBeGreaterThanOrEqual(0.85 - 0.01);
+    },
+  );
+
   test("at 420: between Timeline and Planner and Medications and Providers, raised 15.2px and whole, a 68px button named Jot that opens the Jot sheet; the corner button and a header button are not there", async () => {
     await open();
     await expect.element(circle()).toBeVisible();
