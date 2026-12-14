@@ -24,6 +24,13 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
     built: true,
   },
   {
+    id: "reports",
+    label: "Reports",
+    path: () => adminUrls.reports(),
+    capability: "problemReports.handle",
+    built: true,
+  },
+  {
     id: "groups",
     label: "Groups",
     path: () => adminUrls.groups(),

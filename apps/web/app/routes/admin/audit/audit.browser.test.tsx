@@ -15,6 +15,7 @@ import * as audit from "./route";
 
 const STAFF_NAV = [
   "Users",
+  "Reports",
   "Groups",
   "Access codes",
   "New group",

@@ -73,3 +73,17 @@ export const problemReportSendZSchema = z.strictObject({
   picture: z.base64().optional(),
 });
 export type ProblemReportSendInput = z.input<typeof problemReportSendZSchema>;
+
+/** Staff: one page of the reports at a status. */
+export const problemReportListZSchema = z.object({
+  status: z.enum(PROBLEM_REPORT_STATUSES),
+  page: z.number().int().min(1).max(100_000).default(1),
+});
+export type ProblemReportListInput = z.input<typeof problemReportListZSchema>;
+
+/** Staff: where they now are with a report. */
+export const problemReportStatusZSchema = z.object({
+  id: z.uuid(),
+  status: z.enum(PROBLEM_REPORT_STATUSES),
+});
+export type ProblemReportStatusInput = z.input<typeof problemReportStatusZSchema>;
