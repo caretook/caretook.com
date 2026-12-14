@@ -130,7 +130,7 @@ const only = (view: string | undefined) => ({
 
 const shows = (view: string | undefined) =>
   expect.poll(() => showing(tour.id, tour.views)).toEqual(only(view));
-/** The round buttons' presses, each ending on its view with the focus kept; neither is ever dimmed. */
+/** Press a round button: it keeps focus, its view shows, and neither button is dimmed. */
 const pressAndStay = async (button: HTMLElement | undefined, view: string | undefined) => {
   if (!button) throw new Error("no round button");
   await userEvent.click(button);
