@@ -1,6 +1,6 @@
 import type { TodoTicked } from "./todoUndo";
 
-import { todoRepeatText } from "@caretook/data/domain";
+import { clockText, todoRepeatText } from "@caretook/data/domain";
 import { ENGLISH, wordsOf } from "@caretook/data/i18n";
 import { serverText } from "@caretook/data/i18n/server";
 import { describe, expect, it } from "vitest";
@@ -63,7 +63,10 @@ describe("todos, counted, in English and Spanish", () => {
       both((w) => todoRepeatText({ dueTime, repeatRule, repeatStartsOn: "2026-11-16" }, w));
     expect(repeat(null)).toEqual([null, null]);
     expect(repeat("FREQ=DAILY;INTERVAL=1")).toEqual(["Every day", "Todos los días"]);
-    expect(repeat("FREQ=DAILY;INTERVAL=2", "19:00")).toEqual(["Every 2 days at 19:00", "Cada 2 días, 19:00"]);
+    expect(repeat("FREQ=DAILY;INTERVAL=2", "19:00")).toEqual([
+      "Every 2 days at 19:00",
+      `Cada 2 días, ${clockText("19:00", SPANISH)}`,
+    ]);
     expect(repeat("FREQ=MONTHLY;INTERVAL=6;BYMONTHDAY=-1")).toEqual([
       "Every 6 months on the last day",
       "Cada 6 meses, el último día",

@@ -2,7 +2,7 @@ import type { SQL, SQLWrapper } from "drizzle-orm";
 import type { Tx } from "../db";
 import type { ServiceContext } from "./types";
 
-import { and, eq, inArray, isNull, ne, not, notInArray, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, ne, not, notInArray, or, sql } from "drizzle-orm";
 import { alias, union } from "drizzle-orm/pg-core";
 import { OWNER_ROLES, SYSTEM_USER } from "../constants";
 import { dbMayFail, txOrDb, withTransaction } from "../db";
@@ -12,12 +12,16 @@ import {
   careGroupJoinRequestSchema,
   careGroupMemberSchema,
   careGroupSchema,
+  contactMessageSchema,
+  emailSuppressionSchema as suppression,
   isStaff,
+  normalizeAddress,
   notificationOutboxSchema as outbox,
   timelineEntrySchema as entry,
   todoSchema as todo,
   userSchema,
   verificationSchema,
+  waitlistEntrySchema,
 } from "../db/schema";
 import { EMAIL_KEY_SQL } from "../db/schema/auth/emailKey";
 import { isError, newError } from "../errors";
@@ -296,9 +300,36 @@ const addressLeft = ({ emailKey }: Account, tx: Tx) =>
   });
 
 /**
+ * What's kept under the account's exact address with no tie to an account: its
+ * waitlist entry and contact messages go, and a cleared suppression loses the
+ * address and staff's reason but keeps its event id, so a replayed webhook
+ * can't suppress the address again. An active one stays: it stops mail to an
+ * address that bounced or complained. Null when done.
+ */
+const clearExactAddress = async (email: string, tx: Tx) => {
+  const address = normalizeAddress(email);
+  const waiting = await dbFails(() =>
+    tx.delete(waitlistEntrySchema).where(eq(waitlistEntrySchema.email, address)),
+  );
+  if (isError(waiting)) return waiting;
+  // Stored as typed, so compared trimmed and lower-cased.
+  const messages = await dbFails(() =>
+    tx.delete(contactMessageSchema).where(eq(sql`lower(btrim(${contactMessageSchema.email}))`, address)),
+  );
+  if (isError(messages)) return messages;
+  const cleared = await dbFails(() =>
+    tx
+      .update(suppression)
+      .set({ address: "", clearReason: null, updatedBy: SYSTEM_USER.id })
+      .where(and(eq(suppression.address, address), isNotNull(suppression.clearedAt))),
+  );
+  return isError(cleared) ? cleared : null;
+};
+
+/**
  * What's kept by the account's address rather than its id, so nothing cascades
- * it: invites, mail, pending links and codes. Invites and waiting mail only of
- * the groups `held`.
+ * it: invites, mail, pending links and codes, and what `clearExactAddress`
+ * names. Invites and waiting mail only of the groups `held`.
  */
 const clearAddress = async (account: Account, held: string[], tx: Tx) => {
   const invites = await dbFails(() =>
@@ -323,7 +354,8 @@ const clearAddress = async (account: Account, held: string[], tx: Tx) => {
   );
   if (isError(codes)) return codes;
   const uses = await dbFails(() => dropSignUpUses(tx, account.email));
-  return isError(uses) ? uses : null;
+  if (isError(uses)) return uses;
+  return clearExactAddress(account.email, tx);
 };
 
 /**
@@ -385,7 +417,7 @@ const leaveAndClear = async (account: Account, actorId: string | null, outer: Tx
  * are read again: a group they're the only owner of, with others in it, is
  * `lastOwner` (`meta.groups`). A group only they are in goes whole; a shared
  * one they leave, its records staying without them and their open todos
- * unassigned. Then the invites and mail to their address (all of it
+ * unassigned. Then what's kept by their address (`clearAddress`; all of it
  * `leaveAndClear`), the audit entry (the actor, the bare id, staff's reason),
  * and the account row, which takes its sessions, sign-in methods, contacts
  * and preferences with it. Their Google calendars, of every group, go after

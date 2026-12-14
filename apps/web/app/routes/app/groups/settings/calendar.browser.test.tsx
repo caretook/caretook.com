@@ -381,6 +381,21 @@ describe("group settings → Details: the owners' switch", () => {
       .toEqual({ groupId: TEST_GROUP.id, allowed: true });
   });
 
+  test.each([true, false])(
+    "says Google Calendar is coming soon only where the server has none set up (set up: %s)",
+    async (configured) => {
+      const { api, calls } = calendarServer("owner");
+      const status = calls.record({ "calendars.google.status": () => ({ connected: false, configured }) });
+      const device = await open({ url: DETAILS, role: "owner", api: { ...api, ...status } });
+      await expect.poll(() => calls.of("calendars.google.status")).toEqual([{ groupId: TEST_GROUP.id }]);
+      await device.settle();
+      const { explained, explainedGoogleSoon } = groupSettings.text.details.outside;
+      await expect
+        .poll(() => section("details-outside-allowed")?.querySelector("p")?.textContent)
+        .toBe(configured ? explained : explainedGoogleSoon);
+    },
+  );
+
   test("offline, an owner sees where it stands", async () => {
     await open({ url: DETAILS, role: "owner", allowed: false });
     await expect

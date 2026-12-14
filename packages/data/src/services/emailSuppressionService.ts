@@ -145,9 +145,11 @@ export const list = async (ctx: ServiceContext, input: SuppressionSearchInput) =
 
 /**
  * Staff (`users.help`): clear `address`'s active suppression, with why, so
- * it gets mail again. The row stays (cleared), and `mail.suppressionCleared`
- * is recorded in the same transaction, naming the account with that address
- * when there is one. `emailSuppression:notFound` when it isn't suppressed.
+ * it gets mail again. The row stays (cleared); when no account has the
+ * address, without the address and the reason, as deleting an account leaves
+ * it. `mail.suppressionCleared` is recorded in the same transaction, naming
+ * the account with that address when there is one.
+ * `emailSuppression:notFound` when it isn't suppressed.
  */
 export const clear = (ctx: ServiceContext, input: ClearSuppressionInput) =>
   withTransaction(async (tx) => {
@@ -158,6 +160,22 @@ export const clear = (ctx: ServiceContext, input: ClearSuppressionInput) =>
     const address = normalizeAddress(parsed.data.address);
     const actorId = auditActorId(ctx);
 
+    // The account, then the suppression: the order deleting that account locks them in, so the two can't
+    // deadlock. This lock conflicts with the deletion's `FOR UPDATE`. A deletion that has the account is
+    // waited for, and none is found here; one that comes second waits for this, then blanks the row.
+    const account = await dbMayFail(
+      () =>
+        tx
+          .select({ id: userSchema.id })
+          .from(userSchema)
+          .where(eq(sql`lower(${userSchema.email})`, address))
+          .limit(1)
+          .for("key share"),
+      "emailSuppression:query",
+    );
+    if (isError(account)) return account;
+    const hasAccount = account.length > 0;
+
     const cleared = await dbMayFail(
       () =>
         tx
@@ -165,7 +183,8 @@ export const clear = (ctx: ServiceContext, input: ClearSuppressionInput) =>
           .set({
             clearedAt: sql`now()`,
             clearedBy: actorId,
-            clearReason: parsed.data.reason,
+            clearReason: hasAccount ? parsed.data.reason : null,
+            ...(hasAccount ? {} : { address: "" }),
             updatedBy: actorId ?? SYSTEM_USER.id,
           })
           .where(and(active, eq(suppression.address, address)))
@@ -175,17 +194,6 @@ export const clear = (ctx: ServiceContext, input: ClearSuppressionInput) =>
     if (isError(cleared)) return cleared;
     const row = cleared[0];
     if (!row) return newError({ code: "emailSuppression:notFound" });
-
-    const account = await dbMayFail(
-      () =>
-        tx
-          .select({ id: userSchema.id })
-          .from(userSchema)
-          .where(eq(sql`lower(${userSchema.email})`, address))
-          .limit(1),
-      "emailSuppression:query",
-    );
-    if (isError(account)) return account;
 
     const recorded = await adminAuditService.record(tx, {
       actorId,

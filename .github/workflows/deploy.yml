@@ -187,14 +187,26 @@ jobs:
 
       # The URL the deploy printed is promoted explicitly: a rollback turns off
       # Vercel's automatic domain assignment, so without this the next deploy
-      # would leave the old one live. Its own step, so a failed promote (after
-      # deploy --prod may already have moved the domain) still rolls back.
+      # would leave the old one live. With the assignment on, deploy --prod has
+      # already moved the domain and the promote answers a 409, "already the
+      # current production deployment": that one answer is the state wanted, so
+      # it passes (B-2059). Any other failure is fatal. Its own step, so a failed
+      # promote (deploy --prod may have moved the domain) still rolls back.
       - id: vercel-promote
         name: Vercel promote
         env:
           DEPLOY_URL: ${{ steps.vercel-deploy.outputs.url }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-        run: vercel promote "$DEPLOY_URL" --yes --scope "$VERCEL_ORG_ID" --token="$VERCEL_TOKEN"
+        run: |
+          err=$(mktemp)
+          status=0
+          vercel promote "$DEPLOY_URL" --yes --scope "$VERCEL_ORG_ID" --token="$VERCEL_TOKEN" 2>"$err" || status=$?
+          cat "$err" >&2
+          if [ "$status" -ne 0 ] && grep -qE "The provided deploymentId \(dpl_[A-Za-z0-9]+\) is already the current production deployment\. \(409\)" "$err"; then
+            echo "The deploy already moved the domain: nothing to promote."
+            status=0
+          fi
+          exit "$status"
 
       - id: smoke
         name: Smoke check

@@ -14,6 +14,7 @@ export default {
       dose: "dosis, {{time}}",
       medicationChange: "cambio de medicamento, {{time}}",
       conditionChange: "cambio de afección, {{time}}",
+      conditionSince: "cambio de afección desde {{since}}",
     },
     open: {
       titled: "Abrir {{title}}, {{time}}",
@@ -24,6 +25,7 @@ export default {
       dose: "Abrir la dosis, {{time}}",
       medicationChange: "Abrir el cambio de medicamento, {{time}}",
       conditionChange: "Abrir el cambio de afección, {{time}}",
+      conditionSince: "Abrir el cambio de afección desde {{since}}",
     },
     edit: {
       titled: "Editar {{title}}, {{time}}",
@@ -34,6 +36,7 @@ export default {
       dose: "Editar la dosis, {{time}}",
       medicationChange: "Editar el cambio de medicamento, {{time}}",
       conditionChange: "Editar el cambio de afección, {{time}}",
+      conditionSince: "Editar el cambio de afección desde {{since}}",
     },
     actions: {
       note: "Acciones de la nota, {{time}}",
@@ -43,6 +46,7 @@ export default {
       dose: "Acciones de la dosis, {{time}}",
       medicationChange: "Acciones del cambio de medicamento, {{time}}",
       conditionChange: "Acciones del cambio de afección, {{time}}",
+      conditionSince: "Acciones del cambio de afección desde {{since}}",
     },
     empty: {
       entries: "registros",
@@ -76,6 +80,7 @@ export default {
       addPhoto: "Agregar imagen",
       openFullScreen: "Abrir en pantalla completa",
       exitFullScreen: "Salir de pantalla completa",
+      empty: "Aún no hay texto",
     },
     mentions: {
       list: "Profesionales de salud para mencionar",

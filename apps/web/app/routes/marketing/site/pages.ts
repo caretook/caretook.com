@@ -27,8 +27,8 @@ export type MarketingPage = {
 export const MARKETING_PAGES = [
   { id: "home", path: "/", label: "Home", area: "site", translations: ["es"] },
   { id: "features", path: "/features", label: "Features", area: "site", header: true, translations: ["es"] },
-  { id: "faq", path: "/faq", label: "FAQ", area: "site", header: true, translations: ["es"] },
   { id: "about", path: "/about", label: "About", area: "site", header: true, translations: ["es"] },
+  { id: "faq", path: "/faq", label: "FAQ", area: "site", header: true, translations: ["es"] },
   { id: "contact", path: "/contact", label: "Contact", area: "site", translations: ["es"] },
   { id: "privacy", path: "/privacy", label: "Privacy policy", area: "legal", translations: ["es"] },
   { id: "terms", path: "/terms", label: "Terms", area: "legal", translations: ["es"] },
@@ -97,11 +97,11 @@ export const MARKETING_LINKS = {
   signIn: "/sign-in",
   /** Access codes (`/join/:code`, from `invites`). */
   join: "/join",
-  /** The waitlist band on home. */
+  /** The waitlist dialog, open over home. */
   waitlist: "/#waitlist",
 } as const;
 
-/** The waitlist band on home in a language (English home's for a language home isn't written in). */
+/** The waitlist dialog over home in a language (English home's for a language home isn't written in). */
 export const waitlistPath = (language: Language = ENGLISH) => `${pagePath("home", language)}#waitlist`;
 
 /** About's "Our story" section in a language (the founders' story, linked from home's hero). */

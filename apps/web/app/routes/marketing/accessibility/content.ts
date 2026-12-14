@@ -1,7 +1,7 @@
 import type { LegalPageContent } from "../sections/legal";
 
 /**
- * Accessibility statement (DRAFT: the user edits it). Rendered by `LegalPage`
+ * Accessibility statement (the user approved the text). Rendered by `LegalPage`
  * like the legal pages, but a `site` page, not `legal` (that area is the
  * three documents people accept at sign-up).
  *
@@ -18,7 +18,7 @@ export const content = {
   },
   heading: "Accessibility statement",
   lastUpdated: "2026-11-28",
-  draft: true,
+  draft: false,
   intro: [
     "Caretook should work for everyone in a care group, including people who use a screen reader, a keyboard, magnification or other assistive technology. This statement says what we aim for, what we do today, and what we know falls short.",
   ],
@@ -69,6 +69,7 @@ export const content = {
     },
     {
       id: "report-a-barrier",
+      callout: true,
       heading: "How to report a barrier",
       summary:
         "If something on the site or in the app doesn't work for you, tell us through the [contact page](/contact).",

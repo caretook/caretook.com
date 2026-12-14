@@ -9,31 +9,31 @@ export default {
     steps: {
       providers: {
         label: "Profesionales de salud",
-        title: "¿Quién ayuda con su cuidado?",
+        title: "¿Quién ayuda con el cuidado de {{name}}?",
         description:
           "Médicos, clínicas, farmacias y cualquier otra persona. Los medicamentos y las visitas pueden vincularse a ellos.",
       },
       profile: {
         label: "Alergias y afecciones",
         title: "Alergias y afecciones",
-        description: "Lo que debe saber todo el que ayuda.",
+        description: "Lo que debe saber todo el que ayuda a {{name}}.",
       },
       medications: {
         label: "Medicamentos",
         title: "Medicamentos",
-        description: "Lo que toma y quién lo recetó.",
+        description: "Lo que toma {{name}} y cuándo.",
       },
       period: {
         label: "Período de cuidado",
-        title: "¿Dónde se está dando el cuidado?",
+        title: "¿Dónde se está dando el cuidado de {{name}}?",
         description: "En casa, en un hospital o en otro lugar.",
       },
     },
     progress: { label: "Pasos de la configuración", step: "Paso {{at}} de {{total}}", done: "(listo)" },
     frame: {
-      jotHelp: "Mira lo que puedes decirle a {{jot}}",
-      later: "Más tarde, llévame a Caretook",
+      later: "Omitir por ahora",
       next: "Siguiente",
+      nextStep: "Siguiente: {{step}}",
     },
     add: {
       provider: "Agregar un profesional de salud",
@@ -45,7 +45,11 @@ export default {
       providers: "Profesionales de salud agregados",
       medications: "Medicamentos agregados",
     },
-    welcome: { title: "Te damos la bienvenida al grupo de cuidado de {{name}}" },
+    welcome: {
+      title: "Te damos la bienvenida al grupo de cuidado de {{name}}",
+      invite: "Invitar a alguien",
+      settings: "Ajustes del grupo",
+    },
     allergies: {
       title: "Alergias",
       edit: "Editar<hidden> alergias</hidden>",

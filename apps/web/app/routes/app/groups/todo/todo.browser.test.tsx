@@ -93,7 +93,7 @@ describe("the todo page", () => {
 
     await userEvent.click(page.getByRole("button", { name: "Mark “Call the pharmacy” done" }));
     await expect.poll(badge).toBe("Done");
-    await expect.element(page.getByText(/^Done by you · today at \d\d:\d\d$/)).toBeInTheDocument();
+    await expect.element(page.getByText(/^Done by you · today at \d{1,2}:\d{2}\s[AP]M$/)).toBeInTheDocument();
     await expect
       .element(page.getByRole("alertdialog", { name: "Done: Call the pharmacy" }))
       .toBeInTheDocument();

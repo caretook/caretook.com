@@ -24,13 +24,15 @@ export const contentEs = {
     {
       id: "the-day",
       heading: "El día a día",
+      intro:
+        "Desde las rutinas diarias hasta los cambios graduales, ten una visión completa de cómo está la persona que cuidas.",
       sections: [
         {
           id: "timeline",
-          icon: "timeline",
+          label: "Cronología",
           heading: "Una sola cronología compartida",
           paragraphs: [
-            "Todo lo de su día en un solo lugar, con lo más reciente primero, y con quién lo agregó y cuándo. Nadie tiene que preguntar qué pasó mientras estaba en el trabajo.",
+            "Ponte al día con lo de hoy o repasa las notas, los síntomas y las mediciones de las últimas semanas para ver qué ha cambiado. Cada registro muestra quién lo agregó y cuándo.",
           ],
           image: {
             name: "timeline-rows",
@@ -39,11 +41,11 @@ export const contentEs = {
         },
         {
           id: "quick-entry",
-          icon: "quickEntry",
+          label: "Jot",
           // Differs from the English on purpose: outside English, Jot saves one plain note (`jotMode`).
           heading: "Anótalo con Jot, escrito o hablado",
           paragraphs: [
-            "En un día difícil, una sola línea basta. Escríbela o dila como la mandarías en un mensaje, y Caretook la guarda como una nota. Si usas la app en inglés, la convierte en los registros que corresponden, para que los revises y los guardes. Funciona en tu teléfono, así que nada de lo que anotas se envía a un servicio de IA.",
+            "Cuando tienes poco tiempo, basta con escribir o decir una frase. Jot la guarda como una nota en español.",
           ],
           image: {
             name: "quick-entry",
@@ -52,10 +54,10 @@ export const contentEs = {
         },
         {
           id: "symptoms",
-          icon: "symptoms",
+          label: "Síntomas",
           heading: "Síntomas, de 0 a 10",
           paragraphs: [
-            "Registra dolor, náuseas o confusión con su intensidad, de 0 a 10. Cuando el médico pregunte si va empeorando, tendrás fechas y números en vez de una suposición.",
+            "Si el médico pregunta si el dolor ha empeorado, puedes comparar la intensidad de hoy con la de la semana pasada.",
           ],
           image: {
             name: "symptoms",
@@ -64,10 +66,10 @@ export const contentEs = {
         },
         {
           id: "vitals",
-          icon: "vitals",
+          label: "Signos vitales",
           heading: "Signos vitales de un vistazo",
           paragraphs: [
-            "Lo último de presión arterial, glucosa, peso y otras mediciones está al inicio de la cronología, para que puedas responder “¿cómo han estado los números?” sin adivinar. Si un número parece raro, Caretook te pide que lo revises.",
+            "Consulta de un vistazo la presión arterial, la glucosa y otras mediciones recientes, junto con la hora de cada registro.",
           ],
           image: {
             name: "vitals",
@@ -76,10 +78,10 @@ export const contentEs = {
         },
         {
           id: "care-periods",
-          icon: "carePeriods",
+          label: "Períodos",
           heading: "Casa, hospital, rehabilitación: dónde está ahora",
           paragraphs: [
-            "Registra cada cambio de lugar y la cronología cuenta los días. Cuando alguien pregunte cuánto duró la última hospitalización, tendrás la respuesta.",
+            "Consulta cuánto tiempo lleva en casa y cuándo fue su última estancia en el hospital o en rehabilitación.",
           ],
           image: {
             name: "care-periods",
@@ -94,11 +96,10 @@ export const contentEs = {
       sections: [
         {
           id: "medications",
-          icon: "medications",
+          label: "Medicamentos",
           heading: "Medicamentos y dosis",
           paragraphs: [
-            "Una sola lista de medicamentos que comparte toda la familia, para que la que entregas en urgencias coincida con la de casa. El horario de hoy muestra lo que toca y lo que está atrasado, y registrar una dosis toma un toque.",
-            "Caretook te avisa cuando el nombre de un medicamento coincide con una alergia registrada, y te pregunta antes de que un medicamento según necesidad pase el máximo diario que definiste.",
+            "Cuando alguien más se hace cargo, puede ver en el horario compartido qué dosis ya se dieron y cuál toca después.",
           ],
           image: {
             name: "medications",
@@ -110,14 +111,15 @@ export const contentEs = {
     {
       id: "planning",
       heading: "Visitas y planes",
+      intro: "Ten claro quién irá a la consulta, qué dijo el médico y quién se encargará del seguimiento.",
       sections: [
         {
           id: "notes-together",
-          icon: "notes",
+          label: "Notas",
           alsoAt: ["live-now"],
           heading: "Notas, escritas en conjunto",
           paragraphs: [
-            "Toma notas en la cita mientras tu hermana agrega lo que escuchó por teléfono. Las dos personas ven aparecer las palabras, y la visita queda en una sola nota en vez de tres chats.",
+            "Tú y tu hermana pueden escribir en la misma nota durante la consulta, aunque una participe por teléfono.",
           ],
           image: {
             name: "live-note",
@@ -126,11 +128,11 @@ export const contentEs = {
         },
         {
           id: "planner",
-          icon: "planner",
+          label: "Planificador",
           alsoAt: ["calendars"],
           heading: "Un planificador compartido",
           paragraphs: [
-            "Citas y tareas por día, en el calendario que ya usas. Antes de una visita, Caretook reúne lo que cambió desde la última con ese profesional de salud: medicamentos, mediciones y síntomas.",
+            "Consulta las próximas citas en tu calendario habitual. Antes de cada consulta, repasa qué ha cambiado desde la última visita con ese profesional.",
           ],
           image: {
             name: "planner",
@@ -139,10 +141,10 @@ export const contentEs = {
         },
         {
           id: "todos",
-          icon: "todos",
+          label: "Tareas",
           heading: "Lo que hay que hacer, y quién se encarga",
           paragraphs: [
-            "Llamar a la farmacia, pedir la cita de seguimiento, recoger la receta. Ponle a una tarea el nombre de quien se encarga, o déjala abierta para que alguien la tome con “Yo me encargo”. Las citas funcionan igual, con roles abiertos, como quién maneja. Cuando alguien pregunte en qué puede ayudar, dile que mire lo que hay que hacer.",
+            "Cuando alguien ofrece ayuda, puede ver qué queda pendiente y encargarse de una tarea como recoger un medicamento.",
           ],
           image: {
             name: "todos",
@@ -151,10 +153,10 @@ export const contentEs = {
         },
         {
           id: "providers",
-          icon: "providers",
+          label: "Profesionales",
           heading: "Profesionales de salud y contactos",
           paragraphs: [
-            "Todos los médicos, farmacias y consultorios en un solo directorio que comparte la familia, para que nadie tenga que buscar un número de teléfono en medio de un día difícil.",
+            "Quien esté ayudando puede encontrar el teléfono del médico o la farmacia sin esperar una respuesta en el chat familiar.",
           ],
           image: {
             name: "providers",
@@ -166,13 +168,14 @@ export const contentEs = {
     {
       id: "helpers",
       heading: "Quienes ayudan",
+      intro: "Algunos familiares ayudan todos los días. Otros solo quieren saber cómo van las cosas.",
       sections: [
         {
           id: "sharing",
-          icon: "invite",
+          label: "Acceso",
           heading: "La familia, con el acceso adecuado",
           paragraphs: [
-            "Invita solo a las personas con quienes tu ser querido acepta compartir. Algunas agregan y editan; un familiar que solo quiere estar al tanto puede seguirlo todo sin cambiar nada.",
+            "Con el permiso de la persona que cuidas, invita a familiares a seguir las novedades o a mantener el diario al día.",
           ],
           image: {
             name: "members",
@@ -181,10 +184,10 @@ export const contentEs = {
         },
         {
           id: "easy-mode",
-          icon: "easyMode",
+          label: "Modo fácil",
           heading: "Un modo fácil, para quien no se lleva bien con las apps",
           paragraphs: [
-            "Una pantalla más sencilla: lo que toca ahora, sus propias tareas y cuatro botones grandes. Dale a un familiar un rol de vista fácil y Caretook siempre se le abrirá así.",
+            "Una pantalla sencilla con las tareas de hoy y cuatro botones grandes facilita la participación de quienes tienen poca experiencia con las apps.",
           ],
           image: {
             name: "easy-mode",
@@ -193,10 +196,10 @@ export const contentEs = {
         },
         {
           id: "booklet",
-          icon: "print",
+          label: "Libreta",
           heading: "Una libreta de cuidado, para quien prefiere el papel",
           paragraphs: [
-            "No todas las personas que ayudan quieren una app. Imprime una libreta para la mesa de noche o el refrigerador, con una hoja semanal de dosis para marcar con bolígrafo y una hoja de emergencia con a quién llamar. Si conectas Claude o ChatGPT, una foto de la hoja semanal ya marcada registra esa información.",
+            "La libreta impresa incluye los contactos de emergencia y una hoja semanal para marcar cada dosis a mano.",
           ],
           image: {
             name: "booklet",
@@ -205,10 +208,10 @@ export const contentEs = {
         },
         {
           id: "profile",
-          icon: "profile",
+          label: "Perfil",
           heading: "Un perfil de la persona a tu cuidado",
           paragraphs: [
-            "Los datos que piden en cada recepción, en una sola página: cumpleaños, afecciones, alergias, seguro y contactos de emergencia en el orden en que se llama.",
+            "Cuando un médico nuevo pregunta por alergias, seguro o antecedentes médicos, tienes los datos en una sola página.",
           ],
           image: {
             name: "profile",
@@ -220,13 +223,14 @@ export const contentEs = {
     {
       id: "good-to-know",
       heading: "Conviene saber",
+      intro: "Ponte al día antes de la consulta, aunque tengas poco tiempo.",
       sections: [
         {
           id: "offline",
-          icon: "offline",
+          label: "Sin señal",
           heading: "Funciona sin señal",
           paragraphs: [
-            "En los hospitales y las salas de espera suele haber mala recepción. Caretook guarda una copia en tu teléfono, así que puedes leer, buscar y agregar registros donde sea, y todo se sincroniza cuando vuelves a tener conexión.",
+            "Aunque no haya señal en la sala de espera, puedes leer y añadir notas. Los cambios se sincronizan cuando recuperas la conexión.",
           ],
           image: {
             name: "offline",
@@ -235,10 +239,10 @@ export const contentEs = {
         },
         {
           id: "search",
-          icon: "search",
+          label: "Búsqueda",
           heading: "Encuentra lo que sea",
           paragraphs: [
-            "Busca en todo el historial, incluidos los registros, los medicamentos, los profesionales de salud y las tareas, para saber cuándo empezó algo o qué dijo un médico.",
+            "Encuentra la primera mención de un síntoma o lo que dijo el médico, aunque no recuerdes la fecha.",
           ],
           image: {
             name: "search",
@@ -247,10 +251,10 @@ export const contentEs = {
         },
         {
           id: "assistants",
-          icon: "assistant",
+          label: "Asistentes de IA",
           heading: "Conecta tu propio Claude o ChatGPT",
           paragraphs: [
-            "Si ya usas uno, conéctalo a un grupo de cuidado y pídele que te ponga al día o que te ayude a prepararte para una cita. Está desactivado hasta que un propietario lo activa. Lo que lee va a la empresa de IA que elegiste, bajo sus términos; Caretook no usa IA con tu información.",
+            "Si un propietario del grupo lo activa, Claude o ChatGPT pueden ayudarte a preparar una consulta. El proveedor de IA recibe los datos que lee y aplica sus propias condiciones. Caretook no usa IA con tu información.",
           ],
           image: {
             name: "assistants",

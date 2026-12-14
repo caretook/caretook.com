@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import { found, waitUntil } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
-import { at, fx, hoursAgo, TEST_GROUP } from "../../../../../test/fixtures";
+import { at, fx, hoursAgo, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import * as entryRoute from "./route";
 
 // B-765: a live note opens full screen. The same editor (its ProseMirror
@@ -23,9 +23,20 @@ const TOOLBAR = () => document.querySelector<HTMLElement>('[role=toolbar][aria-l
 const BAR = () => document.querySelector<HTMLElement>("[data-note-bar]");
 const BAR_TITLE = () => BAR()?.querySelector("h2");
 const BAR_AVATARS = () => [...(BAR()?.querySelectorAll("[data-person]") ?? [])];
+/** The editor's frame while it reads as plain text (a note you can't edit, on the page). */
+const PLAIN = () => document.querySelector<HTMLElement>("[data-note-plain]");
+const EMPTY = () => document.querySelector<HTMLElement>("[data-note-empty]");
+const look = (el: HTMLElement) => {
+  const { borderTopWidth, backgroundColor } = getComputedStyle(el);
+  return { border: borderTopWidth, fill: backgroundColor };
+};
+const NO_BOX = { border: "0px", fill: "rgba(0, 0, 0, 0)" };
+const height = (el: Element | null | undefined) => el?.getBoundingClientRect().height ?? NaN;
 const editorFocused = () => !!document.activeElement?.classList.contains("ProseMirror");
 
 const SAM = fx.person({ name: "Sam Okafor", role: "caretaker" });
+/** The signed-in person's membership, as a role change would sync it. */
+const me = (role: "caretaker" | "viewer") => fx.member({ id: "me-in-group", userId: TEST_USER.id, role });
 const note = () => fx.note({ title: "Night shift", text: "Slept well", occurredAt: hoursAgo(3) });
 
 describe("full screen", () => {
@@ -85,6 +96,10 @@ describe("full screen", () => {
     });
     await waitUntil(() => !!EDITOR()?.textContent?.includes("Slept well"), "the note's text");
     expect(!!TOOLBAR()).toBe(false);
+    // B-2088: on the page it reads as plain text, no taller than its one line.
+    expect(look(await found(PLAIN))).toEqual(NO_BOX);
+    expect(look(await found(BAR))).toEqual(NO_BOX);
+    expect(height(EDITOR())).toBeCloseTo(height(EDITOR()?.firstElementChild), 0);
 
     await userEvent.click(await found(OPEN));
     await waitUntil(() => !!FULL()?.open, "the full-screen dialog");
@@ -95,10 +110,55 @@ describe("full screen", () => {
     // B-962: still the title and Exit in the bar.
     expect(BAR_TITLE()?.textContent).toBe("Night shift");
     expect(!!EXIT() && BAR()?.contains(EXIT())).toBe(true);
+    expect(PLAIN()).toBeNull();
 
     await userEvent.keyboard("{Escape}");
     await waitUntil(() => !FULL()?.open, "the dialog closed");
     await waitUntil(() => document.activeElement === OPEN(), "focus on the button");
+  });
+
+  test("a viewer's empty note says so, with no text box or full-screen button, until text arrives", async () => {
+    const entry = fx.note({ title: "Night shift", text: "", occurredAt: hoursAgo(3) });
+    const device = await renderWithDevice({
+      route: ROUTE,
+      url: entryPath(entry.id),
+      role: "viewer",
+      fixtures: [SAM, entry],
+    });
+    await found(EMPTY);
+    const editor = await found(EDITOR);
+    expect(editor.checkVisibility()).toBe(false);
+    expect(OPEN()).toBeNull();
+
+    await device.sync(fx.document({ ownerId: entry.id, text: "Slept well" }));
+    await waitUntil(() => EDITOR()?.checkVisibility() && !!OPEN(), "the text that arrived");
+    expect(EDITOR()).toBe(editor);
+    expect(editor.textContent).toBe("Slept well");
+    expect(EMPTY()).toBeNull();
+  });
+
+  test("a writer made a viewer loses the box and a viewer made a writer gets it back, in the same editor", async () => {
+    const entry = note();
+    const device = await renderWithDevice({
+      route: ROUTE,
+      url: entryPath(entry.id),
+      role: null,
+      fixtures: [SAM, entry, me("caretaker")],
+    });
+    await waitUntil(() => !!TOOLBAR() && !!EDITOR()?.textContent?.includes("Slept well"), "the note's text");
+    const editor = await found(EDITOR);
+    const boxed = height(editor);
+    expect(PLAIN()).toBeNull();
+
+    await device.sync(me("viewer"));
+    expect(look(await found(PLAIN))).toEqual(NO_BOX);
+    expect(height(editor)).toBeLessThan(boxed);
+    expect(editor.getAttribute("contenteditable")).toBe("false");
+
+    await device.sync(me("caretaker"));
+    await waitUntil(() => !PLAIN() && !!TOOLBAR(), "the box again");
+    expect(height(editor)).toBe(boxed);
+    expect(EDITOR()).toBe(editor);
   });
 
   // B-962: full screen fills the screen; the title and avatars move into the note's bar.

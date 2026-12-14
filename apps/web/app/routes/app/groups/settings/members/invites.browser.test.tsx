@@ -210,6 +210,44 @@ describe("the sheet asked for in the address (?invite=1)", () => {
     await atRest(device);
   });
 
+  test("from the setup flow (state), the mark stays while the sheet is open, then closing clears it; offline it is cleared at once", async () => {
+    const { router, routes } = withRouter();
+    const device = await open({ url: MEMBERS, routes });
+    await atRest(device);
+    await router.go?.(ASKED, { state: { setupFlow: true } });
+    await expect.poll(sheet).not.toBeNull();
+    await expect.poll(device.location).toBe(MEMBERS);
+    expect(device.locationState()).toEqual({ setupFlow: true });
+    await close();
+    await expect.poll(sheet).toBeNull();
+    await expect.poll(device.locationState).toBeNull();
+    expect(device.location()).toBe(MEMBERS);
+    await device.screen.unmount();
+
+    const offline = withRouter();
+    const dev = await open({ url: MEMBERS, routes: offline.routes, online: false });
+    await offline.router.go?.(ASKED, { state: { setupFlow: true } });
+    await expect.poll(dev.locationState).toBeNull();
+    await atRest(dev);
+    await dev.screen.unmount();
+
+    // Sending the invitation clears it too.
+    const sending = withRouter();
+    const online = await open({
+      url: MEMBERS,
+      routes: sending.routes,
+      api: { "invite.createEmail": () => ({ email: "avery.invited@example.com" }) },
+    });
+    await atRest(online);
+    await sending.router.go?.(ASKED, { state: { setupFlow: true } });
+    await expect.poll(sheet).not.toBeNull();
+    await userEvent.fill(page.getByLabelText(labelled("Email")), "avery.invited@example.com");
+    await userEvent.click(page.getByLabelText(labelled(ATTESTATION_TEXT)));
+    await userEvent.click(page.getByRole("button", { name: "Send invitation" }));
+    await expect.poll(sheet).toBeNull();
+    await expect.poll(online.locationState).toBeNull();
+  });
+
   test("offline, no sheet opens: the button is disabled and says it needs a connection", async () => {
     const device = await open({ url: ASKED, online: false });
     await expect.element(inviteButton()).toBeDisabled();

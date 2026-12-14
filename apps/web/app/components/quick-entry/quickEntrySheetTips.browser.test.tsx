@@ -13,7 +13,6 @@ import * as timeline from "../../routes/app/groups/timeline/timelineWithBox";
 import { Sheet } from "../ui";
 import { jot as jotText } from "@caretook/data/i18n";
 import { QUICK_TIPS } from "./QuickEntryHelpRow";
-import { TryJot } from "./TryJot";
 
 // The quick entry sheet's help: the ? button that is its title, the tips
 // as wide as the sheet allows, and their line about the keyboard's microphone
@@ -238,18 +237,6 @@ describe("the tips' microphone line", () => {
     await userEvent.click(ask());
     await found(tips);
     expect(said().map((p) => !!p.closest(TIPS))).toEqual([true]);
-  });
-
-  test("the large box says it already, so its tips don't", async () => {
-    phone();
-    localStorage.setItem(KEY, JSON.stringify({ seen: TIPS_FOCUSES, dismissed: false }));
-    await renderWithDevice({
-      element: <TryJot size="lg" />,
-      url: `/app/groups/${TEST_GROUP.id}/x`,
-    });
-    await userEvent.click(ask());
-    await found(tips);
-    expect(said().map((p) => !!p.closest(TIPS))).toEqual([false]);
   });
 
   test("Easy mode says it under the box, so its tips don't", async () => {

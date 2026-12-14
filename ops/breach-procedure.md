@@ -1,6 +1,6 @@
 # Breach procedure
 
-> **Draft for legal review.** This is the team's working procedure, written to meet the FTC Health Breach Notification Rule (16 CFR Part 318, as amended in 2024) and what the privacy policy promises. It is not legal advice. Before production has real users, a lawyer checks it, above all the parts marked **legal review**, and this note goes.
+> This is the team's working procedure, written to meet the FTC Health Breach Notification Rule (16 CFR Part 318, as amended in 2024) and what the privacy policy promises. It is not legal advice. Where the law leaves a question open, the line is marked **founder decides**: the founder makes the call, and until then we act on the safer reading written there. In a real incident the founder gets legal advice, without letting any deadline below wait for it.
 
 What Caretook does when health information may have been reached by someone who shouldn't have it: deciding whether it's a breach, the first hour, finding out who and what, the deadlines, the notices, and the record kept afterwards. Looking at care data to find out goes through [`break-glass.md`](break-glass.md); where every copy lives is [`data-copies.md`](data-copies.md).
 
@@ -14,13 +14,13 @@ The privacy policy (`apps/web/app/routes/marketing/privacy/content.ts`, _If ther
 - give **any notices state law requires**;
 - and that each notice describes what happened, what information was involved, what we are doing about it, and what people can do to protect themselves.
 
-Every clock and notice below keeps those promises. If this file and the policy ever differ, the policy is what people were told: change this file, or change the policy first (and tell people first, as the policy says for material changes).
+Every clock and notice below keeps those promises. If this file and the policy ever differ, the policy is what people were told: change this file, or change the policy first (and tell people first: [`legal-changes.md`](legal-changes.md)).
 
 ## What counts as a breach
 
 A **breach** is the acquisition of **unsecured** identifiable health information without the person's authorization. Under the Rule:
 
-- **Identifiable health information** is anything about a person's health or care that identifies them or could: in Caretook, everything listed as _care data_ in `data-copies.md` (timeline entries, notes, vitals, medications, providers, care periods, allergies, conditions, profiles, documents), together with the name, group or account it's tied to. Account details alone (a name and email with nothing about care) are people data; a leak of them still goes through this procedure, but whether it is a breach under the Rule is a **legal review** question each time.
+- **Identifiable health information** is anything about a person's health or care that identifies them or could: in Caretook, everything listed as _care data_ in `data-copies.md` (timeline entries, notes, vitals, medications, providers, care periods, allergies, conditions, profiles, documents), together with the name, group or account it's tied to. Account details alone (a name and email with nothing about care) are people data; a leak of them still goes through this procedure, but whether it is a breach under the Rule is a question each time (**founder decides**; until then, it is one).
 - **Unauthorized disclosure counts**, not only theft: our own code or staff sharing care data in a way the person didn't agree to is a breach (the 2024 amendment says so). Examples here: a permissions bug that shows one group's records to someone outside it; a calendar feed or Google push sending details when the consent or the owners' switch said generic; an assistant reaching a group whose owners turned it off; an email carrying health details to the wrong address; a staff member looking at care data outside `break-glass.md`.
 - **Access is presumed to be acquisition.** When someone reached the data without authorization, treat it as acquired unless we have reliable evidence it wasn't (or couldn't have been). Write that evidence down; without it, it's a breach.
 - **Unsecured** means not encrypted in a way that makes it unreadable to whoever got it. Vendors' encryption at rest doesn't help when the data was reached through the app, a database credential, a vendor's console or a vendor's own staff: treat those as unsecured. Only data that left as ciphertext whose key did not leave with it is secured.
@@ -32,7 +32,7 @@ When in doubt, it's a suspected breach and this procedure runs; it stops only wh
 ## Who runs it
 
 - **The incident lead** is the founder, or a named staff member the founder hands it to in writing. The lead decides, keeps the record and sends the notices.
-- **Discovery** is the first day anyone at Caretook (staff, a contractor) knew of the breach, or would have known with reasonable care. It is not the day the lead was told, nor the day the investigation ended. A vendor's notice to us is the latest it can be; if we should have known earlier, it's earlier (**legal review**: which day counts for a vendor's breach).
+- **Discovery** is the first day anyone at Caretook (staff, a contractor) knew of the breach, or would have known with reasonable care. It is not the day the lead was told, nor the day the investigation ended. A vendor's notice to us is the latest it can be; if we should have known earlier, it's earlier (**founder decides** which day counts for a vendor's breach; until then, the earliest one, the day the vendor itself found it included).
 - Anyone who notices something tells the lead at once, by a channel that isn't the possibly breached one, with what they saw and when. They don't investigate alone, delete anything, or tell users before the lead decides.
 
 ## The first hour
@@ -62,23 +62,23 @@ Answer these in the record, each with how it was found:
 - **How many people, and where they live.** Count every affected person: members, and the care recipients, emergency contacts and other people named in the reached records. Count them **per state**, from the group's time zone and what members tell us, and mark it as an estimate; it decides the media notice and state laws.
 - **Who got it, if known**: a named party, an unknown attacker, another group's member.
 
-Care recipients often have no account and no address with us. How to reach them (through the group's owners, or a substitute notice) is a **legal review** question; until it is answered, plan both.
+Care recipients often have no account and no address with us. How to reach them (through the group's owners, or a substitute notice) is for the **founder to decide**; until then, plan both.
 
 ## The clocks
 
 Every clock runs from **discovery**, not from the end of the investigation. Don't wait to know everything: a notice can say what is still unknown, and a second notice can follow.
 
-| Who                                               | When                                                                                                                                                                                                                                                     | Under      |
-| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| **Affected individuals**                          | without unreasonable delay, and **no later than 60 calendar days after discovery**. 60 days is a limit, not a target: send as soon as the notice can be accurate.                                                                                        | the Rule   |
-| **The FTC**, 500 or more people affected          | **at the same time as** the individuals' notice (so also within 60 days), on the FTC's form at ftc.gov ("Notice of Breach of Health Information").                                                                                                       | the Rule   |
-| **The FTC**, fewer than 500                       | logged in the record, and every such breach of the year sent on the FTC's form **within 60 calendar days after the calendar year ends** (by about the start of March). The lead may also send it sooner.                                                 | the Rule   |
-| **The media**, 500 or more residents of one state | prominent media serving that state, **within 60 calendar days after discovery**, with the same content as the individuals' notice.                                                                                                                       | the Rule   |
-| **States** (attorneys general, residents)         | each state's own law, which can be **shorter than 60 days**: Washington's breach law (RCW 19.255) asks for 30 days, and its attorney general when more than 500 Washington residents are affected; others differ. The shortest applicable deadline wins. | state laws |
-| **Washington's My Health My Data Act**            | its consumer health data rules apply to Washington residents (the health data notice, `/health-data-privacy`); whether a breach adds duties under it is **legal review**.                                                                                | Washington |
+| Who                                               | When                                                                                                                                                                                                                                                                          | Under      |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| **Affected individuals**                          | without unreasonable delay, and **no later than 60 calendar days after discovery**. 60 days is a limit, not a target: send as soon as the notice can be accurate.                                                                                                             | the Rule   |
+| **The FTC**, 500 or more people affected          | **at the same time as** the individuals' notice (so also within 60 days), on the FTC's form at ftc.gov ("Notice of Breach of Health Information").                                                                                                                            | the Rule   |
+| **The FTC**, fewer than 500                       | logged in the record, and every such breach of the year sent on the FTC's form **within 60 calendar days after the calendar year ends** (by about the start of March). The lead may also send it sooner.                                                                      | the Rule   |
+| **The media**, 500 or more residents of one state | prominent media serving that state, **within 60 calendar days after discovery**, with the same content as the individuals' notice.                                                                                                                                            | the Rule   |
+| **States** (attorneys general, residents)         | each state's own law, which can be **shorter than 60 days**: Washington's breach law (RCW 19.255) asks for 30 days, and its attorney general when more than 500 Washington residents are affected; others differ. The shortest applicable deadline wins.                      | state laws |
+| **Washington's My Health My Data Act**            | its consumer health data rules apply to Washington residents (the health data notice, `/health-data-privacy`); whether a breach adds duties under it: **founder decides**; until then, assume it does, and keep every Washington resident's notice on the 30-day clock above. | Washington |
 
-- **Plan for 30 days.** Unless the lawyer says no state law with a shorter clock applies, aim to send every notice within 30 days of discovery; that keeps Washington's clock and the policy's promise at once.
-- **Law enforcement** can ask us in writing to delay a notice because it would hurt an investigation. Keep the request in the record; the delay lasts only as long as it says (**legal review**).
+- **Plan for 30 days.** Unless the founder, on legal advice, decides that no state law with a shorter clock applies, aim to send every notice within 30 days of discovery; that keeps Washington's clock and the policy's promise at once.
+- **Law enforcement** can ask us in writing to delay a notice because it would hurt an investigation. Keep the request in the record; the delay lasts only as long as it says (**founder decides** whether to delay at all; until then, and without the request in writing, no notice waits).
 - Put each deadline as a date in the record on day one.
 
 ## The notices
@@ -94,12 +94,12 @@ Every notice is in plain language and says:
 
 How it is sent:
 
-- **Individuals:** email to the account's address, which the Rule allows only where the person chose email as the way to reach them (**legal review**: whether signing up by email is that choice), together with a notice inside the app; otherwise first-class mail. The one in-app channel today is the site-wide announcement (`/admin`, settings): it reaches everyone, so its text names no group or person.
-- **People we can't reach** (no address, or a returned notice), 10 or more of them: a substitute notice, a clear notice on the home page for 90 days or in major print or broadcast media where they live, with a toll-free number open for 90 days. Fewer than 10: another way that reaches them (**legal review**).
+- **Individuals:** email to the account's address, which the Rule allows only where the person chose email as the way to reach them (**founder decides** whether signing up by email is that choice; until then, it isn't, so first-class mail goes too wherever we hold a postal address, and someone without one also counts as a person we can't reach, below), together with a notice inside the app; otherwise first-class mail. The one in-app channel today is the site-wide announcement (`/admin`, settings): it reaches everyone, so its text names no group or person.
+- **People we can't reach** (no address, or a returned notice), 10 or more of them: a substitute notice, a clear notice on the home page for 90 days or in major print or broadcast media where they live, with a toll-free number open for 90 days. Fewer than 10: another way that reaches them (**founder decides** which; until then, every other way we hold, such as a phone number, and the home page notice as well).
 - **Urgent misuse possible:** phone or another fast channel as well, never instead.
 - **The FTC:** its online form, filled in from the record.
 - **The media:** a press release to prominent outlets in the affected state, the notice's content.
-- **Before sending:** the lawyer reads the notice. The notice holds no care details of anyone, and no ids.
+- **Before sending:** the founder gets legal advice on the notice and approves it. The notice holds no care details of anyone, and no ids.
 
 The group's owners also get `break-glass.md`'s _Afterwards_ notice for any look at their group's data made during the incident; it can go in the same email.
 
@@ -125,5 +125,5 @@ One record per incident, suspected or confirmed, kept with the case (there is no
 Afterwards:
 
 - **Fewer than 500 people:** the breach goes on the year's FTC log, sent within 60 days after the year ends. Keep a running list of the year's breaches next to the records.
-- **Keep the record** for at least six years (**legal review**: how long), including incidents judged not to be breaches.
+- **Keep the record** for at least six years (**founder decides** how long; until then, none is deleted), including incidents judged not to be breaches.
 - **Close it** only when every notice is sent, the evidence branch and saved log lines holding anything sensitive are gone, and the fixes are filed. A short review (what let it happen, what found it, how long each step took) goes into the record, and lasting changes into this file.

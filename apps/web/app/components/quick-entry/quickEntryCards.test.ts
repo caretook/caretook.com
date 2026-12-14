@@ -43,6 +43,7 @@ import {
   passRepeatText,
   pruneCardState,
   savedText,
+  staysPut,
   withDoseWarnings,
   withPassNotices,
   withPassPlans,
@@ -449,6 +450,42 @@ describe("openAfterSave", () => {
   });
 });
 
+describe("staysPut", () => {
+  const reading = (kind: "event" | "todo", action: AssistantAction): QuickEntryReading => ({
+    kind,
+    label: kind,
+    actions: [action],
+    confidence: 0.8,
+    warnings: [],
+  });
+  const event = reading("event", {
+    type: "addEvent",
+    title: "Haircut",
+    occurredAt: at,
+    providerIds: [],
+    timeZone: "America/Los_Angeles",
+  });
+  const todo = reading("todo", { type: "addTodo", title: "Call the pharmacy" });
+  const cardsOf = (...readings: QuickEntryReading[]) =>
+    markDraft(
+      buildCards(
+        readings.map((r, i) => ({ text: `part ${i}`, readings: [r] })),
+        none,
+        titleOf,
+      ),
+    );
+
+  test("only a lone note, and only once the device says it's your first", () => {
+    const lone = cardsOf(note("Went for a walk"));
+    expect(staysPut(lone, false)).toBe(true);
+    expect(staysPut(lone, true)).toBe(false);
+    expect(staysPut(lone, null)).toBe(false);
+    expect(staysPut(cardsOf(event), false)).toBe(false);
+    expect(staysPut(cardsOf(note("Went for a walk"), todo), false)).toBe(false);
+    expect(staysPut(cardsOf(note("Went for a walk"), note("Ate lunch")), false)).toBe(false);
+  });
+});
+
 describe("the event draft (quick-entry slice 3)", () => {
   const ALV = "33333333-3333-4333-8333-333333333333";
   const LEE = "44444444-4444-4444-8444-444444444444";
@@ -504,25 +541,6 @@ describe("the event draft (quick-entry slice 3)", () => {
     const second = draftCardOf(cardsOf(twice));
     expect(second.draft?.text).toBe("Alvarez on the 25th");
     expect(second.rest.map((c) => c.text)).toEqual(["Dr. Lee friday"]);
-  });
-
-  test("with stay, a provider event is written too, and a new item still opens", () => {
-    const parts: QuickEntryPart[] = [
-      { text: "Dr. Lee friday 2pm", readings: [event("Dr. Lee", [LEE]), note("Dr. Lee friday 2pm")] },
-    ];
-    const stay = (line: QuickEntryPart[]) =>
-      markDraft(buildCards(line, { chosen: new Map(), removed: new Set() }, titleOf), { stay: true });
-    expect(draftCardOf(stay(parts))).toMatchObject({ draft: null, rest: [{ opensDraft: false }] });
-    const newItem: QuickEntryReading = {
-      kind: "medication",
-      label: "New medication",
-      actions: [],
-      newItem: { kind: "medication", name: "Metoprolol" } as NonNullable<QuickEntryReading["newItem"]>,
-      confidence: 0.95,
-      warnings: [],
-    };
-    const cards = stay([...parts, { text: "new med metoprolol", readings: [newItem] }]);
-    expect(cards.map((c) => c.opensDraft)).toEqual([false, true]);
   });
 
   test("none: an event without a provider, a note, or the provider event switched to a note", () => {
@@ -916,6 +934,21 @@ describe("withDoseWarnings", () => {
     "UTC",
   );
   const most = doseWarningText({ type: "overMax", count: 1, max: 1 }, "UTC");
+
+  test("with en-US words a dose already given warns with an AM or PM time", () => {
+    const us = wordsOf(serverText("en"), "en", "en-US");
+    const [notices] = withDoseWarnings([card(CLOCK, "2026-11-19T08:30:00.000Z")], due, now, us).map(
+      (c) => c.notices,
+    );
+    expect(notices?.map((n) => n.replaceAll("\u202f", " "))).toEqual([
+      doseWarningText(
+        { type: "alreadyGiven", time: "08:00", givenAt: "2026-11-19T08:05:00.000Z" },
+        "UTC",
+        us,
+      ).replaceAll("\u202f", " "),
+    ]);
+    expect(notices?.[0]).toMatch(/8:05\sAM/);
+  });
 
   test("a dose given earlier today says so, as the Dose sheet does, and still saves", () => {
     expect(noticesOf([card(CLOCK, "2026-11-19T08:30:00.000Z")])).toEqual([[given]]);

@@ -30,7 +30,7 @@
 ## Component tests
 
 - **Project** `web:components`: Vitest browser mode, Chromium. Files `*.browser.test.tsx` sit by subject; `pnpm test:components` (`--changed <base>`). Defaults (`test/setup.ts`): 420×900, Los Angeles, en-US, ticking clock 2027-06-09 12:00 (`VITE_TEST_CLOCK=HH:MM`); `CARETOOK_BROWSER_UNTHROTTLED=1` uncaps frames.
-- **CI:** nine shards, a GHCR Chromium+fonts image. Durations `scripts/ci/component-durations.json` (unit files too; `shards.mjs refresh <run>…`; keys omit `apps/web/`); cutoffs at runner pace (≤ 1.35). **The ceiling** (`ceilings.json`) sums table seconds: a speed-up shows after a refresh, which lowers it (total + 3%); a run over it adding seconds fails; only the user raises it. Shard pace: `shards.mjs pace <run>…`/`--days <n>`.
+- **CI:** nine shards, a GHCR Chromium+fonts image. Durations `scripts/ci/component-durations.json` (unit files too; `shards.mjs refresh <run>…`; keys omit `apps/web/`); cutoffs at runner pace (≤ 1.35). **The ceiling** (`ceilings.json`) sums table seconds: a file's speed-up shows on refresh (tier-wide: `--no-pace`, several runs), which lowers it (total + 3%); within 2% warns; over it adding seconds fails; only the user raises it. Pace: `shards.mjs pace <run>…`/`--days <n>`.
 - **A second zone:** `web:components:ny` runs files importing `test/zone.ts` on a New York device (release's `zone-components-N`: all files); node projects pin `TZ`. `test/zone.ts`: worlds build the recipient's day with `recipientTime`, viewer-zone expectations with `deviceTime`, and `inSecondZone("B-n")` is the only New York skip.
 - **Primitives' tests:** `ui/primitives.browser.test.tsx`; in screens, `ui/inScreens.browser.test.tsx`. Frame and primitive tests mount `PROBE`.
 - **The test device** (`apps/web/test/`) is the only data source. `renderWithDevice({ route: { path, module } | element, url, role, fixtures: [fx.note(…)], width, theme, frame, api })` renders real routes on a never-connecting in-memory database (`storedDatabases()`: IndexedDB, for speed races). Offline unless `api` answers oRPC; `connected: true`/`device.connect(bool)` if online-only. `openDevice`: database only; `renderInRouter`: primitives.
@@ -41,13 +41,13 @@
 - **No fixed copy** (B-907): find controls by role and name, other text by the code's constant or builder, `data-*` hook or state. `toHaveTextContent(str)` is exact.
 - **Gotchas:**
   - Test Back with a `BackProbe` capturing `navigate(-1)`, not `history.back()` (`createRoutesStub`); a pending one needs loaders.
-  - On a route whose `clientLoader` calls the `api`, or before the first rows, wait on an element: `await found(() => X()?.querySelector(…))` (`test/found.ts`: `found`, `waitUntil`, `stopsMoving`, `fixClock`, one 5 s `WAIT_TIMEOUT`) before acting; `expect.poll` for values. For a `data-` hook, `getByCss(sel, { within? })` (`test/locators.ts`) strictly retries.
-  - **Lint (`caretook/*`, `scripts/eslint/plugin.mjs`):** `no-call-timeout`, `no-fixed-sleep`, `no-non-null-user-event`, `no-non-null-in-expect`. Disable per line `-- <reason>`.
+  - On a route whose `clientLoader` calls the `api`, or before the first rows, wait on an element: `await found(() => X()?.querySelector(…))` (`test/found.ts`: `found`, `waitUntil`, `stopsMoving`, `fixClock`, 5 s `WAIT_TIMEOUT`) before acting; `expect.poll` for values. `data-` hooks: `getByCss(sel, { within? })` (`test/locators.ts`).
+  - **Lint** (`scripts/eslint/plugin.mjs`) bans call timeouts, fixed sleeps and `!`; disable per line `-- <reason>`.
   - A centred `Sheet` grows ~40 ms late: fit it (`test/sheet.ts`) first.
-  - A closed `<dialog>` leaves `getByRole` (assert `dialog.open`; poll `dialog[open]` after a `ConfirmDialog`). A menu popover is a `dialog`: find sheets by name.
-  - Click a row's text `{ force: true }` (a link covers it); `hover` takes a locator. Before pressing a renamed button, wait for its new name.
+  - A closed `<dialog>` leaves `getByRole` (assert `dialog.open`; poll `dialog[open]` after a `ConfirmDialog`). A menu popover is one too: find sheets by name.
+  - Click a row's text `{ force: true }` (a link covers it); `hover` needs a locator. Await a renamed button's new name.
   - Set a caret with `setSelectionRange`/Selection; `{Home}`/`{End}` scroll on macOS.
   - A `DeviceRoute` child on its parent's path takes an `id`.
   - Encode with `toDataURL`, not `toBlob` (~1 s idle wait in CI).
-  - The pointer stays across files: `unhover` before asserting unhovered.
+  - The pointer stays across files: `unhover` before asserting unhovered. A hovered marketing `.btn` lifts 2 px: hover the title first.
   - Clipped sr-only text needs `relative`.

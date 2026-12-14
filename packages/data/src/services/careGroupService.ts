@@ -1,7 +1,7 @@
 import type { CareGroupInsert, CareRecipientInsert, Tx } from "../db";
 import type { ServiceContext, ServiceSelectArgs, ServiceUpdateArgs } from "./types";
 
-import { and, eq, inArray, isNull, like, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, like, or, sql } from "drizzle-orm";
 import { DEFAULT_PAGE_SIZE, isOwnerRole, SYSTEM_USER } from "../constants";
 import { dbMayFail, txOrDb, withTransaction } from "../db";
 import {
@@ -12,6 +12,8 @@ import {
   googleCalendarConnectionSchema,
   isTimeZone,
   notificationOutboxSchema as outbox,
+  recipientDocumentSchema,
+  storedFileRemovalSchema,
 } from "../db/schema";
 import { isError, newError } from "../errors";
 import { careGroupMemberModel, careGroupModel, careRecipientModel } from "../models";
@@ -191,10 +193,35 @@ const googleMembers = (tx: Tx, groupId: string) =>
   });
 
 /**
+ * Queue every stored object of the group's documents, removed and
+ * unconfirmed ones included, for the daily purge (`documentPurgeService`):
+ * only their rows hold the storage keys. Inside `tx`, before they cascade away.
+ */
+const queueStoredFiles = (tx: Tx, groupId: string) =>
+  dbFails(async () => {
+    const db = txOrDb(tx);
+    for (const key of [recipientDocumentSchema.fileKey, recipientDocumentSchema.previewKey])
+      await db
+        .insert(storedFileRemovalSchema)
+        .select(
+          db
+            .select({
+              storageKey: sql<string>`${key}`.as("storage_key"),
+              queuedAt: sql<string>`clock_timestamp()`.as("queued_at"),
+            })
+            .from(recipientDocumentSchema)
+            .where(and(eq(recipientDocumentSchema.groupId, groupId), isNotNull(key))),
+        )
+        .onConflictDoNothing();
+    return null;
+  });
+
+/**
  * Delete `groupId` inside `tx`, as the system (account
  * deletion reuses it): every assistant grant revoked, every member's Google
  * connection disconnected (its calendar deleted and its access revoked at
- * Google after commit, retried by the cron, never blocking), the group's waiting mail skipped, `group.deleted` in the audit
+ * Google after commit, retried by the cron, never blocking), the group's waiting mail skipped, its
+ * stored files queued for the daily purge, `group.deleted` in the audit
  * log (`actorId`, the bare group id, no content), then the group itself:
  * everything in it cascades except the evidence (consent, legal acceptance,
  * the audit log). The caller has locked the group and checked who may.
@@ -213,6 +240,8 @@ export const deleteGroup = async (
   }
   const skipped = await skipGroupMail(tx, groupId);
   if (skipped) return skipped;
+  const queued = await queueStoredFiles(tx, groupId);
+  if (queued) return queued;
   const audited = await adminAuditService.record(tx, {
     actorId,
     action: "group.deleted",

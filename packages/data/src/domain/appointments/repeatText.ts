@@ -5,6 +5,7 @@ import type { RepeatRule, Weekday } from "./repeatRule";
 
 import { planText } from "../../i18n/en/planText";
 import { ENGLISH, type Words } from "../../i18n/words";
+import { clockText } from "../core/clockText";
 import { addDays } from "../core/entryTiming";
 import { parseRule, WEEKDAYS } from "./repeatRule";
 
@@ -48,12 +49,6 @@ export const weekdayName = (
       utcFormat(words.locale ?? words.language, style, { weekday: style }).format(
         Date.UTC(2024, 0, 1 + WEEKDAYS.indexOf(day)),
       );
-
-/** "HH:MM" → "6:00", "18:30" (the 24-hour clock, as the series stores it). */
-const clock = (time: string) => {
-  const [h, m] = time.split(":");
-  return `${Number(h)}:${m}`;
-};
 
 /** "2027-01-31" → "31 Jan", or "31 Jan 2028" when it's more than a year after `startsOn` (or there's none). */
 const shortDate = (day: string, startsOn: string | undefined, words: Words) => {
@@ -129,7 +124,7 @@ export const repeatText = (series: RepeatTextInput, words: Words = ENGLISH): str
   const pattern = repeatPattern(rule, words);
   const repeat =
     !series.allDay && series.startTime
-      ? t("repeat.at", { repeat: pattern, time: clock(series.startTime) })
+      ? t("repeat.at", { repeat: pattern, time: clockText(series.startTime, words) })
       : pattern;
   return repeatEnd(rule, repeat, (day) => shortDate(day, series.startsOn, words), series.kind, words);
 };

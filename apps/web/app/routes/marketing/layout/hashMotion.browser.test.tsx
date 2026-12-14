@@ -3,11 +3,14 @@ import { cdp, userEvent } from "vitest/browser";
 
 import { textContrast } from "../../../../test/contrast";
 import { found, stopsMoving } from "../../../../test/found";
-import { goBack, openMarketing } from "../marketingWorld";
+import { content as features } from "../features/content";
+import { address, goBack, goTo, openMarketing } from "../marketingWorld";
+import { foundersPath } from "../site/pages";
 
-// Join the waitlist: how the page gets to the form. The scroll is
+// In-page links: how the page gets to what they name. The scroll is
 // `ScrollRestoration`'s, so what's read is the document's `scroll-behavior` at
-// each call to it, where the page ends up, and where focus is. The header's
+// each call to it, where the page ends up, and where focus is. `#waitlist`
+// opens a dialog instead, and the page stays where it was. The header's
 // current page link is here too, for its contrast in both themes.
 
 const devtools = () => cdp() as unknown as { send: (method: string, params: object) => Promise<unknown> };
@@ -35,95 +38,124 @@ afterEach(async () => {
   await devtools().send("Emulation.setEmulatedMedia", { features: [] });
 });
 
-const band = () => document.getElementById("waitlist");
-const link = (within: string) => found(() => document.querySelector(`${within} a[href="/#waitlist"]`));
-const choose = async (within: string) => {
-  const el = await link(within);
+/** Home's link to the founders' story, on About. */
+const STORY = foundersPath();
+const story = () => document.getElementById(STORY.slice(STORY.indexOf("#") + 1));
+/** How far the story's section is from where a link to it scrolls: the top, less its own offset. */
+const offStory = () => {
+  const el = story();
+  return el
+    ? Math.abs(el.getBoundingClientRect().top - parseFloat(getComputedStyle(el).scrollMarginTop))
+    : NaN;
+};
+const storyLink = () => document.querySelector<HTMLElement>(`main a[href="${STORY}"]`);
+/** The last of the Features page's group links, whose group is far down the page. */
+const groupLink = () => [...document.querySelectorAll<HTMLElement>("main nav a")].at(-1);
+const lastGroup = () => document.getElementById(features.groups.at(-1)?.id ?? "");
+
+const choose = async (link: () => HTMLElement | null | undefined) => {
+  const el = await found(link);
   calls = [];
   await userEvent.click(el);
 };
-/** The band is at rest just under the header, and nothing is left on the document. */
-const atBand = async () => {
-  const header = await found(() => document.querySelector("header"));
-  const gap = () => (band()?.getBoundingClientRect().top ?? NaN) - header.getBoundingClientRect().bottom;
-  await expect.poll(gap).toBeGreaterThanOrEqual(0);
+/** The element is at rest near the lower edge of the links under the header, and nothing is left on the document. */
+const at = async (target: () => Element | null) => {
+  const links = await found(() => document.querySelector("main nav"));
+  const el = await found(target);
+  const gap = () => el.getBoundingClientRect().top - links.getBoundingClientRect().bottom;
+  await expect.poll(gap).toBeGreaterThanOrEqual(-1);
   await expect.poll(gap).toBeLessThan(60);
-  await stopsMoving(band);
-  expect(gap()).toBeGreaterThanOrEqual(0);
+  await stopsMoving(() => el);
+  expect(gap()).toBeGreaterThanOrEqual(-1);
   expect(gap()).toBeLessThan(60);
   expect(behavior()).toBe("auto");
 };
+const dialog = () => document.getElementById("waitlist")?.closest("dialog");
 
 // One width, the phone, stands for both: the scroll code is the same at every width.
-describe("Join the waitlist", () => {
-  const width = 420;
-  test("on home, the header's and the main's links scroll smoothly to the form, and Tab goes on into it", async () => {
-    await openMarketing("/", { width, scrolls: true });
+const width = 420;
+/** The Features page's group links are shown from 901 px. */
+const wide = 1280;
+
+describe("a link into the page", () => {
+  test("a group link scrolls smoothly to its group; a target that takes focus gets it", async () => {
+    await openMarketing("/features", { width: wide, scrolls: true });
     // Where the page is at each scroll event, to see it on the way.
     const seen: number[] = [];
     const note = () => seen.push(window.scrollY);
     window.addEventListener("scroll", note);
-    await choose("header");
+    await choose(groupLink);
     await expect.poll(() => calls).toEqual(["smooth"]);
-    await atBand();
+    await at(lastGroup);
     window.removeEventListener("scroll", note);
     expect(
       seen.filter((y) => y > 0 && y < window.scrollY - 1),
       "seen on the way",
     ).not.toEqual([]);
-    await expect.poll(() => document.activeElement).toBe(band());
-    await userEvent.tab();
-    expect(band()?.contains(document.activeElement)).toBe(true);
-    expect(document.activeElement).not.toBe(band());
-
-    window.scrollTo(0, 0);
-    await choose("main");
-    await expect.poll(() => calls).toEqual(["smooth"]);
-    await atBand();
+    await goTo("/features#main");
+    await expect.poll(() => document.activeElement?.id).toBe("main");
   });
 
   test("under reduced motion it is instant", async () => {
     await motion("reduce");
-    await openMarketing("/", { width, scrolls: true });
-    await choose("header");
+    await openMarketing("/features", { width: wide, scrolls: true });
+    await choose(groupLink);
     await expect.poll(() => calls).toEqual(["auto"]);
-    await atBand();
+    await at(lastGroup);
   });
 
-  test("from another page it arrives at the form with nothing animated, and Tab goes on into it; a jump link scrolls smoothly", async () => {
-    await openMarketing("/features", { width, scrolls: true });
-    const jump = await found(() =>
-      document.querySelector<HTMLElement>('nav[aria-labelledby="jump-heading"] a'),
-    );
-    calls = [];
-    await userEvent.click(jump);
-    await expect.poll(() => calls).toEqual(["smooth"]);
-    await expect.poll(behavior).toBe("auto");
-    window.scrollTo(0, 0);
-    await choose("header");
-    await found(band);
-    await atBand();
+  test("from another page it arrives with nothing animated, and Back returns to where the page was", async () => {
+    await openMarketing("/", { width, scrolls: true });
+    await found(storyLink);
+    window.scrollTo(0, 120);
+    await choose(storyLink);
+    await found(story);
+    await expect.poll(offStory).toBeLessThan(2);
+    await stopsMoving(story);
+    expect(offStory()).toBeLessThan(2);
+    expect(behavior()).toBe("auto");
     expect(calls).not.toContain("smooth");
-    await expect.poll(() => document.activeElement).toBe(band());
+    const restores: string[] = [];
+    const real = window.scrollTo.bind(window);
+    vi.spyOn(window, "scrollTo").mockImplementation((...args: unknown[]) => {
+      restores.push(behavior());
+      Reflect.apply(real, window, args);
+    });
+    calls = [];
+    await goBack();
+    await expect.poll(() => window.scrollY).toBe(120);
+    expect(new Set(restores)).toEqual(new Set(["auto"]));
+    expect(calls).toEqual([]);
   });
 });
 
-test("Back returns to where the page was, with nothing animated", async () => {
-  await openMarketing("/", { scrolls: true });
-  window.scrollTo(0, 120);
-  await choose("header");
-  await atBand();
-  const restores: string[] = [];
-  const real = window.scrollTo.bind(window);
-  vi.spyOn(window, "scrollTo").mockImplementation((...args: unknown[]) => {
-    restores.push(behavior());
-    Reflect.apply(real, window, args);
+describe("the waitlist's address", () => {
+  test("leaves the page where it was, opened and closed", async () => {
+    await openMarketing("/", { width, scrolls: true });
+    window.scrollTo(0, 500);
+    const moves: number[] = [];
+    const note = () => moves.push(window.scrollY);
+    await expect.poll(() => window.scrollY).toBe(500);
+    await goTo("/#waitlist");
+    await expect.poll(() => dialog()?.open).toBe(true);
+    await stopsMoving(() => document.querySelector("main"));
+    expect(window.scrollY).toBe(500);
+    window.addEventListener("scroll", note);
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(address).toBe("/");
+    await stopsMoving(() => document.querySelector("main"));
+    window.removeEventListener("scroll", note);
+    expect(window.scrollY).toBe(500);
+    expect(moves.filter((y) => y !== 500)).toEqual([]);
   });
-  calls = [];
-  await goBack();
-  await expect.poll(() => window.scrollY).toBe(120);
-  expect(new Set(restores)).toEqual(new Set(["auto"]));
-  expect(calls).toEqual([]);
+
+  test("from another page opens over the top of home, not at the last page's scroll", async () => {
+    await openMarketing("/features", { width, scrolls: true });
+    window.scrollTo(0, 900);
+    await goTo("/#waitlist");
+    await expect.poll(() => dialog()?.open).toBe(true);
+    expect(window.scrollY).toBe(0);
+  });
 });
 
 describe.each(["light", "dark"] as const)("the header's current page link in %s", (theme) => {

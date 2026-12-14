@@ -3,13 +3,16 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
+import config from "../../vitest.config.ts";
 import { shardSpecs } from "./shard-sequencer.mjs";
 import {
   DURATIONS_FILE,
+  PROJECT_ROOTS,
   balanceShards,
   census,
   censusRows,
   durationsTable,
+  fileInTree,
   logPace,
   medianRows,
   pace,
@@ -21,6 +24,7 @@ import {
   ratchetCeiling,
   readDurations,
   refresh,
+  refreshArgs,
   shardJobs,
   shardKey,
   tierShortfall,
@@ -356,6 +360,129 @@ describe("refreshing the table", () => {
     expect(JSON.parse(written[0])).toEqual({ "web:components": { "app/m.browser.test.tsx": 12 } });
     expect(() => refresh([], { gh: () => "", write: () => {}, log: () => {} })).toThrow(/at least one/);
     expect(() => refresh(["1", "x"], { gh: () => "", write: () => {}, log: () => {} })).toThrow(/a run id/);
+  });
+
+  // One shard's files against the table before; `long` is most of the shard's seconds,
+  // so its growth would raise a summed pace.
+  const BEFORE = { long: 60, a: 4, b: 6, c: 8, d: 10 };
+  it.each([
+    [
+      "a uniformly slow shard leaves its files' entries as they were",
+      { long: 72, a: 4.8, b: 7.2, c: 9.6, d: 12 },
+      BEFORE,
+    ],
+    [
+      "a uniformly fast shard leaves them as they were too",
+      { long: 48, a: 3.2, b: 4.8, c: 6.4, d: 8 },
+      BEFORE,
+    ],
+    [
+      "a long file that doubled on a normal shard books its doubling",
+      { ...BEFORE, long: 120 },
+      { ...BEFORE, long: 120 },
+    ],
+    [
+      "a new file on a slow shard is booked at its seconds over the pace",
+      { long: 72, a: 4.8, b: 7.2, c: 9.6, d: 12, fresh: 24 },
+      { ...BEFORE, fresh: 20 },
+    ],
+  ])("%s", (_, ran, booked) => {
+    const named = (/** @type {Record<string, number>} */ files) =>
+      Object.fromEntries(Object.entries(files).map(([f, s]) => [`app/${f}.browser.test.tsx`, s]));
+    const log = [
+      "##[group]Run node scripts/ci/test-job.mjs --shard=1/1",
+      ...Object.entries(named(ran)).map(
+        ([f, s]) => ` ✓  web:components (chromium)  ${f} (1 test) ${Math.round(s * 1000)}ms`,
+      ),
+    ].join("\n");
+    /** @type {string[]} */ const written = [];
+    refresh("1", {
+      gh: (args) =>
+        args[0] === "run" ? JSON.stringify({ jobs: [{ name: "components-1", databaseId: 2 }] }) : log,
+      write: (text) => written.push(text),
+      log: () => {},
+      ceiling: {
+        previous: () => ({ "web:components": named(BEFORE) }),
+        read: () => ({}),
+        write: () => {},
+        filePrune: () => false,
+        warn: () => {},
+      },
+    });
+    expect(JSON.parse(written[0])).toEqual({ "web:components": named(booked) });
+  });
+
+  it("leaves out a file gone from the tree, but keeps its neighbours and a file of an unknown project", () => {
+    const log = [
+      "##[group]Run node scripts/ci/test-job.mjs --shard=1/1",
+      " ✓  project:unit  ci/shards.test.mjs (1 test) 2000ms",
+      " ✓  project:unit  ci/no-such-file.test.mjs (1 test) 3000ms",
+      " ✓  web:components (chromium)  app/noSuchFile.browser.test.tsx (1 test) 5000ms",
+      " ✓  some:project  src/noSuchFile.test.ts (1 test) 4000ms",
+    ].join("\n");
+    /** @type {string[]} */ const written = [];
+    /** @type {string[]} */ const lines = [];
+    refresh("1", {
+      gh: (args) => (args[0] === "run" ? JSON.stringify({ jobs: [{ name: "unit-1", databaseId: 2 }] }) : log),
+      write: (text) => written.push(text),
+      log: (line) => lines.push(line),
+      inTree: fileInTree,
+    });
+    expect(JSON.parse(written[0])).toEqual({
+      "project:unit": { "ci/shards.test.mjs": 2 },
+      "some:project": { "src/noSuchFile.test.ts": 4 },
+    });
+    const skipped = lines.find((l) => l.startsWith("skipped 2 "));
+    expect(skipped).toContain("project:unit ci/no-such-file.test.mjs");
+    expect(skipped).toContain("web:components app/noSuchFile.browser.test.tsx");
+  });
+
+  it("knows each project's root as the Vitest config sets it", () => {
+    /** @type {{ test: { name: string, root?: string } }[]} */
+    const projects = /** @type {any} */ (config).test.projects;
+    expect(PROJECT_ROOTS).toEqual(
+      Object.fromEntries(projects.map(({ test }) => [test.name, (test.root ?? ".").replace(/^\.\//, "")])),
+    );
+  });
+
+  it("books a change that halved every file only with --no-pace", () => {
+    const before = { "app/a.test.ts": 4, "app/b.test.ts": 6, "app/c.test.ts": 8 };
+    const log = [
+      "##[group]Run node scripts/ci/test-job.mjs --shard=1/1",
+      ...Object.entries(before).map(([f, s]) => ` ✓  web:unit  ${f} (1 test) ${s * 500}ms`),
+    ].join("\n");
+    const booked = (/** @type {string[]} */ args) => {
+      /** @type {string[]} */ const written = [];
+      const { runIds, noPace } = refreshArgs(args);
+      refresh(
+        runIds,
+        {
+          gh: (a) => (a[0] === "run" ? JSON.stringify({ jobs: [{ name: "unit-1", databaseId: 2 }] }) : log),
+          write: (text) => written.push(text),
+          log: () => {},
+          ceiling: {
+            previous: () => ({ "web:unit": before }),
+            read: () => ({}),
+            write: () => {},
+            filePrune: () => false,
+            warn: () => {},
+          },
+        },
+        { noPace },
+      );
+      return JSON.parse(written[0])["web:unit"];
+    };
+    expect(booked(["--no-pace", "1"])).toEqual({
+      "app/a.test.ts": 2,
+      "app/b.test.ts": 3,
+      "app/c.test.ts": 4,
+    });
+    // Without it, the change reads as a fast runner's, up to the pace's cap (1/1.35): 2 × 1.35, not 2.
+    expect(booked(["1"])).toEqual({ "app/a.test.ts": 2.7, "app/b.test.ts": 4.1, "app/c.test.ts": 5.4 });
+  });
+
+  it("refuses an unknown flag", () => {
+    expect(() => refreshArgs(["--nopace", "1"])).toThrow(/unknown flag --nopace/);
   });
 });
 

@@ -42,6 +42,7 @@ import {
   passOpenAt,
   pruneCardState,
   savedText,
+  staysPut,
   withDoseWarnings,
   withPassNotices,
   withPassPlans,
@@ -76,7 +77,6 @@ export function useQuickEntry({
   reads,
   field,
   onSaved,
-  stay = false,
 }: {
   groupId: string;
   units: UnitChoices;
@@ -86,13 +86,11 @@ export function useQuickEntry({
   field: RefObject<HTMLTextAreaElement | null>;
   /** Called once Save has written the line, or found it all already logged (not on a refusal or a lone draft); Undo is then a toast. */
   onSaved?: () => void;
-  /** Save never opens what it saved: a provider event is written too. Only a new medication or provider opens its Add sheet. */
-  stay?: boolean;
 }) {
   const group = useGroup();
   const navigate = useNavigate();
   const { pathname, search, state: pageState } = useLocation() as Location<unknown>;
-  const { medications, providers, members, passes, dueNow, dueAt, symptoms } = reads;
+  const { medications, providers, members, passes, dueNow, dueAt, symptoms, hasOwnNote } = reads;
   const passLog = usePassLog(groupId);
   const t = useText(jot);
   const words = useWords();
@@ -199,18 +197,20 @@ export function useQuickEntry({
                     symptoms,
                     symptomChoices,
                   ),
-                  { stay, words },
+                  { words },
                 ),
                 dueAt,
                 new Date(),
                 words,
               ),
               dueAt,
+              new Date(),
+              words,
             ),
             dueAt,
             words,
           ),
-    [isCommand, reader, parts, chosen, removed, titleOf, symptoms, symptomChoices, stay, dueAt, words],
+    [isCommand, reader, parts, chosen, removed, titleOf, symptoms, symptomChoices, dueAt, words],
   );
 
   /** Why a reader's line has no Save. */
@@ -352,8 +352,10 @@ export function useQuickEntry({
   const save = async () => {
     if (isCommand) return go();
     if (busy || !canSaveCards(cards)) return;
+    // Your first note in the group stays here, as a dose does. Read once: the write makes it no longer the first.
+    const stays = staysPut(cards, hasOwnNote);
     // In the tap, before the first await: a phone's keyboard stays up only then.
-    const landing = !stay && opensEntryPage(cards);
+    const landing = !stays && opensEntryPage(cards);
     if (landing) beginLanding(field.current);
     let opens = false;
     setBusy(true);
@@ -370,7 +372,7 @@ export function useQuickEntry({
             cards.map((c) => ({ text: c.text, readings: [c.reading] })),
           ),
         );
-        const open = draft || stay ? null : openAfterSave(saved.typed);
+        const open = draft || stays ? null : openAfterSave(saved.typed);
         opens = !!draft || !!open;
         reset();
         // "Saved 3 entries · Undo": Undo removes the whole line (its todos too). A lone draft wrote nothing.
@@ -388,7 +390,7 @@ export function useQuickEntry({
             onSaved();
           } else setStatus(already);
         }
-        // The draft opens on the new-event page; else a lone note or event opens on its page (a push: Back returns here).
+        // The draft opens on the new-event page; else a lone note (not your first) or event opens on its page (a push: Back returns here).
         if (draft) await openDraft(draft);
         else if (open) await openPage(appUrls.entry(groupId, open));
       }

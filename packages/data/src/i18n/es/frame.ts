@@ -75,8 +75,8 @@ export default {
     },
     install: {
       prompt: "¿Quieres poner Caretook en tu pantalla de inicio?",
-      steps: "Pon Caretook en tu pantalla de inicio: {{steps}}",
       install: "Instalar",
+      how: "Mostrar cómo",
       never: "No volver a mostrar",
     },
     pull: {

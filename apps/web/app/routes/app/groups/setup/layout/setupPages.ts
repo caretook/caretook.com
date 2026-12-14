@@ -1,11 +1,11 @@
 import type { GroupSetupStep } from "../../../../../lib/app-shell/groupSetup";
 
-import { setup } from "@caretook/data/i18n";
 import { appUrls } from "../../../../../lib/app-shell/appUrls";
 
-// The setup steps that have a page, in flow order, and what each page is
-// called. Pure, so web:unit tests it. A step without a page yet goes to the
-// first (`step/route.tsx`), and the last step's Next goes to Try Jot (`onTryJot`).
+// The setup steps that have a page, in flow order (the `setup` catalog's
+// `steps` holds their words). Pure, so web:unit tests it. A step without a
+// page yet goes to the first (`step/route.tsx`), and the last step's Next goes
+// to the install page or the timeline.
 
 /** The steps with a page. Each is a static child in `../routes.ts`. */
 export const SETUP_PAGES = [
@@ -19,28 +19,17 @@ export type SetupPage = (typeof SETUP_PAGES)[number];
 const isSetupPage = (value: unknown): value is SetupPage =>
   (SETUP_PAGES as readonly unknown[]).includes(value);
 
-/**
- * Each step's progress label and its page's heading and line under it, in English (the `setup` catalog's
- * `steps`): the screens say `steps.<step>.label`, `.title` and `.description` in the language in use.
- */
-export const SETUP_STEP_META: Record<GroupSetupStep, { label: string; title: string; description: string }> =
-  setup.text.steps;
-
 /** The page a setup path is on (its last segment), or null for anything else. */
 export const setupPageAt = (pathname: string): SetupPage | null => {
   const last = pathname.replace(/\/+$/, "").split("/").pop();
   return isSetupPage(last) ? last : null;
 };
 
-/** Whether a setup path is Try Jot's, the page after the steps. */
-export const onTryJot = (pathname: string, groupId: string) =>
-  pathname.replace(/\/+$/, "") === appUrls.setupJot(groupId);
-
-/** Whether a setup path is the install page's, after Try Jot. */
+/** Whether a setup path is the install page's, after the steps. */
 export const onInstall = (pathname: string, groupId: string) =>
   pathname.replace(/\/+$/, "") === appUrls.setupInstall(groupId);
 
-/** The page after this one, or null when it's the last (Next then goes to Try Jot). */
+/** The page after this one, or null when it's the last (Next then goes to the install page or the timeline). */
 export const nextSetupPage = (page: SetupPage): SetupPage | null => {
   const i = SETUP_PAGES.indexOf(page);
   return SETUP_PAGES[i + 1] ?? null;

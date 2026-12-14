@@ -128,6 +128,8 @@ export type DeviceOptions = {
   theme?: "light" | "dark";
   /** Render the real /app frame (header, menus, tab bar) around the screen. */
   frame?: boolean;
+  /** The history state the first location carries, as a link with `state` leaves it. */
+  state?: unknown;
   /** Whether the device counts as synced (default true; false shows "Syncing your care groups…" states). */
   firstSyncDone?: boolean;
   /**
@@ -184,6 +186,8 @@ export type Device = {
   user: SessionUser;
   /** The router's current location (pathname + search), after any navigation. */
   location: () => string;
+  /** The history state of the router's current location, after any navigation. */
+  locationState: () => unknown;
   /** Rows arriving from the server (another device's change), as a sync would apply them. */
   sync: (fixtures: Fixtures) => Promise<void>;
   /** Rows leaving the device as a sync would remove them. */
@@ -260,6 +264,7 @@ const deviceFetch =
   };
 
 let currentLocation = "";
+let currentState: unknown = null;
 
 /**
  * Records where the router is, for `device.location()`. A layout effect, so
@@ -270,6 +275,7 @@ function LocationProbe() {
   const location = useLocation();
   useLayoutEffect(() => {
     currentLocation = location.pathname + location.search;
+    currentState = location.state as unknown;
   }, [location]);
   return null;
 }
@@ -510,6 +516,7 @@ export const renderWithDevice = async (options: DeviceOptions): Promise<Device> 
   );
 
   currentLocation = url;
+  currentState = null;
   // With the search index on, settling includes the index taking in what changed.
   const settled = async (settleOptions?: { timeout?: number }) => {
     if (options.search) await searchIndexSettled();
@@ -519,7 +526,17 @@ export const renderWithDevice = async (options: DeviceOptions): Promise<Device> 
   // Every commit counted, for settle.
   const screen = await render(
     <Profiler id="device" onRender={noteCommit}>
-      <Stub initialEntries={[url]} />
+      <Stub
+        initialEntries={[
+          options.state === undefined
+            ? url
+            : {
+                pathname: url.split("?")[0],
+                search: url.includes("?") ? `?${url.split("?")[1]}` : "",
+                state: options.state,
+              },
+        ]}
+      />
     </Profiler>,
   );
   const { settle: settles = true } = options;
@@ -538,6 +555,7 @@ export const renderWithDevice = async (options: DeviceOptions): Promise<Device> 
     db,
     user,
     location: () => currentLocation,
+    locationState: () => currentState,
     sync: (fixtures) => syncDown(db, flattenFixtures(fixtures)),
     unsync: (fixtures) => syncRemove(db, fixtures),
     queued: () => queuedWrites(db),
@@ -554,7 +572,7 @@ export const renderWithDevice = async (options: DeviceOptions): Promise<Device> 
  */
 export const openDevice = async (
   options: Pick<DeviceOptions, "user" | "role" | "fixtures"> = {},
-): Promise<Omit<Device, "screen" | "location" | "connect">> => {
+): Promise<Omit<Device, "screen" | "location" | "locationState" | "connect">> => {
   const user: SessionUser = options.user ?? { ...TEST_USER };
   const role = options.role === undefined ? "owner" : options.role;
   const db = await openTestDatabase(user.id);

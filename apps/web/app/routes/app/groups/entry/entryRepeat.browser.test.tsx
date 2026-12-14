@@ -30,8 +30,11 @@ const ON_ENTRY = /\/entries\/([0-9a-f-]{36})$/;
 const REPEAT_BUTTON = () => document.querySelector<HTMLButtonElement>("main [data-repeat-button]");
 const FIELD = () => document.querySelector<HTMLElement>("[data-repeat-field]");
 const PRESET = () => document.querySelector<HTMLSelectElement>('[data-repeat-field] select[name="repeat"]');
+/** `Intl` puts a narrow no-break space before AM and PM; read it as a plain one. */
+const plain = (text: string | null | undefined) => text?.replace(/[\u00a0\u202f]/g, " ");
+
 const PREVIEW_TEXT = () =>
-  document.querySelector<HTMLElement>("[data-repeat-preview] [data-repeat-text]")?.textContent ?? null;
+  plain(document.querySelector<HTMLElement>("[data-repeat-preview] [data-repeat-text]")?.textContent) ?? null;
 const PREVIEW_NEXT = () =>
   [...document.querySelectorAll("[data-repeat-next] li")].map((li) => li.textContent);
 const PROBLEM = () => document.querySelector<HTMLElement>("[data-repeat-problem]")?.textContent ?? null;
@@ -52,8 +55,10 @@ const radio = (label: string) =>
 const TITLE = () => document.querySelector<HTMLInputElement>("main header input");
 /** The header's repeat line, past its mark. */
 const ENTRY_REPEAT_TEXT = () =>
-  document.querySelector<HTMLElement>("main header [data-repeat-text] > :not([data-repeat-mark])")
-    ?.textContent ?? null;
+  plain(
+    document.querySelector<HTMLElement>("main header [data-repeat-text] > :not([data-repeat-mark])")
+      ?.textContent,
+  ) ?? null;
 
 const open = (url: string, options: Parameters<typeof renderWithDevice>[0] = {}) =>
   renderWithDevice({ route: PLANNER_ROUTES, url, ...options });
@@ -91,7 +96,7 @@ describe("the repeat field", () => {
 
     await choose("weekly");
     expect(pressedDays()).toEqual(["Wed"]);
-    expect(PREVIEW_TEXT()).toBe("Every Wed at 10:00");
+    expect(PREVIEW_TEXT()).toBe("Every Wed at 10:00 AM");
     expect(PREVIEW_NEXT()).toEqual([
       `Wed, Nov 18, ${VIEWER_TIME}`,
       `Wed, Nov 25, ${VIEWER_TIME}`,
@@ -100,7 +105,7 @@ describe("the repeat field", () => {
 
     await userEvent.click(await found(() => dayChip("Mon")));
     await userEvent.click(await found(() => dayChip("Fri")));
-    expect(PREVIEW_TEXT()).toBe("Every Mon, Wed, Fri at 10:00");
+    expect(PREVIEW_TEXT()).toBe("Every Mon, Wed, Fri at 10:00 AM");
     expect(PREVIEW_NEXT()).toEqual([
       `Wed, Nov 18, ${VIEWER_TIME}`,
       `Fri, Nov 20, ${VIEWER_TIME}`,
@@ -114,7 +119,7 @@ describe("the repeat field", () => {
     await choose("monthly");
     expect(radio("On the 18th")?.checked).toBe(true);
     await userEvent.click(await found(() => radio("On the 3rd Wednesday")));
-    expect(PREVIEW_TEXT()).toBe("Monthly on the 3rd Wednesday at 10:00");
+    expect(PREVIEW_TEXT()).toBe("Monthly on the 3rd Wednesday at 10:00 AM");
     expect(PREVIEW_NEXT()).toEqual([
       `Wed, Nov 18, ${VIEWER_TIME}`,
       `Wed, Dec 16, ${VIEWER_TIME}`,
@@ -137,7 +142,7 @@ describe("the repeat field", () => {
       await found(() => document.querySelector<HTMLInputElement>('[data-repeat-field] input[name="count"]')),
       "12",
     );
-    expect(PREVIEW_TEXT()).toBe("Every 3 days at 10:00 · 12 visits");
+    expect(PREVIEW_TEXT()).toBe("Every 3 days at 10:00 AM · 12 visits");
     expect(PREVIEW_NEXT()).toEqual([
       `Wed, Nov 18, ${VIEWER_TIME}`,
       `Sat, Nov 21, ${VIEWER_TIME}`,
@@ -149,7 +154,7 @@ describe("the repeat field", () => {
       await found(() => document.querySelector<HTMLInputElement>('[data-repeat-field] input[name="until"]')),
       "2026-11-30",
     );
-    expect(PREVIEW_TEXT()).toBe("Every 3 days at 10:00 · until 30 Nov");
+    expect(PREVIEW_TEXT()).toBe("Every 3 days at 10:00 AM · until 30 Nov");
 
     // Cancel keeps the draft as it was: nothing chosen, nothing written.
     await userEvent.click(await found(() => sheetButton("Cancel")));
@@ -164,7 +169,7 @@ describe("the repeat field", () => {
     await open(NEW_EVENT);
     await openRepeat();
     await choose("weekly");
-    expect(PREVIEW_TEXT()).toBe("Every Wed at 22:00");
+    expect(PREVIEW_TEXT()).toBe("Every Wed at 10:00 PM");
     const inNewYork = Intl.DateTimeFormat().resolvedOptions().timeZone === "America/New_York";
     expect(PREVIEW_NEXT()).toEqual(
       inNewYork
@@ -183,8 +188,8 @@ describe("saving a series", () => {
     await userEvent.click(await found(() => dayChip("Fri")));
     await userEvent.click(await found(() => sheetButton("Done")));
     await expect
-      .poll(() => REPEAT_BUTTON()?.getAttribute("aria-label"))
-      .toBe("Repeat: Every Mon, Wed, Fri at 10:00");
+      .poll(() => plain(REPEAT_BUTTON()?.getAttribute("aria-label")))
+      .toBe("Repeat: Every Mon, Wed, Fri at 10:00 AM");
     // A repeat alone saves nothing, like a picked time.
     expect(await seriesRows(device)).toEqual([]);
 
@@ -223,7 +228,7 @@ describe("saving a series", () => {
     expect(tables.filter((t) => t === "timeline_entry")).toHaveLength(39);
 
     // The page is the first visit now, and says how it repeats.
-    await expect.poll(ENTRY_REPEAT_TEXT).toBe("Every Mon, Wed, Fri at 10:00");
+    await expect.poll(ENTRY_REPEAT_TEXT).toBe("Every Mon, Wed, Fri at 10:00 AM");
     expect(REPEAT_BUTTON()).toBeNull();
 
     // Back to the timeline, whose Today card has this series' next visit; then on to the Planner.
@@ -277,7 +282,7 @@ describe("a series visit", () => {
 
   test("a viewer sees the repeat text and the marks, and no Repeat field", async () => {
     await open(entryPath(FRIDAY.id), { fixtures: world(), role: "viewer" });
-    await expect.poll(ENTRY_REPEAT_TEXT).toBe("Every Mon, Wed, Fri at 6:00");
+    await expect.poll(ENTRY_REPEAT_TEXT).toBe("Every Mon, Wed, Fri at 6:00 AM");
     expect(REPEAT_BUTTON()).toBeNull();
     expect(FIELD()).toBeNull();
   });

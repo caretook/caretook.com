@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Caretook's dev stack for a worktree (Postgres, PowerSync and its storage, and
 # the dev server's env): the config's stack hooks (hooks.stackUp, stackDown,
-# stackStatus, stackReady, stackStop, stackStart, stackEngine, stackLeftovers).
+# stackStatus, stackReady, stackStop, stackStart, stackEngine, stackLeftovers,
+# migrationsBehind).
 # The core calls them (risa stack, new, rm, gc, status, down, recover,
 # reclaim, tidy) and knows nothing of Docker beyond their facts.
 #
@@ -32,6 +33,16 @@
 #                            (CARETOOK_RECOVER_PG_SECS, 60) and migrate, retried
 #                            once, never seeding (risa recover); its facts,
 #                            and migrating=yes once it gets to the migrate
+#   stack.sh behind DIR      1, with one line naming what trails, when the running
+#                            stack's database lacks a migration DIR has or its
+#                            PowerSync runs another sync config than DIR's
+#                            (stack-behind.mjs); 0 when it's current or can't
+#                            tell: no stack (the main checkout too), stopped, no
+#                            Docker, no answer. It only reads. `pnpm
+#                            datastore:reset` clears both. risa.json's
+#                            migrationsBehind hook runs the main checkout's
+#                            copy, whatever the worktree's branch, so it passes
+#                            while that copy has no `behind`.
 #   stack.sh engine [status|start]   running=yes|no and name=Docker; start
 #                            opens Docker Desktop and waits for it
 #                            (CARETOOK_DOCKER_WAIT_SECS, 180)
@@ -65,7 +76,7 @@ while (($#)); do
     *) if [[ -z $dir ]]; then dir=$1; else rest+=("$1"); fi; shift ;;
   esac
 done
-usage() { sed -n '2,50p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 1; }
+usage() { sed -n '2,61p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 1; }
 need_dir() { [[ -n $dir && -d $dir ]] || die "stack.sh $cmd: no worktree at ${dir:-(none given)}"; }
 name=$(basename "${dir:-.}")
 # The base a rewritten .env.loop gets: the one given, else its own.
@@ -152,6 +163,13 @@ case $cmd in
     fi
     rm -f "$dir/.recover-migrate.log"
     echo "$facts"
+    ;;
+  behind)
+    proj=$(stack_project "$dir")
+    # The main checkout's data is the user's: never send it to a reset.
+    [[ -d $dir && $proj == caretook-loop* ]] || exit 0
+    why=$(node "$here/stack-behind.mjs" "$dir" "$proj" 2>/dev/null </dev/null) || exit 0
+    [[ -z $why ]] || { echo "$why"; exit 1; }
     ;;
   engine)
     case ${dir:-status} in

@@ -8,12 +8,17 @@ import { dismissToast, toast } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useSetupFacts } from "~/lib/app-shell/gettingStarted.sync";
 import { useGroup } from "~/lib/app-shell/group";
-import { firstUnfinishedStep, GROUP_SETUP_STEPS, groupSetupSteps } from "~/lib/app-shell/groupSetup";
+import {
+  firstUnfinishedStep,
+  GROUP_SETUP_STEPS,
+  groupSetupSteps,
+  setsUpGroup,
+} from "~/lib/app-shell/groupSetup";
 import { saveSettings, useCachedSettings, useSettingsKnown } from "~/lib/app-shell/me";
+import { useInSetupFlow } from "~/lib/app-shell/setupFlow";
 import {
   nextSetupNudge,
   nudgeStillApplies,
-  onSetupPage,
   SETUP_NUDGE_FOLLOW_UP_MS,
   SETUP_NUDGE_TIMEOUT,
   wantsConnected,
@@ -37,7 +42,9 @@ import { useConnected } from "./useConnected";
 // group's setup or Jot, or at work already done. The help nudge names one
 // setup step, the first unfinished as it shows; that one is its step. The entry nudge's Open opens
 // Jot over the page it's on, in the press itself (a phone's keyboard comes up
-// only then); every other Open goes to a page.
+// only then); every other Open goes to a page. Leaving the setup pages
+// unfinished shows help at once, ahead of any other nudge or tip waiting, or
+// on coming back to the group when they were left for a page outside it.
 
 /** Where each nudge's Open goes (`entry`'s opens Jot instead); `step` is help's. */
 const OPEN_URLS: Record<Exclude<OfferedNudge, "entry">, (groupId: string, step: GroupSetupStep) => string> = {
@@ -119,6 +126,10 @@ const keepLastNudge = (userId: string, groupId: string, nudge: OfferedNudge) => 
   }
 };
 
+/** The groups (by user) whose setup pages were open, until the scheduler has looked since: outside the layout, which goes with its group. */
+const leftSetupHere = new Set<string>();
+const leftSetupKey = (userId: string, groupId: string) => `${userId}:${groupId}`;
+
 /** Remember a nudge shown now: on this page first, then on this device and in this session. */
 const markShown = (userId: string, now: number) => {
   shownHere.set(userId, now);
@@ -134,19 +145,35 @@ const markShown = (userId: string, now: number) => {
 export const forgetShownNudges = () => {
   shownHere.clear();
   lastNudgeHere.clear();
+  leftSetupHere.clear();
 };
+
+const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+const lookNow = () => ({ at: Date.now() });
 
 export function useSetupNudges() {
   const { id: groupId, userId, role, displayName } = useGroup();
   const live = useSetupFacts(groupId, userId);
   const settings = useCachedSettings(userId);
   const known = useSettingsKnown(userId);
-  const { pathname } = useLocation();
   const navigate = useNavigate();
-  const [wake, bump] = useReducer((n: number) => n + 1, 0);
+  const { pathname } = useLocation();
+  // Read by the show effect without being its dependency: a page change must not rerun the scheduler.
+  const here = useRef(pathname);
+  useEffect(() => {
+    here.current = pathname;
+  }, [pathname]);
+  /** Each look at the scheduler, with when it was asked for. */
+  const [wake, bump] = useReducer(lookNow, null, lookNow);
   const followUpAt = useRef<number | null>(null);
   /** The nudge this group showed, its step (help's) and its toast, while it may still be on screen. */
-  const shownToast = useRef<{ id: string; nudge: OfferedNudge; step: GroupSetupStep | null } | null>(null);
+  const shownToast = useRef<{
+    id: string;
+    nudge: OfferedNudge;
+    step: GroupSetupStep | null;
+    pathname: string;
+  } | null>(null);
 
   /** The connect nudge on screen (its toast's id): its answer is still read, so it goes once connected. */
   const [connectToast, setConnectToast] = useState<string | null>(null);
@@ -154,13 +181,26 @@ export function useSetupNudges() {
   // Read each render: another tab may have shown one since, and every wake renders.
   const lastNudge = readLastNudge(userId, groupId);
   const device = live && { ...live.setup, ...live.facts };
+  const joinedAt = live?.joinedAt ?? null;
+  const timeZone = deviceZone();
   const connected = useConnected(
     groupId,
     connectToast !== null ||
-      wantsConnected({ groupId, userId, role, facts: device, settingsKnown: known, settings, lastNudge }),
+      wantsConnected({
+        groupId,
+        userId,
+        role,
+        facts: device,
+        joinedAt,
+        settingsKnown: known,
+        settings,
+        lastNudge,
+        now: wake.at,
+        timeZone,
+      }),
   );
   const facts = useMemo(() => (live ? { ...live.setup, ...live.facts, connected } : null), [live, connected]);
-  const setupPage = onSetupPage(pathname, groupId);
+  const setupPage = useInSetupFlow(groupId);
 
   useEffect(() => {
     document.addEventListener("visibilitychange", bump);
@@ -187,18 +227,38 @@ export function useSetupNudges() {
     shownToast.current = null;
   }, [setupPage]);
 
+  // Another page opened (or a sheet over it): the nudge goes, and the scheduler isn't told.
+  useEffect(() => {
+    const shown = shownToast.current;
+    if (!shown || shown.pathname === pathname) return;
+    dismissToast(shown.id);
+    shownToast.current = null;
+  }, [pathname]);
+
   // Its step done, or retired on another device: the nudge goes too.
   useEffect(() => {
     const shown = shownToast.current;
     if (!shown) return;
     const stepDone = !!facts && groupSetupSteps(facts).some(({ id, done }) => done && id === shown.step);
-    const input = { groupId, userId, role, facts, settingsKnown: known, settings };
+    const input = {
+      groupId,
+      userId,
+      role,
+      facts,
+      joinedAt,
+      settingsKnown: known,
+      settings,
+      now: Date.now(),
+      timeZone,
+    };
     if (!stepDone && nudgeStillApplies(shown.nudge, input)) return;
     dismissToast(shown.id);
     shownToast.current = null;
-  }, [groupId, userId, role, facts, known, settings]);
+  }, [groupId, userId, role, facts, joinedAt, known, settings, timeZone]);
 
   useEffect(() => {
+    const leftKey = leftSetupKey(userId, groupId);
+    if (setupPage) leftSetupHere.add(leftKey);
     if (document.visibilityState === "hidden") return;
     const now = Date.now();
     const plan = nextSetupNudge({
@@ -206,15 +266,19 @@ export function useSetupNudges() {
       userId,
       role,
       facts,
+      joinedAt,
       settingsKnown: known,
       settings,
       lastNudge,
       onSetupPage: setupPage,
+      leftSetup: leftSetupHere.has(leftKey),
       now,
+      timeZone,
       lastShownAt: readLastShown(userId),
       shownThisSession: readSessionShown(userId),
       followUpAt: followUpAt.current,
     });
+    if (!setupPage && facts && known) leftSetupHere.delete(leftKey);
     if (plan.nudge && facts) {
       const nudge = plan.nudge;
       markShown(userId, now);
@@ -227,13 +291,19 @@ export function useSetupNudges() {
       const id = toast({
         message: messageOf(nudge, { step, name: displayName, hasOtherMember: facts.hasOtherMember }),
         timeout: SETUP_NUDGE_TIMEOUT,
-        nudge: true,
+        nudge: nudge === "help" ? "first" : true,
         data: { "data-setup-nudge": nudge },
         onClose: () => setConnectToast((up) => (up === id ? null : up)),
         action: {
           label: t("nudge.open"),
           onAction: () => {
             shownToast.current = null;
+            // A member's invite message is said once: opening it retires it (the setter's ends with someone joining).
+            if (nudge === "invite" && !setsUpGroup({ userId, role, facts })) {
+              void saveSettings(userId, { groupSetup: { [groupId]: { retired: [nudge] } } }).catch(
+                () => undefined,
+              );
+            }
             if (nudge === "entry") openQuickEntry();
             else void navigate(OPEN_URLS[nudge](groupId, step));
           },
@@ -250,14 +320,29 @@ export function useSetupNudges() {
           },
         },
       });
-      shownToast.current = { id, nudge, step: nudge === "help" ? step : null };
+      shownToast.current = { id, nudge, step: nudge === "help" ? step : null, pathname: here.current };
       if (nudge === "connect") setConnectToast(id);
       // Look again, to set the next slot's timer.
       bump();
       return;
     }
     if (plan.nudge || plan.checkAt === null) return;
-    const timer = setTimeout(bump, Math.max(0, plan.checkAt - now));
+    // A day at most: a longer wait (a device clock far behind) would overflow the timer and fire at once, over and over.
+    const timer = setTimeout(bump, Math.min(Math.max(0, plan.checkAt - now), 24 * 60 * 60_000));
     return () => clearTimeout(timer);
-  }, [groupId, userId, role, displayName, facts, known, settings, setupPage, lastNudge, navigate, wake]);
+  }, [
+    groupId,
+    userId,
+    role,
+    displayName,
+    facts,
+    joinedAt,
+    known,
+    settings,
+    timeZone,
+    setupPage,
+    lastNudge,
+    navigate,
+    wake,
+  ]);
 }

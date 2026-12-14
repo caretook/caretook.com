@@ -17,14 +17,14 @@ export function MarketingFooter() {
   const { footer: words, pages } = FRAME_WORDS[language];
   return (
     <footer className={`border-t border-base-300 ${BAND_ALT}`}>
-      <div className={`${CONTAINER} grid gap-8 py-10 sm:grid-cols-3`}>
-        <div>
+      <div className={`${CONTAINER} grid grid-cols-2 gap-6 py-14 sm:grid-cols-[2fr_1fr_1fr]`}>
+        <div className="col-span-2 max-w-xs sm:col-span-1">
           <FullLogo />
           <p className="mt-3 text-base text-base-content/80">{words.blurb}</p>
         </div>
         <nav aria-label={words.siteNavLabel}>
-          <h2 className="font-semibold">{words.siteHeading}</h2>
-          <ul className="mt-2 space-y-1 text-base">
+          <h2 className="font-semibold text-primary-ink">{words.siteHeading}</h2>
+          <ul className="mt-2 space-y-1 text-base leading-[1.8]">
             {SITE_PAGES.map((page) => (
               <li key={page.id}>
                 <Link to={pagePath(page.id, language)} className={linkClass}>
@@ -40,8 +40,8 @@ export function MarketingFooter() {
           </ul>
         </nav>
         <nav aria-label={words.legalNavLabel}>
-          <h2 className="font-semibold">{words.legalHeading}</h2>
-          <ul className="mt-2 space-y-1 text-base">
+          <h2 className="font-semibold text-primary-ink">{words.legalHeading}</h2>
+          <ul className="mt-2 space-y-1 text-base leading-[1.8]">
             {LEGAL_PAGES.map((page) => (
               <li key={page.id}>
                 <Link to={pagePath(page.id, language)} className={linkClass}>

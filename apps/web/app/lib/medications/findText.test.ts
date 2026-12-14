@@ -2,6 +2,7 @@ import type { AllergySeverity, DuePass } from "@caretook/data/schema";
 import type { ResultSection } from "../search/searchResults";
 import type { StripState } from "./medicationStrip";
 
+import { clockText } from "@caretook/data/domain";
 import { createText, ENGLISH, wordsOf } from "@caretook/data/i18n";
 import { serverText } from "@caretook/data/i18n/server";
 import { SEARCH_ITEM_TYPES } from "@caretook/data/schema";
@@ -12,6 +13,8 @@ import { allergyWarning } from "./allergies";
 import { medCountText, medicationStripText } from "./medicationStrip";
 
 const SPANISH = wordsOf(serverText("es", { throwOnMissing: true }), "es");
+/** "08:00" as Spanish words write it. */
+const ES_EIGHT = clockText("08:00", SPANISH);
 
 /** English (the same with and without words) and Spanish. */
 const both = <T>(write: (words?: typeof ENGLISH) => T): [T, T] => {
@@ -150,25 +153,28 @@ describe("the medication strip, in English and Spanish", () => {
   });
 
   it("says the pass, what's left of it and the others due", () => {
-    expect(strip({})).toEqual(["Next: Night · 8:00 · 4 meds", "Próxima: Night · 8:00 · 4 medicamentos"]);
+    expect(strip({})).toEqual([
+      "Next: Night · 8:00 · 4 meds",
+      `Próxima: Night · ${ES_EIGHT} · 4 medicamentos`,
+    ]);
     expect(strip({ state: "due", open: 1, of: 3 })).toEqual([
       "Due: Night · 8:00 · 1 med left",
-      "Pendiente: Night · 8:00 · queda 1 medicamento",
+      `Pendiente: Night · ${ES_EIGHT} · queda 1 medicamento`,
     ]);
     expect(strip({ state: "overdue", open: 2, of: 3, more: 1 })).toEqual([
       "Overdue: Night · 8:00 · 2 meds left · +1 more",
-      "Atrasada: Night · 8:00 · quedan 2 medicamentos · +1 más",
+      `Atrasada: Night · ${ES_EIGHT} · quedan 2 medicamentos · +1 más`,
     ]);
   });
 
   it("says tomorrow's, and a medication's own time without a count", () => {
     expect(strip({ tomorrow: true, open: 0, of: 2 })).toEqual([
       "Next: Night · tomorrow 8:00 · 2 meds",
-      "Próxima: Night · mañana, 8:00 · 2 medicamentos",
+      `Próxima: Night · mañana, ${ES_EIGHT} · 2 medicamentos`,
     ]);
     expect(strip({ name: null, tomorrow: true })).toEqual([
       "Next: Fictional Interval · tomorrow 8:00",
-      "Próxima: Fictional Interval · mañana, 8:00",
+      `Próxima: Fictional Interval · mañana, ${ES_EIGHT}`,
     ]);
   });
 
@@ -179,7 +185,7 @@ describe("the medication strip, in English and Spanish", () => {
         { state: "due", pass: pass as unknown as DuePass, tomorrow: false, more: 0 },
         SPANISH,
       ),
-    ).toMatchObject({ lead: "Pendiente", title: "Night", rest: "8:00 · 1 medicamento" });
+    ).toMatchObject({ lead: "Pendiente", title: "Night", rest: `${ES_EIGHT} · 1 medicamento` });
   });
 });
 

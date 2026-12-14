@@ -1,19 +1,19 @@
 import type { DeviceRoute } from "../../../../test/device";
 
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
-import { Link } from "react-router";
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
+import { cdp, page, userEvent } from "vitest/browser";
+import { Link, useNavigate } from "react-router";
 import { frame, setup } from "@caretook/data/i18n";
-import { installSteps } from "~/components/install/installCopy";
 import { queue } from "~/components/ui/toastQueue";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { currentInstallWay, promptInstall, resetInstall, watchInstall } from "~/lib/app-shell/install";
 import { installListeners } from "~/lib/app-shell/installWatch";
 import { cacheSettings, forgetSettings } from "~/lib/app-shell/me";
+import { useProfileSheetState } from "~/lib/app-shell/setupFlow";
 import { textOf } from "~/lib/i18n/text";
 import { renderWithDevice } from "../../../../test/device";
 import { TEST_GROUP, TEST_USER } from "../../../../test/fixtures";
-import { found } from "../../../../test/found";
+import { fixClock, found } from "../../../../test/found";
 import { getByCss } from "../../../../test/locators";
 
 // The install tip, in the real frame on a phone: when the device's way and the
@@ -34,21 +34,46 @@ const CACHE = `caretook:settings:${TEST_USER.id}`;
 const KNOWN = `${CACHE}:known`;
 const DISMISSED = `${CACHE}:install-tip`;
 
+const PROFILE = appUrls.profile(TEST_GROUP.id);
+const SHEET = appUrls.profileAllergies(TEST_GROUP.id);
+const MEDICATIONS = appUrls.medicationSchedule(TEST_GROUP.id);
+const TIMELINE_SHEET = appUrls.newSheet(TEST_GROUP.id, "symptom");
+
+/** Links to the pages the tests go to, the sheet's with the state a real link at this place carries, and the browser's Back. */
+function Links() {
+  const sheetState = useProfileSheetState();
+  const navigate = useNavigate();
+  return (
+    <>
+      <button type="button" hidden data-back onClick={() => void navigate(-1)} />
+      <Link to={TIMELINE} data-go="timeline">
+        To the timeline
+      </Link>
+      <Link to={SETUP} data-go="setup">
+        To setup
+      </Link>
+      <Link to={PROFILE} data-go="profile">
+        To the profile
+      </Link>
+      <Link to={SHEET} state={sheetState} data-go="sheet">
+        To the allergies
+      </Link>
+      <Link to={MEDICATIONS} data-go="medications">
+        To Medications
+      </Link>
+      <Link to={TIMELINE_SHEET} data-go="timelineSheet">
+        To the symptom sheet
+      </Link>
+    </>
+  );
+}
+
 /** A stand-in at every group path, with a link to each page the tests go to. */
 const PAGES: DeviceRoute = {
   path: "/app/groups/:groupId/*",
   id: "pages",
   module: {
-    default: () => (
-      <>
-        <Link to={TIMELINE} data-go="timeline">
-          To the timeline
-        </Link>
-        <Link to={SETUP} data-go="setup">
-          To setup
-        </Link>
-      </>
-    ),
+    default: Links,
   },
 };
 
@@ -82,10 +107,11 @@ const tip = (way?: "prompt" | "ios" | "chrome" | "menu") =>
   getByCss(`[role=alertdialog]${way ? `[data-install-tip="${way}"]` : "[data-install-tip]"}`);
 /** Tips queued, shown or not yet drawn: none once the hook has run means none will show. */
 const tips = () => queue.visibleToasts.filter(({ content }) => content.data?.["data-install-tip"]);
-const button = (key: "install" | "never") =>
+const button = (key: "install" | "never" | "how") =>
   tip().getByRole("button", { name: textOf(frame)(`install.${key}`), exact: true });
 const pressX = () => userEvent.click(tip().getByRole("button", { name: "Dismiss", exact: true }));
-const go = (to: "timeline" | "setup") => userEvent.click(getByCss(`[data-go="${to}"]`));
+const go = (to: "timeline" | "setup" | "profile" | "sheet" | "medications" | "timelineSheet") =>
+  userEvent.click(getByCss(`[data-go="${to}"]`));
 const pending = () =>
   JSON.parse(localStorage.getItem(`caretook:settings-pending:${TEST_USER.id}`) ?? "null") as unknown;
 
@@ -120,10 +146,14 @@ describe("shows", () => {
     await expect.element(button("never")).toBeVisible();
   });
 
-  test("for iOS, with Never and no Install", async () => {
+  test("for iOS, one line with Show me how and Never, and no Install", async () => {
     device(IPHONE);
     await open();
     await expect.element(tip("ios")).toBeVisible();
+    await expect
+      .element(tip("ios").getByText(textOf(frame)("install.prompt"), { exact: true }))
+      .toBeVisible();
+    await expect.element(button("how")).toBeVisible();
     await expect.element(button("never")).toBeVisible();
     expect(button("install").elements()).toEqual([]);
   });
@@ -132,9 +162,10 @@ describe("shows", () => {
     device(ANDROID_CHROME);
     await open();
     await expect.element(tip("chrome")).toBeVisible();
-    const steps = installSteps("chrome", textOf(setup)).join(" ");
-    const words = textOf(frame)("install.steps", { steps });
-    await expect.element(tip("chrome").getByText(words, { exact: true })).toBeVisible();
+    await expect
+      .element(tip("chrome").getByText(textOf(frame)("install.prompt"), { exact: true }))
+      .toBeVisible();
+    await expect.element(button("how")).toBeVisible();
     expect(button("install").elements()).toEqual([]);
     offerPrompt();
     await expect.element(tip("prompt")).toBeVisible();
@@ -184,9 +215,41 @@ describe("doesn't show", () => {
     expect(localStorage.getItem(DISMISSED)).toBeNull();
   });
 
-  test.each([SETUP, WELCOME])("on %s", async (url) => {
+  test("over a sheet opened from a setup page, and over the profile and Medications; it comes back on the timeline", async () => {
     device(IPHONE);
-    await open(url);
+    const opened = await open();
+    await expect.element(tip()).toBeVisible();
+    await go("setup");
+    await expect.element(tip()).not.toBeInTheDocument();
+    await go("sheet");
+    await expect.poll(opened.location).toBe(SHEET);
+    await opened.settle();
+    expect(tips()).toEqual([]);
+    // A sheet opened from that sheet is in the flow too.
+    await go("sheet");
+    await opened.settle();
+    expect(tips()).toEqual([]);
+    await go("profile");
+    await expect.poll(opened.location).toBe(PROFILE);
+    await opened.settle();
+    expect(tips()).toEqual([]);
+    await go("medications");
+    await expect.poll(opened.location).toBe(MEDICATIONS);
+    await opened.settle();
+    expect(tips()).toEqual([]);
+    // Leaving it isn't a dismissal.
+    await go("timeline");
+    await expect.element(tip()).toBeVisible();
+    expect(localStorage.getItem(DISMISSED)).toBeNull();
+    // A sheet over the timeline keeps it.
+    await go("timelineSheet");
+    await expect.poll(opened.location).toBe(TIMELINE_SHEET);
+    await expect.element(tip()).toBeVisible();
+  });
+
+  test("on the setup page", async () => {
+    device(IPHONE);
+    await open(SETUP);
     expect(tips()).toEqual([]);
     await go("timeline");
     await expect.element(tip()).toBeVisible();
@@ -252,6 +315,67 @@ describe("its buttons", () => {
     await expect.poll(currentInstallWay).toBeNull();
     expect(localStorage.getItem(DISMISSED)).toBeNull();
   });
+
+  test("Show me how opens the steps in a sheet and counts as seen: closed, it stays away, on a remount too", async () => {
+    device(IPHONE);
+    const first = await open();
+    await userEvent.click(button("how"));
+    const sheet = page.getByRole("dialog", { name: textOf(setup)("install.title") });
+    await expect.element(sheet).toBeVisible();
+    await expect.element(sheet.getByRole("listitem").first()).toBeVisible();
+    await expect.element(tip()).not.toBeInTheDocument();
+    expect(localStorage.getItem(DISMISSED)).not.toBeNull();
+    expect(pending()).toBeNull();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(sheet).not.toBeInTheDocument();
+    await first.settle();
+    expect(tips()).toEqual([]);
+    await first.screen.unmount();
+    await open();
+    expect(tips()).toEqual([]);
+  });
+
+  test.each(["no-preference", "reduce"])(
+    "Back with the steps open leaves the page and closes them for good (prefers-reduced-motion: %s)",
+    async (value) => {
+      const media = (features: object[]) =>
+        (cdp() as unknown as { send: (method: string, params: object) => Promise<unknown> }).send(
+          "Emulation.setEmulatedMedia",
+          { features },
+        );
+      onTestFinished(async () => void (await media([])));
+      await media([{ name: "prefers-reduced-motion", value }]);
+      fixClock();
+      device(IPHONE);
+      const opened = await open(PROFILE);
+      await go("timeline");
+      await userEvent.click(button("how"));
+      const sheet = page.getByRole("dialog", { name: textOf(setup)("install.title") });
+      await expect.element(sheet).toBeVisible();
+
+      document.querySelector<HTMLElement>("[data-back]")?.click();
+      await expect
+        .poll(() => {
+          vi.advanceTimersByTime(50);
+          return opened.location();
+        })
+        .toBe(PROFILE);
+      await opened.settle();
+      // Long past the moment a sheet its caller kept open would come back.
+      vi.advanceTimersByTime(2_000);
+      await opened.settle();
+      expect(sheet.elements()).toEqual([]);
+
+      // Seen once, by Show me how: back on the timeline, neither the tip nor the steps return.
+      await go("timeline");
+      await expect.poll(opened.location).toBe(TIMELINE);
+      await opened.settle();
+      expect(tips()).toEqual([]);
+      expect(sheet.elements()).toEqual([]);
+      expect(localStorage.getItem(DISMISSED)).not.toBeNull();
+      expect(pending()).toBeNull();
+    },
+  );
 
   test("Never is pending in the settings", async () => {
     device(IPHONE);
@@ -323,20 +447,17 @@ describe("its buttons", () => {
   });
 });
 
-test.each([appUrls.setupInstall(TEST_GROUP.id), appUrls.welcomeInstall(TEST_GROUP.id)])(
-  "opening %s counts as seen",
-  async (url) => {
-    device(IPHONE);
-    const opened = await open(url);
-    expect(tips()).toEqual([]);
-    expect(localStorage.getItem(DISMISSED)).not.toBeNull();
-    await go("timeline");
-    await expect.poll(opened.location).toBe(TIMELINE);
-    await opened.settle();
-    expect(tips()).toEqual([]);
-    await expect.element(page.getByRole("link", { name: "To setup" })).toBeVisible();
-  },
-);
+test.each([appUrls.setupInstall(TEST_GROUP.id), WELCOME])("opening %s counts as seen", async (url) => {
+  device(IPHONE);
+  const opened = await open(url);
+  expect(tips()).toEqual([]);
+  expect(localStorage.getItem(DISMISSED)).not.toBeNull();
+  await go("timeline");
+  await expect.poll(opened.location).toBe(TIMELINE);
+  await opened.settle();
+  expect(tips()).toEqual([]);
+  await expect.element(page.getByRole("link", { name: "To setup" })).toBeVisible();
+});
 
 test("a prompt refused on an install page brings no tip after it", async () => {
   device(ANDROID_CHROME);

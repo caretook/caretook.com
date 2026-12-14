@@ -64,8 +64,6 @@ export type ScreenshotRef = {
   name: ScreenshotName;
   /** What the picture shows, for screen readers (not "screenshot of…"). */
   alt: string;
-  /** A short visible caption. */
-  caption?: string;
 };
 
 /** A picture's sources: a `srcset` per theme, and the light 420 URL as the plain `src`. */

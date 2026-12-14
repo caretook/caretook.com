@@ -84,7 +84,8 @@ const open = ({
   });
 };
 
-afterEach(() => {
+afterEach(async () => {
+  await page.viewport(420, 900);
   localStorage.removeItem(SETTINGS_KEY);
   localStorage.removeItem(`caretook:settings-pending:${TEST_USER.id}`);
   localStorage.removeItem(TOGGLE_KEY);
@@ -138,8 +139,11 @@ describe("the easy view", () => {
     const list = document.querySelector("[data-easy-list]")!;
     expect(section.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const chips = section.parentElement!.nextElementSibling!;
-    expect(chips.querySelector('button[aria-label="Search entries"]')).not.toBeNull();
-    expect(chips.querySelector("button[data-filter-button]")?.getAttribute("aria-label")).toBe("Filter");
+    // Easy mode's three toolbar buttons carry their word and are 44px tall.
+    const toolbar = [...chips.querySelectorAll<HTMLButtonElement>("button")].slice(0, 3);
+    expect(toolbar.map((b) => b.textContent?.trim())).toEqual(["Filter", "Date", "Search"]);
+    for (const b of toolbar) expect(b.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+    expect(chips.querySelector("button[data-filter-button]")?.textContent?.trim()).toBe("Filter");
     // No View options in the easy view's toolbar (the full view's sits at its end).
     expect(chips.querySelector('button[aria-label="View options"]')).toBeNull();
     expect(chips.nextElementSibling).toBe(list);
@@ -178,6 +182,38 @@ describe("the easy view", () => {
     await userEvent.click(userButton());
     await expect.poll(menuItems).toEqual(["Settings", "Full app", "Sign out"]);
     await userEvent.keyboard("{Escape}");
+  });
+
+  test("at 390px the Filter, Date and Search buttons fit the page, and each opens what it opened", async () => {
+    await page.viewport(390, 900);
+    await open({ easyMode: true });
+    await waitUntil(isEasy, "the easy view");
+    const chips = document.querySelector("[data-timeline-filters]")!;
+    const toolbar = [...chips.querySelectorAll<HTMLButtonElement>("button")].slice(0, 3);
+    expect(toolbar.map((b) => b.textContent?.trim())).toEqual(["Filter", "Date", "Search"]);
+    for (const b of toolbar) {
+      expect(b.scrollWidth).toBeLessThanOrEqual(b.clientWidth);
+      expect(b.getBoundingClientRect().right).toBeLessThanOrEqual(document.documentElement.clientWidth);
+    }
+
+    // Search: the field opens and takes focus; its button says it is expanded.
+    await userEvent.click(page.getByRole("button", { name: "Search" }));
+    await waitUntil(
+      () => document.activeElement?.matches("[data-search-field]") ?? false,
+      "the search field",
+    );
+    await expect
+      .element(page.getByRole("button", { name: "Search" }))
+      .toHaveAttribute("aria-expanded", "true");
+
+    // Date: the day dialog.
+    await userEvent.click(page.getByRole("button", { name: "Date" }));
+    await expect.element(page.getByRole("dialog", { name: "Go to a day" })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+
+    // Filter: the filter sheet.
+    await userEvent.click(page.getByRole("button", { name: "Filter" }));
+    await expect.element(page.getByRole("dialog", { name: "Filter entries" })).toBeVisible();
   });
 
   test("a day header names the care period: today's, a past day's, and none outside any period", async () => {

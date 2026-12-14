@@ -1,7 +1,8 @@
 import { wordsOf } from "@caretook/data/i18n";
 import { serverText } from "@caretook/data/i18n/server";
 import { describe, expect, it } from "vitest";
-import { leadChoices, withLead } from "./reminderChoices";
+import { clockText, REMINDER_LEADS } from "@caretook/data/domain";
+import { leadChoices, leadLabel, withLead } from "./reminderChoices";
 
 describe("the Reminders card's leads", () => {
   it("labels each lead and holds the others back once three are picked", () => {
@@ -20,12 +21,26 @@ describe("the Reminders card's leads", () => {
   it("labels them in the words it's given", () => {
     const spanish = wordsOf(serverText("es", { throwOnMissing: true }), "es");
     expect(leadChoices([], spanish).map((c) => c.label)).toEqual([
-      "La noche anterior, a las 18:00",
-      "La mañana del mismo día, a las 7:00",
+      `La noche anterior, a las ${clockText("18:00", spanish)}`,
+      `La mañana del mismo día, a las ${clockText("07:00", spanish)}`,
       "2 h antes",
       "1 h antes",
       "30 min antes",
     ]);
+  });
+
+  it("leaves no placeholder in any lead's label, and reads the two timed ones by the locale", () => {
+    const english = wordsOf(serverText("en", { throwOnMissing: true }), "en", "en-US");
+    const spanish = wordsOf(serverText("es", { throwOnMissing: true }), "es", "es-ES");
+    for (const words of [undefined, english, spanish])
+      for (const lead of REMINDER_LEADS) expect(leadLabel(lead, words)).not.toContain("{{");
+    expect(leadLabel("eveningBefore", english)).toBe(`The evening before, at ${clockText("18:00", english)}`);
+    expect(leadLabel("morningOf", english)).toBe(`The morning of, at ${clockText("07:00", english)}`);
+    expect(leadLabel("morningOf", spanish)).toBe(
+      `La mañana del mismo día, a las ${clockText("07:00", spanish)}`,
+    );
+    expect(clockText("18:00", english)).not.toBe(clockText("18:00", spanish));
+    expect(leadLabel(60, english)).toBe("1 h before");
   });
 
   it("adds and removes a lead in order, and never past three", () => {

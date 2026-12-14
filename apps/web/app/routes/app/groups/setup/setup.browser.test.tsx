@@ -1,27 +1,35 @@
 import type { DeviceOptions } from "../../../../../test/device";
 import type { GroupRole } from "../../../../../test/fixtures";
+import type { GroupSetupStep } from "~/lib/app-shell/groupSetup";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../../test/device";
-import { condition, fx, recordTag, tag, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
+import {
+  condition,
+  fx,
+  recordTag,
+  tag,
+  TEST_GROUP,
+  TEST_RECIPIENT,
+  TEST_USER,
+} from "../../../../../test/fixtures";
 import { found } from "../../../../../test/found";
+import { getByCss } from "../../../../../test/locators";
 import * as profileAllergies from "../profile/allergies/route";
+import * as profileEditCondition from "../profile/conditions/edit/route";
 import * as profileNewCondition from "../profile/conditions/new/route";
+import * as profileViewCondition from "../profile/conditions/view/route";
 import * as profile from "../profile/route";
 import * as timeline from "../timeline/route";
 import { GROUP_SETUP_STEPS, groupSetupFinished } from "~/lib/app-shell/groupSetup";
 import { readSetupFacts } from "~/lib/app-shell/gettingStarted.sync";
-import { appUrls } from "~/lib/app-shell/appUrls";
 import { resetInstall, watchInstall } from "~/lib/app-shell/install";
-import { tryJotLines } from "~/components/quick-entry/quickEntryCopy";
 import * as install from "./install/route";
-import { jot as jotText, setup as setupText } from "@caretook/data/i18n";
+import { setup as setupText } from "@caretook/data/i18n";
 import { installSteps as stepsOf } from "~/components/install/installCopy";
 import { textOf } from "~/lib/i18n/text";
-import * as jot from "./jot/route";
 import * as layout from "./layout/route";
-import { SETUP_STEP_META } from "./layout/setupPages";
 import * as medications from "./medications/route";
 import * as period from "./period/route";
 import * as setupProfile from "./profile/route";
@@ -30,10 +38,10 @@ import * as step from "./step/route";
 
 // The setup pages on the test device (offline): the providers step adds and
 // lists (with tags), the whole flow (no known allergies and a condition, a
-// medication prescribed by the provider just added, a period at a new place,
-// then Next to Try Jot and the Timeline, finished), on a phone
-// the install page between those two, Later lands on the Timeline with
-// `opened` pending, an unknown step goes to the first, and anyone who doesn't
+// medication with only the essentials (no prescriber), a period at a new place,
+// then Next to the Timeline, finished), on a phone
+// the install page between those two, Later near the top of every page, landing
+// on the Timeline with `opened` pending, an unknown step goes to the first, and anyone who doesn't
 // set the group up is sent to the Timeline. All names are fictional.
 
 const ROUTES = [
@@ -45,7 +53,6 @@ const ROUTES = [
       { path: "/app/groups/:groupId/setup/profile", module: setupProfile },
       { path: "/app/groups/:groupId/setup/medications", module: medications },
       { path: "/app/groups/:groupId/setup/period", module: period },
-      { path: "/app/groups/:groupId/setup/jot", module: jot },
       { path: "/app/groups/:groupId/setup/install", module: install },
       { path: "/app/groups/:groupId/setup/:step?", module: step },
     ],
@@ -56,6 +63,8 @@ const ROUTES = [
     children: [
       { path: "/app/groups/:groupId/profile/allergies", module: profileAllergies },
       { path: "/app/groups/:groupId/profile/conditions/new", module: profileNewCondition },
+      { path: "/app/groups/:groupId/profile/conditions/:conditionId", module: profileViewCondition },
+      { path: "/app/groups/:groupId/profile/conditions/:conditionId/edit", module: profileEditCondition },
     ],
   },
   { path: "/app/groups/:groupId/timeline", module: timeline },
@@ -112,18 +121,34 @@ const option = (text: string) =>
   [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
     (o) => o.firstElementChild?.textContent === text,
   );
-const next = () => userEvent.click(page.getByRole("link", { name: "Next" }));
+const stepTitle = (step: GroupSetupStep) =>
+  textOf(setupText)(`steps.${step}.title`, { name: TEST_RECIPIENT.preferredName });
+/** Press Next, which names the step it opens (`to`); with none, it's the last step's or the install page's. */
+const next = (to?: GroupSetupStep) => {
+  const t = textOf(setupText);
+  const name = to ? t("frame.nextStep", { step: t(`steps.${to}.label`) }) : t("frame.next");
+  return userEvent.click(page.getByRole("link", { name }));
+};
 
-const lines = () => [...document.querySelectorAll("[data-try-line]")].map((line) => line.textContent);
+describe("a condition's sheets", () => {
+  test("opened from the profile step, then its Edit: the edit address still carries setupFlow", async () => {
+    const sore = condition({ name: "Long COVID" });
+    const device = await open(`${BASE}/setup/profile`, "owner", { fixtures: [sore] });
+    await userEvent.click(await found(() => document.querySelector(`[data-condition="${sore.id}"] a`)));
+    await expect.poll(device.location).toBe(`${BASE}/profile/conditions/${sore.id}`);
+    expect(device.locationState()).toMatchObject({ setupFlow: true });
+    await userEvent.click(await found(() => document.querySelector("[data-edit-condition]")));
+    await expect.poll(device.location).toBe(`${BASE}/profile/conditions/${sore.id}/edit`);
+    expect(device.locationState()).toMatchObject({ setupFlow: true });
+  });
+});
 
 describe("the whole flow", () => {
-  test("no known allergies and a condition, a medication by the provider just added, a period at a new place; each step done, Next to Try Jot with lines naming them, and Next finishes on the Timeline", async () => {
+  test("no known allergies and a condition, a medication with only the essentials, a period at a new place; each step done, and Next finishes on the Timeline", async () => {
     const device = await open(SETUP, "owner");
 
-    // 1. Providers: the form has no Cancel; an added provider is listed, with a fresh form.
-    await expect
-      .element(page.getByRole("heading", { name: SETUP_STEP_META.providers.title, level: 1 }))
-      .toBeVisible();
+    // 1. Providers: the form has no Cancel; an added provider is listed above a fresh form.
+    await expect.element(page.getByRole("heading", { name: stepTitle("providers"), level: 1 })).toBeVisible();
     expect(addedList()).toBeNull();
     expect(document.querySelector("[data-form-cancel]")).toBeNull();
     await userEvent.fill(page.getByRole("textbox", { name: "Name" }), "Dr. Imani Castellanos");
@@ -137,14 +162,13 @@ describe("the whole flow", () => {
     );
     expect(providerRows.map((r) => r.name)).toEqual(["Dr. Imani Castellanos"]);
     await expect.poll(() => stepDone("providers")).toBe(true);
-    expect(document.querySelector("[data-setup-jot]")).toBeNull();
-    await next();
+    const providerForm = await found(() => form("data-provider-form"));
+    expect(addedList()?.compareDocumentPosition(providerForm)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    await next("profile");
 
     // 2. Allergies and conditions, as on the Profile.
     await expect.poll(device.location).toBe(`${BASE}/setup/profile`);
-    await expect
-      .element(page.getByRole("heading", { name: SETUP_STEP_META.profile.title, level: 1 }))
-      .toBeVisible();
+    await expect.element(page.getByRole("heading", { name: stepTitle("profile"), level: 1 })).toBeVisible();
     expect(stepDone("profile")).toBe(false);
     await userEvent.click(await found(() => document.querySelector("[data-record-no-known]")));
     await expect.poll(() => document.querySelector("[data-no-known-allergies]")).not.toBeNull();
@@ -169,35 +193,38 @@ describe("the whole flow", () => {
       .poll(() => document.querySelector("[data-setup-page] [data-condition-name]")?.textContent)
       .toBe("Long COVID");
     await expect.poll(() => stepDone("profile")).toBe(true);
-    expect(document.querySelector("[data-setup-jot]")).toBeNull();
-    await next();
+    await next("medications");
 
-    // 3. Medications: the prescriber picker has the provider from step 1.
+    // 3. Medications: only the essentials (no tabs, no prescriber), a refused save focuses the name,
+    // and what's added sits above the form.
     await expect.poll(device.location).toBe(`${BASE}/setup/medications`);
     const medForm = () => form("data-medication-form");
+    await found(() => medForm());
+    expect(medForm()?.querySelector('[role="tablist"], [data-provider-picker]')).toBeNull();
+    await userEvent.click(page.getByRole("button", { name: "Add medication" }));
+    await expect.poll(() => document.activeElement).toBe(medForm()?.querySelector('[name="name"]'));
     await userEvent.fill(
       await found(() => medForm()?.querySelector<HTMLInputElement>('[name="name"]')),
       "Sertraline",
     );
-    await userEvent.click(
-      await found(() =>
-        medForm()?.querySelector<HTMLInputElement>(
-          '[data-provider-picker="prescriber"] input[role="combobox"]',
-        ),
-      ),
-    );
-    await userEvent.keyboard("Imani");
-    await userEvent.click(await found(() => option("Dr. Imani Castellanos")));
     expect(document.querySelector("[data-form-cancel]")).toBeNull();
+    // The name's suggestions close first: while open they hide the rest of the page.
+    await userEvent.keyboard("{Escape}");
     await userEvent.click(page.getByRole("button", { name: "Add medication" }));
     await expect.poll(() => stepDone("medications")).toBe(true);
-    expect(document.querySelector("[data-setup-jot]")).toBeNull();
     await expect.element(page.getByRole("link", { name: "Sertraline" })).toBeVisible();
-    const [med] = await device.query<{ prescriber: string }>(
-      "SELECT p.name AS prescriber FROM medication m JOIN provider p ON p.id = m.prescriber_id WHERE m.name = 'Sertraline'",
-    );
-    expect(med?.prescriber).toBe("Dr. Imani Castellanos");
-    await next();
+    const addedFirst =
+      (document.querySelector("[data-setup-added]")?.compareDocumentPosition(medForm() ?? document.body) ??
+        0) & Node.DOCUMENT_POSITION_FOLLOWING;
+    expect(addedFirst).toBeTruthy();
+    const [med] = await device.query<{
+      prescriber_id: string | null;
+      pharmacy_id: string | null;
+      form: string | null;
+      refills_left: number | null;
+    }>("SELECT prescriber_id, pharmacy_id, form, refills_left FROM medication WHERE name = 'Sertraline'");
+    expect(med).toMatchObject({ prescriber_id: null, pharmacy_id: null, form: null, refills_left: null });
+    await next("period");
 
     // 4. A care period at a new place (the step starts on Home, date only).
     await expect.poll(device.location).toBe(`${BASE}/setup/period`);
@@ -220,65 +247,17 @@ describe("the whole flow", () => {
     expect(document.querySelector("[data-form-cancel]")).toBeNull();
     await userEvent.click(page.getByRole("button", { name: "Save period" }));
     await expect.poll(() => stepDone("period")).toBe(true);
-    expect(document.querySelector("[data-setup-jot]")).toBeNull();
     const [made] = await device.query<{ type: string; place: string }>(
       "SELECT c.type, p.name AS place FROM care_period c JOIN provider p ON p.id = c.place_provider_id",
     );
     expect(made).toEqual({ type: "hospital", place: "Lakeview Medical" });
     expect(GROUP_SETUP_STEPS.map(stepDone)).toEqual([true, true, true, true]);
 
-    // The last step's Next goes to Try Jot: lines from the records just added, no step of its own.
-    await next();
-    await expect.poll(device.location).toBe(JOT_PAGE);
-    await expect
-      .element(page.getByRole("heading", { name: jotText.text.tryJot.title, level: 1 }))
-      .toBeVisible();
-    await expect.poll(lines).toEqual(
-      tryJotLines({
-        providers: [{ name: "Dr. Imani Castellanos", type: "clinician" }],
-        medications: [{ name: "Sertraline" }],
-        conditions: [{ id: "", name: "Long COVID", status: "active", sinceYear: null, sinceMonth: null }],
-      }),
-    );
-    expect(lines()).toHaveLength(4);
-    expect(GROUP_SETUP_STEPS.map(stepDone)).toEqual([true, true, true, true]);
-
-    // Its Next finishes on the Timeline, with the flow finished.
+    // The last step's Next goes to the Timeline (no install way on a computer), with the flow finished.
     await next();
     await expect.poll(device.location).toBe(TIMELINE);
     const { setup } = await readSetupFacts(device.db, TEST_GROUP.id, TEST_USER.id);
     expect(groupSetupFinished(setup)).toBe(true);
-  });
-});
-
-describe("Try Jot", () => {
-  const steps = () =>
-    [...document.querySelectorAll<HTMLElement>("[data-setup-step]")].map((s) => s.dataset.setupStep);
-
-  test("is no step (steps stay, none current, ticked or counted), opens saved, and links to what Jot can do", async () => {
-    await open(JOT_PAGE, "owner");
-    await found(() => document.querySelector("[data-try-jot]"));
-    expect(steps()).toEqual([...GROUP_SETUP_STEPS]);
-    expect(GROUP_SETUP_STEPS.map(stepDone)).toEqual([false, false, false, false]);
-    expect(document.querySelector('[data-setup-step] [aria-current="step"]')).toBeNull();
-    expect(document.querySelector("[data-setup-progress] p")).toBeNull();
-    await expect.poll(() => pending()?.groupSetup?.[TEST_GROUP.id]?.opened).toBe(true);
-    const link = await found(() => document.querySelector("a[data-setup-jot]"));
-    expect(link.getAttribute("href")).toBe(appUrls.jotHelp(TEST_GROUP.id));
-  });
-
-  test("a tapped line fills the box and waits; Save writes it and stays", async () => {
-    const device = await open(JOT_PAGE, "owner", { fixtures: condition({ name: "Asthma" }) });
-    const count = () => device.query("SELECT id FROM timeline_entry WHERE kind = 'note'");
-    const line = await found(() => document.querySelector<HTMLElement>("[data-try-line]"));
-    await userEvent.click(line);
-    const box = await found(() => document.querySelector<HTMLTextAreaElement>("[data-try-jot] textarea"));
-    await expect.poll(() => box.value).toBe(line.textContent);
-    expect(await count()).toEqual([]);
-    await userEvent.click(page.getByRole("button", { name: /^Save/ }));
-    await expect.poll(count).toHaveLength(1);
-    await device.settle();
-    expect(device.location()).toBe(JOT_PAGE);
   });
 });
 
@@ -326,10 +305,9 @@ describe("the install page", () => {
     Reflect.deleteProperty(navigator, "userAgent");
   });
 
-  test("on an iPhone, Try Jot's Next reaches it with the Share steps, no step of its own; Next finishes on the Timeline", async () => {
+  test("on an iPhone, the period step's Next reaches it with the Share steps, no step of its own; Next finishes on the Timeline", async () => {
     phone(IPHONE);
-    const device = await open(JOT_PAGE, "owner");
-    await found(() => document.querySelector("[data-try-jot]"));
+    const device = await open(`${BASE}/setup/period`, "owner");
     await next();
     await expect.poll(device.location).toBe(INSTALL_PAGE);
     await expect
@@ -339,15 +317,13 @@ describe("the install page", () => {
     expect(shown()).toBe(GROUP_SETUP_STEPS.length);
     expect(GROUP_SETUP_STEPS.map(stepDone)).toEqual([false, false, false, false]);
     expect(document.querySelector("[data-setup-progress] p")).toBeNull();
-    expect(document.querySelector("[data-setup-jot]")).toBeNull();
     await next();
     await expect.poll(device.location).toBe(TIMELINE);
   });
 
-  test("in iOS Chrome, Try Jot's Next goes straight to the Timeline", async () => {
+  test("in iOS Chrome, the period step's Next goes straight to the Timeline", async () => {
     phone(IOS_CHROME);
-    const device = await open(JOT_PAGE, "owner");
-    await found(() => document.querySelector("[data-try-jot]"));
+    const device = await open(`${BASE}/setup/period`, "owner");
     await next();
     await expect.poll(device.location).toBe(TIMELINE);
   });
@@ -386,22 +362,53 @@ describe("the install page", () => {
 });
 
 describe("Later", () => {
-  test.each([
-    ["the first step", SETUP],
-    ["Try Jot", appUrls.setupJot(TEST_GROUP.id)],
-  ])("from %s lands on the Timeline, with opened saved pending", async (_, url) => {
-    const device = await open(url, "owner");
-    await expect.poll(setupPage).not.toBeNull();
-    await expect.poll(() => pending()?.groupSetup?.[TEST_GROUP.id]?.opened).toBe(true);
-    await userEvent.click(page.getByRole("link", { name: "Later, take me to Caretook!" }));
-    await expect.poll(device.location).toBe(TIMELINE);
-    expect(pending()?.groupSetup?.[TEST_GROUP.id]?.opened).toBe(true);
-  });
+  const LONG_NAME = "Great-Grandmother Wilhelmina Featherstonehaugh";
+  const later = () => getByCss("[data-setup-later]");
+  /** On the page's upper half (leaving room for the app's bar) and inside its width, without scrolling. */
+  const laterOnFirstScreen = () => {
+    const box = later().element().getBoundingClientRect();
+    expect(box.bottom + window.scrollY).toBeLessThan(window.innerHeight / 2);
+    expect(box.left).toBeGreaterThanOrEqual(0);
+    expect(box.right).toBeLessThanOrEqual(window.innerWidth);
+  };
+
+  test.each<[string, string, readonly GroupSetupStep[]]>([
+    ["each step, then the last", SETUP, GROUP_SETUP_STEPS],
+    ["the install page", INSTALL_PAGE, []],
+  ])(
+    "on a phone, near the top of %s; it lands on the Timeline, with opened saved pending",
+    async (_, url, steps) => {
+      const device = await open(url, "owner", {
+        width: 390,
+        height: 844,
+        fixtures: [fx.recipient({ preferredName: LONG_NAME })],
+      });
+      for (const [i, id] of steps.entries()) {
+        await expect.poll(() => setupPage()?.getAttribute("data-setup-page")).toBe(id);
+        // Every step's title or description says the person's name.
+        expect(document.querySelector("[data-setup-page] > header")?.textContent).toContain(LONG_NAME);
+        laterOnFirstScreen();
+        const onward = steps[i + 1];
+        if (onward) await next(onward);
+      }
+      laterOnFirstScreen();
+      await expect.poll(() => pending()?.groupSetup?.[TEST_GROUP.id]?.opened).toBe(true);
+      await userEvent.click(later());
+      await expect.poll(device.location).toBe(TIMELINE);
+      expect(pending()?.groupSetup?.[TEST_GROUP.id]?.opened).toBe(true);
+    },
+  );
 });
 
 describe("who gets the pages", () => {
   test("an unknown step goes to the first", async () => {
     const device = await open(`${BASE}/setup/bogus`, "owner");
+    await expect.poll(device.location).toBe(SETUP);
+    await expect.poll(setupPage).not.toBeNull();
+  });
+
+  test("the removed Try Jot URL goes to the first step, as any unknown step", async () => {
+    const device = await open(JOT_PAGE, "owner");
     await expect.poll(device.location).toBe(SETUP);
     await expect.poll(setupPage).not.toBeNull();
   });
@@ -412,13 +419,6 @@ describe("who gets the pages", () => {
     ["a viewer", "viewer"],
   ] as const)("%s opening the URL lands on the Timeline, recording nothing", async (_, role) => {
     const device = await open(SETUP, role, { after: true });
-    await expect.poll(device.location).toBe(TIMELINE);
-    expect(setupPage()).toBeNull();
-    expect(pending()).toBeNull();
-  });
-
-  test("an invited caretaker opening Try Jot lands on the Timeline, recording nothing", async () => {
-    const device = await open(JOT_PAGE, "caretaker", { after: true });
     await expect.poll(device.location).toBe(TIMELINE);
     expect(setupPage()).toBeNull();
     expect(pending()).toBeNull();

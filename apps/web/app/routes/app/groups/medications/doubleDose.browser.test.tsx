@@ -18,7 +18,11 @@ import {
   OPEN_DIALOG,
   SCHEDULE,
 } from "./medicationWorld";
-import { clockTime } from "@caretook/data/schema";
+import { clockText } from "@caretook/data/domain";
+import { activeWords } from "~/lib/i18n/useWords";
+
+/** A stored time as the app writes it: the AM and PM or 24-hour clock of the language. */
+const clockTime = (time: string) => clockText(time, activeWords());
 
 // A double dose called out (B-606): a slot given twice reads "Given twice:
 // 9:55 and 9:58" beside a warning badge on Today's row, on its pass's card

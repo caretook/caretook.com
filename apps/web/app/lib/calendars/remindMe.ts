@@ -5,8 +5,8 @@ import type { TimedEntry } from "../appointments/upcoming";
 
 import { isUpcoming } from "../appointments/upcoming";
 import { REMINDER_LEADS } from "@caretook/data/domain";
-import { connections, labelWords } from "@caretook/data/i18n";
-import { reminderLead } from "@caretook/data/labels/calendars";
+import { connections } from "@caretook/data/i18n";
+import { leadLabel } from "./reminderChoices";
 import { activeWords } from "../i18n/useWords";
 
 // The "Remind me" sheet's pure parts: when an entry
@@ -24,7 +24,7 @@ export const canRemind = (entry: TimedEntry & { kind: string; rescheduledTo?: st
 
 /** The leads' labels, a run of facts joined with " · ". */
 const list = (leads: readonly ReminderLead[], words: Words) =>
-  leads.map((lead) => labelWords({ reminderLead }, `${lead}`, words)).join(" · ");
+  leads.map((lead) => leadLabel(lead, words)).join(" · ");
 
 /** The leads that will send: the member's own plus an extra, in lead order, none when reminders are off. */
 export const effectiveLeads = (choice: RemindChoice, settings: RemindSettings): ReminderLead[] => {

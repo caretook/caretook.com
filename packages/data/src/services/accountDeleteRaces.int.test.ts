@@ -15,6 +15,7 @@ import {
   careGroupJoinRequestSchema,
   careGroupMemberSchema,
   careGroupSchema,
+  emailSuppressionSchema,
   notificationOutboxSchema,
   userSchema,
 } from "../db/schema";
@@ -26,6 +27,7 @@ import {
   careGroupInviteService,
   careGroupMemberService,
   careGroupService,
+  emailSuppressionService,
   joinRequestService,
 } from ".";
 
@@ -415,6 +417,39 @@ describe("deleting an account while its membership changes", () => {
       await expectGone(s.maker);
     });
   }
+});
+
+describe("deleting an account while staff clear its address's suppression", () => {
+  const suppressed = async () => {
+    const who = await createUser("bounced");
+    const support = await createUser("bounced-support", "support");
+    const eventId = `msg_${randomUUID()}`;
+    ok(await emailSuppressionService.suppress(who.user.email, "bounce", eventId));
+    const ofEvent = eq(emailSuppressionSchema.eventId, eventId);
+    const clear = () =>
+      emailSuppressionService.clear(support.ctx, { address: who.user.email, reason: "Mailbox fixed" });
+    const expectBlanked = async () => {
+      await expectGone(who);
+      const rows = await getDb().select().from(emailSuppressionSchema).where(ofEvent);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ address: "", clearReason: null, clearedBy: support.user.id });
+      expect(rows[0]!.clearedAt).not.toBeNull();
+    };
+    const lockRow = sql`SELECT 1 FROM ${emailSuppressionSchema} WHERE ${ofEvent} FOR UPDATE`;
+    return { who, clear, lockRow, expectBlanked };
+  };
+
+  it("waits for the clear, then blanks the row it left", async () => {
+    const { who, clear, lockRow, expectBlanked } = await suppressed();
+    expect(await race(lockRow, clear, remove(who))).toEqual(["ok", "ok"]);
+    await expectBlanked();
+  });
+
+  it("first: the clear then finds no account and keeps no address", async () => {
+    const { who, clear, expectBlanked } = await suppressed();
+    expect(await race(await lockMail(who), remove(who), clear)).toEqual(["ok", "ok"]);
+    await expectBlanked();
+  });
 });
 
 describe("deleting an account that a deadlock undoes", () => {

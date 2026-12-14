@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import { JOT } from "~/components/quick-entry/quickEntryCopy";
 
-import { MARKETING_ICONS } from "../sections/icons";
 import { MARKETING_LINKS } from "../site/pages";
 import { content as faq } from "../faq/content";
 import { homeContent } from "../home/content";
@@ -49,20 +48,19 @@ describe("features content", () => {
   });
 
   // The app calls quick entry Jot, so the marketing pages do too.
-  it("names Jot in the quick entry block and home's quick entry item", () => {
+  it("names Jot in the quick entry block and home's Jot view", () => {
     const quick = featureSections.find((s) => s.id === "quick-entry");
     expect([quick?.heading, ...(quick?.paragraphs ?? [])].join(" ")).toMatch(new RegExp(`\\b${JOT}\\b`));
-    const jot = homeContent.helps.items.find((i) => i.icon === "quickEntry");
-    expect(jot?.title).toMatch(new RegExp(`\\b${JOT}\\b`, "i"));
+    const jot = homeContent.tour.views.find((v) => v.id === "jot");
+    expect(jot?.label).toMatch(new RegExp(`\\b${JOT}\\b`, "i"));
   });
 
-  it("gives every section a heading, text and a known icon", () => {
+  it("gives every section a heading and text", () => {
     for (const s of featureSections) {
       expect(s.id).toMatch(/^[a-z][a-z-]*$/);
       expect(nonEmpty(s.heading)).toBe(true);
       expect(s.paragraphs.length).toBeGreaterThan(0);
       for (const p of s.paragraphs) expect(nonEmpty(p)).toBe(true);
-      expect(MARKETING_ICONS).toHaveProperty(s.icon);
     }
   });
 
@@ -87,9 +85,8 @@ describe("features content", () => {
     }
   });
 
-  it("shows the care booklet with a known icon and no unshipped sheet", () => {
+  it("shows the care booklet with no unshipped sheet", () => {
     const booklet = featureSections.find((s) => s.id === "booklet");
-    expect(MARKETING_ICONS).toHaveProperty(booklet?.icon ?? "");
     expect(strings(booklet).join(" ")).not.toMatch(/as-needed|visit notes|timeline sheet/i);
   });
 
@@ -100,14 +97,10 @@ describe("features content", () => {
   });
 
   // The app's word for a calendar item is "event" (docs/domain/appointments.md).
-  // One exception: the body of home's planner item, whose wording is the
-  // user's (card a1680, 2026-12-11).
-  // The other exception: the paragraphs of four features sections, also the
+  // The one exception: the paragraphs of four features sections, also the
   // user's words (card a1687, 2026-12-11).
   it("says event or visit, never appointment, on features and home", () => {
-    const planner = homeContent.helps.items.find((i) => i.icon === "planner");
-    const home = strings(homeContent).filter((text) => text !== planner?.body);
-    expect(home).toHaveLength(strings(homeContent).length - 1);
+    const home = strings(homeContent);
     const theirs = ["notes-together", "planner", "todos", "assistants"];
     const features = featureSections.filter((s) => theirs.includes(s.id));
     expect(features.map((s) => s.id).sort()).toEqual([...theirs].sort());

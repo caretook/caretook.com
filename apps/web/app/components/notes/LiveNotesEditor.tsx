@@ -12,7 +12,7 @@ import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { Bold, Heading2, ImagePlus, Italic, List, ListOrdered, Maximize2, Minimize2 } from "lucide-react";
 import { useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { Button, IconButton, Message, TITLE_SECTION } from "~/components/ui";
+import { Button, EmptyState, IconButton, Message, TITLE_SECTION } from "~/components/ui";
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
 import { bindNoteDoc, createNoteDoc } from "~/lib/live-notes/notes.sync";
@@ -84,6 +84,11 @@ export type LiveNotesEditorHandle = {
  * its bar headed by the given `title` and `aside` (B-962; on the page the
  * bar has no title, the page has its heading); the button again or Escape
  * brings it back, focus on the button.
+ *
+ * Without `canWrite`, on the page, it reads as plain text: no box around it
+ * (`data-note-plain`), the full-screen button alone above the text's end,
+ * and "No text yet" in place of an empty document. Full screen looks the
+ * same for everyone.
  */
 export function LiveNotesEditor({
   label,
@@ -190,7 +195,9 @@ export function LiveNotesEditor({
         "aria-multiline": "true",
         role: "textbox",
         ...(canWriteRef.current ? {} : { "aria-readonly": "true" }),
-        class: "live-notes min-h-[50vh] px-4 py-3 outline-none",
+        // Plain by CSS, from the frame: these are read only on an editor update, and the role is live.
+        class:
+          "live-notes min-h-[50vh] px-4 py-3 outline-none in-data-note-plain:min-h-0 in-data-note-plain:p-0",
       }),
     },
   });
@@ -204,6 +211,11 @@ export function LiveNotesEditor({
 
   // Full screen moves the frame, not the editor: its document and selection stay.
   const [full, setFull] = useState(false);
+  // A note you can't edit has no box on the page.
+  const plain = !canWrite && !full;
+  // Read from `editor`, not the selector's argument: that is null until the first transaction after
+  // the editor is made, and a document nobody touches has none. Null: no editor yet.
+  const isEmpty = useEditorState({ editor, selector: () => editor?.isEmpty ?? null });
   const toggle = useRef<HTMLButtonElement>(null);
   const wasFull = useRef(false);
   useEffect(() => {
@@ -231,7 +243,12 @@ export function LiveNotesEditor({
   );
   const frame = (
     <div
-      className={`bg-(--color-field) ${full ? "min-h-0 flex-1 overflow-y-auto" : "rounded-box border-base-300 border"}`}
+      className={
+        plain
+          ? undefined
+          : `bg-(--color-field) ${full ? "min-h-0 flex-1 overflow-y-auto" : "rounded-box border-base-300 border"}`
+      }
+      data-note-plain={plain ? "" : undefined}
     >
       {fullScreen && full ? (
         // Wide: one row (title, avatars, toolbar, Exit). Phone: the toolbar on its own row below.
@@ -249,23 +266,32 @@ export function LiveNotesEditor({
           />
         </div>
       ) : fullScreen ? (
-        <div className={`${BAR} ${ROUNDED} flex items-center gap-1`} data-note-bar="">
-          <div className="min-w-0 flex-1">{toolbar}</div>
-          <IconButton
-            ref={toggle}
-            label={t("editor.openFullScreen")}
-            icon={Maximize2}
-            haspopup="dialog"
-            onPress={() => setFull(true)}
-            data-note-full-screen-toggle=""
-          />
-        </div>
+        // Plain and empty (or not read yet): nothing to open.
+        (!plain || isEmpty === false) && (
+          <div className={`${plain ? "" : `${BAR} ${ROUNDED} `}flex items-center gap-1`} data-note-bar="">
+            <div className="min-w-0 flex-1">{toolbar}</div>
+            <IconButton
+              ref={toggle}
+              label={t("editor.openFullScreen")}
+              icon={Maximize2}
+              haspopup="dialog"
+              onPress={() => setFull(true)}
+              data-note-full-screen-toggle=""
+            />
+          </div>
+        )
       ) : (
         toolbar
       )}
+      {plain && isEmpty && <EmptyState data-note-empty="">{t("editor.empty")}</EmptyState>}
       <MentionTargets value={targets}>
         <NotePhotoOwner value={photoOwner}>
-          <EditorContent editor={editor} className={full ? SAFE_TEXT : undefined} />
+          {/* Hidden while plain and empty, never unmounted: text arriving from someone else shows. */}
+          <EditorContent
+            editor={editor}
+            className={full ? SAFE_TEXT : undefined}
+            hidden={plain && isEmpty === true}
+          />
         </NotePhotoOwner>
       </MentionTargets>
       <MentionPopup popup={mentions.popup} />

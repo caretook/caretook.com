@@ -109,6 +109,9 @@ afterEach(() => {
   clearRecentActions();
 });
 
+/** `Intl` puts a narrow no-break space before AM and PM; read it as a plain one. */
+const plain = (text: string | null | undefined) => text?.replace(/[\u00a0\u202f]/g, " ");
+
 describe("a monthly repeat on the last day", () => {
   test("from the last day of a month, writes a visit on each month's last day in the 90 days", async () => {
     vi.setSystemTime(new Date("2026-11-30T18:00:00.000Z")); // Mon 30 Nov, 10:00 in Los Angeles.
@@ -120,7 +123,7 @@ describe("a monthly repeat on the last day", () => {
       .element(sheet.getByRole("radio", { name: "On the 30th (skips shorter months)" }))
       .toBeChecked();
     await userEvent.click(sheet.getByRole("radio", { name: "On the last day" }));
-    await expect.element(sheet.getByText("Monthly on the last day at 10:00")).toBeInTheDocument();
+    await expect.element(sheet.getByText(/^Monthly on the last day at 10:00\sAM$/)).toBeInTheDocument();
     await userEvent.click(sheet.getByRole("button", { name: "Done" }));
     await expect.element(sheet).not.toBeInTheDocument();
 
@@ -268,7 +271,9 @@ describe("the scope dialog in Upcoming", () => {
     expect(field("startTime").value).toBe("06:00");
     expect(field("endTime").value).toBe("10:00");
     expect(sheet.querySelector<HTMLSelectElement>('select[name="repeat"]')?.value).toBe("weekly");
-    expect(sheet.querySelector("[data-repeat-text]")?.textContent).toBe("Every Mon, Wed, Fri at 6:00");
+    expect(plain(sheet.querySelector("[data-repeat-text]")?.textContent)).toBe(
+      "Every Mon, Wed, Fri at 6:00 AM",
+    );
 
     await pickTime(() => field("startTime"), "07:00");
     await pickTime(() => field("endTime"), "11:00");

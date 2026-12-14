@@ -31,8 +31,6 @@ export const easyRoleAllows = (groupId: string, pathname: string) =>
   exactly(pathname, appUrls.jotHelp(groupId)) ||
   exactly(pathname, appUrls.jotWords(groupId)) ||
   exactly(pathname, appUrls.welcome(groupId)) ||
-  exactly(pathname, appUrls.welcomeJot(groupId)) ||
-  exactly(pathname, appUrls.welcomeInstall(groupId)) ||
   isTodoPage(pathname, groupId);
 
 /**

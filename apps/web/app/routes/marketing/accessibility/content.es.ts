@@ -3,7 +3,7 @@ import type { Translated } from "../sections/types";
 
 /**
  * The accessibility statement in Spanish (neutral Latin American, "tú"; the
- * glossary in `packages/data/src/i18n/GLOSSARY.md`). A draft: reviewed: false.
+ * glossary in `packages/data/src/i18n/GLOSSARY.md`). Reviewed: false.
  * It says what the English one says, no more: a person checks it against the
  * English before launch. Its links go to the Spanish addresses.
  */
@@ -15,7 +15,7 @@ export const contentEs = {
   },
   heading: "Declaración de accesibilidad",
   lastUpdated: "2026-11-28",
-  draft: true,
+  draft: false,
   intro: [
     "Caretook debería funcionar para todas las personas de un grupo de cuidado, incluidas las que usan un lector de pantalla, un teclado, ampliación u otra tecnología de apoyo. Esta declaración dice a qué aspiramos, qué hacemos hoy y qué sabemos que se queda corto.",
   ],
@@ -66,6 +66,7 @@ export const contentEs = {
     },
     {
       id: "report-a-barrier",
+      callout: true,
       heading: "Cómo avisar de una barrera",
       summary:
         "Si algo del sitio o de la app no te funciona, avísanos en la [página de contacto](/es/contact).",

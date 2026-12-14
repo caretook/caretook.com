@@ -80,6 +80,8 @@ export default {
         title: "Detalles fuera de Caretook",
         explained:
           "Los miembros pueden elegir incluir títulos, lugares y profesionales de salud en sus propios correos de recordatorio, feeds de calendario y Google Calendar. Desactiva esto para que lo que sale de Caretook sea genérico para todos.",
+        explainedGoogleSoon:
+          "Los miembros pueden elegir incluir títulos, lugares y profesionales de salud en sus propios correos de recordatorio, feeds de calendario y Google Calendar (próximamente). Desactiva esto para que lo que sale de Caretook sea genérico para todos.",
         label: "Permitir que los miembros incluyan detalles",
         on: "Los miembros pueden incluir detalles.",
         off: "Los detalles se mantienen privados para todos.",

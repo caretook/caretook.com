@@ -1,6 +1,8 @@
 import type { DeviceRoute } from "../../../../../test/device";
 import type { Fixture, GroupRole } from "../../../../../test/fixtures";
 
+import { clockText } from "@caretook/data/domain";
+import { ENGLISH } from "@caretook/data/i18n";
 import { useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -10,6 +12,7 @@ import { renderWithDevice } from "../../../../../test/device";
 import { at, fx, medicationPass, todo, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { materializeLiveEntry } from "~/lib/live-notes/liveEntry.sync";
 import { HOLD_MS } from "~/lib/core/useHold";
+import { localeFor } from "~/lib/i18n/locale";
 import { clearUndo } from "~/lib/medications/passUndo";
 import { clockAt, clockMoment, CLOCK, DOSES_SQL } from "../medications/medicationWorld";
 import * as newDose from "./new-dose/route";
@@ -115,6 +118,9 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+// A stored time as the device reads it.
+const clock = (time: string) => clockText(time, { ...ENGLISH, locale: localeFor("en") });
+
 describe("the Today card's rows", () => {
   test("only rows with something to say; none at all hides the card; a row arrives with its data", async () => {
     const device = await open([DAY_NOTE, todo({ title: "Fax the form", dueOn: "2027-06-12" })]);
@@ -170,7 +176,7 @@ describe("the Today card's rows", () => {
       `Next: Cardiology · Today ${deviceTime(CLOCK.getTime() + 60 * 60_000)} · +1 more`,
     );
     expect(next.getAttribute("href")).toBe(`/app/groups/${G}/entries/${CARDIOLOGY.id}`);
-    expect(row("medications")?.textContent).toContain("Overdue: Late · 8:55 · 1 med · +1 more");
+    expect(row("medications")?.textContent).toContain(`Overdue: Late · ${clock("08:55")} · 1 med · +1 more`);
     expect(row("todos")?.textContent).toMatch(/^Today: Pick up the walker/);
 
     const links = ["appointment", "medications", "todos"].map((name) => ({
@@ -279,7 +285,7 @@ describe("the medications row", () => {
     const given = fx.dose({ medicationId: SA.id, scheduledFor: clockAt(-65), occurredAt: clockMoment(-60) });
     const device = await open([DAY_NOTE, ...PASSES, given]);
     await expect.poll(medState).toEqual(["due", `pass:${NOW.id}`]);
-    expect(row("medications")?.textContent).toContain("Due: Now · 9:57 · 2 meds");
+    expect(row("medications")?.textContent).toContain(`Due: Now · ${clock("09:57")} · 2 meds`);
 
     await openCard();
     await userEvent.click(
@@ -292,7 +298,7 @@ describe("the medications row", () => {
 
     await userEvent.click(await found(givenAll));
     await expect.poll(medState).toEqual(["next", `pass:${LATER.id}`]);
-    expect(row("medications")?.textContent).toContain("Next: Later · 10:30 · 1 med");
+    expect(row("medications")?.textContent).toContain(`Next: Later · ${clock("10:30")} · 1 med`);
     expect(row("medications")?.dataset.status).toBe("neutral");
     expect(givenAll()).toBeNull();
   });

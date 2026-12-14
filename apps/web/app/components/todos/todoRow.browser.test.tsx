@@ -2,11 +2,16 @@ import type { LocalTodo } from "~/lib/todos/todos.sync";
 
 import type { TodoRowLook } from "./TodoRow";
 import type { ReactNode } from "react";
+import type { MemberRow } from "~/lib/timeline/timeline.sync";
 
-import { describe, expect, test } from "vitest";
+import { Profiler, useState } from "react";
+import { beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { useLiveQuery } from "~/lib/sync";
+import { membersQuery } from "~/lib/timeline/timeline.sync";
 import { renderWithDevice } from "../../../test/device";
 import { TEST_GROUP, TEST_RECIPIENT, TEST_TIME_ZONE, TEST_USER } from "../../../test/fixtures";
+import { waitUntil } from "../../../test/found";
 import { getByCss } from "../../../test/locators";
 import { TodoQuickAdd } from "./TodoQuickAdd";
 import { TodoRow } from "./TodoRow";
@@ -121,5 +126,68 @@ describe("a todo row", () => {
     expect(Math.round(form.getBoundingClientRect().width)).toBe(
       Math.round(line.getBoundingClientRect().width),
     );
+  });
+});
+
+describe("my avatar on a row", () => {
+  /** The avatar at each commit of the row, its first included. */
+  let seen: { text: string | null; width: number; height: number }[];
+  beforeEach(() => {
+    seen = [];
+  });
+  const record = () => {
+    const avatar = document.querySelector("[data-todo-assignee] > *");
+    if (!avatar) throw new Error("the row shows no avatar");
+    const { width, height } = avatar.getBoundingClientRect();
+    seen.push({ text: avatar.textContent, width, height });
+  };
+  const row = (
+    <Profiler id="row" onRender={record}>
+      <ul>
+        <TodoRow
+          todo={MOVE}
+          nameOf={() => "you"}
+          now={Date.parse(at)}
+          timeZone={TEST_TIME_ZONE}
+          onTick={() => undefined}
+          busy={false}
+        />
+      </ul>
+    </Profiler>
+  );
+  const url = `/app/groups/${TEST_GROUP.id}/todos`;
+  const NO_ROWS: MemberRow[] = [];
+
+  /** A screen that reads the members already, and shows the row on a press. */
+  function Reader() {
+    const query = membersQuery(TEST_GROUP.id);
+    const members = useLiveQuery<MemberRow>(query.sql, query.params, NO_ROWS);
+    const [shown, setShown] = useState(false);
+    return (
+      <>
+        <button type="button" disabled={members.length === 0} onClick={() => setShown(true)}>
+          Show
+        </button>
+        {shown && row}
+      </>
+    );
+  }
+
+  test("has my initials from its first commit when the members are read already", async () => {
+    const device = await renderWithDevice({ element: <Reader />, url, role: "caretaker" });
+    await userEvent.click(page.getByRole("button", { name: "Show" }));
+    await waitUntil(() => seen.length > 0, "the row");
+    await device.settle();
+    expect(new Set(seen.map(({ text }) => text))).toEqual(new Set(["AM"]));
+  });
+
+  test("with no one reading them, is an empty space of its size until they come", async () => {
+    await renderWithDevice({ element: row, url, role: "caretaker" });
+    await waitUntil(() => seen.at(-1)?.text === "AM", "my initials");
+    expect(seen[0]?.text).toBe("");
+    expect(seen.map(({ text }) => text)).not.toContain("?");
+    expect(seen[0]?.width).toBeGreaterThan(0);
+    for (const { width, height } of seen)
+      expect({ width, height }).toEqual({ width: seen[0]?.width, height: seen[0]?.height });
   });
 });

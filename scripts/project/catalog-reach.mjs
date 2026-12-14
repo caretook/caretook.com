@@ -1,5 +1,5 @@
-// Which integration tests a diff whose only package changes are i18n catalogs can
-// reach, by the module graph (check-body.sh narrows a slice or quick check's related
+// Which integration tests a diff whose only package changes, past Markdown, are i18n
+// catalogs can reach, by the module graph (check-body.sh narrows a slice or quick check's related
 // integration tests to them). `vitest --changed` follows every import, and every
 // service imports the shared catalog index (@caretook/data/i18n), which re-exports
 // every English namespace, or the server's (@caretook/data/i18n/server), which
@@ -30,9 +30,13 @@
 // Type-only imports are erased before tests run, so they reach nothing; an import
 // whose names are all type-only still loads its module (verbatimModuleSyntax), which
 // binds nothing from a registry.
+// Markdown under packages/ (the Spanish review list, the glossary) is passed over: it
+// neither makes a diff a catalog diff nor stops one being narrowed. No module opens it
+// by path, which `--changed` wouldn't follow either; one that imported it would be
+// reached like any other changed file, and its tests kept.
 //
 // It can't be sure, and the check keeps today's selection, when: a file in the diff
-// under packages/ is no catalog; a changed catalog names no namespace (a Spanish
+// under packages/ is neither a catalog nor Markdown; a changed catalog names no namespace (a Spanish
 // chunk list) or a Spanish one has no English file beside it; a reached catalog nests
 // another's key (`$t(…)`, which reads it by name); code reads every namespace an
 // i18next instance holds (`getDataByLanguage`, `store.data`); the graph holds a JSON,
@@ -61,9 +65,10 @@ export const LOOKUPS = new Map([
   ["packages/data/src/i18n/server.ts", ["serverText", "serverWords"]],
 ]);
 
-/** Whether the diff is one the module graph may narrow: catalogs, and no other package file. */
+/** Whether the diff is one the module graph may narrow: catalogs, and no other package file but Markdown. */
 export const catalogDiff = (/** @type {readonly string[]} */ changed) =>
-  changed.some((f) => CATALOG.test(f)) && changed.every((f) => !f.startsWith("packages/") || CATALOG.test(f));
+  changed.some((f) => CATALOG.test(f)) &&
+  changed.every((f) => !f.startsWith("packages/") || f.endsWith(".md") || CATALOG.test(f));
 
 class Unsure extends Error {}
 const ALL = "*";
@@ -429,7 +434,8 @@ export const moduleGraph = async (root = ".") => {
  * @param {string} [root]
  */
 export const narrowCatalogTests = async (changed, related, root = ".") => {
-  if (!catalogDiff(changed)) return { why: "the diff changes package files other than i18n catalogs" };
+  if (!catalogDiff(changed))
+    return { why: "the diff changes package files other than i18n catalogs and Markdown" };
   try {
     const graph = await moduleGraph(root);
     const diff = new Set(changed);

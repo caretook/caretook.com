@@ -2,7 +2,7 @@ import type { FakeGoogleCalendar } from "../google";
 import type { WorldUser } from "../../test/fixtures";
 
 import { randomUUID } from "node:crypto";
-import { and, eq, isNull, like, or } from "drizzle-orm";
+import { and, eq, inArray, isNull, like, or } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createGroup, createUser, createWorld, ok, system } from "../../test/fixtures";
 import { SYSTEM_USER } from "../constants";
@@ -14,6 +14,8 @@ import {
   careGroupInviteSchema,
   careGroupMemberSchema,
   connectorGrantSchema,
+  contactMessageSchema,
+  emailSuppressionSchema,
   googleCalendarConnectionSchema,
   googleEndedAccessSchema,
   legalAcceptanceSchema,
@@ -26,6 +28,7 @@ import {
   userContactSchema,
   userSchema,
   verificationSchema,
+  waitlistEntrySchema,
 } from "../db/schema";
 import { isError, newError } from "../errors";
 import { fakeGoogleCalendar, setCalendarBackgroundRunner, setGoogleCalendarClient } from "../google";
@@ -415,6 +418,87 @@ describe("deleting an account", () => {
     expect(await mailRow(sent)).toMatchObject({ ...empty, status: "sent", lastError: null });
     expect(await mailRow(failed)).toMatchObject({ ...empty, status: "failed", lastError: null });
     expect(await mailRow(other)).toMatchObject({ subject: "A message", status: "pending", lastError: null });
+  });
+
+  it("takes the waitlist entry and contact messages under their exact address, and no one else's", async () => {
+    const me = await createUser("ad-forms");
+    const { email } = me.user;
+    const tagged = email.replace("@", "+care@");
+    const others = [tagged, newAddress("ad-other")];
+    const by = { createdBy: SYSTEM_USER.id, updatedBy: SYSTEM_USER.id };
+    const db = getDb();
+    const entries = await db
+      .insert(waitlistEntrySchema)
+      .values([email, ...others].map((address) => ({ email: address, ...by })))
+      .returning({ id: waitlistEntrySchema.id });
+    const messages = await db
+      .insert(contactMessageSchema)
+      .values(
+        [email, `  ${email.toUpperCase()} `, ...others].map((address) => ({
+          name: "Alex Sample",
+          email: address,
+          topic: "question" as const,
+          message: "Does it work offline?",
+          ...by,
+        })),
+      )
+      .returning({ id: contactMessageSchema.id });
+
+    ok(await remove(me));
+
+    const left = async (table: typeof waitlistEntrySchema | typeof contactMessageSchema, ids: string[]) =>
+      (await db.select({ email: table.email }).from(table).where(inArray(table.id, ids)))
+        .map((row) => row.email)
+        .sort();
+    const idsOf = (rows: { id: string }[]) => rows.map((row) => row.id);
+    expect(await left(waitlistEntrySchema, idsOf(entries))).toEqual([...others].sort());
+    expect(await left(contactMessageSchema, idsOf(messages))).toEqual([...others].sort());
+  });
+
+  it("blanks every cleared suppression of their address and leaves an active one whole", async () => {
+    const me = await createUser("ad-bounced");
+    const { email } = me.user;
+    const db = getDb();
+    const cleared = {
+      clearedAt: "2026-11-21T12:00:00.000Z",
+      clearedBy: randomUUID(),
+      clearReason: `Mailbox of ${email} fixed`,
+    };
+    const suppressed = async (address: string, set: Partial<typeof cleared> = {}) => {
+      const [row] = await db
+        .insert(emailSuppressionSchema)
+        .values({
+          address,
+          reason: "bounce",
+          eventId: `msg_${randomUUID()}`,
+          createdAt: "2026-11-20T12:00:00.000Z",
+          createdBy: SYSTEM_USER.id,
+          updatedBy: cleared.clearedBy,
+          ...set,
+        })
+        .returning();
+      return row!;
+    };
+    const mine = [await suppressed(email, cleared), await suppressed(email, cleared)];
+    const kept = [
+      await suppressed(email),
+      await suppressed(email.replace("@", "+care@"), cleared),
+      await suppressed(newAddress("ad-other"), cleared),
+    ];
+
+    ok(await remove(me));
+
+    const rowOf = async (id: string) =>
+      (await db.select().from(emailSuppressionSchema).where(eq(emailSuppressionSchema.id, id)))[0];
+    for (const before of mine)
+      expect(await rowOf(before.id)).toEqual({
+        ...before,
+        address: "",
+        clearReason: null,
+        updatedBy: SYSTEM_USER.id,
+        updatedAt: expect.any(String) as string,
+      });
+    for (const before of kept) expect(await rowOf(before.id)).toEqual(before);
   });
 
   it("keeps consent, legal acceptance and the audit log by bare id, and records user.deleted", async () => {

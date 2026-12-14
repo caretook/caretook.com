@@ -89,40 +89,49 @@ function JoinRequest({
     <ListRow data-join-request={request.id} className="space-y-1">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <UserRoundPlus aria-hidden="true" className="text-faint size-5 shrink-0" />
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-medium">{request.name?.trim() || request.email}</p>
-          <p className="text-muted truncate text-sm">
-            {request.name?.trim() && request.email ? `${request.email} · ` : ""}
-            {roleName(request.role, words)} · {requestedLine(request, format.locale, words)}
+        <div className="min-w-0 grow basis-[calc(100%-2rem)] sm:basis-0">
+          <p className="font-medium break-words">{request.name?.trim() || request.email}</p>
+          {request.name?.trim() && request.email && (
+            <p data-request-email="" className="text-muted text-sm break-all">
+              {request.email}
+            </p>
+          )}
+          <p data-request-role="" className="text-sm font-medium">
+            {roleName(request.role, words)}
+          </p>
+          <p data-request-date="" className="text-muted text-sm">
+            {requestedLine(request, format.locale, words)}
           </p>
         </div>
-        <Button
-          variant="primary"
-          size="sm"
-          busy={approving}
-          busyLabel={t("requests.approving")}
-          disabled={declining}
-          aria-label={t("requests.approveLabel", { name })}
-          onClick={() =>
-            void fetcher.submit(
-              { intent: "approveRequest", requestId: request.id, [FOR_USER_FIELD]: userId },
-              { method: "post" },
-            )
-          }
-        >
-          {t("requests.approve")}
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          busy={declining}
-          busyLabel={t("requests.declining")}
-          disabled={approving}
-          aria-label={t("requests.declineLabel", { name })}
-          onClick={onDecline}
-        >
-          {t("requests.decline")}
-        </Button>
+        <div className="flex w-full items-center gap-x-3 sm:w-auto">
+          <Button
+            variant="primary"
+            size="sm"
+            busy={approving}
+            busyLabel={t("requests.approving")}
+            disabled={declining}
+            aria-label={t("requests.approveLabel", { name })}
+            onClick={() =>
+              void fetcher.submit(
+                { intent: "approveRequest", requestId: request.id, [FOR_USER_FIELD]: userId },
+                { method: "post" },
+              )
+            }
+          >
+            {t("requests.approve")}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            busy={declining}
+            busyLabel={t("requests.declining")}
+            disabled={approving}
+            aria-label={t("requests.declineLabel", { name })}
+            onClick={onDecline}
+          >
+            {t("requests.decline")}
+          </Button>
+        </div>
       </div>
       {result && !result.ok && <Message tone="error">{result.error}</Message>}
     </ListRow>

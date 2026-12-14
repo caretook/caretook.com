@@ -9,17 +9,37 @@ import { formatDate, formatDayLabel, formatOrList, formatTime } from "../core/fo
 import { activeLanguage } from "../i18n/text";
 import { activeWords } from "../i18n/useWords";
 import { isUnnamedEvent } from "../live-notes/liveEntry";
+import { entrySince, sinceText } from "./entrySince";
 import { dayKeyIn, shiftDayKey } from "./timelineDays";
 
 // The timeline's words for entries: link and menu names, and the empty list.
 // Pure, so web:unit tests it.
 
-type Labelled = { kind: TimelineEntryKind; title: string | null; occurredAt: string };
+type Labelled = {
+  kind: TimelineEntryKind;
+  title: string | null;
+  occurredAt: string;
+  details?: unknown;
+  timeZone?: string;
+};
+
+/** A condition's since, in the long form ("2018", "March 2018"), when its entry is dated by one. */
+const sinceOf = (entry: Labelled, words: ReturnType<typeof activeWords>) => {
+  const since = entrySince({
+    kind: entry.kind,
+    details: (entry.details ?? null) as never,
+    occurredAt: entry.occurredAt,
+    timeZone: entry.timeZone ?? "UTC",
+  });
+  return since ? sinceText(since, words, "long") : null;
+};
 
 /** A sentence that names the entry by its title, else by its kind. The default title is stored in English. */
 const named = (sentence: "label" | "open" | "edit", entry: Labelled, language: Language) => {
   const words = activeWords(language);
   const t = words.of(entryWords);
+  const since = sinceOf(entry, words);
+  if (since) return t(`${sentence}.conditionSince`, { since });
   const time = formatTime(entry.occurredAt, language);
   if (!entry.title) return t(`${sentence}.${entry.kind}`, { time });
   const title = isUnnamedEvent(entry.kind, entry.title)
@@ -51,10 +71,12 @@ export const openLabel = (entry: Labelled, sheet: boolean, language = activeLang
   named(sheet ? "edit" : "open", entry, language);
 
 /** The name of an entry's ⋯ menu: "Actions for symptom at 9:30 AM". */
-export const actionsLabel = (entry: Labelled, language = activeLanguage()) =>
-  activeWords(language).of(entryWords)(`actions.${entry.kind}`, {
-    time: formatTime(entry.occurredAt, language),
-  });
+export const actionsLabel = (entry: Labelled, language = activeLanguage()) => {
+  const words = activeWords(language);
+  const since = sinceOf(entry, words);
+  if (since) return words.of(entryWords)("actions.conditionSince", { since });
+  return words.of(entryWords)(`actions.${entry.kind}`, { time: formatTime(entry.occurredAt, language) });
+};
 
 /**
  * What an empty timeline says, naming the filters that are on: "No symptoms

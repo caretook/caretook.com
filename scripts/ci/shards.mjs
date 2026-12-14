@@ -8,10 +8,20 @@
 // tooling files ran up to 28 s longer). It is refreshed from CI runs' unit and component
 // jobs, `node scripts/ci/shards.mjs refresh <run-id>…`: it reads each
 // shard's test step from the job log (the default reporter's file lines name the
-// project, which the JSON report doesn't) and writes each file's median over the
-// runs. Give it several (B-1037): a shard's runner sets the pace of every file on
-// it (one run's shards ran 0.8× to 1.2× the table), so one run's table books the
-// files that ran on a fast runner short and the shard that gets them runs long.
+// project, which the JSON report doesn't), divides its files' seconds by the shard's
+// pace against the table being replaced (refreshPace, printed per shard) and writes each
+// file's median over the runs. A shard's runner sets the pace of every file on it (one
+// run's shards ran 0.8× to 1.35× the table), so without that division a few slow runners
+// raise the whole table. Still give it several runs (B-1037): the pace is an estimate, and
+// a file's own time varies. What it can't tell from a runner's pace: a change that makes
+// most files slower or faster at once stays out of the table, up to the pace's cap.
+// `refresh --no-pace <run-id>…` is for that change: it takes every shard's pace as 1, so
+// files are booked as measured. Give it several runs, all from after the change: slow
+// runners then raise the table, and fast ones lower it (and the ceiling below, which
+// never rises again), with only the median to even them out.
+//
+// A run older than a file's deletion still names it, so the refresh leaves out each file
+// no longer in the tree (fileInTree) and logs which; it still counts towards its shard's pace.
 //
 // The census, `node scripts/ci/shards.mjs census <run-id>…`, reads the same logs for
 // the suite's size: per project, its files, tests (the reporter's run-time counts, so
@@ -38,8 +48,9 @@
 //
 // Node's own modules only (and `gh` for the refresh, census and pace; `git` for the pace's table).
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
-import { pathToFileURL } from "node:url";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { MAX_PACE, paceSeconds, shardPace } from "./pace.mjs";
 import { TIER_JOBS } from "./tiers.mjs";
@@ -58,6 +69,27 @@ const PRUNE_BLOCKER = "test-budget";
 const OPEN = new Set(["inbox", "triaged", "in-progress"]);
 /** The jobs whose logs refresh the table: the unit and components tiers' shards. */
 export const SHARD_JOB = /^(?:unit|components)-\d+$/;
+
+/** Each test project's root from the repo's, as vitest.config.ts sets it (shards.test.mjs keeps them the same). */
+export const PROJECT_ROOTS = /** @type {Record<string, string>} */ ({
+  "data:unit": "packages/data",
+  "web:unit": "apps/web",
+  "notifications:unit": "packages/notifications",
+  "server:unit": ".",
+  "project:unit": "scripts",
+  "project:tooling": "scripts",
+  "tooling:browser": "scripts",
+  "web:components": "apps/web",
+  "web:components:ny": "apps/web",
+  integration: ".",
+});
+const REPO = fileURLToPath(new URL("../..", import.meta.url));
+
+/** Whether a table file is in the tree, from its project's root; true when the project's root isn't known. */
+export function fileInTree(/** @type {string} */ project, /** @type {string} */ file) {
+  const root = Object.hasOwn(PROJECT_ROOTS, project) ? PROJECT_ROOTS[project] : null;
+  return root === null || existsSync(join(REPO, root, file));
+}
 
 /** @typedef {Record<string, Record<string, number>>} Durations */
 
@@ -236,6 +268,29 @@ export function medianRows(runs) {
   });
 }
 
+/** The fewest files a refresh's pace is read from: with fewer, one file's growth would set it. */
+const MIN_PACE_FILES = 3;
+/** A file booked under this many seconds is too short for its ratio to say anything. */
+const MIN_PACE_SECONDS = 1;
+
+/**
+ * A shard's runner pace for the refresh: the median of its files' measured over table
+ * seconds. Not the time gate's summed ratio (shardPace): there one long file's growth
+ * raises the pace and so shrinks its own new entry, while a median barely moves. Nor
+ * the gate's floor of 1: with only slow shards corrected, the fast ones would pull the
+ * table down at each refresh. Capped to MAX_PACE either way, past which the change is
+ * taken as the tests' own; 1 when too few files are in the table to tell.
+ * @param {{ project: string, file: string, seconds: number }[]} rows @param {Durations} table
+ */
+export function refreshPace(rows, table) {
+  const ratios = rows.flatMap((r) => {
+    const booked = Number(durationOf(table, r.project, r.file));
+    return booked >= MIN_PACE_SECONDS ? [r.seconds / booked] : [];
+  });
+  if (ratios.length < MIN_PACE_FILES) return 1;
+  return Math.min(MAX_PACE, Math.max(1 / MAX_PACE, Number(medianOf(ratios))));
+}
+
 /** The tier's total in a table: the sum of its files' seconds, to a tenth. */
 export function tierTotal(/** @type {Durations} */ table) {
   const seconds = Object.values(table[CEILING_TIER] ?? {}).reduce((sum, s) => sum + Number(s), 0);
@@ -330,41 +385,67 @@ function shardLogs(cmd, runId, io) {
  */
 
 /**
- * Refresh the table from runs' shard jobs: each file's median over the runs. With
+ * The refresh's arguments: its run ids and `--no-pace`. Any other flag is refused.
+ * @param {string[]} args @returns {{ runIds: string[], noPace: boolean }}
+ */
+export function refreshArgs(args) {
+  const unknown = args.find((a) => a.startsWith("-") && a !== "--no-pace");
+  if (unknown) throw new Error(`shards refresh: unknown flag ${unknown} (it takes --no-pace)`);
+  return { runIds: args.filter((a) => a !== "--no-pace"), noPace: args.includes("--no-pace") };
+}
+
+/**
+ * Refresh the table from runs' shard jobs: each file's median over the runs, its
+ * seconds divided by its shard's pace against the table before (refreshPace; without
+ * `io.ceiling` there's no table before, so every pace is 1; `noPace` takes every pace
+ * as 1 too). A file `io.inTree` says is gone isn't written (without it, all are). With
  * `io.ceiling`, it then ratchets the tier's ceiling (ratchetCeiling) and files the
  * prune item it asks for, but only when every run ran the whole component tier
  * (tierShortfall): a partial run's low total would lower the ceiling for good.
  * @param {string | string[]} runIds
- * @param {GhIo & { write: (text: string) => void, ceiling?: CeilingIo }} io
+ * @param {GhIo & {
+ *   write: (text: string) => void,
+ *   inTree?: (project: string, file: string) => boolean,
+ *   ceiling?: CeilingIo,
+ * }} io
+ * @param {{ noPace?: boolean }} [options]
  */
-export function refresh(runIds, io) {
+export function refresh(runIds, io, { noPace = false } = {}) {
   const ids = checkRunIds("refresh", runIds);
+  const previous = io.ceiling?.previous() ?? {};
+  if (noPace) io.log("--no-pace: every shard's pace is taken as 1, so a slow or fast runner is booked too");
   /** @type {string[]} */ const partial = [];
   const runs = ids.map((runId) => {
     const { logs, shortfall } = shardLogs("refresh", runId, io);
     if (shortfall.length) partial.push(`${runId} (${shortfall.join(", ")})`);
     const rows = logs.flatMap((j) => {
       const found = parseShardLog(j.text);
+      const pace = noPace ? 1 : refreshPace(found, previous);
       io.log(
-        `${runId} ${j.name}: ${found.length} files, ${Math.round(found.reduce((s, r) => s + r.seconds, 0))} s in all`,
+        `${runId} ${j.name}: ${found.length} files, ${Math.round(found.reduce((s, r) => s + r.seconds, 0))} s in all, pace ${thousandths(pace)}`,
       );
-      return found;
+      return found.map((r) => ({ ...r, seconds: r.seconds / pace }));
     });
     if (!rows.length) throw new Error(`shards refresh: no file lines in run ${runId}'s shard logs`);
     return rows;
   });
-  const rows = medianRows(runs);
-  const previous = io.ceiling?.previous();
+  const all = medianRows(runs);
+  const rows = io.inTree ? all.filter((r) => io.inTree?.(r.project, r.file)) : all;
+  const gone = all.filter((r) => !rows.includes(r));
+  if (gone.length)
+    io.log(
+      `skipped ${gone.length} file(s) no longer in the tree: ${gone.map((r) => `${r.project} ${r.file}`).join(", ")}`,
+    );
   const table = durationsTable(rows);
   io.write(`${JSON.stringify(table, null, 2)}\n`);
   io.log(
-    `wrote ${rows.length} files' median seconds over ${ids.length} run(s) to scripts/ci/component-durations.json`,
+    `wrote ${rows.length} files' median seconds, ${noPace ? "as measured" : "over their shards' pace"}, from ${ids.length} run(s) to scripts/ci/component-durations.json`,
   );
   if (io.ceiling && partial.length)
     io.log(
       `the ${CEILING_TIER} ceiling is left alone: not every run ran the whole component tier: ${partial.join("; ")}`,
     );
-  else if (io.ceiling) ratchet(table, /** @type {Durations} */ (previous), io.ceiling, io.log);
+  else if (io.ceiling) ratchet(table, previous, io.ceiling, io.log);
 }
 
 /** The refresh's ceiling step: lower the ceiling, file the prune item it asks for. */
@@ -714,10 +795,10 @@ export function pace(args, io) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  const [cmd, ...runIds] = process.argv.slice(2);
-  if ((cmd !== "refresh" && cmd !== "census" && cmd !== "pace") || !runIds.length) {
+  const [cmd, ...args] = process.argv.slice(2);
+  if ((cmd !== "refresh" && cmd !== "census" && cmd !== "pace") || !args.length) {
     console.error(
-      "usage: node scripts/ci/shards.mjs refresh|census <run-id>… | pace <run-id>… | pace --days <n> [--branch <b>]",
+      "usage: node scripts/ci/shards.mjs refresh [--no-pace] <run-id>… | census <run-id>… | pace <run-id>… | pace --days <n> [--branch <b>]",
     );
     process.exit(2);
   }
@@ -725,7 +806,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     execFileSync("gh", args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
   if (cmd === "pace")
     console.log(
-      pace(runIds, {
+      pace(args, {
         gh,
         log: (line) => console.error(line),
         table: () => readDurations(DURATIONS_FILE),
@@ -744,18 +825,25 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
       }).text,
     );
   else if (cmd === "census")
-    console.log(JSON.stringify(census(runIds, { gh, log: (line) => console.error(line) }), null, 2));
-  else
-    refresh(runIds, {
-      gh,
-      write: (text) => writeFileSync(DURATIONS_FILE, text),
-      log: (line) => console.log(line),
-      ceiling: {
-        previous: () => readDurations(DURATIONS_FILE),
-        read: () => JSON.parse(readFileSync(CEILINGS_FILE, "utf8")),
-        write: (text) => writeFileSync(CEILINGS_FILE, text),
-        filePrune: pruneFiler((args) => execFileSync("risa", args, { encoding: "utf8" })),
-        warn: (line) => console.error(line),
+    console.log(JSON.stringify(census(args, { gh, log: (line) => console.error(line) }), null, 2));
+  else {
+    const { runIds, noPace } = refreshArgs(args);
+    refresh(
+      runIds,
+      {
+        gh,
+        write: (text) => writeFileSync(DURATIONS_FILE, text),
+        log: (line) => console.log(line),
+        inTree: fileInTree,
+        ceiling: {
+          previous: () => readDurations(DURATIONS_FILE),
+          read: () => JSON.parse(readFileSync(CEILINGS_FILE, "utf8")),
+          write: (text) => writeFileSync(CEILINGS_FILE, text),
+          filePrune: pruneFiler((args) => execFileSync("risa", args, { encoding: "utf8" })),
+          warn: (line) => console.error(line),
+        },
       },
-    });
+      { noPace },
+    );
+  }
 }

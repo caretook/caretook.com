@@ -23,6 +23,8 @@ export type LegalSection = {
   summary: string;
   /** The formal text below the summary. */
   formal: LegalBlock[];
+  /** A section to act on: the page sets it on a tinted card. */
+  callout?: boolean;
 };
 
 export type LegalPageContent = {
@@ -31,7 +33,7 @@ export type LegalPageContent = {
   heading: string;
   /** ISO date (`YYYY-MM-DD`) of the last change to the text. */
   lastUpdated: string;
-  /** True until legal review: the page shows the DRAFT banner. */
+  /** True while the text isn't final: the page shows the DRAFT banner. */
   draft: boolean;
   /** Paragraphs before the sections. */
   intro: string[];

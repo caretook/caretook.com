@@ -200,8 +200,7 @@ describe("the warning of a PowerSync older than its config", SLOW, () => {
     writeFileSync(join(stale, ".env"), "CARETOOK_STACK=caretook-loop7\n");
     stub("node", `[[ $1 == -e ]] && exec '${process.execPath}' "$@"\nexit "\${STUB_CHECK:-0}"`);
     answer(`true|${STARTED}|${stale}`);
-    config("sync-config.yaml", AFTER);
-    config("service.yaml", BEFORE);
+    config("service.yaml", AFTER);
   });
 
   it("warns on stderr with both times and the command, reading only its own container", () => {
@@ -211,7 +210,7 @@ describe("the warning of a PowerSync older than its config", SLOW, () => {
     expect(r.stdout).not.toMatch(WARNING);
     for (const part of [
       "caretook-loop7-powersync-1 started 2026-01-31T10:00:00Z",
-      "powersync/sync-config.yaml changed 2026-01-31T11:30:00Z",
+      "powersync/service.yaml changed 2026-01-31T11:30:00Z",
       `docker compose restart powersync (in ${stale})`,
     ])
       expect(r.stderr).toContain(part);
@@ -219,14 +218,6 @@ describe("the warning of a PowerSync older than its config", SLOW, () => {
     const calls = readFileSync(log, "utf8").trim().split("\n");
     expect(calls).toHaveLength(1);
     expect(calls[0]).toMatch(/^inspect -f .* caretook-loop7-powersync-1$/);
-  });
-
-  it("warns for service.yaml too", () => {
-    config("sync-config.yaml", BEFORE);
-    config("service.yaml", AFTER);
-    const r = run();
-    expect(r.warnings).toBe(1);
-    expect(r.stderr).toContain("powersync/service.yaml changed 2026-01-31T11:30:00Z");
   });
 
   it("warns once for several checks", () => {
@@ -249,10 +240,14 @@ describe("the warning of a PowerSync older than its config", SLOW, () => {
   });
 
   it.each([
-    ["the container started after both files", () => answer(`true|2026-01-31T12:00:00Z|${stale}`)],
+    ["the container started after the file changed", () => answer(`true|2026-01-31T12:00:00Z|${stale}`)],
+    ["it started in the second the file changed", () => config("service.yaml", at("2026-01-31T10:00:00Z"))],
     [
-      "it started in the second the file changed",
-      () => config("sync-config.yaml", at("2026-01-31T10:00:00Z")),
+      "only the sync config changed since (stack.sh behind refuses that one)",
+      () => {
+        config("service.yaml", BEFORE);
+        config("sync-config.yaml", AFTER);
+      },
     ],
     ["there is no container", () => stub("docker", "echo 'No such object' >&2; exit 1")],
     ["the container is stopped", () => answer(`false|${STARTED}|${stale}`)],

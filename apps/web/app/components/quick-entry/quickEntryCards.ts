@@ -369,6 +369,7 @@ export const withDoseWarnings = (
   cards: QuickEntryCard[],
   dueAt: DueAt | null,
   now = new Date(),
+  words: Words = ENGLISH,
 ): QuickEntryCard[] => {
   if (!dueAt || !cards.some(givesDose)) return cards;
   const input = dueAt(now);
@@ -385,7 +386,7 @@ export const withDoseWarnings = (
       // Checked as the slot Save's runner writes it against (`slotNameFor`).
       const named = slotNameFor(due, medicationId, new Date(occurredAt));
       for (const warning of doseWarnings(due, { medicationId, status, occurredAt, ...named }, now))
-        notices.push(doseWarningText(warning, input.timeZone));
+        notices.push(doseWarningText(warning, input.timeZone, words));
     }
     return notices.length ? { ...card, notices: [...card.notices, ...notices] } : card;
   });
@@ -578,6 +579,18 @@ export const opensEntryPage = (cards: readonly QuickEntryCard[]) => {
   return openAfterSave(cardActions(rest).map(({ action }) => ({ type: action.type, ids: [""] }))) !== null;
 };
 
+/**
+ * Whether Save leaves you where you are though the line is a lone note: it's
+ * your first in the group (`hasOwnNote` false; null, not known yet, isn't),
+ * and the line writes nothing else. Pure.
+ */
+export const staysPut = (cards: readonly QuickEntryCard[], hasOwnNote: boolean | null) => {
+  if (hasOwnNote !== false) return false;
+  const { draft, rest } = draftCardOf(cards);
+  const [only, ...more] = cardActions(rest);
+  return !draft && !more.length && only?.action.type === "addNote";
+};
+
 // ---------------------------------------------------------------------------
 // The event draft: a provider event opens on the new-event page to finish
 // ---------------------------------------------------------------------------
@@ -598,14 +611,13 @@ export const ONE_NEW_ITEM = jot.text.card.oneNewItem;
  * Marks the card that opens to finish (`buildCards` leaves it to this): the
  * first new medication or provider (its Add sheet), else the first event
  * with a provider and no text (the new-event page). Any later new item is blocked (`ONE_NEW_ITEM`).
- * With `stay`, Save leaves the page only for a new item: a provider event is written with the rest.
  */
 export const markDraft = (
   cards: QuickEntryCard[],
-  { stay = false, words = ENGLISH }: { stay?: boolean; words?: Words } = {},
+  { words = ENGLISH }: { words?: Words } = {},
 ): QuickEntryCard[] => {
   const newItem = cards.findIndex((c) => !!c.reading.newItem);
-  const event = stay ? -1 : cards.findIndex((c) => isDraftReading(c.reading));
+  const event = cards.findIndex((c) => isDraftReading(c.reading));
   const first = newItem >= 0 ? newItem : event;
   if (first < 0) return cards;
   return cards.map((c, i) =>

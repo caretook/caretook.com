@@ -20,6 +20,14 @@ export const content = {
     lead: "The things families ask us most. If your question isn't here, write to us from the contact page.",
   } satisfies PageIntroContent,
 
+  tools: {
+    search: "Search questions and answers",
+    help: "Can’t find your answer?",
+    contact: "Contact us",
+    empty: "No matching questions.",
+    clear: "Clear search",
+    matches: "Matches",
+  },
   groups: [
     {
       id: "getting-started",
@@ -34,6 +42,12 @@ export const content = {
           question: "How do I get in?",
           answer: [
             "Caretook is invitation-only while we build it with the first families. Join the waitlist and we'll let you know when there's room for yours. If someone gave you an access code, or a family member invited you, you can start right away.",
+          ],
+        },
+        {
+          question: "What does beta testing involve?",
+          answer: [
+            "We’re looking for family caregivers who can try Caretook in their daily routine and tell us what helped, what got in the way and what was missing.",
           ],
         },
         {
@@ -113,7 +127,6 @@ export const content = {
         },
         {
           question: "Is Caretook covered by HIPAA?",
-          draft: true,
           answer: [
             `No. HIPAA applies to health care providers, insurers and the companies that work for them. Caretook is a tool families use for themselves, so it falls outside it. Other privacy laws do apply to us, and our own commitments are in the [privacy policy](${pagePath("privacy")}) and the [consumer health data notice](${pagePath("health-data-privacy")}).`,
           ],
@@ -146,7 +159,7 @@ export const content = {
         {
           question: "Does it work offline?",
           answer: [
-            "Yes. Once you've opened Caretook, you can keep reading the timeline and adding entries and notes with no signal. Everything you add syncs to the rest of the family as soon as you're back online.",
+            "Yes. Once you've opened Caretook, you can keep reading the timeline and adding entries and notes with no signal. It works offline for up to 3 days at a time. Everything you add syncs to the rest of the family as soon as you're back online.",
           ],
         },
         {
@@ -164,7 +177,7 @@ export const content = {
         {
           question: "Can we get our records out?",
           answer: [
-            "Yes. You can export everything in a care group as a file to keep or take elsewhere, at any time.",
+            "Yes. You can export a care group's records as a file to keep or take elsewhere, at any time. Photos and documents are listed in it, not included.",
           ],
         },
         {
