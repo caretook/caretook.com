@@ -21,6 +21,10 @@ const TESTS = {
   plain: `${SERVICES}/plain.int.test.ts`,
   /** Takes the registry's list of every namespace. */
   list: `${SERVICES}/list.int.test.ts`,
+  /** Binds `notes` and lists its keys. */
+  iterates: `${SERVICES}/iterates.int.test.ts`,
+  /** Asks the registry's instance for a `notes` key it computes. */
+  computed: `${SERVICES}/computed.int.test.ts`,
 };
 const RELATED = Object.values(TESTS);
 
@@ -48,6 +52,8 @@ const TREE = {
   [TESTS.byName]: `import { serverText } from "../i18n/server";\nserverText().t("notes:title");\n`,
   [TESTS.plain]: `import { serverText } from "../i18n/server";\nserverText();\n`,
   [TESTS.list]: `import { ENGLISH } from "../i18n/server";\nENGLISH.length;\n`,
+  [TESTS.iterates]: `import { notes } from "@caretook/data/i18n";\nObject.keys(notes.text);\n`,
+  [TESTS.computed]: `import { serverText } from "../i18n/server";\nconst key = "title";\nserverText().t(\`notes:\${key}\`);\n`,
 };
 
 let root;
@@ -65,8 +71,8 @@ afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 describe("catalog-reach.mjs", () => {
   it.each([
-    [`${I18N}/en/notes.ts`, [TESTS.notes, TESTS.byName, TESTS.list]],
-    [`${I18N}/es/notes.ts`, [TESTS.notes, TESTS.byName, TESTS.list]],
+    [`${I18N}/en/notes.ts`, [TESTS.notes, TESTS.byName, TESTS.list, TESTS.iterates, TESTS.computed]],
+    [`${I18N}/es/notes.ts`, [TESTS.notes, TESTS.byName, TESTS.list, TESTS.iterates, TESTS.computed]],
     [`${I18N}/en/visits.ts`, [TESTS.visits, TESTS.list]],
   ])(
     "a diff of only %s keeps the tests that bind it, ask for it by name or take every namespace",
@@ -76,6 +82,63 @@ describe("catalog-reach.mjs", () => {
       expect(await narrowCatalogTests(diff, RELATED, root)).toEqual({ kept });
     },
   );
+
+  // Added keys: `notes` with a `body` beside its `title`, in English and Spanish.
+  const EN = `${I18N}/en/notes.ts`;
+  const ES = `${I18N}/es/notes.ts`;
+  const enNotes = (text) =>
+    `import { defineNamespace } from "../namespace";\nexport const notes = defineNamespace("notes", ${text});\n`;
+  const esNotes = (text) => `export const notes = { ns: "notes", reviewed: false, text: ${text} };\n`;
+  const withBody = () =>
+    write({
+      [EN]: enNotes(`{ title: "Notes", body: { one: "Body" } }`),
+      [ES]: esNotes(`{ title: "Notas", body: { one: "Cuerpo" } }`),
+    });
+  const at = (files) => new Map(files.map((f) => [f, TREE[f]]));
+
+  it("a key added in English and Spanish keeps only the tests that may read the catalog whole", async () => {
+    withBody();
+    // Not those that read a string from it, by binding or by name.
+    expect(await narrowCatalogTests([EN, ES], RELATED, root, at([EN, ES]))).toEqual({
+      kept: [TESTS.list, TESTS.iterates, TESTS.computed],
+    });
+  });
+
+  it("a key added beside a changed value keeps what the changed value keeps", async () => {
+    withBody();
+    const VISITS = `${I18N}/en/visits.ts`;
+    write({ [VISITS]: TREE[VISITS].replace('"Visits"', '"Visits and stays"') });
+    expect(await narrowCatalogTests([EN, ES, VISITS], RELATED, root, at([EN, ES, VISITS]))).toEqual({
+      kept: [TESTS.visits, TESTS.list, TESTS.iterates, TESTS.computed],
+    });
+  });
+
+  it.each([
+    [
+      "a Spanish key added alone, in English's place",
+      {},
+      { [ES]: esNotes(`{ title: "Notas", body: "Cuerpo" }`) },
+    ],
+    ["a key removed", { [EN]: enNotes(`{ title: "Notes", body: "Body" }`) }, {}],
+    [
+      "keys moved",
+      { [EN]: enNotes(`{ body: "Body", title: "Notes" }`) },
+      { [EN]: enNotes(`{ title: "Notes", body: "Body", foot: "Foot" }`) },
+    ],
+    [
+      "a spread",
+      { [EN]: enNotes(`{ ...{ title: "Notes" } }`) },
+      { [EN]: enNotes(`{ ...{ title: "Notes" }, body: "Body" }`) },
+    ],
+    ["a computed key", {}, { [EN]: enNotes(`{ title: "Notes", ["body"]: "Body" }`) }],
+  ])("%s keeps today's selection", async (_kind, was, now) => {
+    write(now);
+    const diff = [EN, ES].filter((f) => f in was || f in now);
+    const before = new Map(diff.map((f) => [f, was[f] ?? TREE[f]]));
+    const today = await narrowCatalogTests(diff, RELATED, root);
+    expect(today).toHaveProperty("kept");
+    expect(await narrowCatalogTests(diff, RELATED, root, before)).toEqual(today);
+  });
 
   it("Markdown under packages/ alone is no catalog diff", () => {
     expect(catalogDiff([`${I18N}/REVIEW.md`])).toBe(false);

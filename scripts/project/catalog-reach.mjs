@@ -27,6 +27,23 @@
 //     as a string literal, alone or before a key (`"labels"` in words.ts, `"errors"`,
 //     i18next's default `"common"`, `"common:actions.save"`): how a lookup by name
 //     spells it.
+// A changed catalog that, by its syntax tree against BASE, only adds keys (no value
+// changed, no key removed or moved, no spread or computed key; a Spanish one only beside
+// the same keys added to its English, else it may replace English shown in its place)
+// keeps by itself only the tests that rule keeps and that may see a key added: code
+// using the new key is in the diff and picks its own tests, and a key no code names
+// changes what a test sees only when it reads the catalog whole or by a computed key.
+// So it keeps a test, besides that rule, only when the test takes a registry's every
+// catalog, or a module it reaches (readsWhole below): spells an added key; re-exports
+// the catalog or one importing it; uses one other than by reading a string from it or
+// handing it to an instance (`.of(x)`, `useText`, `textOf`), as iterating, spreading,
+// listing, stringifying or snapshotting it, or passing it to a helper, does; or looks a
+// key up by a computed key or a whole subtree (`returnObjects`, `getResourceBundle`, a
+// computed `getResource`, a translator called with a computed key) in its namespace or
+// one it can't tell. A translator is `t`, `x.t`, or a name made by `getFixedT`,
+// `.of(x)`, `useText(x)` or `textOf(x)`, here or by a one-expression helper. The CLI
+// reads BASE's texts with git when given BASE; without it, no change counts as only
+// adding keys.
 // Type-only imports are erased before tests run, so they reach nothing; an import
 // whose names are all type-only still loads its module (verbatimModuleSyntax), which
 // binds nothing from a registry.
@@ -46,9 +63,10 @@
 // walk missed.
 //   node scripts/project/catalog-reach.mjs --probe < changed-files
 //   → exits 0 when the diff may be narrowed (catalogDiff), 1 when not
-//   node scripts/project/catalog-reach.mjs RELATED_LIST < changed-files
+//   node scripts/project/catalog-reach.mjs [BASE] RELATED_LIST < changed-files
 //   → "narrowed <kept> <of>" then the kept tests, one per line, or "whole <why>"
 //   when it can't narrow (RELATED_LIST: a file of `vitest list --changed`'s tests)
+import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, posix } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -105,6 +123,8 @@ export const parse = (ts, file, text) => {
   };
   const visit = (node) => {
     if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) strings.add(node.text);
+    // A template's opening text: how a computed key spells its namespace (`notes:${key}`).
+    if (ts.isTemplateExpression(node) && node.head.text) strings.add(node.head.text);
     if (
       ts.isPropertyAccessExpression(node) &&
       node.name.text === "data" &&
@@ -309,6 +329,364 @@ export const setupFiles = (ts, root) => {
   return [...files];
 };
 
+/** An expression without its parentheses, `as`, `satisfies`, `!` or type assertion. */
+const bare = (ts, node) => {
+  while (
+    node &&
+    (ts.isParenthesizedExpression(node) ||
+      ts.isAsExpression(node) ||
+      ts.isSatisfiesExpression(node) ||
+      ts.isNonNullExpression(node) ||
+      ts.isTypeAssertionExpression(node))
+  )
+    node = node.expression;
+  return node;
+};
+/** A string literal's text, undefined for anything else. */
+const text = (ts, node) =>
+  node && (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) ? node.text : undefined;
+/** A property's static name, undefined when computed. */
+const keyOf = (ts, name) =>
+  name && (ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isNumericLiteral(name))
+    ? name.text
+    : undefined;
+
+/**
+ * The key paths a catalog's change only adds, compared by syntax tree with its text at
+ * BASE (each the property names from the object it sits in down, one per string added);
+ * undefined when anything else changed: a value, a key removed, renamed or moved, a
+ * spread or a computed key in an object it compares, a duplicate key, or code. Comments
+ * are passed over.
+ * @returns {string[][] | undefined}
+ */
+export const addedKeys = (ts, file, before, after) => {
+  const [was, now] = [before, after].map((t) => ts.createSourceFile(file, t, ts.ScriptTarget.Latest, true));
+  /** @type {string[][]} */
+  const added = [];
+  const doc = (n) => n.kind >= ts.SyntaxKind.FirstJSDocNode && n.kind <= ts.SyntaxKind.LastJSDocNode;
+  const kids = (n) => n.getChildren().filter((c) => !doc(c));
+  // An added value: words, or an object of them.
+  const add = (value, path) => {
+    if (text(ts, value) !== undefined) return added.push(path) > 0;
+    if (!ts.isObjectLiteralExpression(value) || value.properties.length === 0) return false;
+    const names = new Set();
+    for (const p of value.properties) {
+      const name = ts.isPropertyAssignment(p) ? keyOf(ts, p.name) : undefined;
+      if (name === undefined || names.has(name) || !add(p.initializer, [...path, name])) return false;
+      names.add(name);
+    }
+    return true;
+  };
+  const sameObject = (a, b, path) => {
+    const props = (o) => {
+      const list = [];
+      for (const p of o.properties) {
+        if (!ts.isPropertyAssignment(p) && !ts.isShorthandPropertyAssignment(p)) return undefined;
+        const name = keyOf(ts, p.name);
+        if (name === undefined || list.some((e) => e.name === name)) return undefined;
+        list.push({ name, p });
+      }
+      return list;
+    };
+    const [olds, news] = [props(a), props(b)];
+    if (!olds || !news) return false;
+    let j = 0;
+    const extra = (q) => ts.isPropertyAssignment(q.p) && add(q.p.initializer, [...path, q.name]);
+    for (const o of olds) {
+      while (j < news.length && news[j].name !== o.name) if (!extra(news[j++])) return false;
+      if (j === news.length) return false;
+      const n = news[j++];
+      if (o.p.kind !== n.p.kind) return false;
+      if (ts.isPropertyAssignment(o.p) && !same(o.p.initializer, n.p.initializer, [...path, o.name]))
+        return false;
+    }
+    while (j < news.length) if (!extra(news[j++])) return false;
+    return true;
+  };
+  const same = (a, b, path) => {
+    if (a.kind !== b.kind) return false;
+    if (ts.isObjectLiteralExpression(a)) return sameObject(a, b, path);
+    const [as, bs] = [kids(a), kids(b)];
+    if (as.length === 0 && bs.length === 0) return a.getText() === b.getText();
+    return as.length === bs.length && as.every((c, i) => same(c, bs[i], path));
+  };
+  return same(was, now, []) ? added : undefined;
+};
+
+/** The calls that hand a catalog whole to an i18next instance, which reads it by name after. */
+const REGISTERS = new Set(["useText", "textOf"]);
+
+/**
+ * A module's reads of what it imports, for an added key: each import's references
+ * (`chain`: the property path read; `register`: handed to an instance by `.of(x)`,
+ * `useText(x)` or `textOf(x)`; `other`: anything else, which may read it whole), and its
+ * lookups by a computed key or of a whole subtree (`returnObjects`, `getResourceBundle`,
+ * `getResource` with a computed key, a translator called with a computed key: `t`, `x.t`,
+ * or one made by `getFixedT`, `.of(x)`, `useText(x)` or `textOf(x)`), each with its
+ * namespace when the code spells it (`ns`), the import its translator was made from
+ * (`local`), or neither (any namespace).
+ */
+export const catalogReads = (ts, source) => {
+  /** @type {Map<string, { spec: string, name: string }>} */
+  const imports = new Map();
+  for (const s of source.statements) {
+    const clause = ts.isImportDeclaration(s) ? s.importClause : undefined;
+    if (!clause || clause.isTypeOnly) continue;
+    const spec = /** @type {import("typescript").StringLiteral} */ (s.moduleSpecifier).text;
+    if (clause.name) imports.set(clause.name.text, { spec, name: "default" });
+    const bound = clause.namedBindings;
+    if (bound && ts.isNamespaceImport(bound)) imports.set(bound.name.text, { spec, name: ALL });
+    if (bound && ts.isNamedImports(bound))
+      for (const e of bound.elements)
+        if (!e.isTypeOnly) imports.set(e.name.text, { spec, name: (e.propertyName ?? e.name).text });
+  }
+  /** @type {Map<string, ({ kind: "chain", path: string[] } | { kind: "register" | "other" })[]>} */
+  const uses = new Map();
+  /** @type {{ ns?: string | null, local?: string }[]} */
+  const dynamic = [];
+  const nameOf = (callee) =>
+    ts.isPropertyAccessExpression(callee)
+      ? callee.name.text
+      : ts.isIdentifier(callee)
+        ? callee.text
+        : undefined;
+  const registers = (call) => {
+    const callee = bare(ts, call.expression);
+    return (
+      (ts.isPropertyAccessExpression(callee) && callee.name.text === "of") || REGISTERS.has(nameOf(callee))
+    );
+  };
+  // The translator a call makes, if it makes one.
+  const made = (call) => {
+    const callee = bare(ts, call.expression);
+    if (nameOf(callee) === "getFixedT")
+      return call.arguments.length > 2 ? { ns: null } : { ns: text(ts, call.arguments[1]) ?? null };
+    if (!registers(call)) return undefined;
+    const arg = bare(ts, call.arguments[0]);
+    return arg && ts.isIdentifier(arg) ? { local: arg.text } : { ns: null };
+  };
+  // The declaration a name refers to where it is used: the nearest scope declaring it.
+  const names = (binding) =>
+    ts.isIdentifier(binding)
+      ? [binding.text]
+      : binding.elements.flatMap((e) => (ts.isOmittedExpression(e) ? [] : names(e.name)));
+  const declaredIn = (scope, name) => {
+    const lists = [];
+    if (
+      ts.isSourceFile(scope) ||
+      ts.isBlock(scope) ||
+      ts.isModuleBlock(scope) ||
+      ts.isCaseClause(scope) ||
+      ts.isDefaultClause(scope)
+    )
+      for (const st of scope.statements) {
+        if (ts.isVariableStatement(st)) lists.push(...st.declarationList.declarations);
+        else if ((ts.isFunctionDeclaration(st) || ts.isClassDeclaration(st)) && st.name?.text === name)
+          return st;
+        else if (ts.isImportDeclaration(st) && st.importClause) {
+          const c = st.importClause;
+          const bound = c.namedBindings;
+          if (
+            c.name?.text === name ||
+            (bound && ts.isNamespaceImport(bound) && bound.name.text === name) ||
+            (bound && ts.isNamedImports(bound) && bound.elements.some((e) => e.name.text === name))
+          )
+            return st;
+        }
+      }
+    if (ts.isFunctionLike(scope)) lists.push(...scope.parameters);
+    if (
+      (ts.isForStatement(scope) || ts.isForOfStatement(scope) || ts.isForInStatement(scope)) &&
+      scope.initializer &&
+      ts.isVariableDeclarationList(scope.initializer)
+    )
+      lists.push(...scope.initializer.declarations);
+    if (ts.isCatchClause(scope) && scope.variableDeclaration) lists.push(scope.variableDeclaration);
+    return lists.find((d) => names(d.name).includes(name));
+  };
+  const declarationOf = (id) => {
+    for (let scope = id.parent; scope; scope = scope.parent) {
+      const d = declaredIn(scope, id.text);
+      if (d) return d;
+    }
+    return undefined;
+  };
+  // What a helper returns, when it is one expression: `(words) => words.of(x)`.
+  const returned = (d) => {
+    const fn = d && ts.isVariableDeclaration(d) ? bare(ts, d.initializer) : d;
+    if (
+      !fn ||
+      !(ts.isArrowFunction(fn) || ts.isFunctionExpression(fn) || ts.isFunctionDeclaration(fn)) ||
+      !fn.body
+    )
+      return undefined;
+    if (!ts.isBlock(fn.body)) return bare(ts, fn.body);
+    const [only] = fn.body.statements;
+    return fn.body.statements.length === 1 && ts.isReturnStatement(only)
+      ? bare(ts, only.expression)
+      : undefined;
+  };
+  // The translator a name holds where it is called: made here, or by a one-line helper.
+  const translator = (id) => {
+    const d = declarationOf(id);
+    const init =
+      d && ts.isVariableDeclaration(d) && ts.isIdentifier(d.name) ? bare(ts, d.initializer) : undefined;
+    if (!init || !ts.isCallExpression(init)) return undefined;
+    const direct = made(init);
+    if (direct) return direct;
+    const callee = bare(ts, init.expression);
+    const inner = ts.isIdentifier(callee) ? returned(declarationOf(callee)) : undefined;
+    return inner && ts.isCallExpression(inner) ? made(inner) : undefined;
+  };
+  const typed = (node) => {
+    for (let p = node.parent; p && !ts.isStatement(p); p = p.parent) if (ts.isTypeNode(p)) return true;
+    return false;
+  };
+  const declares = (node) => {
+    const p = node.parent;
+    return (
+      ts.isImportSpecifier(p) ||
+      ts.isImportClause(p) ||
+      ts.isNamespaceImport(p) ||
+      (ts.isPropertyAccessExpression(p) && p.name === node) ||
+      (ts.isPropertyAssignment(p) && p.name === node) ||
+      ((ts.isVariableDeclaration(p) || ts.isParameter(p) || ts.isBindingElement(p)) && p.name === node)
+    );
+  };
+  const use = (node) => {
+    let top = node;
+    const path = [];
+    for (;;) {
+      const p = top.parent;
+      if (ts.isPropertyAccessExpression(p) && p.expression === top) path.push(p.name.text);
+      else if (ts.isElementAccessExpression(p) && p.expression === top) {
+        const key = text(ts, p.argumentExpression);
+        if (key === undefined) return { kind: "other" };
+        path.push(key);
+      } else if (bare(ts, p) !== p && p.expression === top) {
+        // parentheses, `as` and the like: the same value
+      } else break;
+      top = p;
+    }
+    if (path.length) return { kind: "chain", path };
+    const call = top.parent;
+    return ts.isCallExpression(call) && call.arguments.includes(top) && registers(call)
+      ? { kind: "register" }
+      : { kind: "other" };
+  };
+  const visit = (node) => {
+    if (ts.isIdentifier(node)) {
+      if (node.text === "returnObjects") dynamic.push({ ns: null });
+      if (imports.has(node.text) && !declares(node) && !typed(node)) {
+        const list = uses.get(node.text) ?? [];
+        list.push(use(node));
+        uses.set(node.text, list);
+      }
+    } else if (ts.isCallExpression(node)) {
+      const callee = bare(ts, node.expression);
+      const name = nameOf(callee);
+      const [key] = node.arguments;
+      if (
+        name === "getResourceBundle" ||
+        (name === "getResource" && text(ts, node.arguments[2]) === undefined)
+      )
+        dynamic.push({ ns: text(ts, node.arguments[1]) ?? null });
+      if (key && text(ts, key) === undefined) {
+        let t;
+        if (ts.isCallExpression(callee)) t = made(callee);
+        else if (ts.isIdentifier(callee)) t = translator(callee);
+        if (!t && name === "t") t = { ns: null };
+        if (t) {
+          const head = ts.isTemplateExpression(key) ? key.head.text : "";
+          const at = head.indexOf(":");
+          dynamic.push(at > 0 ? { ns: head.slice(0, at) } : t);
+        }
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return { imports, uses, dynamic };
+};
+
+/**
+ * What a catalog's export holds at a property path, read from its syntax tree:
+ * "string" (a string, or past one), "object", or "unknown" (a key it can't find, a
+ * spread, a value it can't follow). Follows `defineNamespace(ns, text)`, local
+ * constants and imports from other files.
+ */
+const holds = (ts, root, resolve, file, name, path) => {
+  const sources = new Map();
+  const sourceOf = (f) => {
+    if (!sources.has(f))
+      sources.set(
+        f,
+        ts.createSourceFile(f, readFileSync(join(root, f), "utf8"), ts.ScriptTarget.Latest, true),
+      );
+    return sources.get(f);
+  };
+  let steps = 0;
+  const exported = (f, n, rest) => {
+    for (const s of sourceOf(f).statements) {
+      if (n === "default" && ts.isExportAssignment(s)) return value(f, s.expression, rest);
+      if (ts.isVariableStatement(s) && s.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword))
+        for (const d of s.declarationList.declarations)
+          if (ts.isIdentifier(d.name) && d.name.text === n) return value(f, d.initializer, rest);
+    }
+    return "unknown";
+  };
+  const local = (f, id, rest) => {
+    for (const s of sourceOf(f).statements) {
+      if (ts.isVariableStatement(s))
+        for (const d of s.declarationList.declarations)
+          if (ts.isIdentifier(d.name) && d.name.text === id) return value(f, d.initializer, rest);
+      const clause = ts.isImportDeclaration(s) ? s.importClause : undefined;
+      if (!clause) continue;
+      const spec = /** @type {import("typescript").StringLiteral} */ (s.moduleSpecifier).text;
+      let imported;
+      if (clause.name?.text === id) imported = "default";
+      const bound = clause.namedBindings;
+      if (bound && ts.isNamedImports(bound))
+        for (const e of bound.elements) if (e.name.text === id) imported = (e.propertyName ?? e.name).text;
+      if (imported === undefined) continue;
+      const to = resolve(f, spec);
+      return to ? exported(to, imported, rest) : "unknown";
+    }
+    return "unknown";
+  };
+  const value = (f, node, rest) => {
+    if (++steps > 10_000) return "unknown";
+    node = bare(ts, node);
+    if (!node) return "unknown";
+    if (text(ts, node) !== undefined || ts.isTemplateExpression(node) || ts.isNumericLiteral(node))
+      return "string";
+    if (ts.isIdentifier(node)) return local(f, node.text, rest);
+    if (
+      ts.isCallExpression(node) &&
+      nameOfCall(ts, node) === "defineNamespace" &&
+      node.arguments.length === 2
+    ) {
+      if (rest.length === 0) return "object";
+      if (rest[0] === "ns") return value(f, node.arguments[0], rest.slice(1));
+      return rest[0] === "text" ? value(f, node.arguments[1], rest.slice(1)) : "unknown";
+    }
+    if (!ts.isObjectLiteralExpression(node)) return "unknown";
+    if (rest.length === 0) return "object";
+    for (const p of node.properties) {
+      if (ts.isPropertyAssignment(p) && keyOf(ts, p.name) === rest[0])
+        return value(f, p.initializer, rest.slice(1));
+      if (ts.isShorthandPropertyAssignment(p) && p.name.text === rest[0])
+        return local(f, p.name.text, rest.slice(1));
+    }
+    return "unknown";
+  };
+  return exported(file, name, path);
+};
+const nameOfCall = (ts, call) => {
+  const callee = bare(ts, call.expression);
+  return ts.isIdentifier(callee) ? callee.text : undefined;
+};
+
 /**
  * The graph reader. `reached(entries, { whole })`: the files the entries reach, each
  * registry by the names taken (or every registry followed whole, `whole`);
@@ -323,7 +701,11 @@ export const moduleGraph = async (root = ".") => {
   const read = (file) => {
     let p = parsed.get(file);
     if (!p) {
-      const { deps, bindings, exports, strings } = parse(ts, file, readFileSync(join(root, file), "utf8"));
+      const { deps, bindings, exports, strings, source } = parse(
+        ts,
+        file,
+        readFileSync(join(root, file), "utf8"),
+      );
       const at = (spec) => resolve(file, spec);
       p = {
         deps: deps.flatMap((d) => {
@@ -333,6 +715,7 @@ export const moduleGraph = async (root = ".") => {
         bindings: new Map([...bindings].map(([name, spec]) => [name, at(spec)])),
         exports,
         strings,
+        source,
       };
       parsed.set(file, p);
     }
@@ -364,42 +747,79 @@ export const moduleGraph = async (root = ".") => {
     }
     return r;
   };
+  // The walk: the files reached, and whether a registry name was taken that brings every
+  // catalog it imports (a list of namespaces, the Spanish loaders, `import *`).
+  const walk = (/** @type {readonly string[]} */ entries, whole = false) => {
+    const seen = new Set();
+    let everyCatalog = false;
+    const taken = new Map([...LOOKUPS.keys()].map((f) => [f, new Set()]));
+    const queue = [...entries];
+    const take = (file, names) => {
+      const r = registry(file);
+      const had = /** @type {Set<string>} */ (taken.get(file));
+      for (const n of names === ALL ? [ALL, ...r.byName.keys()] : names) {
+        if (had.has(n)) continue;
+        had.add(n);
+        if (r.byName.has(n)) queue.push(r.byName.get(n));
+        else if (r.lookups.includes(n)) queue.push(...r.lookup);
+        else {
+          everyCatalog = true;
+          queue.push(...r.own);
+        }
+      }
+    };
+    while (queue.length) {
+      const file = /** @type {string} */ (queue.pop());
+      if (seen.has(file)) continue;
+      if (!whole && taken.has(file)) {
+        // An entry or re-export straight into a registry: every name.
+        take(file, ALL);
+        continue;
+      }
+      seen.add(file);
+      for (const d of read(file).deps) {
+        if (!whole && taken.has(d.file)) take(d.file, d.names);
+        else queue.push(d.file);
+      }
+    }
+    return { files: seen, everyCatalog };
+  };
+  // A module's reads of catalogs, found once: `uses`, each catalog import's references
+  // (`chain`: the property path read from it; `register`: handed whole to an i18next
+  // instance by `.of(x)`, `useText(x)` or `textOf(x)`; `other`: anything else, which may
+  // read it whole); `imports`, each local import name's specifier and imported name;
+  // `dynamic`, its lookups by a key or namespace the code computes, or of a whole subtree
+  // (`ns`: the namespace when the code spells it, else null; `local`: the catalog import
+  // the translator was made from).
+  const readsOf = new Map();
+  const reads = (/** @type {string} */ file) => {
+    let r = readsOf.get(file);
+    if (!r) {
+      r = catalogReads(ts, read(file).source);
+      readsOf.set(file, r);
+    }
+    return r;
+  };
   return {
     setup: setupFiles(ts, root),
     /**
      * @param {readonly string[]} entries
      * @param {{ whole?: boolean }} [options]
      */
-    reached(entries, { whole = false } = {}) {
-      const seen = new Set();
-      const taken = new Map([...LOOKUPS.keys()].map((f) => [f, new Set()]));
-      const queue = [...entries];
-      const take = (file, names) => {
-        const r = registry(file);
-        const had = /** @type {Set<string>} */ (taken.get(file));
-        for (const n of names === ALL ? [ALL, ...r.byName.keys()] : names) {
-          if (had.has(n)) continue;
-          had.add(n);
-          if (r.byName.has(n)) queue.push(r.byName.get(n));
-          else queue.push(...(r.lookups.includes(n) ? r.lookup : r.own));
-        }
-      };
-      while (queue.length) {
-        const file = /** @type {string} */ (queue.pop());
-        if (seen.has(file)) continue;
-        if (!whole && taken.has(file)) {
-          // An entry or re-export straight into a registry: every name.
-          take(file, ALL);
-          continue;
-        }
-        seen.add(file);
-        for (const d of read(file).deps) {
-          if (!whole && taken.has(d.file)) take(d.file, d.names);
-          else queue.push(d.file);
-        }
-      }
-      return seen;
-    },
+    reached: (entries, { whole = false } = {}) => walk(entries, whole).files,
+    /** The walk without registries followed whole, and whether it took every catalog of one. */
+    reach: (/** @type {readonly string[]} */ entries) => walk(entries),
+    /** A non-catalog module's imports, their uses and its computed lookups. */
+    reads,
+    /** A module's dependencies, resolved. */
+    deps: (/** @type {string} */ file) => read(file).deps,
+    /** A specifier's file from a module, null outside the repo. */
+    resolve,
+    /** A registry's re-exported names, each to its module; undefined for any other file. */
+    reexported: (/** @type {string} */ file) => (LOOKUPS.has(file) ? registry(file).byName : undefined),
+    /** What a catalog's export holds at a property path: "string", "object" or "unknown". */
+    holds: (/** @type {string} */ file, /** @type {string} */ name, /** @type {readonly string[]} */ path) =>
+      holds(ts, root, resolve, file, name, path),
     strings: (/** @type {string} */ file) => read(file).strings,
     namespaces(/** @type {string} */ file) {
       if (/^packages\/data\/src\/i18n\/(?:en|es)\/labels\//.test(file)) return ["labels"];
@@ -434,22 +854,55 @@ export const moduleGraph = async (root = ".") => {
   };
 };
 
+/** The key forms a lookup may spell an added key path in: it and its tails of two or more names, with and without a plural or context suffix. */
+const keyForms = (/** @type {readonly string[][]} */ paths) => {
+  const forms = new Set();
+  for (const p of paths)
+    for (let i = 0; i <= p.length - Math.min(2, p.length); i++) {
+      const key = p.slice(i).join(".");
+      forms.add(key);
+      forms.add(key.replace(/_[A-Za-z]+$/, ""));
+    }
+  return [...forms];
+};
+
+/**
+ * Each catalog's text at BASE (null where it had none), from the merge base of BASE and HEAD.
+ * @param {string} base
+ * @param {readonly string[]} files
+ * @param {string} [root]
+ */
+export const baseCatalogs = (base, files, root = ".") => {
+  const git = (/** @type {string[]} */ ...args) =>
+    execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: "pipe" });
+  const from = git("merge-base", base, "HEAD").trim();
+  const there = new Set(
+    files.length ? git("ls-tree", "-r", "-z", "--name-only", from, "--", ...files).split("\0") : [],
+  );
+  return new Map(files.map((f) => [f, there.has(f) ? git("show", `${from}:${f}`) : null]));
+};
+
 /**
  * The related integration tests a catalog-only diff keeps: `{ kept }`, or `{ why }`
  * when it can't be sure (today's selection runs).
  * @param {readonly string[]} changed the diff's paths from the root
  * @param {readonly string[]} related the tests `vitest list --changed` names
  * @param {string} [root]
+ * @param {ReadonlyMap<string, string | null>} [before] each changed catalog's text at BASE
+ *   (null: none); without it, no change counts as only adding keys
  */
-export const narrowCatalogTests = async (changed, related, root = ".") => {
+export const narrowCatalogTests = async (changed, related, root = ".", before = undefined) => {
   if (!catalogDiff(changed))
     return { why: "the diff changes package files other than i18n catalogs and Markdown" };
   try {
     const graph = await moduleGraph(root);
     const diff = new Set(changed);
     // Each changed catalog (deleted ones are gone from the graph too): the files whose
-    // reach keeps a test (itself, and a Spanish one's English), and its namespaces.
+    // reach keeps a test (itself, and a Spanish one's English), its namespaces, and the
+    // key paths it only adds (`added`, when nothing else in it changed).
+    /** @type {{ file: string, files: string[], names: string[], added?: string[][] }[]} */
     const catalogs = [];
+    const ts = await typescript();
     for (const f of changed) {
       if (!CATALOG.test(f) || !existsSync(join(root, f))) continue;
       const names = graph.namespaces(f);
@@ -460,14 +913,31 @@ export const narrowCatalogTests = async (changed, related, root = ".") => {
         if (!existsSync(join(root, english))) throw new Unsure(`${f} has no English beside it`);
         files.push(english);
       }
-      catalogs.push({ files, names });
+      const was = before?.get(f);
+      const added =
+        typeof was === "string" ? addedKeys(ts, f, was, readFileSync(join(root, f), "utf8")) : undefined;
+      catalogs.push({ file: f, files, names, added });
     }
+    // A Spanish key added where English had one already replaces English shown in its
+    // place: a Spanish addition counts only beside the same addition to its English.
+    for (const c of catalogs) {
+      if (!c.added || c.files.length === 1) continue;
+      const english = catalogs.find((e) => e.file === c.files[1])?.added;
+      const theirs = new Set(english?.map((p) => p.join(".")));
+      const matched = (/** @type {string[]} */ p) => {
+        const key = (p[0] === "text" ? p.slice(1) : p).join(".");
+        return theirs.has(key) || theirs.has(key.replace(/_many$/, "_other"));
+      };
+      if (!english || !c.added.every(matched)) c.added = undefined;
+    }
+    // The diff's files whose reach keeps a test: all but the catalogs that only add keys.
+    const reaching = new Set(changed.filter((f) => !catalogs.some((c) => c.added && c.file === f)));
     const kept = [];
     for (const test of related) {
       const entries = [test, ...graph.setup];
       if (![...graph.reached(entries, { whole: true })].some((f) => diff.has(f)))
         return { why: `Vitest names ${test}, which the module graph doesn't reach from the diff` };
-      const reached = graph.reached(entries);
+      const { files: reached, everyCatalog } = graph.reach(entries);
       const strings = [];
       for (const f of reached) {
         if (!CATALOG.test(f)) strings.push(...graph.strings(f));
@@ -475,8 +945,12 @@ export const narrowCatalogTests = async (changed, related, root = ".") => {
       }
       const byName = (/** @type {string} */ n) => strings.some((s) => s === n || s.startsWith(`${n}:`));
       const keeps =
-        [...reached].some((f) => diff.has(f)) ||
-        catalogs.some((c) => c.files.some((f) => reached.has(f)) || c.names.some(byName));
+        [...reached].some((f) => reaching.has(f)) ||
+        catalogs.some(
+          (c) =>
+            (c.files.some((f) => reached.has(f)) || c.names.some(byName)) &&
+            (!c.added || everyCatalog || readsWhole(graph, reached, strings, c)),
+        );
       if (keeps) kept.push(test);
     }
     return { kept };
@@ -486,12 +960,86 @@ export const narrowCatalogTests = async (changed, related, root = ".") => {
   }
 };
 
+/**
+ * Whether a test's code may see keys added to catalog `c`: it spells one (a lookup of a
+ * key that was missing); a module re-exports the catalog or one that imports it (a
+ * carrier); it uses a carrier other than by reading a string from it or handing it to an
+ * instance (an object read whole: iterated, spread, listed, stringified or snapshotted,
+ * here or in a helper it is passed to); or it looks a key up by a computed key or a whole
+ * subtree in the catalog's namespace or in one it can't tell.
+ */
+const readsWhole = (graph, reached, strings, c) => {
+  const carriers = new Set([c.file]);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const f of reached)
+      if (CATALOG.test(f) && !carriers.has(f) && graph.deps(f).some((d) => carriers.has(d.file))) {
+        carriers.add(f);
+        grew = true;
+      }
+  }
+  const forms = keyForms(c.added);
+  const spells = (/** @type {string} */ s) =>
+    forms.some((k) => s === k || s.endsWith(`.${k}`) || s.endsWith(`:${k}`));
+  if (strings.some(spells)) return true;
+  for (const f of reached) {
+    if (CATALOG.test(f)) continue;
+    if (graph.deps(f).some((d) => d.reexport && carriers.has(d.file))) return true;
+    const { imports, uses, dynamic } = graph.reads(f);
+    // What a local import name binds: a catalog's export, through a registry's re-export.
+    const bound = (/** @type {string} */ local) => {
+      const i = imports.get(local);
+      const to = i && graph.resolve(f, i.spec);
+      if (!i || !to) return undefined;
+      const names = graph.reexported(to);
+      if (!names) return { file: to, name: i.name };
+      const file = names.get(i.name);
+      return file ? { file, name: i.name } : undefined;
+    };
+    for (const [local, list] of uses) {
+      const at = bound(local);
+      if (!at || !carriers.has(at.file)) continue;
+      for (const u of list) {
+        if (u.kind === "register") continue;
+        if (u.kind === "other") return true;
+        const [name, path] = at.name === ALL ? [u.path[0], u.path.slice(1)] : [at.name, u.path];
+        if (graph.holds(at.file, name, path) !== "string" || spells(path.join("."))) return true;
+      }
+    }
+    for (const d of dynamic) {
+      if (d.local === undefined) {
+        if (d.ns == null || c.names.includes(d.ns)) return true;
+        continue;
+      }
+      const at = bound(d.local);
+      if (!at || !CATALOG.test(at.file) || graph.namespaces(at.file).some((n) => c.names.includes(n)))
+        return true;
+    }
+  }
+  return false;
+};
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const lines = (/** @type {string} */ text) => text.split("\n").filter(Boolean);
   const changed = lines(readFileSync(0, "utf8"));
-  if (process.argv[2] === "--probe") process.exit(catalogDiff(changed) ? 0 : 1);
-  const related = lines(readFileSync(process.argv[2], "utf8"));
-  const result = await narrowCatalogTests(changed, related);
+  const args = process.argv.slice(2);
+  if (args[0] === "--probe") process.exit(catalogDiff(changed) ? 0 : 1);
+  const [base, list] = args.length > 1 ? args : [undefined, args[0]];
+  const related = lines(readFileSync(list, "utf8"));
+  let before;
+  if (base !== undefined && catalogDiff(changed)) {
+    try {
+      before = baseCatalogs(
+        base,
+        changed.filter((f) => CATALOG.test(f)),
+      );
+    } catch (e) {
+      console.error(
+        `catalog-reach.mjs: no catalog counts as only adding keys: git couldn't read BASE (${e.message.split("\n")[0]})`,
+      );
+    }
+  }
+  const result = await narrowCatalogTests(changed, related, ".", before);
   if ("why" in result) console.log(`whole ${result.why}`);
   else {
     console.log(`narrowed ${result.kept.length} ${related.length}`);

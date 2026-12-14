@@ -40,7 +40,8 @@ export const PHOTO_MAX_SIDE = 2000;
 /** The longest side of a preview, in pixels. */
 export const PREVIEW_MAX_SIDE = 320;
 const JPEG_QUALITY = 0.85;
-const JPEG_DATA_URL = "data:image/jpeg;base64,";
+/** What a JPEG's data address starts with; its base64 follows. */
+export const JPEG_DATA_URL = "data:image/jpeg;base64,";
 
 export type PreparedFile = {
   mime: DocumentMime;

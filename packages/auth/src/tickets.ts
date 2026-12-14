@@ -12,6 +12,7 @@ import {
   emailMatches,
   inviteEmailZ,
   isError,
+  isUniqueRefusal,
   legalAcceptanceService,
   logError,
   newError,
@@ -93,15 +94,10 @@ const createAccount = async (
 };
 
 /** The unique keys a second account for one inbox breaks: Postgres names whichever it checks first. */
-const INBOX_KEYS = new Set(["user_email_unique", "user_email_key_unique"]);
+const INBOX_KEYS = ["user_email_unique", "user_email_key_unique"];
 
 /** Whether `error`, or a cause of it, is Postgres refusing a second account for one inbox. */
-const isInboxTaken = (error: unknown): boolean => {
-  if (!(error instanceof Error)) return false;
-  const { code, constraint } = error as { code?: unknown; constraint?: unknown };
-  if (code === "23505" && typeof constraint === "string" && INBOX_KEYS.has(constraint)) return true;
-  return isInboxTaken(error.cause);
-};
+const isInboxTaken = (error: unknown) => isUniqueRefusal(error, INBOX_KEYS);
 
 const NUL = "\u0000";
 

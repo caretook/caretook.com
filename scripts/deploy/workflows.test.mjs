@@ -7,7 +7,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, matchesGlob } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -72,8 +72,8 @@ describe("the deploy workflows", () => {
     const deploy = parseYaml(read(".github/workflows/deploy.yml"));
     // Only those two branches ever deploy: no previews for dev, prd/ or PRs (B-243).
     expect(Object.keys(deploy.on)).toEqual(["push"]);
-    expect(Object.keys(deploy.on.push)).toEqual(["branches"]);
-    expect(deploy.on.push.branches).toEqual(["staging", "main"]);
+    // Any change but one to the help site alone, which has its own deploy.
+    expect(deploy.on.push).toEqual({ branches: ["staging", "main"], "paths-ignore": ["apps/docs/**"] });
     expect(deploy.concurrency.group).toMatch(/production.*staging/);
     expect(deploy.concurrency["cancel-in-progress"]).toBe("false");
     expect(deploy.jobs.deploy.environment).toMatch(/main.*production.*staging/);
@@ -799,6 +799,80 @@ describe("the deploy workflows", () => {
   });
 });
 
+describe("the docs site's own Vercel deploys", () => {
+  const config = JSON.parse(read("apps/docs/vercel.json"));
+
+  /** Vercel's rule: a branch deploys if any pattern it matches is true, or if it matches none. */
+  const deploys = (branch) => {
+    const matched = Object.entries(config.git.deploymentEnabled).filter(([glob]) =>
+      matchesGlob(branch, glob),
+    );
+    return matched.length === 0 || matched.some(([, on]) => on);
+  };
+
+  it("publish main and staging, and no other branch", () => {
+    expect(["main", "staging"].filter(deploys)).toEqual(["main", "staging"]);
+    const others = ["dev", "prd/docs", "slice/docs/1", "hotfix/main", "rc/20261214-1554", "staging-2"];
+    expect(others.filter(deploys)).toEqual([]);
+  });
+
+  it("leave the app's off", () => {
+    expect(JSON.parse(read("apps/web/vercel.json")).git).toEqual({ deploymentEnabled: false });
+  });
+
+  it("build with the repo's Node major", () => {
+    const docs = JSON.parse(read("apps/docs/package.json"));
+    expect(docs.engines.node).toBe(`${read(".nvmrc").trim().split(".")[0]}.x`);
+  });
+
+  describe("skip a push that leaves the help site as it was", () => {
+    let dir;
+    const git = (...args) =>
+      execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.com", ...args], {
+        cwd: dir,
+        encoding: "utf8",
+      }).trim();
+    const commit = (path, text) => {
+      writeFileSync(join(dir, path), text);
+      git("add", ".");
+      git("commit", "-qm", "test: a change");
+      return git("rev-parse", "HEAD");
+    };
+    /** The command's exit, run where Vercel runs it: 0 skips the build, 1 builds. */
+    const ignore = (previous) =>
+      spawnSync("/bin/bash", ["-c", config.ignoreCommand], {
+        cwd: join(dir, "apps/docs"),
+        env: { PATH: process.env.PATH, ...(previous !== undefined && { VERCEL_GIT_PREVIOUS_SHA: previous }) },
+      }).status;
+
+    let published;
+    beforeEach(() => {
+      dir = mkdtempSync(join(tmpdir(), "docs-skip-"));
+      mkdirSync(join(dir, "apps/docs"), { recursive: true });
+      git("init", "-q");
+      published = commit("apps/docs/page.mdx", "one");
+    });
+    afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+    it("skips when only other files changed", () => {
+      commit("app.ts", "one");
+      expect(ignore(published)).toBe(0);
+    });
+
+    it("builds a change made several commits before the push's last", () => {
+      commit("apps/docs/page.mdx", "two");
+      commit("app.ts", "one");
+      expect(ignore(published)).toBe(1);
+    });
+
+    it("builds with nothing to compare: no deployment yet, or one outside the shallow clone", () => {
+      expect(ignore("")).toBe(1);
+      expect(ignore(undefined)).toBe(1);
+      expect(ignore("0123456789abcdef0123456789abcdef01234567")).toBe(1);
+    });
+  });
+});
+
 describe("the pinned deploy tools", () => {
   const manifest = JSON.parse(read("tools/deploy/package.json"));
   const settings = read("tools/deploy/pnpm-workspace.yaml");
@@ -818,7 +892,7 @@ describe("the pinned deploy tools", () => {
     expect(read("pnpm-workspace.yaml")).not.toMatch(/tools\//);
   });
 
-  it("are installed frozen and put on the PATH before any step runs a CLI", () => {
+  it("are installed frozen and on the PATH before the deploy runs a CLI", () => {
     const steps = parseYaml(read(".github/workflows/deploy.yml")).jobs.deploy.steps;
     const install = steps.findIndex((s) => s.id === "deploy-tools");
     expect(steps[install].run).toContain("pnpm --dir tools/deploy install --frozen-lockfile");

@@ -1,0 +1,23 @@
+---
+// Jot's example lines by kind, from the copy of the app's guide (src/data/jot.json),
+// its headings too. `help` opens a page of the app, so its line gets a note here.
+import { examples } from "../data/jot.json";
+---
+
+{
+  examples.map((section) => (
+    <>
+      <h2 id={section.id}>{section.title}</h2>
+      <ul>
+        {section.examples.map(({ line, says }) => (
+          <li>
+            <code>{line}</code>
+            <br />
+            {says}
+            {line === "help" && " (in the app, where “this page” is its own list of these examples)"}
+          </li>
+        ))}
+      </ul>
+    </>
+  ))
+}

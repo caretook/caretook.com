@@ -34,20 +34,21 @@
 - **A second zone:** `web:components:ny` runs files importing `test/zone.ts` on a New York device (release's `zone-components-N`: all files); node projects pin `TZ`. `test/zone.ts`: worlds build the recipient's day with `recipientTime`, viewer-zone expectations with `deviceTime`, and `inSecondZone("B-n")` is the only New York skip.
 - **Primitives' tests:** `ui/primitives.browser.test.tsx`; in screens, `ui/inScreens.browser.test.tsx`. Frame and primitive tests mount `PROBE`.
 - **The test device** (`apps/web/test/`) is the only data source. `renderWithDevice({ route: { path, module } | element, url, role, fixtures: [fx.note(…)], width, theme, frame, api })` renders real routes on a never-connecting in-memory database (`storedDatabases()`: IndexedDB, for speed races). Offline unless `api` answers oRPC; `connected: true`/`device.connect(bool)` if online-only. `openDevice`: database only; `renderInRouter`: primitives.
-- **Settle:** `device.settle()` (after a write, sync, save) waits for live queries, held sync results, then a frame and task without DOM change, commit or flush; it settles at mount (`settle: false`: first paint; `{ timeout }` caps the mount wait). After a saving click, poll (settle sees only the database). `closeDevices` waits out a session check. Cap idle waits (`requestIdleCallback` `timeout`).
+- **Settle:** `device.settle()` (after a write or sync) waits for live queries, held sync results, then a quiet frame and task; settles at mount (`settle: false`: first paint; `{ timeout }` caps the mount wait). After a saving click, poll (settle sees only the database), its added list too (it moves things). `closeDevices` waits out a session check. Cap idle waits (`requestIdleCallback` `timeout`).
 - **Server-loaded and auth routes:** a `DeviceRoute` with a server `loader`/`action` takes `loaderData`, `actionResult` (value or function), else throws. `~/.server/*` resolves to throwing stubs (`apps/web/test/server/`). An `api` key starting with `/` answers that path with plain JSON (Better Auth).
 - **Fixtures:** `fx` builders cover every synced kind (fictional, checked). Worlds (`*World.tsx`) sit by routes. Helpers: `refusal(code)`, `apiCalls()`, `commands.colorScheme(...)`, `commands.media("print" | "screen" | null)`.
 - **Keep files cheap** (render ~200 ms): one screen, many checks; forms sharing a save path (`failedSaveFor`) run once.
 - **No fixed copy** (B-907): find controls by role and name, other text by the code's constant or builder, `data-*` hook or state. `toHaveTextContent(str)` is exact.
 - **Gotchas:**
-  - Test Back with a `BackProbe` capturing `navigate(-1)`, not `history.back()` (`createRoutesStub`); a pending one needs loaders.
-  - On a route whose `clientLoader` calls the `api`, or before the first rows, wait on an element: `await found(() => X()?.querySelector(…))` (`test/found.ts`: `found`, `waitUntil`, `stopsMoving`, `fixClock`, 5 s `WAIT_TIMEOUT`) before acting; `expect.poll` for values. `data-` hooks: `getByCss(sel, { within? })` (`test/locators.ts`).
+  - Test Back by a `BackProbe` (`navigate(-1)`), not `history.back()` (`createRoutesStub`); pending needs loaders.
+  - On a route whose `clientLoader` calls the `api`, or before the first rows, wait on an element: `await found(() => X()?.querySelector(…))` (`test/found.ts`: `found`, `waitUntil`, `stopsMoving`, `fixClock`, 5 s `WAIT_TIMEOUT`) first; `expect.poll` for values. `data-` hooks: `getByCss(sel, { within? })` (`test/locators.ts`).
   - **Lint** (`scripts/eslint/plugin.mjs`) bans call timeouts, fixed sleeps and `!`; disable per line `-- <reason>`.
   - A centred `Sheet` grows ~40 ms late: fit it (`test/sheet.ts`) first.
-  - A closed `<dialog>` leaves `getByRole` (assert `dialog.open`; poll `dialog[open]` after a `ConfirmDialog`). A menu popover is one too: find sheets by name.
-  - Click a row's text `{ force: true }` (a link covers it); `hover` needs a locator. Await a renamed button's new name.
-  - Set a caret with `setSelectionRange`/Selection; `{Home}`/`{End}` scroll on macOS.
+  - A closed `<dialog>` leaves `getByRole` (assert `dialog.open`; poll `dialog[open]` after a `ConfirmDialog`). So is a menu popover: find sheets by name.
+  - Click a row's text `{ force: true }` (a link covers it); `hover` needs a locator. Await a renamed button.
+  - Set a caret by `setSelectionRange`/Selection: `{Home}`/`{End}` scroll on macOS.
   - A `DeviceRoute` child on its parent's path takes an `id`.
   - Encode with `toDataURL`, not `toBlob` (~1 s idle wait in CI).
-  - The pointer stays across files: `unhover` before asserting unhovered. A hovered marketing `.btn` lifts 2 px: hover the title first.
+  - The pointer stays across files: `unhover` first. A hovered marketing `.btn` lifts 2 px.
   - Clipped sr-only text needs `relative`.
+  - A request can be answered in the next test: mind it in stand-ins that patch `fetch`.

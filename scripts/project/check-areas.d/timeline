@@ -25,7 +25,6 @@ apps/web/app/components/entry/layout.ts -
 apps/web/app/routes/app/groups/timeline/new/  roundtrip
 apps/web/app/routes/app/groups/timeline/edit/  roundtrip
 apps/web/app/routes/app/groups/timeline/EntryForm.tsx roundtrip
-apps/web/app/routes/app/groups/timeline/EntryKindPicker.tsx roundtrip
 apps/web/app/routes/app/groups/timeline/SymptomFields.tsx roundtrip
 apps/web/app/routes/app/groups/timeline/Vital* roundtrip
 apps/web/app/routes/app/groups/timeline/useEntryFormSave.ts roundtrip

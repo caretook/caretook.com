@@ -37,15 +37,11 @@ Caretook: mobile-first tools for caretakers: a timeline (real-time **and** offli
 - **Two targets** (`BUILD_TARGET`): **web** (SSR on Vercel) and **native** (a static Capacitor SPA). `/app/*`, `/sign-in`, `/sign-out` are shared; `/`, `/api/auth/*`, `/rpc/*` web only. **Shared routes never export a server `loader` or `action`** (`clientLoader`/`clientAction`, local database, oRPC); `HydrateFallback` only in `root.tsx`.
 - **Data** ([data-layer](docs/domain/data-layer.md)): `@caretook/data` is server only (`/schema`, `/domain`, `/errors`, `/permissions`, `/series` are client-safe; pure logic lives in `/domain`). Errors are returned; models enforce RBAC in SQL; **write through the services**; UUID keys, `timestamps`, `audits`.
 - **Sync** ([sync](docs/domain/sync.md)): Postgres is the truth; devices keep a PowerSync SQLite copy and upload through our API. Last write wins per row; live notes merge through Yjs. Device queries are `lib/<area>/*.sync.ts`. Screens read the local database; server work is oRPC ([api](docs/domain/api.md)).
-- **Hosting** ([ops](ops/runbook.md)): Vercel, Neon, PowerSync Cloud; staging and production, deployed only by `deploy.yml`. Migrations stay additive (expand, then contract later).
+- **Hosting** ([ops](ops/runbook.md)): Vercel, Neon, PowerSync Cloud; staging and production, deployed only by `deploy.yml` (help site: Vercel's Git deploys). Migrations stay additive (expand, contract later).
 
 ## Compliance
 
 ✅ **Outside HIPAA scope** (no BAAs or covered entities). The FTC Health Breach Notification Rule and state laws (Washington's MHMDA) apply: no ad or analytics tools that can see health data; consent before sharing; user data deletion; encryption at rest (native: SQLCipher; B-145); AI vendors that don't retain or train on our data.
-
-## Open questions
-
-- ❓ Hosting's: [`ops/`](ops/runbook.md).
 
 ## Commands
 
@@ -56,6 +52,6 @@ From the repo root, after `nvm use`: `pnpm dev`, `build`, `build:native`; `pnpm 
 A slice's `Reads` names its docs. A new area adds a doc and an entry.
 
 - **Roles** (`risa doc <role>`; a `Reads` naming a role's file means this): loop, orchestrator (and the rules across PRDs), planner, backlog, inbox (the bare inbox session), hotfix, recovery, machinery (worktrees, leases, sessions, asks), project-config (`risa.json`), orchestration (the human guide); [loops](docs/loops.md) (a stub). [layout](docs/layout.md): where code lives.
-- **UI:** [components](docs/domain/components.md) (any UI, component tests), [ui-kit](docs/domain/ui-kit.md) (the `ui/` primitives), [app-shell](docs/domain/app-shell.md) (the `/app` frame, theme, group route, `appUrls`, settings), [marketing](docs/domain/marketing.md) (public pages).
-- **Features:** [timeline](docs/domain/timeline.md), [live-notes](docs/domain/live-notes.md), [care-groups](docs/domain/care-groups.md) (roles, permissions, invites), [calendars](docs/domain/calendars.md) (feed, reminders, Google), [providers](docs/domain/providers.md), [medications](docs/domain/medications.md), [appointments](docs/domain/appointments.md), [care-periods](docs/domain/care-periods.md), [todos](docs/domain/todos.md), [tags](docs/domain/tags.md), [profiles](docs/domain/profiles.md), [search](docs/domain/search.md), [assistant](docs/domain/assistant.md) (quick entry), [connectors](docs/domain/connectors.md) (MCP for a member's own AI), [booklet](docs/domain/booklet.md) (the printable care booklet), [documents](docs/domain/documents.md).
+- **UI:** [components](docs/domain/components.md) (any UI, component tests), [ui-kit](docs/domain/ui-kit.md) (the `ui/` primitives), [app-shell](docs/domain/app-shell.md) (the `/app` frame, theme, group route, `appUrls`, settings), [marketing](docs/domain/marketing.md) (public pages), [docs-site](docs/domain/docs-site.md) (help site).
+- **Features:** [timeline](docs/domain/timeline.md), [live-notes](docs/domain/live-notes.md), [care-groups](docs/domain/care-groups.md) (roles, permissions, invites), [calendars](docs/domain/calendars.md) (feed, reminders, Google), [providers](docs/domain/providers.md), [medications](docs/domain/medications.md), [appointments](docs/domain/appointments.md), [care-periods](docs/domain/care-periods.md), [todos](docs/domain/todos.md), [tags](docs/domain/tags.md), [profiles](docs/domain/profiles.md), [search](docs/domain/search.md), [assistant](docs/domain/assistant.md) (quick entry), [connectors](docs/domain/connectors.md) (MCP for a member's own AI), [booklet](docs/domain/booklet.md) (printable), [documents](docs/domain/documents.md).
 - **Platform:** [api](docs/domain/api.md), [data-layer](docs/domain/data-layer.md), [sync](docs/domain/sync.md), [auth](docs/domain/auth.md), [notifications](docs/domain/notifications.md) (email), [admin](docs/domain/admin.md) (staff, `/admin`, audit), [security-headers](docs/domain/security-headers.md) (the CSP), [i18n](docs/domain/i18n.md) (languages, catalogs), [ops](ops/runbook.md) (deploys, secrets).

@@ -1,6 +1,7 @@
 import { forgetGroups } from "../app-shell/lastGroup";
 import { forgetSettings } from "../app-shell/me";
 import { forgetMyAvatar } from "../app-shell/myAvatar";
+import { forgetReports } from "../app-shell/waitingReports";
 import { forgetCalendarSettings } from "../calendars/calendarSettings";
 import { forgetRecentLines } from "../assistant/recentLines";
 import { forgetQuickEntryTips } from "../assistant/quickEntryTips";
@@ -15,7 +16,7 @@ import { clearChangesKept, pendingEntries } from "./keptChanges";
 /**
  * The forget list: everything a user leaves in this device's localStorage
  * besides the session itself: settings and calendar settings (pending changes
- * too), last group, recent searches, recently viewed records, quick entry's recent lines and
+ * too), problem reports waiting to be sent or refused, last group, recent searches, recently viewed records, quick entry's recent lines and
  * tips panel, and easy-mode toggles; and, in memory, the recent actions and what
  * their Undos keep (`clearRecentActions`), and the groups' file keys
  * (`forgetGroupKeys`); and, in IndexedDB, the device's kept and waiting files
@@ -23,8 +24,8 @@ import { clearChangesKept, pendingEntries } from "./keptChanges";
  * the local database for a different user (`open` in lib/sync/client.ts), so
  * the next person on a shared device sees none of it (B-317).
  *
- * `keepPending` spares unsent settings, avatar and calendar changes
- * (keptChanges.ts); the rest goes:
+ * `keepPending` spares unsent settings, avatar and calendar changes and
+ * problem reports (keptChanges.ts); the rest goes:
  * - `true`: everyone's. A session the server ended with changes waiting keeps
  *   the local copy for its owner (B-290), and these with it, so they're sent
  *   after the owner's next sign-in.
@@ -42,6 +43,7 @@ export const forgetUserData = ({ keepPending }: { keepPending?: true | { of: str
   const kept = keepPending ? pendingEntries(keepPending === true ? undefined : keepPending.of) : [];
   forgetSettings();
   forgetMyAvatar();
+  forgetReports();
   forgetCalendarSettings();
   forgetGroups();
   forgetRecentSearches();

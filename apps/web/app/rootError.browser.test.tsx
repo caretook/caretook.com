@@ -2,6 +2,7 @@ import { page } from "vitest/browser";
 import { expect, test } from "vitest";
 
 import { renderInRouter } from "../test/device";
+import { SUPPORT_EMAIL } from "./lib/app-shell/supportEmail";
 import { applyLanguage } from "./lib/i18n/language";
 import { deviceText } from "./lib/i18n/text";
 import { ErrorBoundary } from "./root";
@@ -25,4 +26,16 @@ test("a missing page says so in English, then in Spanish with only the signed-ou
   await screen.unmount();
   await show({ ...notFound, status: 500, statusText: "" });
   await expect.element(page.getByText("Ocurrió un error inesperado.")).toBeVisible();
+});
+
+test("an error links to the support address, and a missing page doesn't", async () => {
+  const missing = await show(notFound);
+  await expect.element(page.getByRole("heading", { name: "404" })).toBeVisible();
+  expect(page.getByRole("link").elements()).toHaveLength(0);
+  await missing.screen.unmount();
+  // Not a response: what a crash while rendering or loading gives.
+  await show(new Error("made up"));
+  await expect
+    .element(page.getByRole("link", { name: SUPPORT_EMAIL }))
+    .toHaveAttribute("href", `mailto:${SUPPORT_EMAIL}`);
 });

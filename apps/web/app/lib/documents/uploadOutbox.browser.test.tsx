@@ -12,6 +12,8 @@ import {
   newDocumentStore,
   sealDocument,
 } from "~/routes/app/groups/profile/documentsWorld";
+import { refusal } from "../../../test/api";
+import { openTestDatabase } from "../../../test/database";
 import { renderWithDevice } from "../../../test/device";
 import { newId, TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../test/fixtures";
 import { addDocument } from "./addDocument";
@@ -55,7 +57,7 @@ afterEach(async () => {
 
 /** Shows what screens read: the sign-out warning's count and the profile's waiting files. */
 function OutboxProbe() {
-  const { waiting: count } = useSignOut();
+  const { waiting: count } = useSignOut(TEST_USER.id);
   const entries = useWaiting(TEST_GROUP.id, "profile");
   return (
     <output
@@ -82,13 +84,13 @@ const tooManyRequests = () =>
 /**
  * A device on the stand-in, whose confirmed uploads sync back unless
  * `server.holdRows` is set; each `begin` asked is counted, and answered 429
- * while `server.slowDown` is set.
+ * while `server.slowDown` is set, or not found while `server.noEntry` is (the note it's on).
  */
 const start = async () => {
   const store = newDocumentStore();
   const synced: { device?: Device } = {};
   const begins: string[] = [];
-  const server = { slowDown: false, holdRows: false };
+  const server = { slowDown: false, holdRows: false, noEntry: false };
   const handlers = documentHandlers(store, ROLE, async () => {
     if (!server.holdRows) await synced.device?.sync(documentRows(store, ROLE));
   });
@@ -99,6 +101,7 @@ const start = async () => {
       ...handlers,
       "documents.begin": (input: unknown) => {
         begins.push((input as { id: string }).id);
+        if (server.noEntry) return refusal("documentService:notFound");
         return server.slowDown ? tooManyRequests() : handlers["documents.begin"](input);
       },
     },
@@ -365,5 +368,94 @@ describe("the outbox", () => {
     await expect.poll(() => probe()?.waiting).toBe("");
     expect(removed && (await rewait(removed))).toBe(true);
     await expect.poll(() => probe()?.waiting).toBe("Fictional scan:documentService:groupFull");
+  });
+
+  // Sign-out and a session ended elsewhere close the database under a drain.
+  // Each read of it that a drain makes, by where the file has got to.
+  test.each([
+    { read: "whether its note is sent", begun: 0, confirmed: false },
+    { read: "whether the note a server didn't find is sent", begun: 1, confirmed: false },
+    { read: "whether its confirmed row arrived", begun: 1, confirmed: true },
+  ])(
+    "a database closed as a drain reads $read: nothing said, the file kept, the next sign-in's drain runs (B-2167)",
+    async ({ read, begun, confirmed }) => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      const warnings = () => warn.mock.calls.filter(([said]) => String(said).startsWith("Outbox:"));
+      let signedInAgain: Device["db"] | undefined;
+      try {
+        const { device, server, begins } = await start();
+        const { powersync } = device.db;
+        server.holdRows = true;
+        server.noEntry = begun === 1 && !confirmed;
+        const first = await addOffline(device, { entryId: newId() }, "Fictional wound photo");
+        const second = await addOffline(device, { kind: "other" }, "Fictional bill");
+        online = true;
+        const listening = new Set<object>();
+        const registerListener = powersync.registerListener.bind(powersync);
+        vi.spyOn(powersync, "registerListener").mockImplementation((listener) => {
+          const unlisten = registerListener(listener);
+          listening.add(listener);
+          return () => {
+            listening.delete(listener);
+            unlisten();
+          };
+        });
+        // The read under test waits here, then fails as a closed database's does (or, past the server's
+        // "not found", still answers: the note isn't on its way); those before it answer.
+        const reads: (() => void)[] = [];
+        const closedError = () => new Error("Client has already been closed");
+        const held = () =>
+          powersync.closed
+            ? Promise.reject(closedError())
+            : new Promise<never>((resolve, reject) => {
+                reads.push(() => (server.noEntry ? resolve({ waits: 0 } as never) : reject(closedError())));
+              });
+        const get = powersync.get.bind(powersync);
+        let asked = 0;
+        if (confirmed) vi.spyOn(powersync, "getAll").mockImplementation(held);
+        else
+          vi.spyOn(powersync, "get").mockImplementation((sql, params) =>
+            asked++ < begun ? get(sql, params) : held(),
+          );
+
+        const drained = drainOutbox(device.db, TEST_USER.id);
+        // Asked again meanwhile, as PowerSync's status changes.
+        await expect.poll(() => reads.length).toBe(1);
+        const queued = drainOutbox(device.db, TEST_USER.id);
+        await powersync.close();
+        signedInAgain = await openTestDatabase(TEST_USER.id);
+        const next = drainOutbox(signedInAgain, TEST_USER.id);
+        const before = [...begins];
+        reads[0]?.();
+        server.noEntry = false;
+        await drained;
+        await queued;
+        expect(before, read).toEqual(begun ? [first] : []);
+        await next;
+
+        expect(warnings()).toEqual([]);
+        expect(listening.size).toBe(0);
+        expect(begins).toEqual(confirmed ? [first, second] : [...before, first, second]);
+        expect((await waiting(TEST_USER.id)).map((e) => [e.id, e.refused, !!e.confirmed])).toEqual([
+          [first, undefined, true],
+          [second, undefined, true],
+        ]);
+      } finally {
+        warn.mockRestore();
+        await signedInAgain?.powersync.close();
+      }
+    },
+  );
+
+  test("a read failing while the database is open still warns", async () => {
+    const { device } = await start();
+    await addOffline(device, { entryId: newId() }, "Fictional wound photo");
+    online = true;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    vi.spyOn(device.db.powersync, "get").mockRejectedValue(new Error("Fictional disk fault"));
+    await drainOutbox(device.db, TEST_USER.id);
+    const said = warn.mock.calls.map(([text]) => String(text)).filter((text) => text.startsWith("Outbox:"));
+    warn.mockRestore();
+    expect(said).toHaveLength(1);
   });
 });

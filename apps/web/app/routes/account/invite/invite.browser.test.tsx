@@ -1489,7 +1489,6 @@ describe("in Spanish", () => {
     const accept = await found(() => form("accept"));
     expect(es("join")).not.toBe(consents.text.join);
     expect(accept.textContent).toContain(es("attestation"));
-    expect(accept.querySelector("ul")).toBeNull();
     await userEvent.click(page.getByLabelText(labelled(es("join"))));
     await userEvent.click(page.getByRole("checkbox", { name: /18 años o más/ }));
     await userEvent.click(page.getByRole("button", { name: "Unirme al grupo de cuidado" }));

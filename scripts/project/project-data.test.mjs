@@ -39,6 +39,20 @@ describe("this checkout's shared names", () => {
   });
 });
 
+// The `risa` command runs the release risaVersion names; the tooling tests, the time gate,
+// the tier data and the browser lease run the installed package. pin.package keeps the two together.
+describe("this checkout's Risa", () => {
+  it("is installed at the release risa.json pins", () => {
+    const risa = readRisa(REPO_ROOT);
+    const installed = JSON.parse(
+      readFileSync(join(REPO_ROOT, "node_modules", String(risa.pin?.package), "package.json"), "utf8"),
+    );
+    expect(installed.version, "run `pnpm install`, or `risa pin <version>` to move both").toBe(
+      risa.risaVersion,
+    );
+  });
+});
+
 describe("this checkout's role docs", () => {
   const risa = readRisa(REPO_ROOT);
   const [cmd = "", ...prd] = String(risa.tool.prd).split(" ");

@@ -14,6 +14,10 @@ apps/web/app/routes/app/home/            first-sync
 apps/web/app/components/shell/           first-sync
 # How to install the app: component tests (setup's and welcome's browser tests).
 apps/web/app/components/install/         -
+# The problem report sheet: component tests beside it.
+apps/web/app/components/problem-report/  -
+# The support address on the error pages: component tests (rootError and errorScreens).
+apps/web/app/components/support/         -
 # Native / redirects to /app (native build only; no rule had it).
 apps/web/app/routes/native-index.tsx     sign-in phase2 roundtrip
 

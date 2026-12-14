@@ -3,19 +3,23 @@ import type { Route } from "./+types/route";
 import type { GroupContext } from "~/lib/app-shell/groupContext";
 
 import { common, frame } from "@caretook/data/i18n";
-import { useLayoutEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { isRouteErrorResponse, Link, Outlet, useLocation, useRouteLoaderData } from "react-router";
 import { Search } from "lucide-react";
 import { FullLogo } from "~/components/brand";
 import { useOfferQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { FirstSyncPending } from "~/components/shell";
+import { useReportProblem } from "~/components/problem-report";
+import { SupportHelp } from "~/components/support";
 import { Button, IconButton, ToastRegion } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { startSettings } from "~/lib/app-shell/me";
+import { noteError } from "~/lib/app-shell/recentErrors";
 import { useKeptFilesRunner } from "~/lib/documents/keptFiles";
 import { enterApp } from "~/lib/i18n/language";
 import { useSavedLanguage } from "~/lib/i18n/savedLanguage";
 import { useText } from "~/lib/i18n/useText";
+import { syncUserId } from "~/lib/sync";
 import { isFirstSyncPending } from "~/lib/sync/firstSync";
 import { holdPage, requireSession, sessionContext } from "~/lib/auth/session";
 import { Announcement } from "./Announcement";
@@ -40,6 +44,9 @@ const loadInstallTip = layoutChunk((chunks) => chunks.installTip());
 
 /** The stuck notice's hook (`useStuckNotice`), loaded with the frame. */
 const loadStuckNotice = layoutChunk((chunks) => chunks.stuckNotice());
+
+/** Sends waiting problem reports (`ReportSender`), off the first load. */
+const loadReportSender = layoutChunk((chunks) => chunks.reportSender());
 
 /** The run of a save refused because someone else has signed in: its context, which the run after it shares. */
 let refused: unknown;
@@ -98,6 +105,7 @@ export async function clientLoader({ context }: Route.ClientLoaderArgs) {
  *   which toasts "A new version is ready" when a new service worker waits;
  * - `InstallTip` (lazy): `useInstallTip`, a toast on how to install the app, on a phone;
  * - `StuckNotice` (lazy): `useStuckNotice`, a toast with Reload when the local database stops answering after a resume;
+ * - `ReportSender` (lazy): sends problem reports waiting on the device, with a toast when one was refused;
  * - `PullToRefresh`: in the installed app, a pull down from the top reloads;
  * - `useKeptFilesRunner`: keeps the user's wanted documents on the device for opening offline.
  *
@@ -184,6 +192,7 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
       {quickEntry && <JotButton place="corner" />}
       <LayoutChunk on load={loadInstallTip} props={{ userId: user.id }} />
       <LayoutChunk on load={loadStuckNotice} props={{}} />
+      <LayoutChunk on load={loadReportSender} props={{ userId: user.id }} />
       <PullToRefresh />
       <ToastRegion />
     </>
@@ -191,25 +200,43 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
 }
 
 // Errors inside /app (a missing group, a failed load) render here, so the
-// page keeps its frame and a way back.
+// page keeps its frame and a way back, and "Report a problem" (the email link
+// when no one is known on this device). With the layout gone, the one sender of
+// waiting reports runs here, `quiet`: there is no toast region to say one was refused.
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
   const t = useText(frame);
   const shared = useText(common);
+  // Whose copy is open; no one when the app failed before it opened.
+  const userId = syncUserId();
+  const problem = useReportProblem(userId ?? "");
   // In the frame's place: the loader's user is still the first person's behind it.
   useLayoutEffect(() => holdPage(), []);
   // A new device that hasn't got the group yet (lib/sync/firstSync.ts).
-  if (isFirstSyncPending(error)) return <FirstSyncPending />;
+  const syncing = isFirstSyncPending(error);
   const notFound = isRouteErrorResponse(error) && error.status === 404;
-  if (!notFound) console.error(error);
+  const logs = !syncing && !notFound;
+  useEffect(() => {
+    // For the next report's details.
+    noteError(error);
+    // Here, not in render: the sync state renders this again and again.
+    if (logs) console.error(error);
+  }, [error, logs]);
+  if (syncing) return <FirstSyncPending />;
   return (
     <main className="mx-auto max-w-xl space-y-3 px-4 py-10">
       <h1 className="text-2xl font-semibold">
         {notFound ? t("error.notFoundTitle") : shared("errors.generic")}
       </h1>
       <p className="text-muted">{t(notFound ? "error.notFound" : "error.tryAgain")}</p>
-      <Button to={appUrls.home()} variant="primary">
-        {t("error.back")}
-      </Button>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button to={appUrls.home()} variant="primary">
+          {t("error.back")}
+        </Button>
+        {userId !== null && <Button onClick={problem.open}>{t("account.report")}</Button>}
+      </div>
+      {userId === null && <SupportHelp />}
+      {problem.sheet}
+      {userId !== null && <LayoutChunk on load={loadReportSender} props={{ userId, quiet: true }} />}
     </main>
   );
 }

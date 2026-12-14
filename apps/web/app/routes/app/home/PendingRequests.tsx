@@ -4,9 +4,10 @@ import type { Answered } from "~/lib/auth/refusedFor";
 import { groupPages } from "@caretook/data/i18n";
 import { ORPCError } from "@orpc/client";
 import { Clock, CircleX } from "lucide-react";
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import { useFetcher } from "react-router";
 import { Button, Card, ConfirmDialog, ICON_LG, Message } from "~/components/ui";
+import { useBrowserOnline } from "~/lib/app-shell/useBrowserOnline";
 import { toActionResult } from "~/lib/core/api";
 import { rpc } from "~/lib/core/rpc";
 import { textOf } from "~/lib/i18n/text";
@@ -59,23 +60,6 @@ export const withdrawRequest = async (requestId: string, forUser: string): Promi
   }
 };
 
-const subscribeOnline = (onChange: () => void) => {
-  window.addEventListener("online", onChange);
-  window.addEventListener("offline", onChange);
-  return () => {
-    window.removeEventListener("online", onChange);
-    window.removeEventListener("offline", onChange);
-  };
-};
-
-/** The browser's own idea of a connection (a failed call still says so too). */
-const useOnline = () =>
-  useSyncExternalStore(
-    subscribeOnline,
-    () => navigator.onLine,
-    () => true,
-  );
-
 export function PendingRequests({
   userId,
   requests,
@@ -89,7 +73,7 @@ export function PendingRequests({
   const t = useText(groupPages);
   const [withdrawing, setWithdrawing] = useState<MyJoinRequest | null>(null);
   const fetcher = useFetcher<ActionResult>();
-  const online = useOnline();
+  const online = useBrowserOnline();
   const shown = requests.filter((r) => !groupIds.includes(r.groupId));
   const result = fetcher.state === "idle" ? fetcher.data : undefined;
   if (!shown.length) return null;

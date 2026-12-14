@@ -25,6 +25,7 @@ export const frame = defineNamespace("frame", {
     menuFor: "Account menu for {{name}}",
     menu: "Account",
     settings: "Settings",
+    report: "Report a problem",
     groups: "Your care groups",
     fullApp: "Full app",
     admin: "Admin",
@@ -33,6 +34,10 @@ export const frame = defineNamespace("frame", {
     light: "Light",
     dark: "Dark",
     signOut: "Sign out",
+  },
+  reportFailed: {
+    message: "The form couldn't load. You can email us instead:",
+    again: "Try again",
   },
   signOut: {
     title_one: "{{count}} change hasn't reached the server",

@@ -375,24 +375,33 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
   };
 };
 
-const installed = new WeakSet<typeof fetch>();
+/** The stores a `window.fetch` answers for, newest last (none: the device's own). */
+const answering = new WeakMap<typeof fetch, readonly DocumentStore[]>();
+
+const owns = (store: DocumentStore, key: string) =>
+  store.documents.some((d) => d.fileKey === key || d.previewKey === key);
 
 /**
  * Answer the links' PUT and GET from the store's objects, in front of the
  * device's own fetch (until the device closes and puts it back). Once per
- * device: the calls that hand out links do it, so it is in place before any
- * link is used.
+ * device and store: the calls that hand out links do it, so it is in place
+ * before any link is used. A test can end with a preview's `links` call still
+ * on its way, whose answer then puts that test's store in front of the next
+ * device: each store takes only its own documents' keys, so the next test's
+ * uploads still reach theirs.
  */
 const installFileStore = (store: DocumentStore) => {
   // eslint-disable-next-line @typescript-eslint/unbound-method -- only compared, and called through `bind` below
   const current = window.fetch;
-  if (installed.has(current)) return;
+  const others = answering.get(current) ?? [];
+  if (others.includes(store)) return;
   const inner = current.bind(window);
   const wrapper: typeof fetch = async (input, init) => {
     const url = input instanceof Request ? input.url : String(input);
     if (!url.startsWith(`${STORE_ORIGIN}/`)) return inner(input, init);
-    const request = new Request(input, init);
     const key = url.slice(STORE_ORIGIN.length + 1);
+    if (!owns(store, key) && others.some((other) => owns(other, key))) return inner(input, init);
+    const request = new Request(input, init);
     if (request.method === "PUT") {
       if (store.refusePuts) return new Response(null, { status: store.refusePuts });
       store.objects.set(key, new Uint8Array(await request.arrayBuffer()));
@@ -402,5 +411,5 @@ const installFileStore = (store: DocumentStore) => {
     return bytes ? new Response(bytes) : new Response(null, { status: 404 });
   };
   window.fetch = wrapper;
-  installed.add(wrapper);
+  answering.set(wrapper, [...others, store]);
 };

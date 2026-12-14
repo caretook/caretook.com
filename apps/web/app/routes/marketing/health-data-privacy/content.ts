@@ -17,7 +17,7 @@ export const content = {
       "What consumer health data Caretook collects, why, who it's shared with, and how to use your rights under Washington's My Health My Data Act.",
   },
   heading: "Consumer health data privacy notice",
-  lastUpdated: "2026-12-14",
+  lastUpdated: "2026-12-17",
   draft: false,
   intro: [
     "Caretook is built to hold health information about someone you care for. Washington's My Health My Data Act, and similar laws in other states, give people specific rights over that kind of information. This notice explains how those rights work at Caretook.",
@@ -56,6 +56,7 @@ export const content = {
             "The people around the person being cared for: the group's members, with the contact details they add for themselves and how they say they are related to that person, and the name, relationship and phone number of emergency contacts outside the group, who may not have an account.",
             "What the app works out from these records, only to show it back to your care group, remind its members or answer an AI assistant a member connects: for example, the latest readings, a reading outside the typical range, or a dose that is due. We do not create health inferences for any other purpose.",
             "What you tell us about someone's health when you write to us or join our waitlist.",
+            "What you send us when you report a problem: what you write, technical details we show you before you send, and a picture if you add one, which may show health information about the person being cared for. Caretook staff see it. It is deleted with your account, or 90 days after we close the report, whichever comes first.",
           ],
         },
       ],
@@ -157,10 +158,10 @@ export const content = {
       id: "security",
       heading: "How we protect it",
       summary:
-        "Care records are encrypted in transit and where we store them, and access is limited by role. Caretook staff don't browse your care information. We look only when you ask for help that needs it, or to investigate a security problem or a bug that may have exposed or damaged your information.",
+        "Care records are encrypted in transit and where we store them, and access is limited by role. Caretook staff don't browse your care information. We look only when you ask for help that needs it, or to investigate a security problem or a bug that may have exposed or damaged your information. We also read the problem reports people send us, which may show it.",
       formal: [
         "We encrypt consumer health data in transit, and at rest in our databases and their backups, our sync copies, the documents and photos you add, and the email the Service sends. That list does not include our email inbox, which holds what you write to us and our replies, or our technical logs. We check access on our servers for every read and every change, so each member gets only what their role allows. The offline copy on your device is protected by your device's own security: we do not encrypt it ourselves, except for documents and photos.",
-        "To run the Service, our staff can see the name of the person being cared for, the group's members, how many entries, medications and providers the group has, and the messages people send us. Caretook staff do not browse care records. We look at them only when someone asks us for help that needs it, or to investigate a security problem or a bug that may have exposed or damaged information. Our rules require us to record that access and to tell the care group's owners afterwards. More detail is in the [Privacy policy](/privacy#security).",
+        "To run the Service, our staff can see the name of the person being cared for, the group's members, how many entries, medications and providers the group has, and the messages people send us. Caretook staff do not browse care records. We look at them only when someone asks us for help that needs it, or to investigate a security problem or a bug that may have exposed or damaged information. Our rules require us to record that access and to tell the care group's owners afterwards. Problem reports are different: when someone sends us one, we open it, and it may show care information. We record each time we open one, but we don't tell the group's owners. More detail is in the [Privacy policy](/privacy#security).",
       ],
     },
     {

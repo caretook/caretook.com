@@ -17,6 +17,12 @@ export const PROBLEM_PICTURE_MAX_BYTES = 2 * 1024 * 1024;
 /** How long a report is kept after staff mark it done. */
 export const PROBLEM_REPORT_KEEP_DAYS = 90;
 
+/** What an error code may be (letters, digits, dots, colons, hyphens, underscores; at most 80), never an error's message. */
+export const PROBLEM_ERROR_CODE_PATTERN = /^[A-Za-z0-9.:_-]{1,80}$/;
+
+/** How many recent error codes go with a report. */
+export const PROBLEM_ERROR_CODES_MAX = 5;
+
 /** A browser's or system's own name ("Samsung Internet"), never a whole user agent. */
 const productNameZSchema = z
   .string()
@@ -46,7 +52,7 @@ export const problemReportDetailsZSchema = z.strictObject({
     waiting: z.int().min(0),
   }),
   /** The last few errors' codes (`timelineEntryService:invalid`), never their messages. */
-  errorCodes: z.array(z.string().regex(/^[A-Za-z0-9.:_-]{1,80}$/)).max(5),
+  errorCodes: z.array(z.string().regex(PROBLEM_ERROR_CODE_PATTERN)).max(PROBLEM_ERROR_CODES_MAX),
 });
 export type ProblemReportDetails = z.infer<typeof problemReportDetailsZSchema>;
 
@@ -73,3 +79,17 @@ export const problemReportSendZSchema = z.strictObject({
   picture: z.base64().optional(),
 });
 export type ProblemReportSendInput = z.input<typeof problemReportSendZSchema>;
+
+/** Staff: one page of the reports at a status. */
+export const problemReportListZSchema = z.object({
+  status: z.enum(PROBLEM_REPORT_STATUSES),
+  page: z.number().int().min(1).max(100_000).default(1),
+});
+export type ProblemReportListInput = z.input<typeof problemReportListZSchema>;
+
+/** Staff: where they now are with a report. */
+export const problemReportStatusZSchema = z.object({
+  id: z.uuid(),
+  status: z.enum(PROBLEM_REPORT_STATUSES),
+});
+export type ProblemReportStatusInput = z.input<typeof problemReportStatusZSchema>;

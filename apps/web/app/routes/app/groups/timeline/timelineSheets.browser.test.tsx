@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { fixClock, found, waitUntil } from "../../../../../test/found";
 import { fx, TEST_USER } from "../../../../../test/fixtures";
 import { requiredLabels } from "../../../../../test/required";
@@ -16,6 +16,7 @@ import { rows, rowWith, TIMELINE_URL as T, openTimeline } from "./timelineWorld"
 
 const SHEET = () => document.querySelector<HTMLElement>("[role=dialog]");
 const NAME = () => document.querySelector<HTMLInputElement>('[role=dialog] input[name="symptomName"]');
+const NOTES = () => document.querySelector<HTMLTextAreaElement>('[role=dialog] textarea[name="body"]');
 const SUBMIT = () => SHEET()!.querySelector<HTMLButtonElement>('button[type="submit"]')!;
 const PICK = () => SHEET()?.querySelector<HTMLElement>('[aria-label="Pick a date"]') ?? null;
 const GRID = () => document.querySelector("[role=grid]");
@@ -213,4 +214,45 @@ describe("When's date picker", () => {
     await userEvent.keyboard("{Escape}");
     await expect.poll(GRID).toBeNull();
   });
+});
+
+describe("a refused save", () => {
+  const focused = (el: Element) => document.activeElement === el;
+  const inView = (el: Element) => {
+    const { top, bottom } = el.getBoundingClientRect();
+    return top >= 0 && bottom <= window.innerHeight;
+  };
+
+  test("a symptom with no name puts focus on the name, in view, every time", async () => {
+    // Short, as with a phone's keyboard up: the form is taller than the screen.
+    await openTimeline({ url: `${T}/new/symptom?kind=symptom`, role: "caretaker", height: 360 });
+    const name = await found(NAME);
+    const notes = await found(NOTES);
+    await userEvent.click(await found(SUBMIT));
+    await expect.poll(() => focused(name) && inView(name)).toBe(true);
+
+    await userEvent.click(notes);
+    expect(focused(notes)).toBe(true);
+    await userEvent.click(await found(SUBMIT));
+    await expect.poll(() => focused(name) && inView(name)).toBe(true);
+  });
+
+  test("vitals with the second reading empty put focus on it", async () => {
+    await openTimeline({ url: `${T}/new/vital?type=heartRate`, role: "caretaker" });
+    const sheet = page.getByRole("dialog", { name: "Add vitals" });
+    await userEvent.fill(sheet.getByRole("spinbutton", { name: /Heart rate/ }), "72");
+    await userEvent.click(sheet.getByRole("button", { name: "Add another reading" }));
+    await userEvent.click(page.getByRole("menuitem", { name: "Temperature", exact: true }));
+    const temperature = sheet.getByRole("spinbutton", { name: /Temperature/ });
+    await expect.element(temperature).toBeVisible();
+    await userEvent.click(await found(SUBMIT));
+    await expect.element(temperature).toHaveFocus();
+  });
+});
+
+test("When comes before Notes in the form", async () => {
+  await openAdd();
+  const notes = await found(NOTES);
+  const when = await found(() => SHEET()?.querySelector("[data-type]"));
+  expect(when.compareDocumentPosition(notes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });

@@ -33,7 +33,7 @@ export const workspaceGlobs = (yaml) => {
 };
 
 // Manifests outside the workspace globs: packages installed on their own.
-const STANDALONE = ["tools/deploy/package.json"];
+const STANDALONE = ["tools/deploy/package.json", "apps/docs/package.json"];
 
 // The manifests of the root, every workspace package and the standalone ones,
 // relative to root.
@@ -42,14 +42,23 @@ export const manifestPaths = (root) => {
     if (!existsSync(join(root, path))) throw new Error(`standalone manifest missing: ${path}`);
   }
   const paths = ["package.json", ...STANDALONE];
-  for (const glob of workspaceGlobs(readFileSync(join(root, "pnpm-workspace.yaml"), "utf8"))) {
-    const dirs = glob.endsWith("/*")
+  const globs = workspaceGlobs(readFileSync(join(root, "pnpm-workspace.yaml"), "utf8"));
+  const manifestsIn = (glob) =>
+    (glob.endsWith("/*")
       ? readdirSync(join(root, glob.slice(0, -2)), { withFileTypes: true })
           .filter((d) => d.isDirectory())
           .map((d) => `${glob.slice(0, -2)}/${d.name}`)
-      : [glob];
-    for (const dir of dirs) if (existsSync(join(root, dir, "package.json"))) paths.push(`${dir}/package.json`);
-  }
+      : [glob]
+    )
+      .map((dir) => `${dir}/package.json`)
+      .filter((path) => existsSync(join(root, path)));
+  // A `!` entry leaves a folder out of the workspace, so its manifest must be in STANDALONE.
+  const left = globs.filter((glob) => glob.startsWith("!")).flatMap((glob) => manifestsIn(glob.slice(1)));
+  for (const path of left)
+    if (!STANDALONE.includes(path))
+      throw new Error(`left out of the workspace and unchecked: ${path} (add it to STANDALONE in pins.mjs)`);
+  for (const glob of globs.filter((g) => !g.startsWith("!")))
+    paths.push(...manifestsIn(glob).filter((path) => !left.includes(path)));
   return paths;
 };
 

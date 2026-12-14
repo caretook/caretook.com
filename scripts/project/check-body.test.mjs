@@ -1029,7 +1029,7 @@ describe("check-body.sh keeps what a flaked test said (B-2120)", () => {
     git("worktree", "add", "-q", "-b", "slice/topic/1", wt);
   });
   afterEach(() => {
-    for (const f of [".git", ".loops"]) rmSync(join(root, f), { recursive: true, force: true });
+    for (const f of [".git", ".loops", "other-wt"]) rmSync(join(root, f), { recursive: true, force: true });
   });
 
   it("prints each failed test and keeps them in the main checkout, not the worktree", () => {
@@ -1066,6 +1066,17 @@ describe("check-body.sh keeps what a flaked test said (B-2120)", () => {
     expect(r.flaky).toEqual(["a.test.ts"]);
     expect(r.out).toContain("notes > saves");
     expect(r.err).toContain("The flake log wasn't written");
+  });
+
+  it("writes the record, and warns of nothing, in a checkout with no .loops/ folder", () => {
+    git("worktree", "remove", "--force", wt);
+    rmSync(join(root, ".loops"), { recursive: true, force: true });
+    wt = join(root, "other-wt");
+    git("worktree", "add", "-q", "-b", "slice/topic/2", wt);
+    const r = check("a.test.ts:1");
+    expect(r.status).toBe(0);
+    expect(r.err).not.toContain("The flake log wasn't written");
+    expect(kept()).toEqual([expect.objectContaining(A)]);
   });
 
   it("prints but keeps nothing in CI", () => {
