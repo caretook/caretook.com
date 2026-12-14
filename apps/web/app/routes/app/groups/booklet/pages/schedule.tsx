@@ -10,13 +10,13 @@ import type { SyncDb } from "~/lib/sync";
 
 import { describedPage } from "~/lib/booklet/booklet";
 import {
-  clockTime,
   medicationTitle,
   passLabel,
   scheduleText,
   scheduleWithPasses,
   slotTimes,
 } from "@caretook/data/schema";
+import { clockText } from "@caretook/data/domain";
 import { bookletLogs } from "@caretook/data/i18n";
 import { useId, useMemo } from "react";
 import { useGroup } from "~/lib/app-shell/group";
@@ -319,7 +319,7 @@ function ScheduleSheetView({ groupId, initial, now }: BookletSheetProps<Schedule
           >
             <p className="font-semibold">
               {slot.name && <span data-schedule-field="name">{slot.name} </span>}
-              <span data-schedule-field="time">{clockTime(slot.time)}</span>
+              <span data-schedule-field="time">{clockText(slot.time, words)}</span>
             </p>
             <MedicationLines rows={slot.medications} />
           </div>

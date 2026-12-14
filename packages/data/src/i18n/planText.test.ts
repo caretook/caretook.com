@@ -98,7 +98,7 @@ describe("a todo, in English and Spanish", () => {
   });
 
   it("overdue: today, by one day, by two", () => {
-    expect(due("2026-11-18", "09:00")).toEqual(["Overdue · since 9:00", `Vencida · desde: ${es("09:00")}`]);
+    expect(due("2026-11-18", "09:00")).toEqual(["Overdue · since 09:00", `Vencida · desde: ${es("09:00")}`]);
     expect(due("2026-11-17")).toEqual(["Overdue · 1 day", "Vencida · 1 día"]);
     expect(due("2026-11-16")).toEqual(["Overdue · 2 days", "Vencida · 2 días"]);
   });

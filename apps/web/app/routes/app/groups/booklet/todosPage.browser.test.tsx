@@ -7,7 +7,8 @@ import { page as todosPage } from "./pages/todos";
 import { renderWithDevice } from "../../../../../test/device";
 import { at, fx, TEST_GROUP, TEST_TIME_ZONE, TEST_USER, todo } from "../../../../../test/fixtures";
 import { getByCss } from "../../../../../test/locators";
-import { addDays, localDate } from "@caretook/data/domain";
+import { activeWords } from "~/lib/i18n/useWords";
+import { addDays, clockText, localDate } from "@caretook/data/domain";
 import { formatDate } from "@caretook/data/schema";
 
 // The booklet's todo sheet: the open todos in the Todos tab's order (a
@@ -126,7 +127,7 @@ describe("the booklet's todo sheet", () => {
       },
       {
         title: "Call the pharmacy",
-        due: `${formatDate(today)} 23:59`,
+        due: `${formatDate(today)} ${clockText("23:59", activeWords())}`,
         assignee: "Aunt Rosa",
         depth: 0,
         boxes: 2,

@@ -3,6 +3,8 @@ import type { PrintMedicationInput, PrintRecipient } from "../medications/printS
 import type { MedicationSchedule, ScheduleChange } from "@caretook/data/schema";
 
 import { DOSE_STATUSES } from "@caretook/data/schema";
+import { wordsOf } from "@caretook/data/i18n";
+import { serverText } from "@caretook/data/i18n/server";
 import { describe, expect, it } from "vitest";
 import {
   AS_NEEDED_LINES,
@@ -232,6 +234,38 @@ describe("the rows", () => {
   it("are empty with no medications", () => {
     const s = sheet([]);
     expect([s.groups, s.asNeeded]).toEqual([[], []]);
+  });
+});
+
+describe("the clock", () => {
+  const american = wordsOf(serverText("en", { throwOnMissing: true }), "en", "en-US");
+  const plain = (text: string | null) => text?.replace(/[\u00a0\u202f]/g, " ");
+  const timed = [
+    med({
+      name: "Ondansetron",
+      schedule: { type: "interval", everyMinutes: 480, from: "due", startsAt: "2026-11-17T14:00:00Z" },
+    }),
+    med({
+      name: "Vitamin D",
+      schedule: { type: "scheduled", slots: [{ time: "22:00" }, { passId: MORNING }] },
+    }),
+    med({ name: "Zinc", schedule: { type: "scheduled", slots: [{ passId: NOON }] } }),
+  ];
+
+  it("reads AM and PM with a language and region's words, in time order still; keys stay raw", () => {
+    const s = weeklySheet({ recipient, medications: timed, passes, now: NOW, words: american });
+    expect(s.groups.map((g) => [g.key.startsWith("time:") ? g.key : "pass", plain(g.time)])).toEqual([
+      ["pass", "8:00 AM"],
+      ["pass", "12:30 PM"],
+      ["time:22:00", "10:00 PM"],
+    ]);
+    expect(s.intervals[0]!.lines.map((line) => plain(line[1]))).toEqual(["6:00 AM", "2:00 PM", "10:00 PM"]);
+  });
+
+  it("reads 24-hour with no words' locale, as before", () => {
+    const s = weeklySheet({ recipient, medications: timed, passes, now: NOW, locale: "en-US" });
+    expect(s.groups.map((g) => g.time)).toEqual(["8:00", "12:30", "22:00"]);
+    expect(s.intervals[0]!.lines.map((line) => line[1])).toEqual(["6:00", "14:00", "22:00"]);
   });
 });
 

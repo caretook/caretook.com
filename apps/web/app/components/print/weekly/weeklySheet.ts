@@ -4,14 +4,13 @@ import type { PrintMedicationInput, PrintRecipient } from "../medications/printS
 import {
   slotAmount,
   sortPasses,
-  clockTime,
   doseSlotsBetween,
   intervalText,
   medicationTitle,
   passLabel,
   scheduleHistory,
 } from "@caretook/data/schema";
-import { startOfDay, zonedInstant } from "@caretook/data/domain";
+import { clockText, startOfDay, zonedInstant } from "@caretook/data/domain";
 import { ENGLISH, labelWords, medicationPrint } from "@caretook/data/i18n";
 import { doseStatus, medicationForm } from "@caretook/data/labels/medications";
 import { byNameIn, collatorOf } from "../collator";
@@ -64,7 +63,7 @@ export type WeeklyGroup = {
   key: string;
   /** The pass's name; null for a time of its own. */
   name: string | null;
-  /** "8:00", "21:00". */
+  /** "8:00", "21:00" (or "8:00 AM") by the words' clock. */
   time: string;
   rows: WeeklyRow[];
 };
@@ -72,7 +71,7 @@ export type WeeklyGroup = {
 /**
  * A medication every few hours: a line per dose expected on the busiest day.
  * `lines[i][d]` is the `i`th dose on the sheet's `d`th day: its clock time
- * ("8:00") from the due time; "" from when given (its time can't be known
+ * ("8:00", or "8:00 AM") from the due time; "" from when given (its time can't be known
  * ahead, so it's written in); null when that day expects fewer.
  */
 export type WeeklyIntervalRow = {
@@ -263,7 +262,7 @@ const intervalRows = (
             return s.medication.id === m.id && s.day === d.day && ms >= span.from && ms < span.to;
           })
           .sort((a, b) => a.at.localeCompare(b.at))
-          .map((s) => clockTime(s.time));
+          .map((s) => clockText(s.time, words));
       });
       const count = Math.max(0, ...perDay.map((times) => times.length));
       if (!count) return [];
@@ -380,7 +379,7 @@ export const weeklySheet = ({
           group = {
             key,
             name: known ? passLabel(known.pass, words) : null,
-            time: clockTime(known ? known.pass.time : slot.time),
+            time: clockText(known ? known.pass.time : slot.time, words),
             rows: [],
             // Passes first in their order, then times of their own by time.
             order: known ? [known.index, ""] : [Number.MAX_SAFE_INTEGER, slot.time],

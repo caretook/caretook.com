@@ -1,11 +1,13 @@
 import type { ScheduleSlot } from "@caretook/data/schema";
 import type { Fixtures, GroupRole } from "../../../../../test/fixtures";
 
+import { clockText } from "@caretook/data/domain";
 import { REMOVED_PASS } from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
 import * as booklet from "./route";
 import { page as schedulePage } from "./pages/schedule";
 import { applyLanguage } from "~/lib/i18n/language";
+import { activeWords } from "~/lib/i18n/useWords";
 import { renderWithDevice } from "../../../../../test/device";
 import { at, fx, medicationPass, pgJson, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 
@@ -111,6 +113,8 @@ const text = (root: Element | null | undefined, field: string) =>
   root?.querySelector(`[data-schedule-field="${field}"]`)?.textContent?.trim() ?? null;
 const medicationsOf = (slot: Element) =>
   [...slot.querySelectorAll("[data-schedule-medication]")].map((row) => row.textContent?.trim());
+/** A stored time as the sheet writes it: the clock of the language in use. */
+const clockAs = (time: string) => clockText(time, activeWords());
 const slots = () =>
   [...(sheet()?.querySelectorAll<HTMLElement>("[data-schedule-slot]") ?? [])].map((slot) => ({
     kind: slot.dataset.scheduleSlot,
@@ -135,11 +139,11 @@ describe("the booklet's schedule sheet", () => {
     await expect.poll(slots).toEqual([
       {
         kind: "pass",
-        heading: "Morning 8:00",
+        heading: `Morning ${clockAs("08:00")}`,
         medications: ["Lisinopril 10 mg · 1 tablet", "Metformin 500 mg · 2 tablets"],
       },
-      { kind: "pass", heading: "Evening 20:00", medications: ["Metformin 500 mg · 1 tablet"] },
-      { kind: "time", heading: "14:00", medications: ["Vitamin D 1000 IU · 1 capsule"] },
+      { kind: "pass", heading: `Evening ${clockAs("20:00")}`, medications: ["Metformin 500 mg · 1 tablet"] },
+      { kind: "time", heading: clockAs("14:00"), medications: ["Vitamin D 1000 IU · 1 capsule"] },
       {
         kind: "interval",
         heading: "Every few hours",
@@ -212,7 +216,7 @@ describe("the booklet's schedule sheet", () => {
     });
     const rhythm = "every 4 hours, from when given";
     await expect.poll(slots).toEqual([
-      { kind: "pass", heading: "Morning 8:00", medications: ["Lisinopril 10 mg · 1 tablet"] },
+      { kind: "pass", heading: `Morning ${clockAs("08:00")}`, medications: ["Lisinopril 10 mg · 1 tablet"] },
       {
         kind: "interval",
         heading: "Every few hours",

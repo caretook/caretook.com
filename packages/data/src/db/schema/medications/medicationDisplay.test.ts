@@ -8,7 +8,6 @@ import {
   dueSlotLabel,
   missedText,
   slotStateText,
-  clockTime,
   doseSlotText,
   doseText,
   formatDate,
@@ -54,11 +53,6 @@ const PASSES = [
 ];
 
 describe("schedule wording", () => {
-  it("reads times without a leading zero, 24-hour", () => {
-    expect(clockTime("08:00")).toBe("8:00");
-    expect(clockTime("20:30")).toBe("20:30");
-    expect(clockTime("00:15")).toBe("0:15");
-  });
   it("joins times with commas and a last 'and'", () => {
     expect(listText([])).toBe("");
     expect(listText(["a"])).toBe("a");
