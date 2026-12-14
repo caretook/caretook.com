@@ -16,6 +16,8 @@ export type WaitingReport = ReportWords & {
   attempt: number;
   /** When it was written (ms). */
   at: number;
+  /** New each time it's kept, so a try only settles the words it was sent with. */
+  version: string;
   /** The server's refusal code, once refused: it isn't sent again by itself. */
   refused?: string;
 };
@@ -23,23 +25,32 @@ export type WaitingReport = ReportWords & {
 const PREFIX = "caretook:report-pending:";
 const keyOf = (userId: string, id: string) => `${PREFIX}${userId}:${id}`;
 
-const parse = (raw: string | null): WaitingReport | null => {
+/** The unreadable entries already logged, so each is logged once. */
+const unreadable = new Set<string>();
+
+const parse = (key: string, raw: string | null): WaitingReport | null => {
   try {
     return raw === null ? null : (JSON.parse(raw) as WaitingReport | null);
   } catch {
+    // Not the error: its message quotes the entry.
+    if (!unreadable.has(key)) console.warn("A stored problem report can't be read");
+    unreadable.add(key);
     return null;
   }
 };
 
 /** `userId`'s kept report `id`, or null when it's gone. */
-export const readReport = (userId: string, id: string) => parse(readItem(keyOf(userId, id)));
+export const readReport = (userId: string, id: string) => {
+  const key = keyOf(userId, id);
+  return parse(key, readItem(key));
+};
 
 /** `userId`'s kept reports, refused ones too, oldest first. */
 export const waitingReports = (userId: string): WaitingReport[] => {
   try {
     return Object.keys(localStorage)
       .filter((key) => key.startsWith(keyOf(userId, "")))
-      .map((key) => parse(localStorage.getItem(key)))
+      .map((key) => parse(key, localStorage.getItem(key)))
       .filter((report) => report !== null)
       .sort((a, b) => a.at - b.at);
   } catch {
@@ -50,10 +61,21 @@ export const waitingReports = (userId: string): WaitingReport[] => {
 /** How many reports `userId` would lose by signing out, refused ones too. */
 export const waitingReportCount = (userId: string) => waitingReports(userId).length;
 
-/** Keep a report to send, no longer refused if it was; false when storage can't. */
-export const keepReport = (userId: string, { id, message, details }: ReportWords): boolean => {
+/** Keep a report to send, last tried as `lastTry` (or later), no longer refused if it was; false when storage can't. */
+export const keepReport = (
+  userId: string,
+  { id, message, details }: ReportWords,
+  lastTry: number,
+): boolean => {
   const { attempt = 0, at = Date.now() } = readReport(userId, id) ?? {};
-  const report: WaitingReport = { id, message, details, attempt, at };
+  const report: WaitingReport = {
+    id,
+    message,
+    details,
+    attempt: Math.max(attempt, lastTry),
+    at,
+    version: crypto.randomUUID(),
+  };
   try {
     localStorage.setItem(keyOf(userId, id), JSON.stringify(report));
     return true;

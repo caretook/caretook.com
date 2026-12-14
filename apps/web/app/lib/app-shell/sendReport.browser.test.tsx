@@ -1,7 +1,7 @@
 import type * as SendReport from "./sendReport";
 
 import { problemReportSendZSchema } from "@caretook/data/domain";
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { forgetUserData } from "~/lib/auth/forgetUserData";
 import { signOutWarning } from "~/routes/app/layout/useSignOut";
@@ -30,6 +30,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   delete (navigator as { onLine?: boolean }).onLine;
   localStorage.clear();
 });
@@ -73,6 +74,15 @@ const start = async () => {
 const kept = (userId: string = TEST_USER.id) =>
   waitingReports(userId).map(({ id, message, refused }) => ({ id, message, refused }));
 const stored = () => JSON.stringify({ ...localStorage });
+
+/** The sender as another tab, or the app opened again, has it: with a memory of its own. */
+const freshSender = async (name: string) => {
+  const fresh = (await import(
+    /* @vite-ignore */ new URL(`./sendReport.ts?tab=${name}`, import.meta.url).href
+  )) as typeof SendReport;
+  expect(fresh.sendReport).not.toBe(sendReport);
+  return fresh;
+};
 
 describe("a problem report", () => {
   test("written offline waits on the device; back online it goes once and the entry is gone", async () => {
@@ -163,12 +173,84 @@ describe("a problem report", () => {
     ]);
   });
 
+  test("a picture sent, its answer lost, then removed offline: the app opened again sends the words as a later try", async () => {
+    const { sent, server } = await start();
+    const report = aReport();
+    server.answer = () => Promise.reject(new TypeError("Failed to fetch"));
+    expect(await sendReport(TEST_USER.id, { ...report, picture: PICTURE })).toBe("unreachable");
+    online = false;
+    expect(await sendReport(TEST_USER.id, report)).toBe("waiting");
+
+    const reopened = await freshSender("reopened");
+    online = true;
+    delete server.answer;
+    await reopened.sendWaiting(TEST_USER.id);
+    expect(sent.map(({ attempt, picture }) => [attempt, picture])).toEqual([
+      [1, PICTURE],
+      [2, undefined],
+    ]);
+    expect(kept()).toEqual([]);
+  });
+
+  test.for([
+    ["taken", () => ({ ok: true })],
+    ["refused", () => failure(400, "BAD_REQUEST")],
+  ] as const)("newer words kept while a try is under way still wait once it's %s", async ([, answer]) => {
+    const { sent, server } = await start();
+    const report = aReport("The first made-up words");
+    const newer = { ...report, message: "The newer made-up words" };
+    let second: Promise<SendReport.SendOutcome> | undefined;
+    server.answer = () => {
+      second = sendReport(TEST_USER.id, newer);
+      online = false;
+      return answer();
+    };
+    await sendReport(TEST_USER.id, report);
+    expect(await second).toBe("waiting");
+    expect(kept()).toEqual([{ id: report.id, message: newer.message, refused: undefined }]);
+
+    online = true;
+    delete server.answer;
+    await sendWaiting(TEST_USER.id);
+    expect(sent.map(({ attempt, message }) => [attempt, message])).toEqual([
+      [1, report.message],
+      [2, newer.message],
+    ]);
+  });
+
+  test("a failed try logs the report's id and the error's code only; an unreadable entry is logged once", async () => {
+    const { server } = await start();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const logged = () => warn.mock.calls.filter(([first]) => /problem report/i.test(String(first)));
+    const report = aReport();
+    server.answer = () =>
+      Response.json(
+        {
+          json: {
+            defined: false,
+            code: "INTERNAL_SERVER_ERROR",
+            status: 500,
+            message: report.message,
+            data: report,
+          },
+          meta: [],
+        },
+        { status: 500 },
+      );
+    await sendReport(TEST_USER.id, report);
+    expect(logged()).toEqual([[`Problem report ${report.id} wasn't sent (INTERNAL_SERVER_ERROR, 500)`]]);
+
+    warn.mockClear();
+    localStorage.clear();
+    localStorage.setItem(`caretook:report-pending:${TEST_USER.id}:${report.id}`, report.message);
+    expect(kept()).toEqual([]);
+    expect(kept()).toEqual([]);
+    expect(logged()).toEqual([["A stored problem report can't be read"]]);
+  });
+
   test("two at once from two tabs: both are kept, and both tabs' runs send each once", async () => {
     const { sent } = await start();
-    const other = (await import(
-      /* @vite-ignore */ new URL("./sendReport.ts?tab=2", import.meta.url).href
-    )) as typeof SendReport;
-    expect(other.sendReport).not.toBe(sendReport);
+    const other = await freshSender("2");
     const reports = [aReport("The first made-up problem"), aReport("The second made-up problem")] as const;
     online = false;
     await Promise.all([sendReport(TEST_USER.id, reports[0]), other.sendReport(TEST_USER.id, reports[1])]);
