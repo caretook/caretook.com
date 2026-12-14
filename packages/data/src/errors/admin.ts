@@ -166,4 +166,20 @@ export const ADMIN_ERRORS = {
   "healthReadsModel:replicationSlot": {
     message: "Failed to read the replication slot",
   },
+  "problemReportService:invalid": {
+    message: "Check the report and try again",
+    statusCode: 400,
+  },
+  "problemReportService:pictureTooLarge": {
+    message: "This picture is too large",
+    statusCode: 400,
+  },
+  // No key to seal or open it with.
+  "problemReportService:pictureUnavailable": {
+    message: "Pictures can't be sent or opened right now",
+    statusCode: 409,
+  },
+  "problemReportService:query": {
+    message: "Failed to read or write the problem reports",
+  },
 } as const;

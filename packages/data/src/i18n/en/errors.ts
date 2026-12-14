@@ -301,6 +301,11 @@ export const errors = defineNamespace("errors", {
       entryNotFound: "That entry is gone. It may have been deleted.",
       wrongEntry: "Only a note or an event in the role's care group takes a role of its own",
     },
+    problemReportService: {
+      invalid: "Check the report and try again",
+      pictureTooLarge: "This picture is too large",
+      pictureUnavailable: "Pictures can't be sent or opened right now",
+    },
   },
   validation: {
     bloodPressureOrder: "The bottom number must be lower than the top one.",
