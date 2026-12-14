@@ -182,6 +182,8 @@ jobs:
         name: Jot's phrase rates (can't fail the run)
         if: ${{ !cancelled() }}
         continue-on-error: true
+        # Past the job's own limit the job fails, so a hung fetch stops here first.
+        timeout-minutes: 4
         env:
           JOT_BASE: ${{ needs.plan.outputs.candidate == 'true' && 'staging' || 'dev' }}
         run: pnpm test:jot --if-changed "$JOT_BASE"

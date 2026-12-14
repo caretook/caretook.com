@@ -15,13 +15,7 @@ const STAMPS = new Set(["version", "versions"]);
 export const percentOf = ({ right, of }: { right: number; of: number }): number | undefined =>
   of ? Math.floor((1000 * right) / of) / 10 : undefined;
 
-const stampOf = (set: RateSet): string =>
-  JSON.stringify(
-    [...STAMPS].map((key) => {
-      const stamp = set[key];
-      return typeof stamp === "object" ? Object.entries(stamp).sort(([a], [b]) => (a < b ? -1 : 1)) : stamp;
-    }),
-  );
+const stampOf = (set: RateSet): string => JSON.stringify([...STAMPS].map((key) => set[key]));
 
 const metricsOf = (set: RateSet) =>
   Object.entries(set).flatMap(([key, value]) =>

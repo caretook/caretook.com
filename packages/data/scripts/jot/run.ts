@@ -50,17 +50,26 @@ const ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 const REPORT = "ci-results/jot-report.json";
 const FLOORS = fileURLToPath(new URL("floors.json", import.meta.url));
 
-/** What Jot's reading depends on, from the repo's root. */
+/**
+ * What a reading depends on, from the repo's root. The suite also loads table and role files a reading takes
+ * nothing from; those aren't here. A new import in the parser or the suite that shapes a reading is added by hand.
+ */
 const JOT_PATHS = [
   "packages/data/scripts/jot",
   "packages/data/src/db/schema/assistant",
+  "packages/data/src/db/schema/core/timeZone.ts",
+  "packages/data/src/db/schema/medications/medication.ts",
+  "packages/data/src/db/schema/providers/provider.ts",
   "packages/data/src/db/schema/timeline",
   "packages/data/src/db/schema/todos/todo.ts",
+  "packages/data/src/domain/appointments/repeatRule.ts",
   "packages/data/src/domain/assistant",
+  "packages/data/src/domain/core",
   "packages/data/src/domain/search",
-  "packages/data/src/domain/core/entryTiming.ts",
   "packages/data/src/domain/todos/todoRules.ts",
   "packages/data/src/i18n/en/labels/assistant.ts",
+  "packages/data/src/i18n/en/labels/vitals.ts",
+  "packages/data/src/i18n/words.ts",
 ];
 
 /** Combinations for each voice. The fixed set is read reversed too. */
@@ -206,10 +215,23 @@ const git = (...args: string[]) =>
 const repoRoot = () =>
   execFileSync("git", ["-C", ROOT, "rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
 
+/** Prints `text`, and adds `summary`, its Markdown, to the CI run's page when there is one. */
+const publish = (text: string, summary: string) => {
+  console.log(text);
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary}\n`);
+};
+
+/** What git said on stderr, else the error's own message. */
+const gitMessage = (error: unknown) => {
+  const stderr = error instanceof Error && "stderr" in error ? String(error.stderr).trim() : "";
+  return stderr || (error instanceof Error ? error.message : String(error));
+};
+
 /**
  * Whether Jot's files differ from the branch. Anything that stops the
- * comparison says they do. Only a shallow checkout fetches: a shallow fetch in
- * a full one would cut the history its worktrees share.
+ * comparison is printed, and counts as a difference. Only a shallow checkout
+ * fetches: a shallow fetch in a full one would cut the history its worktrees
+ * share.
  */
 const changedFrom = (branch: string): boolean => {
   try {
@@ -219,7 +241,10 @@ const changedFrom = (branch: string): boolean => {
       base = "FETCH_HEAD";
     }
     return git("diff", "--name-only", base, "HEAD", "--", ...JOT_PATHS).length > 0;
-  } catch {
+  } catch (error) {
+    const what = `Couldn't compare with ${branch}, so the suite runs anyway. Git said:`;
+    const said = gitMessage(error);
+    publish(`${what}\n${said}\n`, `${what}\n\n\`\`\`\n${said}\n\`\`\`\n`);
     return true;
   }
 };
@@ -333,9 +358,7 @@ const main = async () => {
       ? ["", "Reviewed phrases failing", ...failing.map((r) => `  ${r.list}/${r.id}: ${oneLine(r.line)}`)]
       : []),
   ].join("\n");
-  console.log(text);
-  if (process.env.GITHUB_STEP_SUMMARY)
-    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Jot phrase rates\n\n\`\`\`\n${text}\n\`\`\`\n`);
+  publish(text, `## Jot phrase rates\n\n\`\`\`\n${text}\n\`\`\``);
   if (args.raise) {
     writeFileSync(FLOORS, `${JSON.stringify(raiseFloors(rates, floors), null, 2)}\n`);
     console.log("\nRecorded rates raised in floors.json");

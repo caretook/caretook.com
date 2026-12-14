@@ -57,11 +57,6 @@ describe("raiseFloors", () => {
     );
     expect(raised).toEqual({ "doses-a": { version: 3, bare: 70 } });
   });
-
-  test("a voice's versions in another order are the same version", () => {
-    const floors = { typed: { versions: { a: 1, b: 2 }, "2": 5 } };
-    expect(raiseFloors({ typed: { versions: { b: 2, a: 1 }, "2": 3 } }, floors)).toEqual(floors);
-  });
 });
 
 describe("percentOf", () => {
