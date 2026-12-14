@@ -10,7 +10,7 @@ import { defineConfig } from "astro/config";
 const folder = (label, directory) => ({ label, items: [{ autogenerate: { directory } }] });
 
 export default defineConfig({
-  site: "https://docs.caretook.com",
+  site: "https://help.caretook.com",
   integrations: [
     starlight({
       title: "Caretook Help",
