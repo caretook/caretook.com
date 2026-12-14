@@ -7,6 +7,7 @@ import { useEffect, useId, useState } from "react";
 import { useFetcher, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { LanguagePicker } from "~/components/i18n/LanguagePicker";
 import { Button, CheckField, Field, Message, Notice, Sheet } from "~/components/ui";
+import { fromInviteNudge, retireNudge } from "~/lib/app-shell/retireNudge";
 import { useInSetupFlow } from "~/lib/app-shell/setupFlow";
 import { INVITE_PARAM } from "~/lib/care-groups/urls";
 import { useSaveOnce } from "~/lib/core/useSaveOnce";
@@ -51,7 +52,8 @@ function useInviteParam(allowed: boolean, openSheet: () => void) {
         next.delete(INVITE_PARAM);
         return next;
       },
-      // The setup-flow mark outlives the parameter (the button clears it once the sheet is shut).
+      // The state outlives the parameter: the invite message's mark, and the setup flow's (the button clears that
+      // one once the sheet is shut).
       { replace: true, preventScrollReset: true, state },
     );
   }, [spent, key, state, setParams]);
@@ -112,6 +114,12 @@ export function InviteButton({
       preventScrollReset: true,
     });
   }, [flowEnds, location.pathname, location.search, location.hash, navigate]);
+
+  // Opened from a member's invite message (history state): it has done its work once the sheet is really open.
+  const nudgeDone = open && fromInviteNudge(location.state, userId);
+  useEffect(() => {
+    if (nudgeDone && groupId) retireNudge(userId, groupId, "invite");
+  }, [nudgeDone, userId, groupId]);
 
   if (!roles.length) return null;
   const issue = (path: string) =>
