@@ -21,8 +21,8 @@ describe("the Reminders card's leads", () => {
   it("labels them in the words it's given", () => {
     const spanish = wordsOf(serverText("es", { throwOnMissing: true }), "es");
     expect(leadChoices([], spanish).map((c) => c.label)).toEqual([
-      "La noche anterior, a las 18:00",
-      "La mañana del mismo día, a las 7:00",
+      `La noche anterior, a las ${clockText("18:00", spanish)}`,
+      `La mañana del mismo día, a las ${clockText("07:00", spanish)}`,
       "2 h antes",
       "1 h antes",
       "30 min antes",
