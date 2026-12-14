@@ -1,0 +1,68 @@
+---
+title: Add Caretook to your home screen
+description: Put Caretook on the home screen of your iPhone, iPad or Android phone, so it opens like any other app.
+sidebar:
+  label: Add to your home screen
+  order: 1
+---
+
+import { Steps } from "@astrojs/starlight/components";
+import DeviceTabs from "../../../components/DeviceTabs.astro";
+
+Caretook opens from your home screen like any other app. There's nothing to download from an app store: your
+browser adds it, in about a minute.
+
+<DeviceTabs>
+<Fragment slot="iphone">
+
+<Steps>
+
+1. In Safari, go to [caretook.com](https://caretook.com) and sign in.
+
+2. Tap **Share** (it may be behind the **…** menu).
+
+   {/* picture: Safari on an iPhone with Caretook open, the Share button marked */}
+
+3. Choose **Add to Home Screen**.
+
+   {/* picture: the Share sheet, scrolled to Add to Home Screen */}
+
+4. Tap **Add**.
+
+</Steps>
+
+</Fragment>
+<Fragment slot="android">
+
+<Steps>
+
+1. In Chrome, go to [caretook.com](https://caretook.com) and sign in.
+
+2. Tap **More** (⋮) next to the address bar.
+
+   {/* picture: Chrome on an Android phone with Caretook open, the More button marked */}
+
+3. Choose **Install and create shortcut**, then **Install**.
+
+   {/* picture: Chrome's menu, with Install and create shortcut */}
+
+4. Follow the steps on the screen.
+
+</Steps>
+
+If Caretook itself shows you an **Install** button, you can tap that instead.
+
+**Using a different browser?** Go to caretook.com and sign in, open your browser's menu, and choose the option to
+install the app or add it to your home screen. If you can't find one, use Chrome.
+
+</Fragment>
+</DeviceTabs>
+
+## Check that it worked
+
+Look for the Caretook icon on your home screen and tap it. Caretook should fill the screen, with no address bar at
+the top. It may ask you to sign in once more the first time.
+
+{/* picture: a home screen with the Caretook icon */}
+
+If you still see an address bar, you opened it in the browser: go back to your home screen and use the icon.

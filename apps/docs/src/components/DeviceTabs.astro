@@ -1,0 +1,199 @@
+---
+/**
+ * Steps that differ by device, one version a tab, as slots named `iphone` and
+ * `android`. One per page: each version's id is its link (`#iphone`, `#android`).
+ *
+ * The page holds every version under its own heading, and that is what search
+ * reads, print shows and a browser without JavaScript gets. The script turns them
+ * into tabs and opens the version the link points into, else the reader's
+ * device's, else the first. Starlight's own Tabs hides all but the first in the
+ * page itself and knows no links, so it can't do this; the look is the same.
+ */
+const versions = [
+  { id: "iphone", label: "iPhone and iPad" },
+  { id: "android", label: "Android" },
+];
+---
+
+<device-tabs>
+  <p data-note="computer" data-pagefind-ignore hidden>
+    Do this on your phone or tablet: open this page there, or follow along from here.
+  </p>
+  <div class="tabs not-content" role="tablist" aria-label="Your device" data-pagefind-ignore hidden>
+    {
+      versions.map(({ id, label }) => (
+        <a role="tab" id={`${id}-tab`} href={`#${id}`} aria-controls={`${id}-steps`}>
+          {label}
+        </a>
+      ))
+    }
+  </div>
+  <section id="iphone-steps" data-version="iphone">
+    <h2 id="iphone">{versions[0].label}</h2>
+    <p data-note="iphone-app" data-pagefind-ignore hidden>
+      You're reading this inside another app. <strong>Open this page in Safari</strong> to follow these steps.
+    </p>
+    <p data-note="iphone-browser" data-pagefind-ignore hidden>
+      <strong>Open this page in Safari</strong> to follow these steps.
+    </p>
+    <slot name="iphone" />
+  </section>
+  <section id="android-steps" data-version="android">
+    <h2 id="android">{versions[1].label}</h2>
+    <p data-note="android-app" data-pagefind-ignore hidden>
+      You're reading this inside another app. <strong>Open this page in Chrome</strong> to follow these steps.
+    </p>
+    <slot name="android" />
+  </section>
+</device-tabs>
+
+<style>
+  device-tabs {
+    display: block;
+  }
+
+  [data-note] {
+    padding: 0.75rem 1rem;
+    border-inline-start: 0.25rem solid var(--sl-color-accent);
+    background-color: var(--sl-color-accent-low);
+    color: var(--sl-color-white);
+  }
+
+  .tabs:not([hidden]) {
+    display: flex;
+    border-bottom: 2px solid var(--sl-color-gray-5);
+  }
+
+  .tabs a {
+    display: flex;
+    align-items: center;
+    min-height: 2.75rem;
+    padding: 0.275rem 1.25rem;
+    margin-bottom: -2px;
+    border-bottom: 2px solid transparent;
+    color: var(--sl-color-gray-3);
+    line-height: var(--sl-line-height-headings);
+    text-decoration: none;
+    outline-offset: var(--sl-outline-offset-inside);
+  }
+
+  .tabs a[aria-selected="true"] {
+    border-color: var(--sl-color-text-accent);
+    color: var(--sl-color-white);
+    font-weight: 600;
+  }
+
+  @media screen {
+    /* The tab names the version, so its heading is only for screen readers and
+       links; a link to it stops with the tabs in view. */
+    device-tabs[data-ready] h2 {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+      scroll-margin-top: 5rem;
+    }
+  }
+
+  @media print {
+    [data-version][hidden] {
+      display: block;
+    }
+
+    .tabs:not([hidden]),
+    [data-note] {
+      display: none;
+    }
+  }
+</style>
+
+<script>
+  import { readDevice } from "../lib/device.mjs";
+
+  class DeviceTabs extends HTMLElement {
+    connectedCallback() {
+      const { device, inApp, otherBrowser } = readDevice({
+        userAgent: navigator.userAgent,
+        touchPoints: navigator.maxTouchPoints,
+      });
+      this.tabs = [...this.querySelectorAll("[role=tab]")];
+      this.panels = [...this.querySelectorAll("[data-version]")];
+
+      for (const panel of this.panels) {
+        panel.setAttribute("role", "tabpanel");
+        panel.setAttribute("aria-labelledby", `${panel.dataset.version}-tab`);
+        panel.tabIndex = 0;
+      }
+      this.tabs.forEach((tab, at) => {
+        tab.addEventListener("click", (event) => {
+          // A click that asks for a new tab or window is the link's own.
+          if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+          event.preventDefault();
+          this.pick(at);
+        });
+        tab.addEventListener("keydown", (event) => {
+          if (event.metaKey || event.ctrlKey || event.altKey) return;
+          const last = this.tabs.length - 1;
+          const to = {
+            ArrowRight: at === last ? 0 : at + 1,
+            ArrowLeft: at === 0 ? last : at - 1,
+            Home: 0,
+            End: last,
+            " ": at,
+          }[event.key];
+          if (to === undefined) return;
+          event.preventDefault();
+          this.pick(to);
+        });
+      });
+
+      const note =
+        device === null
+          ? "computer"
+          : device === "iphone"
+            ? inApp
+              ? "iphone-app"
+              : otherBrowser && "iphone-browser"
+            : inApp && "android-app";
+      if (note) this.querySelector(`[data-note="${note}"]`).hidden = false;
+
+      this.querySelector("[role=tablist]").hidden = false;
+      this.dataset.ready = "";
+      if (!this.openLinked()) this.show(Math.max(0, this.indexOf(device)));
+      window.addEventListener("hashchange", () => this.openLinked());
+    }
+
+    indexOf(version) {
+      return this.panels.findIndex((panel) => panel.dataset.version === version);
+    }
+
+    show(at) {
+      this.panels.forEach((panel, i) => (panel.hidden = i !== at));
+      this.tabs.forEach((tab, i) => {
+        tab.setAttribute("aria-selected", String(i === at));
+        tab.tabIndex = i === at ? 0 : -1;
+      });
+    }
+
+    /** The reader's own choice; the address follows it, so copying it sends this version. */
+    pick(at) {
+      this.show(at);
+      this.tabs[at].focus();
+      history.replaceState(history.state, "", this.tabs[at].hash);
+    }
+
+    /** Opens the version the address points into, and goes there; false when it points into none. */
+    openLinked() {
+      const target = document.getElementById(location.hash.slice(1));
+      const at = this.panels.findIndex((panel) => panel.contains(target));
+      if (at === -1) return false;
+      this.show(at);
+      target.scrollIntoView();
+      return true;
+    }
+  }
+
+  customElements.define("device-tabs", DeviceTabs);
+</script>
