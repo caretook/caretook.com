@@ -18,6 +18,7 @@ import { useGroup } from "~/lib/app-shell/group";
 import { offerUndo } from "~/lib/medications/passUndo";
 import { beginLanding, releaseLanding } from "~/lib/assistant/quickEntryLanding";
 import { draftState, eventDraftFor, eventDraftFrom } from "~/lib/assistant/quickEntryDraft";
+import { useHasOwnNote } from "~/lib/assistant/firstNote.sync";
 import { recentLineFor, recordLine } from "~/lib/assistant/recentLines";
 import { getSync } from "~/lib/sync";
 import { inNewTab, runCommand } from "~/lib/assistant/runCommand";
@@ -42,6 +43,7 @@ import {
   passOpenAt,
   pruneCardState,
   savedText,
+  staysPut,
   withDoseWarnings,
   withPassNotices,
   withPassPlans,
@@ -91,6 +93,7 @@ export function useQuickEntry({
   const { pathname, search, state: pageState } = useLocation() as Location<unknown>;
   const { medications, providers, members, passes, dueNow, dueAt, symptoms } = reads;
   const passLog = usePassLog(groupId);
+  const hasOwnNote = useHasOwnNote(groupId, group.userId);
   const t = useText(jot);
   const words = useWords();
   // In a language the parser doesn't read, the line is saved as one note, as typed (`jotMode`).
@@ -349,8 +352,10 @@ export function useQuickEntry({
   const save = async () => {
     if (isCommand) return go();
     if (busy || !canSaveCards(cards)) return;
+    // Your first note in the group stays here, as a dose does. Read once: the write makes it no longer the first.
+    const stays = staysPut(cards, hasOwnNote);
     // In the tap, before the first await: a phone's keyboard stays up only then.
-    const landing = opensEntryPage(cards);
+    const landing = !stays && opensEntryPage(cards);
     if (landing) beginLanding(field.current);
     let opens = false;
     setBusy(true);
@@ -367,7 +372,7 @@ export function useQuickEntry({
             cards.map((c) => ({ text: c.text, readings: [c.reading] })),
           ),
         );
-        const open = draft ? null : openAfterSave(saved.typed);
+        const open = draft || stays ? null : openAfterSave(saved.typed);
         opens = !!draft || !!open;
         reset();
         // "Saved 3 entries · Undo": Undo removes the whole line (its todos too). A lone draft wrote nothing.
@@ -385,7 +390,7 @@ export function useQuickEntry({
             onSaved();
           } else setStatus(already);
         }
-        // The draft opens on the new-event page; else a lone note or event opens on its page (a push: Back returns here).
+        // The draft opens on the new-event page; else a lone note (not your first) or event opens on its page (a push: Back returns here).
         if (draft) await openDraft(draft);
         else if (open) await openPage(appUrls.entry(groupId, open));
       }

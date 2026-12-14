@@ -43,6 +43,7 @@ import {
   passRepeatText,
   pruneCardState,
   savedText,
+  staysPut,
   withDoseWarnings,
   withPassNotices,
   withPassPlans,
@@ -446,6 +447,37 @@ describe("openAfterSave", () => {
     expect(openAfterSave([{ type: "logDose", ids: ["d1"] }])).toBeNull();
     expect(openAfterSave([{ type: "addTodo", ids: ["t1"] }])).toBeNull();
     expect(openAfterSave([])).toBeNull();
+  });
+});
+
+describe("staysPut", () => {
+  const reading = (kind: "event" | "todo", action: AssistantAction): QuickEntryReading => ({
+    kind,
+    label: kind,
+    actions: [action],
+    confidence: 0.8,
+    warnings: [],
+  });
+  const haircut = { type: "addEvent", title: "Haircut", occurredAt: at, providerIds: [] } as const;
+  const event = reading("event", { ...haircut, timeZone: "America/Los_Angeles" });
+  const todo = reading("todo", { type: "addTodo", title: "Call the pharmacy" });
+  const cardsOf = (...readings: QuickEntryReading[]) =>
+    markDraft(
+      buildCards(
+        readings.map((r, i) => ({ text: `part ${i}`, readings: [r] })),
+        none,
+        titleOf,
+      ),
+    );
+
+  test("only a lone note, and only once the device says it's your first", () => {
+    const lone = cardsOf(note("Went for a walk"));
+    expect(staysPut(lone, false)).toBe(true);
+    expect(staysPut(lone, true)).toBe(false);
+    expect(staysPut(lone, null)).toBe(false);
+    expect(staysPut(cardsOf(event), false)).toBe(false);
+    expect(staysPut(cardsOf(note("Went for a walk"), todo), false)).toBe(false);
+    expect(staysPut(cardsOf(note("Went for a walk"), note("Ate lunch")), false)).toBe(false);
   });
 });
 
