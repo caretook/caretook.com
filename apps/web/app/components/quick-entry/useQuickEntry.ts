@@ -204,6 +204,8 @@ export function useQuickEntry({
                 words,
               ),
               dueAt,
+              new Date(),
+              words,
             ),
             dueAt,
             words,

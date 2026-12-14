@@ -29,6 +29,7 @@ import {
 import { medicationText } from "../../../i18n/en/medicationText";
 import { labelWords } from "../../../i18n/labelWords";
 import { ENGLISH, listWords, type Words } from "../../../i18n/words";
+import { clockText } from "../../../domain/core/clockText";
 
 // How medications, their schedules, doses and changes read on screen: the
 // list, the medication page and its history (and later the timeline's rows,
@@ -136,7 +137,7 @@ const slotLabels = (
   };
   return [
     ...inPasses.map((p) => label(passLabel(p, words), p.slot)),
-    ...own.map((slot) => label(clockTime(slot.time), slot)),
+    ...own.map((slot) => label(clockText(slot.time, words), slot)),
   ];
 };
 
@@ -260,7 +261,7 @@ export const doseText = (
 
 /** The slot a dose answers, when it answers one: "8:00 dose". */
 export const doseSlotText = ({ scheduledFor }: Pick<DoseDetails, "scheduledFor">, words: Words = ENGLISH) =>
-  scheduledFor ? say(words)("dose.slot", { time: clockTime(scheduledFor) }) : null;
+  scheduledFor ? say(words)("dose.slot", { time: clockText(scheduledFor, words) }) : null;
 
 /** One tracked field's value in a change: the schedule and form as they read, an empty one as "none". */
 const fieldValue = (
@@ -296,7 +297,7 @@ export const scheduleChangeParts = (
   const now = byKey(after.slots);
   const passOf = new Map(passes.map((p) => [p.id, p]));
   const name = (slot: ScheduleSlot) => {
-    if (!isPassSlot(slot)) return clockTime(slot.time);
+    if (!isPassSlot(slot)) return clockText(slot.time, words);
     const pass = passOf.get(slot.passId);
     return pass ? passLabel(pass, words) : t("change.aPass");
   };
@@ -416,7 +417,7 @@ const asNeededInChange = ({ maxPerDay: max, minMinutes }: AsNeededTiming, words:
 
 /** A pass's timing (or its clock `time`) as a pass-moved entry words it, mid-sentence. */
 const timingInChange = (timing: PassTiming, time: string, words: Words) => {
-  if (!timing) return clockTime(time);
+  if (!timing) return clockText(time, words);
   return timing.type === "asNeeded" ? asNeededInChange(timing, words) : intervalText(timing, words);
 };
 
@@ -433,7 +434,11 @@ export const passMovedText = (
   const t = say(words);
   const pass = passName;
   if (!beforeTiming && !afterTiming)
-    return t("change.moved", { pass, before: clockTime(beforeTime), after: clockTime(afterTime) });
+    return t("change.moved", {
+      pass,
+      before: clockText(beforeTime, words),
+      after: clockText(afterTime, words),
+    });
   const before = timingInChange(beforeTiming, beforeTime, words);
   const after = timingInChange(afterTiming, afterTime, words);
   return before === after ? t("change.nextDose", { pass }) : t("change.timing", { pass, before, after });
@@ -458,7 +463,8 @@ export const scheduleZoneNote = (
 // ---------------------------------------------------------------------------
 
 /** A moment as the recipient's clock reads it: "8:05", "20:00". */
-export const clockAt = (iso: string, timeZone: string) => clockTime(timeInZone(new Date(iso), timeZone));
+export const clockAt = (iso: string, timeZone: string, words: Words = ENGLISH) =>
+  clockText(timeInZone(new Date(iso), timeZone), words);
 
 /** A slot's state as it reads: "Due", "Overdue", "Later", "Given 8:05", "Skipped", "Refused", "Missed". */
 export const slotStateText = (
@@ -476,7 +482,7 @@ export const slotStateText = (
       return t(`dose.${slot.state}`);
     case "given":
       return slot.dose
-        ? t("dose.givenAt", { time: clockAt(slot.dose.occurredAt, timeZone) })
+        ? t("dose.givenAt", { time: clockAt(slot.dose.occurredAt, timeZone, words) })
         : labelWords({ doseStatus }, "given", words);
     case "skipped":
     case "refused":
@@ -501,7 +507,7 @@ export const missedText = (
 ): string | null => {
   const t = say(words);
   const doses = slots.map((s) =>
-    t("dose.missedAt", { medication: medicationTitle(s.medication), time: clockTime(s.time) }),
+    t("dose.missedAt", { medication: medicationTitle(s.medication), time: clockText(s.time, words) }),
   );
   return doses.length ? t("dose.missedYesterday", { doses: listWords(doses, words) }) : null;
 };
@@ -512,14 +518,14 @@ export const doseWarningText = (warning: DoseWarning, timeZone: string, words: W
   switch (warning.type) {
     case "alreadyGiven":
       return t("dose.alreadyGiven", {
-        time: clockTime(warning.time),
-        givenAt: clockAt(warning.givenAt, timeZone),
+        time: clockText(warning.time, words),
+        givenAt: clockAt(warning.givenAt, timeZone, words),
       });
     case "overMax":
       return t("dose.most", { given: warning.count, max: warning.max });
     case "tooSoon":
       return t("dose.tooSoon", {
-        givenAt: clockAt(warning.givenAt, timeZone),
+        givenAt: clockAt(warning.givenAt, timeZone, words),
         count: warning.minMinutes / 60,
       });
   }
@@ -536,7 +542,7 @@ export const nextAllowedText = (
   words: Words = ENGLISH,
 ): string | null => {
   if (!item.nextAt) return null;
-  const time = clockAt(item.nextAt, due.timeZone);
+  const time = clockAt(item.nextAt, due.timeZone, words);
   const later = dayInZone(new Date(item.nextAt), due.timeZone) > due.day;
   return say(words)(later ? "dose.nextFromTomorrow" : "dose.nextFrom", { time });
 };
@@ -553,7 +559,7 @@ export const extraDoseText = (
   if (slot.state !== "given" || !slot.dose || !slot.extra.length) return null;
   const doses = [slot.dose, ...slot.extra].sort((a, b) => a.occurredAt.localeCompare(b.occurredAt));
   const at = listWords(
-    doses.map((d) => clockAt(d.occurredAt, timeZone)),
+    doses.map((d) => clockAt(d.occurredAt, timeZone, words)),
     words,
   );
   return doses.length === 2
@@ -575,7 +581,7 @@ export const overMaxText = (
   if (item.max === null || !item.extra.length) return null;
   const key = OVER_MAX[item.count as 1 | 2] ?? "dose.overMax";
   const at = listWords(
-    item.givenAt.map((time) => clockAt(time, timeZone)),
+    item.givenAt.map((time) => clockAt(time, timeZone, words)),
     words,
   );
   return say(words)(key, { times: item.count, max: item.max, at });
@@ -588,7 +594,7 @@ export const dueSlotLabel = (
 ): string =>
   say(words)(slot.state === "overdue" ? "dose.overdueSlot" : "dose.dueSlot", {
     medication: medicationTitle(slot.medication),
-    time: clockTime(slot.time),
+    time: clockText(slot.time, words),
   });
 
 // ---------------------------------------------------------------------------
@@ -663,7 +669,7 @@ export const givePassText = (
 export const givenAllLabel = (
   pass: Pick<PassWording, "name" | "slots" | "time">,
   words: Words = ENGLISH,
-): string => say(words)("pass.givenAll", { pass: passTitle(pass), time: clockTime(pass.time) });
+): string => say(words)("pass.givenAll", { pass: passTitle(pass), time: clockText(pass.time, words) });
 
 // ---------------------------------------------------------------------------
 // Pass logs on the timeline (`groupPassLogs`)

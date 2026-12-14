@@ -36,7 +36,7 @@ import {
   TRACK_SQL,
   typeRadio,
 } from "./periodWorld";
-import { dayInZone, FUTURE_DATE_MESSAGE, startOfDay, timeInZone } from "@caretook/data/domain";
+import { dayInZone, FUTURE_DATE_MESSAGE, startOfDay } from "@caretook/data/domain";
 import { OTHER_NEEDS_LABEL_ISSUE } from "@caretook/data/schema";
 import { textContrast } from "../../../../../test/contrast";
 
@@ -99,7 +99,14 @@ describe("the periods page", () => {
     expect(rows[0]?.dates).toMatch(/– now · day \d+$/);
     const hospital = rows.find((r) => r.id === HOSPITAL.id)!;
     expect(hospital.place).toBe("Riverside General Hospital, Room 412, bed B");
-    const hospitalTime = timeInZone(new Date(HOSPITAL.row.started_at as string), TEST_TIME_ZONE);
+    // The page writes the clock by the locale (AM and PM here); `Intl` puts a narrow no-break space before it.
+    const hospitalTime = new Intl.DateTimeFormat("en-US", {
+      timeZone: TEST_TIME_ZONE,
+      hour: "numeric",
+      minute: "2-digit",
+    })
+      .format(new Date(HOSPITAL.row.started_at as string))
+      .replace(/[\u00a0\u202f ]/, "[\\s\\u00a0\\u202f]");
     expect(hospital.dates).toMatch(new RegExp(`^\\w{3} \\d+, ${hospitalTime} – until \\w{3} \\d+ · 7 days$`));
     const first = rows.at(-1)!;
     expect(first.id).toBe(HOME_FIRST.id);

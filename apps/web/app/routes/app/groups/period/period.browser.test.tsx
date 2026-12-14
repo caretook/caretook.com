@@ -44,18 +44,18 @@ const GONE_STAY = fx.period({ type: "hospital", label: "Gone stay", startedAt: a
 const fixtures = () => [...track(), NOTES_STAY, GONE_STAY];
 
 /**
- * "Jun 4, 15:30" for this instant on the recipient's clock. The fixtures are
+ * "Jun 4, 3:30 PM" for this instant on the recipient's clock. The fixtures are
  * built on the browser's clock and the page shows the recipient's, so a viewer
  * in another zone sees the same instant at a different hour.
  */
 const shownAt = (when: Date) => {
-  const clock = new Intl.DateTimeFormat("en-GB", {
+  const clock = new Intl.DateTimeFormat("en-US", {
     timeZone: TEST_TIME_ZONE,
-    hour: "2-digit",
+    hour: "numeric",
     minute: "2-digit",
-    hourCycle: "h23",
   }).format(when);
-  return new RegExp(`^\\w{3} \\d+, ${clock}$`);
+  // `Intl` puts a narrow no-break space before AM and PM; the page may write either space.
+  return new RegExp(`^\\w{3} \\d+, ${clock.replace(/[\u00a0\u202f ]/, "[\\s\\u00a0\\u202f]")}$`);
 };
 const TWO_HOURS = 2 * 3_600_000;
 

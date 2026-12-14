@@ -3,6 +3,8 @@ import type { ScheduleSlot } from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import { found, waitUntil } from "../../../../../test/found";
+import { clockText } from "@caretook/data/domain";
+import { activeWords } from "~/lib/i18n/useWords";
 import { intervalPassMixIssue, clockTime, passTimingText } from "@caretook/data/schema";
 import { removePass } from "~/lib/medications/medicationPasses.sync";
 import { renderWithDevice } from "../../../../../test/device";
@@ -78,7 +80,7 @@ const sorted = (schedule: string) => {
     slots: [...s.slots].sort((a, b) => (a.passId ?? `~${a.time}`).localeCompare(b.passId ?? `~${b.time}`)),
   };
 };
-const BY_PASS = "Morning (50 mg), Evening and 14:00 (12.5 mg)";
+const BY_PASS = `Morning (50 mg), Evening and ${clockText("14:00", activeWords())} (12.5 mg)`;
 
 /** Add "Atenolol" by passes from the list (the save opens its page); returns its id. */
 const addByPasses = async (device: Awaited<ReturnType<typeof open>>) => {
@@ -190,7 +192,7 @@ describe("a schedule by passes", () => {
     await userEvent.click(passBox(EVENING.id));
     await userEvent.fill(await found(() => passAmount(MORNING.id)), "75 mg");
     await closeSchedule();
-    expect(scheduleSummary()).toBe("Morning (75 mg) and 14:00 (12.5 mg)");
+    expect(scheduleSummary()).toBe(`Morning (75 mg) and ${clockText("14:00", activeWords())} (12.5 mg)`);
     await userEvent.click(submit());
     await expect.poll(() => !SHEET() && page.location()).toBe(medicationUrl(id));
     await expect.poll(() => historyTexts()[0]).toBe("Removed from Evening; Morning amount 50 mg → 75 mg");
@@ -433,6 +435,8 @@ describe("a clock Med time deleted while the form was open", () => {
     expect(passAmount(MORNING.id)?.value).toBe("5 mg");
     await pickTime(() => times()[0], "08:00");
     await closeSchedule();
-    expect(scheduleSummary()).toBe(`Evening, ${clockTime("08:00")} (5 mg) and 14:00`);
+    expect(scheduleSummary()).toBe(
+      `Evening, ${clockText("08:00", activeWords())} (5 mg) and ${clockText("14:00", activeWords())}`,
+    );
   });
 });

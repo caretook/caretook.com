@@ -13,7 +13,7 @@ import { found, waitUntil } from "../../../../../test/found";
 import { addDays, localDate } from "@caretook/data/domain";
 
 // Quick entry adds todos, on the test device (offline): a
-// `todo:` line previews as a todo card ("Todo · Due tomorrow 17:00", its
+// `todo:` line previews as a todo card ("Todo · Due tomorrow 5:00 PM", its
 // title and assignee), saves through the runner with the rest of the line,
 // Undo takes it back, and Edit opens the add-todo sheet filled in. A note
 // line that says a time ahead is a todo too (notes are past-only),
@@ -42,12 +42,15 @@ const open = (options: Parameters<typeof renderWithDevice>[0] = {}) =>
     ...options,
   });
 
+/** `Intl` puts a narrow no-break space before AM and PM; read it as a plain one. */
+const plain = (text: string | null | undefined) => text?.replace(/[\u00a0\u202f]/g, " ");
+
 const tomorrow = addDays(localDate(new Date(), TEST_TIME_ZONE), 1);
 
 const box = () => page.getByRole("textbox", { name: "What happened?" });
 const cards = () => [...document.querySelectorAll<HTMLElement>("[data-quick-card]")];
 const cardKinds = () => cards().map((c) => c.dataset.quickCard);
-/** A card's heading: its kind and when ("Todo · Due tomorrow 17:00"). */
+/** A card's heading: its kind and when ("Todo · Due tomorrow 5:00 PM"). */
 const headingOf = (card: HTMLElement | undefined) =>
   card ? document.getElementById(card.getAttribute("aria-labelledby") ?? "") : null;
 const saveButton = () => document.querySelector<HTMLButtonElement>("[data-quick-entry] button[type=submit]");
@@ -83,7 +86,7 @@ describe("quick entry adds todos", () => {
     await expect.element(box()).toBeVisible();
     await type("todo: call pharmacy tomorrow 5pm for Sam", ["todo"], samNamed);
     const card = cards()[0]!;
-    expect(headingOf(card)?.textContent).toBe("Todo · Due tomorrow 17:00");
+    expect(plain(headingOf(card)?.textContent)).toBe("Todo · Due tomorrow 5:00 PM");
     expect(card.querySelector("[data-quick-title]")?.textContent).toBe("Call pharmacy");
     expect(card.querySelector("[data-quick-detail]")?.textContent).toBe("Sam Okafor");
     expect(
@@ -123,7 +126,7 @@ describe("quick entry adds todos", () => {
     // A note line that says a time ahead previews as a todo, Note one tap away.
     await type("call the pharmacy tomorrow 3pm", ["todo"]);
     const ahead = cards()[0]!;
-    expect(headingOf(ahead)?.textContent).toBe("Todo · Due tomorrow 15:00");
+    expect(plain(headingOf(ahead)?.textContent)).toBe("Todo · Due tomorrow 3:00 PM");
     expect(ahead.querySelector("[data-quick-title]")?.textContent).toBe("Call the pharmacy");
     expect(
       page
