@@ -45,6 +45,7 @@ export type SummaryPart = {
   kind: "vital" | "symptom" | "event" | "authors";
   /** The visible text, without the arrow. */
   text: string;
+  rating?: { value: number; start: number };
   /** A vital's arrow, when it's above or below the last 7 days, or in the unusual band. */
   direction?: SummaryDirection;
   /** The arrow in words, for screen readers ("higher than last week"). */
@@ -270,9 +271,13 @@ export const daySummary = (
     .map(([key, s]): SummaryPart => {
       const isNew = !seenBefore.has(key);
       const what = `${s.name}${s.severity == null ? "" : ` ${s.severity}`}`;
+      const text = isNew ? t("summary.newSymptom", { what }) : what;
       return {
         kind: "symptom",
-        text: isNew ? t("summary.newSymptom", { what }) : what,
+        text,
+        ...(s.severity == null
+          ? {}
+          : { rating: { value: s.severity, start: text.indexOf(what) + s.name.length + 1 } }),
         ...((isNew || (s.severity ?? 0) >= SEVERE_SYMPTOM) && { highlight: true as const }),
       };
     });

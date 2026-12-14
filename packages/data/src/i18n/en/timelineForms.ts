@@ -16,11 +16,13 @@ export const timelineForms = defineNamespace("timelineForms", {
     symptomHint: "e.g. Knee pain",
     severity: "Severity",
     notRated: "Not rated",
-    severityOf: "{{n}} / {{max}}",
+    severityHelp: "0 means none · 10 means the worst",
+    clearRating: "Clear rating",
     whatsWrong: "What's wrong?",
     whatsWrongHint: "e.g. Sore knee",
   },
   actions: {
+    retryFile: "Retry",
     saveChanges: "Save changes",
     addToTimeline: "Add to timeline",
     logDose: "Log dose",
@@ -28,7 +30,8 @@ export const timelineForms = defineNamespace("timelineForms", {
   },
   // The sheets' titles.
   titles: {
-    add: "Add to the timeline",
+    addSymptom: "Add symptom",
+    addVital: "Add vitals",
     addReading: "Add a reading",
     editSymptom: "Edit symptom",
     editVital: "Edit vitals",
@@ -37,7 +40,6 @@ export const timelineForms = defineNamespace("timelineForms", {
     editPass: "Edit {{name}} log",
     editPassUnnamed: "Edit medication log",
   },
-  kind: { legend: "What happened?" },
   dose: {
     newMedication: "+ New medication",
     warning: "{{warnings}} Log it anyway?",
@@ -73,7 +75,7 @@ export const timelineForms = defineNamespace("timelineForms", {
     bristol: "Type {{n}}: {{text}}",
     remove: "Remove",
     removeVital: "Remove {{vital}}",
-    addReading: "+ Add a reading",
+    addReading: "Add another reading",
     menu: "Vital type",
   },
   quickAdd: { to: "Add to {{day}}" },
@@ -86,6 +88,7 @@ export const timelineForms = defineNamespace("timelineForms", {
   },
   // What each field of a save's refusal says, in plain words.
   issues: {
+    file: "Symptom saved. Couldn’t attach {{name}}.",
     symptomName: "Name the symptom.",
     occurredAt: "Enter a date and time.",
     readings: "Add at least one reading, each type once.",

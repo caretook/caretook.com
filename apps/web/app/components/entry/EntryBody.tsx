@@ -19,6 +19,7 @@ import { chipLabel, withText } from "~/lib/providers/entryProvidersText";
 import { medicationEntryText } from "~/lib/medications/medicationEntries";
 import { ProviderTypeIcon } from "~/components/providers/ProviderTypeIcon";
 import { MedicationHeading } from "./MedicationEntryText";
+import { SeverityBadge } from "./SeverityBadge";
 import { NoteRichText } from "./NoteRichText";
 import type { HighlightRange, ParsedSearch } from "@caretook/data/domain";
 import { highlightRanges, snippetIfHidden } from "@caretook/data/domain";
@@ -119,7 +120,12 @@ export function EntryBody({
     heading && (
       <p key="heading" className={`font-semibold break-words ${TEXT_CAP}`}>
         <Highlight text={heading} ranges={marks(heading)} />
-        {severity && <span className="text-muted font-normal"> · {severity}</span>}
+        {severity != null && (
+          <>
+            {" "}
+            <SeverityBadge value={severity} />
+          </>
+        )}
       </p>
     ),
     readings.length > 0 && <Readings key="readings" readings={readings} marks={marks} />,

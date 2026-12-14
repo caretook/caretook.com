@@ -119,6 +119,22 @@ describe("daySummary", () => {
     expect(summaryText(daySummary(day, [], context).parts)).toBe("knee pain 6 (new) · Ann");
   });
 
+  it("keeps zero distinct from an unrated symptom and marks the highest score", () => {
+    const summary = daySummary(
+      [
+        symptom(DAY, "Knee 2", 2),
+        symptom(DAY, "Knee 2", 10),
+        symptom(DAY, "Headache", 0),
+        symptom(DAY, "Cough"),
+      ],
+      [],
+      context,
+    );
+    const symptoms = summary.parts.filter((p) => p.kind === "symptom");
+    expect(symptoms.map((p) => p.rating?.value)).toEqual([10, 0, undefined]);
+    expect(symptoms[0]?.text.slice(symptoms[0].rating?.start, 9)).toBe("10");
+  });
+
   it("shows a symptom with no severity by name", () => {
     expect(summaryText(daySummary([symptom(DAY, "Dizzy")], [], context).parts)).toBe("Dizzy (new) · Ann");
   });

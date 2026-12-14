@@ -22,10 +22,10 @@ describe("the add sheets in Spanish", () => {
       fixtures: [symptomType("Nausea")],
     });
     await found(SHEET);
-    await expect.element(page.getByRole("dialog", { name: "Agregar a la cronología" })).toBeVisible();
-    await expect.element(page.getByText("¿Qué pasó?")).toBeVisible();
+    await expect.element(page.getByRole("dialog", { name: "Agregar síntoma" })).toBeVisible();
+    await expect.element(page.getByRole("radiogroup", { name: "Gravedad" })).toBeVisible();
     await expect.element(page.getByLabelText("Síntoma", { exact: true })).toBeVisible();
-    await userEvent.click(page.getByRole("button", { name: "Agregar a la cronología", exact: true }));
+    await userEvent.click(page.getByRole("button", { name: "Agregar síntoma", exact: true }));
     await expect.element(page.getByText("Ponle nombre al síntoma.")).toBeVisible();
   });
 

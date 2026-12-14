@@ -11,7 +11,6 @@ import {
   isKnownReading,
   isSymptomDetails,
   isVitalDetails,
-  TIMELINE_LIMITS,
 } from "@caretook/data/schema";
 import {
   Bandage,
@@ -87,7 +86,7 @@ export const entrySummary = (entry: TimelineEntry, units: UnitChoices, words: Wo
       : entry.title;
   return {
     heading: (entry.kind === "symptom" ? symptom?.name : title) || null,
-    severity: symptom?.severity != null ? `${symptom.severity}/${TIMELINE_LIMITS.severityMax}` : null,
+    severity: symptom?.severity ?? null,
     readings,
     body: entry.body || null,
   };

@@ -2,15 +2,14 @@ import type { TimelineEntryKind, UnitChoices, VitalType } from "@caretook/data/s
 import type { EntryDraft } from "~/lib/assistant/quickEntryDraft";
 import type { TimelineEntry } from "~/lib/core/rpc";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { common, timelineForms } from "@caretook/data/i18n";
 import { isKnownReading, isSymptomDetails, isVitalDetails, TIMELINE_LIMITS } from "@caretook/data/schema";
-import { Field, FormFooter, Message } from "~/components/ui";
+import { Field, FormFooter, Message, revealField } from "~/components/ui";
 import { DateTimeField } from "~/components/ui/date";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
-import { EntryKindPicker } from "./EntryKindPicker";
 import { FeelingFields } from "./FeelingFields";
 import { issueForIn } from "./formIssues";
 import { NewEntryFiles } from "./NewEntryFiles";
@@ -34,8 +33,7 @@ const latestTime = (stored?: string) => {
  * around the kind's own fields: a symptom's name and severity, or vitals'
  * readings in the user's `units`. Posts to the sheet route's clientAction.
  *
- * `easy` is easy mode's variant (a tile's sheet): no kind picker or
- * notes, a symptom is the 0–10 feelings scale (`FeelingFields`), and vitals
+ * `easy` is easy mode's variant (a tile's sheet): no notes, a symptom is the 0–10 feelings scale (`FeelingFields`), and vitals
  * are the fields for the one type it opened with.
  *
  * A symptom's name is checked against the group's catalog before it saves
@@ -43,7 +41,7 @@ const latestTime = (stored?: string) => {
  * one asks first ("Use <name>" or "Add new").
  *
  * A new symptom takes files (`NewEntryFiles`), which the action stores once it
- * has saved. A vital takes none, so choosing Vitals drops them.
+ * has saved.
  */
 export function EntryForm({
   entry,
@@ -74,11 +72,19 @@ export function EntryForm({
   const t = useText(timelineForms);
   const kit = useText(common);
   const words = useWords();
-  const [kind, setKind] = useState<TimelineEntryKind>(entry?.kind ?? draft?.kind ?? initialKind);
+  const kind = entry?.kind ?? draft?.kind ?? initialKind;
   const { Form, submitOnce, formRef, resetKey, busy, result, issues } = useEntryFormSave({
     adding: !entry,
     onDone,
   });
+  useEffect(() => {
+    if (!result || result.ok) return;
+    const frame = requestAnimationFrame(() => {
+      revealField(formRef.current)?.scrollIntoView({ block: "center" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [result, formRef]);
+
   const issueFor = (...paths: string[]) => issueForIn(words, issues, ...paths);
   // Editing fills the form from the entry; a draft fills a new one the same way.
   const filled = entry ?? draft ?? undefined;
@@ -102,7 +108,7 @@ export function EntryForm({
     <Form
       method="post"
       ref={formRef}
-      className="space-y-1"
+      className="space-y-4 pt-2"
       noValidate
       onSubmit={submitOnce(kind === "symptom" ? symptomGate.onSubmit : undefined)}
       onInput={symptomGate.onInput}
@@ -111,18 +117,7 @@ export function EntryForm({
       <input type="hidden" name="units" value={JSON.stringify(units)} />
       {entry && <input type="hidden" name="id" value={entry.id} />}
 
-      {entry || easy ? (
-        <input type="hidden" name="kind" value={entry?.kind ?? kind} />
-      ) : (
-        <EntryKindPicker
-          kind={kind}
-          onSymptom={() => setKind("symptom")}
-          onVital={(type) => {
-            setKind("vital");
-            setVitalTypes([type]);
-          }}
-        />
-      )}
+      <input type="hidden" name="kind" value={kind} />
 
       {kind === "vital" && (
         <VitalReadingsFields
@@ -132,7 +127,7 @@ export function EntryForm({
           initial={storedReadings}
           units={units}
           issues={issues}
-          fixed={!!easy}
+          fixed={!!easy && !!initialVitalType}
         />
       )}
 
@@ -147,6 +142,7 @@ export function EntryForm({
 
       {kind === "symptom" && !easy && (
         <SymptomFields
+          resetKey={resetKey}
           stored={isSymptomDetails(filled?.details) ? filled.details : undefined}
           nameError={issueFor("details.name", "details")}
         />
@@ -161,35 +157,44 @@ export function EntryForm({
         />
       )}
 
-      {!easy && (
-        <Field label={t("fields.notes")} kind="textarea" error={issueFor("body")}>
-          {(control) => (
-            <textarea
-              {...control}
-              name="body"
-              rows={3}
-              maxLength={TIMELINE_LIMITS.body}
-              defaultValue={filled?.body ?? ""}
-            />
-          )}
-        </Field>
-      )}
+      <div className="border-base-300 space-y-2 border-t pt-2">
+        <DateTimeField
+          name="occurredAt"
+          label={t("fields.when")}
+          required
+          defaultValue={filled?.occurredAt ?? initialAt ?? undefined}
+          max={latest}
+          error={issueFor("occurredAt")}
+        />
 
-      {!entry && kind === "symptom" && <NewEntryFiles key={resetKey} busy={busy} />}
+        {!easy && (
+          <Field label={t("fields.notes")} kind="textarea" error={issueFor("body")}>
+            {(control) => (
+              <textarea
+                {...control}
+                name="body"
+                rows={2}
+                maxLength={TIMELINE_LIMITS.body}
+                defaultValue={filled?.body ?? ""}
+              />
+            )}
+          </Field>
+        )}
 
-      <DateTimeField
-        name="occurredAt"
-        label={t("fields.when")}
-        required
-        defaultValue={filled?.occurredAt ?? initialAt ?? undefined}
-        max={latest}
-        error={issueFor("occurredAt")}
-      />
+        {!entry && kind === "symptom" && <NewEntryFiles key={resetKey} busy={busy} />}
+      </div>
 
       {result && !result.ok && !issues.length && <Message tone="error">{result.error}</Message>}
 
       <FormFooter
-        submitLabel={entry ? t("actions.saveChanges") : t("actions.addToTimeline")}
+        className="border-base-300 border-t"
+        submitLabel={
+          entry
+            ? t("actions.saveChanges")
+            : easy
+              ? t("actions.addToTimeline")
+              : t(kind === "symptom" ? "titles.addSymptom" : "titles.addVital")
+        }
         busy={busy}
         busyLabel={kit("actions.saving")}
         size={easy ? "lg" : "md"}

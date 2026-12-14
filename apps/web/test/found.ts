@@ -1,11 +1,7 @@
 import { vi } from "vitest";
 
-/**
- * The one timeout for every harness wait (`found`, `waitUntil`, `stopsMoving`) and, in
- * `vitest.config.ts`, for `expect.poll` and `expect.element`. A slow machine is handled here, so tests
- * don't pass their own milliseconds.
- */
-export const WAIT_TIMEOUT = 5000;
+import { WAIT_TIMEOUT } from "./waitTimeout";
+export { WAIT_TIMEOUT };
 
 /**
  * The test clock's start: 2027-06-09 (a Wednesday, away from daylight-saving changes and month ends) at

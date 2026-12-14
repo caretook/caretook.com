@@ -51,8 +51,13 @@ export function VitalReadingsFields({
       {listIssue && <Message tone="error">{listIssue}</Message>}
 
       {!fixed && (
-        <VitalTypeMenu variant="ghost" size="sm" exclude={types} onSelect={(t) => onChange([...types, t])}>
-          {t("vital.addReading")}
+        <VitalTypeMenu
+          variant="secondary"
+          size="md"
+          exclude={types}
+          onSelect={(t) => onChange([...types, t])}
+        >
+          {t(types.length ? "vital.addReading" : "titles.addReading")}
         </VitalTypeMenu>
       )}
     </div>

@@ -17,6 +17,7 @@ type AddOptions = {
   whenOffline?: "wait";
   /** With `whenOffline`: store it on the device first, online too, for an entry logged a moment ago. */
   hold?: boolean;
+  onFailure?: (message: string) => void;
 };
 
 /**
@@ -34,6 +35,7 @@ export async function addFileToEntry(
     file,
     whenOffline,
     hold,
+    onFailure,
   }: { groupId: string; entryId: string; file: File } & AddOptions,
 ): Promise<string | null> {
   const t = textOf(profilePages);
@@ -56,12 +58,13 @@ export async function addFileToEntry(
     if (!added.waiting && !added.arrived) toast({ message: t("documents.sheet.notYetHere") });
     return added.id;
   }
+  const report = onFailure ?? ((message: string) => toast({ message }));
   if (added.refusal === "failed") {
-    toast({ message: errorText(added.error) });
+    report(errorText(added.error));
   } else {
     if (added.refusal === "uploadFailed")
       console.error(`Couldn't upload document ${added.id}: the store answered ${added.status}`);
-    toast({ message: t(`documents.refused.${added.refusal}`) });
+    report(t(`documents.refused.${added.refusal}`));
   }
   return null;
 }

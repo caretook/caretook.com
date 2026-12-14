@@ -70,6 +70,7 @@ describe("the add sheet", () => {
 
     await userEvent.click(await found(SUBMIT));
     await expect.poll(() => NAME()?.getAttribute("aria-invalid")).toBe("true");
+    await expect.poll(() => document.activeElement).toBe(NAME());
     expect(SHEET()).not.toBeNull();
     expect(await entriesNamed(device, "")).toHaveLength(0);
     expect(await device.queued()).toHaveLength(0);
@@ -99,9 +100,13 @@ describe("the add sheet", () => {
     const device = await openAdd([KNEE, GONE]);
 
     await userEvent.fill(await found(NAME), "Knee pain");
+    await userEvent.click(
+      await found(() => SHEET()?.querySelector<HTMLInputElement>('input[name="severity"][value="0"]')),
+    );
     await userEvent.click(await found(SUBMIT));
     await expect.poll(SHEET).toBeNull();
     await expect.poll(() => rowWith("Knee pain")).toBeTruthy();
+    expect(rowWith("Knee pain")?.querySelector('[data-severity="0"]')).not.toBeNull();
     const [added] = await entriesNamed(device, "Knee pain");
     expect(added).toBeTruthy();
     expect(added?.created_by).toBe(TEST_USER.id);

@@ -14,7 +14,8 @@ import { TEXT_CHUNK, textImportersOf } from "../../scripts/build/manifest.mjs";
 // Not under Vitest: the web:components project extends this config in the same
 // process as the integration project, and the dev DATABASE_URL loaded here
 // would win over packages/data/.env.test(.local).
-if (!process.env.VITEST) {
+const entryPreview = process.env.BUILD_TARGET === "native" && process.env.VITE_ENTRY_PREVIEW === "1";
+if (!process.env.VITEST && !entryPreview) {
   for (const file of [".env", "../../packages/data/.env"]) {
     try {
       process.loadEnvFile(new URL(file, import.meta.url));
@@ -99,6 +100,7 @@ const dropMarketing = (): Plugin => ({
 const clientChunks = lucideChunks<Plugin, Rolldown.CodeSplittingOptions>();
 
 export default defineConfig({
+  ...(entryPreview && { envDir: false, cacheDir: "node_modules/.vite-entry-preview" }),
   // VITE_* as usual, plus APP_ENV (staging | production): it's public, and
   // prerendered pages and every page's noindex read it at build (lib/marketing/noindex.ts).
   envPrefix: ["VITE_", "APP_ENV"],

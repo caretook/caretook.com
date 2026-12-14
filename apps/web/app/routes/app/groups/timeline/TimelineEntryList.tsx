@@ -11,6 +11,7 @@ import type { TimelineSearchState } from "./timelineSearch";
 import type { SectionAccent } from "~/lib/app-shell/sectionAccents";
 import type { FilterState } from "~/components/ui";
 
+import { SymptomFileRetry } from "./SymptomFileRetry";
 import { timeline } from "@caretook/data/i18n";
 import { canHaveNoteDocument } from "@caretook/data/schema";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -344,6 +345,11 @@ export function TimelineEntryList({
       <TimelineEntryRow
         key={entry.id}
         look={look}
+        fileNotice={
+          entry.kind === "symptom" && mayChange(entry.createdBy) ? (
+            <SymptomFileRetry entryId={entry.id} />
+          ) : undefined
+        }
         entry={entry}
         authorName={data.nameOf(entry.createdBy)}
         authorImage={data.imageOf(entry.createdBy)}

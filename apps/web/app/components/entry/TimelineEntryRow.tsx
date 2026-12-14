@@ -160,11 +160,13 @@ export function TimelineEntryRow({
   look = "condensed",
   tagsReadOnly = true,
   trailing,
+  fileNotice,
   ...data
 }: EntryViewProps & {
   look?: EntryLook;
   tagsReadOnly?: boolean;
   trailing?: ReactNode;
+  fileNotice?: ReactNode;
 } & DataHooks) {
   const language = useLanguage();
   // A condition's since is a date, not a moment: no zone note.
@@ -210,6 +212,7 @@ export function TimelineEntryRow({
             )}
             <OpenTodosMark count={openTodos} />
             {files && <FilesMark {...files} />}
+            {fileNotice}
             <RowTags entry={entry} tags={tags} readOnly={tagsReadOnly} className="mt-0.5" />
           </>
         }

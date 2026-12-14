@@ -3,15 +3,28 @@ import type { DaySummary, SummaryPart } from "./daySummary";
 
 import { timeline } from "@caretook/data/i18n";
 import { Fragment, useId, useState } from "react";
+import { SeverityBadge } from "~/components/entry";
 import { Chevron, Collapse } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { ARROW, summaryLabel } from "./daySummary";
+
+function PartLabel({ part }: { part: SummaryPart }) {
+  if (!part.rating) return part.text;
+  const { start, value } = part.rating;
+  return (
+    <>
+      {part.text.slice(0, start)}
+      <SeverityBadge value={value} compact />
+      {part.text.slice(start + String(value).length)}
+    </>
+  );
+}
 
 /** A part's text, its arrow shown but read in words ("higher than last week"). */
 function PartText({ part }: { part: SummaryPart }) {
   return (
     <>
-      {part.text}
+      <PartLabel part={part} />
       {part.direction && (
         <>
           {" "}
@@ -67,7 +80,7 @@ export function DaySummaryLine({
           {parts.map((part, i) => (
             <Fragment key={i}>
               {i > 0 && " · "}
-              {part.text}
+              <PartLabel part={part} />
               {part.direction && ` ${ARROW[part.direction]}`}
             </Fragment>
           ))}

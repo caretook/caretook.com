@@ -5,7 +5,7 @@ import { DrizzleAppSchema, wrapPowerSyncWithDrizzle } from "@powersync/drizzle-d
 import { createConsoleLogger, PowerSyncDatabase, type PowerSyncLogger, WASQLiteVFS } from "@powersync/web";
 import { probeResultFlushes } from "~/lib/sync";
 import { drizzleSchema, powerSyncSchema } from "~/lib/sync/schema";
-import { WAIT_TIMEOUT } from "./found";
+import { WAIT_TIMEOUT } from "./waitTimeout";
 
 // The test device's database: a real PowerSync database with the device
 // schema, in this Chromium tab, that never connects (no connector, so

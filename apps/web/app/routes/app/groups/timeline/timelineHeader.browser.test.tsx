@@ -163,7 +163,7 @@ describe("the + menu", () => {
     const device = await openTimeline();
     await ready();
     await pick("Symptom");
-    await expect.element(page.getByRole("dialog", { name: "Add to the timeline" })).toBeVisible();
+    await expect.element(page.getByRole("dialog", { name: "Add symptom" })).toBeVisible();
     expect(device.location()).toBe(`${TIMELINE_URL}/new/symptom`);
     // Today's + starts the sheet at now on the test clock: no earlier than its start, no later than this line.
     expect(when().at).toBeGreaterThanOrEqual(TEST_NOW);
@@ -172,14 +172,14 @@ describe("the + menu", () => {
     await expect.poll(device.location).toBe(TIMELINE_URL);
 
     await pick("Heart rate");
-    await expect.element(page.getByRole("dialog", { name: "Add to the timeline" })).toBeVisible();
+    await expect.element(page.getByRole("dialog", { name: "Add vitals" })).toBeVisible();
     expect(device.location()).toBe(`${TIMELINE_URL}/new/vital?type=heartRate`);
     await userEvent.keyboard("{Escape}");
     await expect.poll(device.location).toBe(TIMELINE_URL);
 
     const { key, header } = pastDay();
     await pick("Symptom", plusOf(header)!);
-    await expect.element(page.getByRole("dialog", { name: "Add to the timeline" })).toBeVisible();
+    await expect.element(page.getByRole("dialog", { name: "Add symptom" })).toBeVisible();
     expect(device.location()).toMatch(new RegExp(`^${TIMELINE_URL}/new/symptom\\?at=`));
     expect(when().local).toBe(`${key}T12:00`);
     await userEvent.keyboard("{Escape}");
@@ -187,7 +187,7 @@ describe("the + menu", () => {
 
     // A vital from that day too.
     await pick("Heart rate", plusOf(pastDay().header)!);
-    await expect.element(page.getByRole("dialog", { name: "Add to the timeline" })).toBeVisible();
+    await expect.element(page.getByRole("dialog", { name: "Add vitals" })).toBeVisible();
     expect(when().local).toBe(`${key}T12:00`);
     await userEvent.keyboard("{Escape}");
     await expect.poll(device.location).toBe(TIMELINE_URL);

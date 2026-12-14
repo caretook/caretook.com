@@ -58,6 +58,16 @@ let refused: unknown;
 export const clientMiddleware: Route.ClientMiddlewareFunction[] = [
   async ({ request, context }, next) => {
     if (context === refused && request.url === document.URL) return {};
+    if (
+      import.meta.env.DEV &&
+      import.meta.env.MODE === "test" &&
+      import.meta.env.BUILD_TARGET === "native" &&
+      import.meta.env.VITE_ENTRY_PREVIEW === "1"
+    ) {
+      const { previewSession } = await import("../../../../entry-preview/session");
+      context.set(sessionContext, await previewSession);
+      return next();
+    }
     const session = await requireSession(request);
     context.set(sessionContext, session);
     // On a new device, the settings fetch runs while the screen's routes load (B-958).

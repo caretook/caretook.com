@@ -896,3 +896,65 @@ button.btn[aria-disabled="true"]:not(:disabled) {
     display: inline;
   }
 }
+
+/* A continuous visual scale. Keep the kit's checked fill and focus ring. */
+.severity-value,
+.severity-scale label {
+  --rating-color: var(--color-success);
+  box-shadow: inset 0 -4px var(--rating-color);
+}
+.severity-scale label:not(:has(:checked)):not(:hover) {
+  background-color: color-mix(in oklab, var(--rating-color) 14%, var(--color-base-100));
+  color: var(--color-base-content);
+}
+.severity-scale label:has(:checked) {
+  font-weight: 800;
+}
+[data-severity="1"],
+.severity-scale label:has(input[value="1"]) {
+  --rating-color: color-mix(in oklab, var(--color-warning) 20%, var(--color-success));
+}
+[data-severity="2"],
+.severity-scale label:has(input[value="2"]) {
+  --rating-color: color-mix(in oklab, var(--color-warning) 40%, var(--color-success));
+}
+[data-severity="3"],
+.severity-scale label:has(input[value="3"]) {
+  --rating-color: color-mix(in oklab, var(--color-warning) 60%, var(--color-success));
+}
+[data-severity="4"],
+.severity-scale label:has(input[value="4"]) {
+  --rating-color: color-mix(in oklab, var(--color-warning) 80%, var(--color-success));
+}
+[data-severity="5"],
+.severity-scale label:has(input[value="5"]) {
+  --rating-color: var(--color-warning);
+}
+[data-severity="6"],
+.severity-scale label:has(input[value="6"]) {
+  --rating-color: color-mix(in oklab, var(--color-error) 20%, var(--color-warning));
+}
+[data-severity="7"],
+.severity-scale label:has(input[value="7"]) {
+  --rating-color: color-mix(in oklab, var(--color-error) 40%, var(--color-warning));
+}
+[data-severity="8"],
+.severity-scale label:has(input[value="8"]) {
+  --rating-color: color-mix(in oklab, var(--color-error) 60%, var(--color-warning));
+}
+[data-severity="9"],
+.severity-scale label:has(input[value="9"]) {
+  --rating-color: color-mix(in oklab, var(--color-error) 80%, var(--color-warning));
+}
+[data-severity="10"],
+.severity-scale label:has(input[value="10"]) {
+  --rating-color: var(--color-error);
+}
+
+.severity-value[data-severity] {
+  color: var(--color-base-content);
+  background-color: color-mix(in oklab, var(--rating-color) 20%, var(--color-base-100));
+  border-color: var(--rating-color);
+  box-shadow: none;
+  font-weight: 700;
+}
