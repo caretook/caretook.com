@@ -1,6 +1,9 @@
 {
   "name": "caretook",
   "risaVersion": "0.22.0",
+  "pin": {
+    "package": "risa"
+  },
   "tool": {
     "prd": "risa",
     "backlog": "risa backlog"
