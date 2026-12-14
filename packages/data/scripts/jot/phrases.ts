@@ -131,7 +131,7 @@ export const DAY_PARTS = {
 
 const text = z.string().trim().min(1);
 const day = z.iso.date();
-const dayPart = z.enum(["morning", "afternoon", "evening", "night"]);
+const dayPart = z.enum(Object.keys(DAY_PARTS) as (keyof typeof DAY_PARTS)[]);
 const namesOf = <const T extends readonly { name: string }[]>(rows: T) =>
   z.enum(rows.map((row) => row.name) as T[number]["name"][]);
 
@@ -233,6 +233,33 @@ const listZSchema = z
   });
 export type JotList = z.infer<typeof listZSchema>;
 
+/** What can stand between two phrases of a voice. */
+export const SEPARATORS = {
+  typed: [", ", "; ", " and ", ". ", " + ", "\n"],
+  dictated: [" and ", " then ", ", ", ". ", " "],
+} as const satisfies Record<JotList["voice"], readonly string[]>;
+
+/** A combination whose failure was sorted: its phrases by id, in order, and what stands between them. */
+const pinnedZSchema = z.array(
+  z
+    .strictObject({
+      phrases: z.array(text).min(2).max(4),
+      separators: z.array(z.string()),
+      sorted: sortedZSchema,
+    })
+    .refine((pin) => pin.separators.length === pin.phrases.length - 1, {
+      path: ["separators"],
+      message: "Give one separator between each two phrases",
+    }),
+);
+/** A pinned combination with its phrases looked up. */
+export type Pinned = {
+  voice: JotList["voice"];
+  phrases: Phrase[];
+  separators: string[];
+  sorted: Sorted;
+};
+
 /** The format in plain words, for whoever writes a list of doses or symptoms. */
 export const formatBrief = () => `Write a JSON array of phrases. A phrase is:
 
@@ -305,13 +332,55 @@ export const checkLists = (files: readonly { file: string; data: unknown }[]): J
   return lists;
 };
 
-/** Every list in `lists/`. */
-export const loadLists = (): JotList[] => {
-  const folder = new URL("./lists/", import.meta.url);
-  return checkLists(
+/** The pinned combinations in `data`, or an error naming everything wrong with them. */
+export const checkPinned = (data: unknown, lists: readonly JotList[]): Pinned[] => {
+  const parsed = pinnedZSchema.safeParse(data);
+  if (!parsed.success) throw new Error(`pinned.json: ${z.prettifyError(parsed.error)}`);
+  const known = new Map(
+    lists.flatMap((list) => list.phrases.map((phrase) => [phrase.id, { phrase, voice: list.voice }])),
+  );
+  const problems: string[] = [];
+  const seen = new Set<string>();
+  const pins = parsed.data.flatMap(({ phrases: ids, separators, sorted }): Pinned[] => {
+    const name = ids.join(" + ");
+    const found = ids.flatMap((id) => {
+      const phrase = known.get(id);
+      if (!phrase) problems.push(`${name}: no list has the id ${id}`);
+      return phrase ? [phrase] : [];
+    });
+    const [first] = found;
+    if (!first || found.length < ids.length) return [];
+    const { voice } = first;
+    if (found.some((f) => f.voice !== voice)) problems.push(`${name}: its phrases are of two voices`);
+    for (const separator of separators)
+      if (!(SEPARATORS[voice] as readonly string[]).includes(separator))
+        problems.push(`${name}: ${JSON.stringify(separator)} isn't a ${voice} separator`);
+    const key = JSON.stringify([ids, separators]);
+    if (seen.has(key)) problems.push(`${name}: pinned twice`);
+    seen.add(key);
+    return [{ voice, phrases: found.map((f) => f.phrase), separators, sorted }];
+  });
+  if (problems.length) throw new Error(problems.map((problem) => `pinned.json: ${problem}`).join("\n"));
+  return pins;
+};
+
+const readJson = (file: string, folder: URL): unknown => {
+  try {
+    return JSON.parse(readFileSync(new URL(file, folder), "utf8"));
+  } catch (error) {
+    throw new Error(`${file}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+  }
+};
+
+/** Every list in `folder`. */
+export const loadLists = (folder = new URL("./lists/", import.meta.url)): JotList[] =>
+  checkLists(
     readdirSync(folder)
       .filter((file) => file.endsWith(".json"))
       .sort()
-      .map((file) => ({ file, data: JSON.parse(readFileSync(new URL(file, folder), "utf8")) as unknown })),
+      .map((file) => ({ file, data: readJson(file, folder) })),
   );
-};
+
+/** The pinned combinations, their phrases looked up in `lists`: all of them, or an id would look unknown. */
+export const loadPinned = (lists: readonly JotList[]): Pinned[] =>
+  checkPinned(readJson("pinned.json", new URL("./", import.meta.url)), lists);

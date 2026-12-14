@@ -1,0 +1,414 @@
+import type { Entry, JotList, Phrase, Pinned } from "./phrases";
+import type { Cause, ComboKey, LineResult, PinResult, ReadEntry, Reader } from "./score";
+
+import { similarSymptoms, symptomKey } from "../../src/db/schema/timeline/symptomCatalog";
+import { CAST, SEPARATORS } from "./phrases";
+import { answersOf, comboId, readAndScore, signatureOf, words } from "./score";
+
+// Phrases said together in one line: drawing the combinations, scoring them,
+// cutting a failure to its smallest, and what must hold of any of them
+// without an expected answer. Pure: whoever calls it passes the reader.
+
+type Voice = JotList["voice"];
+/** Phrases of one voice, in order, and what stands between each two. */
+export type Combo = { voice: Voice; phrases: Phrase[]; separators: string[] };
+export type Pool = Record<Voice, Phrase[]>;
+/** How many combinations of each size a voice gets. */
+export type Sizes = Record<2 | 3 | 4, number>;
+
+// ---------------------------------------------------------------------------
+// What can be combined
+// ---------------------------------------------------------------------------
+
+/** The names a symptom goes by: its right spellings, and the group's own name for each. */
+const symptomNames = (entry: Extract<Entry, { kind: "symptom" }>) =>
+  [entry.name].flat().flatMap((name) => {
+    const { exact, similar } = similarSymptoms(name, CAST.symptoms);
+    const own = exact ?? similar[0];
+    return [symptomKey(name), ...(own ? [symptomKey(own.name)] : [])];
+  });
+
+/** What an entry is about, under each of its names. */
+const aboutOf = (entry: Entry) =>
+  entry.kind === "dose"
+    ? [`dose ${entry.medication}`]
+    : entry.kind === "symptom"
+      ? symptomNames(entry).map((name) => `symptom ${name}`)
+      : [];
+
+/** Whether no two entries are for one medication or one symptom. */
+const allDistinct = (entries: readonly Entry[]) => {
+  const seen = new Set<string>();
+  for (const about of entries.map(aboutOf)) {
+    if (about.some((name) => seen.has(name))) return false;
+    for (const name of about) seen.add(name);
+  }
+  return true;
+};
+
+/**
+ * The phrases combinations are drawn from, by voice: doses and symptoms with
+ * a right answer of their own. Not the known misreadings, which are there for
+ * one line each, nor a line whose answer is still a question.
+ */
+export const poolOf = (lists: readonly JotList[]): Pool => {
+  const pool: Pool = { typed: [], dictated: [] };
+  for (const { kind, voice, phrases } of lists) {
+    if (kind === "known") continue;
+    pool[voice].push(
+      ...phrases.filter(
+        (p) =>
+          p.sorted?.as !== "question" &&
+          p.expected.every((e) => e.kind === "dose" || e.kind === "symptom") &&
+          allDistinct(p.expected),
+      ),
+    );
+  }
+  return pool;
+};
+
+// ---------------------------------------------------------------------------
+// Separators that leave one right answer
+// ---------------------------------------------------------------------------
+
+/** Separators that end what came before: nothing carries over them. */
+const FIRM: ReadonlySet<string> = new Set(["; ", ". ", "\n"]);
+
+const GIVING =
+  /\b(gave|give|given|giving|took|take|takes|taken|taking|had|got|administered|put|applied|swallowed)\b/i;
+const REASON = /\b(because|cause|cuz|due to|for|from)\b/i;
+/** A start that could as well end the phrase before it: a number, a time, a preposition. */
+const LOOSE_START =
+  /^(\W*\d|(a|an|half|one|two|three|four|five|six|seven|eight|nine|ten|at|around|about|on|in|by|with|without|for|from|before|after|since|until|this|last|early|earlier|late|yesterday|today|tonight|now|just|noon|midnight|no|not)\b)/i;
+
+const dosesOf = ({ expected }: Phrase) => expected.filter((e) => e.kind === "dose");
+/** A symptom with no severity can be read as a reason or a detail of what stands beside it. */
+const hasUnrated = ({ expected }: Phrase) =>
+  expected.some((e) => e.kind === "symptom" && e.severity === undefined);
+
+/** Whether `phrase` is a dose with no verb, like "metformin 2 tablets", which takes its neighbour's. */
+const isVerbless = (phrase: Phrase) =>
+  dosesOf(phrase).some((d) => d.status === "given") && !GIVING.test(phrase.line);
+
+/** "skipped lisinopril, metformin": the second dose would read as skipped too. */
+const borrows = (phrase: Phrase, beside: Phrase) =>
+  isVerbless(phrase) &&
+  dosesOf(phrase).some((mine) =>
+    dosesOf(beside).some(
+      (theirs) => theirs.status !== mine.status || JSON.stringify(theirs.time) !== JSON.stringify(mine.time),
+    ),
+  );
+
+/** "gave tylenol for headache, nausea": the second symptom would read as a reason too. */
+const takesIn = (phrase: Phrase, beside: Phrase) => REASON.test(phrase.line) && hasUnrated(beside);
+
+/** Whether the two run together with nothing between them. */
+const runsOn = (phrase: Phrase, beside: Phrase) =>
+  LOOSE_START.test(phrase.line) ||
+  REASON.test(phrase.line) ||
+  (isVerbless(phrase) && dosesOf(beside).length > 0) ||
+  (dosesOf(phrase).some((d) => d.status !== "given") && hasUnrated(beside));
+
+/** The separators that leave two neighbours one right answer, whichever comes first. */
+export const separatorsFor = (voice: Voice, a: Phrase, b: Phrase): string[] => {
+  const either = (test: (phrase: Phrase, beside: Phrase) => boolean) => test(a, b) || test(b, a);
+  const all: readonly string[] = SEPARATORS[voice];
+  if (either(borrows) || either(takesIn)) return all.filter((s) => FIRM.has(s));
+  return either(runsOn) ? all.filter((s) => s !== " ") : [...all];
+};
+
+// ---------------------------------------------------------------------------
+// The line
+// ---------------------------------------------------------------------------
+
+/** A phrase without the punctuation it ends in, which belongs to a whole line; "8 a.m." keeps its period. */
+const unended = (line: string) => {
+  const bare = line.trim().replace(/[\s.,;:!?…]+$/, "");
+  return /\b[ap]\.m$/i.test(bare) ? `${bare}.` : bare;
+};
+
+/** The line a combination makes. */
+export const lineOf = ({ phrases, separators }: Pick<Combo, "phrases" | "separators">) =>
+  phrases.reduce((line, phrase, i) => {
+    if (i === 0) return unended(phrase.line);
+    const separator = separators[i - 1] ?? " ";
+    return line + (line.endsWith(".") ? separator.replace(/^\./, "") : separator) + unended(phrase.line);
+  }, "");
+
+export const reversed = ({ voice, phrases, separators }: Combo): Combo => ({
+  voice,
+  phrases: [...phrases].reverse(),
+  separators: [...separators].reverse(),
+});
+
+const keyOf = ({ phrases, separators }: Pick<Combo, "phrases" | "separators">): ComboKey => ({
+  phrases: phrases.map((p) => p.id),
+  separators,
+});
+
+// ---------------------------------------------------------------------------
+// Drawing
+// ---------------------------------------------------------------------------
+
+/** Numbers from 0 up to 1, the same ones for the same seed (mulberry32 on an FNV-1a hash of the seed). */
+const numbersFrom = (seed: string) => {
+  let state = 2166136261;
+  for (const char of seed) state = Math.imul(state ^ char.codePointAt(0)!, 16777619);
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+};
+
+/** Tries for each combination asked for, before a small pool is taken to have no more. */
+const TRIES = 20;
+
+/**
+ * Combinations drawn at random, the same ones for the same seed: none twice,
+ * nor one that is another reversed. Fewer than asked for when the phrases
+ * don't make as many. Each voice and size draws apart, so a change to the
+ * typed lists leaves the dictated lines as they were.
+ */
+export const drawCombos = (pool: Pool, seed: number, sizes: Sizes): Combo[] =>
+  (["typed", "dictated"] as const).flatMap((voice) =>
+    ([2, 3, 4] as const).flatMap((size): Combo[] => {
+      const phrases = pool[voice];
+      const next = numbersFrom(`${seed} ${voice} ${size}`);
+      const pick = <T>(from: readonly T[]) => from[Math.floor(next() * from.length)]!;
+      const drawn: Combo[] = [];
+      const seen = new Set<string>();
+      if (phrases.length < size) return drawn;
+      for (let tries = 0; tries < sizes[size] * TRIES && drawn.length < sizes[size]; tries++) {
+        const picked = Array.from({ length: size }, () => pick(phrases));
+        if (!allDistinct(picked.flatMap((p) => p.expected))) continue;
+        const separators = picked.slice(1).map((p, i) => pick(separatorsFor(voice, picked[i]!, p)));
+        const combo = { voice, phrases: picked, separators };
+        const key = JSON.stringify(keyOf(combo));
+        if (seen.has(key)) continue;
+        seen.add(key).add(JSON.stringify(keyOf(reversed(combo))));
+        drawn.push(combo);
+      }
+      return drawn;
+    }),
+  );
+
+// ---------------------------------------------------------------------------
+// Scoring and shrinking
+// ---------------------------------------------------------------------------
+
+const runAt = (combo: Combo, pin: Pinned, at: number) =>
+  pin.phrases.every((p, i) => combo.phrases[at + i]?.id === p.id) &&
+  pin.separators.every((s, i) => combo.separators[at + i] === s);
+
+/** Every right answer of a combination: its phrases' entries together, and the second readings of its exceptions. */
+const comboAnswers = (combo: Combo, pins: readonly Pinned[]): [Entry[], ...Entry[][]] => {
+  const from = (at: number): [Entry[], ...Entry[][]] => {
+    const phrase = combo.phrases[at];
+    if (!phrase) return [[]];
+    const [first, ...others] = answersOf(phrase);
+    const rest = from(at + 1);
+    const pinned = pins.flatMap((pin) =>
+      pin.sorted.as === "exception" && runAt(combo, pin, at)
+        ? from(at + pin.phrases.length).map((after) => [
+            ...(pin.sorted as { accept: Entry[] }).accept,
+            ...after,
+          ])
+        : [],
+    );
+    return [
+      [...first, ...rest[0]],
+      ...rest.slice(1).map((after) => [...first, ...after]),
+      ...others.flatMap((mine) => rest.map((after) => [...mine, ...after])),
+      ...pinned,
+    ];
+  };
+  return from(0);
+};
+
+const scoreParts = (combo: Combo, read: Reader, pins: readonly Pinned[]) =>
+  readAndScore(lineOf(combo), comboAnswers(combo, pins), read);
+
+/** Every choice of `size` places out of `of`, in order. */
+const placesOf = (size: number, of: number, from = 0): number[][] =>
+  size === 0
+    ? [[]]
+    : Array.from({ length: Math.max(0, of - from) }, (_, i) => from + i).flatMap((at) =>
+        placesOf(size - 1, of, at + 1).map((rest) => [at, ...rest]),
+      );
+
+/** Every choice of one from each. */
+const choicesOf = (options: readonly string[][]): string[][] =>
+  options.reduce<string[][]>((all, some) => all.flatMap((c) => some.map((one) => [...c, one])), [[]]);
+
+/**
+ * The smallest part of a failing combination that fails too, its phrases in
+ * the order they had. Phrases that weren't neighbours get a separator that
+ * stood between them, if it leaves them one right answer. One phrase means
+ * the failure is that phrase's own.
+ */
+export const shrink = (combo: Combo, read: Reader, pins: readonly Pinned[] = []): Cause => {
+  const causeOf = (part: Combo): Cause | null => {
+    const { line, differences } = scoreParts(part, read, pins);
+    if (!differences.length) return null;
+    const [only, ...others] = part.phrases;
+    return {
+      ...keyOf(part),
+      line,
+      differences,
+      ...(only?.sorted && !others.length && { sorted: only.sorted }),
+    };
+  };
+  const { voice } = combo;
+  for (let size = 1; size < combo.phrases.length; size++)
+    for (const places of placesOf(size, combo.phrases.length)) {
+      const phrases = places.map((at) => combo.phrases[at]!);
+      const between = places.slice(1).map((at, i) => {
+        const stood = combo.separators.slice(places[i], at);
+        if (stood.length === 1) return stood;
+        const fit = separatorsFor(voice, phrases[i]!, phrases[i + 1]!);
+        const kept = [...new Set(stood)].filter((s) => fit.includes(s));
+        return kept.length ? kept : fit.slice(0, 1);
+      });
+      for (const separators of choicesOf(between)) {
+        const cause = causeOf({ voice, phrases, separators });
+        if (cause) return cause;
+      }
+    }
+  const whole = causeOf(combo);
+  if (!whole) throw new Error(`Nothing to shrink: ${lineOf(combo)}`);
+  return whole;
+};
+
+/** Reads a drawn combination and scores it, with its cause when it fails. */
+export const scoreCombo = (
+  combo: Combo,
+  read: Reader,
+  run: { pass: "fixed" | "random"; order: "forward" | "reversed" },
+  pins: readonly Pinned[] = [],
+): LineResult => {
+  const scored = scoreParts(combo, read, pins);
+  const right = !scored.differences.length;
+  const key = keyOf(combo);
+  return {
+    id: comboId(key),
+    list: null,
+    voice: combo.voice,
+    pass: run.pass,
+    combo: { ...key, order: run.order },
+    ...scored,
+    right,
+    ...(!right && { cause: shrink(combo, read, pins) }),
+  };
+};
+
+/**
+ * Reads a pinned combination. It marks the signatures it fails with as
+ * sorted; an exception does so only while it reads as the second reading.
+ */
+export const scorePin = (pin: Pinned, read: Reader): PinResult => {
+  const { voice, sorted } = pin;
+  const key = keyOf(pin);
+  // Against its phrases' own answers, then with its second reading too.
+  const plain = scoreParts(pin, read, []);
+  const scored = scoreParts(pin, read, [pin]);
+  const settled = sorted.as !== "exception" || !scored.differences.length;
+  return {
+    id: comboId(key),
+    list: null,
+    voice,
+    pass: "pinned",
+    combo: { ...key, order: "forward" },
+    ...scored,
+    right: !scored.differences.length && sorted.as !== "question",
+    sorted,
+    sorts: settled ? [...new Set(plain.differences.map(signatureOf))] : [],
+  };
+};
+
+// ---------------------------------------------------------------------------
+// What holds without an expected answer
+// ---------------------------------------------------------------------------
+
+export const CHECKS = {
+  crash: "crashed",
+  words: "dropped words its phrases keep when read alone",
+  count: "made more or fewer entries than its phrases read alone",
+  kind: "made a kind of entry its phrases don't read as alone",
+  order: "read differently with the order swapped",
+} as const;
+export type Violation = { check: keyof typeof CHECKS; detail: string };
+
+/** Fields that say which and when, not what was typed. */
+const NOT_WORDS: ReadonlySet<string> = new Set(["kind", "status", "time", "due", "start", "end", "blocked"]);
+
+/** The words an entry keeps, its numbers among them. */
+const keptWords = (entry: ReadEntry) =>
+  Object.entries(entry)
+    .filter(([field]) => !NOT_WORDS.has(field))
+    .flatMap(([, value]) =>
+      (typeof value === "object" ? Object.values(value as object) : [value]).flatMap((v) => words(String(v))),
+    );
+
+const countOf = (all: readonly string[]) => {
+  const counts = new Map<string, number>();
+  for (const one of all) counts.set(one, (counts.get(one) ?? 0) + 1);
+  return counts;
+};
+
+/** The entries whatever their order, and whatever the case and end punctuation of their texts. */
+const unordered = (entries: readonly ReadEntry[]) =>
+  entries
+    .map((entry) =>
+      JSON.stringify(
+        Object.entries(entry)
+          .map(
+            ([field, value]) => [field, typeof value === "string" ? words(value).join(" ") : value] as const,
+          )
+          .sort(([a], [b]) => a.localeCompare(b)),
+      ),
+    )
+    .sort()
+    .join("\n");
+
+/**
+ * What is wrong with how a combination reads, judged by how Jot reads its
+ * phrases alone and the same combination reversed, never by the entries a
+ * list expects.
+ */
+export const checkInvariants = (combo: Combo, read: Reader): Violation[] => {
+  const tryRead = (line: string) => {
+    try {
+      return { entries: read(line) };
+    } catch (error) {
+      return { crash: error instanceof Error ? error.message : String(error) };
+    }
+  };
+  const together = tryRead(lineOf(combo));
+  if (!together.entries) return [{ check: "crash", detail: together.crash }];
+  const { entries } = together;
+  const found: Violation[] = [];
+
+  const alone = combo.phrases.map((p) => tryRead(lineOf({ phrases: [p], separators: [] })).entries);
+  // A phrase that crashes alone is its own failure, and leaves nothing to compare with.
+  if (alone.every((a) => a !== undefined)) {
+    const apart = alone.flat();
+    const kept = countOf(entries.flatMap(keptWords));
+    const dropped = [...countOf(apart.flatMap(keptWords))]
+      .filter(([word, times]) => (kept.get(word) ?? 0) < times)
+      .map(([word]) => word);
+    if (dropped.length) found.push({ check: "words", detail: dropped.join(", ") });
+    if (entries.length !== apart.length)
+      found.push({ check: "count", detail: `${entries.length}, not ${apart.length}` });
+    const kinds = new Set(entries.map((e) => e.kind));
+    const others = [...kinds].filter((kind) => !apart.some((e) => e.kind === kind));
+    if (others.length) found.push({ check: "kind", detail: others.join(", ") });
+  }
+
+  const swapped = tryRead(lineOf(reversed(combo)));
+  if (!swapped.entries) found.push({ check: "crash", detail: `reversed: ${swapped.crash}` });
+  else if (unordered(entries) !== unordered(swapped.entries))
+    found.push({ check: "order", detail: lineOf(reversed(combo)) });
+  return found;
+};

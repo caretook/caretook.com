@@ -131,7 +131,8 @@ export const entriesOf = (result: QuickEntryResult): ReadEntry[] =>
 export type Mismatch =
   "missing" | "extra" | "unasked" | "wrong" | "too long" | "too short" | "final period" | "blocked" | "crash";
 
-const words = (text: string) =>
+/** A text's words, without case and the punctuation around them. */
+export const words = (text: string) =>
   text
     .toLocaleLowerCase("en-US")
     .split(/\s+/)
@@ -172,14 +173,20 @@ const compareAnyText = (expected: string | string[], read: string): Mismatch | n
   return (found as Mismatch[]).sort((a, b) => nearness(a) - nearness(b))[0] ?? "wrong";
 };
 
-const NUMBER_WORDS = new Map<string, number>([
-  ...["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"].map(
-    (word, i): [string, number] => [word, i + 1],
-  ),
-  ["fifteen", 15],
-  ["twenty", 20],
+const ONES = [
+  ...["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"],
+  ...["thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"],
+];
+const TENS = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+const WHOLE_WORDS = new Map<string, number>([
+  ...ONES.map((word, i): [string, number] => [word, i + 1]),
+  ...TENS.map((word, i): [string, number] => [word, (i + 2) * 10]),
+]);
+const FRACTION_WORDS = new Map<string, number>([
   ["half", 0.5],
+  ["halves", 0.5],
   ["quarter", 0.25],
+  ["quarters", 0.25],
 ]);
 
 const UNITS: Partial<Record<string, string>> = {
@@ -200,13 +207,19 @@ const unitOf = (word: string) => {
   return UNITS[one] ?? one;
 };
 
-const numberOf = (word: string) => {
-  const fraction = /^(\d+)\/([1-9]\d*)$/.exec(word);
-  if (fraction) return Number(fraction[1]) / Number(fraction[2]);
-  return /^\d*\.?\d+$/.test(word) ? Number(word) : (NUMBER_WORDS.get(word) ?? null);
+/** A number one token says whole; "1/2" isn't one. */
+const wholeOf = (word: string) => (/^\d*\.?\d+$/.test(word) ? Number(word) : WHOLE_WORDS.get(word));
+
+const fractionOf = (word: string) => {
+  const digits = /^(\d+)\/([1-9]\d*)$/.exec(word);
+  return digits ? Number(digits[1]) / Number(digits[2]) : FRACTION_WORDS.get(word);
 };
 
-/** An amount as a number and its unit: "1 1/2 tabs", "half a tablet", "15ml". Null when it isn't one number. */
+/**
+ * An amount as a number and its unit: "1 1/2 tabs", "half a tablet", "a
+ * tablet and a half", "three quarters", "twenty five mg", "15ml". Null when
+ * it isn't one number.
+ */
 const amountOf = (amount: string) => {
   const tokens = amount
     .toLocaleLowerCase("en-US")
@@ -217,15 +230,64 @@ const amountOf = (amount: string) => {
     .replace(/(\d)(?=[a-z])/g, "$1 ")
     .split(/[\s-]+/)
     .map((w) => w.replace(/[.,;]+$/, ""))
-    .filter((w) => w && w !== "of" && w !== "and");
-  const articles = tokens.filter((w) => w === "a" || w === "an").length;
-  const rest = tokens.filter((w) => w !== "a" && w !== "an");
-  const numbers = rest.map(numberOf).filter((n) => n !== null);
-  const unit = rest.find((w) => numberOf(w) === null);
-  const [first = articles ? 1 : null, second = 0, ...more] = numbers;
-  // A second number is only ever a whole one's fraction: "1 1/2", "one and a half".
-  if (first === null || more.length || second >= 1) return null;
-  return { value: first + second, unit: unit === undefined ? null : unitOf(unit) };
+    .filter((w) => w && w !== "of");
+  let whole: number | null = null;
+  let fraction: number | null = null;
+  let unit: string | null = null;
+  /** Whether the token before was part of the whole number, so a word can go on with it: "twenty five". */
+  let counting = false;
+  for (const [i, word] of tokens.entries()) {
+    if (word === "and") continue;
+    const next = tokens[i + 1] ?? "";
+    if (word === "a" || word === "an") {
+      // "a half" and "a hundred" are the number's own; "half a tablet" has its number; "a tablet" is one.
+      const leads = fractionOf(next) !== undefined || next === "hundred" || next === "thousand";
+      if (!leads && whole === null && fraction === null) whole = 1;
+      counting = false;
+      continue;
+    }
+    if (word === "hundred" || word === "thousand") {
+      if (whole !== null && !counting) return null;
+      // "two thousand five hundred": only the five are hundreds.
+      const last: number = (whole ?? 0) % 1000;
+      const times = word === "hundred" ? 100 : 1000;
+      whole = word === "hundred" ? (whole ?? 0) - last + (last || 1) * times : (whole ?? 1) * times;
+      counting = true;
+      continue;
+    }
+    const part = fractionOf(word);
+    if (part !== undefined) {
+      if (fraction !== null) return null;
+      fraction = part;
+      counting = false;
+      continue;
+    }
+    const n = wholeOf(word);
+    if (n === undefined) {
+      unit ??= unitOf(word);
+      counting = false;
+      continue;
+    }
+    if (FRACTION_WORDS.has(next)) {
+      // "three quarters", after a whole number too: "one and three quarters". The next token is spent.
+      if (fraction !== null) return null;
+      fraction = n * FRACTION_WORDS.get(next)!;
+      tokens.splice(i + 1, 1);
+      counting = false;
+      continue;
+    }
+    if (fraction !== null) return null;
+    if (whole === null) whole = n;
+    else {
+      // A word goes on only with a round number above it: "twenty five", "a hundred twenty", never "1 2".
+      const place =
+        whole % 1000 === 0 ? 1000 : whole % 100 === 0 ? 100 : whole >= 20 && whole % 10 === 0 ? 10 : 0;
+      if (!counting || !WHOLE_WORDS.has(word) || n >= place) return null;
+      whole += n;
+    }
+    counting = true;
+  }
+  return whole === null && fraction === null ? null : { value: (whole ?? 0) + (fraction ?? 0), unit };
 };
 
 /** The same number, and the same unit when both name one. */
@@ -331,23 +393,25 @@ const UNPAIRED = 1000;
 /** For each expected entry, the place of the read entry it pairs with (or null): the most alike pairing overall. */
 const pairUp = (expected: readonly Entry[], read: readonly ReadEntry[]): (number | null)[] => {
   const costs = expected.map((e) => read.map((r) => (r.kind === e.kind ? unlikeness(e, r) : null)));
-  const used = new Set<number>();
-  const best = (i: number): { cost: number; pairs: (number | null)[] } => {
+  type Pairing = { cost: number; pairs: (number | null)[] };
+  // Four phrases can make a dozen entries: each set of used readings is worked out once.
+  const known = new Map<string, Pairing>();
+  const best = (i: number, used: readonly number[]): Pairing => {
     if (i === expected.length) return { cost: 0, pairs: [] };
-    let found: { cost: number; pairs: (number | null)[] } | null = null;
+    const key = `${i}:${[...used].sort((a, b) => a - b).join()}`;
+    const before = known.get(key);
+    if (before) return before;
+    const without = best(i + 1, used);
+    let found: Pairing = { cost: UNPAIRED + without.cost, pairs: [null, ...without.pairs] };
     costs[i]!.forEach((cost, j) => {
-      if (cost === null || used.has(j)) return;
-      used.add(j);
-      const rest = best(i + 1);
-      used.delete(j);
-      if (!found || cost + rest.cost < found.cost)
-        found = { cost: cost + rest.cost, pairs: [j, ...rest.pairs] };
+      if (cost === null || used.includes(j)) return;
+      const rest = best(i + 1, [...used, j]);
+      if (cost + rest.cost < found.cost) found = { cost: cost + rest.cost, pairs: [j, ...rest.pairs] };
     });
-    const rest = best(i + 1);
-    const without = { cost: UNPAIRED + rest.cost, pairs: [null, ...rest.pairs] };
-    return found && (found as typeof without).cost <= without.cost ? found : without;
+    known.set(key, found);
+    return found;
   };
-  return best(0).pairs;
+  return best(0, []).pairs;
 };
 
 /** Everything wrong with what was read, the expected entries' first; none when the line is right. */
@@ -379,12 +443,29 @@ export const signatureOf = ({ entry, field, mismatch }: Difference) =>
 // Lines and the summary
 // ---------------------------------------------------------------------------
 
+/** A phrase on its own; the drawn combinations that count; the ones that never do; the sorted ones kept. */
+export type Pass = "bare" | "fixed" | "random" | "pinned";
+
+/** A combination by its phrases' ids, in order, and what stands between them. */
+export type ComboKey = { phrases: string[]; separators: string[] };
+export const comboId = ({ phrases }: Pick<ComboKey, "phrases">) => phrases.join(" + ");
+
+/** The smallest part of a combination that fails by itself, down to one phrase. */
+export type Cause = ComboKey & {
+  line: string;
+  differences: Difference[];
+  /** How the phrase was sorted, when it is one. */
+  sorted?: Sorted;
+};
+
 /** One line run. */
 export type LineResult = {
   id: string;
-  list: string;
+  /** The phrase's list; null for a combination. */
+  list: string | null;
   voice: JotList["voice"];
-  pass: "bare";
+  pass: Pass;
+  combo?: ComboKey & { order: "forward" | "reversed" };
   line: string;
   expected: Entry[];
   /** Null when the reader crashed. */
@@ -392,7 +473,46 @@ export type LineResult = {
   differences: Difference[];
   right: boolean;
   sorted?: Sorted;
+  /** Why a drawn combination failed. */
+  cause?: Cause;
 };
+
+/** A pinned combination, and the signatures it marks as sorted: its own, while it still fails as it was sorted. */
+export type PinResult = LineResult & { sorts: string[] };
+
+/**
+ * Reads a line and scores it against each of its right answers: right as
+ * any, else by the nearest. The first is the one it counts as, so a line's
+ * fields are the same ones however it was read right.
+ */
+export const readAndScore = (
+  line: string,
+  answers: readonly [Entry[], ...Entry[][]],
+  reader: Reader,
+): Pick<LineResult, "line" | "expected" | "read" | "differences"> => {
+  const [first, ...others] = answers;
+  try {
+    const read = reader(line);
+    let best = { expected: first, differences: scoreLine(read, first) };
+    for (const expected of others) {
+      if (!best.differences.length) break;
+      const differences = scoreLine(read, expected);
+      if (differences.length < best.differences.length)
+        best = { expected: differences.length ? expected : first, differences };
+    }
+    return { line, read, ...best };
+  } catch (error) {
+    const why = error instanceof Error ? error.message : String(error);
+    const crash: Difference = { entry: "line", field: null, mismatch: "crash", index: null, read: why };
+    return { line, expected: first, read: null, differences: [crash] };
+  }
+};
+
+/** Every right answer of a phrase: what it should make, and an exception's second reading. */
+export const answersOf = ({ expected, sorted }: Phrase): [Entry[], ...Entry[][]] => [
+  expected,
+  ...(sorted?.as === "exception" ? [sorted.accept] : []),
+];
 
 /** Reads a phrase on its own and scores it. An exception's second reading is right too. */
 export const scorePhrase = (
@@ -400,64 +520,59 @@ export const scorePhrase = (
   phrase: Phrase,
   reader: Reader,
 ): LineResult => {
-  const { id, line, expected, sorted } = phrase;
-  let read: ReadEntry[] | null = null;
-  let differences: Difference[];
-  try {
-    read = reader(line);
-    differences = scoreLine(read, expected);
-    if (sorted?.as === "exception" && !scoreLine(read, sorted.accept).length) differences = [];
-  } catch (error) {
-    const why = error instanceof Error ? error.message : String(error);
-    differences = [{ entry: "line", field: null, mismatch: "crash", index: null, read: why }];
-  }
+  const { id, line, sorted } = phrase;
+  const scored = readAndScore(line, answersOf(phrase), reader);
   return {
     id,
     list: list.name,
     voice: list.voice,
     pass: "bare",
-    line,
-    expected,
-    read,
-    differences,
+    ...scored,
     // Nobody has said yet what a question's line should read as.
-    right: !differences.length && sorted?.as !== "question",
+    right: !scored.differences.length && sorted?.as !== "question",
     ...(sorted && { sorted }),
   };
 };
 
 /** A count out of a total. */
 export type Rate = { right: number; of: number };
-/** A list's rates in one pass, as a whole and by field ("dose amount"). */
+/** A list's rates on its own lines, as a whole and by field ("dose amount"). */
 export type ListSummary = {
   list: string;
   voice: JotList["voice"];
   version: number;
-  pass: LineResult["pass"];
   lines: Rate;
+  fields: Record<string, Rate>;
+};
+/** A voice's rates in a set of combinations, by how many phrases a line has, and by field over them all. */
+export type SetSummary = {
+  voice: JotList["voice"];
+  pass: "fixed" | "random";
+  sizes: Record<string, Rate>;
   fields: Record<string, Rate>;
 };
 export type Problem = {
   signature: string;
-  /** New while one of its lines isn't sorted. */
+  /** New while one of its phrases or combinations isn't sorted. */
   status: "new" | "sorted";
   count: number;
   /** The backlog items its sorted lines name. */
   items: string[];
+  /** The phrases and the smallest combinations that fail so. */
   ids: string[];
   examples: { id: string; line: string; expected?: unknown; read?: unknown }[];
 };
 export type Summary = {
   lists: ListSummary[];
-  /** New ones first, then the largest. */
+  sets: SetSummary[];
+  /** Of all that counts. New ones first, then the largest. */
   problems: Problem[];
-  /** Lines sorted as a bug that read right now. */
-  fixed: { id: string; line: string; item: string }[];
+  /** Of the random set, which never counts. */
+  randomProblems: Problem[];
+  /** Phrases and pinned combinations whose sorting can go: they read right now. */
+  fixed: { id: string; line: string; item?: string }[];
   questions: { id: string; line: string; ask: string }[];
 };
-
-/** An exception that still fails was read a third way, which nobody has sorted. */
-const isSorted = ({ sorted }: LineResult) => !!sorted && sorted.as !== "exception";
 
 /** Rates by field, over the expected entries that name it. An entry that wouldn't be saved has none right. */
 const fieldRates = (results: readonly LineResult[]) => {
@@ -477,61 +592,117 @@ const fieldRates = (results: readonly LineResult[]) => {
 
 const EXAMPLES = 3;
 
-const problemsOf = (results: readonly LineResult[]): Problem[] => {
-  const groups = new Map<string, { result: LineResult; difference: Difference }[]>();
+const rateOf = (results: readonly LineResult[]): Rate => ({
+  right: results.filter((r) => r.right).length,
+  of: results.length,
+});
+
+const problemsOf = (results: readonly LineResult[], pins: readonly PinResult[]): Problem[] => {
+  type Failure = { id: string; line: string; difference: Difference; sorted: boolean; items: string[] };
+  const groups = new Map<string, Failure[]>();
   for (const result of results) {
+    // A combination fails as its smallest failing part does.
+    const { differences, line, sorted } = result.cause ?? result;
+    const together = !!result.cause && result.cause.phrases.length > 1;
     const seen = new Set<string>();
-    for (const difference of result.differences) {
+    for (const difference of differences) {
       const signature = signatureOf(difference);
       if (seen.has(signature)) continue;
       seen.add(signature);
-      groups.set(signature, [...(groups.get(signature) ?? []), { result, difference }]);
+      const marks = together
+        ? pins.flatMap((pin) => (pin.sorts.includes(signature) && pin.sorted ? [pin.sorted] : []))
+        : // An exception that still fails was read a third way, which nobody has sorted.
+          sorted && sorted.as !== "exception"
+          ? [sorted]
+          : [];
+      const failure: Failure = {
+        id: result.cause ? comboId(result.cause) : result.id,
+        line,
+        difference,
+        sorted: marks.length > 0,
+        items: marks.flatMap((mark) => (mark.as === "bug" ? [mark.item] : [])),
+      };
+      const group = groups.get(signature);
+      if (group) group.push(failure);
+      else groups.set(signature, [failure]);
     }
   }
   return [...groups]
     .map(([signature, failures]): Problem => {
-      const unsorted = failures.filter((f) => !isSorted(f.result));
+      const unsorted = failures.filter((f) => !f.sorted);
+      // The unsorted ones are what's left to look at, each once however many lines it fails.
+      const distinct = new Map<string, Failure>();
+      for (const f of [...unsorted, ...failures.filter((f) => f.sorted)])
+        if (!distinct.has(f.id)) distinct.set(f.id, f);
       return {
         signature,
         status: unsorted.length ? "new" : "sorted",
         count: failures.length,
-        items: [
-          ...new Set(
-            failures.flatMap(({ result: { sorted } }) => (sorted?.as === "bug" ? [sorted.item] : [])),
-          ),
-        ],
-        ids: failures.map((f) => f.result.id),
-        // The unsorted ones are what's left to look at.
-        examples: [...unsorted, ...failures.filter((f) => isSorted(f.result))]
-          .slice(0, EXAMPLES)
-          .map(({ result, difference }) => ({
-            id: result.id,
-            line: result.line,
-            expected: difference.expected,
-            read: difference.read,
-          })),
+        items: [...new Set(failures.flatMap((f) => f.items))],
+        ids: [...distinct.keys()],
+        examples: [...distinct.values()].slice(0, EXAMPLES).map(({ id, line, difference }) => ({
+          id,
+          line,
+          expected: difference.expected,
+          read: difference.read,
+        })),
       };
     })
     .sort((a, b) => Number(a.status === "sorted") - Number(b.status === "sorted") || b.count - a.count);
 };
 
-export const summarize = (lists: readonly JotList[], results: readonly LineResult[]): Summary => ({
-  lists: lists.map((list) => {
-    const mine = results.filter((r) => r.list === list.name);
-    return {
-      list: list.name,
-      voice: list.voice,
-      version: list.version,
-      pass: "bare",
-      lines: { right: mine.filter((r) => r.right).length, of: mine.length },
-      fields: fieldRates(mine),
-    };
-  }),
-  problems: problemsOf(results),
-  fixed: results.flatMap(({ id, line, sorted, differences }) =>
-    sorted?.as === "bug" && !differences.length ? [{ id, line, item: sorted.item }] : [],
-  ),
-  questions: results.flatMap(({ id, line, sorted }) =>
-    sorted?.as === "question" ? [{ id, line, ask: sorted.ask }] : [],
-  ),
-});
+const setsOf = (results: readonly LineResult[]): SetSummary[] =>
+  (["fixed", "random"] as const).flatMap((pass) =>
+    (["typed", "dictated"] as const).flatMap((voice): SetSummary[] => {
+      const mine = results.filter((r) => r.pass === pass && r.voice === voice);
+      if (!mine.length) return [];
+      const sizes = [...new Set(mine.map((r) => r.combo?.phrases.length ?? 1))].sort((a, b) => a - b);
+      return [
+        {
+          voice,
+          pass,
+          sizes: Object.fromEntries(
+            sizes.map((size) => [size, rateOf(mine.filter((r) => r.combo?.phrases.length === size))]),
+          ),
+          fields: fieldRates(mine),
+        },
+      ];
+    }),
+  );
+
+export const summarize = (
+  lists: readonly JotList[],
+  results: readonly LineResult[],
+  pins: readonly PinResult[] = [],
+): Summary => {
+  const bare = results.filter((r) => r.pass === "bare");
+  const random = results.filter((r) => r.pass === "random");
+  return {
+    lists: lists.map((list) => {
+      const mine = bare.filter((r) => r.list === list.name);
+      return {
+        list: list.name,
+        voice: list.voice,
+        version: list.version,
+        lines: rateOf(mine),
+        fields: fieldRates(mine),
+      };
+    }),
+    sets: setsOf(results),
+    problems: problemsOf([...results.filter((r) => r.pass !== "random"), ...pins], pins),
+    randomProblems: problemsOf(random, pins),
+    fixed: [
+      ...bare.flatMap(({ id, line, sorted, differences }) =>
+        sorted?.as === "bug" && !differences.length ? [{ id, line, item: sorted.item }] : [],
+      ),
+      ...pins.flatMap(({ id, line, sorted, differences, sorts }) =>
+        sorted && sorted.as !== "question" && !differences.length && !sorts.length
+          ? [{ id, line, ...(sorted.as === "bug" && { item: sorted.item }) }]
+          : [],
+      ),
+    ],
+    questions: [...bare, ...pins].flatMap(({ id, line, sorted }) =>
+      sorted?.as === "question" ? [{ id, line, ask: sorted.ask }] : [],
+    ),
+  };
+};
