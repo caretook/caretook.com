@@ -1,6 +1,6 @@
 import type { Combo, Pool, Sizes } from "./combos";
 import type { Entry, JotList, Phrase } from "./phrases";
-import type { Reader } from "./score";
+import type { Reader, ReadEntry } from "./score";
 
 import { describe, expect, test } from "vitest";
 import {
@@ -257,6 +257,72 @@ describe("pinned combinations", () => {
     expect(third.problems).toMatchObject([{ signature: "symptom · missing", status: "new", count: 2 }]);
     expect(third.fixed).toEqual([]);
     expect(run(exception, reader).fixed).toMatchObject([{ id: "gave metformin + pain 4" }]);
+  });
+
+  describe("an exception whose phrases have bugs of their own", () => {
+    const aching = phrase({ kind: "symptom", name: ["Pain", "Ache"], severity: 4, time: "now" }, "pain 4");
+    const own = [list([metformin, lisinopril, aching, cough])];
+    /** Loses each phrase's entry wherever it stands, and what's left of two phrases is read wrong by `joining`. */
+    const reading =
+      (lost: string[], joining: (entry: ReadEntry) => ReadEntry): Reader =>
+      (line) => {
+        const left = reader(lost.reduce((rest, said) => rest.replace(said, ""), line));
+        return line.includes(",") ? left.map(joining) : left;
+      };
+    const skipped = (e: ReadEntry): ReadEntry => (e.kind === "dose" ? { ...e, status: "skipped" } : e);
+    const noted: Entry = { kind: "note", text: "both" };
+    const score = (phrases: string[], accept: Entry[], read: Reader) => {
+      const separators = phrases.slice(1).map(() => ", ");
+      const sorted = { as: "exception", why: "Either is fine", accept };
+      const [pin] = checkPinned([{ phrases, separators, sorted }], own);
+      return { pin: pin!, result: scorePin(pin!, read) };
+    };
+    const skippedDose: Entry = { kind: "dose", medication: "Metformin", status: "skipped", time: "now" };
+
+    test.each([
+      ["as its phrase spells it", ["Pain", "Ache"]],
+      ["by another of its names", "Ache"],
+    ])("the second phrase's bug stays its own, its symptom named %s", (_, name) => {
+      const accept: Entry[] = [skippedDose, { kind: "symptom", name, severity: 4, time: "now" }];
+      const read = reading(["pain 4"], skipped);
+      const { pin, result } = score(["gave metformin", "pain 4"], accept, read);
+      expect(result).toMatchObject({ sorts: ["dose · status · wrong"], fixed: false, right: false });
+      expect(result.causes).toMatchObject([
+        { phrases: ["pain 4"], differences: [{ entry: "symptom", mismatch: "missing" }] },
+      ]);
+      // The same inside a longer line.
+      const four = combo(cough, metformin, aching, lisinopril);
+      const longer: Reader = (line) =>
+        read(line).map((e) =>
+          e.kind === "dose" && e.medication === "Lisinopril" ? { ...e, status: "given" } : e,
+        );
+      const { causes } = scoreCombo(four, longer, { pass: "fixed", order: "forward" }, [pin]);
+      expect(causes).toMatchObject([{ phrases: ["pain 4"] }]);
+    });
+
+    test("both phrases' bugs stay their own", () => {
+      // Both entries are lost, and the joining makes a note beside them.
+      const read: Reader = (line) => (line.includes(",") ? [noted] : []);
+      const accept = [...metformin.expected, ...aching.expected, noted];
+      const { result } = score(["gave metformin", "pain 4"], accept, read);
+      expect(result).toMatchObject({ sorts: ["note · extra"], fixed: false });
+      expect(result.causes).toMatchObject([{ phrases: ["gave metformin"] }, { phrases: ["pain 4"] }]);
+    });
+
+    test("an entry no phrase asked for belongs to the first", () => {
+      const read = (text: string): Reader => {
+        return (line) => (line.includes(",") ? [{ kind: "note", text }] : reader(line));
+      };
+      const settled = score(["gave metformin", "pain 4"], [noted], read("both")).result;
+      expect(settled).toMatchObject({ causes: [], right: true, fixed: false });
+      expect(settled.sorts).toContain("note · extra");
+      // Read a third way, it is the joining's failure.
+      const third = score(["gave metformin", "pain 4"], [noted], read("neither")).result;
+      expect(third).toMatchObject({ sorts: [], fixed: false });
+      expect(third.causes).toMatchObject([
+        { phrases: ["gave metformin", "pain 4"], differences: [{ entry: "note", field: "text" }] },
+      ]);
+    });
   });
 
   test("a question sorts its joining's signature and is never fixed", () => {

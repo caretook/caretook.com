@@ -222,11 +222,27 @@ const runAt = (combo: Combo, pin: Pick<Pinned, "phrases" | "separators">, at: nu
 /** An answer, with the place in the combination of the phrase each entry comes from. */
 type Answer = { entries: Entry[]; from: number[] };
 
+/**
+ * Which of a pin's phrases each entry of its second reading belongs to: the
+ * one about the same medication or symptom, under any of its names, else the
+ * first. A phrase's own failure is then still its own inside the pin.
+ */
+const placesIn = (phrases: readonly Phrase[], accept: readonly Entry[]) => {
+  const abouts = phrases.map((p) => new Set(p.expected.flatMap(aboutOf)));
+  return accept.map((entry) => {
+    const about = aboutOf(entry);
+    return Math.max(
+      0,
+      abouts.findIndex((names) => about.some((name) => names.has(name))),
+    );
+  });
+};
+
 /** Every right answer of a combination: its phrases' entries together, and the second readings of its exceptions. */
 const comboAnswers = (combo: Combo, pins: readonly Pinned[]): [Answer, ...Answer[]] => {
-  const join = (at: number, entries: Entry[], after: Answer): Answer => ({
+  const join = (at: number, entries: Entry[], after: Answer, places = entries.map(() => 0)): Answer => ({
     entries: [...entries, ...after.entries],
-    from: [...entries.map(() => at), ...after.from],
+    from: [...places.map((place) => at + place), ...after.from],
   });
   const startingAt = (at: number): [Answer, ...Answer[]] => {
     const phrase = combo.phrases[at];
@@ -235,7 +251,9 @@ const comboAnswers = (combo: Combo, pins: readonly Pinned[]): [Answer, ...Answer
     const rest = startingAt(at + 1);
     const pinned = pins.flatMap(({ phrases, separators, sorted }) =>
       sorted.as === "exception" && runAt(combo, { phrases, separators }, at)
-        ? startingAt(at + phrases.length).map((after) => join(at, sorted.accept, after))
+        ? startingAt(at + phrases.length).map((after) =>
+            join(at, sorted.accept, after, placesIn(phrases, sorted.accept)),
+          )
         : [],
     );
     return [
@@ -272,8 +290,8 @@ const placesOf = (size: number, of: number) => {
 const choicesOf = (options: readonly string[][]): string[][] =>
   options.reduce<string[][]>((all, some) => all.flatMap((c) => some.map((one) => [...c, one])), [[]]);
 
-/** A difference by whose it is: the place of its phrase and what its entry is about, or null for one no phrase asked for. */
-type Failing = { difference: Difference; signature: string; place: number | null; about: string };
+/** A difference by whose it is: the place of its phrase (null for one no phrase asked for) and what its entry is about, under each name. */
+type Failing = { difference: Difference; signature: string; place: number | null; about: string[] };
 
 /** How a part of a combination fails; `places` are its phrases' in the combination. */
 const failingOf = (part: Combo, places: readonly number[], read: Reader, pins: readonly Pinned[]) => {
@@ -281,11 +299,12 @@ const failingOf = (part: Combo, places: readonly number[], read: Reader, pins: r
   const failing = scored.differences.map((difference): Failing => {
     const { index } = difference;
     const entry = index === null ? undefined : scored.expected[index];
+    const about = entry ? aboutOf(entry) : [];
     return {
       difference,
       signature: signatureOf(difference),
       place: index === null ? null : places[from[index]!]!,
-      about: entry ? (aboutOf(entry)[0] ?? entry.kind) : "",
+      about: entry && !about.length ? [entry.kind] : about,
     };
   });
   return { line: scored.line, failing };
@@ -298,7 +317,7 @@ const failingOf = (part: Combo, places: readonly number[], read: Reader, pins: r
 const accountsFor = (mine: Failing, seen: Failing) =>
   mine.place !== null &&
   mine.place === seen.place &&
-  mine.about === seen.about &&
+  mine.about.some((name) => seen.about.includes(name)) &&
   (mine.signature === seen.signature || mine.difference.field === null);
 
 /**
