@@ -1,4 +1,3 @@
-import type { ShouldRevalidateFunctionArgs } from "react-router";
 import type { Route } from "./+types/route";
 import type { ReportActionResult } from "./reportData";
 
@@ -23,10 +22,10 @@ export async function action({ request, params }: Route.ActionArgs): Promise<Rep
   return reportAction(await request.formData(), params.reportId, api.admin.problemReports);
 }
 
-/** Only a navigation opens (and so records) the report again, never a post from the page. */
-export const shouldRevalidate = ({ formMethod, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) =>
-  formMethod && formMethod.toUpperCase() !== "GET" ? false : defaultShouldRevalidate;
+// A post from the page never opens (and so records) the report again.
+export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function Report({ loaderData }: Route.ComponentProps) {
-  return <ReportPage report={loaderData} />;
+  // Keyed, so one report never shows another's picture or status.
+  return <ReportPage key={loaderData.id} report={loaderData} />;
 }

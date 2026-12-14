@@ -43,8 +43,8 @@ export function ReportsPage({ data }: { data: ReportsData }) {
               <ListRow key={r.id} to={adminUrls.report(r.id)} data-report={r.id}>
                 <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
                   <div className="min-w-0">
-                    <p className="font-medium break-all">{r.sender.name}</p>
-                    <p className="text-muted text-xs break-all">{r.sender.email}</p>
+                    <p className="font-medium break-all">{r.sender.name || r.sender.email}</p>
+                    {r.sender.name && <p className="text-muted text-xs break-all">{r.sender.email}</p>}
                   </div>
                   <div className="flex items-center gap-2 text-sm">
                     {r.hasPicture && <Badge tone="info">Has a picture</Badge>}

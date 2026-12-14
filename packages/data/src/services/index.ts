@@ -248,5 +248,3 @@ export type { ProblemReportMailer } from "./problemReportService";
 // Not in `services`: the same reports, as staff reach them.
 import * as problemReportStaffService from "./problemReportStaffService";
 export { problemReportStaffService };
-export type { ProblemReportListInput, ProblemReportStatusInput } from "./problemReportStaffService";
-export { problemReportListZSchema, problemReportStatusZSchema } from "./problemReportStaffService";

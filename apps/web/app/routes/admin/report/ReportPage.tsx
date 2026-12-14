@@ -1,8 +1,12 @@
+import type { ProblemReportStatus } from "@caretook/data/domain";
 import type { ReportActionResult, ReportData } from "./reportData";
 
 import { PROBLEM_REPORT_STATUSES } from "@caretook/data/domain";
+import { useState } from "react";
 import { Link, useFetcher } from "react-router";
-import { BackLink, Button, LINK, Message } from "~/components/ui";
+import { BackLink, Button, ChoiceGroup, LINK, Message } from "~/components/ui";
+import { JPEG_DATA_URL } from "~/lib/documents/documentFile";
+import { mailtoHref } from "~/lib/providers/contactActions";
 import { adminTime } from "../accountDisplay";
 import { AdminCard } from "../AdminCard";
 import { adminUrls } from "../adminUrls";
@@ -14,13 +18,9 @@ import { pictureOf, statusOf } from "./reportData";
 // status control, and, when one came, a "Show picture" that asks for it:
 // the picture is never part of the page's own load.
 
-/** The fetchers' names, so the picture and the status each keep their own answer. */
-const PICTURE_FETCHER = "report-picture";
-const STATUS_FETCHER = "report-status";
+const STATUS_OPTIONS = PROBLEM_REPORT_STATUSES.map((value) => ({ value, label: REPORT_STATUS_LABEL[value] }));
 
 export function ReportPage({ report }: { report: ReportData }) {
-  const status = useFetcher<ReportActionResult>({ key: STATUS_FETCHER });
-  const shown = statusOf(status.data) ?? report.status;
   const { sender, details } = report;
   return (
     <>
@@ -30,38 +30,21 @@ export function ReportPage({ report }: { report: ReportData }) {
           <dt className="text-muted">From</dt>
           <dd className="break-all">
             <Link to={adminUrls.user(sender.id)} className={LINK}>
-              {sender.name}
+              {sender.name || sender.email}
             </Link>{" "}
             (
-            <a href={`mailto:${sender.email}`} className={LINK}>
+            <a href={mailtoHref(sender.email) ?? undefined} className={LINK}>
               {sender.email}
             </a>
             )
           </dd>
           <dt className="text-muted">Sent</dt>
           <dd>{adminTime(report.createdAt)}</dd>
-          <dt className="text-muted">Status</dt>
-          <dd data-report-status={shown}>{REPORT_STATUS_LABEL[shown]}</dd>
         </dl>
         <p className="whitespace-pre-wrap break-words" data-report-message="">
           {report.message}
         </p>
-        <div role="group" aria-label="Status" className="flex flex-wrap gap-2">
-          {PROBLEM_REPORT_STATUSES.map((s) => (
-            <Button
-              key={s}
-              size="sm"
-              pressed={s === shown}
-              disabled={status.state !== "idle"}
-              onClick={() => void status.submit({ intent: "setStatus", status: s }, { method: "post" })}
-            >
-              {REPORT_STATUS_LABEL[s]}
-            </Button>
-          ))}
-        </div>
-        {status.state === "idle" && status.data && !status.data.ok && (
-          <Message tone="error">{status.data.error}</Message>
-        )}
+        <StatusControl saved={report.status} />
       </AdminCard>
       <AdminCard id="report-details" titleSize="base" title="Details">
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm" data-report-details="">
@@ -88,15 +71,43 @@ export function ReportPage({ report }: { report: ReportData }) {
   );
 }
 
+/** The report's status, saved as it is picked. */
+function StatusControl({ saved }: { saved: ProblemReportStatus }) {
+  const fetcher = useFetcher<ReportActionResult>();
+  const [answer, setAnswer] = useState(fetcher.data);
+  const [status, setStatus] = useState(saved);
+  // The last status saved, which a later refusal leaves as it is.
+  if (fetcher.data !== answer) {
+    setAnswer(fetcher.data);
+    setStatus(statusOf(fetcher.data) ?? status);
+  }
+  const idle = fetcher.state === "idle";
+  return (
+    <>
+      <ChoiceGroup
+        label="Status"
+        name="status"
+        options={STATUS_OPTIONS}
+        value={status}
+        disabled={!idle}
+        onChange={(picked) =>
+          void fetcher.submit({ intent: "setStatus", status: picked }, { method: "post" })
+        }
+      />
+      {idle && fetcher.data && !fetcher.data.ok && <Message tone="error">{fetcher.data.error}</Message>}
+    </>
+  );
+}
+
 function PictureSection() {
-  const fetcher = useFetcher<ReportActionResult>({ key: PICTURE_FETCHER });
+  const fetcher = useFetcher<ReportActionResult>();
   const data = fetcher.state === "idle" ? fetcher.data : undefined;
   const picture = pictureOf(data);
   return (
     <AdminCard id="report-picture" titleSize="base" title="Picture" data-report-picture="">
       {picture ? (
         <img
-          src={`data:image/jpeg;base64,${picture}`}
+          src={`${JPEG_DATA_URL}${picture}`}
           alt="What the sender attached"
           className="rounded-box max-w-full"
         />

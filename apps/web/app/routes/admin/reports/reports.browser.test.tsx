@@ -3,9 +3,11 @@ import type { LoaderArgs } from "../../../../test/device";
 import type { ReportApi } from "../report/reportData";
 import type { ReportsApi } from "./reportsData";
 
+import { ORPCError } from "@orpc/client";
 import { describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 import { apiCalls } from "../../../../test/api";
+import { drawnJpeg } from "../../app/groups/profile/documentsWorld";
 import { openAdmin, postedForms } from "../adminWorld";
 import { loadReport, reportAction } from "../report/reportData";
 import * as report from "../report/route";
@@ -17,15 +19,7 @@ import * as reports from "./route";
 // status, a report with its picture only on request, its status, and a
 // message that looks like HTML. Reports are made up and hold no health detail.
 
-type Row = {
-  id: string;
-  sender: { id: string; name: string; email: string };
-  hasPicture: boolean;
-  status: ProblemReportStatus;
-  createdAt: string;
-  updatedAt: string;
-  closedAt: string | null;
-};
+type Row = Awaited<ReturnType<ReportsApi["list"]>>["reports"][number];
 
 const sender = {
   id: "5a7d0c00-0000-4000-8000-0000000000a1",
@@ -61,25 +55,36 @@ const DETAILS = {
   sync: { state: "failing" as const, waiting: 2 },
   errorCodes: ["TypeError", "timelineEntryService:invalid"],
 };
-const PICTURE = "/9j/4AAQSkZJRg==";
+const WORDS = "The save button froze.\nTwice.";
+
+/** A drawn JPEG, as the base64 the API answers. */
+const drawnPicture = async () => btoa(String.fromCharCode(...(await drawnJpeg())));
+
+type Answers = {
+  message?: string;
+  picture?: string;
+  /** Refuse this status. */
+  refuse?: ProblemReportStatus;
+};
 
 /** The staff API over `STORED`, recording every call; a status change sticks. */
-const staffApi = (messages: Record<string, string> = {}) => {
+const staffApi = ({ message = WORDS, picture = "", refuse }: Answers) => {
   let stored = [...STORED];
   const calls = apiCalls();
   const handlers = calls.record({
     list: (input) => {
       const { status, page } = input as { status: ProblemReportStatus; page: number };
       const matches = stored.filter((r) => r.status === status);
-      return { count: matches.length, page, pageSize: 50, reports: matches };
+      return { count: matches.length, page, pageSize: 50, reports: matches.map((r) => ({ ...r, message })) };
     },
     open: (input) => {
       const found = stored.find((r) => r.id === (input as { id: string }).id)!;
-      return { ...found, message: messages[found.id] ?? "The save button froze.\nTwice.", details: DETAILS };
+      return { ...found, message, details: DETAILS };
     },
-    picture: () => ({ picture: PICTURE }),
+    picture: () => ({ picture }),
     setStatus: (input) => {
       const { id, status } = input as { id: string; status: ProblemReportStatus };
+      if (status === refuse) throw new ORPCError("NOT_FOUND", { message: "Not found" });
       stored = stored.map((r) => (r.id === id ? { ...r, status } : r));
       return { id, status, closedAt: null };
     },
@@ -94,8 +99,8 @@ const staffApi = (messages: Record<string, string> = {}) => {
   return { api, of: (name: string) => calls.of(name) };
 };
 
-const open = (url: string, messages?: Record<string, string>) => {
-  const { api, of } = staffApi(messages);
+const open = (url: string, answers: Answers = {}) => {
+  const { api, of } = staffApi(answers);
   let current = "";
   const posted = postedForms((form) => reportAction(form, current, api));
   const device = openAdmin({
@@ -121,7 +126,7 @@ const open = (url: string, messages?: Record<string, string>) => {
 };
 
 describe("/admin/reports", () => {
-  it("lists the new reports first, and each status's own, with who sent them and no words", async () => {
+  it("lists the new reports first, and each status's own, with no words even if the answer holds them", async () => {
     const { device, of } = open("/admin/reports");
     const { screen } = await device;
     const list = screen.getByRole("list", { name: "Reports" });
@@ -151,7 +156,8 @@ describe("/admin/reports", () => {
 
 describe("/admin/reports/:reportId", () => {
   it("shows the words and details, and the picture only once it is asked for", async () => {
-    const { device, of } = open(`/admin/reports/${NEW_WITH_PICTURE}`);
+    const picture = await drawnPicture();
+    const { device, of } = open(`/admin/reports/${NEW_WITH_PICTURE}`, { picture });
     const { screen } = await device;
     await expect.element(screen.getByText(/The save button froze/)).toBeVisible();
     await expect.element(screen.getByText("abc1234")).toBeVisible();
@@ -163,9 +169,10 @@ describe("/admin/reports/:reportId", () => {
     expect(of("picture")).toEqual([]);
 
     await userEvent.click(screen.getByRole("button", { name: "Show picture" }));
-    await expect
-      .element(screen.getByRole("img", { name: "What the sender attached" }))
-      .toHaveAttribute("src", `data:image/jpeg;base64,${PICTURE}`);
+    const shown = screen.getByRole("img");
+    await expect.element(shown).toBeVisible();
+    // Drawn, not a broken picture.
+    await expect.poll(() => (shown.element() as HTMLImageElement).naturalWidth).toBeGreaterThan(0);
     expect(of("picture")).toEqual([{ id: NEW_WITH_PICTURE }]);
     // Asking for the picture opens the report no second time.
     expect(of("open")).toHaveLength(1);
@@ -180,20 +187,28 @@ describe("/admin/reports/:reportId", () => {
   it("marks it done: posts the status and shows it", async () => {
     const { device, of, posts } = open(`/admin/reports/${NEW_PLAIN}`);
     const { screen } = await device;
-    const group = screen.getByRole("group", { name: "Status" });
-    await expect.element(group.getByRole("button", { name: "New" })).toHaveAttribute("aria-pressed", "true");
-    await userEvent.click(group.getByRole("button", { name: "Done" }));
-    await expect.element(group.getByRole("button", { name: "Done" })).toHaveAttribute("aria-pressed", "true");
-    await expect.element(group.getByRole("button", { name: "New" })).toHaveAttribute("aria-pressed", "false");
+    await expect.element(screen.getByRole("radio", { name: "New" })).toBeChecked();
+    await userEvent.click(screen.getByRole("radio", { name: "Done" }));
+    await expect.element(screen.getByRole("radio", { name: "Done" })).toBeChecked();
     expect(of("setStatus")).toEqual([{ id: NEW_PLAIN, status: "done" }]);
     expect(posts).toEqual([{ intent: "setStatus", status: "done" }]);
     // The post does not open the report again.
     expect(of("open")).toHaveLength(1);
   });
 
+  it("keeps showing the last status saved when the next is refused", async () => {
+    const { device } = open(`/admin/reports/${NEW_PLAIN}`, { refuse: "looking" });
+    const { screen } = await device;
+    await userEvent.click(screen.getByRole("radio", { name: "Done" }));
+    await expect.element(screen.getByRole("radio", { name: "Done" })).toBeChecked();
+    await userEvent.click(screen.getByRole("radio", { name: "Looking" }));
+    await expect.element(screen.getByRole("alert")).toBeVisible();
+    await expect.element(screen.getByRole("radio", { name: "Done" })).toBeChecked();
+  });
+
   it("shows a message that looks like HTML as text", async () => {
     const html = `<img src=x onerror="alert(1)"><b>bold</b>\nsecond line`;
-    const { device } = open(`/admin/reports/${NEW_PLAIN}`, { [NEW_PLAIN]: html });
+    const { device } = open(`/admin/reports/${NEW_PLAIN}`, { message: html });
     await device;
     const words = document.querySelector("[data-report-message]")!;
     await expect.poll(() => words.textContent).toBe(html);

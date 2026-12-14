@@ -1,9 +1,5 @@
-import {
-  problemReportListZSchema,
-  problemReportStaffService,
-  problemReportStatusZSchema,
-} from "@caretook/data";
-import { z } from "zod";
+import { problemReportStaffService } from "@caretook/data";
+import { problemReportListZSchema, problemReportStatusZSchema } from "@caretook/data/domain";
 import { iso } from "../dto";
 import { unwrap } from "../errors";
 import { staffProcedure } from "../procedures";
@@ -22,8 +18,7 @@ const dates = ({ createdAt, updatedAt, closedAt }: Dated) => ({
   closedAt: closedAt === null ? null : iso(closedAt),
 });
 
-/** A report's id as the API takes it; the service answers "not found" for anything that isn't one. */
-const reportIdZSchema = z.object({ id: z.string().max(100) });
+const reportIdZSchema = problemReportStatusZSchema.pick({ id: true });
 
 export const problemReportsAdmin = {
   /** One page of the reports at a status, newest first, and how many there are. */

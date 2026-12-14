@@ -1,5 +1,6 @@
 import type { Tx } from "../db";
 import type { AuditAction, AuditChanges } from "../db/schema";
+import type { ProblemReportListInput, ProblemReportStatusInput } from "../domain/admin/problemReportRules";
 import type { ServiceContext } from "./types";
 
 import { count, desc, eq, sql } from "drizzle-orm";
@@ -7,7 +8,7 @@ import { z } from "zod";
 import { SYSTEM_USER } from "../constants";
 import { dbMayFail, txOrDb, withTransaction } from "../db";
 import { auditChanges, problemReportSchema as report, userSchema } from "../db/schema";
-import { PROBLEM_REPORT_STATUSES } from "../domain/admin/problemReportRules";
+import { problemReportListZSchema, problemReportStatusZSchema } from "../domain/admin/problemReportRules";
 import { isError, newError } from "../errors";
 import * as adminAuditService from "./adminAuditService";
 import { invalid } from "./invalid";
@@ -24,20 +25,6 @@ import { auditActorId, staffRefusal } from "./staffAccess";
 
 /** Reports per page. */
 const PAGE_SIZE = 50;
-
-/** One page of the reports at a status. */
-export const problemReportListZSchema = z.object({
-  status: z.enum(PROBLEM_REPORT_STATUSES),
-  page: z.number().int().min(1).max(100_000).default(1),
-});
-export type ProblemReportListInput = z.input<typeof problemReportListZSchema>;
-
-/** Where staff now are with a report. */
-export const problemReportStatusZSchema = z.object({
-  id: z.uuid(),
-  status: z.enum(PROBLEM_REPORT_STATUSES),
-});
-export type ProblemReportStatusInput = z.input<typeof problemReportStatusZSchema>;
 
 const notFound = () => newError({ code: "problemReportStaffService:notFound" });
 

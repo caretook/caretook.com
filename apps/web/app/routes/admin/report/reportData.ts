@@ -2,7 +2,7 @@ import type { ProblemReportStatus } from "@caretook/data/domain";
 import type { AdminApi } from "~/.server/admin";
 import type { AdminActionResult } from "../adminForms";
 
-import { PROBLEM_REPORT_STATUSES } from "@caretook/data/domain";
+import { problemReportStatusZSchema } from "@caretook/data/domain";
 import { ORPCError } from "@orpc/client";
 import { formString } from "../../../lib/core/form";
 import { adminFailure } from "../adminForms";
@@ -44,10 +44,10 @@ export const reportAction = async (
       const { picture } = await api.picture({ id });
       return { ok: true, message: "", picture };
     }
-    const status = PROBLEM_REPORT_STATUSES.find((s) => s === formString(form, "status").trim());
-    if (intent === "setStatus" && status) {
-      await api.setStatus({ id, status });
-      return { ok: true, message: "", status };
+    const status = problemReportStatusZSchema.shape.status.safeParse(formString(form, "status"));
+    if (intent === "setStatus" && status.success) {
+      const saved = await api.setStatus({ id, status: status.data });
+      return { ok: true, message: "", status: saved.status };
     }
     return { ok: false, error: "Something went wrong. Reload and try again.", issues: [] };
   } catch (e) {
@@ -57,7 +57,7 @@ export const reportAction = async (
 
 /** The picture an answer holds, if it is one. */
 export const pictureOf = (result: ReportActionResult | undefined) =>
-  result?.ok && "picture" in result && typeof result.picture === "string" ? result.picture : undefined;
+  result?.ok && "picture" in result ? result.picture : undefined;
 
 /** The status an answer holds, if it is one. */
 export const statusOf = (result: ReportActionResult | undefined) =>
