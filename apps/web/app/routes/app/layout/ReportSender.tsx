@@ -1,7 +1,7 @@
 import { problemReport } from "@caretook/data/i18n";
 import { useEffect, useEffectEvent, useRef } from "react";
 import { useReportProblem } from "~/components/problem-report";
-import { refusedToast } from "~/lib/app-shell/refusedToast";
+import { dismissRefusedToast, refusedToast } from "~/lib/app-shell/refusedToast";
 import { sendWaiting } from "~/lib/app-shell/sendReport";
 import { SUPPORT_EMAIL } from "~/lib/app-shell/supportEmail";
 import { refusedReport } from "~/lib/app-shell/waitingReports";
@@ -37,5 +37,13 @@ export function ReportSender({ userId, quiet = false }: { userId: string; quiet?
       window.removeEventListener("online", run);
     };
   }, [userId, quiet, t]);
+  // Gone, its toast's button would do nothing: the next one mounted says it afresh.
+  useEffect(
+    () => () => {
+      dismissRefusedToast();
+      told.current = false;
+    },
+    [],
+  );
   return sheet;
 }

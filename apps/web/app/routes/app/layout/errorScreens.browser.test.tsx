@@ -1,9 +1,10 @@
 import { problemReportSendZSchema } from "@caretook/data/domain";
 import { frame, problemReport } from "@caretook/data/i18n";
+import { useState } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { SUPPORT_EMAIL } from "~/lib/app-shell/supportEmail";
-import { keepReport, waitingReports } from "~/lib/app-shell/waitingReports";
+import { keepReport, updateReport, waitingReports } from "~/lib/app-shell/waitingReports";
 import { rpc } from "~/lib/core/rpc";
 import { textOf } from "~/lib/i18n/text";
 import { refusal } from "../../../../test/api";
@@ -32,17 +33,24 @@ function Broken(): never {
   throw FAULT;
 }
 
+/** A screen that works until its button is pressed. */
+function Breakable() {
+  const [broken, setBroken] = useState(false);
+  return broken ? <Broken /> : <button onClick={() => setBroken(true)}>Break</button>;
+}
+
 type Sent = ReturnType<typeof problemReportSendZSchema.parse>;
 
-/** The app's frame with a broken timeline and a home that works, on a server that answers each report with `answer`. */
-const startBroken = async (answer: () => unknown = () => ({ ok: true })) => {
+/** The app's frame with a broken timeline (or a breakable planner) and a home that works, on a server that answers each report with `answer`. */
+const startBroken = async (answer: () => unknown = () => ({ ok: true }), screen = "timeline") => {
   const sent: Sent[] = [];
   const device = await renderWithDevice({
     route: [
       { path: "/app/groups/:groupId/timeline", module: { default: Broken } },
+      { path: "/app/groups/:groupId/planner", module: { default: Breakable } },
       { path: "/app", id: "home", module: { default: () => <h1>Home</h1> } },
     ],
-    url: `/app/groups/${TEST_GROUP.id}/timeline`,
+    url: `/app/groups/${TEST_GROUP.id}/${screen}`,
     frame: true,
     api: {
       "problemReports.send": (input) => {
@@ -123,7 +131,9 @@ test("a report sent offline goes once when the device is back online, with the e
   await expect.element(getByCss("[data-report-done]")).toBeVisible();
 });
 
-test("a report refused while the error screen shows is told once the person is back, with a button that opens it", async () => {
+/** A report waiting on the device. */
+const keepWords = () => {
+  const id = crypto.randomUUID();
   const details = {
     appVersion: "dev",
     screen: "unknown",
@@ -133,7 +143,12 @@ test("a report refused while the error screen shows is told once the person is b
     sync: { state: "ok" as const, waiting: 0 },
     errorCodes: [],
   };
-  keepReport(TEST_USER.id, { id: crypto.randomUUID(), message: "The made-up screen broke", details }, 0);
+  keepReport(TEST_USER.id, { id, message: "The made-up screen broke", details }, 0);
+  return id;
+};
+
+test("a report refused while the error screen shows is told once the person is back, with a button that opens it", async () => {
+  keepWords();
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
   await startBroken(() =>
     Response.json(
@@ -150,6 +165,30 @@ test("a report refused while the error screen shows is told once the person is b
   await expect
     .element(page.getByRole("dialog").getByRole("textbox", { name: t("question") }))
     .toHaveValue("The made-up screen broke");
+});
+
+test("a refused report's toast shown before a screen broke is there once after it, and its button opens the sheet", async () => {
+  updateReport(TEST_USER.id, keepWords(), { refused: "BAD_REQUEST" });
+  await startBroken(undefined, "planner");
+  const toasts = getByCss("[data-report-refused]");
+  await expect.element(toasts).toBeVisible();
+  await userEvent.click(page.getByRole("button", { name: "Break" }));
+  await userEvent.click(page.getByRole("link", { name: textOf(frame)("error.back") }));
+  await expect.element(page.getByRole("heading", { name: "Home" })).toBeVisible();
+  await expect.element(toasts).toBeVisible();
+  expect(toasts.elements()).toHaveLength(1);
+
+  await userEvent.click(toasts.getByRole("button", { name: t("refusedOpen") }));
+  const sheet = page.getByRole("dialog", { name: "Report a problem" });
+  const box = sheet.getByRole("textbox", { name: t("question") });
+  await expect.element(box).toHaveValue("The made-up screen broke");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(sheet).not.toBeInTheDocument();
+  await expect.element(toasts).not.toBeInTheDocument();
+
+  await userEvent.click(page.getByRole("button", { name: `Account menu for ${TEST_USER.name}` }));
+  await userEvent.click(page.getByRole("menuitem", { name: "Report a problem" }));
+  await expect.element(box).toBeVisible();
 });
 
 test("an error is logged once, however often the screen renders again", async () => {
