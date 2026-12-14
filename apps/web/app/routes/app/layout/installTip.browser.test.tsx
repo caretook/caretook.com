@@ -1,8 +1,8 @@
 import type { DeviceRoute } from "../../../../test/device";
 
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
-import { Link } from "react-router";
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
+import { cdp, page, userEvent } from "vitest/browser";
+import { Link, useNavigate } from "react-router";
 import { frame, setup } from "@caretook/data/i18n";
 import { queue } from "~/components/ui/toastQueue";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -13,7 +13,7 @@ import { useProfileSheetState } from "~/lib/app-shell/setupFlow";
 import { textOf } from "~/lib/i18n/text";
 import { renderWithDevice } from "../../../../test/device";
 import { TEST_GROUP, TEST_USER } from "../../../../test/fixtures";
-import { found } from "../../../../test/found";
+import { fixClock, found } from "../../../../test/found";
 import { getByCss } from "../../../../test/locators";
 
 // The install tip, in the real frame on a phone: when the device's way and the
@@ -39,11 +39,13 @@ const SHEET = appUrls.profileAllergies(TEST_GROUP.id);
 const MEDICATIONS = appUrls.medicationSchedule(TEST_GROUP.id);
 const TIMELINE_SHEET = appUrls.newSheet(TEST_GROUP.id, "symptom");
 
-/** Links to the pages the tests go to, the sheet's with the state a real link at this place carries. */
+/** Links to the pages the tests go to, the sheet's with the state a real link at this place carries, and the browser's Back. */
 function Links() {
   const sheetState = useProfileSheetState();
+  const navigate = useNavigate();
   return (
     <>
+      <button type="button" hidden data-back onClick={() => void navigate(-1)} />
       <Link to={TIMELINE} data-go="timeline">
         To the timeline
       </Link>
@@ -332,6 +334,48 @@ describe("its buttons", () => {
     await open();
     expect(tips()).toEqual([]);
   });
+
+  test.each(["no-preference", "reduce"])(
+    "Back with the steps open leaves the page and closes them for good (prefers-reduced-motion: %s)",
+    async (value) => {
+      const media = (features: object[]) =>
+        (cdp() as unknown as { send: (method: string, params: object) => Promise<unknown> }).send(
+          "Emulation.setEmulatedMedia",
+          { features },
+        );
+      onTestFinished(async () => void (await media([])));
+      await media([{ name: "prefers-reduced-motion", value }]);
+      fixClock();
+      device(IPHONE);
+      const opened = await open(PROFILE);
+      await go("timeline");
+      await userEvent.click(button("how"));
+      const sheet = page.getByRole("dialog", { name: textOf(setup)("install.title") });
+      await expect.element(sheet).toBeVisible();
+
+      document.querySelector<HTMLElement>("[data-back]")?.click();
+      await expect
+        .poll(() => {
+          vi.advanceTimersByTime(50);
+          return opened.location();
+        })
+        .toBe(PROFILE);
+      await opened.settle();
+      // Long past the moment a sheet its caller kept open would come back.
+      vi.advanceTimersByTime(2_000);
+      await opened.settle();
+      expect(sheet.elements()).toEqual([]);
+
+      // Seen once, by Show me how: back on the timeline, neither the tip nor the steps return.
+      await go("timeline");
+      await expect.poll(opened.location).toBe(TIMELINE);
+      await opened.settle();
+      expect(tips()).toEqual([]);
+      expect(sheet.elements()).toEqual([]);
+      expect(localStorage.getItem(DISMISSED)).not.toBeNull();
+      expect(pending()).toBeNull();
+    },
+  );
 
   test("Never is pending in the settings", async () => {
     device(IPHONE);
