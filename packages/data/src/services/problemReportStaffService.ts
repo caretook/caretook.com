@@ -9,10 +9,9 @@ import { dbMayFail, txOrDb, withTransaction } from "../db";
 import { auditChanges, problemReportSchema as report, userSchema } from "../db/schema";
 import { PROBLEM_REPORT_STATUSES } from "../domain/admin/problemReportRules";
 import { isError, newError } from "../errors";
-import { linkSubkey } from "../utils/linkToken";
-import { openWith } from "../utils/seal";
 import * as adminAuditService from "./adminAuditService";
 import { invalid } from "./invalid";
+import { hasPicture, openReportPicture } from "./problemReportPicture";
 import { auditActorId, staffRefusal } from "./staffAccess";
 
 // Problem reports, from the staff's side (`problemReports.handle`): a page of
@@ -42,7 +41,6 @@ export type ProblemReportStatusInput = z.input<typeof problemReportStatusZSchema
 
 const notFound = () => newError({ code: "problemReportStaffService:notFound" });
 
-const hasPicture = sql<boolean>`${report.pictureSealed} IS NOT NULL`;
 const sender = { id: userSchema.id, name: userSchema.name, email: userSchema.email };
 
 /** One audit entry about a report: its sender as the target, its id, and `changes`. */
@@ -158,9 +156,8 @@ export const picture = async (ctx: ServiceContext, id: string) => {
   const [found] = rows;
   if (!found) return notFound();
   if (found.pictureSealed === null) return newError({ code: "problemReportStaffService:noPicture" });
-  const key = linkSubkey("problem-report-picture");
   // Sealed for the id as Postgres keeps it, which may not be how `id` is written.
-  const jpeg = key && openWith(key, found.pictureSealed, found.id);
+  const jpeg = openReportPicture(found.pictureSealed, found.id);
   if (!jpeg) return newError({ code: "problemReportService:pictureUnavailable" });
   const audited = await audit(ctx, undefined, "problemReport.viewPicture", found);
   return isError(audited) ? audited : { picture: jpeg };

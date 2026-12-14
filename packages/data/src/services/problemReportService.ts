@@ -3,15 +3,14 @@ import type { ProblemReportSendInput } from "../domain/admin/problemReportRules"
 import type { AppError } from "../errors";
 import type { ServiceContext } from "./types";
 
-import { asc, eq, sql } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { dbMayFail, txOrDb, withTransaction } from "../db";
 import { problemReportSchema as report } from "../db/schema";
 import { PROBLEM_PICTURE_MAX_BYTES, problemReportSendZSchema } from "../domain/admin/problemReportRules";
 import { isError, newError } from "../errors";
 import { isSystemUser, rejectError } from "../permissions";
-import { linkSubkey } from "../utils/linkToken";
-import { sealWith } from "../utils/seal";
 import { invalid } from "./invalid";
+import { hasPicture, sealReportPicture } from "./problemReportPicture";
 
 // Problem reports, from the person's side: sending one, and their own for
 // "Download my data". Not a model service: the table is the system's only, so
@@ -40,9 +39,7 @@ const sealPicture = (picture: string, id: string) => {
     return newError({ code: "problemReportService:pictureTooLarge" });
   if (!isJpeg(bytes))
     return invalid("problemReportService:invalid", [{ path: ["picture"], message: "Not a JPEG" }]);
-  const key = linkSubkey("problem-report-picture");
-  if (!key) return newError({ code: "problemReportService:pictureUnavailable" });
-  return sealWith(key, picture, id);
+  return sealReportPicture(picture, id) ?? newError({ code: "problemReportService:pictureUnavailable" });
 };
 
 /**
@@ -119,7 +116,7 @@ export const own = async (ctx: ServiceContext) => {
           id: report.id,
           message: report.message,
           details: report.details,
-          hasPicture: sql<boolean>`${report.pictureSealed} IS NOT NULL`,
+          hasPicture,
           status: report.status,
           createdAt: report.createdAt,
           updatedAt: report.updatedAt,
