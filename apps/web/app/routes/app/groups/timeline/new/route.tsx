@@ -73,7 +73,9 @@ export default function NewEntrySheet({ loaderData, params }: Route.ComponentPro
   const draft = entryDraftFrom(location.state as unknown);
   const feel = feelLabel(recipient, words);
   const title = !easy
-    ? t("titles.add")
+    ? loaderData.kind === "vital"
+      ? t("titles.addVital")
+      : t("titles.addSymptom")
     : loaderData.kind === "symptom"
       ? feel
       : loaderData.vitalType

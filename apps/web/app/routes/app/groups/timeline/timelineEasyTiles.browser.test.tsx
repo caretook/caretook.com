@@ -268,7 +268,7 @@ describe("each tile's sheet saves an entry, offline", () => {
     await userEvent.click(page.getByRole("link", { name: "Blood pressure" }));
     const sheet = page.getByRole("dialog", { name: "Blood pressure" });
     await expect.element(sheet).toBeVisible();
-    expect(sheet.getByRole("button", { name: "+ Add a reading" }).elements()).toHaveLength(0);
+    expect(sheet.getByRole("button", { name: "Add another reading" }).elements()).toHaveLength(0);
     await userEvent.fill(sheet.getByRole("spinbutton", { name: /Systolic/ }), "128");
     await userEvent.fill(sheet.getByRole("spinbutton", { name: /Diastolic/ }), "82");
     await userEvent.click(sheet.getByRole("button", { name: "Add to timeline" }));

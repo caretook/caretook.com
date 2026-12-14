@@ -103,8 +103,8 @@ export type { IconChipLook, IconChipSize } from "./IconChip";
 export { TimeSelect } from "./TimeSelect";
 // The count on a filter button.
 export { COUNT_BADGE } from "./styles";
-// Radios that look like buttons.
-export { CHOICE_BUTTON, CHOICE_TILE } from "./styles";
+// A radio that looks like a button, as a tall tile.
+export { CHOICE_TILE } from "./styles";
 // A navigation bar's link.
 export { navLinkClass } from "./styles";
 // The chosen colors' classes and the icons' glyphs.
