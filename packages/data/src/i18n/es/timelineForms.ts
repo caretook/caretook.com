@@ -30,7 +30,8 @@ export default {
       logAnyway: "Registrar de todos modos",
     },
     titles: {
-      add: "Agregar a la cronología",
+      addSymptom: "Agregar síntoma",
+      addVital: "Agregar signos vitales",
       addReading: "Agregar una medición",
       editSymptom: "Editar síntoma",
       editVital: "Editar signos vitales",
@@ -39,7 +40,6 @@ export default {
       editPass: "Editar el registro de {{name}}",
       editPassUnnamed: "Editar el registro de medicamentos",
     },
-    kind: { legend: "¿Qué pasó?" },
     dose: {
       newMedication: "+ Medicamento nuevo",
       warning: "{{warnings}} ¿Quieres registrarla de todos modos?",
@@ -74,7 +74,7 @@ export default {
       bristol: "Tipo {{n}}: {{text}}",
       remove: "Quitar",
       removeVital: "Quitar {{vital}}",
-      addReading: "+ Agregar una medición",
+      addReading: "Agregar otra medición",
       menu: "Tipo de signo vital",
     },
     quickAdd: { to: "Agregar a {{day}}" },

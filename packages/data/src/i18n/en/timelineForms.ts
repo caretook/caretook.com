@@ -28,7 +28,8 @@ export const timelineForms = defineNamespace("timelineForms", {
   },
   // The sheets' titles.
   titles: {
-    add: "Add to the timeline",
+    addSymptom: "Add symptom",
+    addVital: "Add vitals",
     addReading: "Add a reading",
     editSymptom: "Edit symptom",
     editVital: "Edit vitals",
@@ -37,7 +38,6 @@ export const timelineForms = defineNamespace("timelineForms", {
     editPass: "Edit {{name}} log",
     editPassUnnamed: "Edit medication log",
   },
-  kind: { legend: "What happened?" },
   dose: {
     newMedication: "+ New medication",
     warning: "{{warnings}} Log it anyway?",
@@ -73,7 +73,7 @@ export const timelineForms = defineNamespace("timelineForms", {
     bristol: "Type {{n}}: {{text}}",
     remove: "Remove",
     removeVital: "Remove {{vital}}",
-    addReading: "+ Add a reading",
+    addReading: "Add another reading",
     menu: "Vital type",
   },
   quickAdd: { to: "Add to {{day}}" },

@@ -30,7 +30,7 @@ apps/web/                 @caretook/web (React Router 8, Vite 8)
                           settings/ (layout, index, units, timeline, account),
                           groups/layout/ (the group route), groups/index/, groups/timeline/ (useTimelineData, TimelineHeader,
                           TimelineEntryList, TimelineFilters, LatestVitals,
-                          LiveNowBanner, QuickAddMenu, DayHeader, EntryForm, EntryKindPicker, SymptomFields, VitalReadingsFields,
+                          LiveNowBanner, QuickAddMenu, DayHeader, EntryForm, SymptomFields, VitalReadingsFields,
                           VitalReadingRow, VitalField, VitalTypeMenu, useEntryFormSave, useEntryRemoval, new/, edit/),
                           groups/entry/ (loadEntry, useLiveEntry, EntryPageHeader, EntryHeader, EntryTitleRegion,
                           EntryTimeChip, EventTitleChips, ShareButton, share),

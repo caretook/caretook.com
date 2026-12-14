@@ -738,7 +738,7 @@ describe("Share", () => {
   });
 });
 
-describe("404s and the sheet", () => {
+describe("404s", () => {
   test("a symptom's id isn't an entry page", async () => {
     const symptom = fx.symptom();
     const device = await open(entryPath(symptom.id), { fixtures: [base(), symptom] });
@@ -758,17 +758,6 @@ describe("404s and the sheet", () => {
     const device = await open(entryPath(note.id), { bareDevice: true, fixtures: [] });
     await expect.element(device.screen.getByRole("heading", { name: "Not found" })).toBeVisible();
     expect(document.body.textContent).not.toContain("Private");
-  });
-
-  test("the add sheet offers only Symptom and Vitals (notes and events have their own page)", async () => {
-    await open(TIMELINE);
-    await waitUntil(() => !!addButton());
-    await addFrom("Symptom");
-    await waitUntil(() => !!document.querySelector<HTMLElement>("[role=dialog] form"), "the sheet");
-    const kinds = [...document.querySelectorAll("[role=dialog] fieldset .join > *")].map(
-      (el) => el.getAttribute("aria-label") ?? el.textContent?.trim(),
-    );
-    expect(kinds).toEqual(["Symptom", "Vitals ▾"]);
   });
 });
 

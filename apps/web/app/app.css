@@ -896,3 +896,45 @@ button.btn[aria-disabled="true"]:not(:disabled) {
     display: inline;
   }
 }
+
+/* A severity's color, 0 (green) through 5 (amber) to 10 (red), from the theme's status colors. */
+.severity-value {
+  --rating-color: var(--color-success);
+}
+[data-severity="1"] {
+  --rating-color: color-mix(in oklab, var(--color-warning) 20%, var(--color-success));
+}
+[data-severity="2"] {
+  --rating-color: color-mix(in oklab, var(--color-warning) 40%, var(--color-success));
+}
+[data-severity="3"] {
+  --rating-color: color-mix(in oklab, var(--color-warning) 60%, var(--color-success));
+}
+[data-severity="4"] {
+  --rating-color: color-mix(in oklab, var(--color-warning) 80%, var(--color-success));
+}
+[data-severity="5"] {
+  --rating-color: var(--color-warning);
+}
+[data-severity="6"] {
+  --rating-color: color-mix(in oklab, var(--color-error) 20%, var(--color-warning));
+}
+[data-severity="7"] {
+  --rating-color: color-mix(in oklab, var(--color-error) 40%, var(--color-warning));
+}
+[data-severity="8"] {
+  --rating-color: color-mix(in oklab, var(--color-error) 60%, var(--color-warning));
+}
+[data-severity="9"] {
+  --rating-color: color-mix(in oklab, var(--color-error) 80%, var(--color-warning));
+}
+[data-severity="10"] {
+  --rating-color: var(--color-error);
+}
+
+.severity-value[data-severity] {
+  color: var(--color-base-content);
+  background-color: color-mix(in oklab, var(--rating-color) 20%, var(--color-base-100));
+  border-color: var(--rating-color);
+  font-weight: 700;
+}
