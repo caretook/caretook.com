@@ -1,6 +1,6 @@
 import { renderToString } from "react-dom/server";
 import { createRoutesStub, Link } from "react-router";
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 
 import { renderInRouter } from "../../../../test/device";
@@ -283,6 +283,81 @@ test("a second swipe over the seam, as the first still slides on to the copy, co
     expect(switches(tour.id)[first]?.ariaPressed).toBe("true");
     await swipe(el, way);
     await expect.poll(() => showing(tour.id, tour.views)).toEqual(only(ids[second]));
+  }
+});
+
+// Two more presses while the track has only begun to leave a view beside the last: it has no spot by the copied view yet.
+test("three quick presses over the seam slide on from where the picture is, one way, and each counts", async () => {
+  await openMarketing("/", { width: 420 });
+  await expect.poll(() => copies(tour.id)).toHaveLength(2);
+  const el = track(tour.id);
+  const [back, next] = steps(tour.id) as [HTMLElement, HTMLElement];
+  for (const [button, from, end, way] of [
+    [next, 2, 1, 1],
+    [back, 1, 2, -1],
+  ] as const) {
+    switches(tour.id)[from]?.click();
+    await expect.poll(() => showing(tour.id, tour.views)).toEqual(only(ids[from]));
+    // How far the script itself moves the track, as it's pressed and as it scrolls: a slide's own steps are the browser's.
+    const moved: number[] = [];
+    let before = el.scrollLeft;
+    const starts = () => (before = el.scrollLeft);
+    const ends = () => moved.push(Math.abs(el.scrollLeft - before) / el.clientWidth);
+    const press = () => {
+      starts();
+      button.click();
+      ends();
+    };
+    // Around the track's own listener: on the way down to it, then after it.
+    window.addEventListener("scroll", starts, true);
+    el.addEventListener("scroll", ends);
+    const been = route(tour.id);
+    const sliding = new Promise<void>((resolve) =>
+      el.addEventListener("scroll", () => {
+        if (el.scrollLeft % el.clientWidth) resolve();
+      }),
+    );
+    press();
+    await sliding;
+    press();
+    press();
+    await expect.poll(() => showing(tour.id, tour.views)).toEqual(only(ids[end]));
+    window.removeEventListener("scroll", starts, true);
+    el.removeEventListener("scroll", ends);
+
+    const lap = ids.length;
+    expect(
+      moved.filter((by) => by > 0.02 && Math.abs(by - lap) > 0.02),
+      "only to the same picture",
+    ).toEqual([]);
+    const slid = been.slice(1).map((at, i) => {
+      const by = (at - (been[i] ?? at)) * way;
+      return by < -lap / 2 ? by + lap : by;
+    });
+    expect(
+      slid.filter((by) => by < -0.02),
+      "one way",
+    ).toEqual([]);
+  }
+});
+
+test("a trackpad's move on a copy puts the track on the real view at once, not only once it stops", async () => {
+  const views: TourView[] = ["a", "b", "c"].map((id) => ({ id, label: id, heading: id, body: [id] }));
+  // Its stop never comes: only the trackpad can move it.
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  await renderInRouter(<ProductTour id="pad" heading="Pad" views={views} layout="home" />);
+  await expect.poll(() => copies("pad")).toHaveLength(2);
+  const el = track("pad");
+  for (const [copy, view] of [
+    [3, 0],
+    [-1, 2],
+  ] as const) {
+    swipeTo("pad", copy);
+    const rests = el.scrollLeft;
+    await expect.poll(() => showing("pad", views).pressed).toEqual([views[view]?.id]);
+    expect(el.scrollLeft, "on the copy").toBe(rests);
+    el.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
+    await expect.poll(() => el.scrollLeft).toBe(el.clientWidth * (view + 1));
   }
 });
 
