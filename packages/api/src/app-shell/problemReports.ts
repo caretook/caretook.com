@@ -1,6 +1,7 @@
 import type { ProblemReportMailer } from "@caretook/data";
 
-import { problemReportSendZSchema, problemReportService } from "@caretook/data";
+import { problemReportService } from "@caretook/data";
+import { problemReportSendZSchema } from "@caretook/data/domain";
 import { deliverSoon, getSupportEmail, notify } from "@caretook/notifications";
 import { unwrap } from "../errors";
 import { limitedProcedure } from "../procedures";
