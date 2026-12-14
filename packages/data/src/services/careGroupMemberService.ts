@@ -65,8 +65,9 @@ const getTarget = async (ctx: ServiceContext, id: string, tx: Tx) => {
 /**
  * Withdraw the waiting invites and links `userId` made in `groupId` (only
  * their owner invites with `ownersOnly`), in `tx`: a manager's invites end
- * with the role that let them make them. Staff and system invites (made by
- * the system) are never theirs.
+ * with the role that let them make them. Declined ones that haven't run out
+ * go too, so a decline can't be undone into a waiting invite later. Staff and
+ * system invites (made by the system) are never theirs.
  */
 const revokeInvitesOf = async (
   groupId: string,
@@ -74,19 +75,22 @@ const revokeInvitesOf = async (
   tx: Tx,
   { ownersOnly = false }: { ownersOnly?: boolean } = {},
 ) => {
-  const revoked = await careGroupInviteModel.update({
-    authUser: SYSTEM_USER,
-    tx,
-    filter: {
-      groupId: { type: "eq", value: groupId },
-      createdBy: { type: "eq", value: userId },
-      status: { type: "eq", value: "pending" },
-      ...(ownersOnly ? { role: { type: "inArray", value: [...OWNER_ROLES] } } : {}),
-    },
-    data: { status: "revoked" },
-  });
-  if (isError(revoked) && revoked.code !== "baseModel:update:nothingUpdated") return revoked;
-  return null;
+  const revokeWhen = async (when: "pending" | "declined") => {
+    const revoked = await careGroupInviteModel.update({
+      authUser: SYSTEM_USER,
+      tx,
+      filter: {
+        groupId: { type: "eq", value: groupId },
+        createdBy: { type: "eq", value: userId },
+        status: { type: "eq", value: when },
+        ...(when === "declined" ? { expiresAt: { type: "gt", value: new Date().toISOString() } } : {}),
+        ...(ownersOnly ? { role: { type: "inArray", value: [...OWNER_ROLES] } } : {}),
+      },
+      data: { status: "revoked" },
+    });
+    return isError(revoked) && revoked.code !== "baseModel:update:nothingUpdated" ? revoked : null;
+  };
+  return (await revokeWhen("pending")) ?? revokeWhen("declined");
 };
 
 /**

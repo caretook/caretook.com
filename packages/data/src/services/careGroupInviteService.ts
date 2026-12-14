@@ -138,6 +138,9 @@ const staffAddressRefusal = async (email: string, tx: Tx) => {
   return isStaff(account?.roleNames) ? newError({ code: "careGroupInviteService:staffOwner" }) : null;
 };
 
+/** Whether `res` is Postgres refusing a second waiting invite to one address in one group. */
+const isSecondWaiting = (res: unknown) => isUniqueRefusal(res, ["care_group_invite_pending_unique"]);
+
 export type InviteCreateData = {
   groupId: string;
   email: string;
@@ -243,7 +246,9 @@ export const createEmail = (
         ...fields,
       },
     });
-    if (isError(invite)) return invite;
+    // One the read above couldn't see yet (another invite or an undone decline) committed first.
+    if (isError(invite))
+      return isSecondWaiting(invite) ? newError({ code: "careGroupInviteService:alreadyInvited" }) : invite;
     if (!invite) return newError({ code: "careGroupInviteService:notFound" });
 
     const queued = await sendInvite(invite, token, inviterId, tx, opts.mail);
@@ -676,9 +681,6 @@ export const decline = (token: string) =>
     if (isError(declined)) return declined;
     return { groupId: invite.groupId };
   });
-
-/** Whether `res` is Postgres refusing a second waiting invite to one address in one group. */
-const isSecondWaiting = (res: unknown) => isUniqueRefusal(res, ["care_group_invite_pending_unique"]);
 
 /**
  * Take back the decline of an email invite, so it waits again with its role
