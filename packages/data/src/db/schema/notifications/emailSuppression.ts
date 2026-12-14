@@ -23,7 +23,7 @@ export const emailSuppressionSchema = pgTable(
   "email_suppression",
   {
     id: id(),
-    // Lower-cased and trimmed (the check holds it). Empty on a cleared row whose account was deleted.
+    // Lower-cased and trimmed (the check holds it). Empty on a cleared row when no account has the address.
     address: text("address").notNull(),
     reason: text("reason", { enum: SUPPRESSION_REASONS }).notNull(),
     // The webhook event (Svix message id) that suppressed it: a replay changes nothing.
