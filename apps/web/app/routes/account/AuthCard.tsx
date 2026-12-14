@@ -22,12 +22,12 @@ import { common } from "@caretook/data/i18n";
  * server-rendered page never flashes it. The wrapper has no box, so the header sticks to the page's top; its
  * text size is the marketing layout's.
  */
-function SiteHeader() {
+function SiteHeader({ waitlist }: { waitlist: boolean }) {
   if (import.meta.env.BUILD_TARGET === "native") return null;
   return (
     <div className="contents text-lg [@media(display-mode:standalone)]:hidden" data-site-header>
       <SkipLink />
-      <MarketingHeader />
+      <MarketingHeader waitlist={waitlist} />
     </div>
   );
 }
@@ -36,11 +36,14 @@ export function AuthCard({
   title,
   children,
   pickLanguage = chooseLanguage,
+  waitlist = false,
 }: {
   title: string;
   children: ReactNode;
   /** Applies a chosen language (tests pass their own). */
   pickLanguage?: typeof chooseLanguage;
+  /** Shows the header's Join the waitlist button (off: these pages are for people already joining). */
+  waitlist?: boolean;
 }) {
   const language = useLanguage();
   const t = useText(common);
@@ -51,7 +54,7 @@ export function AuthCard({
   };
   return (
     <div className="flex min-h-dvh flex-col">
-      <SiteHeader />
+      <SiteHeader waitlist={waitlist} />
       <main
         id="main"
         tabIndex={-1}

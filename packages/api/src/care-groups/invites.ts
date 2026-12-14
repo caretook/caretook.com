@@ -1,4 +1,5 @@
 import type { AuthUser, CareGroupInviteModel, InviteMailer } from "@caretook/data";
+import type { ApiContext } from "../procedures";
 
 import { createHash } from "node:crypto";
 import { signUpWithTicket } from "@caretook/auth";
@@ -34,9 +35,9 @@ import {
 
 // `invite.*`: care group invites by email and by link.
 // Managers (owners and admins) list, send, resend and revoke
-// them; the person invited previews, signs up, accepts or declines with the
-// token from their email or link. Every email is queued in the same
-// transaction as its change and delivered after commit. An email invite's
+// them; the person invited previews, signs up, accepts, declines or takes a
+// decline back with the token from their email or link. Every email is queued
+// in the same transaction as its change and delivered after commit. An email invite's
 // raw token is only ever in the email: no procedure returns one. A link's
 // token is returned to managers (createLink, copyLink) while it's active.
 
@@ -119,6 +120,25 @@ export type InviteDto = ReturnType<typeof toInvite>;
 
 const one = async (invite: CareGroupInviteModel) =>
   toInvite(invite, await namesOf([invite.consentAttestedBy ?? invite.createdBy]));
+
+/** The input of `decline` and `undoDecline`: the token, and whom the page was shown to. */
+const answerZ = z
+  .object({ token, forUser: id.optional(), forNobody: z.literal(true).optional() })
+  .refine((input) => input.forUser === undefined || !input.forNobody);
+
+/**
+ * Refuse an answer given under another session than its page was shown to.
+ * `forUser`: whom it was shown to; `forNobody`: it was shown to nobody signed
+ * in. Each only refuses: the first under anyone else's session or none, the
+ * second under any (inputs: the procedure can't see the call's header). With
+ * neither, no session is looked up.
+ */
+const ensureShownTo = async (context: ApiContext, input: z.output<typeof answerZ>) => {
+  if (input.forUser === undefined && !input.forNobody) return;
+  const caller = await optionalAuthUser(context);
+  // `forNobody` has no `forUser`: anyone signed in is refused.
+  if (caller?.id !== input.forUser) throw new ORPCError("UNAUTHORIZED");
+};
 
 export const invite = {
   /**
@@ -327,27 +347,23 @@ export const invite = {
     };
   }),
 
+  /** Say no. Anyone with the link may, signed in or not (`ensureShownTo`). */
+  decline: publicProcedure.input(answerZ).handler(async ({ context, input }) => {
+    await ensureShownTo(context, input);
+    const declined = await careGroupInviteService.decline(input.token);
+    if (isError(declined)) unwrap(declined);
+    return { ok: true as const };
+  }),
+
   /**
-   * Say no. Anyone with the link may, signed in or not. `forUser`: whom the
-   * page was shown to; `forNobody`: it was shown to nobody signed in. Each
-   * only refuses: the first under anyone else's session or none, the second
-   * under any (inputs: the procedure can't see the call's header). A decline
-   * with neither looks up no session.
+   * Take a decline back, so the invite waits again: as open as `decline`.
+   * Refused (`unusable`) once it ran out, its maker may no longer invite, or
+   * the group has invited the address again.
    */
-  decline: publicProcedure
-    .input(
-      z
-        .object({ token, forUser: id.optional(), forNobody: z.literal(true).optional() })
-        .refine((input) => input.forUser === undefined || !input.forNobody),
-    )
-    .handler(async ({ context, input }) => {
-      if (input.forUser !== undefined || input.forNobody) {
-        const caller = await optionalAuthUser(context);
-        // `forNobody` has no `forUser`: anyone signed in is refused.
-        if (caller?.id !== input.forUser) throw new ORPCError("UNAUTHORIZED");
-      }
-      const declined = await careGroupInviteService.decline(input.token);
-      if (isError(declined)) unwrap(declined);
-      return { ok: true as const };
-    }),
+  undoDecline: publicProcedure.input(answerZ).handler(async ({ context, input }) => {
+    await ensureShownTo(context, input);
+    const undone = await careGroupInviteService.undoDecline(input.token);
+    if (isError(undone)) unwrap(undone);
+    return { ok: true as const };
+  }),
 };

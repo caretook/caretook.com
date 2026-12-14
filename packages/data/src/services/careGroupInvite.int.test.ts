@@ -1,9 +1,10 @@
 import type { InviteEmail, InviteMailer } from "./careGroupInviteService";
 
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { createUser, createWorld, ok, system } from "../../test/fixtures";
+import { racing } from "../../test/racing";
 import { getDb } from "../db";
 import {
   adminAuditLogSchema,
@@ -446,6 +447,133 @@ describe("declining, resending, revoking and previewing", () => {
     ok(await careGroupInviteService.revoke(s.owner.ctx, sent.id));
     expect(codeOf(await careGroupInviteService.ticketFor(token))).toBe("ticket:invalid");
     expect(codeOf(await careGroupInviteService.ticketFor("made-up-token-made-up"))).toBe("ticket:invalid");
+  });
+});
+
+describe("taking a decline back", () => {
+  const { undoDecline } = careGroupInviteService;
+  const unusable = (state: string) => ({ code: "careGroupInviteService:unusable", meta: { state } });
+
+  const rowOf = async (id: string) => {
+    const [row] = await getDb().select().from(careGroupInviteSchema).where(eq(careGroupInviteSchema.id, id));
+    if (!row) throw new Error("no invite");
+    return row;
+  };
+
+  /** An admin's invite, declined. */
+  const declined = async (label: string) => {
+    const s = await setup();
+    const email = newAddress(label);
+    const made = await invite(s.admin, s.groupId, email);
+    ok(await careGroupInviteService.decline(made.token));
+    return { s, email, token: made.token, id: made.invite.id };
+  };
+
+  /** The undo is refused with `answer`, and the invite's row is as it was. */
+  const refuses = async ({ token, id }: { token: string; id: string }, answer: object) => {
+    const before = await rowOf(id);
+    expect(await undoDecline(token)).toMatchObject(answer);
+    expect(await rowOf(id)).toEqual(before);
+  };
+
+  it("leaves it waiting as it was sent, a second time too, and it can be accepted", async () => {
+    const s = await setup();
+    const email = newAddress("undo");
+    const { token, invite: sent } = await invite(s.admin, s.groupId, email, "viewer");
+    const asSent = await rowOf(sent.id);
+    ok(await careGroupInviteService.decline(token));
+
+    expect(ok(await undoDecline(token))).toEqual({ groupId: s.groupId });
+    const undone = await rowOf(sent.id);
+    expect(undone).toEqual({ ...asSent, updatedAt: undone.updatedAt, updatedBy: undone.updatedBy });
+    expect(ok(await undoDecline(token))).toEqual({ groupId: s.groupId });
+    expect(await rowOf(sent.id)).toEqual(undone);
+
+    const joiner = await userWith(email);
+    ok(await careGroupInviteService.accept(joiner.ctx, { token, consent: true, legal: true }));
+    expect(await roleOf(s.groupId, joiner.user.id)).toBe("viewer");
+  });
+
+  it("refuses one that ran out", async () => {
+    const d = await declined("undo-old");
+    await getDb()
+      .update(careGroupInviteSchema)
+      .set({ expiresAt: sql`now() - interval '1 second'` })
+      .where(eq(careGroupInviteSchema.id, d.id));
+    await refuses(d, unusable("expired"));
+  });
+
+  it("refuses one whose maker was removed, or no longer manages the group", async () => {
+    const removed = await declined("undo-removed");
+    ok(
+      await careGroupMemberService.remove(
+        removed.s.owner.ctx,
+        await membershipId(removed.s, removed.s.admin),
+      ),
+    );
+    await refuses(removed, unusable("revoked"));
+
+    const demoted = await declined("undo-demoted");
+    ok(
+      await careGroupMemberService.updateRole(demoted.s.owner.ctx, {
+        id: await membershipId(demoted.s, demoted.s.admin),
+        role: "caretaker",
+      }),
+    );
+    await refuses(demoted, unusable("revoked"));
+  });
+
+  it("refuses one the group has invited the address again since, withdrawn or not", async () => {
+    const d = await declined("undo-newer");
+    const newer = await invite(d.s.owner, d.s.groupId, d.email, "viewer");
+    await refuses(d, unusable("revoked"));
+    ok(await careGroupInviteService.revoke(d.s.owner.ctx, newer.invite.id));
+    await refuses(d, unusable("revoked"));
+  });
+
+  it("takes no notice of a later invite to another address, or from another group", async () => {
+    const d = await declined("undo-others");
+    await invite(d.s.admin, d.s.groupId, newAddress("undo-else"));
+    const other = await setup();
+    await invite(other.owner, other.groupId, d.email);
+    ok(await undoDecline(d.token));
+    expect((await rowOf(d.id)).status).toBe("pending");
+  });
+
+  it("refuses while a new invite to the address is being sent, which is then the only one waiting", async () => {
+    const d = await declined("undo-race");
+    const { first, second } = await racing(
+      (tx) =>
+        careGroupInviteService.createEmail(
+          { ...d.s.owner.ctx, tx },
+          { groupId: d.s.groupId, email: d.email, role: "viewer", attested: true },
+        ),
+      () => undoDecline(d.token),
+    );
+    expect(second).toMatchObject(unusable("revoked"));
+    const waiting = await getDb()
+      .select({ id: careGroupInviteSchema.id })
+      .from(careGroupInviteSchema)
+      .where(and(eq(careGroupInviteSchema.email, d.email), eq(careGroupInviteSchema.status, "pending")));
+    expect(waiting).toEqual([{ id: ok(first).invite.id }]);
+  });
+
+  it("refuses an accepted or withdrawn invite, a link and an unknown token", async () => {
+    const s = await setup();
+    const taken = await invite(s.owner, s.groupId, newAddress("undo-taken"));
+    const joiner = await userWith(taken.invite.email!);
+    ok(await careGroupInviteService.accept(joiner.ctx, { token: taken.token, consent: true, legal: true }));
+    await refuses({ token: taken.token, id: taken.invite.id }, unusable("accepted"));
+
+    const withdrawn = await invite(s.owner, s.groupId, newAddress("undo-withdrawn"));
+    ok(await careGroupInviteService.revoke(s.owner.ctx, withdrawn.invite.id));
+    await refuses({ token: withdrawn.token, id: withdrawn.invite.id }, unusable("revoked"));
+
+    const link = ok(
+      await careGroupInviteService.createLink(s.owner.ctx, { groupId: s.groupId, role: "viewer" }),
+    );
+    await refuses({ token: link.token, id: link.invite.id }, { code: "careGroupInviteService:wrongKind" });
+    expect(codeOf(await undoDecline("not-a-real-token-at-all"))).toBe("careGroupInviteService:notFound");
   });
 });
 

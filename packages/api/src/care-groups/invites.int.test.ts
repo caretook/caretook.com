@@ -316,6 +316,16 @@ describe("the invitee", () => {
       expect(await state()).toBe("declined");
     });
 
+    it("is taken back under the same check", async () => {
+      const { token, state, outsider } = await invited();
+      const named = { token, forUser: outsider.user.id };
+      await outsider.api.invite.decline(named);
+      expect(await codeOf(anonymous.invite.undoDecline(named))).toBe("UNAUTHORIZED");
+      expect(await state()).toBe("declined");
+      expect(await outsider.api.invite.undoDecline(named)).toEqual({ ok: true });
+      expect(await state()).toBe("usable");
+    });
+
     it("through /rpc, asks the session only for a decline that names someone", async () => {
       const { token, state, outsider, viewer } = await invited();
       const rpc = createRpcHandler({ prefix: "/rpc" });
