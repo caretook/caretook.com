@@ -4,7 +4,7 @@ import type { FileRefusal } from "./documentFile";
 
 import { ENTRY_FILE_KIND } from "@caretook/data/domain";
 import { rpc } from "../core/rpc";
-import { wait } from "./deviceFiles";
+import { wait, wipesBegun } from "./deviceFiles";
 import { FILE_AAD, newFileKey, prepareFile, PREVIEW_AAD, seal, wrapFileKey } from "./documentFile";
 import { waitForDocument } from "./documents.sync";
 import { groupKeyFor } from "./groupKey";
@@ -98,6 +98,7 @@ export async function addDocument(
     audience,
     whenOffline,
     hold = false,
+    since = wipesBegun(),
   }: {
     groupId: string;
     target: DocumentTarget;
@@ -110,6 +111,8 @@ export async function addDocument(
     whenOffline?: "wait";
     /** Keep it on this device and upload it later, without asking the server now. */
     hold?: boolean;
+    /** `wipesBegun` when the add started, if before this call: a wipe begun since keeps it out of the outbox. */
+    since?: number;
   },
 ): Promise<AddDocumentResult> {
   const prepared = await prepareFile(file);
@@ -124,7 +127,7 @@ export async function addDocument(
   let begun: { at: number; wrappedKey: string } | undefined;
   const toOutbox = async (): Promise<AddDocumentResult> => {
     const entry = { userId: forUser, id, groupId, mime: prepared.mime, target, name, audience, fileKey };
-    const stored = await wait({ ...entry, file: sealedFile, preview: sealedPreview }, { begun });
+    const stored = await wait({ ...entry, file: sealedFile, preview: sealedPreview }, { begun, since });
     if (!stored) return { ok: false, refusal: "failed", error: new Error("Signed out before it was stored") };
     return { ok: true, id, arrived: false, waiting: true };
   };

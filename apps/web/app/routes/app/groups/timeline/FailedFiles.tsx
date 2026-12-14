@@ -7,6 +7,7 @@ import { common, timelineForms } from "@caretook/data/i18n";
 import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { Button, Notice } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
+import { wipesBegun } from "~/lib/documents/deviceFiles";
 import { errorText } from "~/lib/i18n/errorText";
 import { useText } from "~/lib/i18n/useText";
 import { getSync, syncUserId } from "~/lib/sync";
@@ -64,6 +65,8 @@ export async function attachSymptomFile(
   file: File,
   id?: string,
 ): Promise<void> {
+  // A sign-out from here on keeps the file out of the outbox, a retry's read of its symptom included.
+  const since = wipesBegun();
   const isOpen = () => syncUserId() === db.userId && getSync() === db;
   const before = id === undefined ? undefined : failedFiles(db.userId, groupId, entryId)?.get(id);
   // A second tap: the first is still trying, or has attached it.
@@ -88,6 +91,7 @@ export async function attachSymptomFile(
       file,
       whenOffline: "wait",
       hold: true,
+      since,
       onRefused: (refusal, reason) => (failed = { file, refusal, reason, busy: false }),
     });
     settle(failed);
