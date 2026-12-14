@@ -1,4 +1,4 @@
-import type { Translated } from "../sections/types";
+import type { FaqItem, Translated } from "../sections/types";
 import type { FaqContent } from "./content";
 
 import { foundersPath, pagePath } from "../site/pages";
@@ -6,7 +6,7 @@ import { PRICE_PROMISE_ES } from "../site/price";
 
 /**
  * The FAQ in Spanish (neutral Latin American, "tú"; the glossary in
- * `packages/data/src/i18n/GLOSSARY.md`). A draft: reviewed: false. Privacy,
+ * `packages/data/src/i18n/GLOSSARY.md`). Reviewed: false. Privacy,
  * security and data-deletion answers promise what the English ones do: a
  * person checks them against the English before launch.
  */
@@ -128,7 +128,6 @@ export const contentEs = {
         },
         {
           question: "¿Está Caretook cubierto por HIPAA?",
-          draft: true,
           answer: [
             `No. HIPAA se aplica a los proveedores de atención médica, las aseguradoras y las empresas que trabajan para ellos. Caretook es una herramienta que las familias usan por su cuenta, así que queda fuera de esa ley. Otras leyes de privacidad sí se nos aplican, y nuestros propios compromisos están en la [política de privacidad](${pagePath("privacy", "es")}) y en el [aviso sobre datos de salud del consumidor](${pagePath("health-data-privacy", "es")}).`,
           ],
@@ -161,7 +160,7 @@ export const contentEs = {
         {
           question: "¿Funciona sin conexión?",
           answer: [
-            "Sí. Una vez que abriste Caretook, puedes seguir leyendo la cronología y agregando registros y notas sin señal. Todo lo que agregues se sincroniza con el resto de la familia en cuanto vuelvas a tener conexión.",
+            "Sí. Una vez que abriste Caretook, puedes seguir leyendo la cronología y agregando registros y notas sin señal. Funciona sin conexión hasta 3 días seguidos. Todo lo que agregues se sincroniza con el resto de la familia en cuanto vuelvas a tener conexión.",
           ],
         },
         {
@@ -179,7 +178,7 @@ export const contentEs = {
         {
           question: "¿Podemos sacar nuestros registros?",
           answer: [
-            "Sí. Puedes exportar todo lo que hay en un grupo de cuidado como un archivo, para guardarlo o llevarlo a otro lugar, cuando quieras.",
+            "Sí. Puedes exportar los registros de un grupo de cuidado como un archivo, para guardarlo o llevarlo a otro lugar, cuando quieras. Las fotos y los documentos aparecen en una lista en el archivo, pero no se incluyen.",
           ],
         },
         {
@@ -206,4 +205,4 @@ export const contentEs = {
 } satisfies Translated<FaqContent>;
 
 /** Every question in Spanish, in page order (for the JSON-LD). */
-export const faqItemsEs = contentEs.groups.flatMap((g) => g.items);
+export const faqItemsEs: FaqItem[] = contentEs.groups.flatMap((g) => g.items);

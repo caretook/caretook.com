@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { content as accessibility } from "../accessibility/content";
+import { contentEs as accessibilityEs } from "../accessibility/content.es";
 import { content as healthData } from "../health-data-privacy/content";
 import { contentEs as healthDataEs } from "../health-data-privacy/content.es";
 import { content as privacy } from "../privacy/content";
@@ -12,17 +13,23 @@ import { TOC_MIN_SECTIONS, formatLegalDate, inlineParts } from "./legal";
 import type { LegalPageContent } from "./legal";
 
 // The legal content modules' shape: what the legal page needs to render, so a
-// copy edit can't drop the date, the draft banner or a heading's anchor.
+// copy edit can't drop the date or a heading's anchor, or bring the draft banner back.
 const PAGES: [string, LegalPageContent][] = [
   ["privacy", privacy],
   ["terms", terms],
   ["health-data-privacy", healthData],
   ["accessibility", accessibility],
 ];
+const SPANISH: Record<string, LegalPageContent> = {
+  privacy: privacyEs,
+  terms: termsEs,
+  "health-data-privacy": healthDataEs,
+  accessibility: accessibilityEs,
+};
 const nonEmpty = (s: string) => s.trim().length > 0;
 const internalPaths = new Set<string>(MARKETING_PAGES.map((p) => p.path));
 
-describe.each(PAGES)("%s content", (_, page) => {
+describe.each(PAGES)("%s content", (name, page) => {
   it("has a title, a search-length description and an h1", () => {
     expect(nonEmpty(page.meta.title)).toBe(true);
     expect(page.meta.description.length).toBeGreaterThanOrEqual(70);
@@ -30,10 +37,11 @@ describe.each(PAGES)("%s content", (_, page) => {
     expect(nonEmpty(page.heading)).toBe(true);
   });
 
-  it("has a real last-updated date and is still marked as a draft", () => {
+  it("has a real last-updated date, the same in Spanish, and is no draft in either language", () => {
     expect(page.lastUpdated).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(formatLegalDate(page.lastUpdated)).not.toMatch(/invalid/i);
-    expect(page.draft).toBe(true);
+    expect(SPANISH[name]?.lastUpdated).toBe(page.lastUpdated);
+    expect([page.draft, SPANISH[name]?.draft]).toEqual([false, false]);
   });
 
   it("gives every section a unique anchor id, a heading, a summary and formal text", () => {

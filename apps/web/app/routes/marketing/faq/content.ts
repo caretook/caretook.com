@@ -127,7 +127,6 @@ export const content = {
         },
         {
           question: "Is Caretook covered by HIPAA?",
-          draft: true,
           answer: [
             `No. HIPAA applies to health care providers, insurers and the companies that work for them. Caretook is a tool families use for themselves, so it falls outside it. Other privacy laws do apply to us, and our own commitments are in the [privacy policy](${pagePath("privacy")}) and the [consumer health data notice](${pagePath("health-data-privacy")}).`,
           ],
@@ -160,7 +159,7 @@ export const content = {
         {
           question: "Does it work offline?",
           answer: [
-            "Yes. Once you've opened Caretook, you can keep reading the timeline and adding entries and notes with no signal. Everything you add syncs to the rest of the family as soon as you're back online.",
+            "Yes. Once you've opened Caretook, you can keep reading the timeline and adding entries and notes with no signal. It works offline for up to 3 days at a time. Everything you add syncs to the rest of the family as soon as you're back online.",
           ],
         },
         {
@@ -178,7 +177,7 @@ export const content = {
         {
           question: "Can we get our records out?",
           answer: [
-            "Yes. You can export everything in a care group as a file to keep or take elsewhere, at any time.",
+            "Yes. You can export a care group's records as a file to keep or take elsewhere, at any time. Photos and documents are listed in it, not included.",
           ],
         },
         {

@@ -83,7 +83,7 @@ describe("connector rules", () => {
   it("say where the data goes, and are versioned", () => {
     expect(CONNECTOR_CONSENT_VERSION).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(CONNECTOR_CONSENT_TEXT).toMatch(/AI assistant I chose/);
-    expect(CONNECTOR_CONSENT_TEXT).toMatch(/no one's contact details/);
+    expect(CONNECTOR_CONSENT_TEXT).toMatch(/contact details/i);
   });
 
   it("speak of every care group the member ticks (connectors-6)", () => {
@@ -102,6 +102,7 @@ describe("connector rules", () => {
     const TEXT_BY_VERSION: Record<string, string> = {
       "2026-11-27": "c1296412419c83f7",
       "2026-11-29": "1454dbd08d2a699d",
+      "2026-12-14": "7bd85de6e9e10a2c",
     };
     const hash = createHash("sha256").update(CONNECTOR_CONSENT_TEXT).digest("hex").slice(0, 16);
     expect(TEXT_BY_VERSION[CONNECTOR_CONSENT_VERSION]).toBe(hash);

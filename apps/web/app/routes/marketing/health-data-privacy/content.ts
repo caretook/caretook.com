@@ -1,8 +1,7 @@
 import type { LegalPageContent } from "../sections/legal";
 
 /**
- * Consumer health data privacy notice (a DRAFT until the user has read the
- * final text), for Washington's My Health My Data Act and similar state laws:
+ * Consumer health data privacy notice (the user approved the text), for Washington's My Health My Data Act and similar state laws:
  * what consumer health data is collected, why, from where, who it's shared
  * with, and how to use the rights. The Spanish one says the same: change both.
  *
@@ -18,8 +17,8 @@ export const content = {
       "What consumer health data Caretook collects, why, who it's shared with, and how to use your rights under Washington's My Health My Data Act.",
   },
   heading: "Consumer health data privacy notice",
-  lastUpdated: "2026-12-13",
-  draft: true,
+  lastUpdated: "2026-12-14",
+  draft: false,
   intro: [
     "Caretook is built to hold health information about someone you care for. Washington's My Health My Data Act, and similar laws in other states, give people specific rights over that kind of information. This notice explains how those rights work at Caretook.",
     "It adds to our [Privacy policy](/privacy), which covers everything else. We apply this notice to everyone who uses Caretook, wherever they live.",
@@ -120,7 +119,7 @@ export const content = {
           ],
         },
         { subheading: "Service providers" },
-        "They process information only on our instructions, under written contracts that require them to protect it and not use it for their own purposes. Between them they can hold any of the categories listed under [Health data we collect](#data-we-collect). Our current service providers are:",
+        "We use them only to run the Service. Each handles information under its own published terms. Between them they can hold any of the categories listed under [Health data we collect](#data-we-collect). Our current service providers are:",
         {
           list: [
             "Neon: our database.",
@@ -149,7 +148,7 @@ export const content = {
         { subheading: "What it can change" },
         "If the member allows it, the assistant can also add and change records for them as far as their role allows, such as entries, todos, medications, providers, conditions, allergies and tags, and remove some of them. An owner can limit a group's assistants to reading.",
         { subheading: "What we keep" },
-        "Before connecting, the member agrees to this in a separate statement. We keep a record of that consent and of the connection to each group: the assistant's name, whether it may read or also write, when it was connected and when it was last used. We keep these until the care group or the member's account is deleted, also after a disconnect. Entries and todos marked as made through the assistant also hold its name. It can stay there, even after the member's account, or the entry or todo itself, is deleted, until the group is deleted. We do not keep a record of what the assistant asked for or read. If a request fails because of a fault on our side, our server log notes which tool it used and the member's id.",
+        "Before connecting, the member agrees to this in a separate statement. We keep a record of that consent and of the connection to each group: the assistant's name, whether it may read or also write, when it was connected and when it was last used. We also keep the sign-in tokens that keep it connected, and the web address it returns to when it connects. We keep these until the care group or the member's account is deleted, also after a disconnect, except the sign-in tokens, which are deleted once they expire. Entries and todos marked as made through the assistant also hold its name. It can stay there, even after the member's account, or the entry or todo itself, is deleted, until the group is deleted. We do not keep a record of what the assistant asked for or read. If a request fails because of a fault on our side, our server log notes which tool it used and the member's id.",
         { subheading: "How to stop" },
         "You can withdraw consent by disconnecting the assistant in Settings, Devices; a group's owners and admins can disconnect any member's assistant, and an owner can turn the feature off for the whole group. Disconnecting from one group leaves the assistant connected to the member's other groups. This stops further access but does not delete what the vendor already received: use the vendor's own controls for that. See [Consent](#consent) and our [Privacy policy](/privacy#own-assistant).",
       ],
@@ -197,7 +196,7 @@ export const content = {
         { subheading: "Deleting records or a care group" },
         "When an entry is deleted, its words are cleared from our database at once. Some facts stay, hidden from the group, until the group is deleted, such as the entry's type, time and author, a symptom's name, and which medication a dose was for. Deleting another record, such as a medication or a todo, also clears its words and leaves facts such as its dates and status; doses already logged stay whole. A document or photo that is removed, or that is on a deleted entry, is deleted with its name after 30 days. An owner can delete a care group: its records are deleted from our database at once, for every member, and its documents and photos within days. [Deleting your information](/privacy#deletion) in our Privacy policy says more about what stays after each kind of deletion.",
         { subheading: "Copies" },
-        "Copies of what was deleted are gone from our database's backups and history within 30 days, and our sync service clears out old versions regularly. Email we sent is kept for 30 days, and up to a week longer in our email provider's own backups. Members' devices clear their copies the next time they sync. We can't reach what a member has downloaded or printed, or what a calendar app or an AI assistant has already received.",
+        "When you ask us to delete your data, we also tell the service providers and others we shared it with. Copies of what was deleted are gone from our database's backups and history within 30 days, and our sync service clears out old versions regularly. Email we sent is kept for 30 days, and up to a week longer in our email provider's own backups. Members' devices clear their copies the next time they sync. We can't reach what a member has downloaded or printed, or what a calendar app or an AI assistant has already received.",
       ],
     },
     {

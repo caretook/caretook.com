@@ -3,8 +3,8 @@ import type { Translated } from "../sections/types";
 
 /**
  * The terms of use in Spanish (neutral Latin American, "tú"; the glossary in
- * `packages/data/src/i18n/GLOSSARY.md`). A draft: reviewed: false, and a
- * qualified reviewer checks it against the English, which governs. Section ids
+ * `packages/data/src/i18n/GLOSSARY.md`). Reviewed: false; a qualified
+ * reviewer still checks it against the English, which governs. Section ids
  * stay the English ones; its links go to the Spanish addresses.
  */
 export const contentEs = {
@@ -14,8 +14,8 @@ export const contentEs = {
       "Los términos para usar Caretook: tu cuenta, los registros de tu grupo de cuidado, qué es y qué no es Caretook, y el acceso anticipado.",
   },
   heading: "Términos de uso",
-  lastUpdated: "2026-12-13",
-  draft: true,
+  lastUpdated: "2026-12-14",
+  draft: false,
   intro: [
     "Estos términos son el acuerdo entre tú y Caretook cuando usas el sitio web o la app. Cada sección empieza con un resumen breve en palabras sencillas, seguido del texto formal. Si los dos parecen diferir, se aplica el texto formal.",
     "Cómo tratamos tu información está en nuestra [Política de privacidad](/es/privacy) y en nuestro [Aviso sobre datos de salud del consumidor](/es/health-data-privacy).",

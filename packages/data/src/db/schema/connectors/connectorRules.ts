@@ -31,9 +31,9 @@ export const OAUTH_SCOPES = [
  * grant. Change the text and the version together: a recorded version must
  * always mean the words that person saw.
  */
-export const CONNECTOR_CONSENT_VERSION = "2026-11-29";
+export const CONNECTOR_CONSENT_VERSION = "2026-12-14";
 export const CONNECTOR_CONSENT_TEXT =
-  "I understand that connecting sends the information I can see in the care groups I tick (each group's timeline, notes, vitals, medications, appointments, todos, providers, tags and the care recipient's medical profile, including allergies and conditions, but no one's contact details) to the AI assistant I chose, under that company's terms. I can disconnect it from any of them at any time.";
+  "I understand that connecting sends the information I can see in the care groups I tick to the AI assistant I chose, under that company's terms: each group's timeline, notes, vitals, medications, events, todos, care periods and tags; providers, with the phone numbers and addresses of clinicians, practices and pharmacies; members' names and roles; the names of emergency contacts outside the group and how they are related; and the care recipient's name, age, pronouns, language and medical profile, including allergies, conditions, blood type, code status and notes for helpers. Contact details of members, the care recipient and emergency contacts are not sent, unless someone typed them into a note or other text. I can disconnect it from any of them at any time.";
 
 /** The longest client name we keep or show (names come from the client's own registration). */
 export const CONNECTOR_CLIENT_NAME_MAX = 40;
