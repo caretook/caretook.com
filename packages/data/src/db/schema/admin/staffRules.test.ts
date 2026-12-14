@@ -19,6 +19,7 @@ const SUPPORT = [
   "audit.read",
   "settings.read",
   "users.limits",
+  "problemReports.handle",
 ];
 const ADMIN_ONLY = ["users.disable", "users.delete", "users.setRole", "groups.manage", "settings.write"];
 
