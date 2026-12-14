@@ -22,7 +22,8 @@ import { PRIMARY_ZONE, SECOND_ZONE, testZone } from "./scripts/ci/zones.mjs";
 //   web:unit     pure apps/web logic (apps/web/app *.test.ts)
 //   notifications:unit  templates, links and the allowlist (packages/notifications *.test.ts)
 //   server:unit  packages/auth and packages/api's pure parts (*.test.ts): origins,
-//                the client IP, /rpc's CORS answer; no database
+//                the client IP, /rpc's CORS answer; no database. And the help
+//                site's scripts (apps/docs *.test.mjs), which import none of its packages
 //   Caretook's tooling tests (the tool's own, Risa's, run in its repo;
 //   scripts/project/test-projects.test.mjs keeps every one in exactly one
 //   project). `pnpm test:project`:
@@ -334,11 +335,16 @@ export default defineConfig({
       },
       {
         // @caretook/auth and @caretook/api without a database: what imports
-        // no db call (host.ts, the /rpc handler's CORS answer).
+        // no db call (host.ts, the /rpc handler's CORS answer). Plus the help site's
+        // scripts, with nothing from apps/docs' own install, which CI's unit job lacks.
         test: {
           name: "server:unit",
           ...unit,
-          include: ["packages/auth/src/**/*.test.ts", "packages/api/src/**/*.test.ts"],
+          include: [
+            "packages/auth/src/**/*.test.ts",
+            "packages/api/src/**/*.test.ts",
+            "apps/docs/src/**/*.test.mjs",
+          ],
           exclude: ["**/*.int.test.ts", SCRATCH_NODE],
         },
       },
