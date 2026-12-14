@@ -301,6 +301,11 @@ describe("the medications row", () => {
     expect(row("medications")?.textContent).toContain(`Next: Later · ${clock("10:30")} · 1 med`);
     expect(row("medications")?.dataset.status).toBe("neutral");
     expect(givenAll()).toBeNull();
+    // Folded, the card's one line names that pass's time on the same clock.
+    await userEvent.click(toggle());
+    await expect
+      .poll(() => CARD()?.querySelector("[data-today-summary]")?.textContent)
+      .toContain(clock("10:30"));
   });
 
   test("a viewer sees the row as text with See all: no Dose sheet link, no Given all", async () => {

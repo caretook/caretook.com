@@ -152,13 +152,12 @@ const format = (locale: string, name: string, options: Intl.DateTimeFormatOption
   return f;
 };
 
-/** "14:20" in the zone. */
+/** "2:20 PM" or "14:20" in the zone, by the language's locale. */
 export const timeText = (iso: string, timeZone: string, language = activeLanguage()) =>
   format(localeFor(language), `t:${timeZone}`, {
     timeZone,
-    hour: "2-digit",
+    hour: "numeric",
     minute: "2-digit",
-    hourCycle: "h23",
   }).format(new Date(iso));
 
 /** A machine format (en-US only to compare): the year an instant falls in. */
