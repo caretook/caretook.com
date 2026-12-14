@@ -16,7 +16,7 @@ export const contentEs = {
       "Qué datos de salud del consumidor recopila Caretook, para qué, con quién se comparten y cómo ejercer tus derechos según la ley My Health My Data Act de Washington.",
   },
   heading: "Aviso de privacidad sobre datos de salud del consumidor",
-  lastUpdated: "2026-12-14",
+  lastUpdated: "2026-12-17",
   draft: false,
   intro: [
     "Caretook está hecho para guardar información de salud de alguien a quien cuidas. La ley My Health My Data Act de Washington, y leyes similares de otros estados, dan a las personas derechos específicos sobre ese tipo de información. Este aviso explica cómo funcionan esos derechos en Caretook.",
@@ -55,6 +55,7 @@ export const contentEs = {
             "Las personas cercanas a la persona a la que se cuida: los miembros del grupo, con los datos de contacto que agregan sobre sí mismos y la relación que dicen tener con esa persona, y el nombre, la relación y el teléfono de los contactos de emergencia de fuera del grupo, que quizá no tengan una cuenta.",
             "Lo que la app deduce de estos registros, solo para mostrárselo a tu grupo de cuidado, enviar recordatorios a sus miembros o responder a un asistente de IA que conecte un miembro: por ejemplo, las últimas lecturas, una lectura fuera del rango típico o una dosis que toca dar. No creamos deducciones de salud para ningún otro fin.",
             "Lo que nos cuentas sobre la salud de alguien cuando nos escribes o te unes a nuestra lista de espera.",
+            "Lo que nos envías cuando informas de un problema: lo que escribes, detalles técnicos que te mostramos antes de enviar y, si la agregas, una imagen, que puede mostrar información de salud de la persona a la que se cuida. El personal de Caretook lo ve. Se borra con tu cuenta, o 90 días después de que cerremos el informe, lo que ocurra primero.",
           ],
         },
       ],
@@ -156,10 +157,10 @@ export const contentEs = {
       id: "security",
       heading: "Cómo los protegemos",
       summary:
-        "Los registros de cuidado se cifran en tránsito y donde los almacenamos, y el acceso se limita por rol. El personal de Caretook no navega por tu información de cuidado. Solo la vemos cuando nos pides ayuda y hace falta verla para dártela, o para investigar un problema de seguridad o un error que pueda haber expuesto o dañado tu información.",
+        "Los registros de cuidado se cifran en tránsito y donde los almacenamos, y el acceso se limita por rol. El personal de Caretook no navega por tu información de cuidado. Solo la vemos cuando nos pides ayuda y hace falta verla para dártela, o para investigar un problema de seguridad o un error que pueda haber expuesto o dañado tu información También leemos los informes de problemas que nos envían, que pueden mostrarla.",
       formal: [
         "Ciframos los datos de salud del consumidor en tránsito, y en reposo en nuestras bases de datos y sus copias de seguridad, en nuestras copias de sincronización, en los documentos y las fotos que agregas y en los correos que envía el Servicio. Esa lista no incluye nuestro buzón de correo, que guarda lo que nos escribes y nuestras respuestas, ni los registros técnicos de nuestros sistemas. Verificamos el acceso en nuestros servidores en cada lectura y en cada cambio, de modo que cada miembro reciba solo lo que su rol permite. La copia sin conexión de tu dispositivo está protegida por la seguridad del propio dispositivo: nosotros no la ciframos, salvo los documentos y las fotos.",
-        "Para que el Servicio funcione, nuestro personal puede ver el nombre de la persona a la que se cuida, los miembros del grupo, cuántos registros, medicamentos y profesionales de salud tiene el grupo, y los mensajes que nos envían. El personal de Caretook no navega por los registros de cuidado. Solo los vemos cuando alguien nos pide ayuda y hace falta verlos para darla, o para investigar un problema de seguridad o un error que pueda haber expuesto o dañado información. Nuestras reglas nos exigen registrar ese acceso y avisar después a los propietarios del grupo de cuidado. Hay más detalles en la [Política de privacidad](/es/privacy#security).",
+        "Para que el Servicio funcione, nuestro personal puede ver el nombre de la persona a la que se cuida, los miembros del grupo, cuántos registros, medicamentos y profesionales de salud tiene el grupo, y los mensajes que nos envían. El personal de Caretook no navega por los registros de cuidado. Solo los vemos cuando alguien nos pide ayuda y hace falta verlos para darla, o para investigar un problema de seguridad o un error que pueda haber expuesto o dañado información. Nuestras reglas nos exigen registrar ese acceso y avisar después a los propietarios del grupo de cuidado. Los informes de problemas son distintos: cuando alguien nos envía uno, lo abrimos, y puede mostrar información de cuidado. Registramos cada vez que abrimos uno, pero no avisamos a los propietarios del grupo. Hay más detalles en la [Política de privacidad](/es/privacy#security).",
       ],
     },
     {
