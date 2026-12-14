@@ -23,7 +23,15 @@
 //                                         exits 0 when the run's output reports an
 //                                         unhandled error, else 1
 import { execFileSync } from "node:child_process";
-import { appendFileSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, dirname, isAbsolute, join, relative } from "node:path";
 
 /**
@@ -183,6 +191,7 @@ export const KEEP = 200;
  * @param {number} [keep]
  */
 export function appendRecords(log, records, keep = KEEP) {
+  if (records.length) mkdirSync(dirname(log), { recursive: true }); // a fresh clone has no .loops/
   for (const r of records) appendFileSync(log, `${JSON.stringify(r)}\n`);
   const gone = (error) => {
     if (error.code !== "ENOENT") throw error; // else another writer moved or deleted it first
