@@ -22,9 +22,13 @@ const REPEAT_TEXT = () => document.querySelector<HTMLElement>("main header [data
 const PRESET = () => document.querySelector<HTMLSelectElement>('[data-repeat-field] select[name="repeat"]');
 const LOST = () => document.querySelector<HTMLElement>("main [data-repeat-lost]");
 const ERROR = () => document.querySelector<HTMLElement>('main p[role="alert"]:not(:empty)');
-const label = () => REPEAT()?.getAttribute("aria-label") ?? null;
+/** `Intl` puts a narrow no-break space before AM and PM; read it as a plain one. */
+const label = () =>
+  REPEAT()
+    ?.getAttribute("aria-label")
+    ?.replace(/[\u00a0\u202f]/g, " ") ?? null;
 const ON_ENTRY = /\/entries\/[0-9a-f-]{36}$/;
-const WEEKLY = "Repeat: Every Wed at 10:00";
+const WEEKLY = "Repeat: Every Wed at 10:00 AM";
 
 const ME = fx.member({ userId: TEST_USER.id, role: "caretaker" });
 const me = (role: GroupRole) => ({ ...ME, row: { ...ME.row, role } });
