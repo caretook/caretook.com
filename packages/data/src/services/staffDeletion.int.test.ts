@@ -18,7 +18,7 @@ import {
 } from "../db/schema";
 import { isError } from "../errors";
 import { careGroupInviteService, staffDeletionService, timelineEntryService, todoService } from ".";
-import { DEADLOCK_RUNS } from "./runTwice";
+import { DEADLOCK_RUNS } from "./retryOnDeadlock";
 
 // Staff deletion. Every name and word is made up.
 

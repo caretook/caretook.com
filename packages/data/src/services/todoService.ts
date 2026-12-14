@@ -525,7 +525,7 @@ const rollupAt = async (tx: Tx, id: string) => {
  * viewer's reopen of their own subtask reopens a parent assigned to someone
  * else; a parent whose member has left is let go as it opens. Their
  * membership is held only then, with the todos below it locked already, so a
- * removal can deadlock with it: whichever Postgres ends runs again (`runTwice`,
+ * removal can deadlock with it: whichever Postgres ends runs again (`retryOnDeadlock`,
  * or the upload's retry). Decided by the rows alone, so it's idempotent and two devices'
  * changes land on the same answer in either order. Runs in the caller's
  * transaction; exported for the upload switch (a device's flagged parent
@@ -583,7 +583,7 @@ const lockVisible = async (ctx: ServiceContext, tx: Tx, id: string, opts: Includ
  * `naming` says whom, from the row, or null. Their membership is held first,
  * as a removal locks the two, going by an unlocked read. When the locked row
  * names someone else it's held then; a removal that deadlocks with that, or
- * with a write that has other todos locked already, runs again (`runTwice`).
+ * with a write that has other todos locked already, runs again (`retryOnDeadlock`).
  */
 const lockAssigning = async (
   ctx: ServiceContext,
