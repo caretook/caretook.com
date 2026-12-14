@@ -1,6 +1,7 @@
 import type { Marking } from "~/components/medications";
 import type { PassLike, DoseSlot, DueDoses, DuePass } from "@caretook/data/schema";
 
+import { clockText } from "@caretook/data/domain";
 import { common, medications } from "@caretook/data/i18n";
 import { useMemo, useState } from "react";
 import { List, TITLE_SECTION, TITLE_SUB } from "~/components/ui";
@@ -14,7 +15,6 @@ import {
   asNeededRounds,
   duePasses,
   isNamedPass,
-  clockTime,
   missedText,
   scheduleZoneNote,
   sortPasses,
@@ -105,7 +105,7 @@ export function TodaySection({
               data-slot-time={block.time}
             >
               <h3 id={`today-${block.time}`} className={`${TITLE_SUB} text-muted`}>
-                {clockTime(block.time)}
+                {clockText(block.time, words)}
               </h3>
               <List>
                 {block.slots.map((slot) => (
