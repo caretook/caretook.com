@@ -44,7 +44,7 @@ const onTipPage = (path: string, groupId: string | undefined) => {
  * its x and Show me how dismiss it, and opening the setup install page or the welcome while this device can install, which
  * says the same, or refusing the prompt its Install opened; closing because it no longer applies, or over a setup page,
  * doesn't. It shows only on `/app` and the group's timeline (a sheet over it too). It stays away while the browser's prompt is up, unanswered. Never is the account's (`installTip`).
- * Returns whether the steps' sheet is open, and how to close it.
+ * Returns whether the steps' sheet is open (opening another page closes it), and how to close it.
  */
 export function useInstallTip(userId: string) {
   const t = useText(frame);
@@ -65,6 +65,9 @@ export function useInstallTip(userId: string) {
   useEffect(() => {
     if (onInstallPage) keepDismissed(userId);
   }, [onInstallPage, userId]);
+
+  // The frame, and so the tip, outlives the page: leaving it (Back included) closes the steps.
+  useEffect(() => () => setStepsOpen(false), [pathname]);
 
   // Read each render: another tab may have dismissed it since.
   const applies = known && !never && !inFlow && onTipPage(path, groupId) && !isDismissed(userId) ? way : null;
