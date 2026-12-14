@@ -44,7 +44,7 @@ describe("the Jot circle", () => {
       await open({ theme });
       await expect.element(circle()).toBeVisible();
       const m = getComputedStyle(bar()!).backgroundColor.match(/\/\s*([\d.]+)(%?)\s*\)|,\s*([\d.]+)\s*\)$/);
-      const raw = m ? (m[1] ?? m[3]) : "1";
+      const raw = (m ? (m[1] ?? m[3]) : undefined) ?? "1";
       const alpha = m?.[2] ? parseFloat(raw) / 100 : parseFloat(raw);
       expect(alpha).toBeGreaterThanOrEqual(0.85 - 0.01);
     },
