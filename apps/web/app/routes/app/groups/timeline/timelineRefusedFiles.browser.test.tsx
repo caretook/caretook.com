@@ -81,7 +81,7 @@ const open = async (role: GroupRole = "owner") => {
       release();
     };
   };
-  return { device, store, calls, holdBegin, makeRoom: () => (full.deletedAt = new Date().toISOString()) };
+  return { device, store, calls, holdBegin, makeRoom: () => (full.deletedAt = "2027-06-09T12:00:00.000Z") };
 };
 
 const rashRow = () => rowWith("Fictional rash") ?? null;
