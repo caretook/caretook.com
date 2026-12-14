@@ -52,6 +52,7 @@ import type { visitPrepSheet } from "./en/visitPrepSheet";
 import type { jotHelp } from "./en/jotHelp";
 import type { entrySections } from "./en/entrySections";
 import type { timelineFilters } from "./en/timelineFilters";
+import type { problemReport } from "./en/problemReport";
 import type { connectPage } from "./en/connectPage";
 import type { publicForms } from "./en/publicForms";
 import type { bookletLogs } from "./en/bookletLogs";
@@ -118,6 +119,7 @@ export type Catalogs = {
   jotHelp: (typeof jotHelp)["text"];
   entrySections: (typeof entrySections)["text"];
   timelineFilters: (typeof timelineFilters)["text"];
+  problemReport: (typeof problemReport)["text"];
   connectPage: (typeof connectPage)["text"];
   publicForms: (typeof publicForms)["text"];
   bookletLogs: (typeof bookletLogs)["text"];

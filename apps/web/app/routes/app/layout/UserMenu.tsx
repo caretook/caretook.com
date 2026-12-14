@@ -40,7 +40,7 @@ export function UserMenu({
   severalGroups?: boolean;
 }) {
   const t = useText(frame);
-  const signOutFlow = useSignOut();
+  const signOutFlow = useSignOut(user.id);
   const look = useMyAvatar(user.id);
   const who = user.name || user.email;
   const admin = adminLink(user.role, import.meta.env.VITE_API_ORIGIN);

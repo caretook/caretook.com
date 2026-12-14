@@ -8,3 +8,4 @@ export const stuckNotice = () => import("./useStuckNotice").then((m) => m.StuckN
 export const pullToRefresh = () => import("./PullToRefreshView").then((m) => m.PullToRefreshView);
 export const setupMenuStep = () => import("./SetupMenuStep").then((m) => m.SetupMenuStep);
 export const groupMenuPeriod = () => import("./GroupMenuPeriod").then((m) => m.GroupMenuPeriod);
+export const reportSender = () => import("./ReportSender").then((m) => m.ReportSender);

@@ -15,7 +15,7 @@ import { TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../test/fixtures";
 // forgotten; their next open keeps the queue, anyone else's clears it, and a
 // copy kept past its limit is cleared without anyone signing in. With nothing
 // waiting the device is wiped, except the person's own unsent settings, avatar
-// and calendar changes: those wait for them, with a mark of when they were kept.
+// and calendar changes and problem reports: those wait for them, with a mark of when they were kept.
 
 const OTHER_USER = "6a1f0c2e-7b3d-4e5f-8a9b-0c1d2e3f4a5b";
 const ENTRY = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c1d01";
@@ -192,6 +192,7 @@ describe("an unsent settings change when the server ended the session with nothi
   const keysOf = (userId: string) => [
     `caretook:avatar-pending:${userId}`,
     `caretook:calendar-pending:${userId}:${TEST_GROUP.id}`,
+    `caretook:report-pending:${userId}:${ENTRY}`,
     `caretook:settings-pending:${userId}`,
   ];
   const leaveChanges = (userId: string = TEST_USER.id) => {

@@ -60,6 +60,7 @@ export { visitPrepSheet } from "./en/visitPrepSheet";
 export { jotHelp } from "./en/jotHelp";
 export { entrySections } from "./en/entrySections";
 export { timelineFilters } from "./en/timelineFilters";
+export { problemReport } from "./en/problemReport";
 export { connectPage } from "./en/connectPage";
 export { publicForms } from "./en/publicForms";
 export { bookletLogs } from "./en/bookletLogs";
