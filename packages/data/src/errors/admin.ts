@@ -182,4 +182,16 @@ export const ADMIN_ERRORS = {
   "problemReportService:query": {
     message: "Failed to read or write the problem reports",
   },
+  "problemReportStaffService:invalid": {
+    message: "Check the form and try again",
+    statusCode: 400,
+  },
+  "problemReportStaffService:notFound": {
+    message: "No problem report has that id",
+    statusCode: 404,
+  },
+  "problemReportStaffService:noPicture": {
+    message: "That report has no picture",
+    statusCode: 404,
+  },
 } as const;

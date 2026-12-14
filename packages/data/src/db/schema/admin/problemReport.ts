@@ -2,7 +2,7 @@ import type { InferInsertModel, InferSelectModel } from "drizzle-orm";
 import type { ProblemReportDetails } from "../../../domain/admin/problemReportRules";
 
 import { sql } from "drizzle-orm";
-import { check, index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { check, index, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { PROBLEM_MESSAGE_MAX, PROBLEM_REPORT_STATUSES } from "../../../domain/admin/problemReportRules";
 import { userSchema } from "../auth/user";
 import { audits, enumCheck, id, timestamps } from "../core/columns";
@@ -20,6 +20,8 @@ export const problemReportSchema = pgTable(
     userId: uuid("user_id")
       .notNull()
       .references(() => userSchema.id, { onDelete: "cascade" }),
+    // The try the row holds: one no higher never replaces it.
+    attempt: integer("attempt").notNull().default(1),
     message: text("message").notNull(),
     details: jsonb("details").$type<ProblemReportDetails>().notNull(),
     // The JPEG's base64, sealed for this report's id (problemReportService); null without one.

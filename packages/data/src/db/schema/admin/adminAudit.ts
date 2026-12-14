@@ -7,8 +7,8 @@ import { id } from "../core/columns";
 import { STAFF_REASON_MAX } from "./staffRules";
 
 // The staff audit log: every staff write, every time staff
-// open an account's or a group's page, and every account search (with its
-// text). Append-only: written only by
+// open an account's or a group's page or a problem report, and every account
+// search (with its text). Append-only: written only by
 // adminAuditService.record (as the system, inside the action's own
 // transaction), read by staff, never updated or deleted by anyone through
 // the app (see PERMISSIONS; the roles SQL also revokes UPDATE and DELETE on
@@ -47,6 +47,9 @@ export const AUDIT_ACTIONS = [
   "group.deleted",
   "user.deleted",
   "user.recordsDeleted",
+  "problemReport.view",
+  "problemReport.viewPicture",
+  "problemReport.setStatus",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -81,6 +84,9 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   "group.deleted": "Deleted a care group",
   "user.deleted": "Deleted an account",
   "user.recordsDeleted": "Deleted someone's records",
+  "problemReport.view": "Opened a problem report",
+  "problemReport.viewPicture": "Opened a problem report's picture",
+  "problemReport.setStatus": "Changed a problem report's status",
 };
 
 /** A JSON value as `changes` stores it. */
