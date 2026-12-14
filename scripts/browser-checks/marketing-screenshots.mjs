@@ -68,6 +68,7 @@ import {
   pictureFrames,
   webpSize,
 } from "../project/screenshots-upload.mjs";
+import { captureUnderCap } from "./capture-under-cap.mjs";
 import { BASE, DEV_FAMILY as GROUP, PASSWORD as PW, psql, randomIp, signIn, waitFor } from "./fixtures.mjs";
 
 // The search page's everyday word, and the booklet page pictured (its weekly dose chart).
@@ -275,16 +276,20 @@ async function shoot(page, name, theme, { connected = true, keepFocus = false, s
   const top = scrollTo ? await page.evaluate(() => window.scrollY) : 0;
   for (const width of WIDTHS) {
     const file = pictureFile({ name, theme, width, language: lang });
-    let quality = QUALITY;
-    let bytes = null;
-    for (;;) {
-      const result = await capture(page, width, top, quality);
-      if (!result) break;
-      bytes = Buffer.from(result.data, "base64");
-      if (bytes.byteLength <= MAX_BYTES || quality <= QUALITY_FLOOR) break;
-      quality = Math.max(QUALITY_FLOOR, quality - QUALITY_STEP);
-      console.log(`${file}: ${Math.ceil(bytes.byteLength / 1024)} KB, again at quality ${quality}`);
-    }
+    const { bytes, quality, timedOutAt } = await captureUnderCap(
+      async (q) => {
+        const result = await capture(page, width, top, q);
+        return result && Buffer.from(result.data, "base64");
+      },
+      {
+        maxBytes: MAX_BYTES,
+        quality: QUALITY,
+        step: QUALITY_STEP,
+        floor: QUALITY_FLOOR,
+        onRetake: (large, next) =>
+          console.log(`${file}: ${Math.ceil(large.byteLength / 1024)} KB, again at quality ${next}`),
+      },
+    );
     if (!bytes) {
       console.log(`FAIL ${file}: capture timed out`);
       failures++;
@@ -299,7 +304,10 @@ async function shoot(page, name, theme, { connected = true, keepFocus = false, s
       continue;
     }
     if (bytes.byteLength > MAX_BYTES) {
-      console.log(`FAIL ${file}: ${kb} KB at quality ${quality}, over the ${MAX_BYTES / 1024} KB cap`);
+      const retake = timedOutAt === null ? "" : `; the retake at quality ${timedOutAt} timed out`;
+      console.log(
+        `FAIL ${file}: ${kb} KB at quality ${quality}, over the ${MAX_BYTES / 1024} KB cap${retake}`,
+      );
       failures++;
       continue;
     }
