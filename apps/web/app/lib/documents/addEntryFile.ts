@@ -2,7 +2,7 @@ import type { SyncDb } from "../sync/index";
 import type { AddDocumentResult } from "./addDocument";
 
 import { addDocument } from "./addDocument";
-import { waitingFile } from "./deviceFiles";
+import { waitingFile, wipesBegun } from "./deviceFiles";
 import { entryOnItsWay } from "./documents.sync";
 import { drainOutbox } from "./uploadOutbox";
 
@@ -39,6 +39,7 @@ export async function addEntryFile(
     forUser,
     hold = false,
     onUnreachable,
+    since = wipesBegun(),
   }: {
     groupId: string;
     entryId: string;
@@ -48,6 +49,8 @@ export async function addEntryFile(
     /** Store it first, online with nothing to send too, so closing the tab can't lose it. */
     hold?: boolean;
     onUnreachable?: () => void;
+    /** `wipesBegun` when the add started (`addDocument`'s `since`). */
+    since?: number;
   },
 ): Promise<AddDocumentResult> {
   const added = await addDocument(db, {
@@ -58,6 +61,7 @@ export async function addEntryFile(
     forUser,
     whenOffline: "wait",
     hold: hold || (await entryOnItsWay(db, entryId)),
+    since,
   });
   if (!added.ok || !added.waiting) return added;
   const known = !navigator.onLine || syncUnreachable(db);

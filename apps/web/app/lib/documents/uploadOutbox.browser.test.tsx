@@ -149,6 +149,33 @@ describe("the outbox", () => {
     await expect.poll(() => probe()?.signOutWaiting).toBe("0");
   });
 
+  test("a sign-out while the file is being prepared leaves nothing in the outbox (B-2189)", async () => {
+    const { device } = await start();
+    const bytes = await drawnJpeg();
+    let release = () => {};
+    let reading = false;
+    // A blob whose read waits, so the add is still preparing it when the wipe runs and ends.
+    const file = new File([bytes], "photo.jpg", { type: "image/jpeg" });
+    file.arrayBuffer = () => {
+      reading = true;
+      return new Promise((resolve) => (release = () => resolve(bytes.slice().buffer)));
+    };
+    const adding = addDocument(device.db, {
+      groupId: TEST_GROUP.id,
+      target: { kind: "other" },
+      name: "Fictional discharge paper",
+      file,
+      forUser: TEST_USER.id,
+      hold: true,
+    });
+    await expect.poll(() => reading).toBe(true);
+    await forgetDeviceFiles();
+    release();
+
+    expect(await adding).toMatchObject({ ok: false, refusal: "failed" });
+    expect(await waitingIds()).toEqual([]);
+  });
+
   test("a store that says no leaves it; the next drain finishes it under the same id", async () => {
     const { device, store, begins, ready } = await start();
     const id = await addOffline(device, { kind: "other" }, "Fictional lab report");
