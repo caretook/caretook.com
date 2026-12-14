@@ -137,7 +137,7 @@ export type KeptFilesRun = {
 /**
  * Keep `userId`'s wanted documents on this device while it runs: watches
  * their rows and keep list, fetches what's missing (only while online), drops
- * what's no longer wanted.
+ * what's no longer wanted. It stops by itself as `db` closes.
  */
 export const runKeptFiles = (db: SyncDb, userId: string): KeptFilesRun => {
   const queue = downloadQueue("Kept files");
@@ -238,7 +238,10 @@ export const runKeptFiles = (db: SyncDb, userId: string): KeptFilesRun => {
         if (queued !== null && queued > 0 && now === 0) drain();
         queued = now;
       })
-      .catch((error: unknown) => console.warn("Kept files: couldn't count the upload queue", error));
+      .catch((error: unknown) => {
+        // Stopped with the count under way: its database may have closed.
+        if (!signal.aborted) console.warn("Kept files: couldn't count the upload queue", error);
+      });
   };
   let connected = db.powersync.currentStatus.connected;
   const unlisten = db.powersync.registerListener({
@@ -248,6 +251,9 @@ export const runKeptFiles = (db: SyncDb, userId: string): KeptFilesRun => {
       if (cameUp) drain();
       countQueue();
     },
+    // Sign-out, and a session ended elsewhere, close the database before the
+    // /app layout unmounts. PowerSync waits for this before it closes the connection.
+    closing: () => stop(),
   });
   countQueue();
 
@@ -295,15 +301,18 @@ export const runKeptFiles = (db: SyncDb, userId: string): KeptFilesRun => {
     })
     .catch(loadFailed);
 
+  // Safe to call again: the layout unmounts after its database has closed.
+  const stop = () => {
+    controller.abort();
+    window.removeEventListener("online", onOnline);
+    unlisten();
+    queue.stop();
+    listWatchers.delete(onList);
+    firstRead();
+  };
+
   return {
-    stop: () => {
-      controller.abort();
-      window.removeEventListener("online", onOnline);
-      unlisten();
-      queue.stop();
-      listWatchers.delete(onList);
-      firstRead();
-    },
+    stop,
     settled: async () => {
       await read;
       let seen: Promise<void> | null = null;
