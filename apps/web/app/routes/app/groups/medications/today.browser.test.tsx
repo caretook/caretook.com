@@ -13,6 +13,8 @@ import { asNeededGivenThen, passStateText, passTimingText, scheduleZoneNote } fr
 import { clockText } from "@caretook/data/domain";
 import { activeWords } from "~/lib/i18n/useWords";
 import { applyLanguage } from "~/lib/i18n/language";
+import { activeWords } from "~/lib/i18n/useWords";
+import { clockText } from "@caretook/data/domain";
 import { messageText } from "~/lib/i18n/errorText";
 import {
   clockAt,
@@ -136,6 +138,11 @@ describe("times of their own", () => {
     const device = await open([DONEPEZIL]);
     expect(slotState(DONEPEZIL.id, T1)).toBe("due");
     expect(slotState(DONEPEZIL.id, T2)).toBe("due");
+    // Each time block's heading reads by the locale; its data attribute keeps the stored "HH:MM".
+    for (const time of [T1, T2]) {
+      const block = TODAY()?.querySelector<HTMLElement>(`[data-slot-time="${time}"]`);
+      expect(block?.querySelector("h3")?.textContent).toBe(clockText(time, activeWords()));
+    }
     // Her times need no note where the device is too; in New York they say whose they are.
     const note = scheduleZoneNote(TEST_TIME_ZONE, deviceZone());
     // Here, not the note a device elsewhere would show.
