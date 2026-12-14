@@ -32,12 +32,12 @@
 - **Project** `web:components`: Vitest browser mode, Chromium. Files `*.browser.test.tsx` sit by subject; `pnpm test:components` (`--changed <base>`). Defaults (`test/setup.ts`): 420×900, Los Angeles, en-US, ticking clock 2027-06-09 12:00 (`VITE_TEST_CLOCK=HH:MM`); `CARETOOK_BROWSER_UNTHROTTLED=1` uncaps frames.
 - **CI:** nine shards, a GHCR Chromium+fonts image. Durations `scripts/ci/component-durations.json` (unit files too; `shards.mjs refresh <run>…`); cutoffs at runner pace (≤ 1.35). **The ceiling** (`ceilings.json`) sums table seconds: a file's speed-up shows on refresh (tier-wide: `--no-pace`, several runs), which lowers it (total + 3%); within 2% warns; over it adding seconds fails; only the user raises it. Pace: `shards.mjs pace <run>…`/`--days <n>`.
 - **A second zone:** `web:components:ny` runs files importing `test/zone.ts` on a New York device (release's `zone-components-N`: all files); node projects pin `TZ`. `test/zone.ts`: worlds build the recipient's day with `recipientTime`, viewer-zone expectations with `deviceTime`, and `inSecondZone("B-n")` is the only New York skip.
-- **Primitives' tests:** `ui/primitives.browser.test.tsx`; in screens, `ui/inScreens.browser.test.tsx`. Frame and primitive tests mount `PROBE`.
-- **The test device** (`apps/web/test/`) is the only data source. `renderWithDevice({ route: { path, module } | element, url, role, fixtures: [fx.note(…)], width, theme, frame, api })` renders real routes on a never-connecting in-memory database (`storedDatabases()`: IndexedDB, for speed races). Offline unless `api` answers oRPC; `connected: true`/`device.connect(bool)` if online-only. `openDevice`: database only; `renderInRouter`: primitives.
+- **Primitives' tests:** `ui/primitives.browser.test.tsx`; in screens, `ui/inScreens.browser.test.tsx`. They mount `PROBE`.
+- **The test device** (`apps/web/test/`) is the only data source. `renderWithDevice({ route: { path, module } | element, url, role, fixtures: [fx.note(…)], width, theme, frame, api })` renders real routes on a never-connecting in-memory database (`storedDatabases()`: IndexedDB). Offline unless `api` answers oRPC; `connected: true`/`device.connect(bool)` if online-only. `openDevice`: database only; `renderInRouter`: primitives.
 - **Settle:** `device.settle()` (after a write or sync) waits for live queries, held sync results, then a quiet frame and task; settles at mount (`settle: false`: first paint; `{ timeout }` caps the mount wait). After a saving click, poll (settle sees only the database), its added list too (it moves things). `closeDevices` waits out a session check. Cap idle waits (`requestIdleCallback` `timeout`).
 - **Server-loaded and auth routes:** a `DeviceRoute` with a server `loader`/`action` takes `loaderData`, `actionResult` (value or function), else throws. `~/.server/*` resolves to throwing stubs (`apps/web/test/server/`). An `api` key starting with `/` answers that path with plain JSON.
 - **Fixtures:** `fx` builders cover every synced kind. Worlds (`*World.tsx`) sit by routes. Helpers: `refusal(code)`, `apiCalls()`, `commands.colorScheme(...)`, `commands.media("print" | "screen" | null)`.
-- **Keep files cheap** (render ~200 ms): one screen, many checks; forms sharing a save path (`failedSaveFor`) run once.
+- **Keep files cheap** (render ~200 ms): one screen, many checks; forms sharing a save path (`failedSaveFor`) run once; reduced motion unless a slide is the claim.
 - **No fixed copy** (B-907): find controls by role and name, other text by the code's constant or builder, `data-*` hook or state. `toHaveTextContent(str)` is exact.
 - **Gotchas:**
   - Test Back by a `BackProbe` (`navigate(-1)`), not `history.back()`; pending needs loaders.
@@ -48,7 +48,7 @@
   - Click a row's text `{ force: true }` (a link covers it); `hover` needs a locator. Await a renamed button.
   - Set a caret by `setSelectionRange`/Selection: `{Home}`/`{End}` scroll on macOS.
   - A `DeviceRoute` child on its parent's path takes an `id`.
-  - Encode with `toDataURL`, not `toBlob` (~1 s idle wait in CI).
+  - Encode with `toDataURL`, not `toBlob` (~1 s idle).
   - The pointer stays across files: `unhover` first. A hovered marketing `.btn` lifts 2 px.
   - Clipped sr-only text needs `relative`.
   - A request can be answered in the next test: mind it in stand-ins that patch `fetch`.
