@@ -90,7 +90,7 @@ describe("a waiting request", () => {
   });
 
   test("with no groups and only a declined request, home shows the empty message", async () => {
-    await open({ "joinRequest.mine": () => [{ ...REQUEST, status: "declined" }] });
+    await open({ ...server().api, "joinRequest.mine": () => [{ ...REQUEST, status: "declined" as const }] });
     await expect.element(page.getByText(emptyMessage)).toBeVisible();
   });
 });
