@@ -3,7 +3,7 @@ import type { Cause, ComboKey, Difference, LineResult, PinResult, ReadEntry, Rea
 
 import { similarSymptoms, symptomKey } from "../../src/db/schema/timeline/symptomCatalog";
 import { CAST, SEPARATORS } from "./phrases";
-import { answersOf, comboId, readAndScore, signatureOf, words } from "./score";
+import { answersOf, comboId, isJoining, readAndScore, signatureOf, words } from "./score";
 
 // Phrases said together in one line: drawing the combinations, scoring them,
 // cutting a failure to its smallest, and what must hold of any of them
@@ -392,16 +392,21 @@ export const scoreCombo = (
 };
 
 /**
- * Reads a pinned combination. It marks the signatures it fails with as
- * sorted; an exception does so only while it reads as the second reading.
+ * Reads a pinned combination. It marks the signatures its joining fails with
+ * as sorted, never its phrases' own; an exception does so only while the
+ * joining reads as the second reading. It is fixed once the joining breaks
+ * nothing, even while a phrase of it still fails alone.
  */
 export const scorePin = (pin: Pinned, read: Reader): PinResult => {
   const { voice, sorted } = pin;
   const key = keyOf(pin);
-  // Against its phrases' own answers, then with its second reading too.
-  const { scored: plain } = scoreParts(pin, read, []);
   const { scored } = scoreParts(pin, read, [pin]);
-  const settled = sorted.as !== "exception" || !scored.differences.length;
+  // Against its phrases' own answers, then with its second reading too.
+  const plain = shrink(pin, read);
+  const joining = plain.filter(isJoining);
+  const fixed = !joining.length;
+  const causes = fixed || sorted.as !== "exception" ? plain : shrink(pin, read, [pin]);
+  const settled = sorted.as !== "exception" || !causes.some(isJoining);
   return {
     id: comboId(key),
     list: null,
@@ -411,7 +416,9 @@ export const scorePin = (pin: Pinned, read: Reader): PinResult => {
     ...scored,
     right: !scored.differences.length && sorted.as !== "question",
     sorted,
-    sorts: settled ? [...new Set(plain.differences.map(signatureOf))] : [],
+    causes,
+    sorts: settled ? [...new Set(joining.flatMap((c) => c.differences.map(signatureOf)))] : [],
+    fixed,
   };
 };
 
