@@ -150,7 +150,7 @@ Staging only:
    - Then **reset `caretook_migrations`' password** in Neon's console and put the new direct URL in `MIGRATIONS_DATABASE_URL` (GitHub). From now on only the Action holds it.
 
 5. **URLs:** the pooled one (`-pooler` host) as `caretook_app` → `DATABASE_URL`; the direct one as `caretook_migrations` → `MIGRATIONS_DATABASE_URL`; the direct one as `caretook_replication` → PowerSync (step 3). All with `sslmode=verify-full`.
-6. **Restore window** (Neon's history retention, which is PITR): production at least 7 days (Neon's default is 1; Launch allows 7, Scale 30); staging the plan minimum. Record the value in `data-copies.md`.
+6. **Restore window** (Neon's history retention, which is PITR): production at least 7 days; staging the plan minimum. The plans' limits are in `data-copies.md`: record the value we set there.
 7. **Compute:** turn **scale to zero off for production**. The pool waits 10 s for a connection (`DATABASE_CONNECT_TIMEOUT_MS`, default 10000, `packages/data/src/config.ts`; B-342), which covers most wakes from suspend. Watch for connection timeouts after quiet periods on staging.
 8. **Logs and audit:** pgaudit, or Neon's own records, if the plan offers it (**to confirm**). Write in `data-copies.md` exactly what is recorded and for how long, so the legal pages promise only that. Don't create production branches except for a restore: a branch is a full copy.
 9. **Console access:** only the named people (`break-glass.md`), with two-factor sign-in. The SQL editor is not a way to read care data.
