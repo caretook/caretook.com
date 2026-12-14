@@ -202,7 +202,9 @@ describe("the easy view", () => {
       () => document.activeElement?.matches("[data-search-field]") ?? false,
       "the search field",
     );
-    expect(toolbar[2]!.getAttribute("aria-expanded")).toBe("true");
+    await expect
+      .element(page.getByRole("button", { name: "Search" }))
+      .toHaveAttribute("aria-expanded", "true");
 
     // Date: the day dialog.
     await userEvent.click(page.getByRole("button", { name: "Date" }));
