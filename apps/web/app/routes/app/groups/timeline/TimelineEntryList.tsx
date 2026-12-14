@@ -41,6 +41,7 @@ import { sectionAccent } from "~/lib/app-shell/sectionAccents";
 import { useSymptomFilterTypes } from "~/lib/timeline/symptomFilter.sync";
 import { clearSymptoms } from "~/lib/timeline/timelineFilters";
 import { emptyTimelineText } from "~/lib/timeline/entryLabels";
+import { sinceHeading } from "~/lib/timeline/entrySince";
 import { searchAnnouncement, searchEndText, searchStateText } from "./timelineSearch";
 import { entryOpen } from "~/lib/timeline/entryOpen";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -406,8 +407,8 @@ export function TimelineEntryList({
             {day.key === data.jump?.noticeDay && <div className="mb-4">{jumpNotice}</div>}
             <DayHeader
               dayKey={day.key}
-              label={day.label}
-              short={day.short}
+              label={sinceHeading(day.entries, words) ?? day.label}
+              short={sinceHeading(day.entries, words) ?? day.short}
               newestAt={day.entries[0]?.occurredAt}
               groupId={groupId}
               periods={data.periods}
