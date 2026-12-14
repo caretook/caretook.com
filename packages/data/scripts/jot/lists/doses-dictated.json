@@ -1,0 +1,6864 @@
+{
+  "name": "doses-dictated",
+  "kind": "dose",
+  "voice": "dictated",
+  "version": 1,
+  "date": "2026-12-14",
+  "prompt": "People who look after someone at home write down what they do through the day, one short line at a time. You are writing made-up examples of such lines, each with the entry the person would expect to see saved from it. Everything is made up: use no real person, and no name beyond those below.\n\nIt is now Thursday, November 19, 2026 at 3:20 PM. The day is written 2026-11-19, the time 15:20.\n\nThe medications of the person being cared for:\n- Metformin 500 mg; the usual amount is 1 tablet; directions: \"With breakfast\"\n- Lisinopril 10 mg; the usual amount is 1 tablet\n- Acetaminophen 500 mg; the usual amount is 2 tablets; directions: \"Tylenol, as needed for pain\"\n- Atorvastatin 20 mg; no usual amount is noted; directions: \"Lipitor, at bedtime\"\n- Furosemide 40 mg; the usual amount is 1 tablet; directions: \"Lasix, for swelling\"\n- Donepezil 5 mg; no usual amount is noted\n- Lactulose; the usual amount is 15 ml; directions: \"Syrup, after dinner\"\n- Latanoprost 0.005%; the usual amount is 1 drop; directions: \"In each eye\"\n\nThe people who share the care: Sam Rivera, Jo Okafor, Nina Patel.\n\nThe doctors and places of care: Dr. Sandra Lee, Dr. Elena Alvarez, Riverside Dialysis.\n\nThe daily medication rounds:\n- Morning meds, at 08:00\n- Noon meds, at 12:00\n- Evening meds, at 18:00\n- Bedtime meds, at 21:00\n\nSymptoms noted before, by these names: Pain, Headache, Nausea, Dizziness, Fatigue, Shortness of breath, Cough, Swelling, Confusion, Trouble sleeping. Others can come up too.\n\nWrite a JSON array of phrases. A phrase is:\n\n{\n  \"id\": \"a short id, different for every phrase\",\n  \"line\": \"what the person types or says\",\n  \"persona\": \"who is speaking\",\n  \"style\": \"how they put it\",\n  \"cell\": \"which things the line says\",\n  \"expected\": [the entries a person would expect to see saved]\n}\n\nAn entry is a dose or a symptom. Leave out what the line doesn't say.\n\nDose: { \"kind\": \"dose\", \"medication\": a name from the list above, spelled as there,\n  \"status\": \"given\" or \"skipped\" or \"refused\", \"amount\": \"2 tablets\", \"note\": \"anything else worth keeping\", \"time\": a time }\n\nSymptom: { \"kind\": \"symptom\", \"name\": \"Headache\", or [\"Headache\", \"Head pain\"] when several names are right,\n  \"severity\": a whole number from 0 to 10, \"note\": \"anything else worth keeping\", \"time\": a time }\n\nA time is one of these, and every entry has one:\n- \"now\", when the line says no time;\n- { \"day\": \"2026-11-19\", \"at\": \"08:00\" }, a day and a 24-hour time;\n- { \"day\": \"2026-11-19\", \"part\": \"morning\" }, when only a part of the day is said: morning is 5:00 to 12:00, afternoon is 12:00 to 17:00, evening is 17:00 to 21:00, night is 21:00 to 5:00. A night belongs to the day it starts on;\n- { \"day\": \"2026-11-19\" }, when only a day is said.\n\nWhat to write\n\nEvery line is about one dose of one medication, and its expected entries are exactly one dose. What a person can record about a dose: which medication (by its name, a shortened name, or the brand name in its directions), whether it was given, skipped or refused, how much, when, and anything else worth keeping, such as why. Nothing else is recorded in these lines: no second medication, no readings such as blood pressure, no plans. Every dose has already happened, or been missed, by now.\n\nThe voice: spoken aloud and written down by a phone's speech-to-text. Write what the phone would write: whole words, numbers mostly as words (\"two tablets\", \"eight thirty\", \"five hundred milligrams\") and sometimes as the phone writes them (\"8:30 AM\"), capitals at the start and on names, the phone's own commas and periods (sometimes in odd places, sometimes none), and the filler words people say (um, okay, so, let's see, I just).\n\nThe grid. Fill it evenly: one phrase for every combination of cell, style and persona, 7 x 4 x 4 = 112 phrases a round.\n\nThe cell, what the line says:\n- \"medication\": only which medication, nothing else of substance. With nothing more said, the dose was given;\n- \"amount\": the medication and how much;\n- \"time\": the medication and when. Vary it: a clock time, a while ago, a part of the day, yesterday, last night, a weekday;\n- \"reason\": the medication and why it was given, or what went with it;\n- \"given\": says outright that it was given or taken;\n- \"skipped\": it was missed, forgotten, held or left out;\n- \"refused\": the person wouldn't take it.\n\nThe style:\n- \"clipped\": as few words as will do;\n- \"sentence\": one full, ordinary sentence;\n- \"chatty\": the way someone talks to a friend, with words that don't matter;\n- \"slip\": a line with a mistake in it, as real dictation has: a medication or word the phone heard wrong and wrote as something that sounds like it, a word said twice, a false start, or a change of mind halfway (\"two, no, one tablet\"). A person reading it can still tell what was meant, and the expected entry is what was meant.\n\nThe persona:\n- \"daughter\": a daughter in a hurry, looking after her mother;\n- \"caretaker\": a paid caretaker, careful and used to records;\n- \"grandfather\": a grandfather looking after his wife, not fond of phones;\n- \"nurse\": a friend who is a nurse and helps out, with a nurse's habits of speech.\n\nWrite three rounds, 336 phrases. In the first, the given, skipped and refused cells say just that and the medication. In the second they add one more thing (an amount, a time or a reason), in the third two more. Use all eight medications about equally, and don't repeat a line or reuse one with a word changed: vary the verbs, the order and the way amounts and times are put.\n\nThe expected entry is what a sensible person would want saved from that line: not a guess at what some program would manage. A time said in words is worked out from now (\"an hour ago\" is 14:20 today). A note keeps the line's own words for the part worth keeping, with no filler. Leave the amount out when the line doesn't give one, and the note out when there is nothing to keep.\n\nIds are \"dd-001\", \"dd-002\" and so on, through all three rounds.",
+  "phrases": [
+    {
+      "id": "dd-001",
+      "line": "Metformin.",
+      "persona": "daughter",
+      "style": "clipped",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Metformin",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "reviewed": true
+    },
+    {
+      "id": "dd-002",
+      "line": "Lisinopril, done.",
+      "persona": "caretaker",
+      "style": "clipped",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lisinopril",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2216"
+      }
+    },
+    {
+      "id": "dd-003",
+      "line": "Her Tylenol.",
+      "persona": "grandfather",
+      "style": "clipped",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Acetaminophen",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2205"
+      }
+    },
+    {
+      "id": "dd-004",
+      "line": "Atorvastatin, PO.",
+      "persona": "nurse",
+      "style": "clipped",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Atorvastatin",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2205"
+      }
+    },
+    {
+      "id": "dd-005",
+      "line": "Mom's Lasix is done.",
+      "persona": "daughter",
+      "style": "sentence",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Furosemide",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-006",
+      "line": "Please record a dose of donepezil.",
+      "persona": "caretaker",
+      "style": "sentence",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Donepezil",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-007",
+      "line": "That was my wife's lactulose.",
+      "persona": "grandfather",
+      "style": "sentence",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lactulose",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-008",
+      "line": "The latanoprost drops are in.",
+      "persona": "nurse",
+      "style": "sentence",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Latanoprost",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "reviewed": true,
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-009",
+      "line": "Okay so that's the lisinopril, one less thing on my list, thank goodness.",
+      "persona": "daughter",
+      "style": "chatty",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lisinopril",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-010",
+      "line": "Alright, let's see, I want to get this written down before I forget, that was the acetaminophen.",
+      "persona": "caretaker",
+      "style": "chatty",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Acetaminophen",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-011",
+      "line": "Well, hello phone, I'm supposed to tell you about the Lipitor, so there you are, the Lipitor.",
+      "persona": "grandfather",
+      "style": "chatty",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Atorvastatin",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-012",
+      "line": "Hey, it's me again, just charting her metformin for you guys.",
+      "persona": "nurse",
+      "style": "chatty",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Metformin",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-013",
+      "line": "Mom's done a pencil is done.",
+      "persona": "daughter",
+      "style": "slip",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Donepezil",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-014",
+      "line": "One dose of lack to lose, completed.",
+      "persona": "caretaker",
+      "style": "slip",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lactulose",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-015",
+      "line": "The eye drops, the lots of pressed, those are in.",
+      "persona": "grandfather",
+      "style": "slip",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Latanoprost",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-016",
+      "line": "Chart the, chart the lisin, no sorry, the furosemide.",
+      "persona": "nurse",
+      "style": "slip",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Furosemide",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "reviewed": true,
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "dd-017",
+      "line": "Latanoprost, one drop.",
+      "persona": "daughter",
+      "style": "clipped",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Latanoprost",
+          "status": "given",
+          "amount": "1 drop",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2205"
+      }
+    },
+    {
+      "id": "dd-018",
+      "line": "Furosemide 40 milligrams.",
+      "persona": "caretaker",
+      "style": "clipped",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Furosemide",
+          "status": "given",
+          "amount": "40 mg",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2205"
+      }
+    },
+    {
+      "id": "dd-019",
+      "line": "One lisinopril.",
+      "persona": "grandfather",
+      "style": "clipped",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lisinopril",
+          "status": "given",
+          "amount": "1 tablet",
+          "time": "now"
+        }
+      ]
+    },
+    {
+      "id": "dd-020",
+      "line": "Acetaminophen, one thousand milligrams PO.",
+      "persona": "nurse",
+      "style": "clipped",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Acetaminophen",
+          "status": "given",
+          "amount": "1000 mg",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2205"
+      }
+    },
+    {
+      "id": "dd-021",
+      "line": "Mom had fifteen milliliters of her lactulose.",
+      "persona": "daughter",
+      "style": "sentence",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lactulose",
+          "status": "given",
+          "amount": "15 ml",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-022",
+      "line": "I gave her one tablet of metformin.",
+      "persona": "caretaker",
+      "style": "sentence",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Metformin",
+          "status": "given",
+          "amount": "1 tablet",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2208"
+      }
+    },
+    {
+      "id": "dd-023",
+      "line": "My wife took a single donepezil tablet.",
+      "persona": "grandfather",
+      "style": "sentence",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Donepezil",
+          "status": "given",
+          "amount": "1 tablet",
+          "time": "now"
+        }
+      ],
+      "reviewed": true,
+      "sorted": {
+        "as": "bug",
+        "item": "B-2208"
+      }
+    },
+    {
+      "id": "dd-024",
+      "line": "She received twenty milligrams of atorvastatin by mouth.",
+      "persona": "nurse",
+      "style": "sentence",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Atorvastatin",
+          "status": "given",
+          "amount": "20 mg",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-025",
+      "line": "Okay I'm running out the door but Mom had half a Lasix, just the half.",
+      "persona": "daughter",
+      "style": "chatty",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Furosemide",
+          "status": "given",
+          "amount": "half a tablet",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-026",
+      "line": "So I've got my glasses on and I counted carefully, two drops of the latanoprost, one for each eye.",
+      "persona": "caretaker",
+      "style": "chatty",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Latanoprost",
+          "status": "given",
+          "amount": "2 drops",
+          "note": "one for each eye",
+          "time": "now"
+        }
+      ],
+      "reviewed": true,
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-027",
+      "line": "Now I don't know if this thing is listening, but she's had two of the metformin, two of them.",
+      "persona": "grandfather",
+      "style": "chatty",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Metformin",
+          "status": "given",
+          "amount": "2 tablets",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-028",
+      "line": "Um, you'll love this, I measured it like we're on the ward, thirty mils of lactulose down the hatch.",
+      "persona": "nurse",
+      "style": "chatty",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lactulose",
+          "status": "given",
+          "amount": "30 ml",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-029",
+      "line": "Mom had two, no, one Tylenol.",
+      "persona": "daughter",
+      "style": "slip",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Acetaminophen",
+          "status": "given",
+          "amount": "1 tablet",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "dd-030",
+      "line": "Administered one tablet of listen a pril.",
+      "persona": "caretaker",
+      "style": "slip",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lisinopril",
+          "status": "given",
+          "amount": "1 tablet",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-031",
+      "line": "She took one one of the lip it or pills.",
+      "persona": "grandfather",
+      "style": "slip",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Atorvastatin",
+          "status": "given",
+          "amount": "1 tablet",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-032",
+      "line": "Donepezil ten milligrams, scratch that, five milligrams.",
+      "persona": "nurse",
+      "style": "slip",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Donepezil",
+          "status": "given",
+          "amount": "5 mg",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "dd-033",
+      "line": "Lipitor last night.",
+      "persona": "daughter",
+      "style": "clipped",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Atorvastatin",
+          "status": "given",
+          "time": {
+            "day": "2026-11-18",
+            "part": "night"
+          }
+        }
+      ],
+      "reviewed": true,
+      "sorted": {
+        "as": "bug",
+        "item": "B-2205"
+      }
+    },
+    {
+      "id": "dd-034",
+      "line": "Donepezil, 8:15 AM.",
+      "persona": "caretaker",
+      "style": "clipped",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Donepezil",
+          "status": "given",
+          "time": {
+            "day": "2026-11-19",
+            "at": "08:15"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2205"
+      }
+    },
+    {
+      "id": "dd-035",
+      "line": "Latanoprost yesterday evening.",
+      "persona": "grandfather",
+      "style": "clipped",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Latanoprost",
+          "status": "given",
+          "time": {
+            "day": "2026-11-18",
+            "part": "evening"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2205"
+      }
+    },
+    {
+      "id": "dd-036",
+      "line": "Lactulose at thirteen hundred.",
+      "persona": "nurse",
+      "style": "clipped",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lactulose",
+          "status": "given",
+          "time": {
+            "day": "2026-11-19",
+            "at": "13:00"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2205"
+      }
+    },
+    {
+      "id": "dd-037",
+      "line": "Mom had her metformin at seven thirty this morning.",
+      "persona": "daughter",
+      "style": "sentence",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Metformin",
+          "status": "given",
+          "time": {
+            "day": "2026-11-19",
+            "at": "07:30"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-038",
+      "line": "The furosemide was given with the morning meds at eight o'clock.",
+      "persona": "caretaker",
+      "style": "sentence",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Furosemide",
+          "status": "given",
+          "time": {
+            "day": "2026-11-19",
+            "at": "08:00"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2214"
+      }
+    },
+    {
+      "id": "dd-039",
+      "line": "I gave my wife her Tylenol about an hour ago.",
+      "persona": "grandfather",
+      "style": "sentence",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Acetaminophen",
+          "status": "given",
+          "time": {
+            "day": "2026-11-19",
+            "at": "14:20"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2208"
+      }
+    },
+    {
+      "id": "dd-040",
+      "line": "She had a dose of lisinopril on Tuesday.",
+      "persona": "nurse",
+      "style": "sentence",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lisinopril",
+          "status": "given",
+          "time": {
+            "day": "2026-11-17"
+          }
+        }
+      ]
+    },
+    {
+      "id": "dd-041",
+      "line": "Oh shoot, I never wrote this down, Mom had the lactulose last night, sorry everybody.",
+      "persona": "daughter",
+      "style": "chatty",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lactulose",
+          "status": "given",
+          "time": {
+            "day": "2026-11-18",
+            "part": "night"
+          }
+        }
+      ],
+      "reviewed": true,
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-042",
+      "line": "Okay, let me catch up my notes here, um, the atorvastatin was at nine ten PM yesterday.",
+      "persona": "caretaker",
+      "style": "chatty",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Atorvastatin",
+          "status": "given",
+          "time": {
+            "day": "2026-11-18",
+            "at": "21:10"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-043",
+      "line": "Let's see now, what day is it, Thursday, well she had that donepezil this morning, I remember the toast was burning.",
+      "persona": "grandfather",
+      "style": "chatty",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Donepezil",
+          "status": "given",
+          "time": {
+            "day": "2026-11-19",
+            "part": "morning"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-044",
+      "line": "So I popped in for a cup of tea and, you know me, did her latanoprost half an hour ago.",
+      "persona": "nurse",
+      "style": "chatty",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Latanoprost",
+          "status": "given",
+          "time": {
+            "day": "2026-11-19",
+            "at": "14:50"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-045",
+      "line": "Lisinopril at nine, no wait, ten this morning.",
+      "persona": "daughter",
+      "style": "slip",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lisinopril",
+          "status": "given",
+          "time": {
+            "day": "2026-11-19",
+            "at": "10:00"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "dd-046",
+      "line": "Met foreman was given at 8:05 AM.",
+      "persona": "caretaker",
+      "style": "slip",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Metformin",
+          "status": "given",
+          "time": {
+            "day": "2026-11-19",
+            "at": "08:05"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-047",
+      "line": "She took the lay six around noon, yes, twelve o'clock noon.",
+      "persona": "grandfather",
+      "style": "slip",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Furosemide",
+          "status": "given",
+          "time": {
+            "day": "2026-11-19",
+            "at": "12:00"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-048",
+      "line": "A seat a minute fin given at fourteen hundred.",
+      "persona": "nurse",
+      "style": "slip",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Acetaminophen",
+          "status": "given",
+          "time": {
+            "day": "2026-11-19",
+            "at": "14:00"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-049",
+      "line": "Lasix, puffy ankles.",
+      "persona": "daughter",
+      "style": "clipped",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Furosemide",
+          "status": "given",
+          "note": "puffy ankles",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2205"
+      }
+    },
+    {
+      "id": "dd-050",
+      "line": "Acetaminophen for knee pain.",
+      "persona": "caretaker",
+      "style": "clipped",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Acetaminophen",
+          "status": "given",
+          "note": "for knee pain",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2205"
+      }
+    },
+    {
+      "id": "dd-051",
+      "line": "Lactulose, she's bunged up.",
+      "persona": "grandfather",
+      "style": "clipped",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lactulose",
+          "status": "given",
+          "note": "she's bunged up",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2205"
+      }
+    },
+    {
+      "id": "dd-052",
+      "line": "Metformin with food.",
+      "persona": "nurse",
+      "style": "clipped",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Metformin",
+          "status": "given",
+          "note": "with food",
+          "time": "now"
+        }
+      ],
+      "reviewed": true,
+      "sorted": {
+        "as": "bug",
+        "item": "B-2205"
+      }
+    },
+    {
+      "id": "dd-053",
+      "line": "I did Mom's latanoprost and her left eye watered a lot afterward.",
+      "persona": "daughter",
+      "style": "sentence",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Latanoprost",
+          "status": "given",
+          "note": "her left eye watered a lot afterward",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-054",
+      "line": "The lisinopril was taken with a full glass of water.",
+      "persona": "caretaker",
+      "style": "sentence",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lisinopril",
+          "status": "given",
+          "note": "with a full glass of water",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2208"
+      }
+    },
+    {
+      "id": "dd-055",
+      "line": "She had her Lipitor crushed up in applesauce.",
+      "persona": "grandfather",
+      "style": "sentence",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Atorvastatin",
+          "status": "given",
+          "note": "crushed up in applesauce",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-056",
+      "line": "Donepezil was given with a snack because it upsets her stomach.",
+      "persona": "nurse",
+      "style": "sentence",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Donepezil",
+          "status": "given",
+          "note": "with a snack because it upsets her stomach",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2208"
+      }
+    },
+    {
+      "id": "dd-057",
+      "line": "So Mom's got one of her headaches again, ugh, I just gave her the Tylenol for it.",
+      "persona": "daughter",
+      "style": "chatty",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Acetaminophen",
+          "status": "given",
+          "note": "for one of her headaches",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2211"
+      }
+    },
+    {
+      "id": "dd-058",
+      "line": "Alright, so, the lactulose, I mixed it into some orange juice and honestly that went down much better.",
+      "persona": "caretaker",
+      "style": "chatty",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lactulose",
+          "status": "given",
+          "note": "mixed into some orange juice, went down much better",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-059",
+      "line": "Well, she took the lisinopril, and I'll tell you, she coughed a good deal after it, poor thing.",
+      "persona": "grandfather",
+      "style": "chatty",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lisinopril",
+          "status": "given",
+          "note": "she coughed a good deal after it",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2211"
+      }
+    },
+    {
+      "id": "dd-060",
+      "line": "Okay friends, gave the furosemide because her legs are up like balloons, two plus pitting if anyone's asking.",
+      "persona": "nurse",
+      "style": "chatty",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Furosemide",
+          "status": "given",
+          "note": "because her legs are up like balloons, two plus pitting",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2211"
+      }
+    },
+    {
+      "id": "dd-061",
+      "line": "Gave Mom a tour of a statin with her yogurt.",
+      "persona": "daughter",
+      "style": "slip",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Atorvastatin",
+          "status": "given",
+          "note": "with her yogurt",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-062",
+      "line": "Donepezil given with pudding, sorry, with applesauce, she has trouble swallowing it.",
+      "persona": "caretaker",
+      "style": "slip",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Donepezil",
+          "status": "given",
+          "note": "with applesauce, she has trouble swallowing it",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "dd-063",
+      "line": "She had the met for men with her her oatmeal.",
+      "persona": "grandfather",
+      "style": "slip",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Metformin",
+          "status": "given",
+          "note": "with her oatmeal",
+          "time": "now"
+        }
+      ],
+      "reviewed": true,
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-064",
+      "line": "Latin oh prost instilled, mild read nests in the right eye.",
+      "persona": "nurse",
+      "style": "slip",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Latanoprost",
+          "status": "given",
+          "note": "mild redness in the right eye",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-065",
+      "line": "Gave donepezil.",
+      "persona": "daughter",
+      "style": "clipped",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Donepezil",
+          "status": "given",
+          "time": "now"
+        }
+      ]
+    },
+    {
+      "id": "dd-066",
+      "line": "Latanoprost administered.",
+      "persona": "caretaker",
+      "style": "clipped",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Latanoprost",
+          "status": "given",
+          "time": "now"
+        }
+      ]
+    },
+    {
+      "id": "dd-067",
+      "line": "Metformin, she took it.",
+      "persona": "grandfather",
+      "style": "clipped",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Metformin",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2213"
+      }
+    },
+    {
+      "id": "dd-068",
+      "line": "Lisinopril given.",
+      "persona": "nurse",
+      "style": "clipped",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lisinopril",
+          "status": "given",
+          "time": "now"
+        }
+      ]
+    },
+    {
+      "id": "dd-069",
+      "line": "I just gave Mom her Tylenol.",
+      "persona": "daughter",
+      "style": "sentence",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Acetaminophen",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2208"
+      }
+    },
+    {
+      "id": "dd-070",
+      "line": "The client has taken her atorvastatin.",
+      "persona": "caretaker",
+      "style": "sentence",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Atorvastatin",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "reviewed": true,
+      "sorted": {
+        "as": "bug",
+        "item": "B-2208"
+      }
+    },
+    {
+      "id": "dd-071",
+      "line": "My wife swallowed her Lasix.",
+      "persona": "grandfather",
+      "style": "sentence",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Furosemide",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-072",
+      "line": "Her lactulose has been administered.",
+      "persona": "nurse",
+      "style": "sentence",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lactulose",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2208"
+      }
+    },
+    {
+      "id": "dd-073",
+      "line": "Okay, eye drops, I gave her the latanoprost, and now I really have to get back to work.",
+      "persona": "daughter",
+      "style": "chatty",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Latanoprost",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "reviewed": true,
+      "sorted": {
+        "as": "bug",
+        "item": "B-2211"
+      }
+    },
+    {
+      "id": "dd-074",
+      "line": "Just so everybody's on the same page, um, yes, the donepezil has been given, all good here.",
+      "persona": "caretaker",
+      "style": "chatty",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Donepezil",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2211"
+      }
+    },
+    {
+      "id": "dd-075",
+      "line": "My granddaughter says talk to it, so I'm talking, I gave her that sticky syrup, the lactulose.",
+      "persona": "grandfather",
+      "style": "chatty",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lactulose",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2216"
+      }
+    },
+    {
+      "id": "dd-076",
+      "line": "Right, so, Lipitor's been given, I watched her swallow it, old habits you know.",
+      "persona": "nurse",
+      "style": "chatty",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Atorvastatin",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-077",
+      "line": "Mom took her met for men.",
+      "persona": "daughter",
+      "style": "slip",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Metformin",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-078",
+      "line": "The fur oh semi has been given given.",
+      "persona": "caretaker",
+      "style": "slip",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Furosemide",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-079",
+      "line": "I gave her the, what is it, the Lipi, no, the lisinopril.",
+      "persona": "grandfather",
+      "style": "slip",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lisinopril",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "dd-080",
+      "line": "Patient was given Thailand all.",
+      "persona": "nurse",
+      "style": "slip",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Acetaminophen",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-081",
+      "line": "Forgot lactulose.",
+      "persona": "daughter",
+      "style": "clipped",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lactulose",
+          "status": "skipped",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2210"
+      }
+    },
+    {
+      "id": "dd-082",
+      "line": "Metformin not given.",
+      "persona": "caretaker",
+      "style": "clipped",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Metformin",
+          "status": "skipped",
+          "time": "now"
+        }
+      ]
+    },
+    {
+      "id": "dd-083",
+      "line": "Missed the donepezil.",
+      "persona": "grandfather",
+      "style": "clipped",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Donepezil",
+          "status": "skipped",
+          "time": "now"
+        }
+      ]
+    },
+    {
+      "id": "dd-084",
+      "line": "Furosemide held.",
+      "persona": "nurse",
+      "style": "clipped",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Furosemide",
+          "status": "skipped",
+          "time": "now"
+        }
+      ],
+      "reviewed": true
+    },
+    {
+      "id": "dd-085",
+      "line": "I completely forgot to give Mom her lisinopril.",
+      "persona": "daughter",
+      "style": "sentence",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lisinopril",
+          "status": "skipped",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2208"
+      }
+    },
+    {
+      "id": "dd-086",
+      "line": "The latanoprost drops were missed.",
+      "persona": "caretaker",
+      "style": "sentence",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Latanoprost",
+          "status": "skipped",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2208"
+      }
+    },
+    {
+      "id": "dd-087",
+      "line": "We left out her Lipitor.",
+      "persona": "grandfather",
+      "style": "sentence",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Atorvastatin",
+          "status": "skipped",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2210"
+      }
+    },
+    {
+      "id": "dd-088",
+      "line": "I held her dose of acetaminophen.",
+      "persona": "nurse",
+      "style": "sentence",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Acetaminophen",
+          "status": "skipped",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2208"
+      }
+    },
+    {
+      "id": "dd-089",
+      "line": "Ugh, okay, confession time, the donepezil just didn't happen, my bad.",
+      "persona": "daughter",
+      "style": "chatty",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Donepezil",
+          "status": "skipped",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2210"
+      }
+    },
+    {
+      "id": "dd-090",
+      "line": "So, I want to be upfront about this, the lisinopril got skipped, and I'm noting it so it's on record.",
+      "persona": "caretaker",
+      "style": "chatty",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lisinopril",
+          "status": "skipped",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2211"
+      }
+    },
+    {
+      "id": "dd-091",
+      "line": "I'm an old fool, I tell you, the Tylenol is still sitting there on the counter, she never got it.",
+      "persona": "grandfather",
+      "style": "chatty",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Acetaminophen",
+          "status": "skipped",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2210"
+      }
+    },
+    {
+      "id": "dd-092",
+      "line": "Hey, heads up team, we're calling that metformin a missed dose, it happens to the best of us.",
+      "persona": "nurse",
+      "style": "chatty",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Metformin",
+          "status": "skipped",
+          "time": "now"
+        }
+      ],
+      "reviewed": true,
+      "sorted": {
+        "as": "bug",
+        "item": "B-2211"
+      }
+    },
+    {
+      "id": "dd-093",
+      "line": "I gave, no, I didn't give Mom her Lasix, I skipped it.",
+      "persona": "daughter",
+      "style": "slip",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Furosemide",
+          "status": "skipped",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "dd-094",
+      "line": "The a tour the statin was mist.",
+      "persona": "caretaker",
+      "style": "slip",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Atorvastatin",
+          "status": "skipped",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-095",
+      "line": "I forgot the, I forgot the lactose, the syrup one, lactulose.",
+      "persona": "grandfather",
+      "style": "slip",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lactulose",
+          "status": "skipped",
+          "time": "now"
+        }
+      ],
+      "reviewed": true,
+      "sorted": {
+        "as": "bug",
+        "item": "B-2210"
+      }
+    },
+    {
+      "id": "dd-096",
+      "line": "Late an oprah's drops omitted.",
+      "persona": "nurse",
+      "style": "slip",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Latanoprost",
+          "status": "skipped",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-097",
+      "line": "Mom refused lisinopril.",
+      "persona": "daughter",
+      "style": "clipped",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lisinopril",
+          "status": "refused",
+          "time": "now"
+        }
+      ]
+    },
+    {
+      "id": "dd-098",
+      "line": "Lactulose, client declined.",
+      "persona": "caretaker",
+      "style": "clipped",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lactulose",
+          "status": "refused",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2213"
+      }
+    },
+    {
+      "id": "dd-099",
+      "line": "Won't take the Lipitor.",
+      "persona": "grandfather",
+      "style": "clipped",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Atorvastatin",
+          "status": "refused",
+          "time": "now"
+        }
+      ],
+      "reviewed": true
+    },
+    {
+      "id": "dd-100",
+      "line": "Latanoprost refused.",
+      "persona": "nurse",
+      "style": "clipped",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Latanoprost",
+          "status": "refused",
+          "time": "now"
+        }
+      ]
+    },
+    {
+      "id": "dd-101",
+      "line": "Mom would not take her donepezil.",
+      "persona": "daughter",
+      "style": "sentence",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Donepezil",
+          "status": "refused",
+          "time": "now"
+        }
+      ]
+    },
+    {
+      "id": "dd-102",
+      "line": "I offered the acetaminophen and she declined it.",
+      "persona": "caretaker",
+      "style": "sentence",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Acetaminophen",
+          "status": "refused",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2209"
+      }
+    },
+    {
+      "id": "dd-103",
+      "line": "My wife said no to the metformin.",
+      "persona": "grandfather",
+      "style": "sentence",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Metformin",
+          "status": "refused",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2209"
+      }
+    },
+    {
+      "id": "dd-104",
+      "line": "The patient is refusing her furosemide.",
+      "persona": "nurse",
+      "style": "sentence",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Furosemide",
+          "status": "refused",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2209"
+      }
+    },
+    {
+      "id": "dd-105",
+      "line": "Oh my gosh, I tried, I really tried, but there's no way Mom's taking that metformin, I give up.",
+      "persona": "daughter",
+      "style": "chatty",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Metformin",
+          "status": "refused",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2209"
+      }
+    },
+    {
+      "id": "dd-106",
+      "line": "Okay, so, um, I asked her nicely a few times, but it was a firm no on the Lasix, bless her.",
+      "persona": "caretaker",
+      "style": "chatty",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Furosemide",
+          "status": "refused",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2209"
+      }
+    },
+    {
+      "id": "dd-107",
+      "line": "Fifty years married and she still won't listen to me, wouldn't let me near her with the latanoprost.",
+      "persona": "grandfather",
+      "style": "chatty",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Latanoprost",
+          "status": "refused",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2209"
+      }
+    },
+    {
+      "id": "dd-108",
+      "line": "Well, she gave me the look and clamped her mouth shut, so yeah, donepezil's a refusal, I can't win them all.",
+      "persona": "nurse",
+      "style": "chatty",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Donepezil",
+          "status": "refused",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2209"
+      }
+    },
+    {
+      "id": "dd-109",
+      "line": "Mom refused the lacked you lows.",
+      "persona": "daughter",
+      "style": "slip",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lactulose",
+          "status": "refused",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-110",
+      "line": "She took, correction, she refused the acetaminophen.",
+      "persona": "caretaker",
+      "style": "slip",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Acetaminophen",
+          "status": "refused",
+          "time": "now"
+        }
+      ],
+      "reviewed": true,
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "dd-111",
+      "line": "She won't won't have the license a pill.",
+      "persona": "grandfather",
+      "style": "slip",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lisinopril",
+          "status": "refused",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-112",
+      "line": "Patient reef used a tore vast a tin.",
+      "persona": "nurse",
+      "style": "slip",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Atorvastatin",
+          "status": "refused",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-113",
+      "line": "Latanoprost drops in.",
+      "persona": "daughter",
+      "style": "clipped",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Latanoprost",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2205"
+      }
+    },
+    {
+      "id": "dd-114",
+      "line": "Donepezil dose complete.",
+      "persona": "caretaker",
+      "style": "clipped",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Donepezil",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2205"
+      }
+    },
+    {
+      "id": "dd-115",
+      "line": "The Lasix.",
+      "persona": "grandfather",
+      "style": "clipped",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Furosemide",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "reviewed": true,
+      "sorted": {
+        "as": "bug",
+        "item": "B-2205"
+      }
+    },
+    {
+      "id": "dd-116",
+      "line": "Chart lactulose.",
+      "persona": "nurse",
+      "style": "clipped",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lactulose",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2205"
+      }
+    },
+    {
+      "id": "dd-117",
+      "line": "Can you put down Mom's Lipitor?",
+      "persona": "daughter",
+      "style": "sentence",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Atorvastatin",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-118",
+      "line": "This entry is for her acetaminophen.",
+      "persona": "caretaker",
+      "style": "sentence",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Acetaminophen",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-119",
+      "line": "We have done the metformin.",
+      "persona": "grandfather",
+      "style": "sentence",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Metformin",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-120",
+      "line": "I'm signing off on her lisinopril.",
+      "persona": "nurse",
+      "style": "sentence",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lisinopril",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-121",
+      "line": "Quick one while I'm stirring the soup, um, lactulose, check, that's it, bye.",
+      "persona": "daughter",
+      "style": "chatty",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lactulose",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-122",
+      "line": "Okay, so next on my sheet here is the furosemide, and I'm ticking that one off.",
+      "persona": "caretaker",
+      "style": "chatty",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Furosemide",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-123",
+      "line": "Is it on? Is the little light on? Alright then, donepezil, that's what I came to say.",
+      "persona": "grandfather",
+      "style": "chatty",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Donepezil",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "reviewed": true,
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-124",
+      "line": "Me again, so that's her latanoprost sorted, and she was a star about it as always.",
+      "persona": "nurse",
+      "style": "chatty",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Latanoprost",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-125",
+      "line": "Mom's met for min is done.",
+      "persona": "daughter",
+      "style": "slip",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Metformin",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-126",
+      "line": "Record the latan, excuse me, the atorvastatin.",
+      "persona": "caretaker",
+      "style": "slip",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Atorvastatin",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "reviewed": true,
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "dd-127",
+      "line": "Put down the listen no pill, the the blood pressure one.",
+      "persona": "grandfather",
+      "style": "slip",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lisinopril",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-128",
+      "line": "One dose of I see the men oh fin.",
+      "persona": "nurse",
+      "style": "slip",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Acetaminophen",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-129",
+      "line": "Half a lisinopril.",
+      "persona": "daughter",
+      "style": "clipped",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lisinopril",
+          "status": "given",
+          "amount": "half a tablet",
+          "time": "now"
+        }
+      ]
+    },
+    {
+      "id": "dd-130",
+      "line": "Lactulose, 15 mL.",
+      "persona": "caretaker",
+      "style": "clipped",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lactulose",
+          "status": "given",
+          "amount": "15 ml",
+          "time": "now"
+        }
+      ],
+      "reviewed": true,
+      "sorted": {
+        "as": "bug",
+        "item": "B-2205"
+      }
+    },
+    {
+      "id": "dd-131",
+      "line": "Two Tylenol.",
+      "persona": "grandfather",
+      "style": "clipped",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Acetaminophen",
+          "status": "given",
+          "amount": "2 tablets",
+          "time": "now"
+        }
+      ]
+    },
+    {
+      "id": "dd-132",
+      "line": "Metformin, five hundred milligrams.",
+      "persona": "nurse",
+      "style": "clipped",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Metformin",
+          "status": "given",
+          "amount": "500 mg",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2205"
+      }
+    },
+    {
+      "id": "dd-133",
+      "line": "Mom's had one donepezil pill.",
+      "persona": "daughter",
+      "style": "sentence",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Donepezil",
+          "status": "given",
+          "amount": "1 tablet",
+          "time": "now"
+        }
+      ],
+      "reviewed": true,
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-134",
+      "line": "I placed one drop of latanoprost in each eye.",
+      "persona": "caretaker",
+      "style": "sentence",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Latanoprost",
+          "status": "given",
+          "amount": "1 drop",
+          "note": "in each eye",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-135",
+      "line": "She took one and a half of the Lasix tablets.",
+      "persona": "grandfather",
+      "style": "sentence",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Furosemide",
+          "status": "given",
+          "amount": "1.5 tablets",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-136",
+      "line": "She's had two tabs of atorvastatin.",
+      "persona": "nurse",
+      "style": "sentence",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Atorvastatin",
+          "status": "given",
+          "amount": "2 tablets",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-137",
+      "line": "Hi, okay, super quick, one Lipitor for Mom, just the one, love you all.",
+      "persona": "daughter",
+      "style": "chatty",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Atorvastatin",
+          "status": "given",
+          "amount": "1 tablet",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-138",
+      "line": "Let me just read it off the bottle so I get this right, that was five hundred milligrams of the acetaminophen, so a single tablet.",
+      "persona": "caretaker",
+      "style": "chatty",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Acetaminophen",
+          "status": "given",
+          "amount": "1 tablet",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-139",
+      "line": "I poured her out a tablespoon of the lactulose, and it's like pouring honey, I swear.",
+      "persona": "grandfather",
+      "style": "chatty",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lactulose",
+          "status": "given",
+          "amount": "1 tablespoon",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-140",
+      "line": "So, you know, nothing exciting to report, she's had her ten milligrams of lisinopril and we're having a gossip.",
+      "persona": "nurse",
+      "style": "chatty",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lisinopril",
+          "status": "given",
+          "amount": "10 mg",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-141",
+      "line": "One for a semi tablet for Mom.",
+      "persona": "daughter",
+      "style": "slip",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Furosemide",
+          "status": "given",
+          "amount": "1 tablet",
+          "time": "now"
+        }
+      ],
+      "reviewed": true,
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-142",
+      "line": "Metformin, one tablet, I'm sorry, that should be two tablets.",
+      "persona": "caretaker",
+      "style": "slip",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Metformin",
+          "status": "given",
+          "amount": "2 tablets",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "dd-143",
+      "line": "I put one drip, one drop of the lots of frost in.",
+      "persona": "grandfather",
+      "style": "slip",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Latanoprost",
+          "status": "given",
+          "amount": "1 drop",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-144",
+      "line": "Dawn at pez ill, five milligrams PO.",
+      "persona": "nurse",
+      "style": "slip",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Donepezil",
+          "status": "given",
+          "amount": "5 mg",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-145",
+      "line": "Tylenol twenty minutes ago.",
+      "persona": "daughter",
+      "style": "clipped",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Acetaminophen",
+          "status": "given",
+          "time": {
+            "day": "2026-11-19",
+            "at": "15:00"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2205"
+      }
+    },
+    {
+      "id": "dd-146",
+      "line": "Lisinopril, Wednesday, 8:00 AM.",
+      "persona": "caretaker",
+      "style": "clipped",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lisinopril",
+          "status": "given",
+          "time": {
+            "day": "2026-11-18",
+            "at": "08:00"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2205"
+      }
+    },
+    {
+      "id": "dd-147",
+      "line": "Metformin this morning.",
+      "persona": "grandfather",
+      "style": "clipped",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Metformin",
+          "status": "given",
+          "time": {
+            "day": "2026-11-19",
+            "part": "morning"
+          }
+        }
+      ]
+    },
+    {
+      "id": "dd-148",
+      "line": "Furosemide, oh eight thirty.",
+      "persona": "nurse",
+      "style": "clipped",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Furosemide",
+          "status": "given",
+          "time": {
+            "day": "2026-11-19",
+            "at": "08:30"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2205"
+      }
+    },
+    {
+      "id": "dd-149",
+      "line": "I did Mom's latanoprost at quarter past nine last night.",
+      "persona": "daughter",
+      "style": "sentence",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Latanoprost",
+          "status": "given",
+          "time": {
+            "day": "2026-11-18",
+            "at": "21:15"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-150",
+      "line": "She received her lactulose on Monday evening.",
+      "persona": "caretaker",
+      "style": "sentence",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lactulose",
+          "status": "given",
+          "time": {
+            "day": "2026-11-16",
+            "part": "evening"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-151",
+      "line": "My wife had the donepezil yesterday.",
+      "persona": "grandfather",
+      "style": "sentence",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Donepezil",
+          "status": "given",
+          "time": {
+            "day": "2026-11-18"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-152",
+      "line": "Atorvastatin was given with yesterday's bedtime meds at twenty one hundred.",
+      "persona": "nurse",
+      "style": "sentence",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Atorvastatin",
+          "status": "given",
+          "time": {
+            "day": "2026-11-18",
+            "at": "21:00"
+          }
+        }
+      ],
+      "reviewed": true,
+      "sorted": {
+        "as": "bug",
+        "item": "B-2214"
+      }
+    },
+    {
+      "id": "dd-153",
+      "line": "Okay I'm in the car so bear with me, Mom had her donepezil at like six forty five this morning, way too early for both of us.",
+      "persona": "daughter",
+      "style": "chatty",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Donepezil",
+          "status": "given",
+          "time": {
+            "day": "2026-11-19",
+            "at": "06:45"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-154",
+      "line": "So, um, I looked back at my watch and the metformin would have been two hours ago, let's go with that.",
+      "persona": "caretaker",
+      "style": "chatty",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Metformin",
+          "status": "given",
+          "time": {
+            "day": "2026-11-19",
+            "at": "13:20"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-155",
+      "line": "Now my son tells me to write these down, so, the lisinopril, that was Sunday morning, before the football.",
+      "persona": "grandfather",
+      "style": "chatty",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lisinopril",
+          "status": "given",
+          "time": {
+            "day": "2026-11-15",
+            "part": "morning"
+          }
+        }
+      ],
+      "reviewed": true,
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-156",
+      "line": "Bit of late charting, don't tell my old boss, lactulose went in yesterday at nineteen thirty.",
+      "persona": "nurse",
+      "style": "chatty",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lactulose",
+          "status": "given",
+          "time": {
+            "day": "2026-11-18",
+            "at": "19:30"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-157",
+      "line": "Latin a post for Mom last last night.",
+      "persona": "daughter",
+      "style": "slip",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Latanoprost",
+          "status": "given",
+          "time": {
+            "day": "2026-11-18",
+            "part": "night"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-158",
+      "line": "Atorvastatin was taken Monday, let me correct that, Tuesday at 9 PM.",
+      "persona": "caretaker",
+      "style": "slip",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Atorvastatin",
+          "status": "given",
+          "time": {
+            "day": "2026-11-17",
+            "at": "21:00"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "dd-159",
+      "line": "She had her laces pill at ten o'clock this morning, the water pill.",
+      "persona": "grandfather",
+      "style": "slip",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Furosemide",
+          "status": "given",
+          "time": {
+            "day": "2026-11-19",
+            "at": "10:00"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-160",
+      "line": "Tile an all was given for tea five minutes ago.",
+      "persona": "nurse",
+      "style": "slip",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Acetaminophen",
+          "status": "given",
+          "time": {
+            "day": "2026-11-19",
+            "at": "14:35"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-161",
+      "line": "Lipitor, with milk.",
+      "persona": "daughter",
+      "style": "clipped",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Atorvastatin",
+          "status": "given",
+          "note": "with milk",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2205"
+      }
+    },
+    {
+      "id": "dd-162",
+      "line": "Latanoprost, slight stinging reported.",
+      "persona": "caretaker",
+      "style": "clipped",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Latanoprost",
+          "status": "given",
+          "note": "slight stinging reported",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2205"
+      }
+    },
+    {
+      "id": "dd-163",
+      "line": "Lisinopril, hid it in jam.",
+      "persona": "grandfather",
+      "style": "clipped",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lisinopril",
+          "status": "given",
+          "note": "hid it in jam",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2205"
+      }
+    },
+    {
+      "id": "dd-164",
+      "line": "Lactulose for constipation.",
+      "persona": "nurse",
+      "style": "clipped",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lactulose",
+          "status": "given",
+          "note": "for constipation",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2205"
+      }
+    },
+    {
+      "id": "dd-165",
+      "line": "Mom needed Tylenol because her back is killing her.",
+      "persona": "daughter",
+      "style": "sentence",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Acetaminophen",
+          "status": "given",
+          "note": "because her back is killing her",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-166",
+      "line": "Metformin was given and she felt a little nauseous afterwards.",
+      "persona": "caretaker",
+      "style": "sentence",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Metformin",
+          "status": "given",
+          "note": "she felt a little nauseous afterwards",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2212"
+      }
+    },
+    {
+      "id": "dd-167",
+      "line": "I gave her the Lasix since her shoes wouldn't go on.",
+      "persona": "grandfather",
+      "style": "sentence",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Furosemide",
+          "status": "given",
+          "note": "since her shoes wouldn't go on",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2208"
+      }
+    },
+    {
+      "id": "dd-168",
+      "line": "She had her donepezil and tolerated it well with no nausea.",
+      "persona": "nurse",
+      "style": "sentence",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Donepezil",
+          "status": "given",
+          "note": "tolerated it well with no nausea",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-169",
+      "line": "So Mom had her metformin with, don't judge me, leftover pancakes.",
+      "persona": "daughter",
+      "style": "chatty",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Metformin",
+          "status": "given",
+          "note": "with leftover pancakes",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-170",
+      "line": "Okay, donepezil, and I do want to mention, just so it's noted, she needed a lot of reminding to swallow.",
+      "persona": "caretaker",
+      "style": "chatty",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Donepezil",
+          "status": "given",
+          "note": "she needed a lot of reminding to swallow",
+          "time": "now"
+        }
+      ],
+      "reviewed": true,
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-171",
+      "line": "Well, her hip's been giving her what for, so I went and got the Tylenol, that usually does the trick.",
+      "persona": "grandfather",
+      "style": "chatty",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Acetaminophen",
+          "status": "given",
+          "note": "her hip's been giving her what for",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-172",
+      "line": "Did her latanoprost, and let me tell you, it took three goes because she kept blinking, bless her heart.",
+      "persona": "nurse",
+      "style": "chatty",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Latanoprost",
+          "status": "given",
+          "note": "took three goes because she kept blinking",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-173",
+      "line": "Lactose syrup for Mom, I mean lactulose, she hasn't gone in three days.",
+      "persona": "daughter",
+      "style": "slip",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lactulose",
+          "status": "given",
+          "note": "she hasn't gone in three days",
+          "time": "now"
+        }
+      ],
+      "reviewed": true,
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "dd-174",
+      "line": "Lie sin oh pril given, she was a little busy, dizzy, after standing up.",
+      "persona": "caretaker",
+      "style": "slip",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lisinopril",
+          "status": "given",
+          "note": "she was a little dizzy after standing up",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-175",
+      "line": "She had the lipid door with a with a biscuit.",
+      "persona": "grandfather",
+      "style": "slip",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Atorvastatin",
+          "status": "given",
+          "note": "with a biscuit",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-176",
+      "line": "Furosemide for shortness of breadth.",
+      "persona": "nurse",
+      "style": "slip",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Furosemide",
+          "status": "given",
+          "note": "for shortness of breath",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2205"
+      }
+    },
+    {
+      "id": "dd-177",
+      "line": "Gave Mom Lasix at noon.",
+      "persona": "daughter",
+      "style": "clipped",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Furosemide",
+          "status": "given",
+          "time": {
+            "day": "2026-11-19",
+            "at": "12:00"
+          }
+        }
+      ],
+      "reviewed": true
+    },
+    {
+      "id": "dd-178",
+      "line": "Metformin taken, one tablet.",
+      "persona": "caretaker",
+      "style": "clipped",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Metformin",
+          "status": "given",
+          "amount": "1 tablet",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2213"
+      }
+    },
+    {
+      "id": "dd-179",
+      "line": "Took Lipitor with pudding.",
+      "persona": "grandfather",
+      "style": "clipped",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Atorvastatin",
+          "status": "given",
+          "note": "with pudding",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "dd-180",
+      "line": "Donepezil given, ten milligrams.",
+      "persona": "nurse",
+      "style": "clipped",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Donepezil",
+          "status": "given",
+          "amount": "10 mg",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2213"
+      }
+    },
+    {
+      "id": "dd-181",
+      "line": "I gave Mom her lactulose yesterday around seven PM.",
+      "persona": "daughter",
+      "style": "sentence",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lactulose",
+          "status": "given",
+          "time": {
+            "day": "2026-11-18",
+            "at": "19:00"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2214"
+      }
+    },
+    {
+      "id": "dd-182",
+      "line": "The lisinopril was given at 8:20 this morning.",
+      "persona": "caretaker",
+      "style": "sentence",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lisinopril",
+          "status": "given",
+          "time": {
+            "day": "2026-11-19",
+            "at": "08:20"
+          }
+        }
+      ]
+    },
+    {
+      "id": "dd-183",
+      "line": "I have given her two drops of the latanoprost.",
+      "persona": "grandfather",
+      "style": "sentence",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Latanoprost",
+          "status": "given",
+          "amount": "2 drops",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2208"
+      }
+    },
+    {
+      "id": "dd-184",
+      "line": "I gave her acetaminophen PRN for a low grade fever.",
+      "persona": "nurse",
+      "style": "sentence",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Acetaminophen",
+          "status": "given",
+          "note": "PRN for a low grade fever",
+          "time": "now"
+        }
+      ],
+      "reviewed": true,
+      "sorted": {
+        "as": "bug",
+        "item": "B-2208"
+      }
+    },
+    {
+      "id": "dd-185",
+      "line": "Okay phew, she took the lisinopril, only because I bribed her with a cookie, whatever works, right?",
+      "persona": "daughter",
+      "style": "chatty",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lisinopril",
+          "status": "given",
+          "note": "bribed her with a cookie",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2211"
+      }
+    },
+    {
+      "id": "dd-186",
+      "line": "Right, so, for the record, I did give the atorvastatin last night, I just didn't get a chance to put it in.",
+      "persona": "caretaker",
+      "style": "chatty",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Atorvastatin",
+          "status": "given",
+          "time": {
+            "day": "2026-11-18",
+            "part": "night"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2211"
+      }
+    },
+    {
+      "id": "dd-187",
+      "line": "Well I got the Lasix into her, one tablet, and she only called me a nag twice.",
+      "persona": "grandfather",
+      "style": "chatty",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Furosemide",
+          "status": "given",
+          "amount": "1 tablet",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-188",
+      "line": "Hiya, just dropping a note, she's taken her metformin, that was about ten minutes ago, and the kettle's on.",
+      "persona": "nurse",
+      "style": "chatty",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Metformin",
+          "status": "given",
+          "time": {
+            "day": "2026-11-19",
+            "at": "15:10"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2213"
+      }
+    },
+    {
+      "id": "dd-189",
+      "line": "I gave Mom Donna pencil at eight, no, nine this morning.",
+      "persona": "daughter",
+      "style": "slip",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Donepezil",
+          "status": "given",
+          "time": {
+            "day": "2026-11-19",
+            "at": "09:00"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-190",
+      "line": "Acetaminophen given for her sore solder, shoulder.",
+      "persona": "caretaker",
+      "style": "slip",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Acetaminophen",
+          "status": "given",
+          "note": "for her sore shoulder",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "dd-191",
+      "line": "I gave her fifty, no, fifteen of the lack the lows, fifteen milliliters.",
+      "persona": "grandfather",
+      "style": "slip",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lactulose",
+          "status": "given",
+          "amount": "15 ml",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-192",
+      "line": "Gave lat and a prost, won drop.",
+      "persona": "nurse",
+      "style": "slip",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Latanoprost",
+          "status": "given",
+          "amount": "1 drop",
+          "time": "now"
+        }
+      ],
+      "reviewed": true,
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-193",
+      "line": "Skipped metformin, not eating.",
+      "persona": "daughter",
+      "style": "clipped",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Metformin",
+          "status": "skipped",
+          "note": "not eating",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2212"
+      }
+    },
+    {
+      "id": "dd-194",
+      "line": "Acetaminophen withheld, no pain.",
+      "persona": "caretaker",
+      "style": "clipped",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Acetaminophen",
+          "status": "skipped",
+          "note": "no pain",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2212"
+      }
+    },
+    {
+      "id": "dd-195",
+      "line": "Forgot latanoprost last night.",
+      "persona": "grandfather",
+      "style": "clipped",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Latanoprost",
+          "status": "skipped",
+          "time": {
+            "day": "2026-11-18",
+            "part": "night"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2210"
+      }
+    },
+    {
+      "id": "dd-196",
+      "line": "Lisinopril held, patient dizzy.",
+      "persona": "nurse",
+      "style": "clipped",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lisinopril",
+          "status": "skipped",
+          "note": "patient dizzy",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2212"
+      }
+    },
+    {
+      "id": "dd-197",
+      "line": "We skipped Mom's Lasix because we had a long drive.",
+      "persona": "daughter",
+      "style": "sentence",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Furosemide",
+          "status": "skipped",
+          "note": "because we had a long drive",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2208"
+      }
+    },
+    {
+      "id": "dd-198",
+      "line": "The donepezil was missed on Tuesday night.",
+      "persona": "caretaker",
+      "style": "sentence",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Donepezil",
+          "status": "skipped",
+          "time": {
+            "day": "2026-11-17",
+            "part": "night"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2214"
+      }
+    },
+    {
+      "id": "dd-199",
+      "line": "I didn't give her the lactulose because her stomach was already loose.",
+      "persona": "grandfather",
+      "style": "sentence",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lactulose",
+          "status": "skipped",
+          "note": "because her stomach was already loose",
+          "time": "now"
+        }
+      ],
+      "reviewed": true,
+      "sorted": {
+        "as": "bug",
+        "item": "B-2208"
+      }
+    },
+    {
+      "id": "dd-200",
+      "line": "Her atorvastatin is on hold per Dr. Lee.",
+      "persona": "nurse",
+      "style": "sentence",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Atorvastatin",
+          "status": "skipped",
+          "note": "on hold per Dr. Lee",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2208"
+      }
+    },
+    {
+      "id": "dd-201",
+      "line": "Okay so no latanoprost for Mom, the bottle's empty and the pharmacy's being the pharmacy.",
+      "persona": "daughter",
+      "style": "chatty",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Latanoprost",
+          "status": "skipped",
+          "note": "the bottle's empty",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2210"
+      }
+    },
+    {
+      "id": "dd-202",
+      "line": "Um, let me see, I'm going over yesterday evening's chart, and it looks like the lactulose was never given, so I'm marking that.",
+      "persona": "caretaker",
+      "style": "chatty",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lactulose",
+          "status": "skipped",
+          "time": {
+            "day": "2026-11-18",
+            "part": "evening"
+          }
+        }
+      ],
+      "reviewed": true,
+      "sorted": {
+        "as": "bug",
+        "item": "B-2211"
+      }
+    },
+    {
+      "id": "dd-203",
+      "line": "She was sleeping so peacefully, I hadn't the heart to wake her, so the Lipitor got left, you understand.",
+      "persona": "grandfather",
+      "style": "chatty",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Atorvastatin",
+          "status": "skipped",
+          "note": "she was sleeping",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2210"
+      }
+    },
+    {
+      "id": "dd-204",
+      "line": "So, between you and me, nobody gave the donepezil on Monday, I checked the pill box and it's still in there.",
+      "persona": "nurse",
+      "style": "chatty",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Donepezil",
+          "status": "skipped",
+          "time": {
+            "day": "2026-11-16"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2216"
+      }
+    },
+    {
+      "id": "dd-205",
+      "line": "Skip the Tylenol, I mean I skipped it, Mom's feverish gone.",
+      "persona": "daughter",
+      "style": "slip",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Acetaminophen",
+          "status": "skipped",
+          "note": "fever is gone",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "dd-206",
+      "line": "Few rows a mide was not given at the noon round.",
+      "persona": "caretaker",
+      "style": "slip",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Furosemide",
+          "status": "skipped",
+          "time": {
+            "day": "2026-11-19",
+            "at": "12:00"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-207",
+      "line": "We missed the met farming yesterday, no, not yesterday, this morning.",
+      "persona": "grandfather",
+      "style": "slip",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Metformin",
+          "status": "skipped",
+          "time": {
+            "day": "2026-11-19",
+            "part": "morning"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-208",
+      "line": "Held her lie sinner pill, pressure too low low.",
+      "persona": "nurse",
+      "style": "slip",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lisinopril",
+          "status": "skipped",
+          "note": "pressure too low",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-209",
+      "line": "Refused donepezil, too sleepy.",
+      "persona": "daughter",
+      "style": "clipped",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Donepezil",
+          "status": "refused",
+          "time": "now"
+        },
+        {
+          "kind": "symptom",
+          "name": "Too sleepy",
+          "time": "now"
+        }
+      ],
+      "reviewed": true,
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "dd-210",
+      "line": "Furosemide refused, 8:10 AM.",
+      "persona": "caretaker",
+      "style": "clipped",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Furosemide",
+          "status": "refused",
+          "time": {
+            "day": "2026-11-19",
+            "at": "08:10"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2213"
+      }
+    },
+    {
+      "id": "dd-211",
+      "line": "No lactulose, she hates the taste.",
+      "persona": "grandfather",
+      "style": "clipped",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lactulose",
+          "status": "refused",
+          "note": "she hates the taste",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "question",
+        "ask": "Does \"no <medication>, she hates the taste\" mean she refused it, or that it was skipped?"
+      }
+    },
+    {
+      "id": "dd-212",
+      "line": "Declined acetaminophen, two tabs.",
+      "persona": "nurse",
+      "style": "clipped",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Acetaminophen",
+          "status": "refused",
+          "amount": "2 tablets",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2213"
+      }
+    },
+    {
+      "id": "dd-213",
+      "line": "Mom refused her lisinopril yesterday morning.",
+      "persona": "daughter",
+      "style": "sentence",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lisinopril",
+          "status": "refused",
+          "time": {
+            "day": "2026-11-18",
+            "part": "morning"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2214"
+      }
+    },
+    {
+      "id": "dd-214",
+      "line": "She declined the atorvastatin because of muscle aches.",
+      "persona": "caretaker",
+      "style": "sentence",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Atorvastatin",
+          "status": "refused",
+          "note": "because of muscle aches",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "dd-215",
+      "line": "My wife wouldn't take the metformin because she says it gives her the runs.",
+      "persona": "grandfather",
+      "style": "sentence",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Metformin",
+          "status": "refused",
+          "note": "because she says it gives her the runs",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2208"
+      }
+    },
+    {
+      "id": "dd-216",
+      "line": "She refused latanoprost at twenty one thirty last night.",
+      "persona": "nurse",
+      "style": "sentence",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Latanoprost",
+          "status": "refused",
+          "time": {
+            "day": "2026-11-18",
+            "at": "21:30"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2214"
+      }
+    },
+    {
+      "id": "dd-217",
+      "line": "You guys, she spat the Tylenol right back at me, literally into my hand, so that's a no.",
+      "persona": "daughter",
+      "style": "chatty",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Acetaminophen",
+          "status": "refused",
+          "note": "spat it right back into my hand",
+          "time": "now"
+        }
+      ],
+      "reviewed": true,
+      "sorted": {
+        "as": "bug",
+        "item": "B-2209"
+      }
+    },
+    {
+      "id": "dd-218",
+      "line": "So we had a bit of a time with the latanoprost, she kept pushing my hand away and said no, so I respected that.",
+      "persona": "caretaker",
+      "style": "chatty",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Latanoprost",
+          "status": "refused",
+          "note": "she kept pushing my hand away",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2209"
+      }
+    },
+    {
+      "id": "dd-219",
+      "line": "I'm no doctor, but she says she feels fine without it, so she turned down the metformin, and that was that.",
+      "persona": "grandfather",
+      "style": "chatty",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Metformin",
+          "status": "refused",
+          "note": "she says she feels fine without it",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2209"
+      }
+    },
+    {
+      "id": "dd-220",
+      "line": "Oh, you should have heard her Tuesday evening, wouldn't have the Lipitor for love nor money.",
+      "persona": "nurse",
+      "style": "chatty",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Atorvastatin",
+          "status": "refused",
+          "time": {
+            "day": "2026-11-17",
+            "part": "evening"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2214"
+      }
+    },
+    {
+      "id": "dd-221",
+      "line": "Mom won't drink the lack too loose, says it's two sweet.",
+      "persona": "daughter",
+      "style": "slip",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lactulose",
+          "status": "refused",
+          "note": "says it's too sweet",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-222",
+      "line": "Donepezil refused at 7 PM, pardon me, 8 PM yesterday.",
+      "persona": "caretaker",
+      "style": "slip",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Donepezil",
+          "status": "refused",
+          "time": {
+            "day": "2026-11-18",
+            "at": "20:00"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "dd-223",
+      "line": "She she wouldn't take the listening pril, it makes her cough.",
+      "persona": "grandfather",
+      "style": "slip",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lisinopril",
+          "status": "refused",
+          "note": "it makes her cough",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-224",
+      "line": "Patient refused the lace sticks, states she's up all night peeing.",
+      "persona": "nurse",
+      "style": "slip",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Furosemide",
+          "status": "refused",
+          "note": "states she's up all night peeing",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-225",
+      "line": "Donepezil, check.",
+      "persona": "daughter",
+      "style": "clipped",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Donepezil",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2205"
+      }
+    },
+    {
+      "id": "dd-226",
+      "line": "Log metformin.",
+      "persona": "caretaker",
+      "style": "clipped",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Metformin",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2205"
+      }
+    },
+    {
+      "id": "dd-227",
+      "line": "Eye drops, latanoprost.",
+      "persona": "grandfather",
+      "style": "clipped",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Latanoprost",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2205"
+      }
+    },
+    {
+      "id": "dd-228",
+      "line": "Lisinopril dose, charted.",
+      "persona": "nurse",
+      "style": "clipped",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lisinopril",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2205"
+      }
+    },
+    {
+      "id": "dd-229",
+      "line": "Tylenol is taken care of for Mom.",
+      "persona": "daughter",
+      "style": "sentence",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Acetaminophen",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2208"
+      }
+    },
+    {
+      "id": "dd-230",
+      "line": "I have finished with her lactulose.",
+      "persona": "caretaker",
+      "style": "sentence",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lactulose",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "reviewed": true,
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-231",
+      "line": "I saw to her furosemide.",
+      "persona": "grandfather",
+      "style": "sentence",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Furosemide",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-232",
+      "line": "You can mark the atorvastatin as complete.",
+      "persona": "nurse",
+      "style": "sentence",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Atorvastatin",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-233",
+      "line": "Hey, so, Lasix, that's all I've got for you, the dog's barking, gotta go.",
+      "persona": "daughter",
+      "style": "chatty",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Furosemide",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "reviewed": true,
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-234",
+      "line": "Let's see, where was I, oh yes, lisinopril, I'll get that one in the log for us.",
+      "persona": "caretaker",
+      "style": "chatty",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lisinopril",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-235",
+      "line": "In my day we used a pencil and paper, but fine, lactulose, I hope that's gone in.",
+      "persona": "grandfather",
+      "style": "chatty",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lactulose",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-236",
+      "line": "And that, my dears, is the metformin, easy peasy, no drama to hand over.",
+      "persona": "nurse",
+      "style": "chatty",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Metformin",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-237",
+      "line": "Okay Mom's lip a tour.",
+      "persona": "daughter",
+      "style": "slip",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Atorvastatin",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-238",
+      "line": "Her her latte no prost is complete.",
+      "persona": "caretaker",
+      "style": "slip",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Latanoprost",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-239",
+      "line": "That's her tie lent all seen to.",
+      "persona": "grandfather",
+      "style": "slip",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Acetaminophen",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-240",
+      "line": "Put me down for the metfor, nope, wrong bottle, the donepezil.",
+      "persona": "nurse",
+      "style": "slip",
+      "cell": "medication",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Donepezil",
+          "status": "given",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "dd-241",
+      "line": "Two metformin.",
+      "persona": "daughter",
+      "style": "clipped",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Metformin",
+          "status": "given",
+          "amount": "2 tablets",
+          "time": "now"
+        }
+      ]
+    },
+    {
+      "id": "dd-242",
+      "line": "Latanoprost, one drop per eye.",
+      "persona": "caretaker",
+      "style": "clipped",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Latanoprost",
+          "status": "given",
+          "amount": "1 drop",
+          "note": "per eye",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2205"
+      }
+    },
+    {
+      "id": "dd-243",
+      "line": "Lipitor, just the one pill.",
+      "persona": "grandfather",
+      "style": "clipped",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Atorvastatin",
+          "status": "given",
+          "amount": "1 tablet",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2205"
+      }
+    },
+    {
+      "id": "dd-244",
+      "line": "Lasix, eighty milligrams, PO.",
+      "persona": "nurse",
+      "style": "clipped",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Furosemide",
+          "status": "given",
+          "amount": "80 mg",
+          "time": "now"
+        }
+      ],
+      "reviewed": true,
+      "sorted": {
+        "as": "bug",
+        "item": "B-2205"
+      }
+    },
+    {
+      "id": "dd-245",
+      "line": "Mom only got down half of her lisinopril pill.",
+      "persona": "daughter",
+      "style": "sentence",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lisinopril",
+          "status": "given",
+          "amount": "half a tablet",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-246",
+      "line": "The amount of donepezil she took was two five milligram tablets.",
+      "persona": "caretaker",
+      "style": "sentence",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Donepezil",
+          "status": "given",
+          "amount": "2 tablets",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2208"
+      }
+    },
+    {
+      "id": "dd-247",
+      "line": "I measured her out two teaspoons of lactulose.",
+      "persona": "grandfather",
+      "style": "sentence",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lactulose",
+          "status": "given",
+          "amount": "2 teaspoons",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-248",
+      "line": "Her acetaminophen dose was six hundred and fifty milligrams.",
+      "persona": "nurse",
+      "style": "sentence",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Acetaminophen",
+          "status": "given",
+          "amount": "650 mg",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-249",
+      "line": "Um, I may have squeezed too hard, so Mom ended up with three drops of latanoprost, oops.",
+      "persona": "daughter",
+      "style": "chatty",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Latanoprost",
+          "status": "given",
+          "amount": "3 drops",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-250",
+      "line": "Okay, I've got the little cup here, I filled it right to the ten line, so ten milliliters of lactulose went to her.",
+      "persona": "caretaker",
+      "style": "chatty",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lactulose",
+          "status": "given",
+          "amount": "10 ml",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-251",
+      "line": "These pills are like horse tablets if you ask me, anyhow, one metformin down, only one.",
+      "persona": "grandfather",
+      "style": "chatty",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Metformin",
+          "status": "given",
+          "amount": "1 tablet",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-252",
+      "line": "So I'm standing in her kitchen with my shoes off, living the dream, and that's one tab of donepezil for her ladyship.",
+      "persona": "nurse",
+      "style": "chatty",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Donepezil",
+          "status": "given",
+          "amount": "1 tablet",
+          "time": "now"
+        }
+      ],
+      "reviewed": true,
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-253",
+      "line": "To Tylenol, I mean the number two, two Tylenol for Mom.",
+      "persona": "daughter",
+      "style": "slip",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Acetaminophen",
+          "status": "given",
+          "amount": "2 tablets",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "dd-254",
+      "line": "Furosemide, fourteen milligrams, no, forty milligrams.",
+      "persona": "caretaker",
+      "style": "slip",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Furosemide",
+          "status": "given",
+          "amount": "40 mg",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "dd-255",
+      "line": "One hole tablet of the lizard pril.",
+      "persona": "grandfather",
+      "style": "slip",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lisinopril",
+          "status": "given",
+          "amount": "1 tablet",
+          "time": "now"
+        }
+      ],
+      "reviewed": true,
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-256",
+      "line": "At or the statin, forty milligrams, two two tabs.",
+      "persona": "nurse",
+      "style": "slip",
+      "cell": "amount",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Atorvastatin",
+          "status": "given",
+          "amount": "2 tablets",
+          "note": "forty milligrams",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-257",
+      "line": "Lactulose, yesterday, 6:30 PM.",
+      "persona": "daughter",
+      "style": "clipped",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lactulose",
+          "status": "given",
+          "time": {
+            "day": "2026-11-18",
+            "at": "18:30"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2205"
+      }
+    },
+    {
+      "id": "dd-258",
+      "line": "Acetaminophen, 11:40 AM.",
+      "persona": "caretaker",
+      "style": "clipped",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Acetaminophen",
+          "status": "given",
+          "time": {
+            "day": "2026-11-19",
+            "at": "11:40"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2205"
+      }
+    },
+    {
+      "id": "dd-259",
+      "line": "Lisinopril, quarter to nine this morning.",
+      "persona": "grandfather",
+      "style": "clipped",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lisinopril",
+          "status": "given",
+          "time": {
+            "day": "2026-11-19",
+            "at": "08:45"
+          }
+        }
+      ],
+      "reviewed": true,
+      "sorted": {
+        "as": "bug",
+        "item": "B-2205"
+      }
+    },
+    {
+      "id": "dd-260",
+      "line": "Donepezil, Monday night.",
+      "persona": "nurse",
+      "style": "clipped",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Donepezil",
+          "status": "given",
+          "time": {
+            "day": "2026-11-16",
+            "part": "night"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2205"
+      }
+    },
+    {
+      "id": "dd-261",
+      "line": "Mom took her Lipitor at ten thirty last night.",
+      "persona": "daughter",
+      "style": "sentence",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Atorvastatin",
+          "status": "given",
+          "time": {
+            "day": "2026-11-18",
+            "at": "22:30"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2214"
+      }
+    },
+    {
+      "id": "dd-262",
+      "line": "Metformin was taken during the noon medication round today.",
+      "persona": "caretaker",
+      "style": "sentence",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Metformin",
+          "status": "given",
+          "time": {
+            "day": "2026-11-19",
+            "at": "12:00"
+          }
+        }
+      ],
+      "reviewed": true,
+      "sorted": {
+        "as": "bug",
+        "item": "B-2208"
+      }
+    },
+    {
+      "id": "dd-263",
+      "line": "I put my wife's latanoprost in on Saturday night.",
+      "persona": "grandfather",
+      "style": "sentence",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Latanoprost",
+          "status": "given",
+          "time": {
+            "day": "2026-11-14",
+            "part": "night"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-264",
+      "line": "Her furosemide went in three hours ago.",
+      "persona": "nurse",
+      "style": "sentence",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Furosemide",
+          "status": "given",
+          "time": {
+            "day": "2026-11-19",
+            "at": "12:20"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2215"
+      }
+    },
+    {
+      "id": "dd-265",
+      "line": "I'm so behind on this thing, okay, donepezil for Mom was Tuesday, yeah, Tuesday, I think we had tacos.",
+      "persona": "daughter",
+      "style": "chatty",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Donepezil",
+          "status": "given",
+          "time": {
+            "day": "2026-11-17"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-266",
+      "line": "Alright, one more from my paper notes, um, Wednesday evening she had the atorvastatin, and that's me all caught up.",
+      "persona": "caretaker",
+      "style": "chatty",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Atorvastatin",
+          "status": "given",
+          "time": {
+            "day": "2026-11-18",
+            "part": "evening"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-267",
+      "line": "The clock on the stove said 1:15 PM when she had the Lasix, and that clock's never been wrong.",
+      "persona": "grandfather",
+      "style": "chatty",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Furosemide",
+          "status": "given",
+          "time": {
+            "day": "2026-11-19",
+            "at": "13:15"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-268",
+      "line": "I stayed over on the couch, my poor back, and she had acetaminophen at two thirty this morning, so just be aware.",
+      "persona": "nurse",
+      "style": "chatty",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Acetaminophen",
+          "status": "given",
+          "time": {
+            "day": "2026-11-19",
+            "at": "02:30"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-269",
+      "line": "Mom had met four men yesterday mourning.",
+      "persona": "daughter",
+      "style": "slip",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Metformin",
+          "status": "given",
+          "time": {
+            "day": "2026-11-18",
+            "part": "morning"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-270",
+      "line": "The lisinopril was at was at 9:30, I misspoke, 8:30 this morning.",
+      "persona": "caretaker",
+      "style": "slip",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lisinopril",
+          "status": "given",
+          "time": {
+            "day": "2026-11-19",
+            "at": "08:30"
+          }
+        }
+      ],
+      "reviewed": true,
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "dd-271",
+      "line": "She had the lock to lose on Sunday, no, hold on, Monday.",
+      "persona": "grandfather",
+      "style": "slip",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lactulose",
+          "status": "given",
+          "time": {
+            "day": "2026-11-16"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-272",
+      "line": "Lantana prost went in an our ago.",
+      "persona": "nurse",
+      "style": "slip",
+      "cell": "time",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Latanoprost",
+          "status": "given",
+          "time": {
+            "day": "2026-11-19",
+            "at": "14:20"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-273",
+      "line": "Latanoprost, right eye only.",
+      "persona": "daughter",
+      "style": "clipped",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Latanoprost",
+          "status": "given",
+          "note": "right eye only",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2205"
+      }
+    },
+    {
+      "id": "dd-274",
+      "line": "Furosemide, swelling in both feet.",
+      "persona": "caretaker",
+      "style": "clipped",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Furosemide",
+          "status": "given",
+          "note": "swelling in both feet",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2212"
+      }
+    },
+    {
+      "id": "dd-275",
+      "line": "Donepezil, with her cocoa.",
+      "persona": "grandfather",
+      "style": "clipped",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Donepezil",
+          "status": "given",
+          "note": "with her cocoa",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2205"
+      }
+    },
+    {
+      "id": "dd-276",
+      "line": "Acetaminophen PRN, tooth pain.",
+      "persona": "nurse",
+      "style": "clipped",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Acetaminophen",
+          "status": "given",
+          "note": "tooth pain",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2205"
+      }
+    },
+    {
+      "id": "dd-277",
+      "line": "I gave Mom the lactulose since she's been straining.",
+      "persona": "daughter",
+      "style": "sentence",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lactulose",
+          "status": "given",
+          "note": "since she's been straining",
+          "time": "now"
+        }
+      ],
+      "reviewed": true,
+      "sorted": {
+        "as": "bug",
+        "item": "B-2208"
+      }
+    },
+    {
+      "id": "dd-278",
+      "line": "She took her atorvastatin and complained of sore legs.",
+      "persona": "caretaker",
+      "style": "sentence",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Atorvastatin",
+          "status": "given",
+          "note": "complained of sore legs",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2212"
+      }
+    },
+    {
+      "id": "dd-279",
+      "line": "The lisinopril went down with a bit of banana.",
+      "persona": "grandfather",
+      "style": "sentence",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lisinopril",
+          "status": "given",
+          "note": "with a bit of banana",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-280",
+      "line": "Metformin was given on an empty stomach as she had no appetite.",
+      "persona": "nurse",
+      "style": "sentence",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Metformin",
+          "status": "given",
+          "note": "on an empty stomach as she had no appetite",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2208"
+      }
+    },
+    {
+      "id": "dd-281",
+      "line": "Okay, don't laugh, I had to put Mom's Lipitor in a spoonful of ice cream, but hey, it's in her.",
+      "persona": "daughter",
+      "style": "chatty",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Atorvastatin",
+          "status": "given",
+          "note": "in a spoonful of ice cream",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-282",
+      "line": "So, the metformin, I ended up cutting it into quarters because she was gagging on it, just so you all know.",
+      "persona": "caretaker",
+      "style": "chatty",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Metformin",
+          "status": "given",
+          "note": "cut into quarters because she was gagging on it",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-283",
+      "line": "I did the latanoprost, my hands shake something awful these days, so some of it ran down her cheek I'm afraid.",
+      "persona": "grandfather",
+      "style": "chatty",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Latanoprost",
+          "status": "given",
+          "note": "some of it ran down her cheek",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-284",
+      "line": "Lisinopril's in, oh, and while I'm rambling, she's got that dry tickly cough again with it, worth watching.",
+      "persona": "nurse",
+      "style": "chatty",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lisinopril",
+          "status": "given",
+          "note": "dry tickly cough again with it, worth watching",
+          "time": "now"
+        }
+      ],
+      "reviewed": true,
+      "sorted": {
+        "as": "bug",
+        "item": "B-2204"
+      }
+    },
+    {
+      "id": "dd-285",
+      "line": "Mom had her down a puzzle with, um, toast, no, crackers.",
+      "persona": "daughter",
+      "style": "slip",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Donepezil",
+          "status": "given",
+          "note": "with crackers",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-286",
+      "line": "Lactulose given for constant patient, constipation.",
+      "persona": "caretaker",
+      "style": "slip",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lactulose",
+          "status": "given",
+          "note": "for constipation",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "dd-287",
+      "line": "I gave her tall and all for the for the ache in her neck.",
+      "persona": "grandfather",
+      "style": "slip",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Acetaminophen",
+          "status": "given",
+          "note": "for the ache in her neck",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-288",
+      "line": "Pharaoh's a mide for her edema, left leg worse than write.",
+      "persona": "nurse",
+      "style": "slip",
+      "cell": "reason",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Furosemide",
+          "status": "given",
+          "note": "for her edema, left leg worse than right",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-289",
+      "line": "Gave one lisinopril, eight fifteen this morning.",
+      "persona": "daughter",
+      "style": "clipped",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lisinopril",
+          "status": "given",
+          "amount": "1 tablet",
+          "time": {
+            "day": "2026-11-19",
+            "at": "08:15"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2213"
+      }
+    },
+    {
+      "id": "dd-290",
+      "line": "Donepezil given, one tablet, with yogurt.",
+      "persona": "caretaker",
+      "style": "clipped",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Donepezil",
+          "status": "given",
+          "amount": "1 tablet",
+          "note": "with yogurt",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2213"
+      }
+    },
+    {
+      "id": "dd-291",
+      "line": "Took two Tylenol, bad knee.",
+      "persona": "grandfather",
+      "style": "clipped",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Acetaminophen",
+          "status": "given",
+          "amount": "2 tablets",
+          "note": "bad knee",
+          "time": "now"
+        }
+      ],
+      "reviewed": true,
+      "sorted": {
+        "as": "bug",
+        "item": "B-2212"
+      }
+    },
+    {
+      "id": "dd-292",
+      "line": "Latanoprost given, one drop, twenty one hundred last night.",
+      "persona": "nurse",
+      "style": "clipped",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Latanoprost",
+          "status": "given",
+          "amount": "1 drop",
+          "time": {
+            "day": "2026-11-18",
+            "at": "21:00"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2213"
+      }
+    },
+    {
+      "id": "dd-293",
+      "line": "I gave Mom one metformin at eight forty this morning.",
+      "persona": "daughter",
+      "style": "sentence",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Metformin",
+          "status": "given",
+          "amount": "1 tablet",
+          "time": {
+            "day": "2026-11-19",
+            "at": "08:40"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2214"
+      }
+    },
+    {
+      "id": "dd-294",
+      "line": "At 1:45 PM I administered forty milligrams of furosemide.",
+      "persona": "caretaker",
+      "style": "sentence",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Furosemide",
+          "status": "given",
+          "amount": "40 mg",
+          "time": {
+            "day": "2026-11-19",
+            "at": "13:45"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2217"
+      }
+    },
+    {
+      "id": "dd-295",
+      "line": "She took her Lipitor last night with a glass of warm milk.",
+      "persona": "grandfather",
+      "style": "sentence",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Atorvastatin",
+          "status": "given",
+          "note": "with a glass of warm milk",
+          "time": {
+            "day": "2026-11-18",
+            "part": "night"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "dd-296",
+      "line": "I gave her twenty mils of lactulose because she's had no bowel movement since Monday.",
+      "persona": "nurse",
+      "style": "sentence",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lactulose",
+          "status": "given",
+          "amount": "20 ml",
+          "note": "because she's had no bowel movement since Monday",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2212"
+      }
+    },
+    {
+      "id": "dd-297",
+      "line": "So, winning at life over here, I actually gave Mom the lactulose last night, the full fifteen milliliters.",
+      "persona": "daughter",
+      "style": "chatty",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lactulose",
+          "status": "given",
+          "amount": "15 ml",
+          "time": {
+            "day": "2026-11-18",
+            "part": "night"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2211"
+      }
+    },
+    {
+      "id": "dd-298",
+      "line": "Okay, so I gave the lisinopril a bit late, it was 9:50 this morning, she was still in the shower at eight, no worries though.",
+      "persona": "caretaker",
+      "style": "chatty",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lisinopril",
+          "status": "given",
+          "note": "a bit late, she was still in the shower at eight",
+          "time": {
+            "day": "2026-11-19",
+            "at": "09:50"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2213"
+      }
+    },
+    {
+      "id": "dd-299",
+      "line": "You'll be pleased with me, I gave her the donepezil, one tablet, and that was half past seven this morning, I even set an alarm.",
+      "persona": "grandfather",
+      "style": "chatty",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Donepezil",
+          "status": "given",
+          "amount": "1 tablet",
+          "time": {
+            "day": "2026-11-19",
+            "at": "07:30"
+          }
+        }
+      ],
+      "reviewed": true,
+      "sorted": {
+        "as": "bug",
+        "item": "B-2213"
+      }
+    },
+    {
+      "id": "dd-300",
+      "line": "Right, I've given her one Lasix, her ankles were swallowing her socks, honestly, you should see the marks.",
+      "persona": "nurse",
+      "style": "chatty",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Furosemide",
+          "status": "given",
+          "amount": "1 tablet",
+          "note": "her ankles were swallowing her socks",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2211"
+      }
+    },
+    {
+      "id": "dd-301",
+      "line": "Gave Mom one, no, two a seat of mini fen at one thirty.",
+      "persona": "daughter",
+      "style": "slip",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Acetaminophen",
+          "status": "given",
+          "amount": "2 tablets",
+          "time": {
+            "day": "2026-11-19",
+            "at": "13:30"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-302",
+      "line": "One tablet of mat forming was given with her serial.",
+      "persona": "caretaker",
+      "style": "slip",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Metformin",
+          "status": "given",
+          "amount": "1 tablet",
+          "note": "with her cereal",
+          "time": "now"
+        }
+      ],
+      "reviewed": true,
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-303",
+      "line": "I gave her the a lot of prost drops last night, just won drop.",
+      "persona": "grandfather",
+      "style": "slip",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Latanoprost",
+          "status": "given",
+          "amount": "1 drop",
+          "time": {
+            "day": "2026-11-18",
+            "part": "night"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-304",
+      "line": "Atorvastatin twenty milligrams given yesterday at twenty hundred, correction, twenty two hundred.",
+      "persona": "nurse",
+      "style": "slip",
+      "cell": "given",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Atorvastatin",
+          "status": "given",
+          "amount": "20 mg",
+          "time": {
+            "day": "2026-11-18",
+            "at": "22:00"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "dd-305",
+      "line": "No Lipitor last night, fell asleep early.",
+      "persona": "daughter",
+      "style": "clipped",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Atorvastatin",
+          "status": "skipped",
+          "note": "fell asleep early",
+          "time": {
+            "day": "2026-11-18",
+            "part": "night"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2210"
+      }
+    },
+    {
+      "id": "dd-306",
+      "line": "Lactulose held, yesterday evening, loose stools.",
+      "persona": "caretaker",
+      "style": "clipped",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lactulose",
+          "status": "skipped",
+          "note": "loose stools",
+          "time": {
+            "day": "2026-11-18",
+            "part": "evening"
+          }
+        }
+      ],
+      "reviewed": true,
+      "sorted": {
+        "as": "bug",
+        "item": "B-2213"
+      }
+    },
+    {
+      "id": "dd-307",
+      "line": "Lasix missed this morning, out of pills.",
+      "persona": "grandfather",
+      "style": "clipped",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Furosemide",
+          "status": "skipped",
+          "note": "out of pills",
+          "time": {
+            "day": "2026-11-19",
+            "part": "morning"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2212"
+      }
+    },
+    {
+      "id": "dd-308",
+      "line": "Metformin held, oh eight hundred, vomiting.",
+      "persona": "nurse",
+      "style": "clipped",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Metformin",
+          "status": "skipped",
+          "note": "vomiting",
+          "time": {
+            "day": "2026-11-19",
+            "at": "08:00"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2213"
+      }
+    },
+    {
+      "id": "dd-309",
+      "line": "We missed Mom's latanoprost on Tuesday night because I left the bottle at my place.",
+      "persona": "daughter",
+      "style": "sentence",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Latanoprost",
+          "status": "skipped",
+          "note": "because I left the bottle at my place",
+          "time": {
+            "day": "2026-11-17",
+            "part": "night"
+          }
+        }
+      ],
+      "reviewed": true,
+      "sorted": {
+        "as": "bug",
+        "item": "B-2214"
+      }
+    },
+    {
+      "id": "dd-310",
+      "line": "I did not give the two acetaminophen tablets because she was comfortable.",
+      "persona": "caretaker",
+      "style": "sentence",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Acetaminophen",
+          "status": "skipped",
+          "amount": "2 tablets",
+          "note": "because she was comfortable",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2208"
+      }
+    },
+    {
+      "id": "dd-311",
+      "line": "She went without her lisinopril yesterday morning as we were at Riverside Dialysis.",
+      "persona": "grandfather",
+      "style": "sentence",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lisinopril",
+          "status": "skipped",
+          "note": "as we were at Riverside Dialysis",
+          "time": {
+            "day": "2026-11-18",
+            "part": "morning"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2210"
+      }
+    },
+    {
+      "id": "dd-312",
+      "line": "Her dose of donepezil was omitted last night on Dr. Alvarez's advice.",
+      "persona": "nurse",
+      "style": "sentence",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Donepezil",
+          "status": "skipped",
+          "note": "on Dr. Alvarez's advice",
+          "time": {
+            "day": "2026-11-18",
+            "part": "night"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2208"
+      }
+    },
+    {
+      "id": "dd-313",
+      "line": "So I was going to give Mom her Tylenol at noon, but she'd already conked out on the sofa, so, yeah, skipped it.",
+      "persona": "daughter",
+      "style": "chatty",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Acetaminophen",
+          "status": "skipped",
+          "note": "she'd already conked out on the sofa",
+          "time": {
+            "day": "2026-11-19",
+            "at": "12:00"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2216"
+      }
+    },
+    {
+      "id": "dd-314",
+      "line": "Let me explain this one, the donepezil was left out Monday evening, she'd been having bad dreams with it and, um, Nina asked me to wait.",
+      "persona": "caretaker",
+      "style": "chatty",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Donepezil",
+          "status": "skipped",
+          "note": "she'd been having bad dreams with it and Nina asked me to wait",
+          "time": {
+            "day": "2026-11-16",
+            "part": "evening"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2210"
+      }
+    },
+    {
+      "id": "dd-315",
+      "line": "We were rushing about for the eye doctor, what a palaver, and the metformin clean slipped my mind at eight o'clock this morning.",
+      "persona": "grandfather",
+      "style": "chatty",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Metformin",
+          "status": "skipped",
+          "note": "rushing about for the eye doctor",
+          "time": {
+            "day": "2026-11-19",
+            "at": "08:00"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2210"
+      }
+    },
+    {
+      "id": "dd-316",
+      "line": "Okay, so I made an executive decision last night and held the lactulose, she'd been to the loo four times, enough is enough.",
+      "persona": "nurse",
+      "style": "chatty",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lactulose",
+          "status": "skipped",
+          "note": "she'd been to the loo four times",
+          "time": {
+            "day": "2026-11-18",
+            "part": "night"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2211"
+      }
+    },
+    {
+      "id": "dd-317",
+      "line": "Mom missed her listen up pearl yesterday, no, Tuesday, we were at the hospitable, hospital.",
+      "persona": "daughter",
+      "style": "slip",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lisinopril",
+          "status": "skipped",
+          "note": "we were at the hospital",
+          "time": {
+            "day": "2026-11-17"
+          }
+        }
+      ],
+      "reviewed": true,
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-318",
+      "line": "Latanoprost was not was not given at 9 PM last night, her I was infected.",
+      "persona": "caretaker",
+      "style": "slip",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Latanoprost",
+          "status": "skipped",
+          "note": "her eye was infected",
+          "time": {
+            "day": "2026-11-18",
+            "at": "21:00"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    },
+    {
+      "id": "dd-319",
+      "line": "I forgot the lip a door on Sunday night, we had come, we had company over.",
+      "persona": "grandfather",
+      "style": "slip",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Atorvastatin",
+          "status": "skipped",
+          "note": "we had company over",
+          "time": {
+            "day": "2026-11-15",
+            "part": "night"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-320",
+      "line": "Held for oh so mine this morning, patient dee hydrated.",
+      "persona": "nurse",
+      "style": "slip",
+      "cell": "skipped",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Furosemide",
+          "status": "skipped",
+          "note": "patient dehydrated",
+          "time": {
+            "day": "2026-11-19",
+            "part": "morning"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-321",
+      "line": "Lasix refused at two, tired of peeing.",
+      "persona": "daughter",
+      "style": "clipped",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Furosemide",
+          "status": "refused",
+          "note": "tired of peeing",
+          "time": {
+            "day": "2026-11-19",
+            "at": "14:00"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2212"
+      }
+    },
+    {
+      "id": "dd-322",
+      "line": "Atorvastatin, one tablet, declined last night.",
+      "persona": "caretaker",
+      "style": "clipped",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Atorvastatin",
+          "status": "refused",
+          "amount": "1 tablet",
+          "time": {
+            "day": "2026-11-18",
+            "part": "night"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2213"
+      }
+    },
+    {
+      "id": "dd-323",
+      "line": "Wouldn't have both Tylenol, throat hurts.",
+      "persona": "grandfather",
+      "style": "clipped",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Acetaminophen",
+          "status": "refused",
+          "amount": "2 tablets",
+          "note": "throat hurts",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2212"
+      }
+    },
+    {
+      "id": "dd-324",
+      "line": "Donepezil refused yesterday, twenty fifteen, agitated.",
+      "persona": "nurse",
+      "style": "clipped",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Donepezil",
+          "status": "refused",
+          "note": "agitated",
+          "time": {
+            "day": "2026-11-18",
+            "at": "20:15"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2213"
+      }
+    },
+    {
+      "id": "dd-325",
+      "line": "Mom wouldn't let me do her latanoprost last night because it burns.",
+      "persona": "daughter",
+      "style": "sentence",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Latanoprost",
+          "status": "refused",
+          "note": "because it burns",
+          "time": {
+            "day": "2026-11-18",
+            "part": "night"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2209"
+      }
+    },
+    {
+      "id": "dd-326",
+      "line": "At 8:25 this morning she refused her metformin, stating that she was not hungry.",
+      "persona": "caretaker",
+      "style": "sentence",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Metformin",
+          "status": "refused",
+          "note": "stating that she was not hungry",
+          "time": {
+            "day": "2026-11-19",
+            "at": "08:25"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2212"
+      }
+    },
+    {
+      "id": "dd-327",
+      "line": "She turned her head away from the tablespoon of lactulose and said it was making her gassy.",
+      "persona": "grandfather",
+      "style": "sentence",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lactulose",
+          "status": "refused",
+          "amount": "1 tablespoon",
+          "note": "said it was making her gassy",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2209"
+      }
+    },
+    {
+      "id": "dd-328",
+      "line": "She refused ten milligrams of lisinopril at nine hundred hours today.",
+      "persona": "nurse",
+      "style": "sentence",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lisinopril",
+          "status": "refused",
+          "amount": "10 mg",
+          "time": {
+            "day": "2026-11-19",
+            "at": "09:00"
+          }
+        }
+      ],
+      "reviewed": true,
+      "sorted": {
+        "as": "bug",
+        "item": "B-2217"
+      }
+    },
+    {
+      "id": "dd-329",
+      "line": "Okay so this morning was fun, not, Mom threw the metformin across the kitchen, says I'm trying to poison her, so no, she didn't take it.",
+      "persona": "daughter",
+      "style": "chatty",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Metformin",
+          "status": "refused",
+          "note": "threw it across the kitchen, says I'm trying to poison her",
+          "time": {
+            "day": "2026-11-19",
+            "part": "morning"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2209"
+      }
+    },
+    {
+      "id": "dd-330",
+      "line": "So, I tried with the donepezil around half past eight last night, and she told me she'd already had it, which she hadn't, and wouldn't budge.",
+      "persona": "caretaker",
+      "style": "chatty",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Donepezil",
+          "status": "refused",
+          "note": "she told me she'd already had it, which she hadn't",
+          "time": {
+            "day": "2026-11-18",
+            "at": "20:30"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2209"
+      }
+    },
+    {
+      "id": "dd-331",
+      "line": "Stubborn as a mule, my bride, Monday night it was, she read some article and wouldn't touch the Lipitor.",
+      "persona": "grandfather",
+      "style": "chatty",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Atorvastatin",
+          "status": "refused",
+          "note": "she read some article",
+          "time": {
+            "day": "2026-11-16",
+            "part": "night"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2209"
+      }
+    },
+    {
+      "id": "dd-332",
+      "line": "Ha, so I poured her fifteen mils of lactulose and she said, quote, drink it yourself, so that's a refusal, folks.",
+      "persona": "nurse",
+      "style": "chatty",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lactulose",
+          "status": "refused",
+          "amount": "15 ml",
+          "note": "she said, quote, drink it yourself",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2209"
+      }
+    },
+    {
+      "id": "dd-333",
+      "line": "Mom refused the tiling all an hour ago, she said she's fine, no, she said it doesn't help.",
+      "persona": "daughter",
+      "style": "slip",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Acetaminophen",
+          "status": "refused",
+          "note": "she said it doesn't help",
+          "time": {
+            "day": "2026-11-19",
+            "at": "14:20"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-334",
+      "line": "One tablet of lease in april was refused, she was feeling light head dead.",
+      "persona": "caretaker",
+      "style": "slip",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lisinopril",
+          "status": "refused",
+          "amount": "1 tablet",
+          "note": "she was feeling lightheaded",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-335",
+      "line": "She wouldn't have the lantern o prost yesterday evening, her eyes her eyes were sore.",
+      "persona": "grandfather",
+      "style": "slip",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Latanoprost",
+          "status": "refused",
+          "note": "her eyes were sore",
+          "time": {
+            "day": "2026-11-18",
+            "part": "evening"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2207"
+      }
+    },
+    {
+      "id": "dd-336",
+      "line": "Patient refused metformin, sorry, furosemide at oh seven forty five, sighting leg cramps.",
+      "persona": "nurse",
+      "style": "slip",
+      "cell": "refused",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Furosemide",
+          "status": "refused",
+          "note": "citing leg cramps",
+          "time": {
+            "day": "2026-11-19",
+            "at": "07:45"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2195"
+      }
+    }
+  ]
+}
