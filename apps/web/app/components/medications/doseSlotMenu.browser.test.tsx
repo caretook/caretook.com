@@ -1,5 +1,7 @@
+import { clockText } from "@caretook/data/domain";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
+import { activeWords } from "~/lib/i18n/useWords";
 import { renderWithDevice } from "../../../test/device";
 import { fx, TEST_TIME_ZONE } from "../../../test/fixtures";
 import { fixClock, found } from "../../../test/found";
@@ -45,6 +47,11 @@ describe("a dose slot's ⋯ menu", () => {
     const row = await found(() =>
       document.querySelector<HTMLElement>(`main [data-today] [data-slot="${DONEPEZIL.id}@${T1}"]`),
     );
+    const shown = clockText(T1, activeWords());
+    expect(shown).not.toBe(T1);
+    expect(row.dataset.slot).toBe(`${DONEPEZIL.id}@${T1}`);
+    expect(row.querySelector("[data-give]")?.getAttribute("aria-label")).toContain(shown);
+    expect(row.querySelector('[aria-label^="More for"]')?.getAttribute("aria-label")).toContain(shown);
     await userEvent.click(await found(() => row.querySelector('[aria-label^="More for"]')));
     for (const name of ["Skipped…", "Refused…"]) {
       const item = await found(() => menuItem(name));

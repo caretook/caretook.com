@@ -5,7 +5,7 @@ import { userEvent } from "vitest/browser";
 import { found, waitUntil } from "../../../../../test/found";
 import { clockText } from "@caretook/data/domain";
 import { activeWords } from "~/lib/i18n/useWords";
-import { intervalPassMixIssue, clockTime, passTimingText } from "@caretook/data/schema";
+import { intervalPassMixIssue, passTimingText } from "@caretook/data/schema";
 import { removePass } from "~/lib/medications/medicationPasses.sync";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, medicationPass } from "../../../../../test/fixtures";
@@ -301,7 +301,7 @@ describe("an interval Med time", () => {
     const device = await openWith(LIST);
     await startAdding();
     expect(label(COMFORT.id)).toContain(passTimingText(TIMING) ?? "no timing");
-    expect(label(MORNING.id)).toContain(clockTime("08:00"));
+    expect(label(MORNING.id)).toContain(clockText("08:00", activeWords()));
     await userEvent.click(passBox(MORNING.id));
     await closeSchedule();
     await showFormTab("Details");
