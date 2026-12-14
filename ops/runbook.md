@@ -299,7 +299,7 @@ The help site (`apps/docs`) is static pages with no personal or health data, pub
 |         | Staging                                           | Live                          |
 | ------- | ------------------------------------------------- | ----------------------------- |
 | Branch  | `staging`                                         | `main`                        |
-| Address | `https://docs-staging.caretook.com`               | `https://docs.caretook.com`   |
+| Address | `https://help-staging.caretook.com`               | `https://help.caretook.com`   |
 | Vercel  | a preview; the address is tied to `staging` there | the same project's production |
 
 The rules are in `apps/docs/vercel.json`:
@@ -316,11 +316,11 @@ The rules are in `apps/docs/vercel.json`:
    - Environment Variables → **Automatically expose System Environment Variables**: on (`ignoreCommand` reads one).
    - Security → **Git Fork Protection**: on.
    - Web Analytics and Speed Insights: off.
-3. **The staging address:** Settings → Domains → add `docs-staging.caretook.com`, then Edit → Connect to an environment → **Preview**, Git Branch `staging`. Never leave it on Production: the next live publish would take it.
+3. **The staging address:** Settings → Domains → add `help-staging.caretook.com`, then Edit → Connect to an environment → **Preview**, Git Branch `staging`. Never leave it on Production: the next live publish would take it.
 4. **DNS** (Cloudflare, DNS only, as in _DNS_ above): the CNAME Vercel shows for it.
 5. **Publish staging:** Deployments → Create Deployment → `staging`. It must show as **Preview**; if it shows as Production (it was the project's first), create it once more.
-6. **The live address, only once `main` has published** (a Ready production deployment from `main`): add `docs.caretook.com` on Production, and the CNAME Vercel shows for it.
-7. **Check that a live publish leaves staging alone**: with a docs change on `staging` that isn't on `main`, redeploy the live one (Deployments → … → Redeploy, "Use project's Ignore Build Step" unticked), and see the change still on `docs-staging.caretook.com` and not on `docs.caretook.com`.
+6. **The live address, only once `main` has published** (a Ready production deployment from `main`): add `help.caretook.com` on Production, and the CNAME Vercel shows for it.
+7. **Check that a live publish leaves staging alone**: with a docs change on `staging` that isn't on `main`, redeploy the live one (Deployments → … → Redeploy, "Use project's Ignore Build Step" unticked), and see the change still on `help-staging.caretook.com` and not on `help.caretook.com`.
 
 - **Vercel's login may stand before the staging address** (Deployment Protection covers previews by default). That's fine: sign in as a team member. The live address must open signed out.
 - **A docs fix outside a release:** a branch off `main` with only the fix, by PR into `staging` (look at it there), then by PR into `main` (live), then merged into `dev` so the next release keeps it. Neither push deploys the app if every changed file is under `apps/docs/`. Help for a new feature travels with that feature's release instead.

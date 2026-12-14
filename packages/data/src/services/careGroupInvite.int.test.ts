@@ -1,3 +1,4 @@
+import type { Tx } from "../db";
 import type { InviteEmail, InviteMailer } from "./careGroupInviteService";
 
 import { randomUUID } from "node:crypto";
@@ -194,6 +195,43 @@ describe("creating an email invite", () => {
         }),
       ),
     ).toBe("careGroupInviteService:alreadyInvited");
+  });
+
+  it("refuses one sent while another starts waiting, an undone decline or an invite, and writes nothing", async () => {
+    const s = await setup();
+    const send = (email: string, tx?: Tx) =>
+      careGroupInviteService.createEmail(
+        { ...s.owner.ctx, tx },
+        { groupId: s.groupId, email, role: "viewer", attested: true },
+      );
+    const rowsFor = (email: string) =>
+      getDb()
+        .select({ id: careGroupInviteSchema.id, status: careGroupInviteSchema.status })
+        .from(careGroupInviteSchema)
+        .where(eq(careGroupInviteSchema.email, email));
+
+    const undone = newAddress("race-undo");
+    const made = await invite(s.admin, s.groupId, undone);
+    ok(await careGroupInviteService.decline(made.token));
+    // The write `undoDecline` makes, held open so the new invite's insert waits on it.
+    const fromUndo = await racing(
+      (tx) =>
+        tx
+          .update(careGroupInviteSchema)
+          .set({ status: "pending", respondedAt: null })
+          .where(eq(careGroupInviteSchema.id, made.invite.id)),
+      () => send(undone),
+    );
+    expect(codeOf(fromUndo.second)).toBe("careGroupInviteService:alreadyInvited");
+    expect(await rowsFor(undone)).toEqual([{ id: made.invite.id, status: "pending" }]);
+
+    const twice = newAddress("race-twice");
+    const fromInvite = await racing(
+      (tx) => send(twice, tx),
+      () => send(twice),
+    );
+    expect(codeOf(fromInvite.second)).toBe("careGroupInviteService:alreadyInvited");
+    expect(await rowsFor(twice)).toEqual([{ id: ok(fromInvite.first).invite.id, status: "pending" }]);
   });
 });
 

@@ -1,4 +1,5 @@
 import { common, profilePages, timelineForms } from "@caretook/data/i18n";
+import { MAX_FILE_BYTES, MAX_FILE_SIZE_TEXT } from "@caretook/data/domain";
 import { DEFAULT_UNITS } from "@caretook/data/schema";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -41,6 +42,14 @@ const sheet = () => document.querySelector<HTMLElement>("[data-sheet=panel]");
 const filesField = () => sheet()?.querySelector<HTMLElement>("[data-new-entry-files]") ?? null;
 const picked = () =>
   [...(filesField()?.querySelectorAll("[data-chip]") ?? [])].map((chip) => chip.textContent);
+/** The form's refusal line, empty when it has none. */
+const refusedLine = () => filesField()?.querySelector("[data-file-refused]")?.textContent ?? null;
+/** What the refusal line says a file was refused for. */
+const refusedFor = (name: string, reason: "notAllowedType" | "tooLarge") =>
+  `${name}: ${profilePages.text.documents.refused[reason].replace("{{maxFileSize}}", MAX_FILE_SIZE_TEXT)}`;
+const textFile = () => new File(["Fictional words"], "notes.txt", { type: "text/plain" });
+const hugePdf = () =>
+  new File(["%PDF", new Uint8Array(MAX_FILE_BYTES)], "huge.pdf", { type: "application/pdf" });
 const photo = async (name: string) => new File([await drawnJpeg()], name, { type: "image/jpeg" });
 
 const open = async () => {
@@ -55,13 +64,19 @@ const open = async () => {
   return { device, store, calls };
 };
 
-/** Choose `file` in the form's picker. */
-const pick = async (file: File) => {
+/** Choose each file in turn in the form's picker, all at once (no check ends between), not waiting for them to show. */
+const choose = async (...files: File[]) => {
   const field = await found(() => filesField()?.querySelector<HTMLInputElement>("input[type=file]"));
-  const chosen = new DataTransfer();
-  chosen.items.add(file);
-  field.files = chosen.files;
-  field.dispatchEvent(new Event("change", { bubbles: true }));
+  for (const file of files) {
+    const chosen = new DataTransfer();
+    chosen.items.add(file);
+    field.files = chosen.files;
+    field.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+};
+/** Choose `file` and wait for its chip. */
+const pick = async (file: File) => {
+  await choose(file);
   await expect.poll(picked).toContain(file.name);
 };
 
@@ -171,18 +186,84 @@ describe("a photo picked while logging a symptom", () => {
       .toBe("swelling.jpg:waiting");
   });
 
-  test("a file of a type that isn't allowed: a toast and the row say why, with no Retry; the symptom and the other file are kept", async () => {
+  test.each([
+    ["a text file", textFile, "notAllowedType"],
+    ["a PDF over the size limit", hugePdf, "tooLarge"],
+  ] as const)(
+    "%s picked beside a photo is refused at once, named with its reason; the rest is kept",
+    async (_, make, reason) => {
+      const { device } = await open();
+      await nameIt("Fictional bruise");
+      await pick(await photo("bruise.jpg"));
+      const file = make();
+      await choose(file);
+      await expect.poll(refusedLine).toBe(refusedFor(file.name, reason));
+      expect(picked()).toEqual(["bruise.jpg"]);
+      expect(sheet()?.querySelector<HTMLInputElement>("input[name=symptomName]")?.value).toBe(
+        "Fictional bruise",
+      );
+      expect(await entries(device)).toEqual([]);
+
+      // The next pick clears the line; saving writes the symptom with the photo alone.
+      await pick(await photo("elbow.jpg"));
+      expect(refusedLine()).toBe("");
+      await userEvent.click(page.getByRole("button", { name: "Remove elbow.jpg" }));
+      await save();
+      expect(await entries(device)).toMatchObject([{ kind: "symptom" }]);
+      await expect.poll(async () => (await waiting(TEST_USER.id)).map((f) => f.name)).toEqual(["bruise.jpg"]);
+      expect(notices()).toEqual([]);
+    },
+  );
+
+  test("two files refused while both are checked are both named", async () => {
+    await open();
+    await pick(await photo("bruise.jpg"));
+    await choose(textFile(), hugePdf());
+    await expect
+      .poll(() =>
+        [...(filesField()?.querySelectorAll("[data-file-refused] > *") ?? [])].map((l) => l.textContent),
+      )
+      .toEqual(
+        expect.arrayContaining([
+          refusedFor("notes.txt", "notAllowedType"),
+          refusedFor("huge.pdf", "tooLarge"),
+        ]),
+      );
+    expect(picked()).toEqual(["bruise.jpg"]);
+  });
+
+  test("a file that can't be read when picked is kept for the save, and the failed check is logged", async () => {
+    await open();
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const unreadable = new Error("Fictional unreadable file");
+    const file = Object.assign(new File(["Fictional"], "rash.jpg"), {
+      arrayBuffer: () => Promise.reject(unreadable),
+    });
+    await pick(file);
+    await expect.poll(() => warned.mock.calls.some((call) => call.includes(unreadable))).toBe(true);
+    expect(JSON.stringify(warned.mock.calls)).not.toContain("rash.jpg");
+    expect(picked()).toEqual(["rash.jpg"]);
+    expect(refusedLine()).toBe("");
+    warned.mockRestore();
+  });
+
+  test("a file of a type that isn't allowed reaching the row: a toast and the row say why, with no Retry", async () => {
     const { device } = await open();
     await nameIt("Fictional bruise");
-    await pick(new File(["Fictional words"], "notes.txt", { type: "text/plain" }));
     await pick(await photo("bruise.jpg"));
     await save();
+    const [symptom] = await entries(device);
+    await attachSymptomFile(
+      device.db,
+      TEST_GROUP.id,
+      symptom?.id ?? "",
+      new File(["Fictional words"], "notes.txt", { type: "text/plain" }),
+    );
     const why = profilePages.text.documents.refused.notAllowedType;
     await expect.poll(() => document.querySelector("[data-toast-region]")?.textContent).toContain(why);
     await expect.poll(() => notices().map((n) => n.textContent)).toEqual([expect.stringContaining(why)]);
     expect(notices()[0]?.textContent).toContain("notes.txt");
     expect(noticeButton(RETRY)).toBeUndefined();
-    expect(await entries(device)).toMatchObject([{ kind: "symptom" }]);
     await expect.poll(async () => (await waiting(TEST_USER.id)).map((f) => f.name)).toEqual(["bruise.jpg"]);
 
     noticeButton(DISMISS)?.focus();

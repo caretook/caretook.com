@@ -1,6 +1,6 @@
 # Docs site
 
-The public help site, `docs.caretook.com`: the area's rules and decisions. An orchestrator folds a landing's lasting decisions for this area in here.
+The public help site, `help.caretook.com`: the area's rules and decisions. An orchestrator folds a landing's lasting decisions for this area in here.
 
 - **`apps/docs` is a static Starlight (Astro) site that builds alone:** its own `package.json`, lockfile and `pnpm-workspace.yaml`, left out of the root workspace (`"!apps/docs"`), so a bump there isn't an app change. `pnpm --dir apps/docs install --frozen-lockfile`, then `dev` (:4321) or `build`. The pins check reads its manifest; any `!` folder with a manifest must be in `STANDALONE` (`scripts/build/pins.mjs`). `@astrojs/mdx` is held by an override until Starlight catches up.
 - **No `.ts` files there** (they would join the typed lint without its packages): `.mjs` with JSDoc, `.astro`, `.mdx`. Its tests are `apps/docs/src/**/*.test.mjs`, in `server:unit`, and import none of its packages, which CI lacks. No test repeats a page's prose.
