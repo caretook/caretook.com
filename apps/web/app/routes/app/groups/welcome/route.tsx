@@ -12,6 +12,7 @@ import { setupOpened } from "~/lib/app-shell/groupSetup";
 import { useInstallWay } from "~/lib/app-shell/install";
 import { cachedSettings, saveSettings } from "~/lib/app-shell/me";
 import { pageTitle } from "~/lib/app-shell/pageTitle";
+import { SETUP_FLOW_MARK } from "~/lib/app-shell/setupFlow";
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -52,7 +53,7 @@ export default function Welcome() {
       </p>
       {isManagerRole(role) && (
         <div data-welcome-manage="" className="flex flex-wrap gap-2">
-          <Button to={appUrls.inviteMember(id)} state={{ setupFlow: true }} variant="secondary">
+          <Button to={appUrls.inviteMember(id)} state={SETUP_FLOW_MARK} variant="secondary">
             {t("welcome.invite")}
           </Button>
           <Button to={appUrls.groupSettings(id)} variant="secondary">

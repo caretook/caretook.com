@@ -79,6 +79,12 @@ test.each([360, 1280])(
         if (!link) throw new Error(`no hero button ${label}`);
         return link;
       });
+      // A hovered button lifts 2 px, and the pointer stays where an earlier test left it, maybe on one:
+      // rest it on the title and let a lifted button come back down.
+      await userEvent.hover(h1);
+      await expect
+        .poll(() => buttons.some((el) => el.matches(":hover") || el.getAnimations().length > 0))
+        .toBe(false);
       const [a, b] = buttons.map(box);
       expect(a?.top, "same top").toBe(b?.top);
       for (const el of buttons) {

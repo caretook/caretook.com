@@ -217,10 +217,13 @@ describe("the whole flow", () => {
       (document.querySelector("[data-setup-added]")?.compareDocumentPosition(medForm() ?? document.body) ??
         0) & Node.DOCUMENT_POSITION_FOLLOWING;
     expect(addedFirst).toBeTruthy();
-    const [med] = await device.query<{ prescriber_id: string | null }>(
-      "SELECT prescriber_id FROM medication WHERE name = 'Sertraline'",
-    );
-    expect(med?.prescriber_id).toBeNull();
+    const [med] = await device.query<{
+      prescriber_id: string | null;
+      pharmacy_id: string | null;
+      form: string | null;
+      refills_left: number | null;
+    }>("SELECT prescriber_id, pharmacy_id, form, refills_left FROM medication WHERE name = 'Sertraline'");
+    expect(med).toMatchObject({ prescriber_id: null, pharmacy_id: null, form: null, refills_left: null });
     await next("period");
 
     // 4. A care period at a new place (the step starts on Home, date only).

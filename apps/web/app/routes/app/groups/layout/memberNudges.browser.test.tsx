@@ -30,6 +30,7 @@ function TimelinePage() {
 const ROUTES: DeviceRoute[] = [
   { path: "/app/groups/:groupId/timeline", module: { default: TimelinePage } },
   { path: "/app/settings/contact", module: { default: () => <p>Contact page</p> } },
+  { path: "/app/groups/:groupId/settings/members", module: { default: () => <p>Members page</p> } },
 ];
 const LIST = "connector.listMine";
 
@@ -261,6 +262,21 @@ describe("an invited member's nudges", () => {
     await expect.element(nudge("entry")).toBeVisible();
     await userEvent.click(nudge("entry").getByRole("button", { name: "Open" }));
     await expect.element(jotField()).toHaveFocus();
+  });
+
+  test("an invited admin's invite message opens the invite form and doesn't return", async () => {
+    const mine = caretakerWith({ role: "admin", relationship: "Friend" });
+    const { device } = await open({ role: "admin", mine, fixtures: fx.note() });
+    await userEvent.click(nudge("invite").getByRole("button", { name: "Open" }));
+    await expect.poll(device.location).toBe(appUrls.inviteMember(TEST_GROUP.id));
+    await expect.element(page.getByText("Members page")).toBeVisible();
+    const retired = () =>
+      (
+        JSON.parse(localStorage.getItem(`caretook:settings-pending:${TEST_USER.id}`) ?? "null") as {
+          groupSetup?: Record<string, { retired?: string[] }>;
+        } | null
+      )?.groupSetup?.[TEST_GROUP.id]?.retired;
+    expect(retired()).toEqual(["invite"]);
   });
 
   test("an Easy viewer gets none", async () => {

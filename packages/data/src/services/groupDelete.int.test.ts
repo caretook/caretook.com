@@ -1,8 +1,9 @@
+import type { FileStore } from "../files";
 import type { FakeGoogleCalendar } from "../google";
 
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createGroup, createUser, createWorld, ok, system } from "../../test/fixtures";
 import { SYSTEM_USER } from "../constants";
 import { getDb, withTransaction } from "../db";
@@ -16,6 +17,8 @@ import {
   notificationOutboxSchema,
   oauthClientSchema,
   oauthConsentSchema,
+  recipientDocumentSchema,
+  storedFileRemovalSchema,
 } from "../db/schema";
 import { isError, newError } from "../errors";
 import { fakeGoogleCalendar, setCalendarBackgroundRunner, setGoogleCalendarClient } from "../google";
@@ -23,6 +26,7 @@ import {
   careGroupInviteService,
   careGroupService,
   connectorGrantService,
+  documentPurgeService,
   googleCleanupService,
   googleConnectionService,
   providerService,
@@ -34,7 +38,8 @@ import {
 // Deleting a care group: `careGroupService.remove`,
 // an owner typing the group's name. Everything in the group goes; the
 // evidence (consent, the audit log) stays by bare id; assistants and Google
-// are cut off, its Google calendars deleted; waiting mail is skipped. Names and addresses are made up.
+// are cut off, its Google calendars deleted; waiting mail is skipped; its
+// stored files are queued and the daily purge removes them. Names and addresses are made up.
 
 let google: FakeGoogleCalendar;
 let pending: Promise<unknown>[] = [];
@@ -569,5 +574,129 @@ describe("deleting a care group", () => {
     expect(
       await getDb().select().from(adminAuditLogSchema).where(eq(adminAuditLogSchema.targetGroupId, groupId)),
     ).toEqual([]);
+  });
+});
+
+describe("a deleted group's stored files", () => {
+  const objects = new Set<string>();
+  const stuck = new Set<string>();
+  /** The file store, in memory; a key in `stuck` fails to go. */
+  const store: FileStore = {
+    uploadUrl: () => Promise.reject(new Error("unused")),
+    downloadUrl: () => Promise.reject(new Error("unused")),
+    head: (key) => Promise.resolve(objects.has(key) ? 300 : null),
+    remove: (key) => {
+      if (stuck.has(key)) return Promise.reject(new Error("store down"));
+      objects.delete(key);
+      return Promise.resolve();
+    },
+  };
+
+  beforeEach(async () => {
+    objects.clear();
+    stuck.clear();
+    await getDb().delete(storedFileRemovalSchema);
+  });
+
+  /** A stored document of the world's group; its storage keys. */
+  const addDocument = async (
+    { groupId, recipient }: Pick<Awaited<ReturnType<typeof setup>>, "groupId" | "recipient">,
+    over: Partial<typeof recipientDocumentSchema.$inferInsert> = {},
+  ) => {
+    const fileKey = randomUUID();
+    const previewKey = over.mime === "application/pdf" ? null : randomUUID();
+    await getDb()
+      .insert(recipientDocumentSchema)
+      .values({
+        id: randomUUID(),
+        groupId,
+        recipientId: recipient.id,
+        kind: "directive",
+        name: "POLST for Grandpa Arlo",
+        mime: "image/jpeg",
+        fileBytes: 300,
+        previewBytes: previewKey && 40,
+        fileKey,
+        previewKey,
+        wrappedKey: "wrapped-file-key",
+        state: "ready",
+        createdBy: SYSTEM_USER.id,
+        updatedBy: SYSTEM_USER.id,
+        ...over,
+      });
+    const keys = previewKey ? [fileKey, previewKey] : [fileKey];
+    for (const key of keys) objects.add(key);
+    return keys;
+  };
+
+  const queuedKeys = async () =>
+    (await getDb().select().from(storedFileRemovalSchema)).map((row) => row.storageKey).sort();
+  /** The purge as it runs `hours` from now, by the database's clock. */
+  const purgeIn = async (hours: number, limits = {}) => {
+    const { rows } = await getDb().execute<{ ms: number }>(
+      sql`SELECT floor(extract(epoch FROM clock_timestamp()) * 1000)::float8 AS ms`,
+    );
+    const now = Number(rows[0]!.ms) + hours * 60 * 60 * 1000;
+    const result = ok(await documentPurgeService.purge({ now, store, limits }));
+    if ("skipped" in result) throw new Error("The purge skipped");
+    return result;
+  };
+
+  it("are queued, removed and unconfirmed ones too, and go once no upload link is left; another group's stay", async () => {
+    const world = await setup();
+    const other = await setup();
+    const keys = [
+      await addDocument(world),
+      await addDocument(world, { mime: "application/pdf" }),
+      await addDocument(world, { deletedAt: "2026-11-17T12:00:00.000Z" }),
+      await addDocument(world, { state: "pending" }),
+    ]
+      .flat()
+      .sort();
+    const kept = await addDocument(other);
+
+    ok(await careGroupService.remove(world.u.owner.ctx, { groupId: world.groupId, confirmName: world.name }));
+    expect(await queuedKeys()).toEqual(keys);
+
+    // A link made just before the deletion still works.
+    expect((await purgeIn(0)).groupDeleted).toBe(0);
+    expect(objects.size).toBe(keys.length + kept.length);
+
+    expect(await purgeIn(2)).toMatchObject({ groupDeleted: keys.length, objectsFailed: 0 });
+    expect([...objects].sort()).toEqual([...kept].sort());
+    expect(await queuedKeys()).toEqual([]);
+  });
+
+  it("aren't queued when the deletion is rolled back", async () => {
+    const world = await setup();
+    await addDocument(world);
+    const rolledBack = await withTransaction(async (tx) => {
+      ok(await careGroupService.deleteGroup(tx, { groupId: world.groupId, actorId: world.u.owner.user.id }));
+      expect(await tx.select().from(storedFileRemovalSchema)).toHaveLength(2);
+      return newError({ code: "careGroupService:db" });
+    });
+    expect(codeOf(rolledBack)).toBe("careGroupService:db");
+    expect(await queuedKeys()).toEqual([]);
+  });
+
+  it("keep their place in the queue when they fail to go, hold up no other, and go the next run", async () => {
+    const world = await setup();
+    const [first] = (await addDocument(world)).sort();
+    stuck.add(first!);
+    ok(await careGroupService.remove(world.u.owner.ctx, { groupId: world.groupId, confirmName: world.name }));
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    // One object a batch: the failed one comes first, and the run goes on past it.
+    const result = await purgeIn(2, { batchSize: 1 });
+    expect(result).toMatchObject({ groupDeleted: 1, objectsFailed: 1 });
+    expect(await queuedKeys()).toEqual([first]);
+    expect([...objects]).toEqual([first]);
+    expect(String(log.mock.calls[0]![0])).toContain(first);
+    log.mockRestore();
+
+    stuck.clear();
+    expect(await purgeIn(26)).toMatchObject({ groupDeleted: 1, objectsFailed: 0 });
+    expect(await queuedKeys()).toEqual([]);
+    expect(objects.size).toBe(0);
   });
 });

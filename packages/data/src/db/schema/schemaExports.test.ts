@@ -628,6 +628,7 @@ const SCHEMA_EXPORTS = [
   "staffDeleteAccountZSchema",
   "staffReasonZSchema",
   "stoppedText",
+  "storedFileRemovalSchema",
   "storedOrDefault",
   "suppressionSearchZSchema",
   "symptomDetailsZSchema",
