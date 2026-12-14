@@ -47,6 +47,7 @@ const details = {
 };
 const draft = (set: Partial<ProblemReportSendInput> = {}): ProblemReportSendInput => ({
   id: randomUUID(),
+  attempt: 1,
   message: "The button did nothing",
   details,
   ...set,
@@ -170,9 +171,20 @@ describe("a report sent again", () => {
     const mail = mailer();
     const report = draft({ picture: jpeg() });
     ok(await send(ana, report, mail));
-    const again = { ...report, message: "Reworded", picture: undefined };
+    const again = { ...report, attempt: 2, message: "Reworded", picture: undefined };
     expect(ok(await send(ana, again, mail))).toEqual({ id: report.id, queued: [] });
     expect(await rowOf(report.id)).toMatchObject({ message: "Reworded", pictureSealed: null, status: "new" });
+    expect(mail).toHaveBeenCalledTimes(1);
+  });
+
+  it("changes nothing when it is an earlier try arriving late, and answers as sent", async () => {
+    const mail = mailer();
+    const report = draft({ attempt: 2 });
+    ok(await send(ana, report, mail));
+    const before = await rowOf(report.id);
+    const late = { ...report, attempt: 1, message: "First words", picture: jpeg() };
+    expect(ok(await send(ana, late, mail))).toEqual({ id: report.id, queued: [] });
+    expect(await rowOf(report.id)).toEqual(before);
     expect(mail).toHaveBeenCalledTimes(1);
   });
 
@@ -193,7 +205,7 @@ describe("a report sent again", () => {
       .set({ status: "looking" })
       .where(eq(problemReportSchema.id, report.id));
     const before = await rowOf(report.id);
-    expect(ok(await send(ana, { ...report, message: "Reworded" }, mail))).toEqual({
+    expect(ok(await send(ana, { ...report, attempt: 2, message: "Reworded" }, mail))).toEqual({
       id: report.id,
       queued: [],
     });
@@ -206,7 +218,7 @@ describe("a report sent again", () => {
     ok(await send(ana, report));
     const before = await rowOf(report.id);
     const mail = mailer();
-    expect(codeOf(await send(ben, { ...report, message: "Mine" }, mail))).toBe(
+    expect(codeOf(await send(ben, { ...report, attempt: 2, message: "Mine" }, mail))).toBe(
       "problemReportService:invalid",
     );
     expect(await rowOf(report.id)).toEqual(before);
