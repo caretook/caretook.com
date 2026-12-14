@@ -28,18 +28,26 @@ export function useReportProblem(userId: string) {
   const [opened, setOpened] = useState<Opened | null>(null);
   /** Whether this hook's `open` holds `showing`. */
   const holds = useRef(false);
+  /** Once unmounted it has nowhere to show a sheet, so its `open` does nothing. */
+  const mounted = useRef(false);
   const release = () => {
     if (!holds.current) return;
     holds.current = false;
     showing = false;
   };
-  useEffect(() => release, []);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      release();
+    };
+  }, []);
   const close = () => {
     release();
     setOpened(null);
   };
   const open = () => {
-    if (showing) return;
+    if (showing || !mounted.current) return;
     showing = true;
     holds.current = true;
     void optionalChunk(() => import("./loadReportSheet").then((m) => m.default())).then(

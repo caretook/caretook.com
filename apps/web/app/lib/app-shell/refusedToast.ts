@@ -16,10 +16,15 @@ export const refusedToast = (said: { message: string; action: ToastAction }) => 
   return true;
 };
 
+/** Take the toast away: the sheet is open, or the sender its button belongs to is gone. */
+export const dismissRefusedToast = () => {
+  if (shown !== null) dismissToast(shown);
+  shown = null;
+};
+
 /** The sheet is open: the toast goes, and none comes until the returned function runs. */
 export const holdRefusedToast = () => {
   sheetOpen = true;
-  if (shown !== null) dismissToast(shown);
-  shown = null;
+  dismissRefusedToast();
   return () => void (sheetOpen = false);
 };
