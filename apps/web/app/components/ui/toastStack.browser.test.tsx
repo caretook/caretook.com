@@ -144,17 +144,42 @@ describe("several toasts", () => {
   test("only the newest nudge shows, but a first one before it; the others wait", async () => {
     await open();
     toast({ message: "Nudge 1", nudge: true, timeout: null });
-    still("A");
     const second = toast({ message: "Nudge 2", nudge: true, timeout: null });
-    await expect.poll(names).toEqual(["Nudge 2", "A"]);
+    await expect.poll(names).toEqual(["Nudge 2"]);
     const first = toast({ message: "First", nudge: "first", timeout: null });
     const third = toast({ message: "Nudge 3", nudge: true, timeout: null });
-    await expect.poll(names).toEqual(["First", "A"]);
+    await expect.poll(names).toEqual(["First"]);
     dismissToast(first);
-    await expect.poll(names).toEqual(["Nudge 3", "A"]);
+    await expect.poll(names).toEqual(["Nudge 3"]);
     dismissToast(third);
     dismissToast(second);
-    await expect.poll(names).toEqual(["A", "Nudge 1"]);
+    await expect.poll(names).toEqual(["Nudge 1"]);
+  });
+
+  test("a nudge waits while another toast is up, and returns with its full time", async () => {
+    await open();
+    fixClock();
+    const nudge = toast({ message: "Nudge", nudge: true, timeout: 5000 });
+    await expect.poll(names).toEqual(["Nudge"]);
+    await vi.advanceTimersByTimeAsync(4000);
+    const [saved] = still("Saved");
+    await expect.poll(names).toEqual(["Saved"]);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(names()).toEqual(["Saved"]);
+    // A nudge that comes meanwhile waits too.
+    toast({ message: "Later", nudge: true, timeout: null });
+    expect(names()).toEqual(["Saved"]);
+    dismissToast(saved);
+    await expect.poll(names).toEqual(["Later"]);
+    dismissToast(nudge);
+  });
+
+  test("a nudge is small: a one-line message is at most 72 px tall", async () => {
+    await page.viewport(390, 800);
+    await open();
+    toast({ message: "Add a note", nudge: true, timeout: null, action: { label: "Open", onAction: () => {} } });
+    await expect.poll(names).toEqual(["Add a note"]);
+    expect(rect(shown("Add a note").element()).height).toBeLessThanOrEqual(72);
   });
 
   test("focus: back to the field it came from, the others' time running on", async () => {
