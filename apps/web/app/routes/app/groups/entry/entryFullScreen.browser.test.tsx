@@ -152,6 +152,7 @@ describe("full screen", () => {
 
     await device.sync(me("viewer"));
     expect(look(await found(PLAIN))).toEqual(NO_BOX);
+    await waitUntil(() => editor.getAttribute("contenteditable") === "false", "the editor turning read only");
     expect(height(editor)).toBeLessThan(boxed);
     expect(editor.getAttribute("contenteditable")).toBe("false");
 
