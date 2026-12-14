@@ -103,8 +103,10 @@ describe("today's line", () => {
     const list = listOrder();
     const mine = list.find((r) => r.marker === id)!;
     expect(mine.day).toBe("Today");
-    expect(mine.text).toMatch(/^Home → Rehab · Line stay · \d\d:\d\d$/);
-    expect(mine.label).toMatch(/^Moved from Home to Rehab, Line stay, at \d\d:\d\d$/);
+    expect(mine.text).toMatch(/^Home → Rehab · Line stay · \d{1,2}:\d{2}[\s\u00a0\u202f][AP]M$/);
+    expect(mine.label).toMatch(
+      /^Moved from Home to Rehab, Line stay, at \d{1,2}:\d{2}[\s\u00a0\u202f][AP]M$/,
+    );
     expect(inOrder(list)).toBe(true);
   });
 
@@ -206,7 +208,7 @@ describe("places", () => {
     )!;
     const marker = markerLi(stay.id)!;
     expect(line.querySelector("[data-period-current]")?.textContent?.trim()).toBe("In hospital · day 1");
-    expect(marker.textContent?.trim()).toMatch(/^Started: Hospital · \d\d:\d\d$/);
+    expect(marker.textContent?.trim()).toMatch(/^Started: Hospital · \d{1,2}:\d{2}[\s\u00a0\u202f][AP]M$/);
     for (const text of [
       line.textContent,
       marker.textContent,
