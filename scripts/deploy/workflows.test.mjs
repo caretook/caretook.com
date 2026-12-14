@@ -900,7 +900,8 @@ describe("the docs deploy", () => {
       calls: [
         "pull --yes --environment=preview --token=fake",
         "build",
-        "deploy --prebuilt --scope team_fake --token=fake",
+        // Named, or Vercel would publish a project's first deployment as production.
+        "deploy --prebuilt --environment=preview --scope team_fake --token=fake",
         "alias set https://docs-new.vercel.app docs-staging.caretook.com --scope team_fake --token=fake",
       ],
     });
