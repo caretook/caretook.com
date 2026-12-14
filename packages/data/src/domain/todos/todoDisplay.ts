@@ -4,13 +4,14 @@ import { planText } from "../../i18n/en/planText";
 import { ENGLISH, listWords, type Words } from "../../i18n/words";
 import { parseRule } from "../appointments/repeatRule";
 import { repeatEnd, repeatPart } from "../appointments/repeatText";
+import { clockText } from "../core/clockText";
 import { localDate } from "../core/entryTiming";
 import { assigneeOf, todoState } from "./todoRules";
 
 // How todos are worded (pure; web:unit tests it; the one home for it): the
 // due line, the done line, the assignee chip and a link's label. Due days
 // and times are wall-clock in the recipient's zone, and so is "today". Times
-// are 24-hour, like medication slots.
+// follow the words' clock (AM and PM or 24-hour), like medication slots.
 
 const DAY_MS = 86_400_000;
 
@@ -79,10 +80,14 @@ export const dueText = (
   const today = localDate(now, timeZone);
   if (state === "overdue") {
     const late = daysBetween(todo.dueOn, today);
-    return late > 0 ? t("todo.late", { count: late }) : t("todo.lateSince", { time: todo.dueTime ?? "" });
+    return late > 0
+      ? t("todo.late", { count: late })
+      : t("todo.lateSince", { time: clockText(todo.dueTime ?? "", words) });
   }
   const day = shortDay(todo.dueOn, today, words);
-  return todo.dueTime ? t("todo.dueAt", { day, time: todo.dueTime }) : t("todo.due", { day });
+  return todo.dueTime
+    ? t("todo.dueAt", { day, time: clockText(todo.dueTime, words) })
+    : t("todo.due", { day });
 };
 
 /** "Done by Sam · Tue", "Done by you · today" (its own phrase when `me`, the viewer's id, did it). */

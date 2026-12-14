@@ -10,7 +10,7 @@ import {
   toggleWeekday,
   weekdayOf,
 } from "./repeatChoice";
-import { ruleText, repeatText } from "@caretook/data/domain";
+import { clockText, ruleText, repeatText } from "@caretook/data/domain";
 import { ENGLISH, wordsOf } from "@caretook/data/i18n";
 import { serverText } from "@caretook/data/i18n/server";
 
@@ -211,7 +211,10 @@ describe("a choice's repeat sentence, in English and Spanish", () => {
   it("weekly on three days, until a day", () => {
     expect(
       sentence({ preset: "weekly", weekdays: ["FR", "MO", "WE"], end: "on", until: "2027-01-31" }),
-    ).toEqual(["Every Mon, Wed, Fri at 18:30 · until 31 Jan", "Cada lun, mié, vie, 18:30 · hasta el 31 ene"]);
+    ).toEqual([
+      "Every Mon, Wed, Fri at 18:30 · until 31 Jan",
+      `Cada lun, mié, vie, ${clockText("18:30", SPANISH)} · hasta el 31 ene`,
+    ]);
   });
 
   it("every two weeks on two days", () => {
@@ -230,7 +233,7 @@ describe("a choice's repeat sentence, in English and Spanish", () => {
   it("monthly on the last weekday, at a time", () => {
     expect(sentence({ preset: "monthly", monthlyBy: "weekday" })).toEqual([
       "Monthly on the last Monday at 18:30",
-      "Cada mes, el último lunes, 18:30",
+      `Cada mes, el último lunes, ${clockText("18:30", SPANISH)}`,
     ]);
   });
 });

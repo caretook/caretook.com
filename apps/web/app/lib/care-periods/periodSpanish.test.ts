@@ -19,6 +19,9 @@ import { periodSpans } from "@caretook/data/domain";
 
 const LA = "America/Los_Angeles";
 const NOW = new Date("2026-11-19T20:00:00.000Z");
+/** `Intl` puts a narrow no-break space before AM and PM; read it as a plain one. */
+const plain = (text: string) => text.replace(/[\u00a0\u202f]/g, " ");
+
 const period = (id: string, type: string, startedAt: string) => ({
   id,
   type,
@@ -65,8 +68,8 @@ describe("care periods in Spanish", () => {
 
   it("write a marker, shown and spoken, and where its place is known", () => {
     const marker = { from: rehab.period, to: home.period, placeName: "Mercy" };
-    expect(markerText(marker, LA)).toBe("Rehabilitación → Casa · Mercy · 14:20");
-    expect(markerSentence(marker, LA)).toBe("Cambio de Rehabilitación a Casa, Mercy, a las 14:20");
+    expect(plain(markerText(marker, LA))).toBe("Rehabilitación → Casa · Mercy · 2:20 p.m.");
+    expect(plain(markerSentence(marker, LA))).toBe("Cambio de Rehabilitación a Casa, Mercy, a las 2:20 p.m.");
     expect(markerSentence({ from: null, to: { ...home.period, dateOnly: true } }, LA)).toBe("Inicio: Casa");
   });
 
@@ -75,7 +78,9 @@ describe("care periods in Spanish", () => {
   });
 
   it("write the page's sentences", () => {
-    expect(neighbourLabel("next", home, LA, NOW)).toBe("Período siguiente: Casa, 12 nov, 14:20 – ahora");
+    expect(plain(neighbourLabel("next", home, LA, NOW))).toBe(
+      "Período siguiente: Casa, 12 nov, 2:20 p.m. – ahora",
+    );
   });
 
   it("say what a place is", () => {

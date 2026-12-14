@@ -90,6 +90,9 @@ const menuItems = async (title: string) => {
   return items;
 };
 
+/** `Intl` puts a narrow no-break space before AM and PM; read it as a plain one. */
+const plain = (text: string | null | undefined) => text?.replace(/[\u00a0\u202f]/g, " ");
+
 describe("todos on the Planner tab", () => {
   test("a writer sees open dated todos under their day, overdue first under Today, each with a tick and a link", async () => {
     await open();
@@ -128,7 +131,7 @@ describe("todos on the Planner tab", () => {
     await open();
     await expect.poll(() => rowOf(SAMS)?.dataset.todoLook).toBe("list");
     const row = rowOf(SAMS)!;
-    expect(row.querySelector("[data-todo-due]")?.textContent).toContain("15:30");
+    expect(plain(row.querySelector("[data-todo-due]")?.textContent)).toContain("3:30 PM");
     const menu = row.querySelector("[data-todo-menu]")!.getBoundingClientRect();
     expect(menu.left).toBeGreaterThan(row.querySelector("[data-todo-title]")!.getBoundingClientRect().right);
     expect(Math.abs(menu.right - row.getBoundingClientRect().right)).toBeLessThan(1);
