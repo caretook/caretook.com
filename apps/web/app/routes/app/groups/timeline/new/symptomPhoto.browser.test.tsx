@@ -193,7 +193,9 @@ describe("a photo picked while logging a symptom", () => {
       await pick(await photo("bruise.jpg"));
       await choose(make());
       const reason = name === "notes.txt" ? "notAllowedType" : "tooLarge";
-      await expect.poll(() => refusedLine()).toBe(`${name}: ${profilePages.text.documents.refused[reason]}`);
+      await expect
+        .poll(() => refusedLine())
+        .toBe(`${name}: ${profilePages.text.documents.refused[reason].replace("{{maxFileSize}}", "20 MB")}`);
       expect(picked()).toEqual(["bruise.jpg"]);
       expect(sheet()?.querySelector<HTMLInputElement>("input[name=symptomName]")?.value).toBe(
         "Fictional bruise",
