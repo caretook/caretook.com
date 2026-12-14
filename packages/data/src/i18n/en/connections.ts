@@ -192,10 +192,10 @@ export const connections = defineNamespace("connections", {
     claude: {
       help: "Claude's help on custom connectors",
       steps: {
-        open: "In Claude, open Settings, then Connectors.",
-        add: "Choose Add custom connector, name it Caretook and paste the address above.",
+        open: "In Claude, open Customize, then Connectors.",
+        add: "Choose Add, then Add custom connector. Paste the address above, choose Continue, name it Caretook and choose Add.",
         connect: "Choose Connect, sign in to Caretook, pick the care group and agree.",
-        ask: "In a chat, turn Caretook on from the tools menu and ask away.",
+        ask: "In a chat, press the plus button, choose Connectors, turn Caretook on and ask away.",
       },
     },
     chatgpt: {
