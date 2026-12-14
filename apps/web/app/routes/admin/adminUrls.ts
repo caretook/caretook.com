@@ -18,4 +18,7 @@ export const adminUrls = {
   settings: () => "/admin/settings",
   /** `search` is a query string from `suppressionSearch` ("?…" or ""). */
   suppressions: (search = "") => `/admin/suppressions${search}`,
+  /** `search` is a query string from `reportsSearch` ("?…" or ""). */
+  reports: (search = "") => `/admin/reports${search}`,
+  report: (id: string) => `/admin/reports/${encodeURIComponent(id)}`,
 };

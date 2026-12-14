@@ -9,6 +9,7 @@ describe("adminSections", () => {
   it("lists every section in the PRD's order", () => {
     expect(ADMIN_SECTIONS.map((s) => s.label)).toEqual([
       "Users",
+      "Reports",
       "Groups",
       "Access codes",
       "New group",
