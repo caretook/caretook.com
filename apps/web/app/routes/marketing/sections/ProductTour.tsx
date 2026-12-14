@@ -22,9 +22,10 @@ import { useAddressedView, usePicturePlace, useRowInSight, useTrack } from "./us
  * of the first after the last, drawn once the script runs and hidden from
  * everything but the eye.
  *
- * Up to 900 px each view's text slides with its picture; wider, the text has
- * its own column, announced politely as it changes, and the pictures move
- * inside theirs. A single view has no switches or round buttons, and its text
+ * Up to 900 px each view's text slides with its picture, and an unseen live
+ * region says the view's name as it changes; wider, the text has its own
+ * column, announced politely as it changes, and the pictures move inside
+ * theirs. A single view has no switches or round buttons, and its text
  * stands where the intro would.
  */
 export function ProductTour({
@@ -97,6 +98,10 @@ export function ProductTour({
             />
             <div aria-live="polite" className={`row-start-5 max-[901px]:hidden ${look.description}`}>
               <ViewText key={current.id} view={current} />
+            </div>
+            {/* Only the view's name: its text is in its panel, and here too would be read twice. */}
+            <div aria-live="polite" className="sr-only min-[901px]:hidden">
+              {current.label}
             </div>
           </>
         )}

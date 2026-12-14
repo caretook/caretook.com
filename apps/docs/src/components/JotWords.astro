@@ -1,0 +1,39 @@
+---
+// Every word Jot knows, from the copy of the app's guide (src/data/jot.json),
+// its headings too. A group named like its cluster has no heading of its own.
+import { words } from "../data/jot.json";
+---
+
+{
+  words.map((cluster) => (
+    <>
+      <h2 id={cluster.id}>{cluster.title}</h2>
+      {cluster.groups.map((group) => (
+        <>
+          {group.title !== cluster.title && <h3 id={group.id}>{group.title}</h3>}
+          <ul class="words">
+            {group.words.map((word) => (
+              <li>
+                <code>{word}</code>
+              </li>
+            ))}
+          </ul>
+        </>
+      ))}
+    </>
+  ))
+}
+
+<style>
+  .words {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    padding: 0;
+    list-style: none;
+  }
+
+  .words li {
+    margin: 0;
+  }
+</style>

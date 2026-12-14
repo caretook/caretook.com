@@ -96,7 +96,7 @@ export const content = {
           question: "Who can see what we write?",
           answer: [
             "Only the members of your care group. Each care group is its own private space, and nobody outside it can see its timeline, notes or members.",
-            "Caretook staff don't browse your care information. We look only when you ask for help that needs it, or to investigate a security problem or a bug that may have exposed or damaged your information. Our rules require us to record it and to tell your group's owners afterwards.",
+            "Caretook staff don't browse your care information. We look only when you ask for help that needs it, or to investigate a security problem or a bug that may have exposed or damaged your information. Our rules require us to record it and to tell your group's owners afterwards. Problem reports are different: when someone sends us one, we open it, and it may show care information. We record each time we open one, but we don't tell the group's owners.",
           ],
         },
         {

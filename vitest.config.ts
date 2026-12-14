@@ -22,7 +22,8 @@ import { PRIMARY_ZONE, SECOND_ZONE, testZone } from "./scripts/ci/zones.mjs";
 //   web:unit     pure apps/web logic (apps/web/app *.test.ts)
 //   notifications:unit  templates, links and the allowlist (packages/notifications *.test.ts)
 //   server:unit  packages/auth and packages/api's pure parts (*.test.ts): origins,
-//                the client IP, /rpc's CORS answer; no database
+//                the client IP, /rpc's CORS answer; no database. And the help
+//                site's scripts (apps/docs *.test.mjs), which import none of its packages
 //   Caretook's tooling tests (the tool's own, Risa's, run in its repo;
 //   scripts/project/test-projects.test.mjs keeps every one in exactly one
 //   project). `pnpm test:project`:
@@ -133,13 +134,14 @@ const tooling = { sequence: { groupOrder: 3 } };
 
 // What makes `--changed` (the slice and quick checks' related tests) run every test:
 // Vitest's default takes any package.json, so a package outside the workspace
-// (tools/deploy, its own install) ran the whole suite. Here only the root's and the
-// workspace packages' (pnpm-workspace.yaml's apps/* and packages/*), and the Vite and
-// Vitest configs as by default. Vitest matches them against absolute paths.
+// (tools/deploy and apps/docs, each its own install) ran the whole suite. Here only the
+// root's and the workspace packages' (pnpm-workspace.yaml's), and the Vite and Vitest
+// configs as by default. Vitest matches them against absolute paths.
 const repoRoot = fileURLToPath(new URL(".", import.meta.url));
 const forceRerunTriggers = [
   `${repoRoot}package.json`,
-  `${repoRoot}{apps,packages}/*/package.json`,
+  `${repoRoot}apps/web/package.json`,
+  `${repoRoot}packages/*/package.json`,
   "**/{vitest,vite}.config.*",
 ];
 
@@ -333,11 +335,16 @@ export default defineConfig({
       },
       {
         // @caretook/auth and @caretook/api without a database: what imports
-        // no db call (host.ts, the /rpc handler's CORS answer).
+        // no db call (host.ts, the /rpc handler's CORS answer). Plus the help site's
+        // scripts, with nothing from apps/docs' own install, which CI's unit job lacks.
         test: {
           name: "server:unit",
           ...unit,
-          include: ["packages/auth/src/**/*.test.ts", "packages/api/src/**/*.test.ts"],
+          include: [
+            "packages/auth/src/**/*.test.ts",
+            "packages/api/src/**/*.test.ts",
+            "apps/docs/src/**/*.test.mjs",
+          ],
           exclude: ["**/*.int.test.ts", SCRATCH_NODE],
         },
       },

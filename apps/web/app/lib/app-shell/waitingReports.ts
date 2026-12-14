@@ -58,6 +58,10 @@ export const waitingReports = (userId: string): WaitingReport[] => {
   }
 };
 
+/** `userId`'s oldest kept report the server refused, which waits for them to send again or discard. */
+export const refusedReport = (userId: string) =>
+  waitingReports(userId).find((report) => report.refused !== undefined);
+
 /** How many reports `userId` would lose by signing out, refused ones too. */
 export const waitingReportCount = (userId: string) => waitingReports(userId).length;
 

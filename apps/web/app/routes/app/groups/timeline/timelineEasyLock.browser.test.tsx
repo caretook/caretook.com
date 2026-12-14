@@ -107,7 +107,7 @@ describe("an easy role", () => {
     expect(page.getByRole("button", { name: /switch care group$/ }).elements()).toHaveLength(0);
     expect(document.querySelector('body header [data-region="search"]')).not.toBeNull();
     await userEvent.click(userButton());
-    await expect.poll(menuItems).toEqual(["Settings", "Sign out"]);
+    await expect.poll(menuItems).toEqual(["Settings", "Report a problem", "Sign out"]);
     await userEvent.click(page.getByRole("menuitem", { name: "Settings" }));
     await expect.poll(device.location).toMatch(/^\/app\/settings/);
   });
@@ -137,7 +137,7 @@ describe("an easy role", () => {
     });
     await waitUntil(isEasy, "the easy view");
     await userEvent.click(userButton());
-    await expect.poll(menuItems).toEqual(["Settings", "Your care groups", "Sign out"]);
+    await expect.poll(menuItems).toEqual(["Settings", "Report a problem", "Your care groups", "Sign out"]);
     await userEvent.click(page.getByRole("menuitem", { name: "Your care groups" }));
     await expect.poll(device.location).toBe("/app?groups=1");
     await expect.element(page.getByRole("heading", { name: "Your care groups" })).toBeVisible();

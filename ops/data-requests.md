@@ -52,6 +52,7 @@ Admins only: `/admin/users/<id>`, the id from the case (or from the audit log: f
 - **With the records:** the notes, events, doses, vitals and symptoms, and the todos, that they added in any group, for every member; the visits Caretook made for the event series they set up; and what other people typed in those notes and todos.
 - **Stays for the other members:** medications, dose times, providers, conditions, allergies, care periods and event series (a series goes on making visits), and medication and condition changes. Without the records, also their entries and todos. What stays shows as added by "Former member".
 - **Todos that stay:** one with another member's subtask under it, as "Deleted todo" with its words gone. **Later occurrences of a repeating todo stay**, words and all, also the ones this person made.
+- **Problem reports** the person sent go with the account, picture included; the 90 days after closing already took the closed ones. A report holds no entry from a care group, so "with the records" adds nothing for them.
 - **Evidence stays**, by bare id: consent, acceptance of the legal pages, and the audit log, where some entries hold the address (one for a cleared bounce names it).
 - **The address stays** on an active bounce or complaint record, which stops mail to it, and in our support inbox's copy of a contact message until someone deletes it there (the outbox's own copy goes within about 30 days).
 - **Their other devices** keep an unsent copy for up to 30 days; a device with nothing unsent clears its copy when it's next online. Tell the person to sign out, or clear the site's data, on devices they share.
@@ -60,7 +61,7 @@ Admins only: `/admin/users/<id>`, the id from the case (or from the audit log: f
 
 ## A copy
 
-**Staff never make, open or see an export**: they never see care data.
+**Staff never make, open or see an export**: they never see care data, but for one exception, a problem report the person sent us, which staff open in `/admin` (recorded; the owners aren't told). The person's own download holds their reports (the words, the details, when and whether they were closed, and whether a picture was added, never the picture).
 
 1. **Help the person back in** from the account's page: resend the confirmation, send a password reset, re-enable the account, reset two-factor.
 2. **The person downloads it themselves**: Settings, Account, Download my data.

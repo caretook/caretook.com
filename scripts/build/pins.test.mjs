@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,11 +9,12 @@ import { manifestPaths, unpinned, workspaceGlobs } from "./pins.mjs";
 const root = fileURLToPath(new URL("../../", import.meta.url));
 
 describe("dependency pins", () => {
-  it("finds the root, apps/web and every package", () => {
+  it("finds the root, apps/web, every package and, once, the help site outside the workspace", () => {
     const paths = manifestPaths(root);
     expect(paths).toContain("package.json");
     expect(paths).toContain("apps/web/package.json");
     expect(paths).toContain("packages/data/package.json");
+    expect(paths.filter((path) => path === "apps/docs/package.json")).toHaveLength(1);
   });
 
   it("fails, naming the path, when a standalone manifest is missing", () => {
@@ -22,6 +23,28 @@ describe("dependency pins", () => {
       writeFileSync(join(dir, "package.json"), "{}");
       writeFileSync(join(dir, "pnpm-workspace.yaml"), "packages:\n  - packages/*\n");
       expect(() => manifestPaths(dir)).toThrow("tools/deploy/package.json");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("fails, naming the path, when a folder left out of the workspace isn't listed as standalone", () => {
+    const dir = mkdtempSync(join(tmpdir(), "pins-"));
+    try {
+      for (const folder of ["tools/deploy", "apps/docs", "apps/extra"]) {
+        mkdirSync(join(dir, folder), { recursive: true });
+        writeFileSync(join(dir, folder, "package.json"), "{}");
+      }
+      const workspace = (...left) =>
+        writeFileSync(
+          join(dir, "pnpm-workspace.yaml"),
+          ["packages:", '  - "apps/*"', ...left.map((folder) => `  - "!${folder}"`), ""].join("\n"),
+        );
+      workspace("apps/docs", "apps/extra");
+      expect(() => manifestPaths(dir)).toThrow("apps/extra/package.json");
+      // A listed folder, and one with no manifest, pass.
+      workspace("apps/docs", "apps/gone");
+      expect(manifestPaths(dir)).toContain("apps/extra/package.json");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

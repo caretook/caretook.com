@@ -28,6 +28,7 @@ export default {
       menuFor: "Menú de la cuenta de {{name}}",
       menu: "Cuenta",
       settings: "Configuración",
+      report: "Informar de un problema",
       groups: "Tus grupos de cuidado",
       fullApp: "Aplicación completa",
       admin: "Administración",
@@ -36,6 +37,10 @@ export default {
       light: "Claro",
       dark: "Oscuro",
       signOut: "Cerrar sesión",
+    },
+    reportFailed: {
+      message: "No se pudo cargar el formulario. Puedes escribirnos por correo:",
+      again: "Reintentar",
     },
     signOut: {
       title_one: "{{count}} cambio no llegó al servidor",
