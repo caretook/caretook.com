@@ -47,6 +47,7 @@ import { entryOpen } from "~/lib/timeline/entryOpen";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { BackToToday } from "./BackToToday";
 import { DayHeader } from "./DayHeader";
+import { FailedFiles } from "./FailedFiles";
 import { foldPassLogs } from "./dayItems";
 import { NewerEntries } from "./NewerEntries";
 import { PassLogItem } from "./PassLogItem";
@@ -374,6 +375,11 @@ export function TimelineEntryList({
         easy={easy}
         openTodos={canHaveNoteDocument(entry.kind) ? openTodos.get(entry.id) : undefined}
         files={files ? { count: files, to: appUrls.symptomFiles(groupId, entry.id, { search }) } : undefined}
+        fileNotice={
+          entry.kind === "symptom" && mayChange(entry.createdBy) ? (
+            <FailedFiles entryId={entry.id} />
+          ) : undefined
+        }
         tags={entryTags.get(entry.id)}
       />
     );

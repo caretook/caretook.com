@@ -1,4 +1,4 @@
-import { common, profilePages } from "@caretook/data/i18n";
+import { common, profilePages, timelineForms } from "@caretook/data/i18n";
 import { DEFAULT_UNITS } from "@caretook/data/schema";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -6,13 +6,14 @@ import { render } from "vitest-browser-react";
 import { forgetDeviceFiles, waiting } from "~/lib/documents/deviceFiles";
 import { drainOutbox, useWaiting } from "~/lib/documents/uploadOutbox";
 import { apiCalls } from "../../../../../../test/api";
-import { renderWithDevice } from "../../../../../../test/device";
-import { symptomType, TEST_GROUP, TEST_USER } from "../../../../../../test/fixtures";
+import { openDevice, renderWithDevice } from "../../../../../../test/device";
+import { newId, symptomType, TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../../../../test/fixtures";
 import { found } from "../../../../../../test/found";
 import { documentHandlers, drawnJpeg, newDocumentStore } from "../../profile/documentsWorld";
 import { EntryForm } from "../EntryForm";
+import { attachSymptomFile, failedFiles } from "../FailedFiles";
 import { takeFiles } from "../pickedFiles";
-import { chooseEasyMode, openTimeline, TIMELINE_URL } from "../timelineWorld";
+import { chooseEasyMode, openTimeline, rowOf, SAM, TIMELINE_URL } from "../timelineWorld";
 import { clientAction } from "./route";
 
 // A photo picked while logging a symptom: the symptom saves at once, the photo
@@ -92,6 +93,34 @@ const expectNoneKept = () => {
   logged.mockRestore();
 };
 
+/** The symptom row's notices, one per file that couldn't be attached. */
+const notices = () => [...(rowOf("Symptom")?.querySelectorAll<HTMLElement>("[data-failed-file]") ?? [])];
+const noticeButton = (label: string) =>
+  [...(notices()[0]?.querySelectorAll("button") ?? [])].find((b) => b.textContent === label);
+const { retryFile: RETRY } = timelineForms.text.actions;
+const DISMISS = common.text.kit.dismiss;
+/** The link over the whole row. */
+const rowLink = () => rowOf("Symptom")?.querySelector(":scope > a");
+
+/** The device has no room for a file named `name`, until `mockRestore()`. */
+const noRoomFor = (name: string) => {
+  // eslint-disable-next-line @typescript-eslint/unbound-method -- called below with its store as `this`
+  const put = IDBObjectStore.prototype.put;
+  let refusals = 0;
+  const full = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (
+    this: IDBObjectStore,
+    ...args: Parameters<IDBObjectStore["put"]>
+  ) {
+    const stored = args[0] as { addedAt?: number; name?: string } | undefined;
+    if (stored?.addedAt && stored.name === name) {
+      refusals += 1;
+      throw new DOMException("Fictional full disk", "QuotaExceededError");
+    }
+    return put.apply(this, args);
+  });
+  return { refusals: () => refusals, restore: () => full.mockRestore() };
+};
+
 /** The symptom's waiting files, as a screen lists them. */
 function Waiting({ entryId }: { entryId: string }) {
   const files = useWaiting(TEST_GROUP.id, { entryId });
@@ -142,17 +171,104 @@ describe("a photo picked while logging a symptom", () => {
       .toBe("swelling.jpg:waiting");
   });
 
-  test("a file of a type that isn't allowed: a toast says why, the symptom and the other file are kept", async () => {
+  test("a file of a type that isn't allowed: a toast and the row say why, with no Retry; the symptom and the other file are kept", async () => {
     const { device } = await open();
     await nameIt("Fictional bruise");
     await pick(new File(["Fictional words"], "notes.txt", { type: "text/plain" }));
     await pick(await photo("bruise.jpg"));
     await save();
-    await expect
-      .poll(() => document.body.textContent)
-      .toContain(profilePages.text.documents.refused.notAllowedType);
+    const why = profilePages.text.documents.refused.notAllowedType;
+    await expect.poll(() => document.querySelector("[data-toast-region]")?.textContent).toContain(why);
+    await expect.poll(() => notices().map((n) => n.textContent)).toEqual([expect.stringContaining(why)]);
+    expect(notices()[0]?.textContent).toContain("notes.txt");
+    expect(noticeButton(RETRY)).toBeUndefined();
     expect(await entries(device)).toMatchObject([{ kind: "symptom" }]);
-    expect((await waiting(TEST_USER.id)).map((f) => f.name)).toEqual(["bruise.jpg"]);
+    await expect.poll(async () => (await waiting(TEST_USER.id)).map((f) => f.name)).toEqual(["bruise.jpg"]);
+
+    noticeButton(DISMISS)?.focus();
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(notices).toEqual([]);
+    expect(document.activeElement).toBe(rowLink());
+  });
+
+  test("one of two files the device can't store: Retry on the row adds that one, once, when there's room", async () => {
+    const { device } = await open();
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const disk = noRoomFor("rash.jpg");
+    await nameIt("Fictional rash");
+    await pick(await photo("rash.jpg"));
+    await pick(await photo("elbow.jpg"));
+    await save();
+    await expect.poll(() => noticeButton(RETRY)).toBeDefined();
+    expect(notices()).toHaveLength(1);
+
+    noticeButton(RETRY)?.focus();
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(disk.refusals).toBe(2);
+    // Still failing: the notice stays, and focus is back on its Retry.
+    await expect.poll(() => noticeButton(RETRY)?.disabled).toBe(false);
+    expect(document.activeElement).toBe(noticeButton(RETRY));
+
+    disk.restore();
+    const retry = noticeButton(RETRY);
+    retry?.click();
+    // The second tap comes before the button is off.
+    retry?.click();
+    await expect.poll(notices).toEqual([]);
+    await expect.poll(() => document.activeElement).toBe(rowLink());
+    await device.settle();
+    const [symptom, ...more] = await entries(device);
+    expect(more).toEqual([]);
+    expect((await waiting(TEST_USER.id)).map((f) => [f.name, f.target]).sort()).toEqual([
+      ["elbow.jpg", { entryId: symptom?.id }],
+      ["rash.jpg", { entryId: symptom?.id }],
+    ]);
+    logged.mockRestore();
+  });
+
+  test.each([
+    ["another person", { ...TEST_USER, id: SAM.id, name: "Sam Okafor" }],
+    ["the same person, signed in again", { ...TEST_USER }],
+  ])("failures that come back once %s has their database open leave nothing", async (_, next) => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const entryId = newId();
+    const device = await openDevice();
+    await device.db.powersync.execute(
+      `INSERT INTO timeline_entry (id, group_id, recipient_id, kind, occurred_at)
+       VALUES (?, ?, ?, 'symptom', '2027-06-09T12:00:00.000000Z')`,
+      [entryId, TEST_GROUP.id, TEST_RECIPIENT.id],
+    );
+    const failed = (userId: string) => [...(failedFiles(userId, TEST_GROUP.id, entryId) ?? [])];
+    /** A file that can't be read, its reading held until `fail()`. */
+    const unreadable = (name: string) => {
+      const held = Promise.withResolvers<ArrayBuffer>();
+      const read = vi.fn(() => held.promise);
+      const file = Object.assign(new File(["Fictional"], name), { arrayBuffer: read });
+      return { file, read, fail: () => held.reject(new Error("Fictional unreadable file")) };
+    };
+    const attach = (file: File, id?: string) =>
+      attachSymptomFile(device.db, TEST_GROUP.id, entryId, file, id);
+
+    const first = unreadable("rash.jpg");
+    first.fail();
+    await attach(first.file);
+    const [[id] = []] = failed(TEST_USER.id);
+    expect(id).toBeDefined();
+
+    // A retry and another file, both under way as the session changes.
+    const again = unreadable("rash.jpg");
+    const other = unreadable("elbow.jpg");
+    const running = [attach(again.file, id), attach(other.file)];
+    await expect.poll(() => [again.read, other.read].map((r) => r.mock.calls.length)).toEqual([1, 1]);
+    await openDevice({ user: next });
+    again.fail();
+    other.fail();
+    await Promise.all(running);
+    for (const userId of [TEST_USER.id, next.id]) {
+      expect(failed(userId)).toEqual([]);
+      expect(await waiting(userId)).toEqual([]);
+    }
+    logged.mockRestore();
   });
 
   test("the sheet is closed while the save is still writing: the photo is stored under the symptom", async () => {
