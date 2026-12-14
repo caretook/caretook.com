@@ -22,7 +22,10 @@ import { PROBE } from "../../../test/probe";
 // failures. Made-up words; pictures drawn here.
 
 /** Holds the sheet's code back, so two asks for it overlap. */
-const gate = vi.hoisted(() => ({ wait: Promise.resolve() as Promise<void> }));
+const gate = vi.hoisted(() => {
+  const wait: Promise<void> = Promise.resolve();
+  return { wait };
+});
 vi.mock("./loadReportSheet", async () => {
   const original = await vi.importActual<typeof Load>("./loadReportSheet");
   return { default: () => gate.wait.then(() => original.default()) };
@@ -120,7 +123,7 @@ describe("the picture on the sheet", () => {
     await expect.element(shown()).toBeVisible();
     await userEvent.fill(box(), WORDS);
     await send();
-    await found(() => (sent.length > 0 ? sent : null));
+    await expect.poll(() => sent.length).toBe(1);
     const bytes = fromBase64(sent[0]?.picture ?? "");
     expect(sniffType(bytes)).toBe("image/jpeg");
     expect(bytes).not.toEqual(new Uint8Array(await original.arrayBuffer()));
