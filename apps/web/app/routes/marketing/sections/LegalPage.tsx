@@ -11,8 +11,8 @@ import type { LegalBlock, LegalPageContent } from "./legal";
 
 /**
  * One legal page (privacy policy, terms, consumer health data notice): the
- * DRAFT banner, the "last updated" date, a table of contents for long pages,
- * and each section's plain-language summary above its formal text, with an
+ * DRAFT banner while it's one, the "last updated" date, a table of contents
+ * for long pages, and each section's plain-language summary above its formal text, with an
  * anchor link on every heading.
  *
  * In-page links are React Router `Link`s, not plain `<a href="#…">`: a native

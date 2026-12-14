@@ -1,8 +1,8 @@
 import type { LegalPageContent } from "../sections/legal";
 
 /**
- * Privacy policy (a DRAFT until the user has read the final text). Written to
- * AGENTS.md's _Compliance_ section. The Spanish one says the same: change both.
+ * Privacy policy (the user approved the text). Written to AGENTS.md's
+ * _Compliance_ section. The Spanish one says the same: change both.
  *
  * Keep it true: describe only what the product does today, checked against
  * `ops/data-copies.md` and the code. The marketing site's promises (no ads, no
@@ -16,8 +16,8 @@ export const content = {
       "How Caretook collects, uses and protects your information and your family's health information, and the choices you have.",
   },
   heading: "Privacy policy",
-  lastUpdated: "2026-12-13",
-  draft: true,
+  lastUpdated: "2026-12-14",
+  draft: false,
   intro: [
     "Caretook helps a family keep track of someone's care. That means you trust us with health information about a person you love. This policy explains what we collect, why, who can see it, and what you can do about it.",
     "Each section starts with a short summary in plain words, followed by the formal text. If the two ever seem to differ, the formal text applies. If you live in Washington State, or anywhere with a similar health data law, our [Consumer health data notice](/health-data-privacy) also applies to you.",
@@ -104,7 +104,7 @@ export const content = {
         "The people in your care group, the service providers that run Caretook for us, and the calendars or AI assistants that members choose to connect. No one else, unless the law requires it. We never sell your information.",
       formal: [
         { subheading: "Your care group" },
-        "Care records are shared with the members of the care group they belong to, according to each member's role (owner, admin, caretaker, viewer, or an easier version of the last two). Only owners, admins and caretakers see the contact details, insurance and outside emergency contacts of the person being cared for, and ID and insurance documents. Co-members can see your name, your picture and the contact details you share with the group; owners and admins can also see whether you confirmed your email address and when you last signed in. If you are invited by email, or ask to join through a link, the group's owners and admins can see your email address; when you ask to join, we also email it to them. Care groups are invitation-only, and an invitation is how information in a group is shared with a new person. Please see [Consent before sharing](#consent).",
+        "Care records are shared with the members of the care group they belong to, according to each member's role (owner, admin, caretaker, viewer, or an easier version of the last two). Only owners, admins and caretakers see the contact details, insurance and outside emergency contacts of the person being cared for, and ID and insurance documents. Co-members can see your name, your picture and the contact details you share with the group; owners and admins can also see whether you confirmed your email address and when you last signed in. If you are invited by email, or ask to join through a link, the group's owners and admins can see your email address; when you ask to join, we also email it to them. Care groups are invitation-only, and an invitation is how information in a group is shared with a new person. Before someone agrees to anything, an invitation shows them the name of the person being cared for. Please see [Consent before sharing](#consent).",
         { subheading: "A calendar a member connects" },
         "Any member can connect their own Google Calendar, or follow a care group in another calendar app through a private link (a feed). This is optional. Google, or the company behind the calendar app, then gets the name of the person being cared for and the times of events and of todos with a date. Titles, places and provider names are sent only if that member agrees and the group's owners allow it. The text of notes is not sent. These companies are not our service providers: their own terms apply to what they receive. Anyone who has a feed link can read that calendar without signing in, so keep it private. The reminder emails we send follow the same rule about titles, places and provider names.",
         "With Google, we make a separate calendar in the member's account and use only that one, never their others. We also read it back: moving an event or a todo there changes its day and time in Caretook, deleting an upcoming event there cancels it, and an event added there becomes one the whole group can see, with its title. A todo deleted there before it's due is put back, and so is a change the member's role doesn't allow. If their role doesn't allow adding events, one they add to that calendar is deleted from Google. Deleting something there that has already started changes nothing in Caretook.",
@@ -112,7 +112,7 @@ export const content = {
         { subheading: "An AI assistant you connect" },
         "If you choose to connect your own AI assistant, the information you can see in the groups you connect it to is sent to the AI vendor you chose. See [Connecting your own AI assistant](#own-assistant).",
         { subheading: "Service providers" },
-        "We use service providers to host the Service, store and sync data, and send email. They process information only on our instructions, under written contracts that require them to protect it and not use it for their own purposes. Our current service providers are:",
+        "We use service providers to host the Service, store and sync data, and send email. We use them only to run the Service. Each handles information under its own published terms. Our current service providers are:",
         {
           list: [
             "Neon: our database.",
@@ -168,15 +168,16 @@ export const content = {
         "A member can connect an AI assistant they already use (for example Claude or ChatGPT) to one or more of their care groups, choosing for each whether it may only read or also add entries. This is optional and separate from anything Caretook does itself. It is off for every care group until an owner of the group turns it on, and only groups where it is on can be chosen, and the owner can turn it off again at any time.",
         { subheading: "What is sent, and to whom" },
         "When the assistant asks, we send it the information the connecting member can see in the connected care group it asks about: the group's name and time zone, the member's own preferred units, the timeline, notes and events, vitals, medications and what is due, todos, care periods, providers (including the phone numbers, addresses and websites of clinicians, practices and pharmacies, but never a provider's email), the group's tags and what each is on, the names and roles of members, the names and relationships of emergency contacts outside the group, and the care recipient's name, age, pronouns, language, code status, blood type, notes for helpers, allergies and medical conditions (with the names of the providers who diagnosed or manage them). We do not send documents and photos, insurance details, the date of birth, or personal contact details: members' email addresses, phone numbers and addresses, the care recipient's, emergency contacts', or those of providers listed as “other” (such as a neighbor or a private aide). If someone typed one of these into a note or other text, the assistant can read it there. The information goes to the AI vendor the member chose. Caretook is not that vendor's processor and does not control it: the vendor's own terms and privacy settings apply to what it receives, including whether it keeps the conversation or uses it to train its models. Check those settings before you connect.",
-        "Before connecting, the member must tick a statement agreeing that the information of the groups they tick goes to their chosen vendor. If the member allows it, the assistant can also add and change records for them as far as their role allows, such as entries, todos, medications, providers, conditions, allergies and tags, and remove some of them. An owner can limit a group's assistants to reading. Each entry and todo the assistant adds is recorded as the member's own and marked as made through the assistant.",
+        "Before connecting, the member must tick a statement agreeing that the information of the groups they tick goes to their chosen vendor. If the member allows it, the assistant can also add and change records for them as far as their role allows, such as entries, todos, medications, providers, conditions, allergies and tags, and remove some of them. An owner can limit a group's assistants to reading. Each entry and todo the assistant adds is recorded as the member's own. Entries and todos the assistant adds are marked as made through it. Some other changes, such as moving a medication time, are not marked.",
         { subheading: "What we keep" },
         {
           list: [
             "The member's consent: which statement they agreed to, and when.",
             "The connection, for each group: the assistant's name, the group, whether it may read or also write, when it was connected, and when it was last used.",
+            "The sign-in tokens that keep it connected, and the web address it returns to when it connects.",
           ],
         },
-        "We keep these until the care group or the member's account is deleted, also after a disconnect. We do not keep a record of what the assistant asked for or read. If a request fails because of a fault on our side, our server log notes which tool it used and the member's id.",
+        "We keep these until the care group or the member's account is deleted, also after a disconnect, except the sign-in tokens, which are deleted once they expire. We do not keep a record of what the assistant asked for or read. If a request fails because of a fault on our side, our server log notes which tool it used and the member's id.",
         { subheading: "How to stop" },
         "A member can disconnect any of their assistants in Settings, Devices. A group's owners and admins can see the group's connected assistants and disconnect any of them, and an owner can turn the group's switch off, which disconnects every member's assistant at once. Turning the switch back on does not reconnect anyone. A member who leaves the group, or is removed from it, is disconnected from it too. Disconnecting from one group leaves the assistant connected to the member's other groups. Disconnecting stops further access, but cannot recall what the vendor has already received: to have that removed, use the vendor's own controls. See also [Consent before sharing](#consent).",
       ],
@@ -187,7 +188,7 @@ export const content = {
       summary:
         "Care records are encrypted in transit and where we store them, and access is limited by role. Caretook staff don't browse your care information. We look only when you ask for help that needs it, or to investigate a security problem or a bug that may have exposed or damaged your information. No system is perfect, so we also plan for what happens if something goes wrong.",
       formal: [
-        "We use administrative and technical safeguards appropriate to the sensitivity of health information. They include encryption in transit (TLS); encryption at rest for our databases and their backups, our sync copies, the documents and photos you add, and the email we send; role-based access controls checked on our servers for every read and every change; hashed passwords; and short-lived access tokens. Staff access to care records is limited to the cases described under [How we use it](#how-we-use-it), and our rules require us to record it and to tell the care group's owners afterwards.",
+        "We use administrative and technical safeguards appropriate to the sensitivity of health information. They include encryption in transit (TLS); encryption at rest for our databases and their backups, our sync copies, the documents and photos you add, and the email the Service sends; role-based access controls checked on our servers for every read and every change; hashed passwords; and short-lived access tokens. Staff access to care records is limited to the cases described under [How we use it](#how-we-use-it), and our rules require us to record it and to tell the care group's owners afterwards.",
         "Documents and photos are also encrypted on your device before they are sent. We hold the keys, so that your group's members can open them: this is not end-to-end encryption.",
         "The offline copy on your device is protected by your device's own security (such as its passcode and storage protections); we do not encrypt it ourselves, except for documents and photos. Signing out deletes it. If your session ends another way while changes are waiting to be sent, it can stay for up to 30 days (see [What we collect](#what-we-collect)). Please keep your device locked and sign out of shared devices.",
         "No method of transmission or storage is completely secure, and we cannot guarantee absolute security.",

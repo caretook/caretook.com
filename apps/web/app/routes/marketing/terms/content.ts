@@ -1,8 +1,7 @@
 import type { LegalPageContent } from "../sections/legal";
 
 /**
- * Terms of use (a DRAFT until the user has read the final text). The Spanish
- * one says the same: change both.
+ * Terms of use (the user approved the text). The Spanish one says the same: change both.
  *
  * Keep it true: describe only what the product does today, checked against the
  * code and `ops/data-copies.md`. The company, the addresses, deletion and
@@ -15,8 +14,8 @@ export const content = {
       "The terms for using Caretook: your account, your care group's records, what Caretook is and isn't, and early access.",
   },
   heading: "Terms of use",
-  lastUpdated: "2026-12-13",
-  draft: true,
+  lastUpdated: "2026-12-14",
+  draft: false,
   intro: [
     "These terms are the agreement between you and Caretook when you use the website or the app. Each section starts with a short summary in plain words, followed by the formal text. If the two ever seem to differ, the formal text applies.",
     "How we handle your information is in our [Privacy policy](/privacy) and our [Consumer health data notice](/health-data-privacy).",

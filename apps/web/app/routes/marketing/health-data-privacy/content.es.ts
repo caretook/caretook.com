@@ -3,8 +3,8 @@ import type { Translated } from "../sections/types";
 
 /**
  * The consumer health data privacy notice in Spanish (neutral Latin American,
- * "tú"; the glossary in `packages/data/src/i18n/GLOSSARY.md`). A draft:
- * reviewed: false, and a qualified reviewer checks it against the English,
+ * "tú"; the glossary in `packages/data/src/i18n/GLOSSARY.md`). Reviewed:
+ * false; a qualified reviewer still checks it against the English,
  * which governs. It says what the English one says, no more, in the words of
  * the Spanish privacy policy. Section ids stay the English ones; its links go
  * to the Spanish addresses.
@@ -16,8 +16,8 @@ export const contentEs = {
       "Qué datos de salud del consumidor recopila Caretook, para qué, con quién se comparten y cómo ejercer tus derechos según la ley My Health My Data Act de Washington.",
   },
   heading: "Aviso de privacidad sobre datos de salud del consumidor",
-  lastUpdated: "2026-12-13",
-  draft: true,
+  lastUpdated: "2026-12-14",
+  draft: false,
   intro: [
     "Caretook está hecho para guardar información de salud de alguien a quien cuidas. La ley My Health My Data Act de Washington, y leyes similares de otros estados, dan a las personas derechos específicos sobre ese tipo de información. Este aviso explica cómo funcionan esos derechos en Caretook.",
     "Complementa nuestra [Política de privacidad](/es/privacy), que cubre todo lo demás. Aplicamos este aviso a todas las personas que usan Caretook, vivan donde vivan.",
@@ -118,7 +118,7 @@ export const contentEs = {
           ],
         },
         { subheading: "Proveedores de servicios" },
-        "Solo procesan la información siguiendo nuestras instrucciones, bajo contratos escritos que les exigen protegerla y no usarla para sus propios fines. Entre todos pueden tener cualquiera de las categorías indicadas en [Los datos de salud que recopilamos](#data-we-collect). Nuestros proveedores de servicios actuales son:",
+        "Los usamos solo para hacer funcionar el Servicio. Cada uno trata la información según sus propios términos publicados. Entre todos pueden tener cualquiera de las categorías indicadas en [Los datos de salud que recopilamos](#data-we-collect). Nuestros proveedores de servicios actuales son:",
         {
           list: [
             "Neon: nuestra base de datos.",
@@ -147,7 +147,7 @@ export const contentEs = {
         { subheading: "Qué puede cambiar" },
         "Si el miembro lo permite, el asistente también puede agregar y cambiar datos en su nombre, hasta donde lo permita su rol, como registros, tareas, medicamentos, profesionales de salud, afecciones, alergias y etiquetas, y quitar algunos de ellos. Un propietario puede limitar los asistentes de un grupo a solo leer.",
         { subheading: "Qué conservamos" },
-        "Antes de conectar, el miembro lo acepta en una declaración aparte. Conservamos un registro de ese consentimiento y de la conexión con cada grupo: el nombre del asistente, si puede leer o también escribir, cuándo se conectó y cuándo se usó por última vez. Los conservamos hasta que se borre el grupo de cuidado o la cuenta del miembro, también después de desconectar. Los registros y las tareas marcados como hechos mediante el asistente también llevan su nombre. Puede quedar allí, incluso después de que se borre la cuenta del miembro, el propio registro o la propia tarea, hasta que se borre el grupo. No conservamos un registro de lo que el asistente pidió o leyó. Si una solicitud falla por un problema nuestro, el registro de nuestro servidor anota qué herramienta usó y el identificador del miembro.",
+        "Antes de conectar, el miembro lo acepta en una declaración aparte. Conservamos un registro de ese consentimiento y de la conexión con cada grupo: el nombre del asistente, si puede leer o también escribir, cuándo se conectó y cuándo se usó por última vez. También conservamos los tokens de inicio de sesión que lo mantienen conectado, y la dirección web a la que vuelve cuando se conecta. Conservamos todo esto hasta que se borre el grupo de cuidado o la cuenta del miembro, también después de desconectar, salvo los tokens de inicio de sesión, que se borran una vez que vencen. Los registros y las tareas marcados como hechos mediante el asistente también llevan su nombre. Puede quedar allí, incluso después de que se borre la cuenta del miembro, el propio registro o la propia tarea, hasta que se borre el grupo. No conservamos un registro de lo que el asistente pidió o leyó. Si una solicitud falla por un problema nuestro, el registro de nuestro servidor anota qué herramienta usó y el identificador del miembro.",
         { subheading: "Cómo dejar de usarlo" },
         "Puedes retirar tu consentimiento desconectando el asistente en Configuración, Dispositivos; los propietarios y administradores de un grupo pueden desconectar el asistente de cualquier miembro, y un propietario puede desactivar la función para todo el grupo. Desconectar de un grupo deja el asistente conectado a los demás grupos del miembro. Esto detiene el acceso futuro, pero no borra lo que el proveedor ya recibió: para eso usa los controles del propio proveedor. Consulta [Consentimiento](#consent) y nuestra [Política de privacidad](/es/privacy#own-assistant).",
       ],
@@ -195,7 +195,7 @@ export const contentEs = {
         { subheading: "Borrar registros o un grupo de cuidado" },
         "Cuando se borra un registro, sus palabras se eliminan de inmediato de nuestra base de datos. Algunos datos quedan, ocultos para el grupo, hasta que se borre el grupo, como el tipo, la hora y el autor del registro, el nombre de un síntoma y de qué medicamento era una dosis. Borrar otra cosa, como un medicamento o una tarea, también elimina sus palabras y deja datos como sus fechas y su estado; las dosis ya registradas quedan completas. Un documento o una foto que se quita, o que está en un registro borrado, se borra con su nombre después de 30 días. Un propietario puede borrar un grupo de cuidado: sus registros se borran de nuestra base de datos de inmediato, para todos los miembros, y sus documentos y fotos en unos días. [Cómo borrar tu información](/es/privacy#deletion), en nuestra Política de privacidad, dice más sobre lo que queda después de cada tipo de borrado.",
         { subheading: "Copias" },
-        "Las copias de lo que se borró desaparecen de las copias de seguridad y del historial de nuestra base de datos en un plazo de 30 días, y nuestro servicio de sincronización elimina las versiones antiguas con regularidad. Los correos que enviamos se conservan 30 días, y hasta una semana más en las copias de seguridad de nuestro proveedor de correo. Los dispositivos de los miembros eliminan sus copias la próxima vez que se sincronizan. No podemos llegar a lo que un miembro descargó o imprimió, ni a lo que una app de calendario o un asistente de IA ya recibió.",
+        "Cuando nos pides que borremos tus datos, también se lo avisamos a los proveedores de servicios y a otros con quienes los compartimos. Las copias de lo que se borró desaparecen de las copias de seguridad y del historial de nuestra base de datos en un plazo de 30 días, y nuestro servicio de sincronización elimina las versiones antiguas con regularidad. Los correos que enviamos se conservan 30 días, y hasta una semana más en las copias de seguridad de nuestro proveedor de correo. Los dispositivos de los miembros eliminan sus copias la próxima vez que se sincronizan. No podemos llegar a lo que un miembro descargó o imprimió, ni a lo que una app de calendario o un asistente de IA ya recibió.",
       ],
     },
     {
