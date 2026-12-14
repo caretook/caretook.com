@@ -223,7 +223,10 @@ const publish = (text: string, summary: string) => {
 
 /** What git said on stderr, else the error's own message. */
 const gitMessage = (error: unknown) => {
-  const stderr = error instanceof Error && "stderr" in error ? String(error.stderr).trim() : "";
+  const stderr =
+    error instanceof Error && "stderr" in error && typeof error.stderr === "string"
+      ? error.stderr.trim()
+      : "";
   return stderr || (error instanceof Error ? error.message : String(error));
 };
 
