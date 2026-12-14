@@ -189,7 +189,7 @@ describe("actionPreview", () => {
         { ...todo, dueTime: "07:00", repeatRule: "FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE,FR" },
         context,
       ).when,
-    ).toBe("Due Mon 7:00 · Repeats weekly on Monday, Wednesday and Friday");
+    ).toBe("Due Mon 07:00 · Repeats weekly on Monday, Wednesday and Friday");
     expect(
       actionPreview({ ...todo, dueOn: "2026-11-19", repeatRule: "FREQ=DAILY;INTERVAL=2" }, context).when,
     ).toBe("Due today · Repeats every 2 days");

@@ -293,7 +293,6 @@ const SCHEMA_EXPORTS = [
   "changeTimes",
   "clearSuppressionZSchema",
   "clockAt",
-  "clockTime",
   "codeState",
   "conditionActionZSchema",
   "conditionAddedTime",

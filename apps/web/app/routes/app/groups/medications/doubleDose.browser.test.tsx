@@ -22,7 +22,7 @@ import { clockText } from "@caretook/data/domain";
 import { activeWords } from "~/lib/i18n/useWords";
 
 /** A stored time as the app writes it: the AM and PM or 24-hour clock of the language. */
-const clockTime = (time: string) => clockText(time, activeWords());
+const clockAs = (time: string) => clockText(time, activeWords());
 
 // A double dose called out (B-606): a slot given twice reads "Given twice:
 // 9:55 and 9:58" beside a warning badge on Today's row, on its pass's card
@@ -78,8 +78,7 @@ const given = (
     details: JSON.stringify({ medicationId: medication.id, status: "given", amount: "1 tablet", ...slot }),
   });
 
-const twiceText = (a: number, b: number) =>
-  `Given twice: ${clockTime(clockAt(a))} and ${clockTime(clockAt(b))}`;
+const twiceText = (a: number, b: number) => `Given twice: ${clockAs(clockAt(a))} and ${clockAs(clockAt(b))}`;
 
 const TODAY = () => document.querySelector<HTMLElement>("main [data-today]");
 const warnings = (root: Element | null | undefined) =>
@@ -136,9 +135,7 @@ describe("Today", () => {
     const row = await found(() => TODAY()?.querySelector(`[data-as-needed="${ONDANSETRON.id}"]`));
     await expect
       .poll(() => warnings(row))
-      .toEqual([
-        `Given twice today (most 1 a day): ${clockTime(clockAt(-60))} and ${clockTime(clockAt(-20))}`,
-      ]);
+      .toEqual([`Given twice today (most 1 a day): ${clockAs(clockAt(-60))} and ${clockAs(clockAt(-20))}`]);
   });
 
   test("a single dose, and an as-needed day at its maximum, show no warning", async () => {
@@ -221,7 +218,7 @@ describe("the medication page", () => {
 
 describe("an as-needed gap", () => {
   // Given at 9:00 with a 4-hour gap: the next dose is from 13:00.
-  const NEXT = `Next dose from ${clockTime(clockAt(180))}`;
+  const NEXT = `Next dose from ${clockAs(clockAt(180))}`;
   const row = (medication: { id: string }) =>
     TODAY()?.querySelector<HTMLElement>(`[data-as-needed="${medication.id}"]`);
   const nextLine = (root: Element | null | undefined) =>
@@ -237,7 +234,7 @@ describe("an as-needed gap", () => {
     const log = () => row(IBUPROFEN)?.querySelector<HTMLElement>("[data-log-as-needed]");
     await userEvent.click(await found(log));
     await expect.poll(() => OPEN_DIALOG()?.textContent ?? "").toContain("At least 4 hours between doses.");
-    expect(OPEN_DIALOG()?.textContent).toContain(`Given at ${clockTime(clockAt(-60))}`);
+    expect(OPEN_DIALOG()?.textContent).toContain(`Given at ${clockAs(clockAt(-60))}`);
     await userEvent.click(await found(() => dialogButton("Cancel")));
     await expect.poll(() => OPEN_DIALOG()).toBeNull();
     expect(await doses(device)).toHaveLength(1);

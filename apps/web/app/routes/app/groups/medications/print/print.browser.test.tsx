@@ -6,7 +6,9 @@ import { found, waitUntil } from "../../../../../../test/found";
 import { getByCss } from "../../../../../../test/locators";
 import { renderWithDevice } from "../../../../../../test/device";
 import { allergy, condition, fx } from "../../../../../../test/fixtures";
+import { clockText } from "@caretook/data/domain";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { activeWords } from "~/lib/i18n/useWords";
 import { GROUP, LIST, MEDICATION_ROUTES, MEDS, SCHEDULE, world } from "../medicationWorld";
 import * as weekSheet from "./week/route";
 
@@ -30,6 +32,8 @@ import * as weekSheet from "./week/route";
 // page's, not this frame's); printSheet.test.ts and weeklySheet.test.ts have
 // the sheets' rules.
 
+/** A stored time as the sheet writes it: the clock of the language in use. */
+const clockAs = (time: string) => clockText(time, activeWords());
 const PENICILLIN = allergy({ substance: "Penicillin", reaction: "hives", severity: "severe" });
 const DIABETES = condition({ name: "Type 2 diabetes", sinceYear: 2015 });
 const PAST = condition({ name: "Hip fracture", status: "resolved", sinceYear: 2019 });
@@ -263,14 +267,14 @@ describe("the weekly chart", () => {
     expect([sheet.weekdays[0], sheet.weekdays[6]]).toEqual(["Mon", "Sun"]);
     expect(sheet.groups).toEqual([
       [
-        "Morning · 8:00",
+        `Morning · ${clockAs("08:00")}`,
         [
           ["Lisinopril 10 mg", ["1 tablet"]],
           ["Metformin 500 mg", ["1 tablet"]],
         ],
       ],
-      ["Evening · 20:00", [["Metformin 500 mg", ["1 tablet"]]]],
-      ["21:00", [["Latanoprost 0.005%", ["1 drop in each eye"]]]],
+      [`Evening · ${clockAs("20:00")}`, [["Metformin 500 mg", ["1 tablet"]]]],
+      [clockAs("21:00"), [["Latanoprost 0.005%", ["1 drop in each eye"]]]],
       ["As needed · write the time", [["Acetaminophen 500 mg", ["2 tablets", "Up to 4 a day"]]]],
     ]);
     expect(sheet.boxes).toBe(sheet.rows * 7);
@@ -330,9 +334,9 @@ describe("the weekly chart", () => {
     // From the due time: three a day, Monday's at 0:00, 8:00 and 16:00, each with its boxes.
     expect(lines(ONDANSETRON.id)).toHaveLength(3);
     expect(dayCells(ONDANSETRON.id, 0).map((c) => c.querySelector("[data-week-time]")?.textContent)).toEqual([
-      "0:00",
-      "8:00",
-      "16:00",
+      clockAs("00:00"),
+      clockAs("08:00"),
+      clockAs("16:00"),
     ]);
     // From when given: four a day, no time printed.
     expect(lines(LORAZEPAM.id)).toHaveLength(4);

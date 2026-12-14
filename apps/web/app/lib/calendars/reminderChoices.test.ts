@@ -1,7 +1,7 @@
 import { wordsOf } from "@caretook/data/i18n";
 import { serverText } from "@caretook/data/i18n/server";
 import { describe, expect, it } from "vitest";
-import { clockText, REMINDER_LEADS } from "@caretook/data/domain";
+import { clockText, REMINDER_HOURS, REMINDER_LEADS } from "@caretook/data/domain";
 import { leadChoices, leadLabel, withLead } from "./reminderChoices";
 
 describe("the Reminders card's leads", () => {
@@ -39,6 +39,8 @@ describe("the Reminders card's leads", () => {
     expect(leadLabel("morningOf", spanish)).toBe(
       `La mañana del mismo día, a las ${clockText("07:00", spanish)}`,
     );
+    // The hours are the planner's own, exported once.
+    expect(REMINDER_HOURS).toEqual({ eveningBefore: "18:00", morningOf: "07:00" });
     expect(clockText("18:00", english)).not.toBe(clockText("18:00", spanish));
     expect(leadLabel(60, english)).toBe("1 h before");
   });

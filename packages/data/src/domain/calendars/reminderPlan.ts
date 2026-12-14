@@ -29,6 +29,9 @@ import { zonedInstant } from "../core/zonedDay";
  */
 export const REMINDER_LEADS = ["eveningBefore", "morningOf", 120, 60, 30] as const;
 
+/** The hours the two timed leads send at, in the member's zone: the evening before and the morning of. */
+export const REMINDER_HOURS = { eveningBefore: "18:00", morningOf: "07:00" } as const;
+
 /** How far back a late run catches up. Sends older than this are dropped. */
 export const REMINDER_CATCH_UP_MS = 6 * 60 * 60_000;
 
@@ -122,8 +125,9 @@ export const reminderSendAt = (item: ReminderItem, lead: ReminderLead, timeZone:
   const used = leadFor(item, lead);
   const day = item.allDay ? item.start : localDate(item.start, timeZone);
   let at: number;
-  if (used === "eveningBefore") at = zonedInstant(addDays(day, -1), "18:00", timeZone).getTime();
-  else if (used === "morningOf") at = zonedInstant(day, "07:00", timeZone).getTime();
+  if (used === "eveningBefore")
+    at = zonedInstant(addDays(day, -1), REMINDER_HOURS.eveningBefore, timeZone).getTime();
+  else if (used === "morningOf") at = zonedInstant(day, REMINDER_HOURS.morningOf, timeZone).getTime();
   else at = Date.parse(item.start) - used * 60_000;
   return at < tooLateAt(item) ? at : null;
 };
