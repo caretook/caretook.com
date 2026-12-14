@@ -4,4 +4,3 @@
 #
 # One test per line, three tab-separated fields:
 # <repo-relative test file><TAB><full test name><TAB><backlog item>
-apps/web/app/routes/app/groups/entry/entryFullScreen.browser.test.tsx	full screen a writer made a viewer loses the box and a viewer made a writer gets it back, in the same editor	B-2151
