@@ -254,26 +254,22 @@ describe("the header's current page and the footer's groups", () => {
     expect(current.map((a) => a.getAttribute("href"))).toEqual(["/faq"]);
   });
 
-  test("the footer has a labelled site list (Accessibility among it) and a labelled legal list", async () => {
+  test("the footer has a labelled site list and a labelled legal list, Accessibility last in it", async () => {
     const { screen } = await openMarketing("/");
     const footer = screen.getByRole("contentinfo");
     const site = footer.getByRole("navigation", { name: "Site" });
     const legal = footer.getByRole("navigation", { name: "Legal" });
     await expect.element(site.getByRole("list")).toBeVisible();
     await expect.element(legal.getByRole("list")).toBeVisible();
-    expect(listLinks(site.element())).toEqual(
-      expect.arrayContaining([
-        ["Accessibility", "/accessibility"],
-        ["Sign in", MARKETING_LINKS.signIn],
-      ]),
-    );
+    expect(listLinks(site.element())).toEqual(expect.arrayContaining([["Sign in", MARKETING_LINKS.signIn]]));
+    expect(listLinks(site.element()).map(([, href]) => href)).not.toContain("/accessibility");
     expect(listLinks(legal.element())).toEqual(
       expect.arrayContaining([
         ["Privacy policy", "/privacy"],
         ["Terms", "/terms"],
       ]),
     );
-    expect(listLinks(legal.element()).map(([, href]) => href)).not.toContain("/accessibility");
+    expect(listLinks(legal.element()).at(-1)).toEqual(["Accessibility", "/accessibility"]);
   });
 
   test("the header is blurred and see-through, and opaque with no blur under reduced transparency", async () => {
@@ -325,6 +321,8 @@ describe("the site in Spanish", () => {
     await expect
       .element(screen.getByRole("contentinfo").getByRole("link", { name: words.privacy }))
       .toHaveAttribute("href", "/es/privacy");
+    const legal = screen.getByRole("navigation", { name: layoutContentEs.footer.legalNavLabel });
+    expect(listLinks(legal.element()).at(-1)).toEqual([words.accessibility, "/es/accessibility"]);
 
     expect(document.querySelector("[data-language-switch]")).toBeNull();
     await expect.element(banner.getByRole("link", { name: LANGUAGE_NAMES.en })).not.toBeInTheDocument();
