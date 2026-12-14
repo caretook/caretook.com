@@ -1,6 +1,6 @@
 import type { DeviceRoute } from "../../../../../test/device";
 import type { GroupRole } from "../../../../../test/fixtures";
-import type { SeededDocument } from "../profile/documentsWorld";
+import type { DocumentStore, SeededDocument } from "../profile/documentsWorld";
 
 import { MAX_FILE_BYTES, MAX_FILE_SIZE_TEXT } from "@caretook/data/domain";
 import { ERRORS } from "@caretook/data/errors";
@@ -137,6 +137,20 @@ const pick = async (file: File) => {
   field.files = chosen.files;
   field.dispatchEvent(new Event("change", { bubbles: true }));
 };
+
+describe("the stand-in file store", () => {
+  // A test can end with a preview's `links` call on its way, answered once the next device is open.
+  test("an earlier test's late answer doesn't take this test's uploads", async () => {
+    const handlers = (store: DocumentStore) => documentHandlers(store, "owner", () => Promise.resolve());
+    handlers(newDocumentStore())["documents.links"]({ id: newId() });
+    const mine = handlers(newDocumentStore());
+    const file = { id: newId(), kind: "entry", entryId: EVENT.id, name: "Rash", mime: "image/jpeg" };
+    const begun = mine["documents.begin"]({ ...file, fileBytes: 3, previewBytes: null, wrappedKey: "key" });
+    if (begun instanceof Response) throw new Error("The stand-in refused the file");
+    await fetch(begun.fileUploadUrl, { method: "PUT", body: new Uint8Array(3) });
+    expect(await mine["documents.confirm"]({ id: file.id })).toMatchObject({ state: "ready" });
+  });
+});
 
 describe("adding a file to an entry", () => {
   test("a writer adds a photo to an event: it lists in the band under its file name", async () => {

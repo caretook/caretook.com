@@ -392,7 +392,9 @@ describe("sweepReminders", { timeout: 30_000 }, () => {
     expect(asked.status).toBe(200);
     expect(await asked.text()).toContain('<form method="post">');
     expect(ok(await calendarSettingService.get(ana.ctx, group.id)).remindersOn).toBe(true);
-    const forged = `${token.slice(0, -2)}xx`;
+    // Change the signature's first character: every bit of it counts (the last one carries only 4).
+    const sigAt = token.lastIndexOf(".") + 1;
+    const forged = `${token.slice(0, sigAt)}${token[sigAt] === "A" ? "B" : "A"}${token.slice(sigAt + 1)}`;
     expect((await handleReminderUnsubscribe(new Request(url, { method: "POST" }), forged)).status).toBe(404);
 
     // A mail app's one-click POST turns them off; the 1 h reminder doesn't come.
