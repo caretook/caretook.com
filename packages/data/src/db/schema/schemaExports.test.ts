@@ -537,6 +537,7 @@ const SCHEMA_EXPORTS = [
   "passTitle",
   "phoneNumberZSchema",
   "pickTagColor",
+  "problemReportSchema",
   "providerContentZSchema",
   "providerCreateZSchema",
   "providerPhoneZSchema",
