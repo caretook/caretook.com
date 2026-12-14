@@ -1,12 +1,14 @@
 import type { WaitingEntry } from "~/lib/documents/uploadOutbox";
 
-import { profilePages } from "@caretook/data/i18n";
+import { profilePages, timelineForms } from "@caretook/data/i18n";
 import { CloudUpload, TriangleAlert } from "lucide-react";
-import { useCallback } from "react";
-import { Button } from "~/components/ui";
+import { useCallback, useId, useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { Button, toast } from "~/components/ui";
 import { removeWaiting } from "~/lib/documents/removeDocument";
-import { openWaitingPreview } from "~/lib/documents/uploadOutbox";
+import { openWaitingPreview, retryWaiting } from "~/lib/documents/uploadOutbox";
+import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
+import { getSync } from "~/lib/sync";
 import { useBlobUrl } from "./blobUrl";
 import { DocumentThumb } from "./DocumentThumb";
 
@@ -15,9 +17,8 @@ const REASONS = ["groupFull", "personFull", "notFound", "notAllowed"] as const;
 type Reason = (typeof REASONS)[number] | "other";
 
 /** Which words a refusal code takes: `notFound` only for a file on a note or event (the entry is gone). */
-const reasonOf = (entry: WaitingEntry): Reason => {
-  const code = entry.refused?.replace(/^documentService:/, "");
-  const known = REASONS.find((reason) => reason === code);
+const reasonOf = (code: string, entry: WaitingEntry): Reason => {
+  const known = REASONS.find((reason) => reason === code.replace(/^documentService:/, ""));
   if (!known || (known === "notFound" && !("entryId" in entry.target))) return "other";
   return known;
 };
@@ -28,17 +29,88 @@ function useWaitingPreview(id: string) {
   return useBlobUrl(load, `waiting document ${id}`).url;
 }
 
+// The refused files being tried again, by first id, each with the refusal it
+// had (a retry clears it as it starts): one map for every screen, so a second
+// tap anywhere asks nothing more while the first runs.
+type Trying = ReadonlyMap<string, string | undefined>;
+const NONE: Trying = new Map();
+let trying: Trying = NONE;
+const tryingReaders = new Set<() => void>();
+const setTrying = (next: Trying) => {
+  trying = next;
+  for (const reader of tryingReaders) reader();
+};
+const subscribeTrying = (reader: () => void) => {
+  tryingReaders.add(reader);
+  return () => void tryingReaders.delete(reader);
+};
+
+/** Try a refused waiting file again, for screens; see `useRetryWaiting`. */
+const retry = async (entry: WaitingEntry) => {
+  if (trying.has(entry.firstId)) return;
+  setTrying(new Map([...trying, [entry.firstId, entry.refused]]));
+  const t = textOf(profilePages);
+  try {
+    if (await retryWaiting(getSync(), entry)) toast({ message: t("documents.waiting.saved") });
+  } catch (error) {
+    console.error(`Couldn't retry waiting document ${entry.id}`, error);
+    toast({ message: t("errors.wentWrong") });
+  } finally {
+    setTrying(new Map([...trying].filter(([id]) => id !== entry.firstId)));
+  }
+};
+
+/**
+ * Retry for refused waiting files: `trying`, the first ids (`WaitingEntry`'s
+ * `firstId`) being tried now, each with the refusal it had, and `retry(entry)`, which asks nothing for one
+ * already being tried. A file that still waits after it (no connection) gets
+ * the toast saying it will upload; a device store that fails, the general one.
+ */
+export function useRetryWaiting() {
+  const now = useSyncExternalStore(
+    subscribeTrying,
+    () => trying,
+    () => NONE,
+  );
+  return { trying: now, retry };
+}
+
+/**
+ * Puts focus back on the button a press left (it's disabled while busy, which
+ * drops focus) once it's usable again, unless focus moved on meanwhile.
+ */
+function useFocusBack(busy: boolean) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const pressed = useRef(false);
+  useLayoutEffect(() => {
+    if (busy || !pressed.current) return;
+    pressed.current = false;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    ref.current?.focus({ preventScroll: true });
+  }, [busy]);
+  const press = () => (pressed.current = document.activeElement === ref.current);
+  return { ref, press };
+}
+
 /**
  * A file added with no connection, in the documents' list: the shared row's
  * thumbnail (this device's preview), name and kind, marked waiting to upload;
- * once refused, the reason and Remove (no confirm, Undo in its toast). It
- * opens nothing until it has uploaded.
+ * once refused, the reason, Retry when the person may add files there
+ * (`mayRetry`), and Remove (no confirm, Undo in its toast). While its Retry
+ * runs, the reason and the busy Retry stay. It opens nothing until it has uploaded.
  */
-export function WaitingRow({ entry }: { entry: WaitingEntry }) {
+export function WaitingRow({ entry, mayRetry = false }: { entry: WaitingEntry; mayRetry?: boolean }) {
   const t = useText(profilePages);
+  const forms = useText(timelineForms);
   const preview = useWaitingPreview(entry.id);
+  const nameId = useId();
+  const { trying, retry } = useRetryWaiting();
+  const busy = trying.has(entry.firstId);
+  const { ref: retryRef, press } = useFocusBack(busy);
+  // A retry clears the refusal as it starts: its words stay until it ends.
+  const code = entry.refused ?? trying.get(entry.firstId);
   const kind = "kind" in entry.target ? entry.target.kind : null;
-  const refused = entry.refused ? t(`documents.waiting.refused.${reasonOf(entry)}`) : null;
+  const refused = code ? t(`documents.waiting.refused.${reasonOf(code, entry)}`) : null;
   const Mark = refused ? TriangleAlert : CloudUpload;
   return (
     <li
@@ -48,7 +120,7 @@ export function WaitingRow({ entry }: { entry: WaitingEntry }) {
     >
       <DocumentThumb mime={entry.mime} preview={preview} alt={t("documents.preview", { name: entry.name })} />
       <span className="min-w-0 flex-1">
-        <span className="font-medium wrap-break-word" data-document-name="">
+        <span id={nameId} className="font-medium wrap-break-word" data-document-name="">
           {entry.name}
         </span>
         {kind && <span className="text-muted block text-sm">{t(`documents.kinds.${kind}`)}</span>}
@@ -60,10 +132,28 @@ export function WaitingRow({ entry }: { entry: WaitingEntry }) {
           {refused ?? t("documents.waiting.label")}
         </span>
       </span>
+      {refused && mayRetry && (
+        <Button
+          ref={retryRef}
+          variant="ghost"
+          size="sm"
+          busy={busy}
+          busyLabel={forms("actions.retryingFile")}
+          aria-describedby={nameId}
+          onClick={() => {
+            press();
+            void retry(entry);
+          }}
+          data-retry-waiting={entry.id}
+        >
+          {forms("actions.retryFile")}
+        </Button>
+      )}
       {refused && (
         <Button
           variant="ghost"
           size="sm"
+          disabled={busy}
           aria-label={t("documents.waiting.removeLabel", { name: entry.name })}
           onClick={() =>
             void removeWaiting(entry).catch((e: unknown) =>

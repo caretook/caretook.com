@@ -54,7 +54,7 @@ export type WaitingFileIn = FileIn & {
 export type WaitingFile = Stored<WaitingFileIn> & {
   /** When it was added (ms); entries upload in this order. */
   addedAt: number;
-  /** The server's refusal code, once it refused it; it waits until someone removes it. */
+  /** The server's refusal code, once it refused it; it stays until a retry (`clearRefused`) or a removal. */
   refused?: string;
   /**
    * Set before its first `begin`: when (ms), and the file key wrapped then.
@@ -70,6 +70,11 @@ export type WaitingFile = Stored<WaitingFileIn> & {
    * until the ready row does. Not counted as waiting: its bytes are uploaded.
    */
   confirmed?: string;
+  /**
+   * The id it was first stored under, once it's sealed again under a new one
+   * (`replaceWaiting`); unset, it is still its first id.
+   */
+  firstId?: string;
 };
 
 /** A kept or waiting file opened: the plain bytes. */
@@ -317,9 +322,10 @@ const putWaiting = async (stored: WaitingFile, since: number) => {
 
 /**
  * Swap `userId`'s waiting file `oldId` for `entry` in one write, so a closed
- * tab leaves one or the other, never both. False, changing nothing, when a
- * wipe that takes either's user began meanwhile, or `oldId` is gone (removed
- * or settled since).
+ * tab leaves one or the other, never both. The new record keeps the old one's
+ * first id (`firstId`, else its id) and its count of store 403s. False,
+ * changing nothing, when a wipe that takes either's user began meanwhile, or
+ * `oldId` is gone (removed or settled since).
  */
 export const replaceWaiting = async (
   userId: string,
@@ -334,9 +340,10 @@ export const replaceWaiting = async (
   if (!wipes.slice(since).every((spares) => spares(userId) && spares(stored.userId))) return false;
   const tx = db.transaction(WAITING, "readwrite");
   const store = tx.objectStore(WAITING);
-  const old = await done(store.getKey([userId, oldId]));
+  const old = (await done(store.get([userId, oldId]))) as WaitingFile | undefined;
   if (old !== undefined) {
-    store.put(stored);
+    const { storeForbidden } = old;
+    store.put({ ...stored, firstId: old.firstId ?? oldId, ...(storeForbidden ? { storeForbidden } : {}) });
     store.delete([userId, oldId]);
   }
   await finished(tx);
@@ -406,9 +413,15 @@ const changeWaiting = async (userId: string, id: string, change: Partial<Waiting
   waitingChanged();
 };
 
-/** The server refused the waiting file with `code`: it stays, marked, until someone removes it. */
+/** The server refused the waiting file with `code`: it stays, marked, until a retry or a removal. */
 export const markRefused = (userId: string, id: string, code: string) =>
   changeWaiting(userId, id, { refused: code });
+
+/**
+ * Try the refused waiting file again: its refusal goes, nothing else. Its
+ * count of store 403s stays, so a store that answers 403 again refuses it at once.
+ */
+export const clearRefused = (userId: string, id: string) => changeWaiting(userId, id, { refused: undefined });
 
 /** The store answered the waiting file's upload 403 `times` times so far (`WaitingFile["storeForbidden"]`). */
 export const markStoreForbidden = (userId: string, id: string, times: number) =>
