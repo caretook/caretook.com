@@ -3,6 +3,7 @@ import type { BadgeTone } from "~/components/ui";
 
 import { CheckCheck } from "lucide-react";
 import { useId, useState } from "react";
+import { clockText } from "@caretook/data/domain";
 import { listWords, medications } from "@caretook/data/i18n";
 import { Badge, Button, Chevron, Collapse, Message, STATUS_TONE, TITLE_SECTION } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
