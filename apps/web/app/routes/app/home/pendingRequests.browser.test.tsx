@@ -46,6 +46,7 @@ const open = (api: ReturnType<typeof server>["api"]) =>
   renderWithDevice({ route: ROUTES, url: "/app", bareDevice: true, api });
 
 const withdraw = () => page.getByRole("button", { name: "Withdraw your request to join Grandpa Lou" });
+const emptyMessage = textOf(groupPages)("home.empty");
 const row = () => document.querySelector(`[data-my-request="${REQUEST.groupId}"]`);
 
 /** The browser's own idea of a connection, as the page reads it. */
@@ -79,6 +80,18 @@ describe("a waiting request", () => {
     await userEvent.click(dialog.getByRole("button", { name: "Withdraw" }));
     await expect.poll(row).toBeNull();
     expect(withdrawn).toEqual([{ id: REQUEST.id }]);
+    await expect.element(page.getByText(emptyMessage)).toBeVisible();
+  });
+
+  test("with no groups, home leaves out the empty message while a request waits", async () => {
+    await open(server().api);
+    await expect.element(withdraw()).toBeEnabled();
+    expect(document.body.textContent).not.toContain(emptyMessage);
+  });
+
+  test("with no groups and only a declined request, home shows the empty message", async () => {
+    await open({ "joinRequest.mine": () => [{ ...REQUEST, status: "declined" }] });
+    await expect.element(page.getByText(emptyMessage)).toBeVisible();
   });
 });
 

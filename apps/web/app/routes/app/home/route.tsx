@@ -93,7 +93,9 @@ export default function AppHome({ loaderData }: Route.ComponentProps) {
         groupIds={groups.map((g) => g.id)}
       />
       {groups.length === 0 ? (
-        <EmptyState>{t("home.empty")}</EmptyState>
+        loaderData.requests.some((request) => request.status === "pending") ? null : (
+          <EmptyState>{t("home.empty")}</EmptyState>
+        )
       ) : (
         <div aria-busy={leavingTo ? true : undefined} onClickCapture={stopWhileLeaving}>
           <List>
