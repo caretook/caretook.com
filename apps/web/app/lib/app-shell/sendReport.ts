@@ -1,5 +1,6 @@
 import type { ProblemReportSendInput } from "@caretook/data/domain";
 
+import { ORPCError } from "@orpc/client";
 import { asksToWait, oneAtATime, refusalCode } from "../core/outboxRules";
 import { rpc } from "../core/rpc";
 import { isNetworkError } from "../sync/networkError";
@@ -39,15 +40,27 @@ const nextAttempt = (userId: string, id: string) => {
   return attempt;
 };
 
+/** A failed try for the log: its code and status, or its name. Never its message or data, which may quote the report. */
+const faultOf = (error: unknown) => {
+  if (error instanceof ORPCError) return `${String(error.code)}, ${error.status}`;
+  return error instanceof Error ? error.name : "unknown";
+};
+
 /** What came of one try: `later` may go through next time; `blocked`, nothing else gets through now either. */
 type Try = "sent" | "refused" | "later" | "blocked";
 
-/** One try at `report`, its entry on the device (if it is `kept`) settled by the answer. Holds the report's lock. */
+/**
+ * One try at `report`. The answer settles its entry on the device, unless that
+ * is no longer `version`: newer words kept meanwhile have their own turn.
+ * Holds the report's lock.
+ */
 const trySend = async (
   userId: string,
   { id, message, details, picture }: Report,
   kept: boolean,
+  version: string | undefined,
 ): Promise<Try> => {
+  const unchanged = () => readReport(userId, id)?.version === version;
   if (!navigator.onLine) return "blocked";
   const attempt = nextAttempt(userId, id);
   try {
@@ -58,13 +71,16 @@ const trySend = async (
         signal: AbortSignal.timeout(picture === undefined ? WORDS_ANSWER_MS : PICTURE_ANSWER_MS),
       },
     );
-    discardReport(userId, id);
+    if (unchanged()) discardReport(userId, id);
     return "sent";
   } catch (error) {
     const refused = refusalCode(error);
-    if (refused === null) return isNetworkError(error) || asksToWait(error) ? "blocked" : "later";
+    if (refused === null) {
+      console.warn(`Problem report ${id} wasn't sent (${faultOf(error)})`);
+      return isNetworkError(error) || asksToWait(error) ? "blocked" : "later";
+    }
     console.warn(`Problem report ${id} was refused (${refused})`);
-    if (kept) updateReport(userId, id, { refused });
+    if (kept && unchanged()) updateReport(userId, id, { refused });
     return "refused";
   }
 };
@@ -74,10 +90,18 @@ const inReportsTurn = <T>(id: string, work: () => Promise<T>) => oneAtATime(`car
 
 /** Send `userId`'s report, kept on the device first unless it has a picture. Never rejects for a failed send. */
 export const sendReport = async (userId: string, report: Report): Promise<SendOutcome> => {
-  const kept = report.picture === undefined && keepReport(userId, report);
-  const outcome = await inReportsTurn(report.id, () => trySend(userId, report, kept));
-  if (outcome === "sent" || outcome === "refused") return outcome;
-  return kept ? "waiting" : "unreachable";
+  const { id, picture } = report;
+  // Before its turn, so closing the app meanwhile loses nothing; with the last
+  // try, so a picture sent before and now removed is replaced later too.
+  const kept = picture === undefined && keepReport(userId, report, tries.get(id) ?? 0);
+  const version = readReport(userId, id)?.version;
+  return inReportsTurn(id, async () => {
+    const outcome = await trySend(userId, report, kept, version);
+    if (outcome === "sent" || outcome === "refused") return outcome;
+    // Read again: a sign-out may have deleted it, or a run sent it or had it refused.
+    const entry = readReport(userId, id);
+    return kept && entry && entry.refused === undefined ? "waiting" : "unreachable";
+  });
 };
 
 /** One pass over `userId`'s waiting reports; it stops when nothing gets through. */
@@ -86,7 +110,7 @@ const sendEach = async (userId: string) => {
     const outcome = await inReportsTurn(id, async () => {
       // Read again: sent, discarded or wiped while this waited its turn.
       const report = readReport(userId, id);
-      return report && report.refused === undefined ? trySend(userId, report, true) : null;
+      return report && report.refused === undefined ? trySend(userId, report, true, report.version) : null;
     });
     if (outcome === "blocked") return;
   }
