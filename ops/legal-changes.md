@@ -40,3 +40,31 @@ Unsure which? Take the stricter kind and ask the founder.
 **Don't ship it.** The app can't yet ask people to accept new terms, so nobody could agree, and the pages say the change doesn't apply to them until they do. It waits until the accept-again prompt (B-562) is built. Posting a notice, or someone going on using Caretook, isn't agreement.
 
 That holds for the feature behind the change as well as the text.
+
+## Ready wording
+
+Text the founder has read, or reads with the rest, for something not built yet. It goes on the pages in the release that ships the feature, as _An important one_, once checked again against what was built.
+
+### "Report a problem" (B-2065)
+
+**Not on the pages until `problem-reports` ships.** Reread it if that work changes a fact: what is sent, who sees it, or how long it's kept. `data-copies.md` gets its row first.
+
+Privacy policy, _What we collect_, under "Information you give us":
+
+- EN: "If you report a problem: what you write, and technical details about the app and your device, which we show you before you send. You can also add a picture. A picture may show health information about the person being cared for."
+- ES: "Si nos informas de un problema: lo que escribes, y detalles técnicos sobre la app y tu dispositivo, que te mostramos antes de enviar. También puedes agregar una imagen. Una imagen puede mostrar información de salud de la persona a la que se cuida."
+
+Privacy policy, _How we use it_, with what staff can see:
+
+- EN: "Our staff can see the problem reports people send us, with any picture."
+- ES: "Nuestro personal puede ver los informes de problemas que nos envían, con la imagen si la hay."
+
+Privacy policy, _How long we keep it_:
+
+- EN: "Problem reports, with any picture: until you delete your account, or 90 days after we close the report, whichever comes first."
+- ES: "Los informes de problemas, con la imagen si la hay: hasta que borres tu cuenta o hasta 90 días después de que cerremos el informe, lo que ocurra primero."
+
+Health data notice, _Health data we collect_:
+
+- EN: "What you send us when you report a problem: what you write, technical details we show you before you send, and a picture if you add one, which may show health information about the person being cared for. Caretook staff see it. It is deleted with your account, or 90 days after we close the report, whichever comes first."
+- ES: "Lo que nos envías cuando informas de un problema: lo que escribes, detalles técnicos que te mostramos antes de enviar y, si la agregas, una imagen, que puede mostrar información de salud de la persona a la que se cuida. El personal de Caretook lo ve. Se borra con tu cuenta, o 90 días después de que cerremos el informe, lo que ocurra primero."
