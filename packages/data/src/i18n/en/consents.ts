@@ -10,14 +10,6 @@ export const consents = defineNamespace("consents", {
   // ATTESTATION_TEXT. The inviter reads it as their own words, the person invited as a quote.
   attestation:
     "The care recipient (or the person who speaks for them) agreed to share their health information with this person.",
-  // SHARED_WITH_MEMBERS, in its order, each keyed by its own word.
-  shared: {
-    timeline: "Timeline",
-    notes: "Notes",
-    vitals: "Vitals",
-    medications: "Medications",
-    providers: "Providers",
-  },
   // DETAILS_CONSENT_TEXT
   calendarDetails:
     "Include titles, places and providers in my reminder emails, calendar feed and Google Calendar. They then go to my inbox and my calendar provider, under their terms. Notes never leave Caretook.",

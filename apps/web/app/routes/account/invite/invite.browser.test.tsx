@@ -1,7 +1,7 @@
 import type { DeviceRoute } from "../../../../test/device";
 
 import { consents } from "@caretook/data/i18n";
-import { ATTESTATION_TEXT, CONSENT_TEXT, SHARED_WITH_MEMBERS } from "@caretook/data/schema";
+import { ATTESTATION_TEXT, CONSENT_TEXT } from "@caretook/data/schema";
 import { useEffect } from "react";
 import { useNavigate, useRevalidator } from "react-router";
 import { describe, expect, onTestFinished, test, vi } from "vitest";
@@ -289,12 +289,11 @@ describe("a link invite, signed out", () => {
 });
 
 describe("the consent form", () => {
-  test("an email invite: what the group shares, the inviter's confirmation and the consent, then Join", async () => {
+  test("an email invite: the inviter's confirmation and the consent, then Join", async () => {
     await open({ "invite.preview": () => emailInvite, ...signedIn("Avery.Invited@example.com") });
     await expect.element(heading()).toHaveTextContent("Join Grandma Edie's care group");
     const consent = form("accept")!;
-    expect(consent.textContent).toContain("Grandma Edie's care group shares:");
-    for (const item of SHARED_WITH_MEMBERS) expect(consent.textContent).toContain(item);
+    expect(consent.querySelector("ul")).toBeNull();
     expect(consent.textContent).toContain(ATTESTATION_TEXT);
     await expect.element(page.getByLabelText(labelled(CONSENT_TEXT))).not.toBeChecked();
     await expect.element(page.getByRole("button", { name: "Join the care group" })).toBeVisible();
@@ -1490,7 +1489,7 @@ describe("in Spanish", () => {
     const accept = await found(() => form("accept"));
     expect(es("join")).not.toBe(consents.text.join);
     expect(accept.textContent).toContain(es("attestation"));
-    expect(accept.textContent).toContain(es("shared.timeline"));
+    expect(accept.querySelector("ul")).toBeNull();
     await userEvent.click(page.getByLabelText(labelled(es("join"))));
     await userEvent.click(page.getByRole("checkbox", { name: /18 años o más/ }));
     await userEvent.click(page.getByRole("button", { name: "Unirme al grupo de cuidado" }));
