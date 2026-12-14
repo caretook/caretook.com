@@ -247,6 +247,11 @@ describe("the whole flow", () => {
     expect(document.querySelector("[data-form-cancel]")).toBeNull();
     await userEvent.click(page.getByRole("button", { name: "Save period" }));
     await expect.poll(() => stepDone("period")).toBe(true);
+    // The added list renders on its own query, above Next, and moves it: a press before that can miss.
+    await expect.poll(() => addedList()?.textContent).toContain("Lakeview Medical");
+    await expect
+      .poll(() => periodForm()?.querySelector<HTMLInputElement>('input[name="type"]:checked')?.value)
+      .toBe("home");
     const [made] = await device.query<{ type: string; place: string }>(
       "SELECT c.type, p.name AS place FROM care_period c JOIN provider p ON p.id = c.place_provider_id",
     );
