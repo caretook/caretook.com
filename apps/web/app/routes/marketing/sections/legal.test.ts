@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { content as accessibility } from "../accessibility/content";
 import { content as healthData } from "../health-data-privacy/content";
+import { contentEs as healthDataEs } from "../health-data-privacy/content.es";
 import { content as privacy } from "../privacy/content";
 import { contentEs as privacyEs } from "../privacy/content.es";
 import { content as terms } from "../terms/content";
@@ -185,6 +186,12 @@ describe("finished pages", () => {
       name: "terms",
       pages: [terms, termsEs],
       gone: [/continu(ing|ed) (to )?use/i, /(seguir|continuar) usando|uso continuado/i],
+    },
+    {
+      // Backups roll over on their own: nothing is deleted from them on request.
+      name: "health-data-privacy",
+      pages: [healthData, healthDataEs],
+      gone: [/including archives and backups/i, /incluidos los archivos y las copias de seguridad/i],
     },
   ];
   const strings = (value: unknown): string[] =>
