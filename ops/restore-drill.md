@@ -112,35 +112,45 @@ Every **to confirm** in [`data-copies.md`](data-copies.md), and where to look. C
 
 **Neon** (console: Settings, Billing; the DPA)
 
-- [ ] Postgres, _Encrypted at rest_: the algorithm and how keys are handled.
 - [ ] Postgres, _Breach terms_: the DPA's notice period.
-- [ ] Neon history (PITR) and branches, _Encrypted at rest_: the same as Postgres or not.
-- [ ] Neon history (PITR) and branches, _Retention_: the restore window set (step 3; production at least 7 days) and the plan's limit.
+- [ ] Neon history (PITR) and branches, _Retention_: the plan, and the restore window set (step 3; production at least 7 days, and 1 day until someone sets it).
 - [ ] Neon logs and audit, _Encrypted at rest_.
 - [ ] Neon logs and audit, _Retention_: how long Postgres's logs are kept, and whether pgaudit or Neon's statement logging is on and visible to console users (this also settles _"Staff look at care data only…"_ under _What has to be true for each promise_).
 
 **PowerSync** (dashboard: the instance's settings and logs; the legal page; ask support where neither says)
 
 - [ ] PowerSync bucket storage, _Region_: whether Cloud can run in us-east-2.
-- [ ] PowerSync bucket storage, _Encrypted at rest_.
-- [ ] PowerSync bucket storage, _Retention_: how long removed rows stay until compaction (also _"Deleted when you ask"_, _Elsewhere_).
+- [ ] PowerSync bucket storage, _Retention_: how long a removed row can outlast the daily compaction (also _"Deleted when you ask"_, _Elsewhere_).
 - [ ] PowerSync bucket storage, _Breach terms_.
 - [ ] PowerSync instance logs, _What it holds_: that no row data is logged. Read the instance logs from step 7's snapshot: they should show ids, bucket names and errors, never a row's values.
-- [ ] PowerSync instance logs, _Encrypted at rest_ and _Retention_.
+- [ ] PowerSync instance logs, _Encrypted at rest_.
+- [ ] PowerSync instance logs, _Retention_: the plan production is on (Pro 7 days, Team 30).
 
-**Resend** (dashboard: the team's settings and plan; the DPA)
+**Resend** (the DPA)
 
-- [ ] Resend, _Encrypted at rest_.
-- [ ] Resend, _Retention_: the plan's message retention.
 - [ ] Resend, _Breach terms_.
 
-**Vercel** (dashboard: the project's Observability and Settings; the DPA)
+**Vercel** (dashboard: the project's Observability, Storage and Settings; the DPA)
 
 - [ ] Vercel runtime logs, _Region_: where Vercel stores logs.
 - [ ] Vercel runtime logs, _Encrypted at rest_.
-- [ ] Vercel runtime logs, _Retention_: the Pro plan's runtime log retention. Check the drill's requests in the logs (step 6 onward) carry no values or bodies.
-- [ ] Vercel runtime logs, _Breach terms_.
+- [ ] Vercel runtime logs, _What it holds_: the drill's requests in the logs (step 6 onward) carry no values or bodies.
+- [ ] Vercel runtime logs, _Breach terms_ (the Document files row's too).
 - [ ] Vercel builds and deployments, _Region_ and _Encrypted at rest_.
+- [ ] Document files, _Region_: production's store.
+
+**Amazon Web Services** (console: KMS, in the key's region; the AWS data processing agreement)
+
+- [ ] AWS KMS master key, _Region_: production's key.
+- [ ] AWS KMS master key, _Breach terms_.
+
+**The host of the support and privacy mailboxes** (its admin settings and DPA)
+
+- [ ] Support and privacy mailboxes, _Copy_: who the host is, and that both addresses receive mail.
+- [ ] Support and privacy mailboxes, _Region_ and _Encrypted at rest_.
+- [ ] Support and privacy mailboxes, _Retention_: how long the host keeps deleted mail and backups.
+- [ ] Support and privacy mailboxes, _Who can access_: only the named people, with two-factor sign-in.
+- [ ] Support and privacy mailboxes, _Breach terms_.
 
 **Outside services a member chooses** (their published terms; nothing to see in our dashboards)
 
@@ -148,7 +158,7 @@ Every **to confirm** in [`data-copies.md`](data-copies.md), and where to look. C
 - [ ] Google Calendar, every _to confirm_ (region, encryption, retention, backups and training, breach terms).
 - [ ] Calendar feeds, every _to confirm_: the calendar app is the subscriber's choice. Confirm for the apps the page's buttons hand the link to (Google and Outlook), and say the rest are the app's own terms.
 
-**Then:** _"Encrypted at rest"_ under _What has to be true for each promise_ holds once the Neon, PowerSync and Resend encryption cells are filled in. The runbook's own **to confirm** cells (the Neon plan and roles, the questions for PowerSync, Resend's webhook filter) are confirmed the same way and written there.
+**Then:** _"Encrypted at rest"_ under _What has to be true for each promise_ names the copies it holds for; add logs or the mailboxes only once their encryption cells are filled in. The runbook's own **to confirm** cells (the Neon plan and roles, the questions for PowerSync, Resend's webhook filter) are confirmed the same way and written there.
 
 ## What to record
 

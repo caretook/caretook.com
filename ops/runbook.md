@@ -150,7 +150,7 @@ Staging only:
    - Then **reset `caretook_migrations`' password** in Neon's console and put the new direct URL in `MIGRATIONS_DATABASE_URL` (GitHub). From now on only the Action holds it.
 
 5. **URLs:** the pooled one (`-pooler` host) as `caretook_app` → `DATABASE_URL`; the direct one as `caretook_migrations` → `MIGRATIONS_DATABASE_URL`; the direct one as `caretook_replication` → PowerSync (step 3). All with `sslmode=verify-full`.
-6. **Restore window** (Neon's history retention, which is PITR): production at least 7 days (**to confirm** the plan's limit); staging the plan minimum. Record the value in `data-copies.md`.
+6. **Restore window** (Neon's history retention, which is PITR): production at least 7 days; staging the plan minimum. The plans' limits are in `data-copies.md`: record the value we set there.
 7. **Compute:** turn **scale to zero off for production**. The pool waits 10 s for a connection (`DATABASE_CONNECT_TIMEOUT_MS`, default 10000, `packages/data/src/config.ts`; B-342), which covers most wakes from suspend. Watch for connection timeouts after quiet periods on staging.
 8. **Logs and audit:** pgaudit, or Neon's own records, if the plan offers it (**to confirm**). Write in `data-copies.md` exactly what is recorded and for how long, so the legal pages promise only that. Don't create production branches except for a restore: a branch is a full copy.
 9. **Console access:** only the named people (`break-glass.md`), with two-factor sign-in. The SQL editor is not a way to read care data.
@@ -179,7 +179,7 @@ Staging only:
 3. **Domains:**
    - production: `caretook.com`, and `www.caretook.com` redirecting (308) to it;
    - staging: `staging.caretook.com`. Its noindex comes from `APP_ENV=staging` (robots.txt and the page meta) and `vercel.json`'s `X-Robots-Tag` on that host.
-4. **Off:** Web Analytics, Speed Insights and log drains (no analytics that can see health data). Don't buy longer log retention (Observability Plus). Record the runtime log retention in `data-copies.md` (**to confirm**).
+4. **Off:** Web Analytics, Speed Insights and log drains (no analytics that can see health data). Don't buy longer log retention (Observability Plus). The runtime log retention is in `data-copies.md`.
 5. **Cron:** `vercel.json` runs `/api/cron/outbox` (email) and `/api/cron/calendar` (the calendar steps in order: reminders, Google push, Google pull, series top-up) every minute, and `/api/cron/files` (the documents purge, see _Documents storage_) daily at 04:17 UTC; Vercel sends `CRON_SECRET` as the bearer. Crons run on production deployments only, which is what both projects deploy.
 6. **Headers:** confirmed on staging: on a function's response the function's own header wins (one `Content-Security-Policy`, the full nonce policy; `/app`, `/sign-in`); prerendered and static files (`/`, `/features/`) get `vercel.json`'s short policy plus the page's `<meta>` CSP. Both match `docs/domain/security-headers.md`.
 7. `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` and `VERCEL_TOKEN` into the GitHub environment.
@@ -192,7 +192,7 @@ Staging only:
 4. **Open and click tracking off** on each domain (they're domain settings, not per message).
 5. **Webhook:** `https://<host>/api/webhooks/resend` for `email.bounced` and `email.complained` only. Its signing secret (`whsec_…`) → `RESEND_WEBHOOK_SECRET`. A hard bounce or a complaint suppresses the address (`/admin/suppressions` lists and clears them); sign-in, reset and verification mail still go.
 6. **API key:** sending access, restricted to the environment's domain → `RESEND_API_KEY`.
-7. Record Resend's message retention in `data-copies.md` (**to confirm**).
+7. Resend's message retention is in `data-copies.md`.
 
 ### 5a. Google Calendar (the user's setup)
 
@@ -259,7 +259,7 @@ The three settings are **all or none**: with none, documents stay off ("storage 
 4. **The role:** IAM → Roles → Create → Web identity, that provider and audience. Edit the trust policy so the `sub` condition matches the staging environment only: `owner:<team slug>:project:<staging project name>:environment:production` (the project's deploys run as Vercel's "production" environment). Attach an inline policy allowing `kms:Encrypt` and `kms:Decrypt` on **that key's ARN alone**, nothing else. The role's ARN is `FILES_AWS_ROLE_ARN`.
 5. **The variables:** `BLOB_READ_WRITE_TOKEN`, `FILES_KMS_KEY_ARN` and `FILES_AWS_ROLE_ARN` in the staging Vercel project (mark the token sensitive) and in the GitHub `staging` environment secrets, then redeploy. `pnpm deploy:env staging` (or the deploy Action's first step) is the check.
 6. **Try it:** on staging, add a document to a profile and a photo to a note, then open each as another member. Add and open each take a call to AWS; if either fails, check the role's trust `sub` and the key policy first.
-7. **The purge:** `/api/cron/files` runs daily at 04:17 UTC behind `CRON_SECRET` and deletes, for good, files removed more than 30 days ago (including those of deleted notes and events) and uploads never confirmed after a day, each row and then its stored objects. A file restored in between is kept. Objects of a deleted group stay in the store but can't be opened: their group key goes with the group.
+7. **The purge:** `/api/cron/files` runs daily at 04:17 UTC behind `CRON_SECRET` and deletes, for good, files removed more than 30 days ago (including those of deleted notes and events) and uploads never confirmed after a day, each row and then its stored objects. A file restored in between is kept. A deleted group's objects are queued by its deletion and go in a daily run at least an hour later.
 8. **Production, later:** repeat steps 1 to 5 with a separate store, key and role trusting the production project's subject only. Never reuse staging's key.
 
 Rotating: replacing the Blob token is a new value in both places and a redeploy (existing objects stay readable only if the store is the same). Never replace `FILES_KMS_KEY_ARN` with another key while files exist: their wrapped group keys open only under the key that wrapped them.
