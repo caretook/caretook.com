@@ -2,7 +2,7 @@ import type { SyncState } from "~/lib/sync";
 import type * as Sheets from "./ReportSheet";
 
 import { common, frame } from "@caretook/data/i18n";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ConfirmDialog, LINK } from "~/components/ui";
 import { optionalChunk } from "~/lib/app-shell/optionalChunk";
 import { SUPPORT_EMAIL } from "~/lib/app-shell/supportEmail";
@@ -11,6 +11,9 @@ import { useSyncState } from "~/lib/sync";
 
 /** As it was opened: the sync state at the tap, and the sheet, or null when its code couldn't load. */
 type Opened = { sync: SyncState | null; ReportSheet: typeof Sheets.ReportSheet | null };
+
+/** Whether a sheet is loading or open, for the whole app: two taps (the menu's and a toast's) show one. */
+let showing = false;
 
 /**
  * "Report a problem", from anywhere in the app: `open` loads and shows the one
@@ -23,15 +26,31 @@ export function useReportProblem(userId: string) {
   // Live, for its value at the tap: it is null on a first render, so the sheet can't read it itself.
   const sync = useSyncState();
   const [opened, setOpened] = useState<Opened | null>(null);
-  const close = () => setOpened(null);
-  const open = () =>
+  /** Whether this hook's `open` holds `showing`. */
+  const holds = useRef(false);
+  const release = () => {
+    if (!holds.current) return;
+    holds.current = false;
+    showing = false;
+  };
+  useEffect(() => release, []);
+  const close = () => {
+    release();
+    setOpened(null);
+  };
+  const open = () => {
+    if (showing) return;
+    showing = true;
+    holds.current = true;
     void optionalChunk(() => import("./loadReportSheet").then((m) => m.default())).then(
       ({ ReportSheet }) => setOpened({ sync, ReportSheet }),
       (error: unknown) => {
         console.warn("The problem report sheet didn't load", error);
+        release();
         setOpened({ sync, ReportSheet: null });
       },
     );
+  };
   if (!opened) return { open, sheet: null };
   const { ReportSheet } = opened;
   return {

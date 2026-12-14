@@ -1,7 +1,8 @@
 import { frame } from "@caretook/data/i18n";
 import { CloudOff } from "lucide-react";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Notice } from "~/components/ui";
+import { useBrowserOnline } from "~/lib/app-shell/useBrowserOnline";
 import { useText } from "~/lib/i18n/useText";
 import { useSyncState } from "~/lib/sync";
 
@@ -94,23 +95,6 @@ function followHeight(region: HTMLDivElement | null) {
   observer.observe(region);
   return () => observer.disconnect();
 }
-
-const subscribeOnline = (onChange: () => void) => {
-  window.addEventListener("online", onChange);
-  window.addEventListener("offline", onChange);
-  return () => {
-    window.removeEventListener("online", onChange);
-    window.removeEventListener("offline", onChange);
-  };
-};
-
-/** The browser's own idea of a connection (`navigator.onLine`); online on the server. */
-const useBrowserOnline = () =>
-  useSyncExternalStore(
-    subscribeOnline,
-    () => navigator.onLine,
-    () => true,
-  );
 
 /** How long a drop must hold before the banner shows, by what the browser says. */
 export const offlineGraceMs = (browserOnline: boolean, dev = import.meta.env.DEV) =>
