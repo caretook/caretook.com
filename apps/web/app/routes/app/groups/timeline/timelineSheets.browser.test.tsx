@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { fixClock, found, waitUntil } from "../../../../../test/found";
 import { fx, TEST_USER } from "../../../../../test/fixtures";
 import { requiredLabels } from "../../../../../test/required";
@@ -212,5 +212,41 @@ describe("When's date picker", () => {
     expect(CAL_HEADING()).toBe(heading({ year: yesterday.year, month: yesterday.month }));
     await userEvent.keyboard("{Escape}");
     await expect.poll(GRID).toBeNull();
+  });
+});
+
+describe("a refused save", () => {
+  test("a symptom with no name puts focus on the name, every time", async () => {
+    await openTimeline({ url: `${T}/new/symptom?kind=symptom`, role: "caretaker" });
+    const sheet = page.getByRole("dialog", { name: "Add symptom" });
+    const name = sheet.getByRole("textbox", { name: /Symptom/ }).first();
+    const save = sheet.getByRole("button", { name: "Add symptom", exact: true });
+    const notes = sheet.getByRole("textbox", { name: "Notes" });
+    await userEvent.click(save);
+    await expect.poll(() => document.activeElement === name.element()).toBe(true);
+    await userEvent.click(notes);
+    expect(document.activeElement).toBe(notes.element());
+    await userEvent.click(save);
+    await expect.poll(() => document.activeElement === name.element()).toBe(true);
+  });
+
+  test("vitals with the second reading empty put focus on it", async () => {
+    await openTimeline({ url: `${T}/new/vital?type=heartRate`, role: "caretaker" });
+    const sheet = page.getByRole("dialog", { name: "Add vitals" });
+    await userEvent.fill(sheet.getByRole("spinbutton", { name: /Heart rate/ }), "72");
+    await userEvent.click(sheet.getByRole("button", { name: "Add another reading" }));
+    await userEvent.click(page.getByRole("menuitem", { name: "Temperature", exact: true }));
+    const temperature = sheet.getByRole("spinbutton", { name: /Temperature/ });
+    await expect.element(temperature).toBeVisible();
+    await userEvent.click(sheet.getByRole("button", { name: "Add vitals", exact: true }));
+    await expect.poll(() => document.activeElement === temperature.element()).toBe(true);
+  });
+
+  test("When comes before Notes in the form", async () => {
+    await openTimeline({ url: `${T}/new/symptom?kind=symptom`, role: "caretaker" });
+    const sheet = page.getByRole("dialog", { name: "Add symptom" });
+    const notes = sheet.getByRole("textbox", { name: "Notes" }).element();
+    const when = sheet.getByText("When", { exact: true }).first().element();
+    expect(when.compareDocumentPosition(notes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
