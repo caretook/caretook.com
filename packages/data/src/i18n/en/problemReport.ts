@@ -30,7 +30,7 @@ export const problemReport = defineNamespace("problemReport", {
       notAllowedType: "Only a photo or a screenshot can be added here.",
       heicUnsupported: "This phone can't read that picture. Take it again as a JPEG, or choose another.",
       tooLarge: "That picture is too big. Choose a smaller one.",
-      unreadable: "That picture couldn't be read. Choose another.",
+      unreadable: "That picture couldn't be read. Try again, or choose another.",
     },
   },
   unreachablePicture:

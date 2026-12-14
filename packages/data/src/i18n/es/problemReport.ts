@@ -34,7 +34,7 @@ export default {
         notAllowedType: "Aquí solo se puede agregar una foto o una captura de pantalla.",
         heicUnsupported: "Este teléfono no puede leer esa imagen. Tómala de nuevo como JPEG o elige otra.",
         tooLarge: "Esa imagen es demasiado grande. Elige una más pequeña.",
-        unreadable: "No se pudo leer esa imagen. Elige otra.",
+        unreadable: "No se pudo leer esa imagen. Inténtalo de nuevo o elige otra.",
       },
     },
     unreachablePicture:
