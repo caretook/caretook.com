@@ -5,6 +5,7 @@ import { content as healthData } from "../health-data-privacy/content";
 import { content as privacy } from "../privacy/content";
 import { contentEs as privacyEs } from "../privacy/content.es";
 import { content as terms } from "../terms/content";
+import { contentEs as termsEs } from "../terms/content.es";
 import { MARKETING_PAGES } from "../site/pages";
 import { TOC_MIN_SECTIONS, formatLegalDate, inlineParts } from "./legal";
 import type { LegalPageContent } from "./legal";
@@ -178,6 +179,12 @@ describe("finished pages", () => {
       name: "privacy",
       pages: [privacy, privacyEs],
       gone: [/permanently removed/i, /(elimina|borra) de forma permanente/i],
+    },
+    {
+      // Use alone never accepts a change.
+      name: "terms",
+      pages: [terms, termsEs],
+      gone: [/continu(ing|ed) (to )?use/i, /(seguir|continuar) usando|uso continuado/i],
     },
   ];
   const strings = (value: unknown): string[] =>
