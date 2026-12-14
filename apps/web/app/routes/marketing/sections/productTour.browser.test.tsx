@@ -257,6 +257,30 @@ describe.each([420, 1280])("home's tour at %i", (width) => {
       await besidePicture(tour.id);
     }
   });
+
+  test("one live region is rendered, and a switch, Next and a swipe each change what it says", async () => {
+    await openMarketing("/", { width });
+    const regions = () =>
+      [...section(tour.id).querySelectorAll<HTMLElement>("[aria-live=polite]")].filter((el) =>
+        el.checkVisibility(),
+      );
+    const [region] = regions();
+    // The phone's says only the view's name: its text is in its panel, right there.
+    const says = async (at: number) => {
+      const view = tour.views[at];
+      await expect.poll(() => region?.textContent).toBe(width === 420 ? view?.label : view?.body.join(""));
+      // The same element throughout: a new one would come in with its words and say nothing.
+      expect(regions()).toEqual([region]);
+    };
+    await says(0);
+    switches(tour.id)[2]?.click();
+    await says(2);
+    steps(tour.id)[1]?.click();
+    await says(3);
+    await expect.poll(() => showing(tour.id, tour.views)).toEqual(only(ids[3]));
+    swipeTo(tour.id, 1);
+    await says(1);
+  });
 });
 
 // A real finger: its own scroll and snap slide, which an instant scroll and a pointer event don't have.
