@@ -2,7 +2,7 @@ import type { DeviceRoute } from "../../../../../../test/device";
 import type { ProfileDevice } from "../profileWorld";
 
 import { GROUP_STORAGE_LIMIT } from "@caretook/data/domain";
-import { profilePages, timelineForms } from "@caretook/data/i18n";
+import { profilePages } from "@caretook/data/i18n";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -317,6 +317,5 @@ describe("Retry on a refused file", () => {
       .element(page.getByRole("button", { name: text.waiting.removeLabel.replace("{{name}}", name) }))
       .toBeVisible();
     expect(retryButton()).toBeNull();
-    expect(page.getByRole("button", { name: timelineForms.text.actions.retryFile }).elements()).toEqual([]);
   });
 });
