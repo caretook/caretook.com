@@ -77,7 +77,8 @@ export const joining = defineNamespace("joining", {
       },
       declined: {
         title: "This invitation was declined",
-        message: "Ask the person who invited you to send a new one if you change your mind.",
+        message:
+          "You can undo this until the invitation expires. After that, ask the person who invited you to send a new one.",
       },
       unavailable: {
         title: "Not available right now",

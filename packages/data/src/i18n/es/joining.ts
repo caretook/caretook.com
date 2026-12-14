@@ -78,7 +78,8 @@ export default {
         },
         declined: {
           title: "Esta invitación se rechazó",
-          message: "Si cambias de opinión, pide a quien te invitó que te envíe una nueva.",
+          message:
+            "Puedes deshacerlo hasta que venza la invitación. Después, pide a quien te invitó que te envíe una nueva.",
         },
         unavailable: {
           title: "No disponible por ahora",
