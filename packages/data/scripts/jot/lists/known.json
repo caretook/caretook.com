@@ -1,0 +1,446 @@
+{
+  "name": "known",
+  "kind": "known",
+  "voice": "typed",
+  "version": 1,
+  "date": "2026-12-14",
+  "prompt": "Not from a writer: the misreadings reported in B-1188 and B-1189, and the lines they call already right.",
+  "phrases": [
+    {
+      "id": "known-to-do-comma",
+      "line": "to-do, call pharmacy tomorrow",
+      "expected": [
+        {
+          "kind": "todo",
+          "title": "Call pharmacy",
+          "due": {
+            "day": "2026-11-20"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "known-severity-word",
+      "line": "Pain four left knee",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Pain",
+          "severity": 4,
+          "note": "left knee",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "known-to-do-hard-hyphen",
+      "line": "to‑do call pharmacy",
+      "expected": [
+        {
+          "kind": "todo",
+          "title": "Call pharmacy"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "known-to-do-en-dash",
+      "line": "to–do call pharmacy",
+      "expected": [
+        {
+          "kind": "todo",
+          "title": "Call pharmacy"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "known-to-dos",
+      "line": "to-dos call pharmacy",
+      "expected": [
+        {
+          "kind": "todo",
+          "title": "Call pharmacy"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "known-to-do-list",
+      "line": "To-do list call pharmacy",
+      "expected": [
+        {
+          "kind": "todo",
+          "title": "Call pharmacy"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "known-symptom-final-period",
+      "line": "Pain 4 left knee.",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Pain",
+          "severity": 4,
+          "note": "left knee",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1188"
+      }
+    },
+    {
+      "id": "known-event-end-time",
+      "line": "event Dr Lee Friday 2pm to 3pm",
+      "expected": [
+        {
+          "kind": "event",
+          "title": "Dr. Sandra Lee",
+          "provider": "Dr. Sandra Lee",
+          "start": {
+            "day": "2026-11-20",
+            "at": "14:00"
+          },
+          "end": {
+            "day": "2026-11-20",
+            "at": "15:00"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1189"
+      }
+    },
+    {
+      "id": "known-appointment-with",
+      "line": "appointment with Dr Lee Friday 2pm",
+      "expected": [
+        {
+          "kind": "event",
+          "title": "Dr. Sandra Lee",
+          "provider": "Dr. Sandra Lee",
+          "start": {
+            "day": "2026-11-20",
+            "at": "14:00"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1189"
+      }
+    },
+    {
+      "id": "known-symptom-after-since",
+      "line": "dizzy after breakfast; headache since lunch",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Dizzy",
+          "note": "after breakfast",
+          "time": "now"
+        },
+        {
+          "kind": "symptom",
+          "name": "Headache",
+          "note": "since lunch",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1189"
+      }
+    },
+    {
+      "id": "known-no-fever",
+      "line": "nausea, no fever",
+      "expected": [
+        {
+          "kind": "symptom",
+          "name": "Nausea",
+          "note": "no fever",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1189"
+      }
+    },
+    {
+      "id": "known-remind-sam",
+      "line": "remind Sam to call the pharmacy",
+      "expected": [
+        {
+          "kind": "todo",
+          "title": "Call the pharmacy",
+          "for": "Sam Rivera"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1189"
+      }
+    },
+    {
+      "id": "known-skipped-upset-stomach",
+      "line": "skipped metformin, upset stomach",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Metformin",
+          "status": "skipped",
+          "time": "now"
+        },
+        {
+          "kind": "symptom",
+          "name": "Upset stomach",
+          "time": "now"
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1189"
+      }
+    },
+    {
+      "id": "known-event-place-on",
+      "line": "dentist at the Elm Street Medical Center on Friday at 3pm",
+      "expected": [
+        {
+          "kind": "event",
+          "title": "Dentist",
+          "place": "the Elm Street Medical Center",
+          "start": {
+            "day": "2026-11-20",
+            "at": "15:00"
+          }
+        }
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-1189"
+      }
+    },
+    {
+      "id": "known-todo-word",
+      "line": "todo call pharmacy",
+      "expected": [
+        {
+          "kind": "todo",
+          "title": "Call pharmacy"
+        }
+      ]
+    },
+    {
+      "id": "known-to-do-hyphen",
+      "line": "to-do call pharmacy",
+      "expected": [
+        {
+          "kind": "todo",
+          "title": "Call pharmacy"
+        }
+      ]
+    },
+    {
+      "id": "known-to-do-space",
+      "line": "to do call pharmacy",
+      "expected": [
+        {
+          "kind": "todo",
+          "title": "Call pharmacy"
+        }
+      ]
+    },
+    {
+      "id": "known-to-do-capitals",
+      "line": "TO-DO call pharmacy",
+      "expected": [
+        {
+          "kind": "todo",
+          "title": "Call pharmacy"
+        }
+      ]
+    },
+    {
+      "id": "known-to-do-colon",
+      "line": "To-do: call pharmacy",
+      "expected": [
+        {
+          "kind": "todo",
+          "title": "Call pharmacy"
+        }
+      ]
+    },
+    {
+      "id": "known-to-do-final-period",
+      "line": "To-do call pharmacy.",
+      "expected": [
+        {
+          "kind": "todo",
+          "title": "Call pharmacy."
+        }
+      ]
+    },
+    {
+      "id": "known-to-do-after-comma",
+      "line": "gave metformin, to-do call pharmacy",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Metformin",
+          "status": "given",
+          "time": "now"
+        },
+        {
+          "kind": "todo",
+          "title": "Call pharmacy"
+        }
+      ]
+    },
+    {
+      "id": "known-add-a-to-do",
+      "line": "add a to-do call pharmacy",
+      "expected": [
+        {
+          "kind": "todo",
+          "title": "Call pharmacy"
+        }
+      ]
+    },
+    {
+      "id": "known-vitals-sentence",
+      "line": "Blood pressure 130 over 85, heart rate 72.",
+      "expected": [
+        {
+          "kind": "vital",
+          "readings": {
+            "bloodPressure": "130/85",
+            "heartRate": "72"
+          }
+        }
+      ]
+    },
+    {
+      "id": "known-temperature-degree",
+      "line": "Temp 99.1°",
+      "expected": [
+        {
+          "kind": "vital",
+          "readings": {
+            "temperature": "99.1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "known-doctor-lee",
+      "line": "Doctor Lee Friday at 2 PM",
+      "expected": [
+        {
+          "kind": "event",
+          "title": "Dr. Sandra Lee",
+          "provider": "Dr. Sandra Lee",
+          "start": {
+            "day": "2026-11-20",
+            "at": "14:00"
+          }
+        }
+      ]
+    },
+    {
+      "id": "known-dr-lee",
+      "line": "Dr Lee Friday at 2 PM",
+      "expected": [
+        {
+          "kind": "event",
+          "title": "Dr. Sandra Lee",
+          "provider": "Dr. Sandra Lee",
+          "start": {
+            "day": "2026-11-20",
+            "at": "14:00"
+          }
+        }
+      ]
+    },
+    {
+      "id": "known-dose-a-m",
+      "line": "gave metformin at 8:00 a.m.",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Metformin",
+          "status": "given",
+          "time": {
+            "day": "2026-11-19",
+            "at": "08:00"
+          }
+        }
+      ]
+    },
+    {
+      "id": "known-evening-meds",
+      "line": "Gave evening meds.",
+      "expected": [
+        {
+          "kind": "medTime",
+          "which": "Evening meds",
+          "time": "now"
+        }
+      ]
+    },
+    {
+      "id": "known-note-colon",
+      "line": "Note: slept badly.",
+      "expected": [
+        {
+          "kind": "note",
+          "text": "slept badly."
+        }
+      ]
+    },
+    {
+      "id": "known-refused-too-sleepy",
+      "line": "refused lisinopril, too sleepy",
+      "expected": [
+        {
+          "kind": "dose",
+          "medication": "Lisinopril",
+          "status": "refused",
+          "time": "now"
+        },
+        {
+          "kind": "symptom",
+          "name": "Too sleepy",
+          "time": "now"
+        }
+      ]
+    }
+  ]
+}
