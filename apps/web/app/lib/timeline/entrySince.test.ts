@@ -63,6 +63,8 @@ describe("sinceText and sinceHeading", () => {
     expect(sinceHeading([march, march], words)).toBe("March 2018");
     expect(sinceHeading([march, year], words)).toBe("2018");
     expect(sinceHeading([year, plain], words)).toBeNull();
+    // A care period marker is a row with no since.
+    expect(sinceHeading([year, null], words)).toBeNull();
     expect(sinceHeading([], words)).toBeNull();
   });
 });
