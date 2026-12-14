@@ -55,7 +55,7 @@ afterEach(async () => {
 
 /** Shows what screens read: the sign-out warning's count and the profile's waiting files. */
 function OutboxProbe() {
-  const { waiting: count } = useSignOut();
+  const { waiting: count } = useSignOut(TEST_USER.id);
   const entries = useWaiting(TEST_GROUP.id, "profile");
   return (
     <output

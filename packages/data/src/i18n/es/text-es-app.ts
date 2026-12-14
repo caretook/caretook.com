@@ -53,6 +53,7 @@ import entrySections from "./entrySections";
 import timelineFilters from "./timelineFilters";
 import bookletLogs from "./bookletLogs";
 import emergencySheet from "./emergencySheet";
+import problemReport from "./problemReport";
 
 export default [
   { ...labels, english: labelsEnglish },
@@ -108,4 +109,5 @@ export default [
   timelineFilters,
   bookletLogs,
   emergencySheet,
+  problemReport,
 ];

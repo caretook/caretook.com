@@ -61,6 +61,7 @@ import { visitPrepSheet } from "./en/visitPrepSheet";
 import { jotHelp } from "./en/jotHelp";
 import { entrySections } from "./en/entrySections";
 import { timelineFilters } from "./en/timelineFilters";
+import { problemReport } from "./en/problemReport";
 import { connectPage } from "./en/connectPage";
 import { publicForms } from "./en/publicForms";
 import { bookletLogs } from "./en/bookletLogs";
@@ -135,6 +136,7 @@ export const ENGLISH: readonly Namespace[] = [
   jotHelp,
   entrySections,
   timelineFilters,
+  problemReport,
   connectPage,
   publicForms,
   bookletLogs,

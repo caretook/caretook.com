@@ -41,6 +41,9 @@ const loadInstallTip = layoutChunk((chunks) => chunks.installTip());
 /** The stuck notice's hook (`useStuckNotice`), loaded with the frame. */
 const loadStuckNotice = layoutChunk((chunks) => chunks.stuckNotice());
 
+/** Sends waiting problem reports (`ReportSender`), off the first load. */
+const loadReportSender = layoutChunk((chunks) => chunks.reportSender());
+
 /** The run of a save refused because someone else has signed in: its context, which the run after it shares. */
 let refused: unknown;
 
@@ -98,6 +101,7 @@ export async function clientLoader({ context }: Route.ClientLoaderArgs) {
  *   which toasts "A new version is ready" when a new service worker waits;
  * - `InstallTip` (lazy): `useInstallTip`, a toast on how to install the app, on a phone;
  * - `StuckNotice` (lazy): `useStuckNotice`, a toast with Reload when the local database stops answering after a resume;
+ * - `ReportSender` (lazy): sends problem reports waiting on the device, with a toast when one was refused;
  * - `PullToRefresh`: in the installed app, a pull down from the top reloads;
  * - `useKeptFilesRunner`: keeps the user's wanted documents on the device for opening offline.
  *
@@ -184,6 +188,7 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
       {quickEntry && <JotButton place="corner" />}
       <LayoutChunk on load={loadInstallTip} props={{ userId: user.id }} />
       <LayoutChunk on load={loadStuckNotice} props={{}} />
+      <LayoutChunk on load={loadReportSender} props={{ userId: user.id }} />
       <PullToRefresh />
       <ToastRegion />
     </>
