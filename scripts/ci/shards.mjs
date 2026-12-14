@@ -1,7 +1,7 @@
 // The test shards, balanced by past durations (B-772). Vitest's own shard step deals
 // files out by count, so one shard took most of the 30–60 s timeline and planner
 // files and ran minutes longer than the others. The sequencer (shard-sequencer.mjs)
-// hands each shard's files to `balanceShards`, whose seconds come from a committed
+// hands a shard's files to `shardSpecs`, which deals them out by `balanceShards`, whose seconds come from a committed
 // table, component-durations.json: { "<project>": { "<file, from the project's root>": seconds } }.
 // A file with no entry (a new one) goes by count. The table holds the unit shards'
 // files too (B-863: with none they went by count, and the shard that drew the slow
@@ -49,7 +49,7 @@
 // Node's own modules only (and `gh` for the refresh, census and pace; `git` for the pace's table).
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { MAX_PACE, paceSeconds, shardPace } from "./pace.mjs";
@@ -155,6 +155,33 @@ export const durationOf = (
   /** @type {string} */ project,
   /** @type {string} */ file,
 ) => table[project]?.[file];
+
+/** A project's name in the table: a browser project's instance, " (chromium)", dropped, as the log prints it apart. */
+const tableProject = (/** @type {string} */ name) => name.replace(/ \([\w-]+\)$/, "");
+
+/**
+ * Which of `specs` the shard `index` of `count` runs. Every project's files are dealt
+ * out together, so the component tests' two zones share the shards. A run of Node
+ * projects only (the unit shards) also keeps each shard's file count even: their
+ * imports, left out of the logged seconds, cost more than their tests.
+ * @template {{ moduleId: string, project: { name: string, config: { root: string, browser?: { enabled?: boolean } } } }} S
+ * @param {S[]} specs @param {{ index: number, count: number }} shard
+ * @param {Durations} table
+ * @returns {S[]}
+ */
+export function shardSpecs(specs, { index, count }, table) {
+  /** @type {Map<string, S>} */
+  const byKey = new Map();
+  const items = specs.map((spec) => {
+    const file = relative(spec.project.config.root, spec.moduleId).split("\\").join("/");
+    const key = shardKey(spec.project.name, file);
+    byKey.set(key, spec);
+    return { key, seconds: durationOf(table, tableProject(spec.project.name), file) };
+  });
+  const evenCount = !specs.some((spec) => spec.project.config.browser?.enabled);
+  const keys = balanceShards(items, count, { evenCount })[index - 1] ?? [];
+  return keys.map((k) => /** @type {S} */ (byKey.get(k)));
+}
 
 const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g");
 // " ✓  web:components:ny (chromium)  app/…/x.browser.test.tsx (24 tests | 2 skipped) 31486ms"

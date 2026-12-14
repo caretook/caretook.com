@@ -70,20 +70,21 @@ export const catalogDiff = (/** @type {readonly string[]} */ changed) =>
   changed.some((f) => CATALOG.test(f)) &&
   changed.every((f) => !f.startsWith("packages/") || f.endsWith(".md") || CATALOG.test(f));
 
-class Unsure extends Error {}
-const ALL = "*";
+/** The graph can't be sure: today's selection runs, and the check says why. */
+export class Unsure extends Error {}
+export const ALL = "*";
 const EXTENSIONS = [".ts", ".tsx", ".mts", ".cts", ".js", ".mjs", ".cjs", ".jsx"];
 
 /** Loads TypeScript's parser from the repo, only when a diff may be narrowed. */
-const typescript = async () => (await import("typescript")).default;
+export const typescript = async () => (await import("typescript")).default;
 
 /**
  * A module's imports and string literals. deps: `{ spec, names, reexport }`, names ALL
  * or the bound names (a Set), reexport for `export … from`; bindings: each imported
- * local name's spec; exports: `export { local as name }` (no `from`) pairs. Throws
- * Unsure on an import it can't follow.
+ * local name's spec; exports: `export { local as name }` (no `from`) pairs; source: the
+ * syntax tree. Throws Unsure on an import it can't follow.
  */
-const parse = (ts, file, text) => {
+export const parse = (ts, file, text) => {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   /** @type {{ spec: string, names: typeof ALL | Set<string>, reexport: boolean }[]} */
   const deps = [];
@@ -177,7 +178,7 @@ const parse = (ts, file, text) => {
     if (spec.includes("?")) unsure(`a ?query import (${spec})`);
     if (spec.endsWith(".json")) unsure(`a JSON import (${spec})`);
   }
-  return { deps, bindings, exports, strings };
+  return { deps, bindings, exports, strings, source };
 };
 
 /** The workspace's packages by name: their folders and `exports`. */
@@ -215,10 +216,17 @@ const exportTarget = (exports, sub) => {
   return undefined;
 };
 
-/** A resolver from a module and a specifier to a repo path, null for a dependency outside the repo. */
-const resolver = (root) => {
+/**
+ * A resolver from a module and a specifier to a repo path, null for a dependency outside the
+ * repo. `isFile` says whether a repo path is a file (by default, in the working tree).
+ * @param {string} root
+ * @param {(path: string) => boolean} [isFile]
+ */
+export const resolver = (
+  root,
+  isFile = (p) => existsSync(join(root, p)) && statSync(join(root, p)).isFile(),
+) => {
   const packages = workspace(root);
-  const isFile = (p) => existsSync(join(root, p)) && statSync(join(root, p)).isFile();
   const file = (base) => {
     const stem = base.replace(/\.(?:m|c)?js$/, "");
     for (const p of [
@@ -259,7 +267,7 @@ const resolver = (root) => {
  * vitest.config.ts's `integrationProject` (the quarantine setup every project adds
  * only skips tests).
  */
-const setupFiles = (ts, root) => {
+export const setupFiles = (ts, root) => {
   const config = "vitest.config.ts";
   if (!existsSync(join(root, config))) throw new Unsure("no vitest.config.ts to read the setup files from");
   const source = ts.createSourceFile(
