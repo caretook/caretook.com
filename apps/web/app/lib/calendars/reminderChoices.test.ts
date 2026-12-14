@@ -34,9 +34,7 @@ describe("the Reminders card's leads", () => {
     const spanish = wordsOf(serverText("es", { throwOnMissing: true }), "es", "es-ES");
     for (const words of [undefined, english, spanish])
       for (const lead of REMINDER_LEADS) expect(leadLabel(lead, words)).not.toContain("{{");
-    expect(leadLabel("eveningBefore", english)).toBe(
-      `The evening before, at ${clockText("18:00", english)}`,
-    );
+    expect(leadLabel("eveningBefore", english)).toBe(`The evening before, at ${clockText("18:00", english)}`);
     expect(leadLabel("morningOf", english)).toBe(`The morning of, at ${clockText("07:00", english)}`);
     expect(leadLabel("morningOf", spanish)).toBe(
       `La mañana del mismo día, a las ${clockText("07:00", spanish)}`,
