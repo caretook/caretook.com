@@ -2,6 +2,7 @@ import type { MenuEntry } from "~/components/ui";
 import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
 import type { LocalMedication } from "~/lib/medications/medications.sync";
 
+import { clockText } from "@caretook/data/domain";
 import { common, medicationPages, medications as medicationsText } from "@caretook/data/i18n";
 import { CheckCheck, Clock, Ellipsis, Pencil, Trash2 } from "lucide-react";
 import { Link, useFetcher } from "react-router";
@@ -16,7 +17,6 @@ import { useMedicationLinkState } from "~/lib/medications/medicationOrigin";
 import { PASS_FIELD } from "./passActions";
 import type { DuePass } from "@caretook/data/schema";
 import {
-  clockTime,
   givenAllLabel,
   medicationTitle,
   passLoggedText,
@@ -158,7 +158,7 @@ function PassRow({
                 <span data-pass-timing>{passTimingText(pass.timing, words)}</span>
               ) : (
                 <time data-pass-time dateTime={pass.time}>
-                  {clockTime(pass.time)}
+                  {clockText(pass.time, words)}
                 </time>
               )}
             </span>

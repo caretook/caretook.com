@@ -52,7 +52,8 @@ import * as medicationPage from "../medication/route";
 import * as editSheet from "./edit/route";
 import * as medicationsLayout from "./route";
 import { chosenLabel } from "~/lib/providers/providerPicker";
-import { zonedInstant } from "@caretook/data/domain";
+import { clockText, zonedInstant } from "@caretook/data/domain";
+import { activeWords } from "~/lib/i18n/useWords";
 import { medicationStatus as STATUS_LABELS } from "@caretook/data/labels/medications";
 import { changeText } from "@caretook/data/schema";
 
@@ -185,7 +186,10 @@ describe("adding", () => {
     const passes = [...FORM()!.querySelectorAll("[data-pass-slot]")].map((li) =>
       li.querySelector("label")?.textContent?.trim(),
     );
-    expect(passes).toEqual(["Morning 8:00", "Evening 20:00"]);
+    expect(passes).toEqual([
+      `Morning ${clockText("08:00", activeWords())}`,
+      `Evening ${clockText("20:00", activeWords())}`,
+    ]);
     await expect
       .poll(() => FORM()?.querySelectorAll('[data-pass-slot] input[type="checkbox"]:checked'))
       .toHaveLength(0);

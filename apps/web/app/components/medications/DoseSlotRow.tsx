@@ -2,6 +2,7 @@ import type { DoseStatus, DoseSlot, SlotState } from "@caretook/data/schema";
 import type { BadgeTone } from "~/components/ui";
 
 import { Ban, Check, Ellipsis, SkipForward } from "lucide-react";
+import { clockText } from "@caretook/data/domain";
 import { medications } from "@caretook/data/i18n";
 import { Badge, Button, Menu, Message, STATUS_TONE } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
@@ -83,14 +84,14 @@ export function DoseSlotRow({
               size="sm"
               icon={Check}
               disabled={busy}
-              aria-label={t("dose.giveOne", { medication: title, time: slot.time })}
+              aria-label={t("dose.giveOne", { medication: title, time: clockText(slot.time, words) })}
               data-give=""
               onClick={() => void logSlot(slot, "given", { passLogId })}
             >
               {t("dose.give")}
             </Button>
             <Menu
-              label={t("dose.more", { medication: title, time: slot.time })}
+              label={t("dose.more", { medication: title, time: clockText(slot.time, words) })}
               variant="ghost"
               size="sm"
               shape="square"

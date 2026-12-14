@@ -34,7 +34,7 @@ import {
   TIMELINE_URL,
   chooseEasyMode,
 } from "./timelineWorld";
-import { found, waitUntil } from "../../../../../test/found";
+import { fixClock, found, waitUntil } from "../../../../../test/found";
 
 // Condition changes on the timeline, on the test
 // device: rows and cards say what changed ("Added Type 2 diabetes", "Since:
@@ -121,6 +121,27 @@ describe("condition changes on the timeline", () => {
       "2018",
     );
     expect(row.closest("section")?.querySelector("[data-day-header] h3")?.textContent).toContain("2018");
+  });
+
+  test("today keeps its own heading when its only row is a condition added with a since that falls at today's midnight", async () => {
+    // The first of a month, whatever the real date: a since of that month is today's midnight.
+    fixClock(new Date(2027, 5, 1, 12, 0));
+    const since = condition({ name: "Asthma", sinceYear: 2027, sinceMonth: 6 });
+    await open("", {
+      fixtures: [
+        since,
+        conditionChangeEntry({
+          conditionId: since.id,
+          conditionName: "Asthma",
+          occurredAt: at(startOfDay("2027-06-01", TEST_TIME_ZONE)),
+          details: { after: { name: "Asthma", status: "active", sinceYear: 2027, sinceMonth: 6 } },
+        }),
+      ],
+    });
+    const row = await found(() => rowWith("Added Asthma"));
+    const heading = row.closest("section")?.querySelector("[data-day-header] h3")?.textContent ?? "";
+    expect(heading).toContain("Today");
+    expect(heading).not.toContain("June 2027");
   });
 
   test("rows and cards say what changed behind the Condition change icon; the Filter sheet and the icon list only them; a change opens nothing and its ⋯ is Copy link and Delete", async () => {
