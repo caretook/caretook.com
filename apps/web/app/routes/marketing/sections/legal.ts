@@ -33,7 +33,7 @@ export type LegalPageContent = {
   heading: string;
   /** ISO date (`YYYY-MM-DD`) of the last change to the text. */
   lastUpdated: string;
-  /** True until legal review: the page shows the DRAFT banner. */
+  /** True while the text isn't final: the page shows the DRAFT banner. */
   draft: boolean;
   /** Paragraphs before the sections. */
   intro: string[];

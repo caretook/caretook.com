@@ -98,7 +98,7 @@ export type FaqItem = {
   question: string;
   /** One or more paragraphs; a paragraph may hold `[text](/path)` links. */
   answer: string[];
-  /** True until legal review: the page marks the answer as a draft. */
+  /** True while the answer isn't final: the page marks it as a draft. */
   draft?: boolean;
 };
 

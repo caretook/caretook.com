@@ -19,13 +19,23 @@ People can also delete their own account in the app (Settings, Account). Offer i
 
 Admins only, on the account's page (`/admin/users`).
 
-1. **Write the account's id in the case** (it's in the page's address). The address is gone afterwards, and the id is the only way back to its page.
+1. **Write the account's id in the case** (it's in the page's address). The address is gone afterwards, and the id is the only way back to its page. Ask which AI assistants and calendar apps the person connected: the record of them goes with the account, and _Telling who we shared it with_ (below) needs it.
 2. **Not a staff account, never your own.** Remove a staff role first.
 3. **The only owner of a shared care group is refused**, with the groups named. Ask the person who should take over, make that member an owner on each group's page, and try again. Staff don't delete a care group: its owner does.
 4. **With records: warn the family first.** Doses the person logged go, so a dose that was given can show as due again. Write to the owners of their groups that doses they logged are going and to check with each other before giving one. Say nothing else about the request, and wait until they've had time to read it, within the 45 days. If telling them could put the person at risk, ask the founder first.
 5. **Delete account**: read what goes and what stays, tick the box only if they asked for their records, give the reason, type the account's email.
 6. **After a deletion with records, run Delete their records once more** (below): a change already on its way can land just after the deletion.
-7. **Write to the person that it's done**, what went and what stays, from the lists below. Their address is in the case, no longer in the app.
+7. **Tell who we shared it with** (below).
+8. **Write to the person that it's done**, what went and what stays, from the lists below. Their address is in the case, no longer in the app.
+
+## Telling who we shared it with
+
+The health data notice promises this when someone asks us to delete their data. Do it the day the deletion is done, before telling the person.
+
+- **Service providers:** Neon, PowerSync, Vercel, Resend, Amazon Web Services and the company that hosts our mailboxes, through each one's privacy or support contact. Check the pages' list and [`data-copies.md`](data-copies.md) for a newer one, and skip one that held nothing of theirs.
+- **Others:** Google, for a connected Google Calendar; the company behind a calendar app that followed a feed; the vendor of each assistant connected. We can't know who reads a feed's private link: say so to the person, and that they should also ask these companies themselves.
+- **Say only** that a person whose data we shared with them asked for its deletion, the day, and what they need to find it: an id where they hold one, the email address only for Resend and the mailbox host. Never a health detail.
+- **Write in the case** whom you told and when. An answer isn't needed to close it.
 
 ## Deleting a deleted account's records
 
@@ -33,6 +43,7 @@ Admins only: `/admin/users/<id>`, the id from the case (or from the audit log: f
 
 1. Warn the family first, as above, if it wasn't done.
 2. **Delete their records**: the reason, and the word DELETE. It can be run again and leaves alone what an earlier run emptied. "Nothing was deleted. Run it again." means someone was changing the same records.
+3. **Tell who we shared it with** (above), then the person.
 
 ## What goes, and what stays
 
