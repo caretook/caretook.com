@@ -7,10 +7,12 @@ import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { useNavigate, useRevalidator } from "react-router";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { inviteNudgeState } from "~/lib/app-shell/retireNudge";
+import { SETUP_FLOW_MARK } from "~/lib/app-shell/setupFlow";
 import { apiCalls, refusal } from "../../../../../../test/api";
 import { renderWithDevice } from "../../../../../../test/device";
 import { getByCss } from "../../../../../../test/locators";
-import { TEST_GROUP } from "../../../../../../test/fixtures";
+import { TEST_GROUP, TEST_USER } from "../../../../../../test/fixtures";
 import * as settingsLayout from "../layout/route";
 import { INVITES_UNAVAILABLE } from "./linkRules";
 import * as members from "./route";
@@ -246,6 +248,33 @@ describe("the sheet asked for in the address (?invite=1)", () => {
     await userEvent.click(page.getByRole("button", { name: "Send invitation" }));
     await expect.poll(sheet).toBeNull();
     await expect.poll(online.locationState).toBeNull();
+  });
+
+  test("opened from a member's invite message, the sheet retires it; the setup flow's arrival and one offline don't", async () => {
+    const save = "me.updatePreferences";
+    const arrive = async (state: object, online = true) => {
+      const { router, routes } = withRouter();
+      const calls = apiCalls();
+      const device = await open({ url: MEMBERS, routes, online, api: calls.record({ [save]: () => ({}) }) });
+      await atRest(device);
+      await router.go?.(ASKED, { state });
+      if (online) await expect.poll(sheet).not.toBeNull();
+      await device.settle();
+      return { device, saved: () => calls.of(save) };
+    };
+    const pending = () => localStorage.getItem(`caretook:settings-pending:${TEST_USER.id}`);
+
+    const offline = await arrive(inviteNudgeState(TEST_USER.id), false);
+    expect(sheet()).toBeNull();
+    expect(pending()).toBeNull();
+    await offline.device.screen.unmount();
+
+    const flow = await arrive(SETUP_FLOW_MARK);
+    expect(flow.saved()).toEqual([]);
+    await flow.device.screen.unmount();
+
+    const message = await arrive(inviteNudgeState(TEST_USER.id));
+    await expect.poll(message.saved).toEqual([{ groupSetup: { [TEST_GROUP.id]: { retired: ["invite"] } } }]);
   });
 
   test("offline, no sheet opens: the button is disabled and says it needs a connection", async () => {
