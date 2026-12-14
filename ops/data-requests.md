@@ -8,7 +8,7 @@ What staff do when someone writes in and asks Caretook to delete their account o
 2. **Check who asks.** The request comes from the account's own email address, or we write to that address and wait for its yes before doing anything. A name, a phone number or details of someone's care prove nothing. Never ask for health details or an identity document.
    - **Someone asking for the person** (an agent, a relative): the person answers from the account's address.
    - **An account already deleted:** no address is left to compare with. Go by the earlier case, which holds the account's id. If nothing ties the person to that id, delete nothing and ask the founder.
-   - **The care recipient, or someone for them, asking about a group's records:** that person, their legal representative or a group owner may ask. Check an owner by their own account's address. For the others, ask a group owner to confirm, or for something that shows their authority to act: the notice promises never an identity document or health details. Then take it to the founder, who decides each case, within the same 45 days.
+   - **The care recipient, or someone for them, asking about a group's records:** that person, their legal representative or a group owner may ask. Check an owner by their own account's address. For the others, ask a group owner to confirm, or for something that shows their authority to act: the notice promises never an identity document or health details. Then take it to the founder, who decides each case, within the same 45 days. If records are deleted, _Telling who we shared it with_ (below) applies here too.
 3. **Ask what they want**, in writing, if they didn't say: the account alone, or also the entries and todos they added in care groups they share or have left. The records go only when the person asked for that.
 4. **Offer the download first** (_A copy_, below): nothing can be brought back afterwards.
 5. **Reasons name the case, nothing else.** They stay in the audit log: no names, addresses or health details.
@@ -34,6 +34,7 @@ The health data notice promises this when someone asks us to delete their data. 
 
 - **Service providers:** Neon, PowerSync, Vercel, Resend, Amazon Web Services and the company that hosts our mailboxes, through each one's privacy or support contact. Check the pages' list and [`data-copies.md`](data-copies.md) for a newer one, and skip one that held nothing of theirs.
 - **Others:** Google, for a connected Google Calendar; the company behind a calendar app that followed a feed; the vendor of each assistant connected. We can't know who reads a feed's private link: say so to the person, and that they should also ask these companies themselves.
+- **Other members' assistants and calendars** may have received records in a shared group. The staff pages don't list them. When records were deleted, ask a group owner: Group settings, Assistants, shows them the connected assistants, but only each member knows their own calendars. Say no more about the request than the family warning does, and ask the founder first if asking could put the person at risk. Tell the person which ones we couldn't learn of.
 - **Say only** that a person whose data we shared with them asked for its deletion, the day, and what they need to find it: an id where they hold one, the email address only for Resend and the mailbox host. Never a health detail.
 - **Write in the case** whom you told and when. An answer isn't needed to close it.
 
@@ -41,7 +42,7 @@ The health data notice promises this when someone asks us to delete their data. 
 
 Admins only: `/admin/users/<id>`, the id from the case (or from the audit log: filter by "Deleted an account", and the target link's address holds it). The page shows when the account was deleted.
 
-1. Warn the family first, as above, if it wasn't done.
+1. Warn the family first, as above, if it wasn't done. Ask the person which AI assistants and calendar apps they had connected, if the case doesn't say: our record went with the account.
 2. **Delete their records**: the reason, and the word DELETE. It can be run again and leaves alone what an earlier run emptied. "Nothing was deleted. Run it again." means someone was changing the same records.
 3. **Tell who we shared it with** (above), then the person.
 
