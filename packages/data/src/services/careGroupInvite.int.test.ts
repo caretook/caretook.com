@@ -1,7 +1,7 @@
 import type { InviteEmail, InviteMailer } from "./careGroupInviteService";
 
 import { randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { createUser, createWorld, ok, system } from "../../test/fixtures";
 import { racing } from "../../test/racing";
@@ -498,7 +498,7 @@ describe("taking a decline back", () => {
     const d = await declined("undo-old");
     await getDb()
       .update(careGroupInviteSchema)
-      .set({ expiresAt: new Date(Date.now() - 1000).toISOString() })
+      .set({ expiresAt: sql`now() - interval '1 second'` })
       .where(eq(careGroupInviteSchema.id, d.id));
     await refuses(d, unusable("expired"));
   });
