@@ -442,6 +442,58 @@ describe("careGroupMemberService.leaveSteps", () => {
   });
 });
 
+describe("a maker's declined invites", () => {
+  /** An admin's and an owner's email invites, each declined; one of the admin's ran out. */
+  const declinedWorld = async () => {
+    const w = await createWorld({ members: ["admin"] });
+    const declined = async (who: typeof w.u.owner) => {
+      const email = `declined-${randomUUID().slice(0, 8)}@example.com`;
+      const made = ok(
+        await careGroupInviteService.createEmail(who.ctx, {
+          groupId: w.groupId,
+          email,
+          role: "viewer",
+          attested: true,
+        }),
+      );
+      ok(await careGroupInviteService.decline(made.token));
+      return made;
+    };
+    const fresh = await declined(w.u.admin);
+    const old = await declined(w.u.admin);
+    await getDb()
+      .update(careGroupInviteSchema)
+      .set({ expiresAt: sql`now() - interval '1 second'` })
+      .where(eq(careGroupInviteSchema.id, old.invite.id));
+    const others = await declined(w.u.owner);
+    const statusOf = async (made: { invite: { id: string } }) =>
+      (
+        await getDb()
+          .select({ status: careGroupInviteSchema.status })
+          .from(careGroupInviteSchema)
+          .where(eq(careGroupInviteSchema.id, made.invite.id))
+      )[0]?.status;
+    const statuses = async () => [await statusOf(fresh), await statusOf(old), await statusOf(others)];
+    return { ...w, fresh, statuses };
+  };
+
+  it("are withdrawn when they're demoted or leave, so the decline can't be undone", async () => {
+    const demoted = await declinedWorld();
+    const { id } = await demoted.membershipOf(demoted.u.admin);
+    ok(await careGroupMemberService.updateRole(demoted.u.owner.ctx, { id, role: "viewer" }));
+    expect(await demoted.statuses()).toEqual(["revoked", "declined", "declined"]);
+    ok(await careGroupMemberService.updateRole(demoted.u.owner.ctx, { id, role: "admin" }));
+    expect(codeOf(await careGroupInviteService.undoDecline(demoted.fresh.token))).toBe(
+      "careGroupInviteService:unusable",
+    );
+    expect(await demoted.statuses()).toEqual(["revoked", "declined", "declined"]);
+
+    const left = await declinedWorld();
+    ok(await careGroupMemberService.leave(left.u.admin.ctx, left.groupId));
+    expect(await left.statuses()).toEqual(["revoked", "declined", "declined"]);
+  });
+});
+
 describe("careGroupMemberService.create: the matrix", () => {
   /** What `actor` gets for adding a new user under `role`. */
   const expected = (actor: Actor, role: GroupRoleName) => {
