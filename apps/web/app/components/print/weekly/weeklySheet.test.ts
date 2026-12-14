@@ -239,7 +239,7 @@ describe("the rows", () => {
 
 describe("the clock", () => {
   const american = wordsOf(serverText("en", { throwOnMissing: true }), "en", "en-US");
-  const plain = (text: string | null) => text?.replace(/[\u00a0\u202f]/g, " ");
+  const plain = (text: string | null | undefined) => text?.replace(/[\u00a0\u202f]/g, " ");
   const timed = [
     med({
       name: "Ondansetron",
