@@ -49,5 +49,5 @@
   - Set a caret with `setSelectionRange`/Selection; `{Home}`/`{End}` scroll on macOS.
   - A `DeviceRoute` child on its parent's path takes an `id`.
   - Encode with `toDataURL`, not `toBlob` (~1 s idle wait in CI).
-  - The pointer stays across files: `unhover` before asserting unhovered.
+  - The pointer stays across files: `unhover` before asserting unhovered. A hovered marketing `.btn` lifts 2 px: before measuring one, hover the title and wait out `:hover` and `getAnimations()`.
   - Clipped sr-only text needs `relative`.
