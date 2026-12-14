@@ -4,7 +4,7 @@ import { textContrast } from "../../../test/contrast";
 import { renderInRouter } from "../../../test/device";
 import { at, fx } from "../../../test/fixtures";
 import { found, waitUntil } from "../../../test/found";
-import { openTimeline, rowWith, setView } from "../../routes/app/groups/timeline/timelineWorld";
+import { openTimeline, rows, rowWith, setView } from "../../routes/app/groups/timeline/timelineWorld";
 import { SeverityBadge } from "./index";
 
 // A symptom's severity is a colored "n/10" badge on its row in both looks; an
@@ -20,6 +20,8 @@ const FIXTURES = [
   fx.vital({ occurredAt: earlier(20), readings: [{ type: "heartRate", value: 66 }] } as never),
 ];
 
+/** The rows' badges alone: the day's summary above them draws its own. */
+const rowBadges = () => rows().flatMap((li) => [...li.querySelectorAll("[data-severity]")]);
 const badgeIn = (name: string) => rowWith(name)?.querySelector<HTMLElement>("[data-severity]") ?? null;
 
 describe("the severity badge on rows", () => {
@@ -32,7 +34,7 @@ describe("the severity badge on rows", () => {
       expect(badgeIn("Dizzy")?.textContent, look).toBe("0/10");
       expect(await found(() => rowWith("Cough")), look).not.toBeNull();
       expect(badgeIn("Cough"), look).toBeNull();
-      expect(document.querySelectorAll("[data-severity]").length, look).toBe(2);
+      expect(rowBadges().length, look).toBe(2);
     }
   });
 });
