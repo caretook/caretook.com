@@ -2,6 +2,7 @@ node_modules/
 build/
 !scripts/build/
 dist/
+.astro/
 .react-router/
 .vercel/
 .turbo/

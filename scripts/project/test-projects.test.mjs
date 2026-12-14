@@ -4,8 +4,8 @@
 // test:project` is plain Vitest on Caretook's two. Scratch tests sit only in the
 // scratch projects, which exist only under VITEST_SCRATCH=1, and git tracks none.
 import { execFileSync } from "node:child_process";
-import { readFileSync, readdirSync } from "node:fs";
-import { join, matchesGlob, relative, resolve } from "node:path";
+import { globSync, readFileSync, readdirSync } from "node:fs";
+import { dirname, join, matchesGlob, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { configDefaults } from "vitest/config";
@@ -192,10 +192,17 @@ describe("what makes `vitest --changed` run every test (B-2033)", () => {
     const workspace = [
       ...readFileSync(join(ROOT, "pnpm-workspace.yaml"), "utf8").matchAll(/^\s+-\s+"([^"]+)"$/gm),
     ].map((m) => String(m[1]));
-    expect(workspace.length).toBeGreaterThan(0);
-    for (const glob of workspace) expect(fires(`${glob.replace("*", "any")}/package.json`), glob).toBe(true);
+    const left = workspace.filter((glob) => glob.startsWith("!")).map((glob) => glob.slice(1));
+    const manifests = globSync(
+      workspace.filter((glob) => !glob.startsWith("!")).map((glob) => `${glob}/package.json`),
+      { cwd: ROOT },
+    ).filter((path) => !left.includes(dirname(path)));
+    expect(manifests).toContain("apps/web/package.json");
+    for (const path of manifests) expect(fires(path), path).toBe(true);
+    expect(fires("packages/any/package.json")).toBe(true);
     expect(fires("package.json")).toBe(true);
     expect(fires("apps/web/vite.config.ts")).toBe(true);
     expect(fires("tools/deploy/package.json")).toBe(false);
+    expect(fires("apps/docs/package.json")).toBe(false);
   });
 });
