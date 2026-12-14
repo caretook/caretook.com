@@ -54,6 +54,8 @@ export function ciEnv(
 export const BUILD_UNSET = {
   APP_ENV: "only a deployed build names its environment",
   BUILD_TARGET: "set by `build:native` itself",
+  GITHUB_SHA: "GitHub sets it itself",
+  VERCEL_GIT_COMMIT_SHA: "Vercel sets it itself, on the deploy",
   VERCEL: "Vercel's preset is for the deploy; CI keeps the plain build",
   IS_RR_BUILD_REQUEST: "React Router sets it itself, only while a build prerenders",
   VITE_CHECK_BUILD: "would keep window.caretookSync, which the job greps for",
