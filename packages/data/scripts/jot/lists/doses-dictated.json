@@ -3810,13 +3810,17 @@
           "kind": "dose",
           "medication": "Metformin",
           "status": "skipped",
-          "note": "not eating",
+          "time": "now"
+        },
+        {
+          "kind": "symptom",
+          "name": ["Not eating", "Poor appetite", "No appetite", "Loss of appetite"],
           "time": "now"
         }
       ],
       "sorted": {
         "as": "bug",
-        "item": "B-2212"
+        "item": "B-1189"
       }
     },
     {
@@ -3872,13 +3876,17 @@
           "kind": "dose",
           "medication": "Lisinopril",
           "status": "skipped",
-          "note": "patient dizzy",
+          "time": "now"
+        },
+        {
+          "kind": "symptom",
+          "name": ["Dizziness", "Dizzy"],
           "time": "now"
         }
       ],
       "sorted": {
         "as": "bug",
-        "item": "B-2212"
+        "item": "B-2197"
       }
     },
     {
@@ -6165,11 +6173,15 @@
           "kind": "dose",
           "medication": "Lactulose",
           "status": "skipped",
-          "note": "loose stools",
           "time": {
             "day": "2026-11-18",
             "part": "evening"
           }
+        },
+        {
+          "kind": "symptom",
+          "name": ["Loose stools", "Diarrhea"],
+          "time": "now"
         }
       ],
       "reviewed": true,
@@ -6212,11 +6224,15 @@
           "kind": "dose",
           "medication": "Metformin",
           "status": "skipped",
-          "note": "vomiting",
           "time": {
             "day": "2026-11-19",
             "at": "08:00"
           }
+        },
+        {
+          "kind": "symptom",
+          "name": "Vomiting",
+          "time": "now"
         }
       ],
       "sorted": {
@@ -6441,11 +6457,15 @@
           "kind": "dose",
           "medication": "Latanoprost",
           "status": "skipped",
-          "note": "her eye was infected",
           "time": {
             "day": "2026-11-18",
             "at": "21:00"
           }
+        },
+        {
+          "kind": "symptom",
+          "name": ["Eye infection", "Infected eye"],
+          "time": "now"
         }
       ],
       "sorted": {
@@ -6487,11 +6507,15 @@
           "kind": "dose",
           "medication": "Furosemide",
           "status": "skipped",
-          "note": "patient dehydrated",
           "time": {
             "day": "2026-11-19",
             "part": "morning"
           }
+        },
+        {
+          "kind": "symptom",
+          "name": ["Dehydration", "Dehydrated"],
+          "time": "now"
         }
       ],
       "sorted": {
@@ -6557,13 +6581,17 @@
           "medication": "Acetaminophen",
           "status": "refused",
           "amount": "2 tablets",
-          "note": "throat hurts",
+          "time": "now"
+        },
+        {
+          "kind": "symptom",
+          "name": ["Sore throat", "Throat pain", "Throat hurts"],
           "time": "now"
         }
       ],
       "sorted": {
         "as": "bug",
-        "item": "B-2212"
+        "item": "B-2208"
       }
     },
     {
@@ -6577,11 +6605,15 @@
           "kind": "dose",
           "medication": "Donepezil",
           "status": "refused",
-          "note": "agitated",
           "time": {
             "day": "2026-11-18",
             "at": "20:15"
           }
+        },
+        {
+          "kind": "symptom",
+          "name": ["Agitation", "Agitated"],
+          "time": "now"
         }
       ],
       "sorted": {
@@ -6805,7 +6837,11 @@
           "medication": "Lisinopril",
           "status": "refused",
           "amount": "1 tablet",
-          "note": "she was feeling lightheaded",
+          "time": "now"
+        },
+        {
+          "kind": "symptom",
+          "name": ["Lightheadedness", "Lightheaded", "Dizziness"],
           "time": "now"
         }
       ],
@@ -6825,11 +6861,15 @@
           "kind": "dose",
           "medication": "Latanoprost",
           "status": "refused",
-          "note": "her eyes were sore",
           "time": {
             "day": "2026-11-18",
             "part": "evening"
           }
+        },
+        {
+          "kind": "symptom",
+          "name": ["Sore eyes", "Eye pain", "Eyes sore", "Eye soreness"],
+          "time": "now"
         }
       ],
       "sorted": {
