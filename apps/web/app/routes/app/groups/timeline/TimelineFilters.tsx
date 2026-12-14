@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { common, timelineFilters } from "@caretook/data/i18n";
 import { ListFilter, Search } from "lucide-react";
 import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
-import { CIRCLE, Collapse, Field, IconButton, sectionsOn } from "~/components/ui";
+import { Button, CIRCLE, Collapse, Field, IconButton, sectionsOn } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { recordSearch } from "~/lib/search/recentSearches";
 import { useText } from "~/lib/i18n/useText";
@@ -56,6 +56,7 @@ export function FilterChips({
   countQuery,
   personOf,
   trailing,
+  easy = false,
 }: {
   q: string;
   /** The vital types the group has readings of (any order). */
@@ -72,6 +73,8 @@ export function FilterChips({
   personOf: (userId: string) => { name: string; image: string | null };
   /** A control for the row's right end (`TOOL_CIRCLE`), after the magnifier and the open field. */
   trailing?: ReactNode;
+  /** Easy mode: Filter, the day and the search are buttons with a word beside their icon, in a row that wraps. */
+  easy?: boolean;
 }) {
   const t = useText(timelineFilters);
   const tCommon = useText(common);
@@ -116,59 +119,96 @@ export function FilterChips({
         }
       : null;
 
+  const searchField = (
+    <Field label={t("search.open")} labelHidden>
+      {(control) => (
+        <input
+          {...control}
+          ref={input}
+          type="search"
+          autoComplete="off"
+          enterKeyHint="search"
+          placeholder={tCommon("kit.typeToSearch")}
+          className="input input-sm w-full rounded-full"
+          value={field.value}
+          onChange={(e) => field.change(e.currentTarget.value)}
+          onBlur={field.used}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              field.submit();
+            } else if (e.key === "Escape") {
+              e.preventDefault();
+              close();
+            }
+          }}
+          data-search-field
+        />
+      )}
+    </Field>
+  );
+
   return (
     <div className="space-y-1.5" data-timeline-filters>
-      <div className="flex items-center gap-1.5">
-        <IconButton
-          ref={filterButton}
-          label={count ? tCommon("kit.filterOn", { count }) : tCommon("kit.filter")}
-          icon={ListFilter}
-          count={count}
-          haspopup="dialog"
-          onPress={() => setSheetOpen(true)}
-          className={CIRCLE}
-          data-filter-button=""
-        />
-        <TimelineDayPicker label={t("day.goTo")} />
-        <IconButton
-          ref={magnifier}
-          label={t("search.open")}
-          icon={Search}
-          expanded={field.open}
-          controls={field.open ? fieldId : undefined}
-          onPress={field.toggle}
-          className={CIRCLE}
-        />
-        <Collapse open={field.open} axis="inline" id={fieldId} className="min-w-0 flex-1">
-          <Field label={t("search.open")} labelHidden>
-            {(control) => (
-              <input
-                {...control}
-                ref={input}
-                type="search"
-                autoComplete="off"
-                enterKeyHint="search"
-                placeholder={tCommon("kit.typeToSearch")}
-                className="input input-sm w-full rounded-full"
-                value={field.value}
-                onChange={(e) => field.change(e.currentTarget.value)}
-                onBlur={field.used}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    field.submit();
-                  } else if (e.key === "Escape") {
-                    e.preventDefault();
-                    close();
-                  }
-                }}
-                data-search-field
-              />
-            )}
-          </Field>
-        </Collapse>
-        {trailing && <div className="ml-auto flex shrink-0">{trailing}</div>}
-      </div>
+      {easy ? (
+        <>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Button
+              ref={filterButton}
+              variant="ghost"
+              icon={ListFilter}
+              className="min-h-11 text-base"
+              aria-haspopup="dialog"
+              onClick={() => setSheetOpen(true)}
+              data-filter-button=""
+            >
+              {count ? tCommon("kit.filterOn", { count }) : tCommon("kit.filter")}
+            </Button>
+            <TimelineDayPicker label={t("day.goTo")} easy />
+            <Button
+              ref={magnifier}
+              variant="ghost"
+              icon={Search}
+              className="min-h-11 text-base"
+              expanded={field.open}
+              controls={field.open ? fieldId : undefined}
+              onClick={field.toggle}
+            >
+              {t("search.word")}
+            </Button>
+          </div>
+          <Collapse open={field.open} id={fieldId}>
+            {searchField}
+          </Collapse>
+        </>
+      ) : (
+        <div className="flex items-center gap-1.5">
+          <IconButton
+            ref={filterButton}
+            label={count ? tCommon("kit.filterOn", { count }) : tCommon("kit.filter")}
+            icon={ListFilter}
+            count={count}
+            haspopup="dialog"
+            onPress={() => setSheetOpen(true)}
+            className={CIRCLE}
+            data-filter-button=""
+          />
+          <TimelineDayPicker label={t("day.goTo")} />
+          <IconButton
+            ref={magnifier}
+            label={t("search.open")}
+            icon={Search}
+            expanded={field.open}
+            controls={field.open ? fieldId : undefined}
+            onPress={field.toggle}
+            className={CIRCLE}
+          />
+          <Collapse open={field.open} axis="inline" id={fieldId} className="min-w-0 flex-1">
+            {searchField}
+          </Collapse>
+          {trailing && <div className="ml-auto flex shrink-0">{trailing}</div>}
+        </div>
+      )}
       {(count > 0 || matching) && (
         <TimelineActiveFilters
           data={data}

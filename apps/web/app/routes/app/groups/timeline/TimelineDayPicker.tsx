@@ -14,19 +14,38 @@ import { dayInZone } from "@caretook/data/domain";
 /**
  * The calendar button that jumps the timeline to a day: a small popover with a
  * native date input (latest: the viewer's today) and Go. `floating` is the
- * look beside Back to today; otherwise it's the toolbar's circle.
+ * look beside Back to today; otherwise it's the toolbar's circle (with `easy`,
+ * a button with the icon and the word).
  */
-export function TimelineDayPicker({ label, floating = false }: { label: string; floating?: boolean }) {
+export function TimelineDayPicker({
+  label,
+  floating = false,
+  easy = false,
+}: {
+  label: string;
+  floating?: boolean;
+  /** Easy mode's toolbar: the trigger holds the icon and the word "Date". */
+  easy?: boolean;
+}) {
   const t = useText(timelineFilters);
   return (
     <Popover
-      label={label}
+      label={easy ? t("day.word") : label}
       dialogLabel={t("day.goTo")}
       variant={floating ? "secondary" : "ghost"}
-      size="sm"
-      shape="square"
-      className={floating ? undefined : CIRCLE}
-      trigger={<CalendarDays className={ICON} aria-hidden="true" />}
+      size={easy ? "md" : "sm"}
+      shape={easy ? undefined : "square"}
+      className={easy ? "min-h-11 text-base" : floating ? undefined : CIRCLE}
+      trigger={
+        easy ? (
+          <>
+            <CalendarDays className="size-4" aria-hidden="true" />
+            {t("day.word")}
+          </>
+        ) : (
+          <CalendarDays className={ICON} aria-hidden="true" />
+        )
+      }
     >
       {(close) => <DayForm close={close} />}
     </Popover>

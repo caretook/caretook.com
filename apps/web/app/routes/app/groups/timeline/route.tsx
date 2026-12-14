@@ -240,6 +240,7 @@ export default function Timeline({ loaderData, params }: Route.ComponentProps) {
         period={period}
         choices={loaderData.choices}
         countQuery={countQuery}
+        easy={mode.easy}
         trailing={
           !mode.easy && (
             <TimelineViewMenu

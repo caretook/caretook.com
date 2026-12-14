@@ -18,10 +18,14 @@ export const timelineFilters = defineNamespace("timelineFilters", {
     label: "Day",
     future: "The timeline ends today.",
     go: "Go",
+    // Easy mode's button word.
+    word: "Date",
   },
   // The search field, its chip and what the list says about it.
   search: {
     open: "Search entries",
+    // Easy mode's button word.
+    word: "Search",
     chip: "Matching “{{text}}”",
     chipName: "Matching “{{text}}”: clear the search",
     end: "That's every match.",
