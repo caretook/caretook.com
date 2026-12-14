@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { content as accessibility } from "../accessibility/content";
 import { content as healthData } from "../health-data-privacy/content";
 import { content as privacy } from "../privacy/content";
+import { contentEs as privacyEs } from "../privacy/content.es";
 import { content as terms } from "../terms/content";
 import { MARKETING_PAGES } from "../site/pages";
 import { TOC_MIN_SECTIONS, formatLegalDate, inlineParts } from "./legal";
@@ -75,7 +76,7 @@ describe("compliance coverage", () => {
     ]) {
       expect(text(privacy)).toMatch(point);
     }
-    for (const point of [/delet/i, /encrypt/i, /train/i, /\[privacy email\]/])
+    for (const point of [/delet/i, /encrypt/i, /train/i, /privacy@caretook\.com/])
       expect(text(privacy)).toMatch(point);
     for (const point of [/My Health My Data/, /appeal/i, /withdraw consent/i, /delete/i]) {
       expect(text(healthData)).toMatch(point);
@@ -115,7 +116,7 @@ describe("what the app really does", () => {
     {
       name: "privacy",
       page: privacy,
-      deletion: { id: "deletion", names: [/Settings/, /\[privacy email\]/] },
+      deletion: { id: "deletion", names: [/Settings/, /privacy@caretook\.com/] },
     },
     {
       name: "health-data-privacy",
@@ -166,6 +167,33 @@ describe("what the app really does", () => {
     const ending = terms.sections.find((s) => s.id === "ending");
     expect(ending?.summary).not.toMatch(/ask us to delete/i);
     expect(ending?.summary).toMatch(/\bdelete your account\b/i);
+  });
+});
+
+describe("finished pages", () => {
+  // A page whose blanks are filled, with its Spanish; a page's slice adds its
+  // row. `gone`: old claims that must be in neither language.
+  const FINISHED: { name: string; pages: LegalPageContent[]; gone: RegExp[] }[] = [
+    {
+      name: "privacy",
+      pages: [privacy, privacyEs],
+      gone: [/permanently removed/i, /(elimina|borra) de forma permanente/i],
+    },
+  ];
+  const strings = (value: unknown): string[] =>
+    typeof value === "string"
+      ? [value]
+      : value !== null && typeof value === "object"
+        ? Object.values(value).flatMap(strings)
+        : [];
+
+  it.each(FINISHED)("$name holds no blank, review note or dropped claim", ({ pages, gone }) => {
+    for (const page of pages) {
+      const texts = strings(page);
+      const plain = texts.flatMap(inlineParts).filter((part) => typeof part === "string");
+      expect(plain.filter((part) => /[[\]]/.test(part))).toEqual([]);
+      for (const claim of gone) expect(texts.filter((text) => claim.test(text))).toEqual([]);
+    }
   });
 });
 
