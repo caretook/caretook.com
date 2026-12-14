@@ -25,8 +25,9 @@ const productNameZSchema = z
 
 /**
  * The technical details that go with a report, and nothing else: strict, and
- * each value narrow enough that an address, an id or an error's message
- * doesn't fit.
+ * each value too narrow for an address or an error's message. Only `screen`
+ * refuses an id: `appVersion` and `errorCodes` would take one, so whoever
+ * fills them keeps ids out.
  */
 export const problemReportDetailsZSchema = z.strictObject({
   /** The build's short commit id, or `dev`. */
@@ -57,6 +58,11 @@ export type ProblemReportDetails = z.infer<typeof problemReportDetailsZSchema>;
  */
 export const problemReportSendZSchema = z.strictObject({
   id: z.uuid().toLowerCase(),
+  /**
+   * Which try at sending this report it is, from 1: the device raises it each
+   * time it sends, so the server keeps the latest try, not the last to arrive.
+   */
+  attempt: z.int32().min(1),
   message: z
     .string()
     .overwrite((text) => text.replaceAll("\u0000", ""))

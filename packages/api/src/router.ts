@@ -9,6 +9,7 @@ import { documents } from "./documents/documents";
 import { invite } from "./care-groups/invites";
 import { joinRequest } from "./care-groups/joinRequests";
 import { me } from "./app-shell/me";
+import { problemReports } from "./app-shell/problemReports";
 import { publicForms } from "./marketing/publicForms";
 import { search } from "./search/search";
 import { sync } from "./sync";
@@ -29,5 +30,6 @@ export const router = {
   connector,
   calendars,
   documents,
+  problemReports,
 };
 export type Router = typeof router;

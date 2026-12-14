@@ -34,6 +34,7 @@ const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 7, 7, 7, 7]).toString("base64"
 const sent = async (who: Person, set: Partial<ProblemReportSendInput> = {}) => {
   const input: ProblemReportSendInput = {
     id: randomUUID(),
+    attempt: 1,
     message: WORDS,
     details: {
       appVersion: "abc1234",

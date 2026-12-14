@@ -46,6 +46,7 @@ const SAMPLES: { [N in keyof typeof NOTIFICATIONS]: Parameters<typeof renderNoti
     topic: "question",
     message: "Can my brother use it on his phone?\nThanks!",
   },
+  problemReport: { reportId: "0b9d3c1e-7a2f-4e65-9c48-1d2e3f4a5b6c" },
   accessCodeExistingAccount: {},
   signInEmail: { token: "magicTokenABC", code: "135790", next: "/app/groups/x/timeline" },
   appointmentReminder: {
@@ -82,7 +83,7 @@ const SAMPLES: { [N in keyof typeof NOTIFICATIONS]: Parameters<typeof renderNoti
 const LINKLESS = new Set<keyof typeof NOTIFICATIONS>(["contactMessage"]);
 
 // Mail to the team, which stays English.
-const TEAM_MAIL = new Set<keyof typeof NOTIFICATIONS>(["contactMessage"]);
+const TEAM_MAIL = new Set<keyof typeof NOTIFICATIONS>(["contactMessage", "problemReport"]);
 
 type Text = { readonly [key: string]: string | Text };
 
