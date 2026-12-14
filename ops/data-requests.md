@@ -8,7 +8,7 @@ What staff do when someone writes in and asks Caretook to delete their account o
 2. **Check who asks.** The request comes from the account's own email address, or we write to that address and wait for its yes before doing anything. A name, a phone number or details of someone's care prove nothing. Never ask for health details or an identity document.
    - **Someone asking for the person** (an agent, a relative): the person answers from the account's address.
    - **An account already deleted:** no address is left to compare with. Go by the earlier case, which holds the account's id. If nothing ties the person to that id, delete nothing and ask the founder.
-   - **The care recipient, or someone for them, asking about a group's records:** not this procedure. Ask the founder.
+   - **The care recipient, or someone for them, asking about a group's records:** that person, their legal representative or a group owner may ask. Check an owner by their own account's address. For the others, ask a group owner to confirm, or for something that shows their authority to act: the notice promises never an identity document or health details. Then take it to the founder, who decides each case, within the same 45 days.
 3. **Ask what they want**, in writing, if they didn't say: the account alone, or also the entries and todos they added in care groups they share or have left. The records go only when the person asked for that.
 4. **Offer the download first** (_A copy_, below): nothing can be brought back afterwards.
 5. **Reasons name the case, nothing else.** They stay in the audit log: no names, addresses or health details.
@@ -43,7 +43,7 @@ Admins only: `/admin/users/<id>`, the id from the case (or from the audit log: f
 - **Evidence stays**, by bare id: consent, acceptance of the legal pages, and the audit log, where some entries hold the address (one for a cleared bounce names it).
 - **The address stays** on an active bounce or complaint record, which stops mail to it, and in our support inbox's copy of a contact message until someone deletes it there (the outbox's own copy goes within about 30 days).
 - **Their other devices** keep an unsent copy for up to 30 days; a device with nothing unsent clears its copy when it's next online. Tell the person to sign out, or clear the site's data, on devices they share.
-- **Backups and sync storage** keep what was deleted until they roll over ([`data-copies.md`](data-copies.md); the times are **to confirm**).
+- **Backups and sync storage** keep what was deleted until they roll over: the database's history and backups within 30 days; the sync service compacts its storage every day, but doesn't say how long a removed row can outlast that, so promise no time for it ([`data-copies.md`](data-copies.md)).
 - **Elsewhere:** deleting the account or a group removes Caretook's calendar, anything typed into it included, from each Google account still connected, retried for up to 7 days. Not reached: one whose connection was already disconnected, left or ended by removal, or whose token Google refuses, and the calendar of a connect that failed. Two members sharing one Google account: a delete for one can end the other's access before its calendar is removed, which then stays. Disconnecting, leaving and removal leave the calendar there. Calendar subscriptions, downloads, email already sent and what an assistant read aren't reached.
 
 ## A copy
