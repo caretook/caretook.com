@@ -10,22 +10,19 @@ import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 
 /**
- * A button that opens the list of vital types, for "Add another reading". Types in `exclude` (already on the entry)
- * aren't offered.
+ * A button that opens the list of vital types, for "Add another reading".
+ * Types in `exclude` (already on the entry) aren't offered.
  */
 export function VitalTypeMenu({
   children,
   variant,
   size,
-  className,
   exclude = [],
   onSelect,
 }: {
   children: ReactNode;
   variant: ButtonVariant;
   size: ButtonSize;
-  /** Outer classes for the trigger. */
-  className?: string;
   exclude?: VitalType[];
   onSelect: (type: VitalType) => void;
 }) {
@@ -37,7 +34,6 @@ export function VitalTypeMenu({
       menuLabel={t("vital.menu")}
       variant={variant}
       size={size}
-      className={className}
       isDisabled={types.length === 0}
       placement="bottom start"
       width="md"

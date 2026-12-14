@@ -36,8 +36,9 @@ const latestTime = (stored?: string) => {
  * The kind comes from the route (or the edited entry, or the draft) and never
  * changes while the form is open.
  *
- * `easy` is easy mode's variant (a tile's sheet): no notes, a symptom is the 0–10 feelings scale (`FeelingFields`), and vitals
- * are the fields for the one type it opened with.
+ * `easy` is easy mode's variant (a tile's sheet): no notes, a symptom is the
+ * 0–10 feelings scale (`FeelingFields`), and vitals are the fields for the one
+ * type it opened with.
  *
  * A symptom's name is checked against the group's catalog before it saves
  * (`useSymptomGate`): an exact match takes the catalog's spelling, a similar
@@ -111,7 +112,6 @@ export function EntryForm({
       <input type="hidden" name="intent" value={entry ? "update" : "create"} />
       <input type="hidden" name="units" value={JSON.stringify(units)} />
       {entry && <input type="hidden" name="id" value={entry.id} />}
-
       <input type="hidden" name="kind" value={kind} />
 
       {kind === "vital" && (

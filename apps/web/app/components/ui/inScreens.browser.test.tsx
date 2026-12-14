@@ -314,13 +314,8 @@ describe("at 420, light", () => {
     await overlay(PICK, { name: /\S/ });
     expect(document.querySelector('[role="dialog"]')).not.toBeNull();
 
-    // A vitals sheet opened on a type: its Add another reading menu offers the other types and closes alone.
+    // Still empty, so Escape closes it. A vitals sheet opened on a type: its Add another reading menu offers the other types and closes alone.
     await userEvent.keyboard("{Escape}");
-    await expect
-      .poll(() => !document.querySelector('[role="dialog"]') || !!document.querySelector("dialog[open]"))
-      .toBe(true);
-    if (document.querySelector("dialog[open]"))
-      await userEvent.click(page.getByRole("button", { name: "Discard" }));
     await expect.poll(() => document.querySelector('[role="dialog"]')).toBeNull();
     await userEvent.click(addButton());
     await expect.poll(() => document.querySelector(MENU)).not.toBeNull();

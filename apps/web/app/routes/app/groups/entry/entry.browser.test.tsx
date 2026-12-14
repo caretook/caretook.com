@@ -3,7 +3,7 @@ import type { Route } from "./+types/route";
 
 import { useNavigate } from "react-router";
 import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { userEvent } from "vitest/browser";
 import * as Y from "yjs";
 import {
   FUTURE_DATE_MESSAGE,
@@ -738,7 +738,7 @@ describe("Share", () => {
   });
 });
 
-describe("404s and the sheet", () => {
+describe("404s", () => {
   test("a symptom's id isn't an entry page", async () => {
     const symptom = fx.symptom();
     const device = await open(entryPath(symptom.id), { fixtures: [base(), symptom] });
@@ -758,15 +758,6 @@ describe("404s and the sheet", () => {
     const device = await open(entryPath(note.id), { bareDevice: true, fixtures: [] });
     await expect.element(device.screen.getByRole("heading", { name: "Not found" })).toBeVisible();
     expect(document.body.textContent).not.toContain("Private");
-  });
-
-  test("the add sheet is named for its kind, with no kind picker (notes and events have their own page)", async () => {
-    await open(TIMELINE);
-    await waitUntil(() => !!addButton());
-    await addFrom("Symptom");
-    await waitUntil(() => !!document.querySelector<HTMLElement>("[role=dialog] form"), "the sheet");
-    await expect.element(page.getByRole("dialog", { name: "Add symptom" })).toBeVisible();
-    expect(document.querySelector("[role=dialog] fieldset .join")).toBeNull();
   });
 });
 

@@ -11,9 +11,10 @@ import { VitalTypeMenu } from "./VitalTypeMenu";
 
 /**
  * The readings of one vitals entry: a block per type, each removable while
- * more than one is left, then "Add another reading" ("Add a reading" while there is none). Values show and are typed in
- * the user's units; entryContentFromForm converts them back. `fixed` (easy
- * mode's tile) keeps to the types given: no removing or adding.
+ * more than one is left, then "Add another reading" ("Add a reading" while
+ * there is none), which only appends. Values show and are typed in the user's
+ * units; entryContentFromForm converts them back. `fixed` (easy mode's tile)
+ * keeps to the types given: no removing or adding.
  */
 export function VitalReadingsFields({
   types,
