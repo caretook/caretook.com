@@ -1,9 +1,18 @@
 import type { Fixture } from "../../../../../test/fixtures";
 
+import { startOfDay } from "@caretook/data/domain";
 import { conditionChangeId } from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { at, condition, conditionChangeEntry, fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
+import {
+  at,
+  condition,
+  conditionChangeEntry,
+  fx,
+  TEST_GROUP,
+  TEST_TIME_ZONE,
+  TEST_USER,
+} from "../../../../../test/fixtures";
 import {
   addCondition,
   removeCondition,
@@ -87,6 +96,25 @@ const texts = () =>
 const menuItems = () => [...document.querySelectorAll("[role=menuitem]")].map((m) => m.textContent?.trim());
 
 describe("condition changes on the timeline", () => {
+  test("a condition added with only a year shows the year as its day's heading, with no clock time or month", async () => {
+    const since = condition({ name: "Asthma", sinceYear: 2018 });
+    await open("", {
+      fixtures: [
+        since,
+        conditionChangeEntry({
+          conditionId: since.id,
+          conditionName: "Asthma",
+          occurredAt: at(startOfDay("2018-01-01", TEST_TIME_ZONE)),
+          details: { after: { name: "Asthma", status: "active", sinceYear: 2018 } },
+        }),
+      ],
+    });
+    const row = await found(() => rowWith("Added Asthma"));
+    expect(row.querySelector("time")?.textContent?.trim()).toBe("2018");
+    expect(row.textContent).not.toMatch(/Jan|12:00/);
+    expect(row.closest("section")?.querySelector("[data-day-header] h3")?.textContent).toContain("2018");
+  });
+
   test("rows and cards say what changed behind the Condition change icon; the Filter sheet and the icon list only them; a change opens nothing and its ⋯ is Copy link and Delete", async () => {
     const device = await open();
     await expect
