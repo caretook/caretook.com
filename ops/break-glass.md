@@ -1,6 +1,6 @@
 # Break-glass: looking at care data
 
-When a person at Caretook may look at a care group's data below the app, how they do it, and what they owe the group afterwards: the security review's S-4 (`plans/security-review.md`). In the app, staff never see care data (`docs/domain/admin.md`); this is the only way around that, and every use is recorded.
+When a person at Caretook may look at a care group's data below the app, how they do it, and what they owe the group afterwards: the security review's S-4 (`plans/security-review.md`). In the app, staff never see care data (`docs/domain/admin.md`), with one exception: a problem report someone sends us, which can show care data and which staff open in `/admin` (each opening of a report, and of its picture, is recorded, and the owners aren't told). Apart from that, this is the only way around it, and every use is recorded. The `staff_<name>` roles can't read problem reports.
 
 ## Who may
 

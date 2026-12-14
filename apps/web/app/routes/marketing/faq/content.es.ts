@@ -97,7 +97,7 @@ export const contentEs = {
           question: "¿Quién puede ver lo que escribimos?",
           answer: [
             "Solo los miembros de tu grupo de cuidado. Cada grupo de cuidado es su propio espacio privado, y nadie fuera de él puede ver su cronología, sus notas ni sus miembros.",
-            "El personal de Caretook no revisa tu información de cuidado. Solo la miramos cuando pides ayuda que lo requiere, o para investigar un problema de seguridad o una falla que pueda haber expuesto o dañado tu información. Nuestras reglas nos exigen dejarlo registrado y avisar después a los propietarios de tu grupo.",
+            "El personal de Caretook no revisa tu información de cuidado. Solo la miramos cuando pides ayuda que lo requiere, o para investigar un problema de seguridad o una falla que pueda haber expuesto o dañado tu información. Nuestras reglas nos exigen dejarlo registrado y avisar después a los propietarios de tu grupo. Los informes de problemas son distintos: cuando alguien nos envía uno, lo abrimos, y puede mostrar información de cuidado. Registramos cada vez que abrimos uno, pero no avisamos a los propietarios del grupo.",
           ],
         },
         {
