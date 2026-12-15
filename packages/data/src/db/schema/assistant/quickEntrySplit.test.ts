@@ -1118,6 +1118,14 @@ describe("a refusal and a given said of one dose settle by what was said last", 
     ["she refused the metformin, then took it", [[MET, "given"]]],
     ["lisinopril, she said no but took it", [[LIS, "given"]]],
     ["she said no but took it, lisinopril", [[LIS, "given"]]],
+    // A reason for the refusal doesn't stop a giving said after it.
+    ["She said no to metformin because of nausea but took it later", [[MET, "given"]]],
+    ["refused metformin due to nausea but took it later", [[MET, "given"]]],
+    ["declined metformin since she felt sick, then took it", [[MET, "given"]]],
+    // A giving inside a reason or condition, taken elsewhere or not yet done gives nothing.
+    ["held metformin because it was given late", [[MET, "skipped"]]],
+    ["refused metformin but took it back to the pharmacy", [[MET, "refused"]]],
+    ["refused metformin, try to give it later", [[MET, "refused"], ["note"]]],
     // Still refused when the giving is negated.
     ["she refused metformin and it was not given", [[MET, "refused"], ["note"]]],
     // A refusal after the dose given takes it back.

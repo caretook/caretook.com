@@ -1918,15 +1918,28 @@ const negatedAt = (s: PartState, at: number) =>
 const GIVEN_PAST = new Set(["gave", "given", "took", "taken", "administered"]);
 /** Words opening a reason or condition: "held metformin because it was given late" gives nothing. */
 const REASON_LEADS = new Set(["because", "since", "as", "if", "unless", "until", "cause", "cuz"]);
+/** Words turning to a new clause, past a reason for the refusal: "said no because of nausea but took it later". */
+const CLAUSE_TURNS = new Set(["but", "then", "so"]);
 /** Words after "took it" that take it somewhere else: "took it back to the pharmacy". */
 const TAKEN_AWAY = new Set(["back", "away", "off", "out", "apart"]);
 
 /**
+ * Whether a reason or condition opens before the giving verb at `j` in its own clause, after the last turn
+ * past the refusal's word `from`: "held metformin because it was given late"; not "said no to metformin
+ * because of nausea but took it later".
+ */
+const givenInReason = (tokens: readonly Token[], from: number, j: number) => {
+  const turns = tokens.map((t, k) => (k > from && k < j && CLAUSE_TURNS.has(t.w) ? k : from));
+  return tokens.slice(Math.max(from, ...turns) + 1, j).some((t) => REASON_LEADS.has(t.w));
+};
+
+/**
  * A giving verb after `from` that takes back a refusal ("said no to metformin but took it later"): one that
  * says the dose went down, in the past, isn't negated after the refusal's last word `from` ("but didn't take
- * it", "it was not given", "never took it"), gives no reason ("because it was given late") and names no other
- * medication after it. It gives the same dose: a word standing for it beside the verb ("took it", "it was
- * given"), or its name again; not "gave his tiredness a seven", "took one of the Lasix tablets", "took it back".
+ * it", "it was not given", "never took it"), gives no reason in its own clause ("because it was given late";
+ * one for the refusal before a "but", "then" or "so" doesn't count) and names no other medication after it.
+ * It gives the same dose: a word standing for it beside the verb ("took it", "it was given"), or its name
+ * again; not "gave his tiredness a seven", "took one of the Lasix tablets", "took it back".
  * Its index, else undefined.
  */
 const takenAfter = (s: PartState, from: number, names: ReadonlySet<number>) => {
@@ -1938,7 +1951,7 @@ const takenAfter = (s: PartState, from: number, names: ReadonlySet<number>) => {
       GIVEN_PAST.has(w(j)) &&
       !notGiving(s.tokens, s.free, j, names) &&
       !s.tokens.slice(Math.max(from + 1, j - 3), j).some((t) => isNegating(t.w)) &&
-      !s.tokens.slice(from + 1, j).some((t) => REASON_LEADS.has(t.w)) &&
+      !givenInReason(s.tokens, from, j) &&
       [...names].every((k) => k < j || nameOf(j).has(w(k))) &&
       (s.tokens.slice(Math.max(0, j - 2), j + 3).some((t) => STANDS_FOR.has(t.w)) ||
         [...names].some((k) => k > j)) &&
