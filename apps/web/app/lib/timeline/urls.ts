@@ -42,6 +42,13 @@ export const withoutSheetParams = (search?: Search) => {
   return params;
 };
 
+/**
+ * The page's search as the screen under a sheet reads it (`PageSearch`): the
+ * add sheets' own parameters left out, so opening or closing any sheet over
+ * the timeline leaves the same string.
+ */
+export const sheetlessSearch = (search?: Search) => searchString(withoutSheetParams(search));
+
 export const timelineUrls = {
   /** A group's timeline, with its filters (`?kind=`, `?author=`) carried through. */
   timeline: (groupId: string, search?: Search) => `${groupHome(groupId)}/timeline${searchString(search)}`,

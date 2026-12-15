@@ -10,8 +10,16 @@ import { UNSAFE_DataRouterContext, useLocation } from "react-router";
  * The function stays the same for the component's life.
  */
 export function useLatestSearch() {
+  return useLatestSearchFrom(useLocation().search);
+}
+
+/**
+ * `useLatestSearch` for a component that has the rendered search from
+ * elsewhere (`PageSearch`'s), so it doesn't render again on every location
+ * change: `search` is what it returns without a data router.
+ */
+export function useLatestSearchFrom(search: string) {
   const router = useContext(UNSAFE_DataRouterContext)?.router;
-  const { search } = useLocation();
   // Without a data router there is nothing newer than the render.
   const rendered = useRef(search);
   useEffect(() => {

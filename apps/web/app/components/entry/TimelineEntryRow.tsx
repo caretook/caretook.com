@@ -7,6 +7,7 @@ import type { NoteBlock } from "~/lib/live-notes/noteRichText";
 import type { ReactNode } from "react";
 
 import { entries } from "@caretook/data/i18n";
+import { memo } from "react";
 import { KindFilterLink, KindIcon } from "./KindIcon";
 import { EntryAside } from "./EntryAside";
 import { EntryBody } from "./EntryBody";
@@ -136,9 +137,10 @@ const LOOK_CLASS: Record<EntryLook, string> = {
  * default) shows its tags as chips only: tags are managed from the ⋯ menu's
  * Manage tags; a caller passes false to keep the editable pills; `trailing` (a todo
  * link's Remove) sits after the ⋯ on the first line, above the open target; `data-*`
- * props go on the row's `<li>`.
+ * props go on the row's `<li>`. Memoized: a list that hands it the same
+ * props (`TimelineEntryList`'s rows) doesn't render it again.
  */
-export function TimelineEntryRow({
+export const TimelineEntryRow = memo(function TimelineEntryRow({
   entry,
   authorName,
   authorImage,
@@ -238,7 +240,7 @@ export function TimelineEntryRow({
       )}
     </li>
   );
-}
+});
 
 /**
  * An entry's time, beside its first line: "All day" or the time, a series
