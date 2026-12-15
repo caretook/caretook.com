@@ -231,7 +231,13 @@ describe("the cookie someone else's now, in a tab that hasn't checked", () => {
         return Promise.resolve();
       },
     ],
-    ["a navigation", () => userEvent.click(page.getByCss("nav[data-settings-nav] a[href$='/account']"))],
+    [
+      "returning to the tab",
+      () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+        return Promise.resolve();
+      },
+    ],
   ];
 
   test.each(RETRIES)("%s sends them nothing: the choice stays queued", async (_name, retry) => {
