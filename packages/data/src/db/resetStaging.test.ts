@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { deleteOrder, KEPT_TABLES, resetRefusal, wipedTables } from "./resetStaging";
+import { deleteOrder } from "./deleteOrder";
+import { KEPT_TABLES, resetRefusal, wipedTables } from "./resetStaging";
 import { APP_APPEND_ONLY_TABLES } from "./roles/rolesSql";
 
 const HOSTED = "postgresql://caretook_app:pw@ep-fictional-123.us-east-2.aws.neon.tech/caretook";
