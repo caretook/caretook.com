@@ -7,7 +7,7 @@ import { useNavigate } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../../test/device";
-import { fixClock, found, waitUntil } from "../../../../../test/found";
+import { fixClock, found, TEST_NOW, waitUntil } from "../../../../../test/found";
 import { at, fx } from "../../../../../test/fixtures";
 import * as editSheet from "./edit/route";
 import * as newSheet from "./new/route";
@@ -120,7 +120,7 @@ describe("timeline rows", () => {
   });
 
   test("an event's Remind me goes when its time passes, with no change to the entry, rendering that row alone", async () => {
-    const start = Date.now();
+    const start = TEST_NOW;
     fixClock(start);
     // Under way: begun five minutes ago, ending in two.
     const call = fx.event({

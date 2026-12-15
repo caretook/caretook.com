@@ -81,7 +81,7 @@ describe("loading a preview", () => {
     await forgetDeviceFiles({ keepWaiting: true });
 
     // Hold the preview's link until the files are forgotten again (a sign-out mid-load).
-    const inner = window.fetch;
+    const inner = window.fetch.bind(window);
     let release = () => {};
     const held = new Promise<void>((resolve) => (release = resolve));
     let asked = false;
