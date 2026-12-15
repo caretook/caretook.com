@@ -1,19 +1,24 @@
 import type { ReactNode } from "react";
 import type { LocalCondition } from "~/lib/profiles/conditions.sync";
 
+import { common, labelWords, setup } from "@caretook/data/i18n";
+import { conditionStatus } from "@caretook/data/labels/conditions";
 import { useState } from "react";
-import { Link } from "react-router";
-import { ConfirmDialog } from "~/components/ui";
+import { Button, ConfirmDialog, Message, Notice } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { CONDITION_STATUS_LABELS, sinceDate } from "~/lib/profiles/conditions";
-import { PROFILE_SHEET_STATE } from "../profileSheet";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
+import { sinceDate } from "~/lib/profiles/conditions";
+import { useProfileSheetState } from "~/lib/app-shell/setupFlow";
 
 export type ConditionIntent = "resolve" | "reactivate" | "remove";
 
 /**
  * One condition's view: its status, since and note, for every member.
  * Writers get Edit, Resolve (or Reactivate, for a past one) and Delete,
- * which asks first: deleting is for a mistake, resolving keeps it as history.
+ * which asks first, with a big warning: deleting is for a mistake and erases
+ * its history's wording for everyone, resolving keeps it as history. Its
+ * Undo (the toast's) is this device's only, until a reload.
  */
 export function ConditionDetails({
   groupId,
@@ -28,9 +33,9 @@ export function ConditionDetails({
 }: {
   groupId: string;
   condition: LocalCondition;
-  /** Its current medications, under the details (conditions slice 4). */
+  /** Its current medications, under the details. */
   medications?: ReactNode;
-  /** Who diagnosed it and who manages it, under the details (conditions slice 3). */
+  /** Who diagnosed it and who manages it, under the details. */
   providers?: ReactNode;
   canWrite: boolean;
   busy: boolean;
@@ -38,88 +43,86 @@ export function ConditionDetails({
   onAction: (intent: ConditionIntent) => void;
   onClose: () => void;
 }) {
+  const t = useText(setup);
+  const kit = useText(common);
+  const profileSheetState = useProfileSheetState();
+  const words = useWords();
   const [confirming, setConfirming] = useState(false);
-  const since = sinceDate(condition);
+  const since = sinceDate(condition, words);
   const active = condition.status === "active";
 
   return (
     <div className="space-y-4" data-condition-view={condition.id}>
       <dl className="grid grid-cols-2 gap-3">
         <div data-condition-line="status">
-          <dt className="text-base-content/70 text-sm">Status</dt>
-          <dd className="font-medium">{CONDITION_STATUS_LABELS[condition.status]}</dd>
+          <dt className="text-muted text-sm">{t("conditions.view.status")}</dt>
+          <dd className="font-medium">{labelWords({ conditionStatus }, condition.status, words)}</dd>
         </div>
         <div data-condition-line="since">
-          <dt className="text-base-content/70 text-sm">Since</dt>
-          <dd className="font-medium">{since ?? "Not recorded"}</dd>
+          <dt className="text-muted text-sm">{t("conditions.view.since")}</dt>
+          <dd className="font-medium">{since ?? t("conditions.view.notRecorded")}</dd>
         </div>
         {condition.note && (
           <div className="col-span-2" data-condition-line="note">
-            <dt className="text-base-content/70 text-sm">Note</dt>
+            <dt className="text-muted text-sm">{t("conditions.view.note")}</dt>
             <dd className="whitespace-pre-line">{condition.note}</dd>
           </div>
         )}
       </dl>
       {providers}
       {medications}
-      {refusal && (
-        <p className="text-error text-sm" role="alert">
-          {refusal}
-        </p>
-      )}
+      {refusal && <Message tone="error">{refusal}</Message>}
       <div className="flex flex-wrap justify-end gap-2">
         {canWrite && (
           <>
-            <button
-              type="button"
-              className="btn btn-ghost text-error mr-auto"
+            <Button
+              variant="dangerQuiet"
+              className="mr-auto"
               onClick={() => setConfirming(true)}
               disabled={busy}
               data-delete-condition=""
             >
-              Delete
-            </button>
-            <button
-              type="button"
-              className="btn"
+              {kit("actions.delete")}
+            </Button>
+            <Button
               onClick={() => onAction(active ? "resolve" : "reactivate")}
               disabled={busy}
               data-condition-status-action={active ? "resolve" : "reactivate"}
             >
-              {active ? "Mark resolved" : "Mark active again"}
-            </button>
-            <Link
+              {active ? t("conditions.view.markResolved") : t("conditions.view.markActive")}
+            </Button>
+            <Button
               to={appUrls.editCondition(groupId, condition.id)}
               // Saving or cancelling comes back to this sheet.
-              state={PROFILE_SHEET_STATE}
+              state={profileSheetState}
               preventScrollReset
-              className="btn"
               data-edit-condition=""
             >
-              Edit
-            </Link>
+              {kit("actions.edit")}
+            </Button>
           </>
         )}
-        <button type="button" className="btn btn-primary" onClick={onClose} data-condition-done="">
-          Done
-        </button>
+        <Button variant="primary" onClick={onClose} data-condition-done="">
+          {kit("actions.done")}
+        </Button>
       </div>
       {canWrite && (
         <ConfirmDialog
           open={confirming}
-          title={`Delete ${condition.name}?`}
-          message={
-            active
-              ? "Only for a mistake: it comes off the profile everywhere. If it's over, mark it resolved instead."
-              : "Only for a mistake: it comes off the profile everywhere, Past included."
-          }
-          confirmLabel="Delete"
+          title={t("conditions.view.confirmTitle", { name: condition.name })}
+          message={active ? t("conditions.view.confirmActive") : t("conditions.view.confirmPast")}
+          confirmLabel={kit("actions.delete")}
           onConfirm={() => {
             setConfirming(false);
             onAction("remove");
           }}
           onClose={() => setConfirming(false)}
-        />
+        >
+          <Notice tone="warning" data-condition-delete-warning="">
+            <p className="font-semibold">{t("conditions.view.warning")}</p>
+            <p className="mt-1">{t("conditions.view.warningDetail")}</p>
+          </Notice>
+        </ConfirmDialog>
       )}
     </div>
   );

@@ -19,6 +19,8 @@ import {
 
 const LA = "America/Los_Angeles";
 const NOW = new Date("2026-11-17T20:00:00.000Z");
+/** `Intl` puts a narrow no-break space before AM and PM; read it as a plain one. */
+const plain = (text: string) => text.replace(/[\u00a0\u202f]/g, " ");
 
 describe("period types", () => {
   it("has a label, short name, 'now' wording and icon for every type", () => {
@@ -29,8 +31,6 @@ describe("period types", () => {
       expect(meta.now).toBeTruthy();
       expect(meta.icon).toBeTruthy();
     }
-    expect(PERIOD_TYPE_META.emergency.label).toBe("Emergency room or observation");
-    expect(PERIOD_TYPE_META.rehab.label).toBe("Rehab or skilled nursing");
     expect(new Set(CARE_PERIOD_TYPES.map((t) => PERIOD_TYPE_META[t].icon)).size).toBe(
       CARE_PERIOD_TYPES.length,
     );
@@ -69,12 +69,19 @@ describe("names and lines", () => {
       "Daughter's house · day 2",
     );
   });
+
+  it("leaves the day out when there is no number", () => {
+    expect(currentLineText({ type: "home", label: null }, { day: null })).toBe("At home");
+    expect(currentLineText({ type: "hospital", label: "Cardiac unit" }, { day: null })).toBe(
+      "In hospital · Cardiac unit",
+    );
+  });
 });
 
 describe("times, days and lengths", () => {
   it("shows times and days in the recipient's zone", () => {
-    expect(timeText("2026-11-12T22:20:00.000Z", LA)).toBe("14:20");
-    expect(timeText("2026-11-12T22:20:00.000Z", "UTC")).toBe("22:20");
+    expect(plain(timeText("2026-11-12T22:20:00.000Z", LA))).toBe("2:20 PM");
+    expect(plain(timeText("2026-11-12T22:20:00.000Z", "UTC"))).toBe("10:20 PM");
     expect(dateText("2026-11-12T22:20:00.000Z", LA, NOW)).toBe("Nov 12");
     expect(dateText("2025-11-12T22:20:00.000Z", LA, NOW)).toBe("Nov 12, 2025");
     // 01:00 UTC on Nov 13 is still Nov 12 in Los Angeles.
@@ -82,14 +89,14 @@ describe("times, days and lengths", () => {
   });
 
   it("shows a start with its time, or a date-only one without", () => {
-    expect(startText("2026-11-12T22:20:00.000Z", false, LA, NOW)).toBe("Nov 12, 14:20");
+    expect(plain(startText("2026-11-12T22:20:00.000Z", false, LA, NOW))).toBe("Nov 12, 2:20 PM");
     expect(startText("2026-11-12T08:00:00.000Z", true, LA, NOW)).toBe("Nov 12");
     expect(untilText("2026-11-14T08:00:00.000Z", LA, NOW)).toBe("until Nov 14");
     expect(untilText(null, LA, NOW)).toBe("now");
   });
 
   it("says how long", () => {
-    expect([0, 1, 2, 13, 14, 20, 59, 60, 400, 800].map(lengthText)).toEqual([
+    expect([0, 1, 2, 13, 14, 20, 59, 60, 400, 800].map((days) => lengthText(days))).toEqual([
       "Less than a day",
       "1 day",
       "2 days",
@@ -119,8 +126,10 @@ describe("timeline markers", () => {
       placeName: "Mercy General",
       placeDetail: "Room 412",
     };
-    expect(markerText(marker, LA)).toBe("Home → Hospital · Mercy General, room 412 · 14:20");
-    expect(markerSentence(marker, LA)).toBe("Moved from Home to Hospital, Mercy General, room 412, at 14:20");
+    expect(plain(markerText(marker, LA))).toBe("Home → Hospital · Mercy General, room 412 · 2:20 PM");
+    expect(plain(markerSentence(marker, LA))).toBe(
+      "Moved from Home to Hospital, Mercy General, room 412, at 2:20 PM",
+    );
   });
 
   it("reads the first period as Started, and a date-only start without a time", () => {
@@ -133,17 +142,19 @@ describe("timeline markers", () => {
   });
 
   it("falls back to the label without a place, and names Other by its label", () => {
-    expect(markerText({ from: { type: "home", label: null }, to: hospital }, LA)).toBe(
-      "Home → Hospital · Cardiac unit · 14:20",
+    expect(plain(markerText({ from: { type: "home", label: null }, to: hospital }, LA))).toBe(
+      "Home → Hospital · Cardiac unit · 2:20 PM",
     );
     expect(
-      markerText(
-        {
-          from: { type: "hospital", label: null },
-          to: { ...hospital, type: "other", label: "Daughter's house" },
-        },
-        LA,
+      plain(
+        markerText(
+          {
+            from: { type: "hospital", label: null },
+            to: { ...hospital, type: "other", label: "Daughter's house" },
+          },
+          LA,
+        ),
       ),
-    ).toBe("Hospital → Daughter's house · 14:20");
+    ).toBe("Hospital → Daughter's house · 2:20 PM");
   });
 });

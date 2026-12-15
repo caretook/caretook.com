@@ -1,4 +1,9 @@
-import type { AssistantRequestMailer, AssistantRequestView, ConnectorGrantView } from "@caretook/data";
+import type {
+  AssistantRequestMailer,
+  AssistantRequestView,
+  ConnectorConnectionView,
+  ConnectorGrantView,
+} from "@caretook/data";
 
 import {
   assistantRequestService,
@@ -14,13 +19,13 @@ import { iso } from "../dto";
 import { unwrap } from "../errors";
 import { authedProcedure } from "../procedures";
 
-// Managing members' connected assistants (connectors slice 5): a member's
+// Managing members' connected assistants: a member's
 // own connections (Settings → Devices), every member's connections to a
 // group for its owners and admins (group settings → Assistants), and
 // disconnecting one. The switch itself is `careGroup.update`'s
 // `connectorsEnabled` (owners only). Nothing here returns a token. While the
 // switch is off, a member who isn't an owner asks the owners to turn it on
-// (connectors-2): an email to each, at most once a week.
+// with an email to each, at most once a week.
 
 const id = z.uuid();
 const inArray = (value: string[]) => ({ type: "inArray" as const, value });
@@ -38,6 +43,12 @@ const toConnection = (grant: ConnectorGrantView) => ({
 });
 
 export type Connection = ReturnType<typeof toConnection>;
+
+/** A listed connection: `readOnlyByOwner` says the group's owner is why it can only read. */
+const toListed = (grant: ConnectorConnectionView) => ({
+  ...toConnection(grant),
+  readOnlyByOwner: grant.readOnlyByOwner,
+});
 
 type Ctx = Parameters<typeof careGroupService.list>[0];
 
@@ -103,7 +114,7 @@ export const connector = {
   listMine: authedProcedure.handler(async ({ context }) => {
     const grants = unwrap(await connectorGrantService.listMine(context));
     const names = await groupNames(context, unique(grants.map((g) => g.groupId)));
-    return grants.map((g) => ({ ...toConnection(g), groupName: names.get(g.groupId) ?? null }));
+    return grants.map((g) => ({ ...toListed(g), groupName: names.get(g.groupId) ?? null }));
   }),
 
   /**
@@ -114,7 +125,7 @@ export const connector = {
   listForGroup: authedProcedure.input(z.object({ groupId: id })).handler(async ({ context, input }) => {
     const grants = unwrap(await connectorGrantService.listForGroup(context, input.groupId));
     const names = await memberNames(context, unique(grants.map((g) => g.userId)));
-    return grants.map((g) => ({ ...toConnection(g), memberName: names.get(g.userId) ?? null }));
+    return grants.map((g) => ({ ...toListed(g), memberName: names.get(g.userId) ?? null }));
   }),
 
   /**

@@ -1,15 +1,15 @@
 import type { TodoCreateInput } from "../db";
 
 import { describe, expect, it } from "vitest";
-import { createGroup, createUser, ok } from "../../test/fixtures";
+import { createWorld, ok } from "../../test/fixtures";
 import { SYSTEM_USER } from "../constants";
-import { addDays, localDate } from "../db/schema";
 import { nextTodoId } from "../db/schema/appointments/series";
 import { isError } from "../errors";
 import { todoModel } from "../models";
 import { medicationService, noteDocumentService, providerService, todoService } from ".";
+import { addDays, localDate } from "../domain/core/entryTiming";
 
-// Repeating todos (planner-2) through todoService: the repeat columns on
+// Repeating todos through todoService: the repeat columns on
 // create and update, the next occurrence on a tick (once), reopen and Undo,
 // skip, and an ended rule. Ticks pass the device's tick time (`doneAt`), so
 // the day the next one follows is fixed; the group's recipient is in Los
@@ -23,17 +23,7 @@ const MONDAY_NOON = "2026-11-16T20:00:00.000Z";
 const codeOf = (res: unknown) => (isError(res) ? res.code : "ok");
 
 const setup = async () => {
-  const u = {
-    owner: await createUser("owner"),
-    admin: await createUser("admin"),
-    caretaker: await createUser("caretaker"),
-    viewer: await createUser("viewer"),
-  };
-  const { group, recipient } = await createGroup(u.owner, [
-    { user: u.admin.user, role: "admin" },
-    { user: u.caretaker.user, role: "caretaker" },
-    { user: u.viewer.user, role: "viewer" },
-  ]);
+  const { u, group, recipient } = await createWorld();
   const addTodo = async (overrides: Partial<TodoCreateInput> = {}) => {
     const todo = ok(
       await todoService.create(u.caretaker.ctx, {
@@ -140,7 +130,7 @@ describe("todoService: repeat columns", () => {
 
     const viewers = await addTodo({ assigneeId: u.viewer.user.id });
     expect(codeOf(await todoService.update(u.viewer.ctx, viewers.id, { repeatRule: null }))).toBe(
-      "todoService:viewerCompletionOnly",
+      "todoService:completionOnly",
     );
   });
 });
@@ -179,7 +169,6 @@ describe("todoService: tick", () => {
       dueTime: "19:00",
       providerId: provider.id,
       medicationId: medication.id,
-      eventId: null,
       doneAt: null,
       doneBy: null,
       repeatRule: WEEKLY_MO,
@@ -213,6 +202,38 @@ describe("todoService: tick", () => {
     });
     expect(await openIn(todo.id)).toMatchObject([
       { id: nextTodoId(todo.id, "2026-11-23"), assigneeId: u.viewer.user.id, dueOn: "2026-11-23" },
+    ]);
+  });
+
+  it("a successor moved back onto its source's day and ticked gets a new open successor (B-386)", async () => {
+    const { u, addTodo, openIn } = await setup();
+    const todo = await addTodo();
+    ok(await todoService.complete(u.caretaker.ctx, todo.id, { doneAt: MONDAY_NOON }));
+    // Made for Mon 23rd (that day's id), moved back to Mon 16th and ticked
+    // then: the 23rd's id is its own, so the next is the 30th.
+    const second = nextTodoId(todo.id, "2026-11-23");
+    ok(await todoService.update(u.caretaker.ctx, second, { dueOn: "2026-11-16" }));
+    ok(await todoService.complete(u.caretaker.ctx, second, { doneAt: MONDAY_NOON }));
+    expect((await openIn(todo.id)).map((t) => [t.id, t.dueOn])).toEqual([
+      [nextTodoId(todo.id, "2026-11-30"), "2026-11-30"],
+    ]);
+  });
+
+  it("a day whose id a done occurrence holds is passed over for the following one (B-386)", async () => {
+    const { u, addTodo, openIn } = await setup();
+    const todo = await addTodo();
+    ok(await todoService.complete(u.caretaker.ctx, todo.id, { doneAt: MONDAY_NOON }));
+    // The 23rd's occurrence, moved on to the 30th and ticked: done, with the 23rd's id.
+    const second = nextTodoId(todo.id, "2026-11-23");
+    ok(await todoService.update(u.caretaker.ctx, second, { dueOn: "2026-11-30" }));
+    ok(await todoService.complete(u.caretaker.ctx, second, { doneAt: MONDAY_NOON }));
+    const third = nextTodoId(todo.id, "2026-12-07");
+    expect((await openIn(todo.id)).map((t) => t.id)).toEqual([third]);
+    // The next, moved back to the 16th and ticked: the 23rd is taken, so the 30th.
+    ok(await todoService.update(u.caretaker.ctx, third, { dueOn: "2026-11-16" }));
+    ok(await todoService.complete(u.caretaker.ctx, third, { doneAt: MONDAY_NOON }));
+    expect((await openIn(todo.id)).map((t) => [t.id, t.dueOn])).toEqual([
+      [nextTodoId(todo.id, "2026-11-30"), "2026-11-30"],
     ]);
   });
 

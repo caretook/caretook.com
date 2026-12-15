@@ -1,0 +1,133 @@
+---
+title: What a connected assistant can see and change
+description: What Claude or ChatGPT can read and change in Caretook once you connect it, what is left out, and how to disconnect it.
+sidebar:
+  order: 3
+---
+
+A connected assistant works for one person: the member who connected it. It reaches only the care groups that member
+ticked, and it can never do more there than they can.
+
+## Where the information goes
+
+What an assistant reads, **health information included, goes to the company that makes it**: Anthropic for Claude,
+OpenAI for ChatGPT. It goes under that company's terms. Disconnecting stops the assistant from reading more. It
+doesn't take back what was already sent.
+
+## What it can read
+
+In each care group you ticked:
+
+- **The timeline:** notes, events, symptoms, vitals, doses, and changes to medications and conditions, however far back
+  they go. It gets the full text, who wrote each one and when. That includes:
+  - an event's place, as it was saved, and why an event was cancelled
+  - how bad a symptom was, and every vital you log, such as weight, sleep or bowel movements
+  - a dose's amount and note, and whether it was given, skipped or refused
+  - what a medication or condition said before and after a change
+- **Medications:** current and past ones, with the strength, form, type, dose, directions and schedule, what each is for,
+  who prescribed it, the pharmacy, when it was started and stopped, why it was stopped and any note about that, the last
+  fill date and the refills left.
+- **Doses:** what's due, given, skipped, refused or missed, and who logged it. It also gets your Med times.
+- **Todos:** what each one says, who it's for, when it's due, if it repeats, who finished it, and the notes, events,
+  providers and medications it's linked to.
+- **Care periods:** where the person has been cared for, such as home, a hospital, rehab or hospice, with the dates, the
+  name of the place and the room or bed.
+- **Tags,** and what carries them.
+- **Providers:** names, specialties, practices, and who is primary or past. For clinicians, practices and pharmacies,
+  also their phone numbers, addresses and websites.
+- **The profile of the person you care for:** name and preferred name, age, pronouns, language, time zone, blood type,
+  code status and the note for helpers. Also:
+  - allergies, with the reaction and how severe it is
+  - conditions, current and past, with since when, the note, who diagnosed each one and who manages it
+- **The care group and its members:** the group's name, and each member's name and role. It also gets the units you
+  prefer, such as pounds or kilograms.
+- **Emergency contacts:** names, the order to call them and who is the primary contact. For people outside the care
+  group, it also gets how they're related and whether a phone number is saved. A viewer's assistant doesn't get the
+  people outside the group.
+
+## What Caretook leaves out
+
+Caretook leaves these saved details out of what it sends. A few can still reach an assistant another way, as explained
+below the list.
+
+- phone numbers, email addresses or home addresses from the profiles of members and the person you care for, or from
+  emergency contacts
+- the birthday of the person you care for (it gets their age)
+- insurance details
+- a medication's prescription number, or the quantity in a fill (it does get the dose, the last fill date and the refills
+  left)
+- a provider's email address
+- the phone number, address and website saved for a provider listed as "other", such as a neighbor
+- invites and access codes
+
+**The same details can still reach it another way.** An assistant reads what's written in Caretook as it was saved:
+
+- **An event's place may hold an address.** When you add an event with Jot and name a clinician, practice or pharmacy,
+  Jot can fill in the place with its saved address. It never does that for "other" providers, so an event with a
+  neighbor carries the neighbor's home address only if someone typed it.
+- **Anything someone typed is read as it is.** If a phone number, an address or a birthday is in a note, a todo or any
+  other text the assistant can read, it gets that too.
+
+## What it can change
+
+Only if you chose **Read and add entries** when you connected it. It can then:
+
+- **Log** vitals, symptoms and doses, past doses included.
+- **Add** notes, events and todos.
+- **Change** a note's or event's title or time, add to the end of its text, or cancel an event.
+- **Add and change** medications (stopping one too), Med times, providers, conditions, allergies and care periods.
+- **Remove** Med times, providers, conditions, allergies and care periods.
+- **Tag** things, and take tags off.
+- **Change** the preferred name and code status of the person you care for.
+- **Change emergency contacts** and the order to call them, if you're an owner or admin of the care group.
+
+What it does is done as you. Entries and todos it adds carry your name and the assistant's, such as "via Claude".
+
+It can't delete timeline entries, change a vital, symptom or dose once it's logged, tick off a todo, or invite or remove
+members.
+
+Caretook tells assistants to ask you before most changes, but it's up to the assistant to do so. Check what it says it
+will do before you say yes, and look at the entry afterward.
+
+## When it can only read
+
+- **You chose Read only** when you connected it.
+- **You're a viewer** in the care group. A viewer's assistant can read but not add or change anything.
+- **An owner made the care group read only.** In **Group settings**, then **Assistants**, an owner can turn on
+  **Read only**. No assistant can then change anything there, whatever its member chose. No one is disconnected, and
+  turning it off lets assistants that were allowed to write do so again.
+
+Easy helpers and Easy viewers can't connect an assistant.
+
+## Disconnect an assistant
+
+### Your own
+
+1. In Caretook, open **Settings**, then **Devices**.
+2. Under **Connected assistants**, find the assistant and the care group.
+3. Choose **Disconnect**, then confirm. It stops reaching that care group at once.
+
+If it's connected to several care groups, each one is listed. Disconnect every one you want to end.
+
+{/* picture: Settings, Devices, with Claude listed under Connected assistants and its Disconnect button */}
+
+### Someone else's, in your care group
+
+Owners and admins can open **Group settings**, then **Assistants**, and choose **Disconnect** beside anyone's
+assistant. That member can connect it again while assistants are on.
+
+### Everyone's at once
+
+An owner can turn off **Allow members to connect assistants** on the same page. That disconnects every assistant from
+the care group. Turning it back on reconnects no one: each member connects and agrees again.
+
+### When Caretook does it for you
+
+An assistant is also disconnected from a care group when its member leaves or is removed. Changing or resetting your
+Caretook password, or signing out all your other devices at once, disconnects all of yours. Signing out one device
+doesn't.
+
+## Connect one
+
+- [Connect Claude](/assistants/claude/)
+- [Connect ChatGPT](/assistants/chatgpt/)

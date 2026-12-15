@@ -2,7 +2,9 @@ import type { ReactNode } from "react";
 import type { LocalCarePeriod } from "~/lib/care-periods/carePeriods.sync";
 
 import { Badge, DetailHeader, STATUS_TONE } from "~/components/ui";
-import { periodTitle, periodTypeMeta } from "~/lib/care-periods/periodDisplay";
+import { useLanguage, useText } from "~/lib/i18n/useText";
+import { carePeriods } from "@caretook/data/i18n";
+import { periodTitle, periodTypeMeta, periodTypeText } from "~/lib/care-periods/periodDisplay";
 
 /**
  * The period's header (`DetailHeader`): its title with a Now badge while
@@ -23,14 +25,16 @@ export function PeriodHeader({
   editors?: ReactNode;
   actions?: ReactNode;
 }) {
+  const t = useText(carePeriods);
+  const language = useLanguage();
   const meta = periodTypeMeta(period.type);
   return (
     <DetailHeader
       icon={meta.icon}
       tone={current ? "primary" : "muted"}
-      title={periodTitle(period)}
-      badges={current && <Badge tone={STATUS_TONE.current}>Now</Badge>}
-      details={meta.label}
+      title={periodTitle(period, language)}
+      badges={current && <Badge tone={STATUS_TONE.current}>{t("now")}</Badge>}
+      details={periodTypeText(period.type, language)}
       detailsProps={{ "data-period-type": "" }}
       editors={editors}
       actions={actions}

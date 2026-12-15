@@ -1,5 +1,13 @@
+import { wordsOf } from "@caretook/data/i18n";
+import { serverText } from "@caretook/data/i18n/server";
 import { describe, expect, it } from "vitest";
-import { NO_MATCH, searchAnnouncement, searchStateText, timelineSearch } from "./timelineSearch";
+import {
+  NO_MATCH,
+  searchAnnouncement,
+  searchEndText,
+  searchStateText,
+  timelineSearch,
+} from "./timelineSearch";
 
 const GROUP = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c0001";
 
@@ -18,32 +26,6 @@ describe("timelineSearch", () => {
     expect(String(match?.params[0])).toContain("walk");
   });
 
-  it("narrows the matches to a care period's dates", () => {
-    const closed = timelineSearch(GROUP, "walk", "ready", {
-      from: "2026-11-08T18:00:00.000Z",
-      to: "2026-11-13T19:00:00.000Z",
-    });
-    expect(closed.state).toBe("ready");
-    expect(closed.match?.sql).toMatch(
-      /AND timeline_entry\.occurred_at >= \? AND timeline_entry\.occurred_at < \?$/,
-    );
-    expect(closed.match?.params.slice(2)).toEqual([
-      "2026-11-08T18:00:00.000000Z",
-      "2026-11-13T19:00:00.000000Z",
-    ]);
-    // The current period: no end (the history ends at now).
-    const open = timelineSearch(GROUP, "walk", "ready", { from: "2026-11-13T19:00:00.000Z", to: null });
-    expect(open.match?.sql).toMatch(/AND timeline_entry\.occurred_at >= \?$/);
-    expect(open.match?.params).toHaveLength(3);
-    // Nothing to narrow without a search, or with nothing to search for.
-    expect(
-      timelineSearch(GROUP, "", "ready", { from: "2026-11-13T19:00:00.000Z", to: null }).match,
-    ).toBeNull();
-    expect(
-      timelineSearch(GROUP, "-pain", "ready", { from: "2026-11-13T19:00:00.000Z", to: null }).match,
-    ).toBe(NO_MATCH);
-  });
-
   it("only exclusions match nothing", () => {
     expect(timelineSearch(GROUP, "-pain", "ready")).toEqual({ state: "empty", match: NO_MATCH });
   });
@@ -56,9 +38,9 @@ describe("timelineSearch", () => {
 
 describe("searchStateText", () => {
   it("says why nothing shows", () => {
-    expect(searchStateText("preparing")).toBe("Preparing search…");
-    expect(searchStateText("unavailable")).toBe("Search isn't available on this device.");
-    expect(searchStateText("empty")).toMatch(/exclusions alone/);
+    const said = (["preparing", "unavailable", "empty"] as const).map((state) => searchStateText(state));
+    expect(said.every((text) => !!text?.trim())).toBe(true);
+    expect(new Set(said).size).toBe(3);
     expect(searchStateText("ready")).toBeNull();
     expect(searchStateText("none")).toBeNull();
   });
@@ -86,5 +68,20 @@ describe("searchAnnouncement", () => {
   it("says the empty text, or why nothing shows", () => {
     expect(searchAnnouncement(base)).toBe("No entries match “walk”.");
     expect(searchAnnouncement({ ...base, state: "preparing" })).toBe("Preparing search…");
+  });
+});
+
+describe("search text in Spanish", () => {
+  const spanish = wordsOf(serverText("es", { throwOnMissing: true }), "es");
+
+  it("says the state, the end and the count with its plural form", () => {
+    expect(searchStateText("preparing", spanish)).toBe("Preparando la búsqueda…");
+    expect(searchEndText(spanish)).toBe("Esas son todas las coincidencias.");
+    const base = { q: "caminar", state: "ready", hasOlder: false, emptyText: "", words: spanish } as const;
+    expect(searchAnnouncement({ ...base, shown: 1 })).toBe("1 registro coincide con “caminar”.");
+    expect(searchAnnouncement({ ...base, shown: 12 })).toBe("12 registros coinciden con “caminar”.");
+    expect(searchAnnouncement({ ...base, shown: 30, hasOlder: true })).toBe(
+      "30+ registros coinciden con “caminar”.",
+    );
   });
 });

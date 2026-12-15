@@ -1,0 +1,130 @@
+import type { Route } from "./+types/route";
+import type { ShouldRevalidateFunctionArgs } from "react-router";
+
+import { booklet, profilePages } from "@caretook/data/i18n";
+import { Printer } from "lucide-react";
+import { useEffect, useRef } from "react";
+import { useNavigate, useSearchParams } from "react-router";
+import { BackLink, Button, CheckField, EmptyState, TITLE_PAGE, TITLE_SECTION } from "~/components/ui";
+import { appUrls } from "~/lib/app-shell/appUrls";
+import { getGroup, useGroup } from "~/lib/app-shell/group";
+import { sessionContext } from "~/lib/auth/session";
+import { pageTitle } from "~/lib/app-shell/pageTitle";
+import { BOOKLET_PAGES_PARAM, bookletSelection, pageText, pagesParam } from "~/lib/booklet/booklet";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
+import { BOOKLET_PAGES } from "./pages";
+
+// Shared by web + native. `…/booklet`: the group's printable care booklet,
+// every booklet page the member gets (`pages/`, in order), each on its own
+// sheet of paper. A checklist picks which print (`?pages=`; all with none
+// given), then Print (the browser's). Read from the device's copy and kept
+// live, so it opens and prints offline. In print only the ticked pages show:
+// the frame and the controls are `print:hidden`, and app.css's print block
+// makes it black on white.
+
+export const meta = () => [{ title: pageTitle(textOf(booklet)("setup.meta")) }];
+
+export async function clientLoader({ params, context }: Route.ClientLoaderArgs) {
+  const group = getGroup(context);
+  const { db } = context.get(sessionContext);
+  // The moment the booklet opened: every page prints as of it.
+  const now = new Date();
+  const pages = BOOKLET_PAGES.filter((p) => p.visible(group.role));
+  const rows = await Promise.all(pages.map((p) => p.load(db, params.groupId, now)));
+  const initial: Record<string, unknown> = Object.fromEntries(pages.map((p, i) => [p.id, rows[i]]));
+  return { now, initial };
+}
+
+/** Live queries keep the pages current and ticking changes only the search, so nothing reruns the loader but another group. */
+export function shouldRevalidate({
+  currentUrl,
+  nextUrl,
+  defaultShouldRevalidate,
+}: ShouldRevalidateFunctionArgs) {
+  if (currentUrl.pathname === nextUrl.pathname) return false;
+  return defaultShouldRevalidate;
+}
+
+export default function Booklet({ loaderData, params }: Route.ComponentProps) {
+  const { now, initial } = loaderData;
+  const group = useGroup();
+  const t = useText(booklet);
+  const profileText = useText(profilePages);
+  const words = useWords();
+  const navigate = useNavigate();
+  const [search] = useSearchParams();
+  // Only pages loaded as it opened (a role changed since adds none).
+  const selection = bookletSelection(BOOKLET_PAGES, group.role, search.get(BOOKLET_PAGES_PARAM)).filter(
+    (s) => s.page.id in initial,
+  );
+  const ticked = selection.filter((s) => s.selected);
+  // What every page is told is printing (the cover lists them).
+  const printed = ticked.map(({ page }) => ({ id: page.id, ...pageText(page, words) }));
+  // The ticks last asked for, until `?pages=` shows them: a tick made before
+  // the previous one's navigation commits builds on it, not on this render's
+  // URL, so neither is lost.
+  const asked = useRef<string[] | null>(null);
+  const param = search.get(BOOKLET_PAGES_PARAM);
+  useEffect(() => {
+    if (asked.current && pagesParam(asked.current) === param) asked.current = null;
+  }, [param]);
+  const ask = (next: string[]) => {
+    asked.current = next;
+    void navigate(appUrls.booklet(params.groupId, next), { replace: true, preventScrollReset: true });
+  };
+  const ids = selection.map((s) => s.page.id);
+  const tick = (id: string, on: boolean) => {
+    const before = asked.current ?? ticked.map((s) => s.page.id);
+    ask(ids.filter((pid) => (pid === id ? on : before.includes(pid))));
+  };
+  const anyTicked = ticked.length > 0;
+
+  return (
+    <main
+      className="mx-auto max-w-4xl space-y-4 px-4 py-5 print:max-w-none print:space-y-0 print:p-0"
+      data-print-page=""
+    >
+      <div className="space-y-4 print:hidden" data-booklet-controls="">
+        <BackLink to={appUrls.profile(params.groupId)} label={profileText("title")} />
+        <h1 className={TITLE_PAGE}>{t("setup.title")}</h1>
+        <fieldset className="space-y-3" data-booklet-checklist="">
+          <legend className={`${TITLE_SECTION} mb-2`}>{t("setup.pagesToPrint")}</legend>
+          <Button size="sm" onClick={() => ask(anyTicked ? [] : ids)} data-booklet-pick-all="">
+            {anyTicked ? t("setup.unselectAll") : t("setup.selectAll")}
+          </Button>
+          {selection.map(({ page, selected }) => (
+            <CheckField
+              key={page.id}
+              label={pageText(page, words).title}
+              help={pageText(page, words).purpose}
+              checked={selected}
+              onChange={(e) => tick(page.id, e.currentTarget.checked)}
+              data-booklet-pick={page.id}
+            />
+          ))}
+        </fieldset>
+        <Button
+          variant="primary"
+          size="sm"
+          icon={Printer}
+          disabled={!anyTicked}
+          onClick={() => window.print()}
+        >
+          {t("setup.print")}
+        </Button>
+      </div>
+      {!anyTicked && <EmptyState>{t("setup.nonePicked")}</EmptyState>}
+      {ticked.map(({ page }, i) => (
+        <div
+          key={page.id}
+          className={`${i > 0 ? "print:break-before-page" : ""} ${page.orientation === "landscape" ? "[page:weekly]" : ""}`.trim()}
+          data-booklet-page={page.id}
+        >
+          <page.Sheet groupId={params.groupId} initial={initial[page.id]} now={now} pages={printed} />
+        </div>
+      ))}
+    </main>
+  );
+}

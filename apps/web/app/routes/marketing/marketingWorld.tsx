@@ -1,0 +1,120 @@
+import { useEffect } from "react";
+import { ScrollRestoration, useLocation, useNavigate } from "react-router";
+
+import type { DeviceOptions, RouteModule } from "../../../test/device";
+
+import { renderWithDevice } from "../../../test/device";
+import * as about from "./about/route";
+import * as accessibility from "./accessibility/route";
+import * as contact from "./contact/route";
+import * as faq from "./faq/route";
+import * as features from "./features/route";
+import * as healthDataPrivacy from "./health-data-privacy/route";
+import * as home from "./home/route";
+import * as layout from "./layout/route";
+import * as privacy from "./privacy/route";
+import { MARKETING_LINKS } from "./site/pages";
+import * as terms from "./terms/route";
+
+// The marketing site on the test device: the real layout (skip link, header,
+// footer) around each page, as routes/marketing/routes.ts nests them. The
+// layout's server loader only gives the canonical origin, for meta tags.
+
+export const SITE_URL = "https://caretook.test";
+
+const PAGES: [string, RouteModule][] = [
+  ["/", home],
+  ["/features", features],
+  ["/faq", faq],
+  ["/about", about],
+  ["/contact", contact],
+  ["/privacy", privacy],
+  ["/terms", terms],
+  ["/health-data-privacy", healthDataPrivacy],
+];
+
+/** The translated pages, each its own module again at its Spanish address, under an id naming the language (routes.ts). */
+const SPANISH: [string, string, RouteModule][] = [
+  ["home", "/es", home],
+  ["features", "/es/features", features],
+  ["faq", "/es/faq", faq],
+  ["about", "/es/about", about],
+  ["contact", "/es/contact", contact],
+  ["accessibility", "/es/accessibility", accessibility],
+  ["privacy", "/es/privacy", privacy],
+  ["terms", "/es/terms", terms],
+  ["health-data-privacy", "/es/health-data-privacy", healthDataPrivacy],
+];
+
+/** Where the site's links leave it (sign-in, access codes): a stand-in page each, so `location()` follows. */
+const OUTSIDE: [string, RouteModule][] = [
+  [MARKETING_LINKS.signIn, { default: () => <p>Sign-in stand-in</p> }],
+  [MARKETING_LINKS.join, { default: () => <p>Join stand-in</p> }],
+];
+
+let navigate: ReturnType<typeof useNavigate> | undefined;
+let currentAddress = "";
+function AddressProbe() {
+  const go = useNavigate();
+  const { pathname, search, hash } = useLocation();
+  useEffect(() => {
+    navigate = go;
+    currentAddress = pathname + search + hash;
+  }, [go, pathname, search, hash]);
+  return null;
+}
+/** Back, as the browser's button does it (the test device's history is in memory). */
+export const goBack = () => navigate?.(-1);
+/** Go to an address on the site, with no link pressed. */
+export const goTo = (address: string) => navigate?.(address);
+/** Where the site is: the path, the query and the hash. */
+export const address = () => currentAddress;
+
+/** The layout, with the address in reach of a test. */
+const probedLayout: RouteModule = {
+  ...layout,
+  default: () => (
+    <>
+      <AddressProbe />
+      <layout.default />
+    </>
+  ),
+};
+
+/** The layout with root.tsx's `ScrollRestoration` after it, as there: it does the scroll to a hash. */
+const scrollingLayout: RouteModule = {
+  ...layout,
+  default: () => (
+    <>
+      <AddressProbe />
+      <layout.default />
+      <ScrollRestoration />
+    </>
+  ),
+};
+
+/** Open a marketing page at `url` (a path, with any search). The device is offline unless `api` answers; `scrolls` adds the site's scrolling between pages and to hashes. */
+export const openMarketing = (
+  url: string,
+  { scrolls, ...options }: Omit<DeviceOptions, "route" | "url" | "element"> & { scrolls?: boolean } = {},
+) =>
+  renderWithDevice({
+    ...options,
+    route: [
+      {
+        id: "marketing",
+        path: "/",
+        module: scrolls ? scrollingLayout : probedLayout,
+        loaderData: { siteUrl: SITE_URL },
+        children: [
+          ...PAGES.map(([path, module]) => ({ path, module })),
+          ...SPANISH.map(([id, path, module]) => ({ id: `es/${id}`, path, module })),
+        ],
+      },
+      ...OUTSIDE.map(([path, module]) => ({ path, module })),
+    ],
+    url,
+  });
+
+/** Whether the page scrolls sideways at the current width. */
+export const scrollsSideways = () => document.documentElement.scrollWidth > window.innerWidth;

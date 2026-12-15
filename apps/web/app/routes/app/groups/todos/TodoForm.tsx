@@ -1,16 +1,20 @@
 import type { AssigneeChoice } from "./AssigneeField";
-import type { AssigneeMember } from "./assigneeOptions";
+import type { AssigneeMember } from "~/lib/care-groups/memberOptions";
 import type { LinkChoices } from "./todoSheet";
 import type { ActionResult, FieldIssue } from "~/lib/core/api";
+import type { LinkPick } from "~/lib/todos/linkOptions";
 import type { LocalTodo } from "~/lib/todos/todos.sync";
 
+import { common, todoPages, todos } from "@caretook/data/i18n";
 import { TODO_LIMITS } from "@caretook/data/schema";
 import { useEffect, useRef, useState } from "react";
 import { useFetcher } from "react-router";
-import { Field } from "~/components/ui";
+import { Field, FormFooter, Message, TimeSelect } from "~/components/ui";
+import { useSaveOnce } from "~/lib/core/useSaveOnce";
+import { useText } from "~/lib/i18n/useText";
 import { AssigneeField } from "./AssigneeField";
 import { TodoLinkFields } from "./TodoLinkFields";
-import { FIELD, initialRepeat, isFieldIssue, repeatOnDay } from "./todoFormData";
+import { FIELD, initialRepeat, isFieldIssue, prefillRepeat, repeatOnDay } from "./todoFormData";
 import { TodoRepeat } from "./TodoRepeat";
 
 const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.path === path)?.message;
@@ -24,8 +28,8 @@ const choiceOf = (todo: Pick<LocalTodo, "assigneeId" | "assigneeName"> | undefin
 
 /**
  * A new todo's prefills besides its due day: quick entry's Edit (a member's
- * id only when they're one), and a link from a provider's, medication's or
- * appointment's page.
+ * id only when they're one; a repeat only when its rule parses), and a link
+ * from a provider's, medication's or appointment's page.
  */
 export type TodoFormPrefill = {
   title?: string | null;
@@ -33,14 +37,32 @@ export type TodoFormPrefill = {
   dueTime?: string | null;
   providerId?: string | null;
   medicationId?: string | null;
+  /** An event to link (`todos/new?eventId=`): one of the starting `entryIds`. */
   eventId?: string | null;
+  /** A live note or event to link (`todos/new?entryId=`): one of the starting `entryIds`. */
+  entryId?: string | null;
+  repeatRule?: string | null;
+};
+
+/**
+ * The record a new todo's sheet was opened from (B-947: the box suggests it
+ * first): its link prefill, a provider's, a medication's or an event's or
+ * note's page. An `entryId` is a note or an event; the box reads which.
+ */
+const cameFromOf = (prefill: TodoFormPrefill | undefined): LinkPick | null => {
+  if (prefill?.providerId) return { type: "provider", id: prefill.providerId };
+  if (prefill?.medicationId) return { type: "medication", id: prefill.medicationId };
+  if (prefill?.eventId) return { type: "event", id: prefill.eventId };
+  if (prefill?.entryId) return { type: "note", id: prefill.entryId };
+  return null;
 };
 
 /**
  * Add or edit a todo: the title, who does it, an optional due day with an
  * optional time (both in the recipient's zone), how it repeats (once it
- * has a day: planner-2), and optional links to a
- * provider, an appointment and a medication. Posts to its sheet
+ * has a day; none for a subtask or a todo with subtasks), and optional
+ * links (the shared "Link to" box: a
+ * provider, a medication, any notes and events). Posts to its sheet
  * route's clientAction, which writes on the device; the shared Zod schema's
  * messages show on the fields.
  */
@@ -52,6 +74,7 @@ export function TodoForm({
   prefill,
   links,
   zoneNote,
+  repeatable = true,
   onDone,
   onCancel,
 }: {
@@ -67,17 +90,25 @@ export function TodoForm({
   links: LinkChoices;
   /** "Times are Los Angeles time", when the device is elsewhere. */
   zoneNote: string | null;
+  /** False for a subtask or a todo with subtasks: no Repeat. */
+  repeatable?: boolean;
   onDone: () => void;
   onCancel: () => void;
 }) {
+  const t = useText(todoPages);
+  const c = useText(common);
+  const quick = useText(todos);
   const fetcher = useFetcher<ActionResult>();
+  const { submitOnce } = useSaveOnce(fetcher.state, fetcher.data);
   const formRef = useRef<HTMLFormElement>(null);
   const result = fetcher.state === "idle" ? fetcher.data : undefined;
   const issues = result && !result.ok ? result.issues : [];
   const busy = fetcher.state !== "idle";
   const [day, setDay] = useState(todo?.dueOn ?? dueOn ?? "");
   const [time, setTime] = useState(todo?.dueTime ?? prefill?.dueTime ?? "");
-  const [repeat, setRepeat] = useState(() => initialRepeat(todo));
+  const [repeat, setRepeat] = useState(() =>
+    todo ? initialRepeat(todo) : prefillRepeat(prefill?.repeatRule, dueOn),
+  );
 
   // A save closes the sheet; a refusal moves focus to the first field it's about.
   const handled = useRef<ActionResult | undefined>(undefined);
@@ -105,16 +136,22 @@ export function TodoForm({
   const assigneeError = issueFor(issues, FIELD.assigneeId) ?? issueFor(issues, FIELD.assigneeName);
 
   return (
-    <fetcher.Form method="post" ref={formRef} className="space-y-1" noValidate data-todo-form>
-      <Field label="Todo" error={issueFor(issues, FIELD.title)}>
+    <fetcher.Form
+      method="post"
+      ref={formRef}
+      className="space-y-1"
+      noValidate
+      onSubmit={submitOnce()}
+      data-todo-form
+    >
+      <Field label={t("form.todo")} kind="input" required error={issueFor(issues, FIELD.title)}>
         {(control) => (
           <input
             {...control}
             name={FIELD.title}
-            className="input w-full"
             maxLength={TODO_LIMITS.title}
             defaultValue={todo?.title ?? prefill?.title ?? ""}
-            placeholder="e.g. Call the pharmacy"
+            placeholder={t("form.placeholder")}
             autoComplete="off"
             required
           />
@@ -130,17 +167,17 @@ export function TodoForm({
               ? { assigneeId: prefill.assigneeId, assigneeName: null }
               : undefined),
         )}
+        onlyChanged={!!todo}
         error={assigneeError}
       />
 
       <div className="grid gap-x-3 sm:grid-cols-2">
-        <Field label="Due (optional)" error={issueFor(issues, FIELD.dueOn)}>
+        <Field label={t("form.due")} kind="input" error={issueFor(issues, FIELD.dueOn)}>
           {(control) => (
             <input
               {...control}
               type="date"
               name={FIELD.dueOn}
-              className="input w-full"
               value={day}
               onChange={(e) => {
                 const next = e.currentTarget.value;
@@ -150,57 +187,56 @@ export function TodoForm({
             />
           )}
         </Field>
-        <Field label="Time (optional)" help={zoneNote ?? undefined} error={issueFor(issues, FIELD.dueTime)}>
-          {(control) => (
-            <input
-              {...control}
-              type="time"
-              name={FIELD.dueTime}
-              className="input w-full"
-              value={time}
-              onChange={(e) => setTime(e.currentTarget.value)}
-              disabled={!day}
-            />
-          )}
-        </Field>
+        <TimeSelect
+          label={t("form.time")}
+          name={FIELD.dueTime}
+          optional
+          help={zoneNote ?? undefined}
+          error={issueFor(issues, FIELD.dueTime)}
+          value={time}
+          onChange={setTime}
+          disabled={!day}
+        />
       </div>
 
-      <TodoRepeat
-        day={day}
-        dueTime={time}
-        draft={repeat}
-        onChange={setRepeat}
-        error={issueFor(issues, FIELD.repeatRule)}
-      />
+      {repeatable && (
+        <TodoRepeat
+          day={day}
+          dueTime={time}
+          draft={repeat}
+          onChange={setRepeat}
+          error={issueFor(issues, FIELD.repeatRule)}
+        />
+      )}
 
       <TodoLinkFields
         choices={links}
+        todoId={todo?.id ?? null}
+        cameFrom={todo ? null : cameFromOf(prefill)}
         initial={{
           providerId: todo ? todo.providerId : (prefill?.providerId ?? null),
-          eventId: todo ? todo.eventId : (prefill?.eventId ?? null),
           medicationId: todo ? todo.medicationId : (prefill?.medicationId ?? null),
+          // An edited todo's notes and events are its link rows (read by the fields).
+          entryIds: todo ? [] : [prefill?.eventId, prefill?.entryId].filter((id): id is string => !!id),
         }}
         errors={{
           providerId: issueFor(issues, FIELD.providerId),
-          eventId: issueFor(issues, FIELD.eventId),
           medicationId: issueFor(issues, FIELD.medicationId),
         }}
       />
 
       {general && (
-        <p role="alert" className="text-error text-sm" data-form-error>
+        <Message tone="error" data-form-error="">
           {general}
-        </p>
+        </Message>
       )}
 
-      <div className="flex flex-wrap items-center justify-end gap-2 pt-3">
-        <button type="button" className="btn btn-ghost" onClick={onCancel}>
-          Cancel
-        </button>
-        <button type="submit" className="btn btn-primary" disabled={busy}>
-          {todo ? "Save" : "Add todo"}
-        </button>
-      </div>
+      <FormFooter
+        submitLabel={todo ? c("actions.save") : quick("quickAdd.todo.add")}
+        busy={busy}
+        cancel={{ label: c("kit.cancel"), onCancel }}
+        className="pt-3"
+      />
     </fetcher.Form>
   );
 }

@@ -5,8 +5,22 @@ import { isError } from "../errors";
 import { SYSTEM_USER } from "../constants";
 import { getDb } from "./client";
 import { resetStaging, wipeStaging } from "./resetStaging";
-import { accountSchema, careGroupMemberSchema, careGroupSchema, userSchema } from "./schema";
+import { openLinkToken } from "../utils/linkToken";
+import {
+  accountSchema,
+  careGroupInviteSchema,
+  careGroupMemberSchema,
+  careGroupSchema,
+  DEFAULT_SYMPTOMS,
+  symptomKey,
+  symptomTypeId,
+  symptomTypeSchema,
+  timelineEntrySchema,
+  userSchema,
+} from "./schema";
+import { seed } from "./seeds";
 import { DEV_GROUP_ID } from "./seeds/careGroups";
+import { LINK_INVITE_ID, LINK_TOKEN } from "./seeds/invites";
 
 // Reset staging (B-449) against the test database: the wipe keeps real
 // sign-ins and nothing else, and the seed that follows makes them owners of
@@ -18,6 +32,7 @@ const audits = { createdBy: SYSTEM_USER.id, updatedBy: SYSTEM_USER.id };
 const staging = () => {
   vi.stubEnv("APP_ENV", "staging");
   vi.stubEnv("SEED_USER_PASSWORD", "a-long-fictional-staging-password");
+  vi.stubEnv("INVITE_LINK_KEY", "a-fictional-invite-link-key");
 };
 
 const emails = async () =>
@@ -29,12 +44,16 @@ describe("resetStaging", () => {
   });
 
   // Leave the worker's database as other files expect it: no seed, no users of ours.
+  // Each wipe also deletes what earlier files left in this worker's database
+  // (search.int.test.ts's 10,000 entries in one group): ~0.6 s alone with
+  // timeline_entry_rescheduled_to_idx, ~5.5 s without it (each deleted entry's
+  // rescheduled_to check scanned its whole group), past 60 s under CI load.
   afterAll(async () => {
     staging();
     await wipeStaging();
     await getDb().delete(userSchema).where(eq(userSchema.email, REAL_EMAIL));
     vi.unstubAllEnvs();
-  });
+  }, 60_000);
 
   it("refuses anywhere but staging, before anything is deleted", async () => {
     const db = getDb();
@@ -104,6 +123,50 @@ describe("resetStaging", () => {
     expect(groupIds).not.toContain(own!.id);
     expect(groupIds).not.toContain(theirs!.id);
 
+    // The seeded viewer link is sealed with staging's own key, so its server
+    // can copy it (B-830); a seed run again reseals one sealed with another key.
+    const sealedLink = async () =>
+      (
+        await db
+          .select({ sealed: careGroupInviteSchema.tokenCiphertext })
+          .from(careGroupInviteSchema)
+          .where(eq(careGroupInviteSchema.id, LINK_INVITE_ID))
+      )[0]?.sealed ?? "";
+    expect(openLinkToken(await sealedLink(), LINK_INVITE_ID)).toBe(LINK_TOKEN);
+    await db
+      .update(careGroupInviteSchema)
+      .set({ tokenCiphertext: "sealed-with-another-key" })
+      .where(eq(careGroupInviteSchema.id, LINK_INVITE_ID));
+    const again = await seed();
+    expect(isError(again) ? again : null).toBeNull();
+    expect(openLinkToken(await sealedLink(), LINK_INVITE_ID)).toBe(LINK_TOKEN);
+
+    // The seed's last step fills the symptom catalog:
+    // Edie's Family has every default and the names its entries use.
+    const catalog = await db
+      .select({ key: symptomTypeSchema.nameKey })
+      .from(symptomTypeSchema)
+      .where(eq(symptomTypeSchema.groupId, DEV_GROUP_ID));
+    const keys = catalog.map((r) => r.key);
+    expect(keys).toEqual(
+      expect.arrayContaining([...DEFAULT_SYMPTOMS.map(symptomKey), "knee pain", "stiff knee"]),
+    );
+    expect(new Set(keys).size).toBe(keys.length);
+    // And every live seeded symptom points at its name's type.
+    const symptoms = await db
+      .select({
+        groupId: timelineEntrySchema.groupId,
+        details: timelineEntrySchema.details,
+        deletedAt: timelineEntrySchema.deletedAt,
+        symptomTypeId: timelineEntrySchema.symptomTypeId,
+      })
+      .from(timelineEntrySchema)
+      .where(eq(timelineEntrySchema.kind, "symptom"));
+    const live = symptoms.filter((e) => !e.deletedAt);
+    expect(live.length).toBeGreaterThan(0);
+    for (const e of live)
+      expect(e.symptomTypeId).toBe(symptomTypeId(e.groupId, (e.details as { name: string }).name));
+
     // The real account owns every group (all of them are seeded now).
     const memberships = await db
       .select({ groupId: careGroupMemberSchema.groupId, role: careGroupMemberSchema.role })
@@ -111,6 +174,7 @@ describe("resetStaging", () => {
       .where(eq(careGroupMemberSchema.userId, real!.id));
     expect(memberships.map((m) => m.groupId).sort()).toEqual([...groupIds].sort());
     expect(new Set(memberships.map((m) => m.role))).toEqual(new Set(["owner"]));
-    // A whole seed hashes a password per account, so the default 5 s is too tight on a busy machine.
-  }, 30_000);
+    // The wipe of earlier files' rows (above), then two whole seeds (one scrypt hash and one verify
+    // each, B-466): ~2 s alone, so the default 5 s is too tight on a busy machine.
+  }, 60_000);
 });

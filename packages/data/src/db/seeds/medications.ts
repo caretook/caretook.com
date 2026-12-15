@@ -9,15 +9,12 @@ import type {
 import { inArray } from "drizzle-orm";
 import { getDb } from "../client";
 import {
-  encodeNoteDoc,
   medicationChange,
   medicationChangeId,
   medicationContentZSchema,
   medicationSchema,
-  noteDocFromText,
   noteDocumentSchema,
   normalizeSchedule,
-  noteText,
   slotTimes,
   timelineEntrySchema,
   userSchema,
@@ -27,21 +24,22 @@ import { DEV_FAMILY_PASS_IDS, seedPassRows } from "./medicationPasses";
 import { SEED_GROUPS as PROVIDER_GROUPS } from "./providers";
 import { SECOND_GROUP_ID, SECOND_RECIPIENT_ID } from "./secondGroup";
 import { occurredAtOf } from "./timelineEntries";
+import { encodeNoteDoc, noteDocFromText, noteText } from "../../domain/live-notes/noteYjs";
 
-// Fictional medication lists for both seeded groups: Grandma Pat's (four
+// Fictional medication lists for both seeded groups: Grandma Edie's (four
 // current, one completed course, one discontinued for side effects), about
 // a week of her doses, and the change entries each save would have written;
-// and Grandpa Lou's three. Every type is used, and Oxybutynin's isn't set (as
+// and Grandpa Lou's four (one every few hours). Every type is used, and Oxybutynin's isn't set (as
 // for a medication added before types). Everything here is made up.
 //
-// Grandma Pat's scheduled medications are in Dev Family's seeded passes
+// Grandma Edie's scheduled medications are in Edie's Family's seeded passes
 // (Morning 08:00, Evening 20:00, `medicationPasses.ts`), with Latanoprost at
-// bedtime and Amoxicillin's midday dose as times of their own; her doses in a
-// pass name it (`passId`) as well as the time (`scheduledFor`).
+// bedtime as a time of its own; her doses in a pass name it (`passId`) as well
+// as the time (`scheduledFor`).
 //
 // Their own ids, following list order (append only):
-//   …3f1d2b9a… Dev Family's medications     …3f1d2b9b… Dev Family 2's
-//   …3f1d2b9c… Dev Family's dose entries
+//   …3f1d2b9a… Edie's Family's medications     …3f1d2b9b… Lou's Family's
+//   …3f1d2b9c… Edie's Family's dose entries
 // Change entries get the id the service derives (`medicationChangeId`).
 
 const TIME_ZONE = "America/Los_Angeles";
@@ -70,13 +68,13 @@ export type SeedMedication = {
 
 const { morning: MORNING_PASS, evening: EVENING_PASS } = DEV_FAMILY_PASS_IDS;
 
-/** Grandma Pat's medications (Dev Family). */
+/** Grandma Edie's medications (Edie's Family). */
 export const DEV_FAMILY_MEDICATIONS: SeedMedication[] = [
   {
     key: "lisinopril",
     added: { daysAgo: 120, time: "10:15", author: "member@example.com" },
     content: {
-      name: "Lisinopril",
+      name: "Lisinopril (Zestril, Prinivil)",
       type: "prescription",
       strength: "5 mg",
       form: "tablet",
@@ -100,7 +98,7 @@ export const DEV_FAMILY_MEDICATIONS: SeedMedication[] = [
     key: "metformin",
     added: { daysAgo: 300, time: "09:00", author: "member@example.com" },
     content: {
-      name: "Metformin",
+      name: "Metformin (Glucophage)",
       type: "prescription",
       strength: "500 mg",
       form: "tablet",
@@ -121,7 +119,7 @@ export const DEV_FAMILY_MEDICATIONS: SeedMedication[] = [
     key: "acetaminophen",
     added: { daysAgo: 90, time: "14:30", author: "caretaker@example.com" },
     content: {
-      name: "Acetaminophen",
+      name: "Acetaminophen (Tylenol)",
       type: "otc",
       strength: "500 mg",
       form: "tablet",
@@ -143,7 +141,7 @@ export const DEV_FAMILY_MEDICATIONS: SeedMedication[] = [
     key: "latanoprost",
     added: { daysAgo: 200, time: "13:20", author: "member@example.com" },
     content: {
-      name: "Latanoprost",
+      name: "Latanoprost (Xalatan)",
       type: "prescription",
       strength: "0.005%",
       form: "drops",
@@ -165,29 +163,27 @@ export const DEV_FAMILY_MEDICATIONS: SeedMedication[] = [
     ],
   },
   {
-    key: "amoxicillin",
+    // A short course before the knee replacement, from the pre-op checkup to the surgery morning.
+    key: "mupirocin",
     added: { daysAgo: 24, time: "17:30", author: "member@example.com" },
     content: {
-      name: "Amoxicillin",
+      name: "Mupirocin (Bactroban)",
       type: "prescription",
-      strength: "500 mg",
-      form: "capsule",
-      dose: "1 capsule",
-      directions: "Three times a day for 10 days. Finish the whole course.",
-      reason: "Chest infection",
-      schedule: {
-        type: "scheduled",
-        slots: [{ passId: MORNING_PASS }, { time: "14:00" }, { passId: EVENING_PASS }],
-      },
+      strength: "2%",
+      form: "cream",
+      dose: "A small amount in each nostril",
+      directions: "Twice a day until the morning of the surgery.",
+      reason: "Before knee surgery",
+      schedule: { type: "scheduled", slots: [{ passId: MORNING_PASS }, { passId: EVENING_PASS }] },
     },
     prescriber: "alvarez",
     pharmacy: "cornerstone",
     saves: [
       {
-        daysAgo: 14,
-        time: "20:30",
+        daysAgo: 21,
+        time: "07:30",
         author: "caretaker@example.com",
-        stoppedDaysAgo: 14,
+        stoppedDaysAgo: 21,
         patch: { status: "completed" },
       },
     ],
@@ -196,7 +192,7 @@ export const DEV_FAMILY_MEDICATIONS: SeedMedication[] = [
     key: "oxybutynin",
     added: { daysAgo: 60, time: "11:45", author: "member@example.com" },
     content: {
-      name: "Oxybutynin",
+      name: "Oxybutynin (Ditropan)",
       // Added before medications had types: "Type not set".
       strength: "5 mg",
       form: "tablet",
@@ -223,15 +219,16 @@ export const DEV_FAMILY_MEDICATIONS: SeedMedication[] = [
 ];
 
 /**
- * Grandpa Lou's medications (Dev Family 2), so the groups' lists stay
- * separate: a prescription, a supplement and another (a cream).
+ * Grandpa Lou's medications (Lou's Family), so the groups' lists stay
+ * separate: a prescription, a supplement, another (a cream) and a
+ * prescription every 8 hours.
  */
 export const SECOND_GROUP_MEDICATIONS: SeedMedication[] = [
   {
     key: "tamsulosin",
     added: { daysAgo: 150, time: "10:00", author: "member@example.com" },
     content: {
-      name: "Tamsulosin",
+      name: "Tamsulosin (Flomax)",
       type: "prescription",
       strength: "0.4 mg",
       form: "capsule",
@@ -266,10 +263,25 @@ export const SECOND_GROUP_MEDICATIONS: SeedMedication[] = [
       schedule: { type: "asNeeded" },
     },
   },
+  {
+    key: "ondansetron",
+    added: { daysAgo: 10, time: "15:30", author: "member@example.com" },
+    content: {
+      name: "Ondansetron (Zofran)",
+      type: "prescription",
+      strength: "4 mg",
+      form: "tablet",
+      dose: "1 tablet",
+      directions: "Every 8 hours for nausea, by the clock.",
+      reason: "Nausea",
+      // Every 8 hours of elapsed time from a fixed first dose, so it's due on the same grid each run.
+      schedule: { type: "interval", everyMinutes: 480, from: "due", startsAt: "2026-11-01T06:00:00-07:00" },
+    },
+  },
 ];
 
 // ---------------------------------------------------------------------------
-// Doses: about a week for Dev Family's current medications.
+// Doses: about a week for Edie's Family's current medications.
 // ---------------------------------------------------------------------------
 
 export type SeedDose = When & {
@@ -289,16 +301,13 @@ const EXCEPTIONS: Record<string, { status: DoseStatus; note: string }> = {
   "metformin 6 08:00": { status: "refused", note: "Upset stomach. Didn't want it." },
   "metformin 3 20:00": { status: "skipped", note: "Asleep by 7. Didn't wake her." },
   "latanoprost 5 21:00": { status: "skipped", note: "Bottle ran out. Refill picked up the next day." },
-  "lisinopril 2 08:00": {
-    status: "skipped",
-    note: "Blood pressure was low this morning. Nurse line said to skip.",
-  },
+  "lisinopril 2 08:00": { status: "skipped", note: "Out early for the farmers market. Missed this one." },
 };
 
 /** Slots still ahead on a normal day: today's are left for someone to log. */
 const EVENING_HOURS = "18:00";
 
-/** Dev Family's seeded passes: where its pass slots fall. */
+/** Edie's Family's seeded passes: where its pass slots fall. */
 const DEV_FAMILY_PASSES = seedPassRows().filter((p) => p.groupId === DEV_GROUP_ID);
 
 const scheduledDoses = (): SeedDose[] => {
@@ -357,7 +366,7 @@ const AS_NEEDED_DOSES: SeedDose[] = [
   },
 ];
 
-/** Dev Family's doses, in id order: the scheduled week, then the as-needed ones. Append only. */
+/** Edie's Family's doses, in id order: the scheduled week, then the as-needed ones. Append only. */
 export const DEV_FAMILY_DOSES: SeedDose[] = [...scheduledDoses(), ...AS_NEEDED_DOSES];
 
 // ---------------------------------------------------------------------------
@@ -423,7 +432,7 @@ type SeedEntryRow = {
  * would have written (worked out by `medicationChange`, like the service),
  * their doses and their notes. Ids resolved; authors still by email.
  */
-export const seedRows = (now = Date.now()) =>
+export const seedRows = (now: number) =>
   SEED_GROUPS.map(({ groupId, recipientId, medications, medicationId, doses }) => {
     const providers = PROVIDER_GROUPS.find((g) => g.groupId === groupId);
     const providerIdOf = (key: string | undefined) => {
@@ -530,7 +539,7 @@ export const seedRows = (now = Date.now()) =>
     return { rows, changes, doses: doseRows, notes };
   });
 
-export const seed = async () => {
+export const seed = async (now: number) => {
   const db = getDb();
   const users = await db
     .select({ id: userSchema.id, email: userSchema.email })
@@ -541,7 +550,7 @@ export const seed = async () => {
   if (!owner) return;
   const userId = (email: Author) => idByEmail.get(email) ?? owner;
 
-  for (const { rows, changes, doses, notes } of seedRows()) {
+  for (const { rows, changes, doses, notes } of seedRows(now)) {
     for (const { createdByEmail, updatedByEmail, ...row } of rows) {
       await db
         .insert(medicationSchema)
@@ -565,7 +574,7 @@ export const seed = async () => {
 
     // Shared notes: live documents owned by the medication, already
     // compacted, last edited a few days ago (so nobody shows as typing).
-    const edited = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
+    const edited = new Date(now - 3 * 24 * 60 * 60 * 1000).toISOString();
     for (const note of notes) {
       const doc = noteDocFromText(note.text);
       await db

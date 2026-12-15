@@ -1,4 +1,5 @@
 import type { Tx } from "../db";
+import type { LinkRole } from "../db/schema";
 import type { AppError } from "../errors";
 import type { CareGroupInviteModel, CareGroupJoinRequestModel } from "../models";
 import type { ServiceContext, ServiceSelectArgs } from "./types";
@@ -17,16 +18,25 @@ import {
 import { isSystemUser } from "../permissions";
 import * as careGroupMemberService from "./careGroupMemberService";
 import { groupDisplayName } from "./groupNames";
+import { makerMayStill } from "./inviteMaker";
+import { takeSignUpUse } from "./linkSignUpUses";
 
-// Requests to join a care group from an invite link (invites slice 4).
+// Requests to join a care group from an invite link.
 // Using a link (careGroupInviteService.accept) makes a pending request;
 // an owner or admin approves it (the requester becomes a member with the
 // link's role) or declines it, and the requester may withdraw it. Every
 // write is the system's, inside these functions, after checking the actor.
 // Each step emails through an injected `JoinMailer`, in the same transaction.
 
-export const serviceName = "joinRequest";
 export const schemaName = careGroupJoinRequestModel.schemaName;
+
+/**
+ * After a request is declined or withdrawn, asking again within this many
+ * days gets the answer a waiting request gets ("requested"), with no new
+ * request and no email, so a refused person can't fill managers' inboxes.
+ */
+export const REASK_COOLDOWN_DAYS = 7;
+const DAY_MS = 24 * 60 * 60_000;
 
 type K = typeof schemaName;
 
@@ -119,7 +129,11 @@ const send = async (mail: JoinMailer | undefined, notice: JoinNotice, tx: Tx) =>
 /**
  * Ask to join with link `invite` as `userId`, who agreed to CONSENT_TEXT.
  * Returns their pending request: the one already waiting (asking again
- * changes nothing), or a new one, which counts a use of the link, records
+ * changes nothing); within REASK_COOLDOWN_DAYS of their last request being
+ * declined or withdrawn, no request (`request: null`: no new row, use or
+ * email; the caller answers "requested" either way, B-1018); or a new one, which
+ * counts a use of the link (unless
+ * their sign-up through it already did: linkSignUpUses.ts), records
  * consent and emails the group's owners and admins. With `existingOnly`, only
  * the waiting one (or null). Runs as the system in
  * the caller's transaction, with the invite's row locked and its state checked.
@@ -142,8 +156,21 @@ export const requestWithLink = async (
   if (waiting) return { request: waiting, created: false, queued: [] as string[] };
   if (opts.existingOnly) return null;
 
+  const cutoff = new Date(Date.now() - REASK_COOLDOWN_DAYS * DAY_MS).toISOString();
+  const refused = await careGroupJoinRequestModel.get({
+    ...system(tx),
+    filter: {
+      groupId: { type: "eq", value: invite.groupId },
+      userId: { type: "eq", value: userId },
+      status: { type: "inArray", value: ["declined", "withdrawn"] },
+      decidedAt: { type: "gte", value: cutoff },
+    },
+  });
+  if (isError(refused)) return refused;
+  if (refused) return { request: null, created: false, queued: [] as string[] };
+
   if (!linkRoleAllowed(invite.role)) return newError({ code: "careGroupInviteService:linkRole" });
-  const role = invite.role as "caretaker" | "viewer";
+  const role = invite.role as LinkRole;
 
   const request = await careGroupJoinRequestModel.create({
     ...system(tx),
@@ -152,12 +179,17 @@ export const requestWithLink = async (
   if (isError(request)) return request;
   if (!request) return newError({ code: "joinRequestService:notFound" });
 
-  const used = await careGroupInviteModel.update({
-    ...system(tx),
-    filter: byId(invite.id),
-    data: { useCount: invite.useCount + 1 },
-  });
-  if (isError(used)) return used;
+  // Their sign-up through this link already counted their use (B-333).
+  const requester = await userOf(userId, tx);
+  if (isError(requester)) return requester;
+  if (!(await takeSignUpUse(tx, invite.id, requester.email))) {
+    const used = await careGroupInviteModel.update({
+      ...system(tx),
+      filter: byId(invite.id),
+      data: { useCount: invite.useCount + 1 },
+    });
+    if (isError(used)) return used;
+  }
 
   const consented = await careGroupConsentModel.create({
     ...system(tx),
@@ -167,16 +199,12 @@ export const requestWithLink = async (
       kind: "joiner",
       consentVersion: CONSENT_VERSION,
       inviteId: invite.id,
+      ...careGroupConsentModel.attestationOf(invite),
     },
   });
   if (isError(consented)) return consented;
 
-  const [requester, groupName, to] = [
-    await userOf(userId, tx),
-    await nameOfGroup(invite.groupId, tx),
-    await managersOf(invite.groupId, tx),
-  ];
-  if (isError(requester)) return requester;
+  const [groupName, to] = [await nameOfGroup(invite.groupId, tx), await managersOf(invite.groupId, tx)];
   if (isError(groupName)) return groupName;
   if (isError(to)) return to;
   const queued = await send(
@@ -199,6 +227,25 @@ export const requestWithLink = async (
 // ---------------------------------------------------------------------------
 
 /**
+ * Hold what answering request `id` writes, before the request itself
+ * (`lockForJoin`): the decider's account, and when approving, the
+ * requester's, the link's maker's and the group. Read unlocked: none of
+ * these changes while the request lives (a deletion only empties them).
+ */
+const holdForAnswer = async (ctx: ServiceContext, id: string, { joins }: { joins: boolean }, tx: Tx) => {
+  const decider = deciderOf(ctx);
+  const request = joins ? await careGroupJoinRequestModel.getById(id, system(tx)) : null;
+  if (isError(request)) return request;
+  const inviter = request ? await inviterOf(request, decider, tx) : null;
+  if (isError(inviter)) return inviter;
+  const held = await careGroupMemberModel.lockForJoin(
+    { userIds: [request?.userId ?? null, inviter, decider], groupId: request?.groupId },
+    tx,
+  );
+  return isError(held) ? held : null;
+};
+
+/**
  * Lock a pending request and check the actor manages its group. A request
  * in a group the actor isn't in is "not found" (nothing leaks); a member
  * who doesn't manage it is refused.
@@ -217,6 +264,23 @@ const lockForManager = async (ctx: ServiceContext, id: string, tx: Tx) => {
   }
   if (request.status !== "pending") return newError({ code: "joinRequestService:notFound" });
   return request;
+};
+
+/**
+ * Whether the request's link still lets them in: not revoked, and its maker
+ * still allowed to make it (`makerMayStill`; the system's are exempt). A
+ * request outlives its link's maker losing their role, so approving rechecks
+ * it (B-1017). A failed recheck is the error a revoked link gives.
+ */
+const linkStillLetsIn = async (request: CareGroupJoinRequestModel, tx: Tx) => {
+  const revoked = newError({ code: "careGroupInviteService:unusable", meta: { state: "revoked" } });
+  if (!request.inviteId) return revoked;
+  const invite = await careGroupInviteModel.getById(request.inviteId, system(tx));
+  if (isError(invite)) return invite;
+  if (!invite || invite.status === "revoked") return revoked;
+  const may = await makerMayStill(invite, tx);
+  if (isError(may)) return may;
+  return may ? null : revoked;
 };
 
 const deciderOf = (ctx: ServiceContext) => (isSystemUser(ctx.authUser) ? null : (ctx.authUser?.id ?? null));
@@ -260,13 +324,19 @@ const requesterNotice = async (
 /**
  * Approve a waiting request (the group's owners and admins): the requester
  * becomes a member with the request's role (caretaker or viewer), and is
- * emailed. Someone who joined meanwhile keeps their membership.
+ * emailed. Someone who joined meanwhile keeps their membership. A request
+ * whose link was revoked, or whose maker may no longer make it, is refused
+ * as a revoked link is (`linkStillLetsIn`), with nothing written.
  */
 export const approve = (ctx: ServiceContext, id: string, opts: { mail?: JoinMailer } = {}) =>
   withTransaction(async (tx) => {
+    const unheld = await holdForAnswer(ctx, id, { joins: true }, tx);
+    if (unheld) return unheld;
     const request = await lockForManager(ctx, id, tx);
     if (isError(request)) return request;
     if (!linkRoleAllowed(request.role)) return newError({ code: "careGroupInviteService:linkRole" });
+    const refused = await linkStillLetsIn(request, tx);
+    if (refused) return refused;
 
     const current = await careGroupMemberModel.getRole(request.groupId, request.userId, { tx });
     if (isError(current)) return current;
@@ -293,6 +363,8 @@ export const approve = (ctx: ServiceContext, id: string, opts: { mail?: JoinMail
 /** Decline a waiting request (the group's owners and admins). The requester is emailed. */
 export const decline = (ctx: ServiceContext, id: string, opts: { mail?: JoinMailer } = {}) =>
   withTransaction(async (tx) => {
+    const unheld = await holdForAnswer(ctx, id, { joins: false }, tx);
+    if (unheld) return unheld;
     const request = await lockForManager(ctx, id, tx);
     if (isError(request)) return request;
     const declined = await decide(request, "declined", deciderOf(ctx), tx);

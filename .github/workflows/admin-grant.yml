@@ -52,6 +52,13 @@ jobs:
         env:
           APP_ENV: ${{ inputs.environment }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          EMAIL: ${{ inputs.email }}
           ROLE: ${{ inputs.role }}
-        run: pnpm admin:grant "$EMAIL" --role "$ROLE"
+        run: |
+          # Read from the event file and masked, since Actions prints a step's env.
+          # A line under 4 characters isn't masked: it would blank unrelated text.
+          email=$(jq -r '.inputs.email // ""' "$GITHUB_EVENT_PATH")
+          printf '%s\n' "$email" | tr '\r' '\n' \
+            | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^.\{4,\}/!d' -e 's/%/%25/g' -e 's/^/::add-mask::/'
+
+          # Silent, or pnpm prints the command with its arguments.
+          pnpm --silent admin:grant "$email" --role "$ROLE"

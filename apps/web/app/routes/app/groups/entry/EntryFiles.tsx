@@ -1,0 +1,193 @@
+import type { DocumentRow } from "~/lib/documents/documents.sync";
+
+import { entryMembers, entrySections as sectionText } from "@caretook/data/i18n";
+import { ImagePlus } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { useLocation } from "react-router";
+import { DocumentList } from "~/components/documents/DocumentsSection";
+import { FileStack } from "~/components/documents/FileStack";
+import { Button, ownPress } from "~/components/ui";
+import { appUrls } from "~/lib/app-shell/appUrls";
+import { useGroup } from "~/lib/app-shell/group";
+import { entryFilesQuery, toDocuments } from "~/lib/documents/documents.sync";
+import { ENTRY_FILE_STATE } from "~/lib/documents/entryFileLink";
+import { useWaiting } from "~/lib/documents/uploadOutbox";
+import { useText } from "~/lib/i18n/useText";
+import { recall, remember } from "~/lib/sync/remembered";
+import { useLiveRows } from "~/lib/sync/useLiveRows";
+import { DOCUMENT_ACCEPT } from "../profile/documents/DocumentForm";
+import { EntrySection } from "./EntrySection";
+import { useAddEntryFile } from "./useAddEntryFile";
+
+/**
+ * A stored note's, event's or symptom's Files, a band that starts closed (its
+ * summary a `FileStack` of the ready files; the person opens it), but for
+ * coming back from one of its files, which finds it open: its ready,
+ * not-removed files in the Documents list's display, each opening its sheet
+ * (at `to`, by default over the entry's page),
+ * then this user's files waiting to upload to it. Everyone who sees the entry
+ * sees them; whoever may change its text (`canAdd`: not on a rescheduled
+ * event, whose files stay as they were) gets Add (offline too: the file
+ * waits) and Retry on a refused one, and the band shows for them even with no
+ * files: then it's no disclosure, just "None" and the compact Add on its
+ * right.
+ */
+export function EntryFiles({
+  entryId,
+  canAdd,
+  to,
+  bare = false,
+}: {
+  entryId: string;
+  canAdd: boolean;
+  to?: (documentId: string) => string;
+  /** Just Add and the list, with no band around them (a sheet of its own), and "None" when empty. */
+  bare?: boolean;
+}) {
+  const t = useText(sectionText);
+  const members = useText(entryMembers);
+  const group = useGroup();
+  const query = entryFilesQuery(entryId);
+  const { rows } = useLiveRows<DocumentRow>(query.sql, query.params, NO_ROWS);
+  const files = useMemo(() => toDocuments(rows), [rows]);
+  const waiting = useWaiting(group.id, { entryId });
+  const picker = useFilePicker(entryId);
+  const { returned, leaving } = useReturnFromFile(group, entryId);
+  const any = files.length > 0 || waiting.length > 0;
+  if (!any && !canAdd && !bare) return null;
+  const add = (compact: boolean) => (
+    <div className="flex items-center gap-2" data-add-file="">
+      {picker.input}
+      <AddFileButton compact={compact} disabled={picker.busy} onClick={picker.open} />
+    </div>
+  );
+  if (bare)
+    return (
+      <div className="space-y-1.5" data-region="files">
+        {canAdd && add(false)}
+        {any ? (
+          <DocumentList
+            documents={files}
+            waiting={waiting}
+            mayRetry={canAdd}
+            to={(file) => to?.(file.id) ?? appUrls.entryFile(group.id, entryId, file.id)}
+            state={ENTRY_FILE_STATE}
+          />
+        ) : (
+          <p className="text-faint text-sm">{members("sections.none")}</p>
+        )}
+      </div>
+    );
+  return (
+    <EntrySection
+      region="files"
+      title={t("files.title")}
+      empty={!any}
+      showEmpty={canAdd}
+      action={canAdd && add(true)}
+      defaultOpen={returned}
+      summary={files.length ? <FileStack files={files} /> : undefined}
+    >
+      {canAdd && add(false)}
+      {any && (
+        <DocumentList
+          documents={files}
+          waiting={waiting}
+          mayRetry={canAdd}
+          to={(file) => to?.(file.id) ?? appUrls.entryFile(group.id, entryId, file.id)}
+          state={ENTRY_FILE_STATE}
+          onOpen={leaving}
+        />
+      )}
+    </EntrySection>
+  );
+}
+
+const NO_ROWS: DocumentRow[] = [];
+
+/**
+ * A file's sheet takes the place of the page or sheet its band is on, so
+ * closing it mounts the band anew. `leaving` notes the history entry a file is
+ * opened from, and `returned` says this band came back to it (any other visit
+ * is a new one). In the tile cache: memory only, one per user and group.
+ */
+function useReturnFromFile({ id: groupId, userId }: { id: string; userId: string }, entryId: string) {
+  const { key } = useLocation();
+  const slot = { groupId, name: "entryFiles:from" };
+  const here = JSON.stringify([key, entryId]);
+  const [returned] = useState(() => recall<string>(userId, slot) === here);
+  return { returned, leaving: () => remember(userId, slot, here) };
+}
+
+const WAIT_OFFLINE = { whenOffline: "wait" } as const;
+
+/**
+ * Add a file to the entry: `open` opens the phone's picker (camera, library
+ * or files; `input`, the hidden field to render beside the button) and the
+ * chosen file goes up under its own name; with no connection it waits on the
+ * device to upload, as the profile's Add does. `busy` while it's added.
+ */
+function useFilePicker(entryId: string) {
+  const ref = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const addFile = useAddEntryFile(entryId, WAIT_OFFLINE);
+
+  const add = async (file: File) => {
+    setBusy(true);
+    try {
+      await addFile(file);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const input = (
+    <input
+      ref={ref}
+      type="file"
+      accept={DOCUMENT_ACCEPT}
+      hidden
+      data-file-input=""
+      onChange={(e) => {
+        const file = e.target.files?.[0];
+        e.target.value = "";
+        if (file) void add(file);
+      }}
+    />
+  );
+  return { input, busy, open: () => ref.current?.click() };
+}
+
+/**
+ * The Files band's Add: the notes editor's add-image icon (`ImagePlus`) with
+ * "Add Image" and the editor's button's `outlined` look, so the two read as one
+ * control. `compact` is the icon alone, the words its name and tooltip. The picker behind it still
+ * takes every kind `DOCUMENT_ACCEPT` does. Its press is its own (`ownPress`): the second press of a
+ * double click on Save that moves it under the pointer (the symptom gate opening) opens no picker.
+ */
+export function AddFileButton({
+  compact = false,
+  disabled,
+  onClick,
+}: {
+  compact?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  const t = useText(sectionText);
+  const label = t("files.add");
+  const shared = {
+    variant: "outlined",
+    size: "sm",
+    icon: ImagePlus,
+    disabled,
+    ...ownPress(onClick),
+  } as const;
+  return compact ? (
+    <Button {...shared} label={label} data-add-document="" />
+  ) : (
+    <Button {...shared} data-add-document="">
+      {label}
+    </Button>
+  );
+}

@@ -1,11 +1,11 @@
 import { useMemo } from "react";
-import { duePasses } from "~/lib/medications/duePasses";
 import { medicationStrip } from "~/lib/medications/medicationStrip";
 import { useDueDoses } from "~/lib/medications/dueDoses.sync";
+import { duePasses } from "@caretook/data/schema";
 
 /**
  * The Today card's medications row: the pass it shows (`medicationStrip`
- * over today's passes), live and re-evaluated on a timer (`now`, the moment
+ * over today's passes and the interval doses due tomorrow), live and re-evaluated on a timer (`now`, the moment
  * the passes were worked out at), and the recipient's zone. `ready` is false
  * until the device's rows are known (remembered from earlier this session or
  * read; the row shows a skeleton), and `fresh` once they're read live (until
@@ -15,6 +15,10 @@ import { useDueDoses } from "~/lib/medications/dueDoses.sync";
  */
 export function useMedicationStrip(groupId: string) {
   const { due, ready, fresh, timeZone, passes, now } = useDueDoses(groupId);
-  const strip = useMemo(() => (ready ? medicationStrip(duePasses(due, passes)) : null), [due, ready, passes]);
+  const strip = useMemo(
+    () =>
+      ready ? medicationStrip(duePasses(due, passes), duePasses({ slots: due.tomorrow }, passes)) : null,
+    [due, ready, passes],
+  );
   return { strip, slots: due.slots, ready, fresh, timeZone, now };
 }

@@ -4,6 +4,7 @@ import type { MentionProvider } from "./mentionOptions";
 import { describe, expect, it } from "vitest";
 import {
   MENTION_LIMIT,
+  memberMentionOptions,
   mentionAddRow,
   mentionChoices,
   mentionOptions,
@@ -118,7 +119,7 @@ describe("mentionQueryOpen: spaces in what's typed after the @", () => {
     expect(mentionQueryOpen(all, "Mom")).toBe(true);
     expect(mentionQueryOpen(all, "Rosa Lind")).toBe(true);
     expect(mentionQueryOpen(all, "Dr. Chen")).toBe(true);
-    expect(mentionQueryOpen(all, "dr samuel pat")).toBe(true);
+    expect(mentionQueryOpen(all, "dr samuel pate")).toBe(true);
   });
 
   it("closes once a third word starts after words that match nobody, or on a leading space", () => {
@@ -172,5 +173,26 @@ describe("the other groups' sections", () => {
   it("keep the popup open for a third word when the words before it match another group's", () => {
     expect(mentionQueryOpen(all, "Dr. Grace Lind")).toBe(false);
     expect(mentionQueryOpen(all, "Dr. Grace Lind", [lou])).toBe(true);
+  });
+});
+
+describe("memberMentionOptions", () => {
+  const judy = { userId: "j", name: "Judy Núñez" };
+  const jules = { userId: "k", name: "Jules Park" };
+  const nameless = { userId: "n", name: null };
+
+  it("lists members matching every typed word, case and accents ignored, by name; never a nameless one", () => {
+    expect(memberMentionOptions([jules, nameless, judy], "").map((o) => o.id)).toEqual(["j", "k"]);
+    expect(memberMentionOptions([jules, judy], "ju nun").map((o) => o.label)).toEqual(["Judy Núñez"]);
+    expect(memberMentionOptions([jules, judy], "ju", 1).map((o) => o.id)).toEqual(["j"]);
+  });
+
+  it("comes after the providers and before the add row in the popup, only when given; a matching member keeps it open", () => {
+    const kinds = (members?: readonly { userId: string; name: string | null }[]) =>
+      mentionChoices([jose], "jo", { canAdd: true, members }).map((c) => c.kind);
+    expect(kinds([{ userId: "m", name: "Jo March" }])).toEqual(["provider", "member", "add"]);
+    expect(kinds()).toEqual(["provider", "add"]);
+    expect(mentionQueryOpen([], "Judy Núñez said", [], [judy])).toBe(true);
+    expect(mentionQueryOpen([], "Judy Núñez said")).toBe(false);
   });
 });

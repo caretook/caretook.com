@@ -1,14 +1,8 @@
-import type {
-  CtaBandContent,
-  FeatureGridContent,
-  GalleryContent,
-  HeroContent,
-  PageMeta,
-  PromiseContent,
-  StepsContent,
-  WaitlistBandContent,
-} from "../sections/types";
+import { BRAND } from "../../../components/brand/name";
+
+import type { HeroContent, PageMeta, TourContent, WaitlistDialogContent } from "../sections/types";
 import { MARKETING_LINKS } from "../site/pages";
+import { HOME_PRICE_PROMISE, PRICE_HEADLINE } from "../site/price";
 
 /**
  * Home page copy (draft: the user edits it). Change the words here; the
@@ -16,123 +10,95 @@ import { MARKETING_LINKS } from "../site/pages";
  */
 export const homeContent = {
   meta: {
-    title: "Caretook: keep track of someone's care, together",
+    title: `${BRAND.name}: ${BRAND.tagline}`,
     description:
-      "A shared place for a family to keep track of a loved one's care: daily notes, symptoms and vitals, and visits. On any phone, even offline. Free while in early access.",
+      "Caretook, the free shared care journal: a place to keep track of a loved one's care, with daily notes, symptoms and vitals, medications and visits. On any phone, even offline.",
   } satisfies PageMeta,
 
   hero: {
-    eyebrow: "Free while in early access",
-    heading: "Keep track of someone's care, together.",
-    lead: "Caretook is a shared place for a family to keep track of a loved one's care: what happened today, symptoms and vitals, notes from visits, and soon medications and providers. Everyone sees the same thing, on any phone, even offline.",
+    // The lockup: the full logo (name and tagline, from `BRAND`) is the h1 and
+    // the descriptor sits under it. The share image (public/og-default.svg)
+    // and its alt (site/meta.ts) say the same words.
+    lockup: {
+      descriptor: "A family care journal, made by caregivers who've been there.",
+      link: ["made by", "caregivers who've been there"],
+    },
+    lead: "How they slept, what the doctor said, which medication changed: write it down once and everyone helping can see it. Nobody has to retell the story three times.",
     primary: { label: "Join the waitlist", href: MARKETING_LINKS.waitlist },
     secondary: { label: "Have an access code?", href: MARKETING_LINKS.join },
   } satisfies HeroContent,
 
-  helps: {
-    id: "what-it-helps-with",
-    heading: "What Caretook helps with",
-    intro: "The things families end up texting each other about, in one calm place.",
-    items: [
-      {
-        icon: "timeline",
-        title: "One shared timeline",
-        body: "Log what happened today, a symptom, a reading or a visit in a few taps. Everyone in the family sees the same timeline, in order.",
-      },
-      {
-        icon: "notes",
-        title: "Notes written together",
-        body: "Take notes at an appointment while your brother adds what he heard on the phone. You both see the note as it's written.",
-      },
-      {
-        icon: "vitals",
-        title: "Vitals at a glance",
-        body: "Blood pressure, temperature, weight, sleep and more, with the latest readings always at the top.",
-      },
-      {
-        icon: "family",
-        title: "Family, with the right access",
-        body: "Caretakers can add and edit. Viewers can follow along without changing anything.",
-      },
-    ],
-  } satisfies FeatureGridContent,
-
-  gallery: {
+  tour: {
     id: "see-it",
-    heading: "See it on a phone",
-    intro: "Real screens from Caretook, filled with made-up family data.",
-    shots: [
+    heading: "A look inside Caretook",
+    all: "Explore all features",
+    views: [
       {
-        name: "timeline-rows",
-        alt: "Grandma Pat's timeline: today's entries, with a note about lunch and blood pressure readings, and buttons to add a note, symptom, event or vitals.",
-        caption: "The shared timeline",
+        id: "timeline",
+        label: "Timeline",
+        body: ["See how the day went, from the morning’s blood pressure reading to the last visit."],
+        image: {
+          name: "timeline-rows",
+          alt: "Grandma Edie's timeline: the Today card with her latest blood pressure, the next event, the evening medicines and one overdue todo, then today's entries.",
+        },
       },
       {
-        name: "live-note",
-        alt: "A note titled Cardiology follow-up with notes from the visit and the next steps, and the initials of the other person writing it.",
-        caption: "A note written together",
+        id: "medications",
+        label: "Medications",
+        body: ["See what’s due and mark each dose as given, skipped or refused."],
+        image: {
+          name: "medications",
+          alt: "Grandma Edie's medication schedule for today: the Morning and Evening med times, each with a Given all button, an eye drop at bedtime, and acetaminophen as needed.",
+        },
       },
       {
-        name: "members",
-        alt: "A care group's members: an owner, a caretaker and a viewer, each with their role.",
-        caption: "Family, with the right access",
+        id: "planner",
+        label: "Planner",
+        body: ["Keep visits and tasks in one place, with a name next to each one."],
+        image: {
+          name: "planner",
+          alt: "The Planner's upcoming list: today's and tomorrow's todos together with a weekly walking group event at the senior center.",
+        },
+      },
+      {
+        id: "jot",
+        label: "Jot",
+        body: [
+          "Write one line about a walk and a blood pressure reading. Jot turns it into two entries for you to review.",
+        ],
+        image: {
+          name: "quick-entry",
+          alt: "Jot with one typed line, read as two entries to save: a note about walking to the mailbox with the walker and a blood pressure reading of 128/76.",
+        },
       },
     ],
-  } satisfies GalleryContent,
+  } satisfies TourContent,
 
-  steps: {
-    id: "how-it-works",
-    heading: "How it works",
-    items: [
-      {
-        title: "Start a care group",
-        body: "One shared space for the person you care for.",
-      },
-      {
-        title: "Invite family",
-        body: "Add only the people your loved one agrees to share with, as caretakers or viewers.",
-      },
-      {
-        title: "Log from any phone",
-        body: "Add a note, a symptom or a reading in seconds, even with no signal. It syncs when you're back online.",
-      },
-    ],
-  } satisfies StepsContent,
+  // Beside the promise: the founders' opening sentence (`about/story.ts`) and the link to the rest of it.
+  story: { link: "Our story" },
 
   promise: {
     id: "privacy-promise",
     heading: "Our privacy promise",
-    lead: "Your family's health information belongs to your family. The person being cared for comes first.",
-    items: [
-      { icon: "noAds", title: "No ads", body: "We never show ads, and never will." },
-      { icon: "notSold", title: "Never sold", body: "We don't sell or rent your information to anyone." },
-      {
-        icon: "noTrackers",
-        title: "No trackers",
-        body: "No advertising or analytics tools can see your care data.",
-      },
-      {
-        icon: "noAiTraining",
-        title: "Not for AI training",
-        body: "Any AI provider we use may not keep your data or train on it.",
-      },
-      { icon: "delete", title: "Yours to delete", body: "You can delete your data whenever you want." },
-    ],
-  } satisfies PromiseContent,
+    body: "Your care journal belongs to your family, not to us. Download a copy or delete it whenever you choose. No ads or trackers. We never sell your information or use your care notes to train AI.",
+    policy: "Read our privacy policy",
+  },
 
-  earlyAccess: {
-    id: "early-access",
-    heading: "Free while in early access",
-    body: "Caretook is invitation-only while we build it with the first families. It's free during early access, and if that ever changes, you'll hear from us first.",
-    actions: [],
-  } satisfies CtaBandContent,
+  // The price band: home's own promise, `HOME_PRICE_PROMISE` (site/price.ts); the FAQ's cost answer reads `PRICE_PROMISE`.
+  price: {
+    id: "free-for-families",
+    heading: PRICE_HEADLINE,
+    body: HOME_PRICE_PROMISE,
+  },
 
   waitlist: {
     id: "waitlist",
-    heading: "Join the waitlist",
-    body: "We're letting families in a few at a time. Leave your email and we'll tell you when there's room for yours. We won't send you anything else.",
+    heading: "Help shape Caretook",
+    body: "Try Caretook with your family and tell us what could work better. We'll tell you when there's room for your family. We won't send you anything else.",
+    close: "Close",
     form: {
       email: { label: "Email" },
+      optional: "Optional",
       firstName: { label: "First name" },
       caringFor: { label: "Who do you care for?", none: "Choose one" },
       heardFrom: { label: "How did you hear about Caretook?" },
@@ -143,8 +109,7 @@ export const homeContent = {
         body: "We'll email you when there's room for your family. If you signed up before, we've updated your details.",
       },
     },
-    actions: [{ label: "Have an access code?", href: MARKETING_LINKS.join }],
-  } satisfies WaitlistBandContent,
+  } satisfies WaitlistDialogContent,
 };
 
 export type HomeContent = typeof homeContent;

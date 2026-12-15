@@ -1,5 +1,5 @@
 import { createAuthClient } from "better-auth/client";
-import { emailOTPClient, jwtClient, magicLinkClient } from "better-auth/client/plugins";
+import { emailOTPClient, jwtClient, magicLinkClient, twoFactorClient } from "better-auth/client/plugins";
 
 /**
  * Browser auth client. On the web it uses same-origin cookies; pass
@@ -12,7 +12,8 @@ export const createCaretookAuthClient = (baseURL?: string) =>
     // The global fetch at each request, not at creation (Better Auth's
     // default), so a component test's stubbed network reaches it too.
     fetchOptions: { customFetchImpl: (input, init) => fetch(input, init) },
-    plugins: [jwtClient(), magicLinkClient(), emailOTPClient()],
+    // No `onTwoFactorRedirect`: the sign-in page reads `twoFactorRedirect` itself.
+    plugins: [jwtClient(), magicLinkClient(), emailOTPClient(), twoFactorClient()],
   });
 
 export type CaretookAuthClient = ReturnType<typeof createCaretookAuthClient>;

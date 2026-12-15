@@ -1,10 +1,19 @@
 import type { FormEvent, ReactNode } from "react";
+import type { Language } from "@caretook/data/language";
+import type { FieldControl, FieldKind } from "~/components/ui/plain";
 import type { FieldCopy, FormThanksContent } from "./types";
 import type { FormFailure } from "./forms";
 
-import { HONEYPOT_FIELD } from "@caretook/data/schema";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { I18nContext } from "react-i18next";
+import { publicForms } from "@caretook/data/i18n";
+import { pageText } from "~/lib/i18n/language";
+import { useActiveText, useLanguage, useText } from "~/lib/i18n/useText";
+import { formString } from "~/lib/core/form";
+import { Button, Field, Notice } from "~/components/ui/plain";
 import { formFailure } from "./forms";
+import { FORM_SURFACE } from "./look";
+import { HONEYPOT_FIELD } from "@caretook/data/domain";
 
 // The marketing site's public forms' shared parts: the submit state (with
 // the time on the page and the honeypot), fields with labels and linked
@@ -18,18 +27,36 @@ type FormState = { status: "idle" | "sending" | "sent"; failure: FormFailure | n
 /**
  * A public form's submit: one request at a time, the time since the form
  * appeared and the honeypot's value passed to `send`, then the thanks or
- * what went wrong. After a failure, focus moves to the first field in error.
+ * what went wrong, in the page's `language` whatever the device's (its text
+ * loads with the form). After a failure, focus moves to the first field in error.
  */
-export function usePublicForm(send: (form: FormData, guard: SubmitGuard) => Promise<unknown>) {
+export function usePublicForm(
+  send: (form: FormData, guard: SubmitGuard) => Promise<unknown>,
+  language: Language,
+) {
   const shownAt = useRef<number | null>(null);
   // The form last submitted (set in the handler), so focus can move into it after a failure.
   const submitted = useRef<HTMLFormElement | null>(null);
   const [state, setState] = useState<FormState>({ status: "idle", failure: null });
+  // Renders the form's own words again once the page's language's text is here (after a move from another page).
+  const [, setTextHere] = useState(false);
 
   // From hydration: a prerendered form can't be submitted through us before then.
   useEffect(() => {
     shownAt.current = Date.now();
   }, []);
+
+  // Fetched now, not at a failure, so a send that fails offline still has its words.
+  useEffect(() => {
+    let live = true;
+    pageText(language).then(
+      () => live && setTextHere(true),
+      (e: unknown) => console.warn("Couldn't load the page's text", e),
+    );
+    return () => {
+      live = false;
+    };
+  }, [language]);
 
   useEffect(() => {
     if (!state.failure) return;
@@ -41,19 +68,23 @@ export function usePublicForm(send: (form: FormData, guard: SubmitGuard) => Prom
     if (state.status === "sending") return;
     submitted.current = event.currentTarget;
     const form = new FormData(event.currentTarget);
-    const website = form.get(HONEYPOT_FIELD);
     const guard = {
-      website: typeof website === "string" ? website : "",
+      website: formString(form, HONEYPOT_FIELD),
       elapsedMs: shownAt.current === null ? 0 : Math.max(0, Date.now() - shownAt.current),
     };
     setState({ status: "sending", failure: null });
     send(form, guard).then(
       () => setState({ status: "sent", failure: null }),
-      (error: unknown) => setState({ status: "idle", failure: formFailure(error) }),
+      (error: unknown) =>
+        // Without the page's text (it couldn't load) the failure shows in English.
+        pageText(language)
+          .catch((e: unknown) => console.warn("Couldn't load the page's text", e))
+          .then(() => setState({ status: "idle", failure: formFailure(error, language) })),
     );
   };
 
   return {
+    language,
     onSubmit,
     sending: state.status === "sending",
     sent: state.status === "sent",
@@ -62,39 +93,34 @@ export function usePublicForm(send: (form: FormData, guard: SubmitGuard) => Prom
   };
 }
 
-const CONTROL = "w-full text-lg";
-
 type FieldProps = {
   name: string;
   copy: FieldCopy;
   error?: string;
   required?: boolean;
-  children: (control: { id: string; describedBy: string | undefined; invalid: boolean }) => ReactNode;
 };
 
-/** A label, its control, an optional hint and an error linked to the control. */
-function FieldShell({ name, copy, error, required, children }: FieldProps) {
-  const id = `${useId()}-${name}`;
-  const hintId = copy.hint ? `${id}-hint` : undefined;
-  const errorId = error ? `${id}-error` : undefined;
-  const describedBy = [hintId, errorId].filter(Boolean).join(" ") || undefined;
+/** The kit's field at the site's larger text size: a label, its control, a hint and a linked error. */
+function FieldShell({
+  name,
+  copy,
+  error,
+  required,
+  kind,
+  children,
+}: FieldProps & { kind: FieldKind; children: (control: FieldControl) => ReactNode }) {
   return (
-    <div className="flex flex-col gap-1.5" data-field={name}>
-      <label htmlFor={id} className="font-medium">
-        {copy.label}
-        {!required && <span className="font-normal text-base-content/70"> (optional)</span>}
-      </label>
-      {children({ id, describedBy, invalid: !!error })}
-      {copy.hint && (
-        <p id={hintId} className="text-base text-base-content/70">
-          {copy.hint}
-        </p>
-      )}
-      {error && (
-        <p id={errorId} className="text-base text-error" data-field-error>
-          {error}
-        </p>
-      )}
+    <div data-field={name}>
+      <Field
+        kind={kind}
+        className="text-base"
+        label={copy.label}
+        required={required}
+        help={copy.hint}
+        error={error}
+      >
+        {(control) => children({ ...control, className: `${control.className} text-lg` })}
+      </Field>
     </div>
   );
 }
@@ -104,43 +130,28 @@ export function TextField({
   autoComplete,
   maxLength,
   ...field
-}: Omit<FieldProps, "children"> & { type?: "text" | "email"; autoComplete?: string; maxLength?: number }) {
+}: FieldProps & { type?: "text" | "email"; autoComplete?: string; maxLength?: number }) {
   return (
-    <FieldShell {...field}>
-      {({ id, describedBy, invalid }) => (
+    <FieldShell {...field} kind="input">
+      {(control) => (
         <input
-          id={id}
+          {...control}
           name={field.name}
           type={type}
           required={field.required}
           autoComplete={autoComplete}
           maxLength={maxLength}
-          aria-invalid={invalid || undefined}
-          aria-describedby={describedBy}
-          className={`input ${invalid ? "input-error" : ""} ${CONTROL}`}
         />
       )}
     </FieldShell>
   );
 }
 
-export function TextAreaField({
-  maxLength,
-  ...field
-}: Omit<FieldProps, "children"> & { maxLength?: number }) {
+export function TextAreaField({ maxLength, ...field }: FieldProps & { maxLength?: number }) {
   return (
-    <FieldShell {...field}>
-      {({ id, describedBy, invalid }) => (
-        <textarea
-          id={id}
-          name={field.name}
-          required={field.required}
-          maxLength={maxLength}
-          rows={6}
-          aria-invalid={invalid || undefined}
-          aria-describedby={describedBy}
-          className={`textarea ${invalid ? "textarea-error" : ""} ${CONTROL}`}
-        />
+    <FieldShell {...field} kind="textarea">
+      {(control) => (
+        <textarea {...control} name={field.name} required={field.required} maxLength={maxLength} rows={6} />
       )}
     </FieldShell>
   );
@@ -150,19 +161,11 @@ export function SelectField({
   none,
   options,
   ...field
-}: Omit<FieldProps, "children"> & { none: string; options: { value: string; label: string }[] }) {
+}: FieldProps & { none: string; options: { value: string; label: string }[] }) {
   return (
-    <FieldShell {...field}>
-      {({ id, describedBy, invalid }) => (
-        <select
-          id={id}
-          name={field.name}
-          required={field.required}
-          defaultValue=""
-          aria-invalid={invalid || undefined}
-          aria-describedby={describedBy}
-          className={`select ${invalid ? "select-error" : ""} ${CONTROL}`}
-        >
+    <FieldShell {...field} kind="select">
+      {(control) => (
+        <select {...control} name={field.name} required={field.required} defaultValue="">
           <option value="">{none}</option>
           {options.map((o) => (
             <option key={o.value} value={o.value}>
@@ -180,14 +183,31 @@ export function SelectField({
  * assistive tech, out of the tab order). Bots that fill every field fill it.
  */
 export function Honeypot() {
+  const t = useText(publicForms);
   return (
     <div aria-hidden="true" className="absolute -left-[10000px] h-px w-px overflow-hidden">
       <label>
-        Leave this empty
+        {t("honeypot")}
         <input type="text" name={HONEYPOT_FIELD} tabIndex={-1} autoComplete="off" defaultValue="" />
       </label>
     </div>
   );
+}
+
+/**
+ * The page's language for what is inside, when the device is in another: the
+ * kit's fields say an error in the language they render under, which must not
+ * undo the page's. The page's text is here (`pageText`): loaded at the start
+ * on a translated page's address, with the form after a move to one.
+ */
+function InPageLanguage({ language, children }: { language: Language; children: ReactNode }) {
+  const text = useActiveText();
+  const device = useLanguage();
+  const scoped = useMemo(
+    () => (device === language ? text : text.cloneInstance({ lng: language })),
+    [text, device, language],
+  );
+  return <I18nContext.Provider value={{ i18n: scoped }}>{children}</I18nContext.Provider>;
 }
 
 /**
@@ -198,35 +218,45 @@ export function PublicFormFrame({
   label,
   form,
   thanks,
+  bare,
   children,
 }: {
   label: string;
   form: ReturnType<typeof usePublicForm>;
   thanks: FormThanksContent;
+  /** No surface of its own: it's inside one already (a dialog). */
+  bare?: boolean;
   children: ReactNode;
 }) {
   return (
-    <div className="relative rounded-box bg-base-100 p-5 text-base-content shadow-sm sm:p-7">
-      <div role="status" aria-live="polite" data-form-thanks>
-        {form.sent && (
-          <>
-            <p className="text-xl font-semibold">{thanks.heading}</p>
-            <p className="mt-2 leading-relaxed text-base-content/80">{thanks.body}</p>
-          </>
+    <InPageLanguage language={form.language}>
+      <div className={bare ? "relative" : `relative ${FORM_SURFACE}`}>
+        <div role="status" aria-live="polite" data-form-thanks>
+          {form.sent && (
+            <>
+              <p className="text-xl font-semibold">{thanks.heading}</p>
+              <p className="mt-2 leading-relaxed text-base-content/80">{thanks.body}</p>
+            </>
+          )}
+        </div>
+        {!form.sent && (
+          <form
+            aria-label={label}
+            noValidate
+            onSubmit={form.onSubmit}
+            className={`flex flex-col ${bare ? "gap-4" : "gap-5"}`}
+          >
+            {form.failure && (
+              <Notice tone="error" data-form-error="">
+                {form.failure.message}
+              </Notice>
+            )}
+            {children}
+            <Honeypot />
+          </form>
         )}
       </div>
-      {!form.sent && (
-        <form aria-label={label} noValidate onSubmit={form.onSubmit} className="flex flex-col gap-5">
-          {form.failure && (
-            <p role="alert" className="alert alert-error alert-soft text-base" data-form-error>
-              {form.failure.message}
-            </p>
-          )}
-          {children}
-          <Honeypot />
-        </form>
-      )}
-    </div>
+    </InPageLanguage>
   );
 }
 
@@ -234,14 +264,24 @@ export function SubmitButton({
   sending,
   label,
   sendingLabel,
+  block,
 }: {
   sending: boolean;
   label: string;
   sendingLabel: string;
+  /** As wide as the form. */
+  block?: boolean;
 }) {
   return (
-    <button type="submit" className="btn btn-primary btn-lg self-start" aria-disabled={sending || undefined}>
+    <Button
+      type="submit"
+      variant="primary"
+      size="lg"
+      block={block}
+      className={block ? undefined : "self-start"}
+      aria-disabled={sending || undefined}
+    >
       {sending ? sendingLabel : label}
-    </button>
+    </Button>
   );
 }

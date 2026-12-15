@@ -1,21 +1,18 @@
-import type { TodoRuleFields } from "@caretook/data/schema";
+import type { Words } from "@caretook/data/i18n";
+import type { TodoTree, TreeTodo } from "./todoTreeView";
 
-import { assigneeOf, localDate, todoOrder, todoState } from "@caretook/data/schema";
-import { dayHeading } from "./todoDisplay";
+import { todos as todoText } from "@caretook/data/i18n";
+import type { TodoRuleFields } from "@caretook/data/domain";
+import { assigneeOf, localDate, todoState, dayHeading } from "@caretook/data/domain";
+import { activeWords } from "~/lib/i18n/useWords";
 
 // The todo list's shape (pure; web:unit tests it): which todos the
 // Everyone / Mine / Unassigned filter shows, its default, and the sections
-// (Overdue, Today, a day per later day, No due date) in list order.
+// of trees (Overdue, Today, a day per later day, No due date) in list order.
 
 /** The "Assigned to" filter's choices, in menu order (Everyone first: the default). */
 export const TODO_WHO = ["everyone", "mine", "unassigned"] as const;
 export type TodoWho = (typeof TODO_WHO)[number];
-
-export const WHO_LABELS: Record<TodoWho, string> = {
-  mine: "Mine",
-  unassigned: "Unassigned",
-  everyone: "Everyone",
-};
 
 /** The filter's URL param. */
 export const WHO_PARAM = "who";
@@ -26,19 +23,34 @@ export const parseWho = (search: string): TodoWho | null => {
   return (TODO_WHO as readonly (string | null)[]).includes(value) ? (value as TodoWho) : null;
 };
 
-/** `search` with the filter set to `who`. */
-export const setWho = (search: string, who: TodoWho) => {
-  const params = new URLSearchParams(search);
-  params.set(WHO_PARAM, who);
-  return `?${params.toString()}`;
-};
+/** The list's quick text filter's URL param (the search box; never a filter in the menu). */
+export const TODO_QUERY_PARAM = "q";
 
-/** `search` without `?who=` (the list's default, Everyone). */
-export const clearWho = (search: string) => {
+/** `?q=` from a search string, trimmed ("" for none). */
+export const todoQueryOf = (search: string) =>
+  (new URLSearchParams(search).get(TODO_QUERY_PARAM) ?? "").trim();
+
+/** `search` with `q` as its text (trimmed; empty drops `?q=`), the rest kept. */
+export const setTodoQuery = (search: string, q: string) => {
   const params = new URLSearchParams(search);
-  params.delete(WHO_PARAM);
+  if (q.trim()) params.set(TODO_QUERY_PARAM, q.trim());
+  else params.delete(TODO_QUERY_PARAM);
   const rest = params.toString();
   return rest ? `?${rest}` : "";
+};
+
+/** What an empty open list says, naming the filter, the tag and the text on. */
+export const emptyTodosText = (
+  who: TodoWho,
+  q = "",
+  tagName?: string | null,
+  words: Words = activeWords(),
+) => {
+  const t = words.of(todoText);
+  const text = q.trim();
+  if (tagName && text) return t(`empty.${who}.tagText`, { tag: tagName, text });
+  if (tagName) return t(`empty.${who}.tag`, { tag: tagName });
+  return text ? t(`empty.${who}.text`, { text }) : t(`empty.${who}.plain`);
 };
 
 /** The filter with no `?who=`: Everyone, always (Mine and Unassigned narrow it). */
@@ -64,38 +76,37 @@ export type TodoSection<T> = {
   /** "overdue", "today", "YYYY-MM-DD" (a later day) or "undated". */
   key: string;
   label: string;
-  todos: T[];
+  trees: TodoTree<T>[];
 };
 
-/** Open todos in sections, in list order (`todoOrder`); empty sections are left out. */
-export const todoSections = <T extends TodoRuleFields>(
-  todos: readonly T[],
+/**
+ * Open trees (`todoTrees`, in list order) in sections, each under its lead's
+ * (its most urgent open shown todo's) Overdue, Today, day or No due date;
+ * empty sections are left out, and so is a tree with nothing open shown. A
+ * subtask never sections alone: it's in its tree.
+ */
+export const todoSections = <T extends TreeTodo>(
+  trees: readonly TodoTree<T>[],
   now: Date | number,
   timeZone: string,
+  words: Words = activeWords(),
 ): TodoSection<T>[] => {
   const today = localDate(now, timeZone);
   const sections: TodoSection<T>[] = [];
-  for (const todo of todoOrder(
-    todos.filter((t) => !t.doneAt),
-    now,
-    timeZone,
-  )) {
-    const state = todoState(todo, now, timeZone);
-    const key = state === "upcoming" ? todo.dueOn! : state;
+  for (const tree of trees) {
+    if (!tree.lead) continue;
+    const state = todoState(tree.lead, now, timeZone);
+    const key = state === "upcoming" ? tree.lead.dueOn! : state;
     let section = sections.at(-1);
     if (section?.key !== key) {
       const label =
-        state === "overdue"
-          ? "Overdue"
-          : state === "today"
-            ? "Today"
-            : state === "undated"
-              ? "No due date"
-              : dayHeading(key, today);
-      section = { key, label, todos: [] };
+        state === "overdue" || state === "today" || state === "undated"
+          ? words.of(todoText)(`section.${state}`)
+          : dayHeading(key, today, words);
+      section = { key, label, trees: [] };
       sections.push(section);
     }
-    section.todos.push(todo);
+    section.trees.push(tree);
   }
   return sections;
 };

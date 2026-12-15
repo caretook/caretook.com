@@ -1,0 +1,60 @@
+{
+  "ownTests": "\\.(int\\.test\\.ts|browser\\.test\\.tsx)$",
+  "suite": {
+    "tier": "full",
+    "rules": [
+      { "match": "^packages/data/src/db/migrations/", "why": "a migration" },
+      { "match": "^packages/data/(scripts|src)/.*seed", "flags": "i", "why": "seeds" },
+      { "match": "^powersync/sync-config\\.yaml$", "why": "the sync config" },
+      { "match": "^pnpm-lock\\.yaml$", "why": "the lockfile" },
+      { "match": "(^|/)package\\.json$", "why": "a package.json" },
+      { "match": "^vitest\\.config\\.ts$", "why": "the Vitest config" },
+      {
+        "match": "^\\.github/(workflows/(ci|chromium-image)\\.yml$|actions/)",
+        "why": "the CI workflow, its image or its actions"
+      },
+      { "match": "^scripts/ci/", "why": "scripts/ci" }
+    ]
+  },
+  "byPath": [
+    { "match": "^apps/", "tier": "components", "why": "app code" },
+    { "match": "^packages/", "tier": "integration", "why": "server code" },
+    {
+      "match": "^scripts/build/(service-worker|manifest|chunks|budget|check)\\.(?!test\\.)",
+      "tier": "full",
+      "why": "the web build and its budget"
+    },
+    { "match": "^scripts/build/", "tier": "unit", "why": "a build script (unit-tested)" },
+    { "match": "^scripts/deploy/", "tier": "unit", "why": "a deploy script (unit-tested)" },
+    {
+      "match": "^\\.github/workflows/",
+      "tier": "unit",
+      "why": "a workflow CI doesn't run (its tests are under scripts/deploy)"
+    }
+  ],
+  "browserHarness": {
+    "tier": "integration",
+    "paths": [
+      "scripts/project/serve.sh",
+      "scripts/project/browser-run.sh",
+      "scripts/project/browser-run.test.mjs",
+      "scripts/project/checks",
+      "scripts/project/check-areas.d",
+      "scripts/project/check-areas.mjs",
+      "scripts/browser-checks"
+    ]
+  },
+  "tooling": ["scripts/hooks.test.mjs", ".gitattributes"],
+  "reachesCode": [
+    { "match": "^(packages/[^/]+|apps/web)/test/", "why": "test setup" },
+    { "match": "(^|/)vite\\.config\\.[^/]+$", "why": "a Vite config" },
+    { "match": "(^|/)tsconfig[^/]*\\.json$", "why": "a TypeScript config" },
+    { "match": "^pnpm-workspace\\.yaml$", "why": "the pnpm workspace" },
+    { "match": "(^|/)eslint\\.config\\.[^/]+$", "why": "the ESLint config" },
+    { "match": "^scripts/eslint/", "why": "the ESLint rules" },
+    {
+      "match": "(^|/)(\\.prettierrc(\\.[^/]+)?|prettier\\.config\\.[^/]+|\\.prettierignore)$",
+      "why": "the Prettier config"
+    }
+  ]
+}

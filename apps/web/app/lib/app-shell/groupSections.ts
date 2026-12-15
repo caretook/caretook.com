@@ -1,6 +1,8 @@
 import type { LucideIcon } from "lucide-react";
 
-import { CalendarCheck, History, Pill, Stethoscope } from "lucide-react";
+import { frame } from "@caretook/data/i18n";
+import { CalendarCheck, Pill, Stethoscope } from "lucide-react";
+import { TimelineIcon } from "~/components/shell/TimelineIcon";
 import { appUrls } from "./appUrls";
 
 /**
@@ -12,12 +14,14 @@ import { appUrls } from "./appUrls";
  * ordered list: the order is the order on screen, and later PRDs append
  * (additive registry rule; never reorder).
  *
- * One deliberate exception (tasks-2): Upcoming and Tasks were merged into
- * Planner, which took Upcoming's place, and Tasks' entry was removed. Planner
- * also claims `/todos…` (its Todos tab and a todo's page and sheets).
+ * Two deliberate exceptions: Upcoming and Tasks were merged into Planner,
+ * and Tasks' entry was removed; Planner also claims `/todos…` (its Todos tab
+ * and a todo's page and sheets). And on the user's word (B-1129) the order
+ * is Timeline, Planner, Medications, Providers.
  */
 export type GroupSection = {
   id: string;
+  /** Its name in English. The screen shows `frame`'s `sections.<id>`. */
   label: string;
   icon: LucideIcon;
   /** The section's own page. */
@@ -32,36 +36,39 @@ export type GroupSection = {
 /** True when `subpath` is `segment` itself or anything under it. */
 const under = (subpath: string, segment: string) => subpath === segment || subpath.startsWith(`${segment}/`);
 
-export const GROUP_SECTIONS: readonly GroupSection[] = [
+/** A section of the registry: its id names its words (`frame`'s `sections`). */
+export type FrameSection = GroupSection & { id: "timeline" | "planner" | "medications" | "providers" };
+
+export const GROUP_SECTIONS: readonly FrameSection[] = [
   {
     id: "timeline",
-    label: "Timeline",
-    icon: History,
+    label: frame.text.sections.timeline,
+    icon: TimelineIcon,
     path: (groupId) => appUrls.timeline(groupId),
     // An entry's page is part of the timeline.
     match: (subpath) => under(subpath, "/timeline") || under(subpath, "/entries"),
   },
   {
-    id: "providers",
-    label: "Providers",
-    icon: Stethoscope,
-    path: (groupId) => appUrls.providers(groupId),
-    match: (subpath) => under(subpath, "/providers"),
+    id: "planner",
+    label: frame.text.sections.planner,
+    icon: CalendarCheck,
+    path: (groupId) => appUrls.planner(groupId),
+    // Its Past tab, its Todos tab, and a todo's page and sheets.
+    match: (subpath) => under(subpath, "/planner") || under(subpath, "/todos"),
   },
   {
     id: "medications",
-    label: "Medications",
+    label: frame.text.sections.medications,
     icon: Pill,
     path: (groupId) => appUrls.medicationSchedule(groupId),
     match: (subpath) => under(subpath, "/medications"),
   },
   {
-    id: "planner",
-    label: "Planner",
-    icon: CalendarCheck,
-    path: (groupId) => appUrls.planner(groupId),
-    // Its Past tab, its Todos tab, and a todo's page and sheets.
-    match: (subpath) => under(subpath, "/planner") || under(subpath, "/todos"),
+    id: "providers",
+    label: frame.text.sections.providers,
+    icon: Stethoscope,
+    path: (groupId) => appUrls.providers(groupId),
+    match: (subpath) => under(subpath, "/providers"),
   },
 ];
 
@@ -106,11 +113,11 @@ export function sectionCurrent(
 }
 
 /**
- * Whether the phone tab bar is hidden: outside the group, and on an entry's
- * page (`/entries/:id`, `/entries/new`), so the editor and the keyboard get
- * the whole screen.
+ * Whether the phone tab bar is hidden: on an entry's page (`/entries/:id`,
+ * `/entries/new`), so the editor and the keyboard get the whole screen. Which
+ * pages outside the group have a bar is the frame's (`useFrameGroup`).
  */
 export function isTabBarHidden(pathname: string, groupId: string): boolean {
   const subpath = groupSubpath(pathname, groupId);
-  return subpath === null || under(subpath, "/entries");
+  return subpath !== null && under(subpath, "/entries");
 }

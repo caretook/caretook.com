@@ -1,32 +1,39 @@
-import type { AssistantAction, NoteMention } from "@caretook/data/schema";
+import type { AssistantAction, DoseDetails, BatchDose, TimelineEntryContent } from "@caretook/data/schema";
 import type { ActionResult, FieldIssue } from "../core/api";
 import type { SyncDb } from "../sync/index";
-import type { PassRow } from "../medications/medicationPasses.sync";
-import type { MedicationRow, RecipientRow } from "../medications/medications.sync";
+import type { DeviceRow } from "../sync/schema";
+import type { MedicationRow } from "../medications/medications.sync";
 import type { ProviderRow } from "../providers/providers.sync";
-import type { EntryRow } from "../timeline/timeline.sync";
 
+import { isLoggerRole, isWriterRole } from "@caretook/data/permissions";
 import { eq } from "drizzle-orm";
 import {
+  actionDocument,
+  asNeededGivenThen,
   assistantActionZSchema,
-  encodeNoteDoc,
   entryProviderId,
-  noteDocFromText,
+  isIntervalTiming,
+  isSymptomDetails,
+  nothingAtThatTime,
+  nothingLeftToday,
   timelineEntryContentZSchema,
 } from "@caretook/data/schema";
-import { duePasses, givenAllWrites } from "../medications/duePasses";
-import {
-  dosesSinceQuery,
-  dueMedicationsQuery,
-  duePassesQuery,
-  toDueDoses,
-  yesterdayStart,
-} from "../medications/dueDoses.sync";
-import { doseRows, medicationQuery, recipientQuery, toMedication } from "../medications/medications.sync";
-import { toPasses } from "../medications/medicationPasses.sync";
+import { refuse } from "../core/api";
+import { loadDueDoses, passHasCurrentMedications, toDueDosesInput } from "../medications/dueDoses.sync";
+import { claimDoseIds, doseRows, medicationQuery, toMedication } from "../medications/medications.sync";
 import { providerQuery, toProvider } from "../providers/providers.sync";
-import { noteDocuments, noteUpdates, todos, timelineEntries, timelineEntryProviders } from "../sync/schema";
+import { linkTimes } from "../providers/entryProviders";
+import {
+  noteDocuments,
+  noteUpdates,
+  todos,
+  timelineEntries,
+  timelineEntryProviders,
+  timelineEntryTodos,
+} from "../sync/schema";
+import { entryTodoRow } from "../todos/entryTodos.sync";
 import { plannedTodo } from "../todos/todos.sync";
+import { addSymptomTypeIn } from "../timeline/symptomTypes.sync";
 import {
   contentColumns,
   forbidden,
@@ -35,8 +42,13 @@ import {
   invalid,
   nowTimestamp,
   readRows,
-  WRITER_ROLES,
+  symptomTypeColumn,
+  withSymptomName,
 } from "../timeline/timeline.sync";
+import type { NoteMention } from "@caretook/data/domain";
+import { encodeNoteDoc, noteDocFromText } from "@caretook/data/domain";
+import { givenInBatch } from "@caretook/data/schema";
+import { doseSlotWritten, repeatsDose } from "./doseSlotWritten";
 
 // Carrying out assistant actions (quick entry's cards) on this device: every
 // action in ONE local transaction, so a line is saved whole or not at all,
@@ -44,19 +56,26 @@ import {
 // row is checked as the forms' own writes check it (`createEntry`,
 // `logDose`, `materializeLiveEntry`, `linkProvider`): the shared content
 // schemas, the writer role, no future time on a past-only kind, a live
-// medication or provider in the group. A pass (`givePass`) is the medication
-// strip's Given all: the doses `givenAllWrites` plans for the pass's open
-// slots on its day, as one round. A todo (`addTodo`) is checked as
+// medication or provider in the group. A scheduled dose names the slot it's
+// written against (`doseSlotWritten`: the nearest, given or not; an interval's
+// instance, after the batch's earlier doses), as the server's quick entry names
+// it, and takes the slot's id as the server gives it: random when a row has it,
+// unless that row is the same answer for the same slot saying nothing different
+// (`repeatsDose`), which the line then answers with, writing nothing. A pass (`givePass`) is the medication
+// strip's Given all by name: the doses `givenInBatch` plans for the open slots
+// of the round its moment is for, as one round. A todo (`addTodo`) is checked as
 // `createTodo` checks it (`plannedTodo`) and written in the same transaction;
-// it isn't an entry. A refused action refuses the batch, naming the action
-// it was.
+// it isn't an entry. Its `eventId` is written as a link row
+// (`timeline_entry_todo`). A symptom adds its name's catalog row when the group
+// has none, and a deleted name saves as its replacement (`addSymptomTypeIn`). A refused action refuses the batch, naming
+// the action it was.
 
 export type RunActionsResult =
   | {
       ok: true;
-      /** Every entry (and todo) written, in order (a pass writes one per medication): what Undo removes. */
+      /** Every entry (and todo) written, in order (a pass writes one per medication; a repeated dose none): what Undo removes. */
       ids: string[];
-      /** Each action's entries (an `addTodo`'s todo), in the actions' order. */
+      /** Each action's entries (an `addTodo`'s todo; a repeated dose's: the one already there), in the actions' order. */
       byAction: string[][];
     }
   | { ok: false; error: string; issues: FieldIssue[]; index: number | null };
@@ -65,24 +84,26 @@ type EntryInsert = typeof timelineEntries.$inferInsert;
 
 type Rows =
   | EntryRows
-  /** A todo (not an entry). */
-  | { todo: typeof todos.$inferInsert };
+  /** A repeated dose: the one already on its slot's id, written again by nobody. */
+  | { logged: string }
+  /** A todo (not an entry), and the entry it's linked to. */
+  | { todo: typeof todos.$inferInsert; link?: typeof timelineEntryTodos.$inferInsert };
 
 type EntryRows = {
   entry: EntryInsert;
   /** More entries the action writes with it (a pass's other doses). */
   more?: EntryInsert[];
-  /** A note's or event's live document: a note's text, with its providers mentioned. */
+  /** A note's or event's live document: its text, with the providers it mentions (`actionDocument`). */
   document?: { text: string | null; mentions: NoteMention[] };
   providerIds?: string[];
+  /** A symptom's content: its name is resolved over the catalog in the write (`addSymptomTypeIn`). */
+  symptom?: TimelineEntryContent;
 };
 
 const deviceTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-const refuse = (error: string, index: number | null, issues: FieldIssue[] = []): RunActionsResult => ({
-  ok: false,
-  error,
-  issues,
+const refuseAt = (error: string, index: number | null, issues?: FieldIssue[]): RunActionsResult => ({
+  ...refuse(error, issues),
   index,
 });
 
@@ -146,57 +167,83 @@ const contentOf = (action: Exclude<AssistantAction, { type: "givePass" | "addTod
  * first refusal with the index of the action refused (null when the whole
  * batch is: a viewer, a group with no recipient). Nothing is written unless
  * every action passes. Entries are dated in the device's zone, as the forms
- * date them; an event carries its own.
+ * date them; an event carries its own. `typedTimes`: the indexes of med times
+ * dated by a typed time, refused with nothing to give as their cards warn.
  */
 export const runActions = async (
   db: SyncDb,
   groupId: string,
   actions: readonly unknown[],
-  { timeZone = deviceTimeZone() }: { timeZone?: string } = {},
+  {
+    timeZone = deviceTimeZone(),
+    typedTimes = new Set(),
+  }: { timeZone?: string; typedTimes?: ReadonlySet<number> } = {},
 ): Promise<RunActionsResult> => {
   const group = await groupFor(db, groupId);
-  if (!group?.role || !WRITER_ROLES.includes(group.role))
-    return refuse("You don't have permission to do that.", null);
-  if (!group.recipient) return refuse("This care group has no care recipient yet", null);
+  // Loggers: writers, and an Easy helper (who logs, but adds no todos and
+  // links no providers: those are setup).
+  if (!group || !isLoggerRole(group.role)) return refuseAt("You don't have permission to do that.", null);
+  const writer = isWriterRole(group.role);
+  if (!group.recipient) return refuseAt("This care group has no care recipient yet", null);
   if (!actions.length) return { ok: true, ids: [], byAction: [] };
 
   const now = nowTimestamp();
   const audit = { createdAt: now, updatedAt: now, createdBy: db.userId, updatedBy: db.userId };
   const planned: Rows[] = [];
+  // The doses the batch has planned, logged or a pass's: a later pass is planned with them.
+  const plannedDoses: BatchDose[] = [];
   for (const [index, input] of actions.entries()) {
     const parsed = assistantActionZSchema.safeParse(input);
     if (!parsed.success) {
       const { issues } = invalid(parsed.error) as { issues: FieldIssue[] };
-      return refuse("This card can't be saved as it is.", index, issues);
+      return refuseAt("This card can't be saved as it is.", index, issues);
     }
     const action = parsed.data;
     if (action.type === "givePass") {
-      const doses = await passDoses(db, groupId, action, timeZone);
-      if (!doses.ok) return refuse(doses.error, index, doses.issues);
+      const doses = await passDoses(db, groupId, action, timeZone, plannedDoses, typedTimes.has(index));
+      if (!doses.ok) return refuseAt(doses.error, index, doses.issues);
       const [first, ...more] = doses.rows;
       planned.push({ entry: first!, more });
       continue;
     }
     if (action.type === "addTodo") {
+      if (!writer) return refuseAt("You don't have permission to do that.", index);
       const { type: _type, ...input } = action;
+      // Checked as the form checks it (a live event in the group); the event is a link row.
       const todo = await plannedTodo(db, groupId, input);
-      if (!todo.ok) return refuse(todo.error, index, todo.issues);
-      planned.push({ todo: todo.row });
+      if (!todo.ok) return refuseAt(todo.error, index, todo.issues);
+      const link = input.eventId ? entryTodoRow(db, groupId, input.eventId, todo.row.id) : null;
+      planned.push({ todo: todo.row, ...(link && { link }) });
       continue;
     }
     const content = timelineEntryContentZSchema.safeParse(contentOf(action, timeZone));
     if (!content.success) {
       const { issues } = invalid(content.error) as { issues: FieldIssue[] };
-      return refuse("This card can't be saved as it is.", index, issues);
+      return refuseAt("This card can't be saved as it is.", index, issues);
     }
     const future = futureRefusal(content.data.kind, content.data.occurredAt);
-    if (future && !future.ok) return refuse(future.error, index, future.issues);
+    if (future && !future.ok) return refuseAt(future.error, index, future.issues);
+    let data: TimelineEntryContent = content.data;
+    // A named scheduled dose's slot id, when no row has it; else a random one.
+    let slotId: string | null = null;
 
     if (action.type === "logDose") {
       const [row] = await readRows<MedicationRow>(db, medicationQuery(action.medicationId));
       const medication = row ? toMedication(row) : null;
       if (!medication || medication.deletedAt || medication.groupId !== groupId)
-        return refuse("That medication is gone. It may have been deleted.", index);
+        return refuseAt("That medication is gone. It may have been deleted.", index);
+      // A scheduled dose names the slot it's written against, as the server's quick entry names it.
+      const slot =
+        medication.schedule.type === "asNeeded" ? null : await slotNamed(db, groupId, action, plannedDoses);
+      if (slot && data.kind === "dose") data = { ...data, details: { ...data.details, ...slot.named } };
+      const details = data.details as DoseDetails;
+      const taken = slot?.id ? await slotTaken(db, slot.id) : null;
+      if (taken?.live && repeatsDose(details, taken.details)) {
+        planned.push({ logged: taken.id });
+        continue;
+      }
+      if (slot?.id && !taken) slotId = slot.id;
+      plannedDoses.push({ occurredAt: data.occurredAt, details });
     }
     const providerIds =
       action.type === "addEvent" || action.type === "addNote" ? [...new Set(action.providerIds)] : [];
@@ -205,37 +252,60 @@ export const runActions = async (
       const [row] = await readRows<ProviderRow>(db, providerQuery(providerId));
       const provider = row ? toProvider(row) : null;
       if (!provider || provider.deletedAt || provider.groupId !== groupId)
-        return refuse("That provider is gone. It may have been deleted.", index);
+        return refuseAt("That provider is gone. It may have been deleted.", index);
       mentions.push({ id: provider.id, label: provider.name });
     }
 
-    const id = crypto.randomUUID();
+    const id = slotId ?? crypto.randomUUID();
     planned.push({
       entry: {
         id,
         groupId,
         recipientId: group.recipient.id,
-        kind: content.data.kind,
-        ...contentColumns(content.data),
+        kind: data.kind,
+        ...contentColumns(data),
+        ...symptomTypeColumn(groupId, data),
         cancelledBy: null,
         deletedAt: null,
         ...audit,
       },
       // A note's or event's text is its live document, written with it.
-      // A note mentions its providers in it; both link them.
-      ...(action.type === "addNote" && { document: { text: action.text, mentions } }),
-      ...(action.type === "addEvent" && { document: { text: null, mentions: [] } }),
-      providerIds,
+      ...((action.type === "addNote" || action.type === "addEvent") && {
+        document: actionDocument(action, mentions),
+      }),
+      // An Easy helper's note keeps its mentions in the text, unlinked.
+      providerIds: writer ? providerIds : [],
+      ...(data.kind === "symptom" && isSymptomDetails(data.details) && { symptom: data }),
     });
   }
 
   await db.drizzle.transaction(async (tx) => {
     for (const rows of planned) {
+      if ("logged" in rows) continue;
       if ("todo" in rows) {
         await tx.insert(todos).values(rows.todo);
+        if (rows.link) await tx.insert(timelineEntryTodos).values(rows.link);
         continue;
       }
-      const { entry, more, document, providerIds } = rows;
+      const { more, document, providerIds, symptom } = rows;
+      let { entry } = rows;
+      if (entry.kind === "dose") await claimDoseIds(tx, [entry, ...(more ?? [])]);
+      // A symptom's name joins the catalog in the same write, when it's new;
+      // a deleted name saves as its replacement (as `createEntry`).
+      if (symptom && isSymptomDetails(symptom.details)) {
+        const row = await addSymptomTypeIn(tx, {
+          groupId,
+          name: symptom.details.name,
+          userId: db.userId,
+          now,
+        });
+        const resolved = withSymptomName(symptom, row);
+        entry = {
+          ...entry,
+          details: contentColumns(resolved).details,
+          ...symptomTypeColumn(groupId, resolved, row),
+        };
+      }
       await tx.insert(timelineEntries).values(entry);
       for (const row of more ?? []) await tx.insert(timelineEntries).values(row);
       if (document) {
@@ -263,56 +333,104 @@ export const runActions = async (
           doc.destroy();
         }
       }
-      for (const providerId of providerIds ?? [])
+      const linkedAt = linkTimes(now, providerIds?.length ?? 0);
+      for (const [i, providerId] of (providerIds ?? []).entries())
         await tx.insert(timelineEntryProviders).values({
           id: entryProviderId(entry.id, providerId),
           groupId,
           entryId: entry.id,
           providerId,
           ...audit,
+          createdAt: linkedAt[i],
+          updatedAt: linkedAt[i],
         });
     }
   });
   const byAction = planned.map((p) =>
-    "todo" in p ? [p.todo.id] : [p.entry.id, ...(p.more ?? []).map((r) => r.id)],
+    "logged" in p ? [p.logged] : "todo" in p ? [p.todo.id] : [p.entry.id, ...(p.more ?? []).map((r) => r.id)],
   );
-  return { ok: true, ids: byAction.flat(), byAction };
+  const written = planned.flatMap((p, i) => ("logged" in p ? [] : byAction[i]!));
+  return { ok: true, ids: written, byAction };
 };
 
 /**
- * A pass's Given all, planned for the day `occurredAt` falls on: one dose per
- * slot of the pass nothing has answered yet (`duePasses`, `givenAllWrites`),
- * given then, in one round (joining one already started). Refused when the
- * pass is gone or has nothing left to give.
+ * The slot a scheduled dose logged at its moment is written against, on what
+ * was due then (as `loadDueDoses` reads it) with the doses the batch planned
+ * before it (`doseSlotWritten`): its med time and time, with the slot's id
+ * (null for none), or null for no slot (off schedule).
+ */
+const slotNamed = async (
+  db: SyncDb,
+  groupId: string,
+  action: { medicationId: string; occurredAt: string; status: DoseDetails["status"] },
+  batch: readonly BatchDose[],
+) => {
+  const at = new Date(action.occurredAt);
+  const input = toDueDosesInput(await loadDueDoses(db, groupId, at), at);
+  return doseSlotWritten(input, action, batch);
+};
+
+/** The row on a dose's slot id, live or deleted, with what its dose says; null for none. */
+const slotTaken = async (db: SyncDb, id: string) => {
+  const [row] = await readRows<DeviceRow<typeof timelineEntries, "id" | "deleted_at" | "details">>(db, {
+    sql: "SELECT id, deleted_at, details FROM timeline_entry WHERE id = ?",
+    params: [id],
+  });
+  if (!row) return null;
+  const details = (row.details ? JSON.parse(row.details) : {}) as Partial<
+    Pick<DoseDetails, "status" | "amount" | "note" | "passId" | "scheduledFor">
+  >;
+  return { id: row.id, live: !row.deleted_at, details };
+};
+
+/**
+ * A pass given by name at `occurredAt` (`givenInBatch`): one dose per open slot
+ * of the round that moment is for, given then, in one round (joining one
+ * already started). Refused when the pass is gone or has no medications, or
+ * there's nothing to give: the round is done (or this batch has given it already), there's none today or tomorrow,
+ * or on an interval none is near or a dose wouldn't answer it. Nothing to give
+ * says "at that time" on an interval or at a `typed` time, as the card does. An
+ * as-needed one gives each of its current medications at that moment, whatever
+ * the time, refused only when that minute's round is given already.
  */
 const passDoses = async (
   db: SyncDb,
   groupId: string,
   action: Extract<AssistantAction, { type: "givePass" }>,
   timeZone: string,
+  plannedDoses: BatchDose[],
+  typed: boolean,
 ): Promise<{ ok: true; rows: EntryInsert[] } | { ok: false; error: string; issues: FieldIssue[] }> => {
   const at = new Date(action.occurredAt);
   const future = futureRefusal("dose", action.occurredAt);
   if (future && !future.ok) return future;
-  // What's due on that day (as `loadDueDoses` reads today's).
-  const [recipient, medications, passes] = await Promise.all([
-    readRows<RecipientRow>(db, recipientQuery(groupId)),
-    readRows<MedicationRow>(db, dueMedicationsQuery(groupId)),
-    readRows<PassRow>(db, duePassesQuery(groupId)),
-  ]);
-  const zone = recipient[0]?.time_zone || "UTC";
-  const doses = await readRows<EntryRow>(db, dosesSinceQuery(groupId, yesterdayStart(at, zone)));
-  const rows = { recipient, medications, passes, doses };
+  // What's due then (as `loadDueDoses` reads today's).
+  const rows = await loadDueDoses(db, groupId, at);
   const passRow = rows.passes.find((p) => p.id === action.passId);
   if (!passRow || passRow.deleted_at || passRow.group_id !== groupId)
-    return { ok: false, error: "That pass is gone. It may have been deleted.", issues: [] };
-  const due = toDueDoses(rows, at);
-  const pass = duePasses(due, toPasses(rows.passes)).find((p) => p.passId === action.passId);
-  const name = passRow.name ?? "This pass";
-  if (!pass?.slots.length) return { ok: false, error: `${name} has no medications.`, issues: [] };
-  const writes = givenAllWrites(pass, at).map((w) => ({ ...w, timeZone }));
-  if (!writes.length) return { ok: false, error: `Nothing is left to give in ${name}.`, issues: [] };
-  return doseRows(db, groupId, writes);
+    return { ok: false, error: "That med time is gone. It may have been deleted.", issues: [] };
+  const input = toDueDosesInput(rows, at);
+  const { round, writes: given } = givenInBatch(input, input.passes, action.passId, plannedDoses);
+  const pass = input.passes.find((p) => p.id === action.passId);
+  const name = passRow.name ?? "This med time";
+  const hasMedications = () => passHasCurrentMedications(input.medications, action.passId);
+  // Writes first: one from due can have doses to give with no round today or tomorrow.
+  if (!given.length && !round && !hasMedications())
+    return { ok: false, error: `${name} has no medications.`, issues: [] };
+  if (!given.length) {
+    const error =
+      pass?.timing?.type === "asNeeded"
+        ? asNeededGivenThen(name)
+        : isIntervalTiming(pass?.timing) || typed
+          ? nothingAtThatTime(name)
+          : nothingLeftToday(name);
+    return { ok: false, error, issues: [] };
+  }
+  return doseRows(
+    db,
+    groupId,
+    given.map((w) => ({ ...w, timeZone })),
+  );
 };
 
 /**
@@ -322,19 +440,33 @@ const passDoses = async (
  * refuses the lot.
  */
 export const removeEntries = async (db: SyncDb, ids: readonly string[]): Promise<ActionResult> => {
-  const live: { id: string; groupId: string; todo: boolean }[] = [];
+  const live: { id: string; groupId: string; todo: boolean; mine: boolean }[] = [];
   for (const id of new Set(ids)) {
     // Any kind (doses and medication changes too), so not through `toTimelineEntry`.
-    const [row] = await readRows<{ id: string; group_id: string | null; todo: number }>(db, {
-      sql: `SELECT id, group_id, 0 AS todo FROM timeline_entry WHERE id = ? AND deleted_at IS NULL
-            UNION ALL SELECT id, group_id, 1 AS todo FROM todo WHERE id = ? AND deleted_at IS NULL`,
+    const [row] = await readRows<
+      (
+        | DeviceRow<typeof timelineEntries, "id" | "group_id" | "created_by">
+        | DeviceRow<typeof todos, "id" | "group_id" | "created_by">
+      ) & { todo: number }
+    >(db, {
+      sql: `SELECT id, group_id, 0 AS todo, created_by FROM timeline_entry WHERE id = ? AND deleted_at IS NULL
+            UNION ALL SELECT id, group_id, 1 AS todo, created_by FROM todo WHERE id = ? AND deleted_at IS NULL`,
       params: [id, id],
     });
-    if (row?.group_id) live.push({ id: row.id, groupId: row.group_id, todo: !!row.todo });
+    if (row?.group_id)
+      live.push({
+        id: row.id,
+        groupId: row.group_id,
+        todo: !!row.todo,
+        mine: !row.todo && row.created_by === db.userId,
+      });
   }
   for (const groupId of new Set(live.map((e) => e.groupId))) {
     const group = await groupFor(db, groupId);
-    if (!group?.role || !WRITER_ROLES.includes(group.role)) return forbidden;
+    // Quick entry's Undo removes what this device just saved: an Easy helper's own entries.
+    if (!isLoggerRole(group?.role)) return forbidden;
+    const theirs = isWriterRole(group?.role) || live.every((e) => e.groupId !== groupId || e.mine);
+    if (!theirs) return forbidden;
   }
   if (!live.length) return { ok: true };
   const now = nowTimestamp();

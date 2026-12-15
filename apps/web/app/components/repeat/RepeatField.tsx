@@ -1,41 +1,27 @@
-import type { RepeatFreq } from "@caretook/data/schema";
 import type { SeriesTiming } from "@caretook/data/series";
 import type { RepeatChoice, RepeatEndChoice, RepeatPreset } from "~/lib/appointments/repeatChoice";
 
-import {
-  parseRule,
-  repeatText,
-  ruleText,
-  seriesCrossFieldIssues,
-  WEEKDAYS,
-  weekdayName,
-} from "@caretook/data/schema";
+import { events, labelWords } from "@caretook/data/i18n";
+import { repeatPreset } from "@caretook/data/labels/appointments";
+import { seriesCrossFieldIssues } from "@caretook/data/schema";
 import { nextVisits } from "@caretook/data/series";
 import { ChipGroup, ChoiceGroup, Field } from "~/components/ui";
-import { formatTime } from "~/lib/core/format";
 import {
   choiceRule,
-  monthlyLabels,
-  PRESET_LABELS,
+  endLabels,
+  monthlyOptions,
   REPEAT_PRESETS,
   toggleWeekday,
-  UNIT_LABELS,
+  unitText,
+  visitLabel,
 } from "~/lib/appointments/repeatChoice";
+import { useMessageText } from "~/lib/i18n/errorText";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
+import type { RepeatFreq } from "@caretook/data/domain";
+import { parseRule, REPEAT_FREQS, repeatText, ruleText, WEEKDAYS, weekdayName } from "@caretook/data/domain";
 
-const visitDay = new Intl.DateTimeFormat(undefined, {
-  weekday: "short",
-  month: "short",
-  day: "numeric",
-  timeZone: "UTC",
-});
-
-/** A preview line's day ("Wed, Nov 18") and, when timed, its time in the viewer's zone. */
-const visitLabel = (visit: { day: string; start: string }, allDay: boolean) => {
-  const day = visitDay.format(new Date(`${visit.day}T12:00:00Z`));
-  return allDay ? day : `${day}, ${formatTime(visit.start)}`;
-};
-
-/** What repeats: an appointment's visits, or a repeating todo (planner-2), counted in times. */
+/** What repeats: an appointment's visits, or a repeating todo, counted in times. */
 export type RepeatKind = "event" | "note" | "todo";
 
 /** The series wording's kind: visits for an appointment, times otherwise. */
@@ -62,8 +48,8 @@ export const repeatOutcome = (choice: RepeatChoice, timing: Omit<SeriesTiming, "
 };
 
 /**
- * How an appointment or reminder repeats (appointments-2): Doesn't repeat,
- * Daily, Weekly (on chosen days), Monthly (on the date or the nth weekday),
+ * How an appointment or reminder repeats: Doesn't repeat,
+ * Daily, Weekly (on chosen days), Monthly (on the date, the nth weekday or the last day),
  * or Custom (every N days, weeks or months), and how it ends (never, on a
  * date, after N). A live preview says the rule in words and lists the next
  * three visits. Controlled: the caller holds the choice. Loads rrule (the
@@ -81,28 +67,29 @@ export function RepeatField({
   timing: Omit<SeriesTiming, "rule">;
   kind: RepeatKind;
 }) {
+  const t = useText(events);
+  const words = useWords();
+  const messageText = useMessageText();
   const set = (patch: Partial<RepeatChoice>) => onChange({ ...choice, ...patch });
   const freq: RepeatFreq | null =
     choice.preset === "none" ? null : choice.preset === "custom" ? choice.unit : choice.preset;
-  const monthly = monthlyLabels(timing.startsOn, choice.keptWeekday);
   const { rule, problem } = repeatOutcome(choice, timing, kind);
   const preview = rule ? nextVisits({ ...timing, rule }, timing.startsOn, 3) : [];
-  const noun = kind === "event" ? "visits" : "times";
+  const end = endLabels(kind === "event" ? "visits" : "times", words);
 
   return (
     <div className="space-y-2" data-repeat-field>
-      <Field label="Repeat">
+      <Field label={t("repeat.title")} kind="select">
         {(control) => (
           <select
             {...control}
             name="repeat"
-            className="select w-full"
             value={choice.preset}
             onChange={(e) => set({ preset: e.target.value as RepeatPreset })}
           >
             {REPEAT_PRESETS.map((preset) => (
               <option key={preset} value={preset}>
-                {PRESET_LABELS[preset]}
+                {labelWords({ repeatPreset }, preset, words)}
               </option>
             ))}
           </select>
@@ -111,7 +98,7 @@ export function RepeatField({
 
       {choice.preset === "custom" && (
         <div className="flex items-end gap-2">
-          <Field label="Every" className="w-24">
+          <Field label={t("repeat.every")} kind="input" className="w-24">
             {(control) => (
               <input
                 {...control}
@@ -120,24 +107,22 @@ export function RepeatField({
                 inputMode="numeric"
                 min={1}
                 max={99}
-                className="input w-full"
                 value={choice.interval}
                 onChange={(e) => set({ interval: Number(e.target.value) })}
               />
             )}
           </Field>
-          <Field label="Unit" labelHidden className="flex-1">
+          <Field label={t("repeat.unit")} kind="select" labelHidden className="flex-1">
             {(control) => (
               <select
                 {...control}
                 name="unit"
-                className="select w-full"
                 value={choice.unit}
                 onChange={(e) => set({ unit: e.target.value as RepeatFreq })}
               >
-                {(["daily", "weekly", "monthly"] as const).map((unit) => (
+                {REPEAT_FREQS.map((unit) => (
                   <option key={unit} value={unit}>
-                    {choice.interval === 1 ? UNIT_LABELS[unit].one : UNIT_LABELS[unit].many}
+                    {unitText(unit, choice.interval, words)}
                   </option>
                 ))}
               </select>
@@ -148,12 +133,12 @@ export function RepeatField({
 
       {freq === "weekly" && (
         <div className="fieldset">
-          <span className="fieldset-legend text-sm">On these days</span>
+          <span className="fieldset-legend text-sm">{t("repeat.days")}</span>
           <ChipGroup
-            label="On these days"
+            label={t("repeat.days")}
             actions={WEEKDAYS.map((day) => ({
               id: day,
-              label: weekdayName(day, "short"),
+              label: weekdayName(day, "short", words),
               pressed: choice.weekdays.includes(day),
               onPress: () => onChange(toggleWeekday(choice, day)),
             }))}
@@ -164,11 +149,8 @@ export function RepeatField({
       {freq === "monthly" && (
         <ChoiceGroup
           name="monthlyBy"
-          label="Each month"
-          options={[
-            { value: "date", label: monthly.date },
-            { value: "weekday", label: monthly.weekday },
-          ]}
+          label={t("repeat.month")}
+          options={monthlyOptions(timing.startsOn, choice, words)}
           value={choice.monthlyBy}
           onChange={(monthlyBy) => set({ monthlyBy, keptWeekday: undefined })}
         />
@@ -178,24 +160,23 @@ export function RepeatField({
         <>
           <ChoiceGroup<RepeatEndChoice>
             name="repeatEnd"
-            label="Ends"
+            label={t("repeat.ends")}
             options={[
-              { value: "never", label: "Never" },
-              { value: "on", label: "On a date" },
-              { value: "after", label: `After a number of ${noun}` },
+              { value: "never", label: t("repeat.never") },
+              { value: "on", label: t("repeat.onDate") },
+              { value: "after", label: end.after },
             ]}
             value={choice.end}
             onChange={(end) => set({ end })}
           />
           {choice.end === "on" && (
-            <Field label="Last day">
+            <Field label={t("repeat.lastDay")} kind="input">
               {(control) => (
                 <input
                   {...control}
                   name="until"
                   type="date"
                   min={timing.startsOn}
-                  className="input w-full"
                   value={choice.until}
                   onChange={(e) => set({ until: e.target.value })}
                 />
@@ -203,7 +184,7 @@ export function RepeatField({
             </Field>
           )}
           {choice.end === "after" && (
-            <Field label={`Number of ${noun}`}>
+            <Field label={end.count} kind="input">
               {(control) => (
                 <input
                   {...control}
@@ -212,7 +193,6 @@ export function RepeatField({
                   inputMode="numeric"
                   min={1}
                   max={500}
-                  className="input w-full"
                   value={choice.count}
                   onChange={(e) => set({ count: Number(e.target.value) })}
                 />
@@ -225,25 +205,28 @@ export function RepeatField({
       {freq && (
         <div className="bg-base-200 rounded-box space-y-1 p-3 text-sm" aria-live="polite" data-repeat-preview>
           {problem ? (
-            <p className="text-error" data-repeat-problem>
-              {problem}
+            <p className="text-error-ink" data-repeat-problem>
+              {messageText(problem)}
             </p>
           ) : (
             rule && (
               <>
                 <p className="font-semibold" data-repeat-text>
-                  {repeatText({
-                    rule,
-                    startTime: timing.startTime,
-                    allDay: timing.allDay,
-                    startsOn: timing.startsOn,
-                    kind: textKind(kind),
-                  })}
+                  {repeatText(
+                    {
+                      rule,
+                      startTime: timing.startTime,
+                      allDay: timing.allDay,
+                      startsOn: timing.startsOn,
+                      kind: textKind(kind),
+                    },
+                    words,
+                  )}
                 </p>
-                <p className="text-base-content/70">Next:</p>
-                <ul className="text-base-content/70" data-repeat-next>
+                <p className="text-muted">{t("repeat.next")}</p>
+                <ul className="text-muted" data-repeat-next>
                   {preview.map((visit) => (
-                    <li key={visit.day}>{visitLabel(visit, timing.allDay)}</li>
+                    <li key={visit.day}>{visitLabel(visit, timing.allDay, words)}</li>
                   ))}
                 </ul>
               </>

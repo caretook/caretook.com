@@ -1,0 +1,61 @@
+import { defineNamespace } from "../namespace";
+
+// Signing in and the signed-out account pages.
+export const auth = defineNamespace("auth", {
+  signIn: {
+    title: "Sign in · Caretook",
+    heading: "Sign in to Caretook",
+    ways: "Ways to sign in",
+    password: "Password",
+    email: "Email",
+    submit: "Sign in",
+    submitting: "Signing in…",
+    forgot: "Forgot password?",
+    sendEmail: "Send email",
+    sending: "Sending…",
+    code: "Code",
+    resend: "Send a new link and code",
+  },
+  twoFactor: {
+    ask: "Your account asks for a second step. Type the 6-digit code from your authenticator app.",
+    askBackup: "Type one of the backup codes you saved when you turned on two-factor sign-in.",
+    code: "Authenticator code",
+    backupCode: "Backup code",
+    useApp: "Use the authenticator app",
+    useBackup: "Use a backup code",
+    startOver: "Start over",
+  },
+  // Every message about an address is the same whether or not it has an account.
+  messages: {
+    wrongPassword: "That email and password don't match an account.",
+    signInSent:
+      "Check your email. If {{email}} has a Caretook account, we've sent it a sign-in link and a 6-digit code. Tap the link, or type the code here. Both work for 5 minutes.",
+    wrongCode: "That code didn't work. Check it, or send a new one.",
+    twoFactorWrongCode: "That code didn't work. Type the code your authenticator app shows now.",
+    backupCodeWrong: "That backup code didn't work. Check it, or use one you haven't used before.",
+    twoFactorExpired: "That sign-in took more than 10 minutes. Sign in again.",
+    twoFactorTooManyTries: "Too many wrong codes. Sign in again to try again.",
+    linkExpired: "That sign-in link has expired or was already used. Send yourself a new one.",
+    resetSent:
+      "Check your email. If {{email}} has a Caretook account, we've sent it a link to choose a new password. It works once, for an hour.",
+    resetExpired: "This link has expired or was already used. Ask for a new one.",
+    passwordChanged:
+      "Your password is changed, and you're signed out everywhere else. Sign in with the new one.",
+    passwordsDiffer: "The two passwords don't match.",
+    passwordTooShort: "Use at least 12 characters.",
+    passwordBreached: "This password has appeared in a data breach. Choose a different one.",
+    verifySent: "If {{email}} still needs confirming, we've sent it a new link. It works for an hour.",
+    verifyExpired: "This link has expired or was already used. Send yourself a new one.",
+    emailChangeApproved:
+      "You've approved the change. We've sent a link to your new address: open it to finish. It works for an hour.",
+    emailChanged: "Your email is changed. It's now {{email}}.",
+    emailChangeExpired:
+      "This link has expired or was already used. You can start the change again in your account settings.",
+    twoFactorLocked: "Too many wrong codes. Wait 15 minutes, then try again.",
+    tooManyTries: "Too many tries. Wait a minute, then try again.",
+    sessionRateLimited: "Too many attempts. Try again in a moment.",
+    offlineTooLong: "You've been offline for 3 days. Sign in to keep going.",
+    offline: "Couldn't reach Caretook. Check your connection and try again.",
+    failed: "Something went wrong. Try again.",
+  },
+});

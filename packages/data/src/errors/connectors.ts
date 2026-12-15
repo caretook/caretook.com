@@ -1,5 +1,7 @@
-// Connecting a member's own AI assistant to one care group (connectors PRD):
+// Connecting a member's own AI assistant to one care group:
 // connectorGrantService, the group switch and /mcp.
+import { CONNECTOR_READ_ONLY_BY_OWNER_LABEL } from "../db/schema/connectors/connectorRules";
+
 export const CONNECTORS_ERRORS = {
   "connectorGrantService:disabled": {
     message: "This care group doesn't allow assistants. Ask an owner to turn Assistants on.",
@@ -11,6 +13,10 @@ export const CONNECTORS_ERRORS = {
   },
   "connectorGrantService:scopeNotAllowed": {
     message: "Your role in this care group can connect an assistant for reading only",
+    statusCode: 403,
+  },
+  "connectorGrantService:groupReadOnly": {
+    message: `${CONNECTOR_READ_ONLY_BY_OWNER_LABEL}. An assistant can connect to this care group to read only.`,
     statusCode: 403,
   },
   "connectorGrantService:invalid": {
@@ -31,7 +37,7 @@ export const CONNECTORS_ERRORS = {
     message: "The access token is invalid, expired or disconnected",
     statusCode: 401,
   },
-  // assistantRequestService (connectors-2): asking the owners to turn assistants on.
+  // assistantRequestService: asking the owners to turn assistants on.
   "assistantRequestService:notMember": {
     message: "Care group not found",
     statusCode: 404,
@@ -46,8 +52,13 @@ export const CONNECTORS_ERRORS = {
   },
   "assistantRequestModel:lockMembership": { message: "Failed to look up the membership" },
   "careGroupService:connectorsOwnerOnly": {
-    message: "Only an owner can turn assistants on or off",
+    message: "Only an owner can change this care group's Assistants settings",
     statusCode: 403,
+  },
+  // A read tool's input that its schema can't check (a day before today, in the recipient's zone).
+  "connectorTool:invalid": {
+    message: "The tool's arguments are invalid",
+    statusCode: 400,
   },
   // assistantActionService.run: an action the batch can't carry out. `meta.index` names it.
   "assistantActionService:invalid": {
@@ -67,18 +78,18 @@ export const CONNECTORS_ERRORS = {
     statusCode: 404,
   },
   "assistantActionService:passGone": {
-    message: "That pass is gone. It may have been deleted.",
+    message: "That med time is gone. It may have been deleted.",
     statusCode: 404,
   },
   "assistantActionService:passEmpty": {
-    message: "That pass has no medications.",
+    message: "That med time has no medications.",
     statusCode: 409,
   },
   "assistantActionService:nothingLeft": {
-    message: "Nothing is left to give in that pass today.",
+    message: "Nothing is left to give in that med time today.",
     statusCode: 409,
   },
-  // Edits (connectors-2): an entry not in the group reads the same as one that doesn't exist.
+  // Edits: an entry not in the group reads the same as one that doesn't exist.
   "assistantActionService:entryNotFound": {
     message: "That entry wasn't found in this care group.",
     statusCode: 404,
@@ -91,7 +102,7 @@ export const CONNECTORS_ERRORS = {
     message: "Only notes and events can be changed this way. Change symptoms, vitals and doses in the app.",
     statusCode: 409,
   },
-  // Conditions (connectors-2): one not in the group reads the same as one that doesn't exist.
+  // Conditions: one not in the group reads the same as one that doesn't exist.
   "assistantActionService:conditionNotFound": {
     message: "That condition wasn't found in this care group.",
     statusCode: 404,
@@ -104,7 +115,8 @@ export const CONNECTORS_ERRORS = {
   "connectorGrantModel:revoke": { message: "Failed to revoke the connection" },
   "connectorGrantModel:revokeAll": { message: "Failed to revoke connections" },
   "connectorGrantModel:revokeTokens": { message: "Failed to revoke a connection's tokens" },
-  "connectorGrantModel:getLive": { message: "Failed to load the connection" },
+  "connectorGrantModel:endConsent": { message: "Failed to end a connection's consent" },
+  "connectorGrantModel:listLive": { message: "Failed to load the connection" },
   "connectorGrantModel:touch": { message: "Failed to record the connection's use" },
   "connectorGrantModel:getClient": { message: "Failed to load the assistant's registration" },
 } as const;

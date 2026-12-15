@@ -7,8 +7,19 @@ const UNITS = [
   { value: "metric", label: "°C, kg" },
 ] as const;
 
+const PLACES = [
+  { value: "home", label: "Home" },
+  { value: "clinic", label: "Clinic" },
+  { value: "rehab", label: "Rehab or skilled nursing" },
+  { value: "other", label: "Other" },
+] as const;
+
+const SCALE = Array.from({ length: 11 }, (_, n) => ({ value: String(n), label: String(n) }));
+
 export function ChoiceGroupSection() {
   const [units, setUnits] = useState<"imperial" | "metric" | null>(null);
+  const [place, setPlace] = useState<(typeof PLACES)[number]["value"] | null>("home");
+  const [rating, setRating] = useState<string | null>("3");
   return (
     <>
       <Example label="Controlled, none chosen yet">
@@ -22,6 +33,37 @@ export function ChoiceGroupSection() {
           value={null}
           onChange={() => undefined}
           error="Pick one."
+        />
+      </Example>
+      <Example label="Grid: two equal columns for a longer list">
+        <ChoiceGroup
+          name="place"
+          label="Where is care now?"
+          layout="grid"
+          options={PLACES}
+          value={place}
+          onChange={setPlace}
+        />
+      </Example>
+      <Example label="Large grid (easy mode): one column when a label needs more than two lines">
+        <ChoiceGroup
+          name="place-large"
+          label="Where is care now?"
+          layout="grid"
+          size="lg"
+          options={PLACES}
+          value={place}
+          onChange={setPlace}
+        />
+      </Example>
+      <Example label="Scale: numbers, six to a row (four on a very narrow phone)">
+        <ChoiceGroup
+          name="rating"
+          label="How strong, 0 to 10?"
+          layout="scale"
+          options={SCALE}
+          value={rating}
+          onChange={setRating}
         />
       </Example>
     </>

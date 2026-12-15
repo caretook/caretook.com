@@ -5,7 +5,7 @@ import { logError } from "../logging";
 import { googleCalendarOverride } from "./client";
 import { realGoogleCalendar } from "./real";
 
-// Google Calendar (appointments-2, slices 7 and 9), server only: the client
+// Google Calendar, server only: the client
 // seam, the fake for tests, the pure push plan and pull interpretation, and
 // the background runner the push uses after a commit.
 

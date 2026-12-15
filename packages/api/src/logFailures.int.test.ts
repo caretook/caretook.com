@@ -1,11 +1,25 @@
 import type { AuthUser } from "@caretook/data";
+import type * as Data from "@caretook/data";
 
-import { newError } from "@caretook/data";
+import { countServerError, isError, newError, serverErrorCountModel } from "@caretook/data";
+import { setBackgroundRunner } from "@caretook/notifications";
 import { ORPCError, createRouterClient } from "@orpc/server";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { unwrap } from "./errors";
 import { authedProcedure, publicProcedure } from "./procedures";
+
+// The real count, but one a test can hold pending.
+vi.mock("@caretook/data", async (importOriginal) => {
+  const data = await importOriginal<typeof Data>();
+  return { ...data, countServerError: vi.fn(data.countServerError) };
+});
+
+/** The work handed to the runner, so a test can wait for its counts. */
+const pending: Promise<unknown>[] = [];
+const settled = () => Promise.all(pending.splice(0));
+beforeAll(() => setBackgroundRunner((work) => void pending.push(work)));
+afterAll(() => setBackgroundRunner(null));
 
 // Server logs carry codes and ids only (security review S-8): a 500 from a
 // procedure logs its code, the procedure, the actor and the group, never
@@ -37,7 +51,10 @@ const client = createRouterClient(router, {
   context: { authUser: { id: ACTOR, roleNames: ["member"] } as unknown as AuthUser },
 });
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await settled();
+});
 
 const logged = (spy: { mock: { calls: unknown[][] } }) => spy.mock.calls.flat().map(String).join("\n");
 
@@ -70,5 +87,34 @@ describe("logFailures", () => {
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     await expect(client.notes.refused()).rejects.toThrow();
     expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("counts each 500 for the health check, and no 4xx", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const counted = async () => {
+      const total = await serverErrorCountModel.since(new Date(0));
+      if (isError(total)) throw total;
+      return total;
+    };
+    const before = await counted();
+    await expect(client.notes.crash({ title: TITLE })).rejects.toThrow();
+    await expect(client.notes.refused()).rejects.toThrow();
+    await settled();
+    expect(await counted()).toBe(before + 1);
+  });
+
+  it("answers a 500 while its count is still pending", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    let finish = () => {};
+    const held = new Promise<void>((resolve) => (finish = resolve));
+    vi.mocked(countServerError).mockClear().mockReturnValueOnce(held);
+    try {
+      // Nothing settles the count until after the answer, so a call that waited for it would time out.
+      await expect(client.notes.crash({ title: TITLE })).rejects.toThrow();
+      expect(countServerError).toHaveBeenCalledTimes(1);
+      expect(pending).toHaveLength(1);
+    } finally {
+      finish();
+    }
   });
 });

@@ -1,3 +1,6 @@
+import type { Computed } from "../sync/deviceRow";
+import type { DeviceRow, timelineEntries } from "../sync/schema";
+
 import { DEFAULT_EVENT_TITLE } from "./liveEntry";
 
 // Title suggestions for an unnamed event: the group's own recent event
@@ -11,7 +14,11 @@ export const TITLE_SUGGESTION_LIMIT = 5;
 export const TITLE_SUGGESTION_HALF_LIFE_MS = 14 * 24 * 60 * 60 * 1000;
 
 /** One past event, as read from the local database. */
-export type TitleUse = { title: string | null; occurredAt: string; deletedAt?: string | null };
+export type TitleUse = Computed<{
+  title: DeviceRow<typeof timelineEntries>["title"];
+  occurredAt: NonNullable<DeviceRow<typeof timelineEntries>["occurred_at"]>;
+  deletedAt?: DeviceRow<typeof timelineEntries>["deleted_at"];
+}>;
 
 /**
  * The group's event titles, best first: each use counts, weighted by how

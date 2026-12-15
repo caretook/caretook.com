@@ -12,9 +12,10 @@ import { CONNECTOR_SCOPES } from "./connectorRules";
 const timestampColumn = (name: string) =>
   timestamp(name, { precision: 3, mode: "string", withTimezone: true });
 
-// A member's AI assistant connected to one care group (connectors PRD): the
-// OAuth client (Claude, ChatGPT…) and the user it acts for, bound to the
-// group picked on /connect. Every /mcp call goes through it
+// A member's AI assistant connected to one care group: the
+// OAuth client (Claude, ChatGPT…) and the user it acts for, bound to a
+// group ticked on /connect. A connection (a member and a client) holds one
+// live grant per group it reaches. Every /mcp call goes through them
 // (connectorGrantService.verify), so the token alone reaches nothing.
 //
 // Written only by the system, inside connectorGrantService. Not synced: the
@@ -51,11 +52,15 @@ export const connectorGrantSchema = pgTable(
     ...audits,
   },
   (t) => [
-    // One live connection per member and client: connecting again replaces it.
+    // One live grant per member, client and group: a connection reaches each
+    // group once, and connecting again replaces its whole set.
     uniqueIndex("connector_grant_live_unique")
-      .on(t.userId, t.oauthClientId)
+      .on(t.userId, t.oauthClientId, t.groupId)
       .where(sql`${t.revokedAt} IS NULL`),
     index("connector_grant_group_idx").on(t.groupId),
+    // The live-unique index leads with user_id, so a lookup by client (the
+    // retention sweep's unused-client check, the client delete's cascade) needs its own.
+    index("connector_grant_oauth_client_idx").on(t.oauthClientId),
     enumCheck("connector_grant_scope_check", t.scope, CONNECTOR_SCOPES),
   ],
 );

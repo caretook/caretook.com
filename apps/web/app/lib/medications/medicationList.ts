@@ -1,9 +1,13 @@
 import type { MedicationStatus, MedicationType } from "@caretook/data/schema";
 
-import { MEDICATION_STATUSES, MEDICATION_TYPES } from "@caretook/data/schema";
-import { fold, queryTokens } from "../providers/providerDirectory";
+import type { TagsByRecord } from "../providers/providerDirectory";
 
-// The medication list: its filters in the URL (`?q=`, `?status=`, `?type=`), the
+import { MEDICATION_STATUSES } from "@caretook/data/schema";
+import { fold, hasTag, queryTokens } from "../providers/providerDirectory";
+import { tagIdsOf, tagIdsOn } from "../tags/tagFilter";
+import { MEDICATION_TYPES } from "@caretook/data/domain";
+
+// The medication list: its filters in the URL (`?q=`, `?status=`, `?type=`, `?tag=`), the
 // display order, and search matching. Pure: no React or database here; the
 // list uses it, and web:unit tests it.
 //
@@ -16,9 +20,15 @@ export type MedicationFilters = {
   q: string;
   /** One status, or null for all of them (current first, the rest below). */
   status: MedicationStatus | null;
-  /** One type, or null for all of them. */
-  type: MedicationType | null;
+  /** The types chosen (any of them); none is every type. */
+  types: readonly MedicationType[];
+  /** The tag ids chosen (any of them). Whether the group has them is the screen's to check (`activeTag`). */
+  tags?: readonly string[];
 };
+
+/** The filter sheet's sections' ids. */
+export const TYPE_SECTION = "type";
+export const TAG_SECTION = "tag";
 
 export const QUERY_PARAM = "q";
 export const STATUS_PARAM = "status";
@@ -30,61 +40,28 @@ export const isMedicationStatus = (value: string | null): value is MedicationSta
 export const isMedicationType = (value: string | null): value is MedicationType =>
   (MEDICATION_TYPES as readonly string[]).includes(value ?? "");
 
-/** The filters in a search string (`location.search`, with or without the `?`). `status=all` is no filter. */
+/** The filters in a search string (`location.search`, with or without the `?`); `?type=` and `?tag=` repeat. */
 export const parseMedicationFilters = (search: string): MedicationFilters => {
   const params = new URLSearchParams(search);
   const status = params.get(STATUS_PARAM);
-  const type = params.get(TYPE_PARAM);
   return {
     q: (params.get(QUERY_PARAM) ?? "").trim(),
     status: isMedicationStatus(status) ? status : null,
-    type: isMedicationType(type) ? type : null,
+    types: [...new Set(params.getAll(TYPE_PARAM).filter(isMedicationType))],
+    tags: tagIdsOf(params),
   };
 };
 
-/** `search` with the filters replaced: q, status, type, then whatever else was there. */
-const withFilters = (search: string, next: MedicationFilters) => {
+/** Search for `q` (trimmed; empty clears the search): the search goes first, every other parameter stays. */
+export const setQuery = (search: string, q: string) => {
   const params = new URLSearchParams(search);
-  for (const key of [QUERY_PARAM, STATUS_PARAM, TYPE_PARAM]) params.delete(key);
+  params.delete(QUERY_PARAM);
   const out = new URLSearchParams();
-  if (next.q) out.set(QUERY_PARAM, next.q);
-  if (next.status) out.set(STATUS_PARAM, next.status);
-  if (next.type) out.set(TYPE_PARAM, next.type);
+  if (q.trim()) out.set(QUERY_PARAM, q.trim());
   for (const [key, value] of params) out.append(key, value);
   const text = out.toString();
   return text ? `?${text}` : "";
 };
-
-const change = (search: string, patch: Partial<MedicationFilters>) => {
-  const current = parseMedicationFilters(search);
-  const next = { ...current, ...patch };
-  const raw = new URLSearchParams(search);
-  const rawStatus = raw.get(STATUS_PARAM);
-  const rawType = raw.get(TYPE_PARAM);
-  // A status or type the module doesn't know ("all", a typo) is dropped on the next change.
-  const tidy =
-    (rawStatus === null || isMedicationStatus(rawStatus)) && (rawType === null || isMedicationType(rawType));
-  if (next.q === current.q && next.status === current.status && next.type === current.type && tidy)
-    return search;
-  return withFilters(search, next);
-};
-
-/** Search for `q` (trimmed; empty clears the search). */
-export const setQuery = (search: string, q: string) => change(search, { q: q.trim() });
-
-/** Show one status. An unknown status changes nothing. */
-export const setStatus = (search: string, status: MedicationStatus) =>
-  isMedicationStatus(status) ? change(search, { status }) : search;
-
-/** Every status again. */
-export const clearStatus = (search: string) => change(search, { status: null });
-
-/** Show one type. An unknown type changes nothing. */
-export const setType = (search: string, type: MedicationType) =>
-  isMedicationType(type) ? change(search, { type }) : search;
-
-/** Every type again. */
-export const clearType = (search: string) => change(search, { type: null });
 
 // ---------------------------------------------------------------------------
 // Order and matching
@@ -118,6 +95,10 @@ export const matchesMedication = (medication: ListedMedication, tokens: string[]
   return tokens.every((token) => haystack.includes(token));
 };
 
+/** Whether a medication carries any of the tags; no tags keeps every one. */
+const hasAnyTag = (tags: TagsByRecord | undefined, id: string, chosen: readonly string[]) =>
+  chosen.length === 0 || chosen.some((tag) => hasTag(tags, id, tag));
+
 export type MedicationList<M extends ListedMedication> = {
   /** Current medications that match, by name. */
   current: M[];
@@ -125,14 +106,20 @@ export type MedicationList<M extends ListedMedication> = {
   stopped: M[];
 };
 
-/** The list for these filters: the medications that match the type, status and search, in display order. */
+/**
+ * The list for these filters: the medications that match the types, status,
+ * tags (by `tags`; pass only the ones `activeTag` knows) and search,
+ * in display order.
+ */
 export const medicationList = <M extends ListedMedication>(
   medications: readonly M[],
   filters: MedicationFilters,
+  tags?: TagsByRecord,
 ): MedicationList<M> => {
   const tokens = queryTokens(filters.q);
   const matching = medications
-    .filter((m) => !filters.type || m.type === filters.type)
+    .filter((m) => filters.types.length === 0 || (!!m.type && filters.types.includes(m.type)))
+    .filter((m) => hasAnyTag(tags, m.id, filters.tags ?? []))
     .filter((m) => !filters.status || m.status === filters.status)
     .filter((m) => matchesMedication(m, tokens))
     .sort(compareMedications);
@@ -140,4 +127,25 @@ export const medicationList = <M extends ListedMedication>(
     current: matching.filter((m) => m.status === "current"),
     stopped: matching.filter((m) => m.status !== "current"),
   };
+};
+
+/**
+ * The choices that would show something, per section: the types of the
+ * medications the other filters (status, tags, search) leave, and the tags
+ * on the ones the types, status and search leave. Current and stopped rows
+ * both count; a section ignores its own choices.
+ */
+export const medicationChoices = (
+  medications: readonly ListedMedication[],
+  filters: MedicationFilters,
+  tags?: TagsByRecord,
+): { [TYPE_SECTION]: Set<string>; [TAG_SECTION]: Set<string> } => {
+  const listed = (f: MedicationFilters) => {
+    const { current, stopped } = medicationList(medications, f, tags);
+    return [...current, ...stopped];
+  };
+  const types = new Set<string>();
+  for (const m of listed({ ...filters, types: [] })) if (m.type) types.add(m.type);
+  const onTags = listed({ ...filters, tags: [] }).map((m) => m.id);
+  return { [TYPE_SECTION]: types, [TAG_SECTION]: tagIdsOn(onTags, tags ?? new Map()) };
 };

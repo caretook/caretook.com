@@ -20,12 +20,14 @@ import { CARE_GROUPS_PERMISSIONS } from "./care-groups";
 import { CARE_PERIODS_PERMISSIONS } from "./care-periods";
 import { CONNECTORS_PERMISSIONS } from "./connectors";
 import { CORE_PERMISSIONS } from "./core";
+import { DOCUMENTS_PERMISSIONS } from "./documents";
 import { LIVE_NOTES_PERMISSIONS } from "./live-notes";
 import { MARKETING_PERMISSIONS } from "./marketing";
 import { MEDICATIONS_PERMISSIONS } from "./medications";
 import { NOTIFICATIONS_PERMISSIONS } from "./notifications";
 import { PROFILES_PERMISSIONS } from "./profiles";
 import { PROVIDERS_PERMISSIONS } from "./providers";
+import { TAGS_PERMISSIONS } from "./tags";
 import { TODOS_PERMISSIONS } from "./todos";
 import { TIMELINE_PERMISSIONS } from "./timeline";
 
@@ -34,10 +36,33 @@ import { TIMELINE_PERMISSIONS } from "./timeline";
 
 export {
   ADMIN_ONLY_PERMISSION_ENTRY,
+  ANY_GROUP_ROLE,
+  EASY_ROLES,
+  LOGGERS,
+  MANAGERS,
+  OWNERS,
+  OWN_ROW_LOGGERS,
+  WRITERS,
   DEFAULT_PERMISSION_ENTRY,
   PUBLIC_PROFILE_FIELDS,
   STAFF_PERMISSION_ENTRY,
 } from "./blocks";
+
+// The group roles and their checks, for client code (client-safe).
+export {
+  GROUP_ROLES,
+  GROUP_ROLE_NAMES,
+  groupRoleInProse,
+  groupRoleLabel,
+  hasGroupRole,
+  isEasyRole,
+  isGroupRoleName,
+  isLoggerRole,
+  isManagerRole,
+  isOwnerRole,
+  isWriterRole,
+} from "../constants/roles";
+export type { GroupRoleGroup, GroupRoleName } from "../constants/roles";
 
 // ---------------------------------------------------------------------------
 // The permission map. Every table must have an entry (enforced by the type).
@@ -52,12 +77,14 @@ export const PERMISSIONS: Permissions = {
   ...CARE_PERIODS_PERMISSIONS,
   ...CONNECTORS_PERMISSIONS,
   ...CORE_PERMISSIONS,
+  ...DOCUMENTS_PERMISSIONS,
   ...LIVE_NOTES_PERMISSIONS,
   ...MARKETING_PERMISSIONS,
   ...MEDICATIONS_PERMISSIONS,
   ...NOTIFICATIONS_PERMISSIONS,
   ...PROFILES_PERMISSIONS,
   ...PROVIDERS_PERMISSIONS,
+  ...TAGS_PERMISSIONS,
   ...TODOS_PERMISSIONS,
   ...TIMELINE_PERMISSIONS,
 };
@@ -144,8 +171,23 @@ export const getPermissionScope = (
     }
   }
 
+  const ownRoles = schemaEntry[permission].groupOwn;
+  if (ownRoles?.length && isSignedInUser(authUser)) {
+    if (!groupField) throw new Error(`${schemaName}.${permission} has groupOwn roles but no groupField`);
+    rules.push({
+      type: "groupOwn",
+      field: groupField,
+      ownerField: CREATED_BY_FIELD,
+      userId: authUser.id,
+      groupRoles: ownRoles,
+    });
+  }
+
   return rules.length ? { type: "rules", rules } : rejectError(authUser);
 };
+
+/** The column `groupOwn` rules match the actor against: who created the row (`audits`). */
+export const CREATED_BY_FIELD = "createdBy";
 
 /** Fields in `data` that `authUser` isn't allowed to set for this permission. */
 export const getUnauthorizedFields = ({
@@ -175,7 +217,10 @@ export type HasPermissionArgs = {
   authUser: AuthUser | null;
   schemaName: DbSchemaName;
   permission: SchemaPermission;
-  /** The row being acted on. Required to decide `owned` and `group` permissions. */
+  /**
+   * The row being acted on. Required to decide `owned` and `group`
+   * permissions; `groupOwn` also needs its `createdBy`.
+   */
   target?: Record<string, unknown>;
 };
 
@@ -200,6 +245,10 @@ export const hasPermission = ({ authUser, schemaName, permission, target }: HasP
       case "group": {
         const role = typeof value === "string" ? authUser?.groupRoles?.[value] : undefined;
         return !!role && rule.groupRoles.includes(role);
+      }
+      case "groupOwn": {
+        const role = typeof value === "string" ? authUser?.groupRoles?.[value] : undefined;
+        return !!role && rule.groupRoles.includes(role) && target[rule.ownerField] === rule.userId;
       }
       case "groupUser":
         return false;

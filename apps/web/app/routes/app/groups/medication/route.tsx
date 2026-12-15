@@ -1,20 +1,25 @@
 import type { Route } from "./+types/route";
-import type { ShouldRevalidateFunctionArgs } from "react-router";
 import type { ActionResult } from "~/lib/core/api";
 import type { StatusIntent } from "~/lib/medications/medicationStatusForm";
 import type { MedicationRow } from "~/lib/medications/medications.sync";
 
-import { Pencil } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
+import { medicationPrint } from "@caretook/data/i18n";
 import { AllergiesRegion, MedicationStatusActions } from "~/components/medications";
 import { EditorAvatars, LiveNotesEditor } from "~/components/notes";
 import { LinkedTodos } from "~/components/todos";
-import { BackLink, Page, Section } from "~/components/ui";
+import { BackLink, Message, Notice, Page, Section, useLostFocus } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { pageTitle } from "~/lib/app-shell/pageTitle";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
-import { medicationTitle } from "~/lib/medications/medicationDisplay";
+import { useRecordView } from "~/lib/core/recentlyViewed";
+import { medicationOriginFromState } from "~/lib/medications/medicationOrigin";
 import { MEDICATION_SHEET_STATE } from "~/lib/medications/medicationSheets";
+import { deleteMedication } from "~/lib/medications/deleteMedication";
 import { statusRequestFromForm } from "~/lib/medications/medicationStatusForm";
 import { sessionContext } from "~/lib/auth/session";
 import { getSync, useLiveQuery } from "~/lib/sync";
@@ -22,18 +27,15 @@ import { useAllergies } from "~/lib/medications/allergies.sync";
 import { useMedicationConditions } from "~/lib/profiles/medicationConditions.sync";
 import { useSchedulePasses } from "~/lib/medications/medicationPasses.sync";
 import { useMentionProviders } from "~/lib/providers/mentionProviders.sync";
-import {
-  changeMedicationStatus,
-  medicationQuery,
-  removeMedication,
-  toMedication,
-} from "~/lib/medications/medications.sync";
+import { changeMedicationStatus, medicationQuery, toMedication } from "~/lib/medications/medications.sync";
 import { loadMedication } from "./loadMedication";
 import { MedicationDetails, MedicationRefills } from "./MedicationDetails";
+import { MedicationExtraDoses } from "./MedicationExtraDoses";
 import { MedicationHeader } from "./MedicationHeader";
 import { MedicationHistory } from "./MedicationHistory";
 import { MedicationProviders } from "./MedicationProviders";
 import { useMedicationNotes } from "./useMedicationNotes";
+import { medicationTitle } from "@caretook/data/schema";
 
 // Shared by web + native. A medication's page: what it is and how it's
 // taken, its prescriber and pharmacy, refills, its shared live notes ("crush
@@ -42,7 +44,7 @@ import { useMedicationNotes } from "./useMedicationNotes";
 // document (its id is the medication's), created on the first real change.
 
 export function meta({ loaderData }: Route.MetaArgs) {
-  return [{ title: loaderData ? `${medicationTitle(loaderData.medication)} · Caretook` : "Caretook" }];
+  return [{ title: pageTitle(loaderData ? medicationTitle(loaderData.medication) : null) }];
 }
 
 export async function clientLoader({ params, context }: Route.ClientLoaderArgs) {
@@ -64,16 +66,12 @@ export async function clientAction({
   getGroup(context);
   const { db } = context.get(sessionContext);
   const status = statusRequestFromForm(await request.formData());
-  if (!status) return { ok: false, error: "Nothing to do", issues: [] };
-  if (status.intent === "remove") return removeMedication(db, params.medicationId);
+  if (!status) return { ok: false, error: textOf(medicationPrint)("page.nothingToDo"), issues: [] };
+  if (status.intent === "remove") return deleteMedication(db, params.medicationId);
   return changeMedicationStatus(db, params.medicationId, status.change);
 }
 
-/** Live queries keep the page current, so submissions need no reload. */
-export function shouldRevalidate({ formMethod, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
-  if (formMethod) return false;
-  return defaultShouldRevalidate;
-}
+export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function Medication(props: Route.ComponentProps) {
   // Another medication is another page (and another document): start fresh.
@@ -82,11 +80,17 @@ export default function Medication(props: Route.ComponentProps) {
 
 function MedicationPage({ loaderData, params }: Route.ComponentProps) {
   const { groupId, medicationId } = params;
+  const t = useText(medicationPrint);
+  const words = useWords();
   // Live: a role changed on another device shows without a reload.
-  const { canWrite } = useGroup();
+  const { canWrite, userId } = useGroup();
   // Read once: after sign-out closes the database, this page may render once more before it goes.
   const [db] = useState(getSync);
   const listUrl = appUrls.medicationList(groupId);
+  // Back goes where the page was opened from (Schedule, the timeline, a
+  // search…, with its filters), else the list. A delete still goes to the list.
+  const location = useLocation();
+  const back = medicationOriginFromState(groupId, location.state as unknown, words);
 
   // The medication, live: other members' edits, and deletion.
   const query = medicationQuery(medicationId);
@@ -94,6 +98,10 @@ function MedicationPage({ loaderData, params }: Route.ComponentProps) {
   const live = rows[0] ? toMedication(rows[0]) : null;
   const medication = live ?? loaderData.medication;
   const deleted = !live || !!live.deletedAt || live.groupId !== groupId;
+  // Deleted by someone else: focus that was on what goes with it goes to the notice.
+  const deletedNotice = useLostFocus(deleted);
+  // Recently viewed (B-947): the todo link box suggests it.
+  useRecordView(userId, "medication", deleted ? null : medicationId);
   const passes = useSchedulePasses(groupId, loaderData.passRows);
 
   const { state: allergies } = useAllergies(groupId, loaderData.allergies);
@@ -106,9 +114,14 @@ function MedicationPage({ loaderData, params }: Route.ComponentProps) {
   // Deleted from here: back to the list (the page would only say it's gone).
   // Keyed on the live row, not the write's result: the row can show the
   // delete first, which unmounts the actions before they hear the result.
+  // A refused one wasn't deleted from here: a later delete by someone else
+  // keeps the page, which says so.
   const removedHere = useRef(false);
   const statusSent = useCallback((intent: StatusIntent) => {
     if (intent === "remove") removedHere.current = true;
+  }, []);
+  const statusRefused = useCallback((intent: StatusIntent) => {
+    if (intent === "remove") removedHere.current = false;
   }, []);
   useEffect(() => {
     if (deleted && removedHere.current) void navigate(listUrl, { replace: true });
@@ -117,47 +130,41 @@ function MedicationPage({ loaderData, params }: Route.ComponentProps) {
   return (
     <Page bands>
       <Section>
-        <BackLink to={listUrl} label="Medications" />
+        <BackLink to={back.url} label={back.label} />
 
         <MedicationHeader
           medication={medication}
+          showTags={!deleted}
           editors={
             !deleted && <EditorAvatars documentId={medicationId} groupId={groupId} viewerId={db.userId} />
           }
           actions={
-            canWrite && (
+            canWrite &&
+            !deleted && (
               <>
-                <Link
-                  to={appUrls.editMedication(groupId, medicationId, "list")}
-                  // Closing the sheet comes back here.
-                  state={MEDICATION_SHEET_STATE}
-                  prefetch="render"
-                  className="btn btn-ghost btn-sm gap-1"
-                  data-edit-medication
-                >
-                  <Pencil className="size-4" aria-hidden="true" />
-                  Edit
-                </Link>
                 <MedicationStatusActions
                   medication={medication}
                   recipientTimeZone={loaderData.recipientTimeZone}
                   layout="menu"
+                  editHref={appUrls.editMedication(groupId, medicationId, "list")}
+                  // Closing the sheet comes back here.
+                  editState={MEDICATION_SHEET_STATE}
+                  manageTags
                   onSubmit={statusSent}
+                  onRefused={statusRefused}
                 />
               </>
             )
           }
         />
+        {!deleted && <MedicationExtraDoses groupId={groupId} medicationId={medicationId} />}
       </Section>
 
       {deleted ? (
         <Section>
-          <div role="alert" className="alert">
-            <span>This medication was deleted.</span>
-            <Link to={listUrl} className="btn btn-sm">
-              Back to medications
-            </Link>
-          </div>
+          <Notice ref={deletedNotice} tone="error" action={{ label: t("page.backToList"), to: listUrl }}>
+            {t("page.deleted")}
+          </Notice>
         </Section>
       ) : (
         <>
@@ -183,22 +190,14 @@ function MedicationPage({ loaderData, params }: Route.ComponentProps) {
           <LinkedTodos link={{ medicationId }} band />
 
           <Section
-            title="Notes"
+            title={t("page.notes.title")}
             id="notes"
-            description={
-              canWrite
-                ? "Shared with the care group: how to give it, what to watch for, refill tips."
-                : "Shared with the care group. You can view these notes."
-            }
+            description={canWrite ? t("page.notes.canWrite") : t("page.notes.readOnly")}
           >
-            {saveError && (
-              <p role="alert" className="text-error text-sm">
-                {saveError}
-              </p>
-            )}
+            {saveError && <Message tone="error">{saveError}</Message>}
             <LiveNotesEditor
               key={medicationId}
-              label={`Notes on ${title}`}
+              label={t("page.notes.label", { title })}
               db={db}
               documentId={medicationId}
               groupId={groupId}

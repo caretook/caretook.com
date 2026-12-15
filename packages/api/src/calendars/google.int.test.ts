@@ -1,14 +1,22 @@
 import type { AuthUser, FakeGoogleCalendar } from "@caretook/data";
 
-import { createRouterClient, ORPCError } from "@orpc/server";
-import { fakeGoogleCalendar, setCalendarBackgroundRunner, setGoogleCalendarClient } from "@caretook/data";
-import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { ORPCError } from "@orpc/server";
+import {
+  careGroupMemberModel,
+  fakeGoogleCalendar,
+  getDb,
+  googleOauthStateSchema,
+  newError,
+  setCalendarBackgroundRunner,
+  setGoogleCalendarClient,
+} from "@caretook/data";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createGroup, createUser } from "../../../data/test/fixtures";
-import { router } from "..";
+import { clientFor } from "../testing";
 import { handleGoogleCallback, handleGoogleConnect } from "./googleRoutes";
 
-// Google Calendar over the API and its web-only routes (appointments-2
-// slice 7), against the in-memory fake: Connect's redirect, the callback
+// Google Calendar over the API and its web-only routes,
+// against the in-memory fake: Connect's redirect, the callback
 // (a bad or expired state refused), `calendars.google.status` and
 // `.disconnect`, and no token in anything they return. Made-up people.
 
@@ -21,6 +29,7 @@ beforeEach(() => {
   setCalendarBackgroundRunner((work) => pushes.push(work));
 });
 afterEach(async () => {
+  vi.restoreAllMocks();
   await Promise.all(pushes);
   pushes = [];
 });
@@ -88,6 +97,43 @@ describe("/api/google/connect", () => {
     expect(bad.status).toBe(404);
   });
 
+  it("goes on for the user the link names, whose id never reaches Google", async () => {
+    const { viewer, group } = await setup();
+    const { id } = viewer.user;
+    const res = await handleGoogleConnect(
+      new Request(`${APP}/api/google/connect?groupId=${group.id}&forUser=${id}`),
+      signedIn(viewer.ctx.authUser),
+    );
+    expect(location(res)).toMatch(/^https:\/\/accounts\.google\.example\//);
+    expect(location(res)).not.toContain(id);
+  });
+
+  it("refuses a link naming another user, or no one, before anything is stored or Google is asked", async () => {
+    const { owner, viewer, outsider, group } = await setup();
+    const asked = vi.spyOn(google, "authUrl");
+    const open = (forUser: string, who: AuthUser | null) =>
+      handleGoogleConnect(
+        new Request(`${APP}/api/google/connect?groupId=${group.id}&forUser=${forUser}`),
+        signedIn(who),
+      );
+    for (const forUser of [owner.user.id, ""]) {
+      const refused = await open(forUser, viewer.ctx.authUser);
+      expect(location(refused)).toBe(`/app/groups/${group.id}/settings/calendar?google=expired`);
+    }
+    // Someone outside the group gets the same answer: the link wasn't theirs.
+    const outside = await open(owner.user.id, outsider.ctx.authUser);
+    expect(location(outside)).toBe(`/app/groups/${group.id}/settings/calendar?google=expired`);
+    // Signed out: sign in, then back to a fresh page, the id left behind.
+    expect(location(await open(owner.user.id, null))).toBe(
+      `/sign-in?redirectTo=${encodeURIComponent(`/app/groups/${group.id}/settings/calendar`)}`,
+    );
+    expect(asked).not.toHaveBeenCalled();
+    const states = (await getDb().select().from(googleOauthStateSchema)).filter(
+      (s) => s.groupId === group.id,
+    );
+    expect(states).toEqual([]);
+  });
+
   it("goes back to the page when Google isn't set up here", async () => {
     const { owner, group } = await setup();
     const res = await handleGoogleConnect(new Request(`${APP}/api/google/connect?groupId=${group.id}`), {
@@ -96,6 +142,20 @@ describe("/api/google/connect", () => {
     });
     expect(location(res)).toBe(`/app/groups/${group.id}/settings/calendar?google=unavailable`);
   });
+
+  it("says it failed, not that Google isn't set up, when the database fails", async () => {
+    const { owner, group } = await setup();
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(careGroupMemberModel, "getRole").mockResolvedValueOnce(
+      newError({ code: "careGroupMemberModel:getRole" }),
+    );
+    const res = await handleGoogleConnect(
+      new Request(`${APP}/api/google/connect?groupId=${group.id}`),
+      signedIn(owner.ctx.authUser),
+    );
+    expect(location(res)).toBe(`/app/groups/${group.id}/settings/calendar?google=failed`);
+    expect(logged).toHaveBeenCalledOnce();
+  });
 });
 
 describe("/api/google/callback", () => {
@@ -103,7 +163,15 @@ describe("/api/google/callback", () => {
     const { owner, group } = await setup();
     const res = await connectThroughRoutes(owner.ctx.authUser, group.id);
     expect(location(res)).toBe(`/app/groups/${group.id}/settings/calendar?google=connected`);
-    expect(google.calendars().map((c) => c.summary)).toEqual(["Caretook: Pat Example"]);
+    expect(google.calendars().map((c) => c.summary)).toEqual(["Caretook: Edith Example"]);
+  });
+
+  it("says so when it's another Google account than the one connected", async () => {
+    const { owner, group } = await setup();
+    await connectThroughRoutes(owner.ctx.authUser, group.id);
+    const res = await connectThroughRoutes(owner.ctx.authUser, group.id, "1//fake-other-account");
+    expect(location(res)).toBe(`/app/groups/${group.id}/settings/calendar?google=otherAccount`);
+    expect(google.calendars()).toHaveLength(1);
   });
 
   it("refuses an unknown, someone else's or an expired state", async () => {
@@ -153,7 +221,7 @@ describe("/api/google/callback", () => {
 });
 
 describe("calendars.google", () => {
-  const api = (authUser: AuthUser) => createRouterClient(router, { context: { authUser } });
+  const api = clientFor;
 
   it("reports the member's own connection, never a token, and disconnects it", async () => {
     const { owner, viewer, group } = await setup();
@@ -163,7 +231,7 @@ describe("calendars.google", () => {
     });
     await connectThroughRoutes(owner.ctx.authUser, group.id, "1//fake-never-returned");
     const status = await api(owner.ctx.authUser).calendars.google.status({ groupId: group.id });
-    expect(status).toMatchObject({ connected: true, calendarName: "Caretook: Pat Example", error: null });
+    expect(status).toMatchObject({ connected: true, calendarName: "Caretook: Edith Example", error: null });
     expect(Object.keys(status).sort()).toEqual(
       ["calendarName", "configured", "connected", "error", "lastPulledAt", "lastPushedAt"].sort(),
     );

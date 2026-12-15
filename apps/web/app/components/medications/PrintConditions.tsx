@@ -1,6 +1,9 @@
 import type { ConditionLike, ConditionState } from "~/lib/profiles/conditions";
 
-import { conditionText, NO_KNOWN_CONDITIONS } from "~/lib/profiles/conditions";
+import { useId } from "react";
+import { medications } from "@caretook/data/i18n";
+import { useText } from "~/lib/i18n/useText";
+import { conditionText } from "~/lib/profiles/conditions";
 
 /**
  * The printed medication sheets' conditions block, under the allergies: each
@@ -9,16 +12,19 @@ import { conditionText, NO_KNOWN_CONDITIONS } from "~/lib/profiles/conditions";
  * never read as none.
  */
 export function PrintConditions({ state }: { state: ConditionState<ConditionLike> }) {
+  // A page can print the block more than once, so each copy names its own heading.
+  const t = useText(medications);
+  const headingId = useId();
   if (state.kind === "notRecorded" || (state.kind === "recorded" && !state.active.length)) return null;
   return (
     <section
-      aria-labelledby="print-conditions"
+      aria-labelledby={headingId}
       className="border-base-content/40 space-y-1 border px-3 py-2"
       data-print-section="print-conditions"
       data-print-conditions={state.kind}
     >
-      <h2 id="print-conditions" className="text-base font-semibold">
-        Conditions
+      <h2 id={headingId} className="text-base font-semibold">
+        {t("conditions.title")}
       </h2>
       {state.kind === "recorded" ? (
         <ul className="list-disc ps-5 text-sm">
@@ -29,7 +35,7 @@ export function PrintConditions({ state }: { state: ConditionState<ConditionLike
           ))}
         </ul>
       ) : (
-        <p className="text-sm font-semibold">{NO_KNOWN_CONDITIONS}</p>
+        <p className="text-sm font-semibold">{t("conditions.none")}</p>
       )}
     </section>
   );

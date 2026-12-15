@@ -2,6 +2,12 @@ import { Page, PageHeader } from "~/components/ui";
 import type { Route } from "./+types/route";
 import type { ShouldRevalidateFunctionArgs } from "react-router";
 
+import { search as searchText } from "@caretook/data/i18n";
+import { activeTag } from "@caretook/data/schema";
+import { useGroupTags } from "~/components/tags";
+import { pageTitle } from "~/lib/app-shell/pageTitle";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { loadSettings } from "~/lib/app-shell/me";
 import { findPeriodChoice } from "~/lib/care-periods/periodSearch";
@@ -14,6 +20,7 @@ import { PeriodField } from "./PeriodField";
 import { RecentSearches } from "./RecentSearches";
 import { SearchField } from "./SearchField";
 import { SearchResults } from "./SearchResults";
+import { TagField } from "./TagField";
 import { useSearchPage } from "./useSearchPage";
 
 // Shared by web + native. Search one care group's entries, providers,
@@ -22,9 +29,10 @@ import { useSearchPage } from "./useSearchPage";
 // from a result comes back to the same results. A search that's used
 // (the field left with it, or one of its results opened) joins this
 // device's recent searches, which the empty page offers with a tip. A
-// search can be narrowed to one care period (`?period=`).
+// search can be narrowed to one care period (`?period=`) and to one tag
+// (`?tag=`); a tag with no text lists everything carrying it.
 
-export const meta = () => [{ title: "Search · Caretook" }];
+export const meta = () => [{ title: pageTitle(textOf(searchText)("title")) }];
 
 /** The first results (and the units entries show in, and the care periods to search within), read before the page renders. */
 export async function clientLoader({ request, params, context }: Route.ClientLoaderArgs) {
@@ -53,18 +61,26 @@ export function shouldRevalidate({
 }
 
 export default function SearchPage({ loaderData, params }: Route.ComponentProps) {
+  const t = useText(searchText);
   const group = useGroup();
-  const { q, period, data, preparing, unavailable } = useSearchPage(params.groupId, loaderData.data);
+  const tags = useGroupTags(params.groupId);
+  const { q, period, tag, data, preparing, unavailable } = useSearchPage(
+    params.groupId,
+    loaderData.data,
+    tags,
+  );
+  const currentTag = activeTag(tag, tags);
   const periods = useSearchPeriods(params.groupId, loaderData.periodRows, group.recipient?.timeZone ?? "UTC");
   const currentPeriod = findPeriodChoice(periods, period);
   return (
     <Page data-search-page>
-      <PageHeader title="Search" />
+      <PageHeader title={t("title")} />
       <SearchField
         groupId={params.groupId}
         urlQuery={q}
         period={currentPeriod?.id ?? null}
-        label={`Search ${group.displayName}`}
+        tag={currentTag?.id ?? null}
+        label={t("field.label", { name: group.displayName })}
         onUsed={(text) => recordSearch(group.userId, text)}
       />
       {q.trim() && periods.length > 0 && (
@@ -72,15 +88,26 @@ export default function SearchPage({ loaderData, params }: Route.ComponentProps)
           groupId={params.groupId}
           q={q}
           all={data.all}
+          tag={currentTag?.id ?? null}
           choices={periods}
           current={currentPeriod}
         />
       )}
-      {/* Opening a result (any link in them) uses the search they're for. */}
+      {tags.length > 0 && (
+        <TagField
+          groupId={params.groupId}
+          q={q}
+          all={data.all}
+          period={currentPeriod?.id ?? null}
+          tags={tags}
+          current={currentTag?.id ?? null}
+        />
+      )}
+      {/* Opening a result (any link in them, or an easy role's sheet) uses the search they're for. */}
       <div
         className="space-y-4"
         onClickCapture={(e) => {
-          if ((e.target as Element).closest("a")) recordSearch(group.userId, data.q);
+          if ((e.target as Element).closest("a, [data-opens-sheet]")) recordSearch(group.userId, data.q);
         }}
       >
         <SearchResults
@@ -92,7 +119,7 @@ export default function SearchPage({ loaderData, params }: Route.ComponentProps)
           unavailable={unavailable}
         />
       </div>
-      {!q.trim() && <RecentSearches groupId={params.groupId} userId={group.userId} />}
+      {!q.trim() && !currentTag && <RecentSearches groupId={params.groupId} userId={group.userId} />}
     </Page>
   );
 }

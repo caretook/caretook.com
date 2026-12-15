@@ -1,7 +1,7 @@
 import { TEST_GROUP, TEST_RECIPIENT } from "./fixtures";
 
 /**
- * A section page's header as a person reads it (`ui/PageHeader`, timeline-ux-2):
+ * A section page's header as a person reads it (`ui/PageHeader`):
  * its `h1`, and whether it names the recipient or the group or carries a
  * viewer note ("You can view…"). Pages name themselves, never the recipient.
  */

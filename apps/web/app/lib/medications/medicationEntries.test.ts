@@ -1,4 +1,6 @@
+import { clockText } from "@caretook/data/domain";
 import { describe, expect, it } from "vitest";
+import { activeWords } from "~/lib/i18n/useWords";
 import {
   changeText,
   doseText,
@@ -18,6 +20,13 @@ describe("medicationLabel", () => {
     expect(medicationLabel(LISINOPRIL)).toBe("Lisinopril 10 mg");
     expect(medicationLabel({ name: "Acetaminophen", strength: null })).toBe("Acetaminophen");
     expect(medicationLabel({ name: "Acetaminophen", strength: "  " })).toBe("Acetaminophen");
+  });
+
+  it("says Removed medication once it's deleted, scrubbed or not", () => {
+    expect(medicationLabel({ name: "", strength: null, deletedAt: "2026-11-01 10:00:00" })).toBe(
+      "Removed medication",
+    );
+    expect(medicationLabel({ ...LISINOPRIL, deletedAt: "2026-11-01 10:00:00" })).toBe("Removed medication");
   });
 
   it("says Medication when it isn't on the device", () => {
@@ -140,12 +149,32 @@ describe("medicationEntryText", () => {
       afterTime: "08:30",
       medicationIds: [M],
     };
+    const words = activeWords();
     expect(medicationEntryText({ kind: "medicationChange", details })).toEqual({
-      what: "Morning moved 8:00 → 8:30",
+      what: `Morning moved ${clockText("08:00", words)} → ${clockText("08:30", words)}`,
       note: null,
       standalone: true,
     });
     expect(medicationIdOf({ kind: "medicationChange", details })).toBeNull();
+  });
+
+  it("gives a deleted medication's change as one removed line, its summary gone", () => {
+    const gone = { id: M, name: "", strength: null, deletedAt: "2026-11-01 10:00:00" };
+    expect(
+      medicationEntryText({
+        kind: "medicationChange",
+        details: { medicationId: M, change: "changed" },
+        medication: gone,
+      } as never),
+    ).toEqual({ what: "Removed medication changed", note: null, removed: true });
+    // A dose of it keeps what happened; its heading names it Removed medication.
+    expect(
+      medicationEntryText({
+        kind: "dose",
+        details: { medicationId: M, status: "given", amount: "1 tablet" },
+        medication: gone,
+      } as never),
+    ).toEqual({ what: "Given 1 tablet", note: null });
   });
 
   it("is null for other kinds", () => {

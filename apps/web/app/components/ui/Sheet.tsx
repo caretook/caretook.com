@@ -1,35 +1,140 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, CSSProperties, ReactNode } from "react";
 
 import { X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
+import { useViewportInsets } from "~/lib/app-shell/keyboard";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { IconButton } from "./IconButton";
+import { useSheetChanges } from "./useSheetChanges";
+import { NavigationHold, useSheetExit } from "./useSheetExit";
+import { common } from "@caretook/data/i18n";
+import { useText } from "~/lib/i18n/useText";
+
+/** What had focus as the sheet mounted. A menu item is gone by the close, so its menu's trigger instead. */
+function findOpener() {
+  if (typeof document === "undefined") return null;
+  const active = document.activeElement;
+  const trigger = active?.closest<HTMLElement>('[role="menu"]')?.dataset.menuOf;
+  return (trigger && document.querySelector(`[data-menu-trigger="${CSS.escape(trigger)}"]`)) || active;
+}
 
 /**
- * The full screen on phones (below `sm`: the whole viewport, no gap above for
+ * The rendered height of the element the returned callback ref is put on, kept
+ * current as it grows and shrinks; null until it is measured.
+ */
+function useMeasuredHeight(on: boolean) {
+  const [height, setHeight] = useState<number | null>(null);
+  const ref = useCallback(
+    (el: HTMLDivElement | null) => {
+      if (!on || !el) return;
+      const measure = () => setHeight(el.getBoundingClientRect().height);
+      measure();
+      const observer = new ResizeObserver(measure);
+      observer.observe(el);
+      return () => observer.disconnect();
+    },
+    [on],
+  );
+  return [height, ref] as const;
+}
+
+/**
+ * React Aria's `Dialog`, with focus inside it as soon as it mounts. After a
+ * focus move with no press or key (a dialog that just closed) or a screen
+ * reader's press, React Aria holds focus back until every transition ends, so
+ * VoiceOver doesn't scroll to a panel still off screen; an Escape before that
+ * went to the page body and was lost. A sheet only fades in place, so there is
+ * nothing to wait for. This effect is the parent's, so it runs after React
+ * Aria's own: a field that took focus keeps it, and React Aria still focuses
+ * the dialog again half a second on, for VoiceOver to read its title.
+ */
+function FocusedDialog(props: ComponentProps<typeof Dialog>) {
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    if (dialog && !dialog.contains(document.activeElement)) dialog.focus({ preventScroll: true });
+  }, []);
+  return <Dialog {...props} ref={ref} />;
+}
+
+// The mask: a dark tint of primary over a light blur (`--sheet-scrim`, app.css).
+const OVERLAY = "fixed inset-0 z-50 flex justify-center bg-(--sheet-scrim) backdrop-blur-sm";
+const FULL_OVERLAY = `${OVERLAY} items-stretch sm:items-center sm:p-4`;
+const CENTER_OVERLAY = `${OVERLAY} items-center pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))]`;
+const FULL_PANEL =
+  "bg-base-100 sm:rounded-box h-dvh w-full overflow-y-auto overscroll-contain pt-[max(0.75rem,env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] shadow-xl sm:h-auto sm:max-h-[92dvh] sm:max-w-lg sm:px-11 sm:pt-0 sm:pb-11";
+// A card's title and Close sit in its top padding: the padding is 44px on
+// every side (`p-11`), the title row fills the top band, and Close (32px, its
+// hit area 44px) is centred in the top-right corner's 44px square, so the
+// content is as far from the top edge as from the sides and bottom. The title
+// starts as far from the left edge as Close's X ends from the right. A title
+// that wraps pushes the content down rather than overlapping it. The full
+// placement does the same from `sm`, where it is a card too; below `sm` it is
+// the whole screen, with no card edge to even out and every pixel of width
+// needed for its forms, so it keeps its narrow insets and the row above the
+// content.
+const CENTER_HEADER = "-mx-(--sheet-inset) flex min-h-11 items-center justify-between gap-2 pl-3.5";
+const FULL_HEADER = "mb-1.5 flex items-center justify-between gap-2 sm:-mx-11 sm:mb-0 sm:min-h-11 sm:pl-3.5";
+// The card's side padding is `--sheet-inset`, shared with its content: see `SHEET_BLEED`.
+const CENTER_PANEL =
+  "[--sheet-inset:2.75rem] bg-base-100 rounded-box max-h-full w-full max-w-lg overflow-y-auto overscroll-contain shadow-xl motion-safe:transition-[height] motion-safe:duration-(--motion) motion-safe:ease-(--motion-ease)";
+
+/**
+ * `placement="full"` (the default): the full screen on phones (below `sm`: the whole viewport, no gap above for
  * the header, the safe-area insets kept, its own scroll), a centered dialog on
  * wider screens, named by its
  * `title` (React Aria: focus moves in and is trapped, Escape, a tap outside
  * and Close close it, and focus returns to the opener). Its overlay is
  * `z-50`, above the tab bar (`z-40`).
  *
+ * `placement="center"`: a centred card at every width, inset from the edges
+ * (at most `max-w-lg`). Its height is its content's, up to the visible area
+ * between the top safe-area inset and the on-screen keyboard
+ * (`useViewportInsets`), and it is centred in that space, scrolling inside
+ * past it (it shrinks, never sliding above the top). As the content grows or shrinks the height
+ * follows on `--motion` (at once under "reduce motion").
+ *
+ * A centred card shares two measures with its content: `--sheet-inset`, its
+ * side padding (`SHEET_BLEED` spans past it), and `--sheet-height`, the most
+ * height it can take. `titleButton` shows in the title's place, for a title
+ * that is itself a button (Jot's, with its ?); the heading is then read only.
+ *
  * Sheets are routes, so they usually close by unmounting. React Aria then
  * returns focus only when its own bookkeeping allows; as a backstop, if focus
  * is left on the page body, it goes back to whatever had it when the sheet
  * mounted.
+ *
+ * It closes the way it opened (`useSheetExit`): a dismissal plays the exit and
+ * then calls `onOpenChange(false)`; a navigation that changes the path is held
+ * for the exit. Under "reduce motion" nothing is held.
+ *
+ * `guardChanges` (a sheet that edits data): once its form differs from where
+ * it started, Close, Escape, a tap outside and Back ask "Discard changes?"
+ * first. A save and the form's own Cancel don't ask, nor does a value a sync
+ * put there. Back from a sheet on top asks for a changed one under it. A
+ * caller whose record was deleted elsewhere passes `false` before closing.
  */
 export function Sheet({
   isOpen,
   onOpenChange,
   title,
+  titleButton,
+  guardChanges = false,
+  placement = "full",
   children,
 }: {
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
+  /** A button that shows the title itself, in the heading's place (a small ghost `Button` with `HIT_AREA`). */
+  titleButton?: ReactNode;
+  /** `true` watches the whole sheet; a selector watches just that form (a sheet that also lists and saves). */
+  guardChanges?: boolean | string;
+  placement?: "full" | "center";
   children: ReactNode;
 }) {
-  const [opener] = useState(() => (typeof document === "undefined" ? null : document.activeElement));
+  const [opener] = useState(findOpener);
   useEffect(
     () => () => {
       // After React Aria's own restore (the next frame).
@@ -43,27 +148,95 @@ export function Sheet({
     [opener],
   );
 
+  const panelRef = useRef<HTMLDivElement>(null);
+  const hasChanges = useSheetChanges(panelRef, guardChanges, isOpen);
+  const { closing, dismiss, asking, keepEditing, discard, hold } = useSheetExit({
+    isOpen,
+    onOpenChange,
+    panelRef,
+    hasChanges,
+  });
+
+  const t = useText(common);
+  const center = placement === "center";
+  const visible = useViewportInsets();
+  const [contentHeight, contentRef] = useMeasuredHeight(center && isOpen);
+
+  const body = (
+    <FocusedDialog className="outline-none">
+      {({ close }) => (
+        <>
+          <div className={center ? CENTER_HEADER : FULL_HEADER}>
+            <Heading slot="title" className={titleButton ? "sr-only" : "min-w-0 text-lg font-semibold"}>
+              {title}
+            </Heading>
+            {titleButton && (
+              <div className={`mr-auto min-w-0 ${center ? "my-1.5" : "sm:my-1.5"}`}>{titleButton}</div>
+            )}
+            <IconButton
+              label={t("kit.close")}
+              icon={X}
+              onPress={close}
+              hitArea
+              className={center ? "m-1.5" : "sm:m-1.5"}
+            />
+          </div>
+          {children}
+          {/* An unguarded sheet asks too, for a changed sheet under it that Back would close. */}
+          {(guardChanges !== false || asking) && (
+            <ConfirmDialog
+              open={asking}
+              title={t("kit.discardTitle")}
+              message={t("kit.discardMessage")}
+              confirmLabel={t("kit.discard")}
+              cancelLabel={t("kit.keepEditing")}
+              onConfirm={discard}
+              onClose={keepEditing}
+            />
+          )}
+        </>
+      )}
+    </FocusedDialog>
+  );
+
   return (
     <ModalOverlay
       isOpen={isOpen}
-      onOpenChange={onOpenChange}
+      onOpenChange={dismiss}
       isDismissable
-      className="fixed inset-0 z-50 flex items-stretch justify-center bg-black/40 sm:items-center sm:p-4 data-[entering]:motion-safe:animate-[fade-in_150ms_ease-out]"
+      data-sheet="overlay"
+      data-closing={closing || undefined}
+      data-placement={placement}
+      className={center ? CENTER_OVERLAY : FULL_OVERLAY}
+      // The card is centred in the visible area: below its top (scrolled down
+      // `visible.top` inside the layout viewport in iOS's installed app) and the
+      // top safe-area inset, above the keyboard. Padding only by the keyboard
+      // let the installed app's scroll carry the card's top under the status bar.
+      style={
+        center
+          ? ({
+              "--sheet-height": `calc(100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom) - ${visible.top + visible.bottom}px)`,
+              paddingTop: `calc(max(1rem, env(safe-area-inset-top)) + ${visible.top}px)`,
+              paddingBottom: `calc(max(1rem, env(safe-area-inset-bottom)) + ${visible.bottom}px)`,
+            } as CSSProperties)
+          : undefined
+      }
     >
-      <Modal className="bg-base-100 sm:rounded-box h-dvh w-full overflow-y-auto overscroll-contain pt-[max(0.75rem,env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] shadow-xl sm:h-auto sm:max-h-[92dvh] sm:max-w-lg sm:p-6 data-[entering]:motion-safe:animate-[sheet-in_200ms_ease-out]">
-        <Dialog className="outline-none">
-          {({ close }) => (
-            <>
-              <div className="mb-1 flex items-center justify-between gap-2">
-                <Heading slot="title" className="text-lg font-semibold">
-                  {title}
-                </Heading>
-                <IconButton label="Close" icon={X} onPress={close} />
-              </div>
-              {children}
-            </>
-          )}
-        </Dialog>
+      {hold && <NavigationHold {...hold} />}
+      <Modal
+        ref={panelRef}
+        data-sheet="panel"
+        data-closing={closing || undefined}
+        className={center ? CENTER_PANEL : FULL_PANEL}
+        style={center && contentHeight !== null ? { height: contentHeight } : undefined}
+      >
+        {center ? (
+          <div ref={contentRef} className="px-(--sheet-inset) pb-11">
+            {body}
+          </div>
+        ) : (
+          body
+        )}
       </Modal>
     </ModalOverlay>
   );

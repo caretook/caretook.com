@@ -1,12 +1,15 @@
+import { account } from "./app-shell/account";
 import { admin } from "./admin/admin";
 import { announcement } from "./admin/announcement";
 import { calendars } from "./calendars/calendars";
 import { accessCode } from "./care-groups/groups";
 import { careGroup } from "./care-groups/careGroup";
 import { connector } from "./connectors/connector";
+import { documents } from "./documents/documents";
 import { invite } from "./care-groups/invites";
 import { joinRequest } from "./care-groups/joinRequests";
 import { me } from "./app-shell/me";
+import { problemReports } from "./app-shell/problemReports";
 import { publicForms } from "./marketing/publicForms";
 import { search } from "./search/search";
 import { sync } from "./sync";
@@ -14,6 +17,7 @@ import { timeline } from "./timeline/timeline";
 
 export const router = {
   me,
+  account,
   careGroup,
   timeline,
   sync,
@@ -25,5 +29,7 @@ export const router = {
   search,
   connector,
   calendars,
+  documents,
+  problemReports,
 };
 export type Router = typeof router;

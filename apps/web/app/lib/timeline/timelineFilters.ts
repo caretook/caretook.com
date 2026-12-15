@@ -1,10 +1,13 @@
 import type { TimelineEntryKind, VitalType } from "@caretook/data/schema";
 
-import { SEARCH_MAX_LENGTH, VITAL_TYPES } from "@caretook/data/schema";
+import { TAG_PARAM, tagFromParams, VITAL_TYPES } from "@caretook/data/schema";
+import { SEARCH_MAX_LENGTH } from "@caretook/data/domain";
 
-// The timeline's filters live in the URL: `?kind=<kind>&author=<userId>`
-// and the search `?q=<text>` (narrowed to one care period by `?period=<id>`
-// while it's on), with `?vital=<type>` under `kind=vital`.
+// The timeline's filters live in the URL: `?kind=<kind>&author=<userId>`,
+// the search `?q=<text>` and one care period `?period=<id>`, with `?vital=<type>` under `kind=vital` and the repeated
+// `?symptom=<id>` (catalog rows, any of them) under `kind=symptom`, and
+// `?tag=<id>` (one tag; the param is tagRules' `TAG_PARAM`, and whether it's
+// one of the group's tags is the screen's to check).
 // This module owns that state: reading it from a search string, and the
 // search string for each change. No React or database here; every filter
 // control (the chips, a row's kind icon and author, the author chip) is a
@@ -14,6 +17,10 @@ import { SEARCH_MAX_LENGTH, VITAL_TYPES } from "@caretook/data/schema";
 // - The filters are independent: changing one keeps the others.
 // - Setting a filter that's already on returns the search unchanged.
 // - Parameters this module doesn't own are kept.
+// - The search, its period and the day jump keep every choice parameter as
+//   it stands, repeated ones included (`lib/timeline/timelineFilterSet.ts`
+//   reads them all); the single kind, author, vital, symptom and tag setters
+//   rewrite those from the single values read here.
 
 export type TimelineFilters = {
   /** One kind of entry, or null for every kind. */
@@ -25,17 +32,25 @@ export type TimelineFilters = {
   /** One vital type (`?vital=`), only while the kind is `vital`; null for every type. */
   vital: VitalType | null;
   /**
-   * One care period's id: the search's matches within its dates. Only with a
-   * search (`q`): without one it reads as null, and clearing the search clears it.
+   * Catalog rows (`symptom_type` ids, `?symptom=` repeated): entries of any
+   * of them, only while the kind is `symptom`; empty for every symptom.
+   * Lower-case, each once, in the URL's order.
    */
+  symptoms: readonly string[];
+  /** One care period's id: the entries within its dates, searching or not. */
   period: string | null;
+  /** One tag's id (`?tag=`, lower-case), or null for every entry. Whether the group has it isn't checked here. */
+  tag: string | null;
 };
 
 export const KIND_PARAM = "kind";
 export const AUTHOR_PARAM = "author";
 export const QUERY_PARAM = "q";
 export const VITAL_PARAM = "vital";
+export const SYMPTOM_PARAM = "symptom";
 export const PERIOD_PARAM = "period";
+/** A jump to one day (`?day=YYYY-MM-DD`, the viewer's): read by `readDay`, not a filter. */
+export const DAY_PARAM = "day";
 
 /**
  * The kinds the timeline lists and filters by. A kind left out of here is
@@ -81,47 +96,73 @@ export const parseFilters = (search: string): TimelineFilters => {
     author: isAuthor(author) ? author.toLowerCase() : null,
     q,
     vital: kind === "vital" ? vitalType(params.get(VITAL_PARAM)) : null,
-    period: q && isRowId(period) ? period.toLowerCase() : null,
+    symptoms: kind === "symptom" ? symptomIds(params.getAll(SYMPTOM_PARAM)) : [],
+    period: isRowId(period) ? period.toLowerCase() : null,
+    tag: tagFromParams(params),
   };
 };
 
-/** True when any filter (kind, author or search) is on. */
-export const hasFilters = (filters: TimelineFilters) => !!filters.kind || !!filters.author || !!filters.q;
+/** True when any filter (kind, author, tag or search) is on. */
+export const hasFilters = (filters: TimelineFilters) =>
+  !!filters.kind || !!filters.author || !!filters.tag || !!filters.q;
 
-/** `search` with the filters replaced: kind first, then author, then q, then period, then vital, then whatever else was there. */
-const withFilters = (search: string, next: TimelineFilters) => {
+/**
+ * `search` with the filters replaced: kind first, then author, then q, then
+ * period, then vital or the symptoms, then the tag, then whatever else was
+ * there. With `keepChoices` the kind, author, vital, symptom and tag
+ * parameters are copied as they stand (every value) instead of written from
+ * `next`.
+ */
+const withFilters = (search: string, next: TimelineFilters, keepChoices = false) => {
   const params = new URLSearchParams(search);
-  params.delete(KIND_PARAM);
-  params.delete(AUTHOR_PARAM);
-  params.delete(QUERY_PARAM);
-  params.delete(VITAL_PARAM);
-  params.delete(PERIOD_PARAM);
   const out = new URLSearchParams();
-  if (next.kind) out.set(KIND_PARAM, next.kind);
-  if (next.author) out.set(AUTHOR_PARAM, next.author);
+  const put = (key: string, values: readonly string[]) => {
+    const kept = keepChoices ? params.getAll(key) : values;
+    for (const value of kept) out.append(key, value);
+  };
+  put(KIND_PARAM, next.kind ? [next.kind] : []);
+  put(AUTHOR_PARAM, next.author ? [next.author] : []);
   if (next.q) out.set(QUERY_PARAM, next.q);
-  if (next.q && next.period) out.set(PERIOD_PARAM, next.period);
-  if (next.vital && next.kind === "vital") out.set(VITAL_PARAM, next.vital);
+  if (next.period) out.set(PERIOD_PARAM, next.period);
+  put(VITAL_PARAM, next.vital && next.kind === "vital" ? [next.vital] : []);
+  put(SYMPTOM_PARAM, next.kind === "symptom" ? next.symptoms : []);
+  put(TAG_PARAM, next.tag ? [next.tag] : []);
+  for (const key of [
+    KIND_PARAM,
+    AUTHOR_PARAM,
+    QUERY_PARAM,
+    PERIOD_PARAM,
+    VITAL_PARAM,
+    SYMPTOM_PARAM,
+    TAG_PARAM,
+  ])
+    params.delete(key);
+  // Any filter change starts again from the newest entry.
+  params.delete(DAY_PARAM);
   for (const [key, value] of params) out.append(key, value);
   const text = out.toString();
   return text ? `?${text}` : "";
 };
 
-/** Apply a change, or return `search` as it is when the change changes nothing. */
-const change = (search: string, patch: Partial<TimelineFilters>) => {
+/**
+ * Apply a change, or return `search` as it is when the change changes
+ * nothing. `keepChoices` (the search and its period) leaves every choice
+ * parameter as it stands.
+ */
+const change = (search: string, patch: Partial<TimelineFilters>, keepChoices = false) => {
   const current = parseFilters(search);
   const next = { ...current, ...patch };
-  // The period narrows a search: without one it goes too.
-  if (!next.q) next.period = null;
   if (
     next.kind === current.kind &&
     next.author === current.author &&
     next.q === current.q &&
     next.period === current.period &&
-    (next.kind === "vital" ? next.vital : null) === current.vital
+    next.tag === current.tag &&
+    (next.kind === "vital" ? next.vital : null) === current.vital &&
+    sameIds(next.kind === "symptom" ? next.symptoms : [], current.symptoms)
   )
     return search;
-  return withFilters(search, next);
+  return withFilters(search, next, keepChoices);
 };
 
 /** Show one kind. An unknown kind changes nothing. */
@@ -132,20 +173,47 @@ export const setKind = (search: string, kind: TimelineEntryKind) =>
 export const setAuthor = (search: string, author: string) =>
   isAuthor(author) ? change(search, { author: author.toLowerCase() }) : search;
 
-/** Every kind again; the author filter stays. */
-export const clearKind = (search: string) => change(search, { kind: null });
-
 /** Everyone's entries again; the kind filter stays. */
 export const clearAuthor = (search: string) => change(search, { author: null });
 
-/** No filters and no search or period. */
-export const clearFilters = (search: string) => change(search, { kind: null, author: null, q: "" });
+/** Show only the entries carrying one tag; the other filters stay. An id that isn't a row id changes nothing. */
+export const setTag = (search: string, tag: string) =>
+  isRowId(tag) ? change(search, { tag: tag.toLowerCase() }) : search;
 
-/** Search for `q` (trimmed and capped); blank text clears the search. The other filters stay. */
-export const setQuery = (search: string, q: string) => change(search, { q: normalizeQuery(q) });
+/** Every entry again, tagged or not; the other filters stay. */
+export const clearTag = (search: string) => change(search, { tag: null });
 
-/** No search (and so no period); the kind and author filters stay. */
-export const clearQuery = (search: string) => change(search, { q: "" });
+/** Every parameter a filter choice can be in (`lib/timeline/timelineFilterSet.ts` reads them all). */
+const CHOICE_PARAMS = [
+  KIND_PARAM,
+  AUTHOR_PARAM,
+  VITAL_PARAM,
+  SYMPTOM_PARAM,
+  TAG_PARAM,
+  PERIOD_PARAM,
+  "with",
+  "when",
+  "from",
+  "to",
+];
+
+/** No filters (every choice, repeated ones included) and no search; unchanged when none is there. */
+export const clearFilters = (search: string) => {
+  const params = new URLSearchParams(search);
+  const owned = [...CHOICE_PARAMS, QUERY_PARAM];
+  if (!owned.some((key) => params.has(key))) return search;
+  for (const key of owned) params.delete(key);
+  // Any filter change starts again from the newest entry.
+  params.delete(DAY_PARAM);
+  const text = params.toString();
+  return text ? `?${text}` : "";
+};
+
+/** Search for `q` (trimmed and capped); blank text clears the search. Every choice stays. */
+export const setQuery = (search: string, q: string) => change(search, { q: normalizeQuery(q) }, true);
+
+/** No search; every choice (a care period too) stays. */
+export const clearQuery = (search: string) => change(search, { q: "" }, true);
 
 const vitalType = (value: string | null): VitalType | null =>
   (VITAL_TYPES as readonly string[]).includes(value ?? "") ? (value as VitalType) : null;
@@ -154,14 +222,73 @@ const vitalType = (value: string | null): VitalType | null =>
 export const setVital = (search: string, vital: VitalType) =>
   vitalType(vital) ? change(search, { kind: "vital", vital }) : search;
 
-/** Every vital type again; the kind (vitals) stays. */
-export const clearVital = (search: string) => change(search, { vital: null });
-/**
- * Narrow the search to one care period's dates. Only while searching: with
- * no search, or an id that isn't a row id, it changes nothing.
- */
-export const setPeriod = (search: string, period: string) =>
-  isRowId(period) && parseFilters(search).q ? change(search, { period: period.toLowerCase() }) : search;
+/** Valid catalog ids, lower-case, each once, in order; anything else is dropped. */
+const symptomIds = (values: readonly string[]) => [
+  ...new Set(values.filter((v) => isRowId(v)).map((v) => v.toLowerCase())),
+];
 
-/** The search over every date again; the search and the other filters stay. */
-export const clearPeriod = (search: string) => change(search, { period: null });
+const sameIds = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((id, i) => id === b[i]);
+
+/**
+ * Add one symptom type to the filter (and so show only symptoms), after the
+ * ones already on; the author filter and the search stay. An id that isn't a
+ * row id, or one already on, changes nothing.
+ */
+export const addSymptom = (search: string, id: string) => {
+  if (!isRowId(id)) return search;
+  const { kind, symptoms } = parseFilters(search);
+  const current = kind === "symptom" ? symptoms : [];
+  return change(search, { kind: "symptom", symptoms: symptomIds([...current, id]) });
+};
+
+/** Every symptom type again; the kind (symptoms) stays. */
+export const clearSymptoms = (search: string) => change(search, { symptoms: [] });
+/**
+ * Narrow the search to one care period's dates (the search's period
+ * picker). Only while searching: with no search, or an id that isn't a row
+ * id, it changes nothing. A period is a When choice, so another one
+ * (`?when=`, `?from=`, `?to=`) goes.
+ */
+export const setPeriod = (search: string, period: string) => {
+  if (!isRowId(period) || !parseFilters(search).q) return search;
+  const params = new URLSearchParams(search);
+  for (const key of ["when", "from", "to"]) params.delete(key);
+  const text = params.toString();
+  return change(text ? `?${text}` : "", { period: period.toLowerCase() }, true);
+};
+
+/** A real calendar day written `YYYY-MM-DD` ("2026-02-30" isn't). */
+const isCalendarDay = (value: string | null): value is string => {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+};
+
+/**
+ * The day the timeline is jumped to, or null. A malformed or impossible date
+ * reads as no jump, as does a day after `today` (the viewer's) or a `?day=`
+ * beside a search, since a jump ends a search.
+ */
+export const readDay = (search: string, today: string) => {
+  const params = new URLSearchParams(search);
+  const day = params.get(DAY_PARAM);
+  return isCalendarDay(day) && day <= today && !normalizeQuery(params.get(QUERY_PARAM)) ? day : null;
+};
+
+/** Jump to `day`: every choice (a care period too) stays, the search ends. An invalid day changes nothing. */
+export const setDay = (search: string, day: string) => {
+  if (!isCalendarDay(day)) return search;
+  const params = new URLSearchParams(withFilters(search, { ...parseFilters(search), q: "" }, true));
+  params.set(DAY_PARAM, day);
+  return `?${params.toString()}`;
+};
+
+/** Back to the newest entries; the filters stay. */
+export const clearDay = (search: string) => {
+  const params = new URLSearchParams(search);
+  if (!params.has(DAY_PARAM)) return search;
+  params.delete(DAY_PARAM);
+  const text = params.toString();
+  return text ? `?${text}` : "";
+};

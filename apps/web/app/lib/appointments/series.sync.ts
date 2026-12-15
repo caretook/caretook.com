@@ -2,27 +2,21 @@ import type { SeriesKind, TimelineEntryContent } from "@caretook/data/schema";
 import type { PlanSeries, PlanVisit, SeriesEditChange, SeriesScope } from "@caretook/data/series";
 import type { TimelineEntry } from "../core/rpc";
 import type { ActionResult } from "../core/api";
+import type { Filled } from "../sync/deviceRow";
 import type { SyncDb } from "../sync/index";
-import type { EntryRow, LocalQuery } from "../timeline/timeline.sync";
+import type { DeviceRow } from "../sync/schema";
+import type { EntryRemoval, EntryRow, KeptEntry, LocalQuery } from "../timeline/timeline.sync";
 
 import {
-  addDays,
   appointmentSeriesCreateZSchema,
-  dayInZone,
   entryProviderId,
-  SERIES_AHEAD_DAYS,
-  seriesVisitId,
   timelineEntryContentZSchema,
 } from "@caretook/data/schema";
 import { and, eq, isNull } from "drizzle-orm";
+import { refuse } from "../core/api";
 import { rescheduleEvent } from "./appointments.sync";
-import {
-  appointmentSeries,
-  noteDocuments,
-  timelineEntries,
-  timelineEntryProviders,
-  todos,
-} from "../sync/schema";
+import { appointmentSeries, noteDocuments, timelineEntries, timelineEntryProviders } from "../sync/schema";
+import { linkTimes } from "../providers/entryProviders";
 import {
   contentColumns,
   forbidden,
@@ -30,14 +24,18 @@ import {
   invalid,
   missing,
   nowTimestamp,
+  prepareRemoval,
   readRows,
   removeEntry,
+  scrubEntry,
   toTimelineEntry,
   updateEntry,
+  writeBackEntry,
   WRITER_ROLES,
 } from "../timeline/timeline.sync";
+import { addDays, dayInZone, scrubbedColumns, SERIES_AHEAD_DAYS, seriesVisitId } from "@caretook/data/domain";
 
-// Repeating appointments on the device (appointments-2).
+// Repeating appointments on the device.
 // `createSeries` writes a series and its visits in one local transaction;
 // `seriesQuery` reads one for the entry page. Expanding a rule needs rrule
 // (`@caretook/data/series`), loaded here only when a series is written, so
@@ -64,12 +62,6 @@ export type NewSeries = {
 
 export type CreateSeriesResult =
   { ok: true; seriesId: string; firstVisitId: string; visits: number } | Extract<ActionResult, { ok: false }>;
-
-const refuse = (error: string, issues: { path: string; message: string }[] = []): CreateSeriesResult => ({
-  ok: false,
-  error,
-  issues,
-});
 
 /**
  * Write a series and every visit through today + 90 days (or its first
@@ -101,12 +93,15 @@ export const createSeries = async (
     return missing as CreateSeriesResult;
   if (stored && (stored.kind !== input.kind || stored.seriesId)) return refuse("This entry can't repeat");
   const links = firstVisit
-    ? await readRows<{ id: string; provider_id: string }>(db, {
-        sql: `SELECT l.id, l.provider_id FROM timeline_entry_provider l
+    ? await readRows<Filled<DeviceRow<typeof timelineEntryProviders, "id" | "provider_id">, "provider_id">>(
+        db,
+        {
+          sql: `SELECT l.id, l.provider_id FROM timeline_entry_provider l
               JOIN provider p ON p.id = l.provider_id AND p.deleted_at IS NULL
               WHERE l.entry_id = ? ORDER BY l.created_at, l.id`,
-        params: [firstVisit],
-      })
+          params: [firstVisit],
+        },
+      )
     : [];
   const providerIds = [...new Set([...input.providerIds, ...links.map((l) => l.provider_id)])];
 
@@ -151,7 +146,7 @@ export const createSeries = async (
 
   const hasDocument = firstVisit
     ? (
-        await readRows<{ id: string }>(db, {
+        await readRows<DeviceRow<typeof noteDocuments, "id">>(db, {
           sql: "SELECT id FROM note_document WHERE id = ?",
           params: [firstVisit],
         })
@@ -161,6 +156,7 @@ export const createSeries = async (
 
   const at = nowTimestamp();
   const audit = { createdAt: at, updatedAt: at, createdBy: db.userId, updatedBy: db.userId };
+  const linkedAt = linkTimes(at, series.providerIds.length);
   await db.drizzle.transaction(async (tx) => {
     await tx.insert(appointmentSeries).values({
       id: seriesId,
@@ -211,7 +207,7 @@ export const createSeries = async (
           ...audit,
         });
       }
-      for (const providerId of series.providerIds) {
+      for (const [i, providerId] of series.providerIds.entries()) {
         const linkId = entryProviderId(id, providerId);
         if (linked.has(linkId)) continue;
         await tx.insert(timelineEntryProviders).values({
@@ -220,6 +216,8 @@ export const createSeries = async (
           entryId: id,
           providerId,
           ...audit,
+          createdAt: linkedAt[i],
+          updatedAt: linkedAt[i],
         });
       }
     }
@@ -231,23 +229,7 @@ export const createSeries = async (
 // Editing a series
 // ---------------------------------------------------------------------------
 
-export type FullSeriesRow = {
-  id: string;
-  group_id: string | null;
-  recipient_id: string | null;
-  kind: string | null;
-  rule: string | null;
-  starts_on: string | null;
-  start_time: string | null;
-  all_day: number | null;
-  time_zone: string | null;
-  title: string | null;
-  duration_minutes: number | null;
-  place: string | null;
-  provider_ids: string | null;
-  topped_up_through: string | null;
-  deleted_at: string | null;
-};
+export type FullSeriesRow = DeviceRow<typeof appointmentSeries>;
 
 export const toPlanSeries = (row: FullSeriesRow): PlanSeries | null => {
   if (!row.group_id || !row.recipient_id || !row.rule || !row.starts_on || !row.time_zone) return null;
@@ -262,7 +244,7 @@ export const toPlanSeries = (row: FullSeriesRow): PlanSeries | null => {
     id: row.id,
     groupId: row.group_id,
     recipientId: row.recipient_id,
-    kind: row.kind === "note" ? "note" : "event",
+    kind: "event",
     rule: row.rule,
     startsOn: row.starts_on,
     startTime: row.start_time,
@@ -278,11 +260,15 @@ export const toPlanSeries = (row: FullSeriesRow): PlanSeries | null => {
 
 type VisitRow = EntryRow & { touched: number };
 
-/** A series' visits (deleted ones too), each with whether it has notes or linked todos. */
+/** A series' visits (deleted ones too), each with whether it has notes, linked todos, people or a role it needs. */
 const visitsSql = `SELECT e.*,
     (EXISTS (SELECT 1 FROM note_document d WHERE d.id = e.id AND d.text IS NOT NULL AND d.text != '')
       OR EXISTS (SELECT 1 FROM note_update u WHERE u.document_id = e.id)
-      OR EXISTS (SELECT 1 FROM todo t WHERE t.event_id = e.id AND t.deleted_at IS NULL)) AS touched
+      OR EXISTS (SELECT 1 FROM timeline_entry_todo l JOIN todo t ON t.id = l.todo_id
+        WHERE l.entry_id = e.id AND t.deleted_at IS NULL)
+      OR EXISTS (SELECT 1 FROM timeline_entry_member m WHERE m.entry_id = e.id
+        AND (m.user_id IS NOT NULL OR trim(COALESCE(m.name, '')) != ''))
+      OR EXISTS (SELECT 1 FROM timeline_entry_need n WHERE n.entry_id = e.id)) AS touched
   FROM timeline_entry e WHERE e.series_id = ? ORDER BY e.series_day`;
 
 const toPlanVisit = (row: VisitRow): PlanVisit | null => {
@@ -303,8 +289,35 @@ const toPlanVisit = (row: VisitRow): PlanVisit | null => {
   };
 };
 
+/**
+ * What a "This and later" delete took, kept on this device (in memory) for
+ * its Undo (`restoreSeriesLater`): each deleted visit's `KeptEntry`, the
+ * visits it newly detached, and the series' rule before it, or the series'
+ * template when the delete removed the series (from its first visit).
+ */
+export type KeptSeriesLater = {
+  seriesId: string;
+  groupId: string;
+  /** The visit the delete was asked on, for the toast. */
+  title: string;
+  visits: KeptEntry[];
+  detached: string[];
+  series:
+    | { deleted: false; rule: string }
+    | { deleted: true; title: string | null; place: string | null; providerIds: string[] };
+};
+
 export type SeriesEditResult =
-  { ok: true; seriesId: string | null; visitId: string } | Extract<ActionResult, { ok: false }>;
+  | { ok: true; seriesId: string | null; visitId: string; kept?: KeptSeriesLater }
+  | Extract<ActionResult, { ok: false }>;
+
+/** The columns a series' delete clears (`SCRUB_SPECS.appointment_series`), as the server's trigger leaves them. */
+const SCRUBBED_SERIES = Object.fromEntries(
+  Object.entries(scrubbedColumns("appointment_series")).map(([column, value]) => [
+    column.replace(/_(\w)/g, (_, c: string) => c.toUpperCase()),
+    Array.isArray(value) ? JSON.stringify(value) : value,
+  ]),
+) as Partial<typeof appointmentSeries.$inferInsert>;
 
 const failed = (error: string): SeriesEditResult => ({ ok: false, error, issues: [] });
 
@@ -334,7 +347,8 @@ const patched = (entry: TimelineEntry, patch: Record<string, unknown>) =>
  * (`planSeriesEdit`). Only this visit is the ordinary single write (the
  * visit detached): an update, the cancel and reschedule writes, or a soft
  * delete. This and later runs the whole plan in **one local transaction**:
- * the new series, the old one ended (or deleted), then the visits moved,
+ * the new series with a copy of the old one's every-visit roles
+ * (`copySeriesRoles`), the old one ended (or deleted), then the visits moved,
  * detached, deleted and added (each new one with its provider links and an
  * empty document). Past visits are never written. Writers only.
  */
@@ -426,7 +440,32 @@ export const applySeriesEdit = async (
     }
   }
   const deletes = plan.entries.filter((w) => w.op === "delete").map((w) => w.id);
+  // A delete scrubs each visit here as a single delete does, keeping what it clears for Undo.
+  const removals: EntryRemoval[] = [];
+  if (change.action === "delete")
+    for (const id of deletes) {
+      const prepared = await prepareRemoval(db, id);
+      if (!prepared.ok) return prepared;
+      if (prepared.removal) removals.push(prepared.removal);
+    }
+  const kept: KeptSeriesLater | undefined =
+    change.action === "delete"
+      ? {
+          seriesId: series.id,
+          groupId: series.groupId,
+          title: visit.title ?? series.title ?? "",
+          visits: removals.map((r) => r.kept),
+          detached: plan.entries
+            .filter((w) => w.op === "update" && w.patch.seriesDetached === true)
+            .map((w) => w.id),
+          series: plan.deleteSeries
+            ? { deleted: true, title: series.title, place: series.place, providerIds: series.providerIds }
+            : { deleted: false, rule: series.rule },
+        }
+      : undefined;
 
+  // Loaded only for a split: the series' roles go with the new series.
+  const copyRoles = next ? (await import("./seriesRoles.sync")).copySeriesRoles : null;
   const at = nowTimestamp();
   const audit = { createdAt: at, updatedAt: at, createdBy: db.userId, updatedBy: db.userId };
   const changed = { updatedAt: at, updatedBy: db.userId };
@@ -450,6 +489,8 @@ export const applySeriesEdit = async (
         deletedAt: null,
         ...audit,
       });
+      // Before any visit's write, so the server has them when it fills the new visits.
+      await copyRoles?.(tx, series.id, next.id, audit);
     }
     if (plan.seriesPatch) {
       await tx
@@ -460,7 +501,7 @@ export const applySeriesEdit = async (
     if (plan.deleteSeries) {
       await tx
         .update(appointmentSeries)
-        .set({ deletedAt: at, ...changed })
+        .set({ ...SCRUBBED_SERIES, deletedAt: at, ...changed })
         .where(eq(appointmentSeries.id, plan.deleteSeries));
     }
     for (const { id, columns, cancelled } of updates) {
@@ -471,20 +512,17 @@ export const applySeriesEdit = async (
         .set({ ...columns, cancelledBy, ...changed })
         .where(eq(timelineEntries.id, id));
     }
-    for (const id of deletes) {
+    for (const removal of removals) await scrubEntry(tx, db.userId, removal, at);
+    for (const id of change.action === "delete" ? [] : deletes) {
       await tx
         .update(timelineEntries)
         .set({ deletedAt: at, ...changed })
         .where(eq(timelineEntries.id, id));
-      // As removeEntry: events pointing at it lose the link, and so do its todos.
+      // As removeEntry: events pointing at it lose the link; its todos keep their link rows.
       await tx
         .update(timelineEntries)
         .set({ rescheduledTo: null, ...changed })
         .where(and(eq(timelineEntries.rescheduledTo, id), isNull(timelineEntries.deletedAt)));
-      await tx
-        .update(todos)
-        .set({ eventId: null, ...changed })
-        .where(and(eq(todos.eventId, id), isNull(todos.deletedAt)));
     }
     for (const { id, content } of creates) {
       const { kind: _kind, ...columns } = content;
@@ -508,35 +546,110 @@ export const applySeriesEdit = async (
         text: "",
         ...audit,
       });
-      for (const providerId of next!.providerIds) {
+      const linkedAt = linkTimes(at, next!.providerIds.length);
+      for (const [i, providerId] of next!.providerIds.entries()) {
         await tx.insert(timelineEntryProviders).values({
           id: entryProviderId(id, providerId),
           groupId: next!.groupId,
           entryId: id,
           providerId,
           ...audit,
+          createdAt: linkedAt[i],
+          updatedAt: linkedAt[i],
         });
       }
     }
   });
-  return { ok: true, seriesId: next?.id ?? null, visitId };
+  return { ok: true, seriesId: next?.id ?? null, visitId, ...(kept && { kept }) };
+};
+
+/**
+ * Undo a "This and later" delete on this device (`applySeriesEdit`'s
+ * `kept`), in one local transaction, series first: the series live again
+ * with its template (the server's `restoreOwn`, for the member who deleted
+ * it, while it's still deleted) or its rule as it was (last write wins);
+ * then each visit as a single delete's Undo brings it back (only your own
+ * delete, still deleted, on a series day no live visit has taken); then
+ * the visits it detached attached again, if still live and detached.
+ * Writers only.
+ */
+export const restoreSeriesLater = async (db: SyncDb, kept: KeptSeriesLater): Promise<ActionResult> => {
+  const group = await groupFor(db, kept.groupId);
+  if (!group?.role || !WRITER_ROLES.includes(group.role)) return forbidden;
+  const [seriesRow] = await readRows<FullSeriesRow>(db, {
+    sql: "SELECT * FROM appointment_series WHERE id = ?",
+    params: [kept.seriesId],
+  });
+  if (!seriesRow) return missing;
+  const ids = kept.visits.map((v) => v.id);
+  const rows = ids.length
+    ? await readRows<EntryRow>(db, {
+        sql: `SELECT * FROM timeline_entry WHERE id IN (${ids.map(() => "?").join(", ")})`,
+        params: ids,
+      })
+    : [];
+  const takenDays = new Set(
+    (
+      await readRows<Filled<DeviceRow<typeof timelineEntries, "series_day">, "series_day">>(db, {
+        sql: "SELECT series_day FROM timeline_entry WHERE series_id = ? AND deleted_at IS NULL AND series_day IS NOT NULL",
+        params: [kept.seriesId],
+      })
+    ).map((r) => r.series_day),
+  );
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const visits = kept.visits.filter((v) => {
+    const row = byId.get(v.id);
+    if (!row?.deleted_at || row.updated_by !== db.userId) return false;
+    if (row.series_day && takenDays.has(row.series_day)) return false;
+    if (row.series_day) takenDays.add(row.series_day);
+    return true;
+  });
+
+  const now = nowTimestamp();
+  const changed = { updatedAt: now, updatedBy: db.userId };
+  await db.drizzle.transaction(async (tx) => {
+    if (kept.series.deleted) {
+      if (seriesRow.deleted_at && seriesRow.updated_by === db.userId)
+        await tx
+          .update(appointmentSeries)
+          .set({
+            title: kept.series.title,
+            place: kept.series.place,
+            providerIds: JSON.stringify(kept.series.providerIds),
+            deletedAt: null,
+            ...changed,
+          })
+          .where(eq(appointmentSeries.id, kept.seriesId));
+    } else if (!seriesRow.deleted_at) {
+      await tx
+        .update(appointmentSeries)
+        .set({ rule: kept.series.rule, ...changed })
+        .where(eq(appointmentSeries.id, kept.seriesId));
+    }
+    for (const visit of visits) await writeBackEntry(tx, db.userId, visit, now);
+    for (const id of kept.detached)
+      await tx
+        .update(timelineEntries)
+        .set({ seriesDetached: 0, ...changed })
+        .where(
+          and(
+            eq(timelineEntries.id, id),
+            eq(timelineEntries.seriesDetached, 1),
+            isNull(timelineEntries.deletedAt),
+          ),
+        );
+  });
+  return { ok: true };
 };
 
 // ---------------------------------------------------------------------------
 // Reads
 // ---------------------------------------------------------------------------
 
-export type SeriesRow = {
-  id: string;
-  group_id: string | null;
-  kind: string | null;
-  rule: string | null;
-  starts_on: string | null;
-  start_time: string | null;
-  all_day: number | null;
-  time_zone: string | null;
-  deleted_at: string | null;
-};
+export type SeriesRow = DeviceRow<
+  typeof appointmentSeries,
+  "id" | "group_id" | "kind" | "rule" | "starts_on" | "start_time" | "all_day" | "time_zone" | "deleted_at"
+>;
 
 /** One series (deleted ones too: a visit still shows what it repeated). */
 export const seriesQuery = (seriesId: string | null): LocalQuery => ({

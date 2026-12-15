@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { googleTokenKeyConfigured, openGoogleToken, sealGoogleToken } from "./googleToken";
 
-// Google refresh tokens at rest (appointments-2 slice 7). Tokens are made up.
+// Google refresh tokens at rest. Tokens are made up.
 
 const ID = "5c2e9a10-0000-4000-8000-000000000001";
 const OTHER_ID = "5c2e9a10-0000-4000-8000-000000000002";

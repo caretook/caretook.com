@@ -5,7 +5,7 @@ import { DEV_GROUP_ID } from "./careGroups";
 import { seedRows as conditionRows } from "./conditions";
 import { DEV_FAMILY_MEDICATIONS, SEED_GROUPS } from "./medications";
 
-// What Grandma Pat's seeded medications are for (conditions slice 4), all
+// What Grandma Edie's seeded medications are for, all
 // fictional: each pair names a seeded medication (by key) and a seeded
 // condition (by name). Ids come from the pair (`medicationConditionId`).
 
@@ -18,7 +18,7 @@ export const DEV_FAMILY_MEDICATION_CONDITIONS: { medication: string; condition: 
 /** Every seeded link as a row (without its author). */
 export const seedRows = () => {
   const group = SEED_GROUPS.find((g) => g.groupId === DEV_GROUP_ID);
-  if (!group) throw new Error("No Dev Family medications to link");
+  if (!group) throw new Error("No Edie's Family medications to link");
   const conditions = conditionRows();
   return DEV_FAMILY_MEDICATION_CONDITIONS.map(({ medication, condition }) => {
     const index = DEV_FAMILY_MEDICATIONS.findIndex((m) => m.key === medication);

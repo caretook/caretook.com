@@ -6,6 +6,7 @@ import { CARE_GROUPS_ERRORS } from "./care-groups";
 import { CARE_PERIODS_ERRORS } from "./care-periods";
 import { CONNECTORS_ERRORS } from "./connectors";
 import { CORE_ERRORS } from "./core";
+import { DOCUMENTS_ERRORS } from "./documents";
 import { LIVE_NOTES_ERRORS } from "./live-notes";
 import { MARKETING_ERRORS } from "./marketing";
 import { MEDICATIONS_ERRORS } from "./medications";
@@ -13,6 +14,8 @@ import { NOTIFICATION_SERVICE_ERRORS } from "./notifications";
 import { PROFILES_ERRORS } from "./profiles";
 import { PROVIDERS_ERRORS } from "./providers";
 import { SEARCH_ERRORS } from "./search";
+import { SYNC_ERRORS } from "./sync";
+import { TAGS_ERRORS } from "./tags";
 import { TODOS_ERRORS } from "./todos";
 import { TIMELINE_ERRORS } from "./timeline";
 
@@ -29,6 +32,15 @@ export const DB_ERRORS = {
   "db:migrate": {
     message: "Failed to migrate the database",
   },
+  "db:migrate:skipped": {
+    message: "Migrations older than the last applied one were skipped",
+  },
+  "db:environment": {
+    message: "Failed to read or write the database's environment marker",
+  },
+  "db:environment:mismatch": {
+    message: "Refusing: this database is marked as another environment than APP_ENV names",
+  },
   "db:seed": {
     message: "Failed to seed the database",
   },
@@ -44,11 +56,26 @@ export const DB_ERRORS = {
   "db:seed:appEnv": {
     message: 'Refusing to seed: APP_ENV must be "staging" or unset',
   },
+  "db:seed:linkKey": {
+    message: "Refusing to seed staging without INVITE_LINK_KEY (the server's key, so seeded links open)",
+  },
+  "db:seed:marker": {
+    message: "Refusing to seed: this database is marked as another environment than APP_ENV names",
+  },
+  "db:seed:noMarker": {
+    message: "Refusing to seed a hosted database with no environment marker (migrate it first)",
+  },
+  "db:seed:now": {
+    message: "Refusing to seed: SEED_NOW is no time (an ISO 8601 time, or unset for the clock)",
+  },
   "db:reset": {
     message: "Failed to reset staging",
   },
   "db:reset:notStaging": {
     message: "Refusing to reset: only staging (APP_ENV=staging) can be wiped and reseeded",
+  },
+  "db:reset:onboarding": {
+    message: "Failed to reset the onboarding test account",
   },
   "db:reset:cycle": {
     message: "Refusing to reset: tables reference each other in a cycle, so there is no safe delete order",
@@ -121,8 +148,20 @@ export const MODEL_ERRORS = {
   "careGroupMemberModel:lockOwners": {
     message: "Failed to lock group owners",
   },
+  "careGroupMemberModel:lockForChange": {
+    message: "Failed to lock the membership",
+  },
+  "careGroupMemberModel:lockForAccount": {
+    message: "Failed to lock the account's group members",
+  },
   "careGroupMemberModel:lockGroupMembers": {
     message: "Failed to lock group members",
+  },
+  "careGroupMemberModel:holdMember": {
+    message: "Failed to lock the member's membership",
+  },
+  "careGroupMemberModel:accountStatuses": {
+    message: "Failed to read members' account status",
   },
   "careGroupMemberModel:listForUser": {
     message: "Failed to list the user's memberships",
@@ -149,8 +188,20 @@ export const MODEL_ERRORS = {
   "timelineEntryModel:remove": {
     message: "Failed to delete the timeline entry",
   },
+  "timelineEntryModel:mayChange": {
+    message: "Failed to check access to the timeline entry",
+  },
+  "timelineEntryModel:restore": {
+    message: "Failed to restore the timeline entry",
+  },
+  "timelineEntryModel:lock": {
+    message: "Failed to lock the timeline entry",
+  },
   "noteDocumentModel:lock": {
     message: "Failed to lock the live document",
+  },
+  "noteDocumentModel:lockOwner": {
+    message: "Failed to lock the live document's owner",
   },
   "noteDocumentModel:pending": {
     message: "Failed to count the live document's pending updates",
@@ -158,20 +209,32 @@ export const MODEL_ERRORS = {
   "providerModel:remove": {
     message: "Failed to delete the provider",
   },
+  "providerModel:restore": {
+    message: "Failed to restore the provider",
+  },
   "providerModel:lock": {
     message: "Failed to lock the provider",
   },
   "medicationModel:remove": {
     message: "Failed to delete the medication",
   },
+  "medicationModel:stampAddedAt": {
+    message: "Failed to date the medication's creation",
+  },
   "medicationPassModel:remove": {
-    message: "Failed to delete the pass",
+    message: "Failed to delete the med time",
   },
   "medicationPassModel:lock": {
-    message: "Failed to lock the pass",
+    message: "Failed to lock the med time",
   },
   "recipientAllergyModel:remove": {
     message: "Failed to delete the allergy",
+  },
+  "recipientAllergyModel:restore": {
+    message: "Failed to restore the allergy",
+  },
+  "recipientConditionModel:restore": {
+    message: "Failed to restore the condition",
   },
   "userModel:notFound": {
     message: "User not found",
@@ -206,14 +269,32 @@ export const MODEL_ERRORS = {
   "carePeriodModel:remove": {
     message: "Failed to delete the care period",
   },
+  "carePeriodModel:restore": {
+    message: "Failed to restore the care period",
+  },
   "appointmentSeriesModel:remove": {
     message: "Failed to delete the repeating series",
+  },
+  "appointmentSeriesModel:topUpZones": {
+    message: "Failed to read the repeating series' time zones",
+  },
+  "appointmentSeriesModel:listDueForTopUp": {
+    message: "Failed to read the repeating series due a top-up",
   },
   "todoModel:remove": {
     message: "Failed to delete the todo",
   },
   "todoModel:restore": {
     message: "Failed to restore the todo",
+  },
+  "todoModel:lockById": {
+    message: "Failed to lock the todo",
+  },
+  "todoModel:transactionNow": {
+    message: "Failed to read the database's clock",
+  },
+  "todoModel:stampMadeAfter": {
+    message: "Failed to stamp the next todo's creation time",
   },
   "adminAuditLogModel:insert": {
     message: "Failed to record the audit entry",
@@ -261,6 +342,7 @@ export const SERVICE_ERRORS = {
   ...CARE_PERIODS_ERRORS,
   ...CONNECTORS_ERRORS,
   ...CORE_ERRORS,
+  ...DOCUMENTS_ERRORS,
   ...LIVE_NOTES_ERRORS,
   ...MARKETING_ERRORS,
   ...MEDICATIONS_ERRORS,
@@ -268,6 +350,8 @@ export const SERVICE_ERRORS = {
   ...PROFILES_ERRORS,
   ...PROVIDERS_ERRORS,
   ...SEARCH_ERRORS,
+  ...SYNC_ERRORS,
+  ...TAGS_ERRORS,
   ...TODOS_ERRORS,
   ...TIMELINE_ERRORS,
 } as const;
@@ -304,6 +388,9 @@ export const NOTIFICATION_ERRORS = {
   },
   "notify:send": {
     message: "The mail sender refused the message",
+  },
+  "notify:failedCount": {
+    message: "Failed to count the failed mail",
   },
 } as const;
 

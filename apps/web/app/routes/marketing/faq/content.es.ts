@@ -1,0 +1,208 @@
+import type { FaqItem, Translated } from "../sections/types";
+import type { FaqContent } from "./content";
+
+import { foundersPath, pagePath } from "../site/pages";
+import { PRICE_PROMISE_ES } from "../site/price";
+
+/**
+ * The FAQ in Spanish (neutral Latin American, "tú"; the glossary in
+ * `packages/data/src/i18n/GLOSSARY.md`). Reviewed: false. Privacy,
+ * security and data-deletion answers promise what the English ones do: a
+ * person checks them against the English before launch.
+ */
+export const contentEs = {
+  meta: {
+    title: "Preguntas frecuentes",
+    description:
+      "Respuestas sobre Caretook, el diario de cuidado compartido y gratuito: cuánto cuesta, quién ve qué, la seguridad, usarlo sin conexión, salir de un grupo de cuidado y eliminar tus datos.",
+  },
+
+  intro: {
+    heading: "Preguntas y respuestas",
+    lead: "Lo que más nos preguntan las familias. Si tu pregunta no está aquí, escríbenos desde la página de contacto.",
+  },
+
+  tools: {
+    search: "Buscar en preguntas y respuestas",
+    help: "¿No encuentras la respuesta?",
+    contact: "Escríbenos",
+    empty: "No hay preguntas que coincidan.",
+    clear: "Borrar búsqueda",
+    matches: "Resultados",
+  },
+  groups: [
+    {
+      id: "getting-started",
+      heading: "Cómo empezar",
+      items: [
+        {
+          question: "¿Cuánto cuesta Caretook?",
+          answer: [PRICE_PROMISE_ES],
+        },
+        {
+          question: "¿Cómo entro?",
+          answer: [
+            "Caretook es solo por invitación mientras lo construimos con las primeras familias. Únete a la lista de espera y te avisaremos cuando haya lugar para la tuya. Si alguien te dio un código de acceso, o un familiar te invitó, puedes empezar de inmediato.",
+          ],
+        },
+        {
+          question: "¿Qué implica probar la versión beta?",
+          answer: [
+            "Buscamos personas que cuiden a un familiar, prueben Caretook en su día a día y nos cuenten qué les sirvió, qué les costó y qué faltó.",
+          ],
+        },
+        {
+          question: "¿Para quién es Caretook?",
+          answer: [
+            "Para familias y amistades que cuidan a alguien juntas: hijos adultos que cuidan a un padre o una madre, parejas, hermanos y cualquier otra persona que ayude. Está hecho para quienes cuidan, no para clínicas ni agencias.",
+          ],
+        },
+        {
+          question: "¿Quién está detrás de Caretook?",
+          answer: [
+            `Bo y Tedder, una pareja que lo creó después de cuidar cada quien a su padre. [Lee por qué lo creamos](${foundersPath("es")}).`,
+          ],
+        },
+        {
+          question: "¿En qué se diferencia de un chat de grupo?",
+          answer: [
+            "Un chat de grupo sirve para dar noticias, pero no para volver a encontrarlas. Caretook mantiene los medicamentos, las mediciones, los síntomas y las notas de las visitas en orden y fáciles de buscar, así que “¿cuándo empezó eso?” es una búsqueda, no un buen rato deslizando la pantalla. Un familiar que se une después puede leer todo el historial.",
+          ],
+        },
+        {
+          question: "¿Tengo que instalar una app?",
+          answer: [
+            "No. Caretook funciona en el navegador de tu teléfono, y puedes agregarlo a la pantalla de inicio para que se abra como una app. Planeamos llevarlo a las tiendas de apps después de la primera beta.",
+          ],
+        },
+        {
+          question: "¿Puedo llevar el registro de más de una persona?",
+          answer: [
+            "Sí. Cada persona tiene su propio grupo de cuidado, con sus propios miembros y su propia privacidad. Puedes crear hasta tres, y unirte a cualquier otro al que te inviten.",
+          ],
+        },
+        {
+          question: "¿Sirve Caretook para alguien que no usa apps?",
+          answer: [
+            "Sí. El modo fácil le da una pantalla más sencilla con botones grandes. Para quien prefiere no usar ninguna app, imprime una libreta de cuidado con una hoja semanal de dosis para marcar con bolígrafo.",
+          ],
+        },
+      ],
+    },
+    {
+      id: "sharing-and-roles",
+      heading: "Compartir y roles",
+      items: [
+        {
+          question: "¿Quién puede ver lo que escribimos?",
+          answer: [
+            "Solo los miembros de tu grupo de cuidado. Cada grupo de cuidado es su propio espacio privado, y nadie fuera de él puede ver su cronología, sus notas ni sus miembros.",
+            "El personal de Caretook no revisa tu información de cuidado. Solo la miramos cuando pides ayuda que lo requiere, o para investigar un problema de seguridad o una falla que pueda haber expuesto o dañado tu información. Nuestras reglas nos exigen dejarlo registrado y avisar después a los propietarios de tu grupo. Los informes de problemas son distintos: cuando alguien nos envía uno, lo abrimos, y puede mostrar información de cuidado. Registramos cada vez que abrimos uno, pero no avisamos a los propietarios del grupo.",
+          ],
+        },
+        {
+          question: "¿Cuál es la diferencia entre un observador y un ayudante?",
+          answer: [
+            "Los ayudantes pueden agregar, editar y eliminar registros y escribir notas. Los observadores pueden seguir la cronología, los medicamentos y el Planificador, pero no cambiarlos, salvo marcar una tarea que les asignaron, lo que le viene bien a un pariente que quiere estar al tanto. Un observador no ve el teléfono, la dirección ni el seguro de la persona a tu cuidado.",
+            "Los propietarios y administradores también gestionan el grupo: le cambian el nombre, actualizan el perfil de la persona a su cuidado, cambian roles y quitan miembros.",
+          ],
+        },
+        {
+          question: "¿Quién decide a quién se invita?",
+          answer: [
+            "La persona a tu cuidado va primero. Te pedimos que invites solo a las personas con quienes ella acepte compartir. Los propietarios y administradores envían las invitaciones y pueden quitar a alguien en cualquier momento.",
+          ],
+        },
+      ],
+    },
+    {
+      id: "privacy-and-security",
+      heading: "Privacidad y seguridad",
+      items: [
+        {
+          question: "¿Cómo se protege nuestra información?",
+          answer: [
+            "Tu información va cifrada cuando viaja entre tu teléfono y nuestros servidores, y cifrada donde se guarda. El acceso se comprueba en nuestros servidores en cada lectura y cada cambio, así que cada persona obtiene solo lo que su rol permite.",
+            "Cada teléfono guarda una copia de sus grupos de cuidado para que la app funcione sin conexión. Al cerrar sesión, esa copia se borra del teléfono.",
+          ],
+        },
+        {
+          question: "¿Está Caretook cubierto por HIPAA?",
+          answer: [
+            `No. HIPAA se aplica a los proveedores de atención médica, las aseguradoras y las empresas que trabajan para ellos. Caretook es una herramienta que las familias usan por su cuenta, así que queda fuera de esa ley. Otras leyes de privacidad sí se nos aplican, y nuestros propios compromisos están en la [política de privacidad](${pagePath("privacy", "es")}) y en el [aviso sobre datos de salud del consumidor](${pagePath("health-data-privacy", "es")}).`,
+          ],
+        },
+        {
+          question: "¿Venden nuestros datos o muestran anuncios?",
+          answer: [
+            "No. Nunca mostramos anuncios, nunca vendemos ni alquilamos tu información, y ninguna herramienta de publicidad o analítica puede ver tus datos de cuidado.",
+          ],
+        },
+        {
+          question: "¿Usa Caretook IA con nuestra información?",
+          answer: [
+            "Hoy no. Si agregamos funciones de IA propias, solo usaremos proveedores que no conserven tus datos ni entrenen con ellos. Conectar tu propio asistente es aparte y es decisión tuya; mira la siguiente pregunta.",
+          ],
+        },
+        {
+          question: "¿Puedo conectar mi propio asistente de IA, como Claude o ChatGPT?",
+          answer: [
+            "Sí, si un propietario de tu grupo de cuidado lo activó (está desactivado hasta que lo haga). Al conectarlo, lo que puedes ver en ese grupo va al proveedor de IA que elegiste, bajo los términos de ese proveedor. Los datos de contacto de los miembros y de la persona a su cuidado nunca se envían, y no guardamos registro de lo que leyó el asistente, solo de que lo conectaste y de cuándo se usó por última vez.",
+            "Puedes desconectarlo en Configuración, en Dispositivos, y un propietario puede desactivarlo para todo el grupo.",
+          ],
+        },
+      ],
+    },
+    {
+      id: "using-caretook",
+      heading: "Cómo usar Caretook",
+      items: [
+        {
+          question: "¿Funciona sin conexión?",
+          answer: [
+            "Sí. Una vez que abriste Caretook, puedes seguir leyendo la cronología y agregando registros y notas sin señal. Funciona sin conexión hasta 3 días seguidos. Todo lo que agregues se sincroniza con el resto de la familia en cuanto vuelvas a tener conexión.",
+          ],
+        },
+        {
+          question: "¿Pueden dos personas escribir la misma nota a la vez?",
+          answer: [
+            "Sí. Las notas y los eventos se escriben en conjunto: todos ven aparecer las palabras de los demás, y nada de lo que alguien escribe se pierde, aunque alguien estuviera sin conexión.",
+          ],
+        },
+      ],
+    },
+    {
+      id: "your-data",
+      heading: "Tus datos",
+      items: [
+        {
+          question: "¿Podemos sacar nuestros registros?",
+          answer: [
+            "Sí. Puedes exportar los registros de un grupo de cuidado como un archivo, para guardarlo o llevarlo a otro lugar, cuando quieras. Las fotos y los documentos aparecen en una lista en el archivo, pero no se incluyen.",
+          ],
+        },
+        {
+          question: "¿Puedo salir de un grupo de cuidado?",
+          answer: [
+            "Sí, cuando quieras. El grupo desaparece de tu teléfono, y lo que agregaste se queda en la cronología para el resto de la familia.",
+          ],
+        },
+        {
+          question: "¿Puedo eliminar mi cuenta y mis datos?",
+          answer: [
+            "Sí, en cualquier momento, sin pedírnoslo. Cualquier grupo de cuidado en el que solo estés tú se elimina con tu cuenta, y esto no se puede deshacer. En los grupos que compartes, lo que agregaste se queda para la familia, como agregado por “Exmiembro”.",
+          ],
+        },
+        {
+          question: "¿Qué pasa con nuestra información si se elimina un grupo de cuidado?",
+          answer: [
+            "Todo lo que contiene se elimina con él: la cronología, las notas, las mediciones y las membresías. Los teléfonos de los miembros borran su copia la próxima vez que se sincronicen.",
+          ],
+        },
+      ],
+    },
+  ],
+} satisfies Translated<FaqContent>;
+
+/** Every question in Spanish, in page order (for the JSON-LD). */
+export const faqItemsEs: FaqItem[] = contentEs.groups.flatMap((g) => g.items);

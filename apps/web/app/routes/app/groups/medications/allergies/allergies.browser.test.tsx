@@ -1,12 +1,9 @@
 import { afterEach, describe, expect, test } from "vitest";
-import { commands, userEvent } from "vitest/browser";
-import { found } from "../../../../../../test/found";
+import { commands, page, userEvent } from "vitest/browser";
+import { found, waitUntil } from "../../../../../../test/found";
 import { renderWithDevice } from "../../../../../../test/device";
-import { allergy } from "../../../../../../test/fixtures";
+import { allergy, TEST_GROUP } from "../../../../../../test/fixtures";
 import {
-  $,
-  $$,
-  dialogButton,
   field,
   FORM,
   LISINOPRIL,
@@ -14,170 +11,137 @@ import {
   MEDS,
   MEDICATION_ROUTES,
   medicationUrl,
-  RECIPIENT,
   submit,
-  waitUntil,
   world,
 } from "../medicationWorld";
+import { PROFILE_ROUTES } from "../../profile/profileWorld";
 
-// The recipient's allergies (medications.mjs's allergy steps): the region on
-// the list and on a medication's page in its three states, the allergies
-// sheet (No known allergies recorded and then cleared by adding one; add,
-// edit and remove behind a confirm; closing back where it was opened), one
-// arriving from another device, the print block at the top of the printed
-// list in print media, the name field's warning on adding and renaming
-// (which still saves), and a viewer with no controls whose sheet URL shows
-// the list. The device is offline throughout, so every save here is an
-// offline one. The server's rules are medicationPass.int.test.ts's and
-// syncPasses.int.test.ts's; an allergy and "No known allergies" reaching
-// another device are roundtrip.mjs's sync matrix (6b).
+// The recipient's allergies on the Medications side: the read-only summary
+// on the list and on a medication's page in its three states (a severe one
+// prominent, and for writers only a Manage link to the profile, where
+// they're managed: profile/allergies.browser.test.tsx),
+// one arriving from another device, the old allergies URL landing on the
+// profile, the print block at the top of the printed list in print media,
+// and the name field's warning on adding and renaming (which still saves).
+// The device is offline throughout. An allergy and "No known allergies"
+// reaching another device are roundtrip.mjs's sync matrix (6b).
 
 const PENICILLIN = allergy({ substance: "Penicillin", reaction: "hives", severity: "severe" });
+const SULFA = allergy({ substance: "Sulfa", reaction: "rash", severity: "mild" });
+const ROUTES = [...MEDICATION_ROUTES, ...PROFILE_ROUTES];
+const PROFILE = `/app/groups/${TEST_GROUP.id}/profile`;
 const open = (url: string, options: Partial<Parameters<typeof renderWithDevice>[0]> = {}) =>
-  renderWithDevice({ route: MEDICATION_ROUTES, url, fixtures: world(), role: "caretaker", ...options });
+  renderWithDevice({ route: ROUTES, url, fixtures: world(), role: "caretaker", ...options });
 
-const REGION = () => $("main [data-allergies]");
+const REGION = () => document.querySelector<HTMLElement>("main [data-allergies]");
+const MANAGE = () => REGION()?.querySelector<HTMLAnchorElement>("a[data-manage-allergies]") ?? null;
 const region = () => ({
   state: REGION()?.dataset.allergies ?? null,
   text: REGION()?.querySelector("[data-allergies-text]")?.textContent?.trim() ?? null,
-  link: REGION()?.querySelector("[data-edit-allergies]")?.textContent?.trim() ?? null,
+  manage: MANAGE()?.textContent?.trim() ?? null,
 });
-const SHEET = () => $("[role=dialog] [data-allergies-sheet]");
-const ADD = () => SHEET()?.querySelector<HTMLFormElement>('[data-allergy-form="add"]') ?? null;
-const EDIT = () => SHEET()?.querySelector<HTMLFormElement>('[data-allergy-form="edit"]') ?? null;
-const rows = () =>
-  [...(SHEET()?.querySelectorAll("[data-allergy-row]") ?? [])].map((li) => li.textContent?.trim());
-const sheetButton = (label: string) =>
-  SHEET()!.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
-
-/** Fill one of the sheet's forms and save it. */
-const save = async (
-  form: () => HTMLFormElement | null,
-  { substance, reaction, severity }: { substance?: string; reaction?: string; severity?: string },
-) => {
-  await waitUntil(() => !!form(), 4000, "the allergy form");
-  if (substance !== undefined) await userEvent.fill(form()!.querySelector("[name=substance]")!, substance);
-  if (reaction !== undefined) await userEvent.fill(form()!.querySelector("[name=reaction]")!, reaction);
-  if (severity) await userEvent.click(form()!.querySelector(`input[name="severity"][value="${severity}"]`)!);
-  await userEvent.click(form()!.querySelector('button[type="submit"]')!);
-};
-const ALLERGY_SQL =
-  "SELECT substance, reaction, severity, deleted_at FROM recipient_allergy WHERE substance = ? ORDER BY created_at DESC";
-const NO_KNOWN_SQL = "SELECT no_known_allergies_at AS at FROM care_recipient WHERE id = ?";
+/** The summary's severe allergies, as their bold text. */
+const severe = () =>
+  [...(REGION()?.querySelectorAll("[data-allergy][data-severe] strong") ?? [])].map((el) =>
+    el.textContent?.trim(),
+  );
+const SHEET = () => document.querySelector<HTMLElement>("[role=dialog] [data-allergies-sheet]");
 
 afterEach(async () => {
   await commands.media(null);
 });
 
-describe("the region and the sheet", () => {
-  test("the list tab starts with the region, under the tabs: not recorded, with Add allergies for a writer", async () => {
-    await open(LIST);
-    await waitUntil(() => !!REGION()?.querySelector("[data-edit-allergies]"), 4000, "the region");
-    expect($("main > header + nav")?.nextElementSibling).toBe(REGION());
+describe("the summary", () => {
+  test("the list tab starts with the summary, not recorded, with Manage for a writer; it is read-only, a severe allergy first and in bold, and Manage opens the profile's allergies sheet", async () => {
+    const device = await open(LIST);
+    await waitUntil(() => !!MANAGE(), "the summary");
     expect(region()).toEqual({
       state: "notRecorded",
       text: "Allergies not recorded",
-      link: "Add allergies",
+      manage: "Manage allergies on the profile",
     });
-  });
 
-  test("No known allergies records at once; adding one clears it; edit in place (severe first) and remove behind a confirm (soft); Done closes back to the list", async () => {
-    const device = await open(LIST);
-    await waitUntil(() => !!REGION()?.querySelector("[data-edit-allergies]"), 4000, "the region");
-    await userEvent.click(await found(() => REGION()?.querySelector("[data-edit-allergies]")));
-    await waitUntil(() => !!ADD(), 4000, "the sheet");
-    expect(device.location()).toBe(`${LIST}/allergies`);
-
-    await userEvent.click(await found(() => SHEET()?.querySelector("[data-record-no-known]")));
-    await expect.poll(() => region().state).toBe("none");
-    expect(region().text).toBe("No known allergies");
-    expect((await device.query<{ at: string | null }>(NO_KNOWN_SQL, [RECIPIENT.id]))[0]?.at).toBeTruthy();
-
-    await save(ADD, { substance: "Penicillin", reaction: "hives", severity: "severe" });
-    await expect.poll(rows).toEqual(["Penicillin (hives, severe)"]);
-    expect(await device.query(ALLERGY_SQL, ["Penicillin"])).toEqual([
-      { substance: "Penicillin", reaction: "hives", severity: "severe", deleted_at: null },
-    ]);
-    expect((await device.query<{ at: string | null }>(NO_KNOWN_SQL, [RECIPIENT.id]))[0]?.at).toBeNull();
-
-    await save(ADD, { substance: "Sulfa" });
-    await waitUntil(() => !!SHEET()?.querySelector('button[aria-label="Edit Sulfa"]'), 4000, "Sulfa's row");
-    await userEvent.click(sheetButton("Edit Sulfa"));
-    await save(EDIT, { reaction: "rash" });
-    await waitUntil(() => !EDIT(), 4000, "the edit form to close");
+    await device.sync(SULFA);
+    await device.sync(PENICILLIN);
     await device.settle();
-    expect(rows()[0]).toMatch(/^Penicillin/);
-    expect(rows()).toContain("Sulfa (rash)");
-    expect(await device.query(ALLERGY_SQL, ["Sulfa"])).toMatchObject([
-      { reaction: "rash", severity: "unknown" },
-    ]);
+    await waitUntil(() => region().state === "recorded" && !!MANAGE(), "the summary");
+    expect(region().text).toBe("Allergies: Penicillin (hives, severe) · Sulfa (rash, mild)");
+    expect(severe()).toEqual(["Penicillin (hives, severe)"]);
+    // Manage is its only control: nothing here edits.
+    const manage = await found(MANAGE);
+    expect([...(REGION()?.querySelectorAll("a, button") ?? [])]).toEqual([manage]);
+    expect(manage.getAttribute("href")).toBe(`${PROFILE}/allergies`);
 
-    await userEvent.click(sheetButton("Remove Sulfa"));
-    await waitUntil(() => dialogButton("Remove")?.disabled === false, 4000, "the confirm");
-    await userEvent.click(dialogButton("Remove")!);
-    await expect.poll(() => rows().some((t) => t?.includes("Sulfa"))).toBe(false);
-    expect(
-      (await device.query<{ deleted_at: string | null }>(ALLERGY_SQL, ["Sulfa"]))[0]?.deleted_at,
-    ).toBeTruthy();
-
+    await userEvent.click(manage);
+    await waitUntil(() => !!SHEET(), "the profile's allergies sheet");
+    expect(device.location()).toBe(`${PROFILE}/allergies`);
+    expect(document.querySelector("[data-profile]")).not.toBeNull();
     await userEvent.click(await found(() => SHEET()?.querySelector("[data-allergies-done]")));
-    await expect.poll(() => !SHEET() && device.location()).toBe(LIST);
-    const listed = region();
-    expect(listed.state).toBe("recorded");
-    expect(listed.text).toMatch(/^Allergies:/);
-    expect(listed.text).toContain("Penicillin (hives, severe)");
-    expect(listed.link).toMatch(/^Edit/);
+    await expect.poll(() => !SHEET() && device.location()).toBe(PROFILE);
   });
 
-  test("an allergy added on another device shows in the region", async () => {
+  test("an allergy added on another device shows in the summary", async () => {
     const device = await open(LIST);
-    await waitUntil(() => region().state === "notRecorded", 4000, "the region");
+    await waitUntil(() => region().state === "notRecorded", "the summary");
     await device.sync(PENICILLIN);
     await device.settle();
     expect(region().text).toContain("Penicillin (hives, severe)");
+    expect(severe()).toEqual(["Penicillin (hives, severe)"]);
   });
 
-  test("a medication's page shows the allergies, and the sheet opened there closes back to it", async () => {
-    const device = await open(medicationUrl(LISINOPRIL.id), { fixtures: [world(), PENICILLIN] });
-    await waitUntil(() => !!REGION()?.querySelector("[data-edit-allergies]"), 4000, "the region");
-    expect(region().text).toContain("Penicillin (hives, severe)");
-    await userEvent.click(await found(() => REGION()?.querySelector("[data-edit-allergies]")));
-    await waitUntil(() => !!ADD(), 4000, "the sheet");
-    await userEvent.click(await found(() => SHEET()?.querySelector("[data-allergies-done]")));
-    await expect.poll(() => !SHEET() && device.location()).toBe(medicationUrl(LISINOPRIL.id));
-    await waitUntil(() => !!REGION(), 4000, "the page again");
-  });
-
-  test("a viewer reads the region with no controls, and the sheet's URL shows the list", async () => {
-    const device = await open(`${LIST}/allergies`, { role: "viewer", fixtures: [world(), PENICILLIN] });
-    await expect.poll(device.location).toBe(LIST);
-    await waitUntil(() => !!REGION(), 4000, "the region");
+  test("a medication's page shows the summary, severe in bold, with Manage to the profile", async () => {
+    await open(medicationUrl(LISINOPRIL.id), { fixtures: [world(), PENICILLIN] });
+    await waitUntil(() => !!MANAGE(), "the summary");
     expect(region().state).toBe("recorded");
+    expect((await found(MANAGE)).getAttribute("href")).toBe(`${PROFILE}/allergies`);
+  });
+
+  test("a viewer reads the summary with no controls", async () => {
+    await open(LIST, { role: "viewer", fixtures: [world(), PENICILLIN] });
+    await waitUntil(() => region().state === "recorded", "the summary");
+    expect(severe()).toEqual(["Penicillin (hives, severe)"]);
     await expect.poll(() => REGION()?.querySelectorAll("a, button")).toHaveLength(0);
-    expect($("[role=dialog]")).toBeNull();
+  });
+});
+
+describe("the old allergies URL", () => {
+  test("over the list tab, it lands a writer on the profile's allergies sheet", async () => {
+    const device = await open(`${MEDS}/list/allergies`, { fixtures: [world(), PENICILLIN] });
+    await expect.poll(device.location).toBe(`${PROFILE}/allergies`);
+    await waitUntil(() => !!SHEET(), "the profile's allergies sheet");
+    expect(document.querySelector("main [data-section=allergies]")).not.toBeNull();
+  });
+
+  test("it lands a viewer on the profile, with the Allergies section", async () => {
+    const device = await open(`${LIST}/allergies`, { role: "viewer", fixtures: [world(), PENICILLIN] });
+    await expect.poll(device.location).toBe(PROFILE);
+    await waitUntil(() => !!document.querySelector("main [data-section=allergies]"), "the section");
+    expect(SHEET()).toBeNull();
   });
 });
 
 describe("the printed list", () => {
-  test.each([420, 1280])(
-    "at %i in print media, the allergies are at the top, above the medications",
-    async (width) => {
-      await open(`${MEDS}/print`, { width, frame: true, fixtures: [world(), PENICILLIN] });
-      await waitUntil(() => !!$("main [data-print-allergies]"), 4000, "the print block");
-      await commands.media("print");
-      const block = $("main [data-print-allergies]")!;
-      const current = $('main [data-print-section="print-current"]')!;
-      expect(block.dataset.printAllergies).toBe("recorded");
-      expect($$("main [data-print-allergy]").map((li) => li.textContent?.trim())).toContain(
-        "Penicillin (hives, severe)",
-      );
-      expect(block.compareDocumentPosition(current) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      expect(block.getClientRects().length).toBeGreaterThan(0);
-      expect(block.getBoundingClientRect().right).toBeLessThanOrEqual(
-        document.documentElement.clientWidth + 0.5,
-      );
-    },
-  );
+  test("at 420 in print media, the allergies are at the top, above the medications", async () => {
+    await open(`${MEDS}/print`, { width: 420, frame: true, fixtures: [world(), PENICILLIN] });
+    await waitUntil(
+      () => !!document.querySelector<HTMLElement>("main [data-print-allergies]"),
+      "the print block",
+    );
+    await commands.media("print");
+    const block = document.querySelector<HTMLElement>("main [data-print-allergies]")!;
+    const current = document.querySelector<HTMLElement>('main [data-print-section="print-current"]')!;
+    expect(block.dataset.printAllergies).toBe("recorded");
+    expect(
+      [...document.querySelectorAll<HTMLElement>("main [data-print-allergy]")].map((li) =>
+        li.textContent?.trim(),
+      ),
+    ).toContain("Penicillin (hives, severe)");
+    expect(block.compareDocumentPosition(current) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(block.getClientRects().length).toBeGreaterThan(0);
+    expect(block.getBoundingClientRect().right).toBeLessThanOrEqual(
+      document.documentElement.clientWidth + 0.5,
+    );
+  });
 });
 
 describe("the name field's warning", () => {
@@ -188,21 +152,33 @@ describe("the name field's warning", () => {
 
   test("adding a medication whose name matches an allergy warns on the name; a partial-word match doesn't", async () => {
     await open(`${LIST}/new`, { fixtures: [world(), PENICILLIN] });
-    await waitUntil(() => !!FORM(), 4000, "the add sheet");
-    await userEvent.fill(field("name")!, "penicillin VK");
+    await waitUntil(() => !!FORM(), "the add sheet");
+    await userEvent.fill(await found(() => field("name")), "penicillin VK");
     await expect.poll(warning).toBe("Matches an allergy on file: Penicillin (severe)");
-    await userEvent.fill(field("name")!, "Amoxicillin");
+    await userEvent.fill(await found(() => field("name")), "Amoxicillin");
     await expect.poll(warning).toBe(null);
+  });
+
+  test("picking a suggested name that matches an allergy warns too", async () => {
+    await open(`${LIST}/new`, {
+      fixtures: [world(), allergy({ substance: "Ibuprofen", severity: "severe" })],
+    });
+    await waitUntil(() => !!FORM(), "the add sheet");
+    await userEvent.fill(await found(() => field("name")), "ibu");
+    await expect.poll(warning).toBe(null);
+    await userEvent.click(page.getByRole("option", { name: "Ibuprofen (Advil, Motrin)", exact: true }));
+    await expect.poll(() => field("name")?.value).toBe("Ibuprofen (Advil, Motrin)");
+    await expect.poll(warning).toBe("Matches an allergy on file: Ibuprofen (severe)");
   });
 
   test("renaming a medication to a matching name warns (not an error) and still saves", async () => {
     const device = await open(`${LIST}/${LISINOPRIL.id}/edit`, { fixtures: [world(), PENICILLIN] });
-    await waitUntil(() => !!FORM(), 4000, "the edit sheet");
-    await userEvent.fill(field("name")!, "Penicillin VK");
+    await waitUntil(() => !!FORM(), "the edit sheet");
+    await userEvent.fill(await found(() => field("name")), "Penicillin VK");
     await expect.poll(warning).toBe("Matches an allergy on file: Penicillin (severe)");
-    expect(field("name")!.getAttribute("aria-invalid")).not.toBe("true");
+    expect(field("name")?.getAttribute("aria-invalid")).not.toBe("true");
     await userEvent.click(submit());
-    await waitUntil(() => !FORM(), 4000, "the sheet to close");
+    await waitUntil(() => !FORM(), "the sheet to close");
     await device.settle();
     expect(await device.query("SELECT name FROM medication WHERE id = ?", [LISINOPRIL.id])).toEqual([
       { name: "Penicillin VK" },

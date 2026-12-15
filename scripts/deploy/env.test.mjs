@@ -1,4 +1,4 @@
-// pnpm deploy:env (hosting slice 1): the CLI around checkDeployEnv, run as the
+// pnpm deploy:env: the CLI around checkDeployEnv, run as the
 // deploy Action runs it. The rules themselves are unit-tested beside the module.
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";

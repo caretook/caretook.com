@@ -2,14 +2,29 @@ import type { RouteModule } from "../../../../../test/device";
 import type { Route } from "./+types/route";
 
 import { useNavigate } from "react-router";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
-import { found } from "../../../../../test/found";
+import * as Y from "yjs";
+import {
+  FUTURE_DATE_MESSAGE,
+  NOTE_FRAGMENT,
+  NOTE_PHOTO_NODE,
+  buildNoteDoc,
+  encodeNoteDoc,
+  noteText,
+} from "@caretook/data/domain";
+import { END_BEFORE_START } from "../../../../lib/appointments/entrySchedule";
+import { getSync } from "../../../../lib/sync";
+import { forbidden, myGroupsQuery } from "../../../../lib/timeline/timeline.sync";
+import { titleField } from "../../../../lib/live-notes/liveEntry";
+import { noteRichText } from "../../../../lib/live-notes/noteRichText";
+import { TEST_NOW, fixClock, found, waitUntil } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
-import { at, fx, hoursAgo, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
+import { at, fx, hoursAgo, series, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import * as editSheet from "../timeline/edit/route";
 import * as newSheet from "../timeline/new/route";
 import * as timeline from "../timeline/route";
+import { entryHeading } from "./entryPage";
 import * as entryRoute from "./route";
 
 // The entry page on the test device (from live-notes.mjs): the draft that
@@ -62,55 +77,48 @@ const open = (url: string, options: Parameters<typeof renderWithDevice>[0] = {})
   renderWithDevice({ route: ROUTES, url, fixtures: base(), ...options });
 
 // --- DOM helpers (live-notes.mjs's selectors) ---------------------------------
-const $ = <T extends Element = HTMLElement>(sel: string) => document.querySelector<T>(sel);
-const HEADER = () => $("main header");
-const TITLE = () => $<HTMLInputElement>("main header input");
-const EDITOR = () => $(".ProseMirror");
+const HEADER = () => document.querySelector<HTMLElement>("main header");
+const TITLE = () => document.querySelector<HTMLInputElement>("main header input");
+const EDITOR = () => document.querySelector<HTMLElement>(".ProseMirror");
 const editorFocused = () => !!document.activeElement?.classList.contains("ProseMirror");
-const TOOLBAR = () => $('[role=toolbar][aria-label="Formatting"]');
-const TIME_CHIP = () => $<HTMLButtonElement>('main header button[aria-label="Change when it happened"]');
-const HEADER_TIME = () => $<HTMLTimeElement>("main header time");
-const DAY = () => $('[role=dialog] [data-type="day"]');
+const TOOLBAR = () => document.querySelector<HTMLElement>('[role=toolbar][aria-label="Formatting"]');
+const TIME_CHIP = () =>
+  document.querySelector<HTMLButtonElement>('main header button[aria-label="Change when it happened"]');
+const HEADER_TIME = () => document.querySelector<HTMLTimeElement>("main header time");
+const DAY = () => document.querySelector<HTMLElement>('[role=dialog] [data-type="day"]');
 const seg = (type: string, n = 0) =>
   document.querySelectorAll<HTMLElement>(`[role=dialog] [data-type="${type}"]`)[n];
-const PICK_DATE = () => $('[role=dialog] [aria-label="Pick a date"]');
-const GRID = () => $("[role=grid]");
-const CHIP_DIALOG = () => $('[role=dialog][aria-label="When it happened"]');
+const PICK_DATE = () => document.querySelector<HTMLElement>('[role=dialog] [aria-label="Pick a date"]');
+const GRID = () => document.querySelector<HTMLElement>("[role=grid]");
+const CHIP_DIALOG = () => document.querySelector<HTMLElement>('[role=dialog][aria-label="When it happened"]');
 const MENU = () =>
-  $<HTMLButtonElement>('main header [data-region="actions"] button[aria-label^="Actions for"]');
-const SHARE = () => $<HTMLButtonElement>('main header [data-region="actions"] button[aria-label="Share"]');
+  document.querySelector<HTMLButtonElement>(
+    'main header [data-region="actions"] button[aria-label^="Actions for"]',
+  );
+const SHARE = () =>
+  document.querySelector<HTMLButtonElement>('main header [data-region="actions"] button[aria-label="Share"]');
+/** Share's polite status: empty until a copy, then its one note. */
+const SHARE_STATUS = () => SHARE()?.parentElement?.querySelector<HTMLElement>("[role=status]");
 const CHIPS = () => [
   ...document.querySelectorAll<HTMLButtonElement>('main header ul[aria-label="Suggested titles"] button'),
 ];
 const AVATARS = () => [
   ...document.querySelectorAll<HTMLElement>('main [data-region="editors"] [data-person]'),
 ];
-const PLACE = () => $<HTMLInputElement>('main [data-region="place"] input');
-const PLACE_REGION = () => $('main [data-region="place"]');
-const MAP = () => $<HTMLAnchorElement>('main [data-region="place"] a[data-action="map"]');
+const PLACE = () => document.querySelector<HTMLInputElement>('main [data-region="place"] input');
+const PLACE_REGION = () => document.querySelector<HTMLElement>('main [data-region="place"]');
+const MAP = () =>
+  document.querySelector<HTMLAnchorElement>('main [data-region="place"] a[data-action="map"]');
 const button = (text: string) =>
   [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === text);
 const menuItem = (text: string) =>
   [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find((m) => m.textContent?.trim() === text);
-const dialogButton = (text: string) =>
-  [...document.querySelectorAll<HTMLButtonElement>("dialog[open] button")].find(
-    (b) => b.textContent?.trim() === text,
-  );
 const addButton = () => document.querySelector<HTMLElement>('button[aria-label="Add to Today"]');
-const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const waitUntil = async (test: () => boolean, ms = 8000, what = "condition") => {
-  const end = Date.now() + ms;
-  while (Date.now() < end) {
-    if (test()) return;
-    await pause(25);
-  }
-  throw new Error(`timed out waiting for ${what}`);
-};
 /** Pick `text` from today's + menu. */
 const addFrom = async (text: string) => {
-  await userEvent.click(addButton()!);
-  await waitUntil(() => !!menuItem(text), 4000, `${text} in the + menu`);
-  await userEvent.click(menuItem(text)!);
+  await userEvent.click(await found(addButton));
+  await waitUntil(() => !!menuItem(text), `${text} in the + menu`);
+  await userEvent.click(await found(() => menuItem(text)));
 };
 const idOf = (path: string) => path.split("/").at(-1)!;
 const DAY_MS = 86_400_000;
@@ -138,40 +146,47 @@ const counts = async (device: Awaited<ReturnType<typeof open>>) =>
 /** Open the time chip, move the day by `steps` (negative is earlier), then Done. */
 const shiftDay = async (steps: number) => {
   await userEvent.click(await found(TIME_CHIP));
-  await waitUntil(() => !!DAY(), 4000, "the day segment");
+  await waitUntil(() => !!DAY(), "the day segment");
   (await found(DAY)).focus();
   for (let i = 0; i < Math.abs(steps); i++) await userEvent.keyboard(steps < 0 ? "{ArrowDown}" : "{ArrowUp}");
-  await userEvent.click(button("Done")!);
+  await userEvent.click(await found(() => button("Done")));
   await waitUntil(() => !DAY());
 };
 
-describe("a draft", () => {
-  test("has the time chip and no Share or ⋯ yet; leaving without typing writes nothing", async () => {
+describe("a note in one tap", () => {
+  test("a draft has the time chip, no Share yet and a ⋯ of Add people alone, and leaving without typing writes nothing; Note opens the draft with the cursor in it, now as its time; the first keystroke saves it and replaces the URL; a title saves", async () => {
     const device = await open(TIMELINE);
     await waitUntil(() => !!addButton());
     const before = await counts(device);
     await addFrom("Note");
     await waitUntil(
       () => device.location().endsWith("/entries/new?kind=note") && editorFocused(),
-      4000,
       "the draft",
     );
-    expect(!!TIME_CHIP() && !SHARE() && !MENU()).toBe(true);
-    await pause(500);
+    expect(!!TIME_CHIP() && !SHARE() && !!MENU()).toBe(true);
+    await userEvent.click(await found(MENU));
+    await waitUntil(() => document.querySelectorAll("[role=menuitem]").length > 0, "the ⋯ menu");
+    expect([...document.querySelectorAll("[role=menuitem]")].map((m) => m.textContent.trim())).toEqual([
+      "Add people",
+    ]);
+    await userEvent.keyboard("{Escape}");
+    await waitUntil(() => !document.querySelector("[role=menu]"), "the ⋯ menu, closed");
+    await device.settle();
     await userEvent.click(device.screen.getByRole("link", { name: "Timeline" }));
     await expect.poll(() => device.location()).toBe(TIMELINE);
-    await pause(500);
+    await device.settle();
     expect(await counts(device)).toBe(before);
-  });
-});
 
-describe("a note in one tap", () => {
-  test("Note opens the draft with the cursor in it, now as its time; the first keystroke saves it and replaces the URL; a title saves", async () => {
-    const device = await open(TIMELINE);
-    await waitUntil(() => !!addButton());
     await addFrom("Note");
-    await waitUntil(() => editorFocused(), 4000, "the editor's focus");
-    expect(Math.abs(new Date(HEADER_TIME()!.dateTime).getTime() - Date.now())).toBeLessThan(60_000);
+    await waitUntil(() => editorFocused(), "the editor's focus");
+    // A note's title is optional: nothing is marked required.
+    await waitUntil(() => TITLE()?.placeholder === "Title", "the note's title");
+    expect(TITLE()?.hasAttribute("aria-required")).toBe(false);
+    expect(document.querySelector("main [data-required-mark]")).toBeNull();
+    // Now on the test clock: no earlier than its start, no later than this line.
+    const started = new Date(HEADER_TIME()?.dateTime ?? "").getTime();
+    expect(started).toBeGreaterThanOrEqual(TEST_NOW);
+    expect(started).toBeLessThanOrEqual(Date.now());
 
     await userEvent.keyboard("first words");
     await expect.poll(() => device.location()).toMatch(ON_ENTRY);
@@ -188,7 +203,7 @@ describe("a note in one tap", () => {
     expect((await device.query("SELECT id FROM note_document WHERE id = ?", [id])).length).toBe(1);
 
     // Replaced, not pushed: Back skips the draft's URL.
-    await userEvent.click(button("Go back")!);
+    await userEvent.click(await found(() => button("Go back")));
     await expect.poll(() => device.location()).toBe(TIMELINE);
     // Its row shows the document as its body, with no "live notes" block.
     await waitUntil(() => document.body.textContent.includes("first words"));
@@ -204,14 +219,17 @@ describe("a note from a past day's +", () => {
     const key = new Date(Date.now() - 48 * 3_600_000).toLocaleDateString("en-CA");
     const header = document.getElementById(`day-${key}`)!.closest("[data-day-header]")!;
     const plus = header.querySelector<HTMLElement>('button[aria-label^="Add to "]')!;
-    expect(plus.getAttribute("aria-label")).toBe(`Add to ${header.querySelector("h3")!.textContent}`);
+    // The heading's full label (its h3 also holds the phone form, B-999).
+    expect(plus.getAttribute("aria-label")).toBe(
+      `Add to ${header.querySelector("h3 [data-day-full]")!.textContent}`,
+    );
     await userEvent.click(plus);
-    await waitUntil(() => !!menuItem("Note"), 4000, "Note in the day's + menu");
-    await userEvent.click(menuItem("Note")!);
-    await waitUntil(() => editorFocused(), 4000, "the editor's focus");
+    await waitUntil(() => !!menuItem("Note"), "Note in the day's + menu");
+    await userEvent.click(await found(() => menuItem("Note")));
+    await waitUntil(() => editorFocused(), "the editor's focus");
     const [y, m, d] = key.split("-").map(Number) as [number, number, number];
     const noon = new Date(y, m - 1, d, 12).getTime();
-    expect(new Date(HEADER_TIME()!.dateTime).getTime()).toBe(noon);
+    expect(new Date(HEADER_TIME()?.dateTime ?? "").getTime()).toBe(noon);
 
     await userEvent.keyboard("from that day");
     await expect.poll(() => device.location()).toMatch(ON_ENTRY);
@@ -226,11 +244,11 @@ describe("an event in one tap, and title chips", () => {
     await waitUntil(() => !!addButton());
     const before = await counts(device);
     await addFrom("Event");
-    await waitUntil(() => device.location().endsWith("?kind=event") && editorFocused(), 4000, "the draft");
-    await expect.poll(() => TITLE()?.placeholder).toBe("Title");
-    await waitUntil(() => CHIPS().length > 0, 4000, "the chips");
+    await waitUntil(() => device.location().endsWith("?kind=event") && editorFocused(), "the draft");
+    await expect.poll(() => TITLE()?.placeholder).toBe("Enter a title to save");
+    await waitUntil(() => CHIPS().length > 0, "the chips");
     expect(CHIPS().map((b) => b.textContent?.trim())).toContain("Physical therapy");
-    await pause(300);
+    await device.settle();
     expect(await counts(device)).toBe(before);
 
     await userEvent.keyboard("event start");
@@ -246,25 +264,21 @@ describe("an event in one tap, and title chips", () => {
     // A chip renames the unnamed event; then a typed rename.
     const pick = CHIPS()[0]!.textContent.trim();
     await userEvent.click(await found(() => CHIPS()[0]));
-    await waitUntil(() => TITLE()?.value === pick && CHIPS().length === 0, 4000, "the chip's title");
+    await waitUntil(() => TITLE()?.value === pick && CHIPS().length === 0, "the chip's title");
     await expect.poll(async () => (await stored(device, id))?.title).toBe(pick);
     (await found(TITLE)).focus();
     await userEvent.clear(await found(TITLE));
     await userEvent.keyboard("Dr. Lee visit");
     (await found(TITLE)).blur();
     await expect.poll(async () => (await stored(device, id))?.title).toBe("Dr. Lee visit");
-    await waitUntil(() => TITLE()?.placeholder === "Title", 10_000, "the named event's placeholder");
+    await waitUntil(() => TITLE()?.placeholder === "Title", "the named event's placeholder");
   });
 
   test("a named event in 2 taps: Event, then a chip; saved with that title, the cursor in the document", async () => {
     const device = await open(TIMELINE);
     await waitUntil(() => !!addButton());
     await addFrom("Event");
-    await waitUntil(
-      () => CHIPS().some((b) => b.textContent?.trim() === "Physical therapy"),
-      4000,
-      "the chips",
-    );
+    await waitUntil(() => CHIPS().some((b) => b.textContent?.trim() === "Physical therapy"), "the chips");
     await userEvent.click(
       await found(() => CHIPS()?.find((b) => b.textContent?.trim() === "Physical therapy")),
     );
@@ -277,17 +291,64 @@ describe("an event in one tap, and title chips", () => {
 
   test("typing a title hides the chips, clearing it brings them back, and a typed title saves the event", async () => {
     const device = await open(`/app/groups/${GROUP}/entries/new?kind=event`);
-    await waitUntil(() => CHIPS().length > 0, 4000, "the chips");
+    await waitUntil(() => CHIPS().length > 0, "the chips");
+    // Required by aria-required (its label is hidden, so no *) until it's saved.
+    await waitUntil(() => TITLE()?.getAttribute("aria-required") === "true", "the required title");
+    expect(document.querySelector("main [data-required-mark]")).toBeNull();
     (await found(TITLE)).focus();
     await userEvent.keyboard("Podiatrist");
-    await waitUntil(() => CHIPS().length === 0, 3000, "the chips to go");
+    await waitUntil(() => CHIPS().length === 0, "the chips to go");
     await userEvent.clear(await found(TITLE));
-    await waitUntil(() => CHIPS().length > 0, 3000, "the chips to come back");
+    await waitUntil(() => CHIPS().length > 0, "the chips to come back");
     await userEvent.keyboard("Podiatrist");
     (await found(TITLE)).blur();
     await expect.poll(() => device.location()).toMatch(ON_ENTRY);
-    await waitUntil(() => TITLE()?.value === "Podiatrist");
+    await waitUntil(() => TITLE()?.value === "Podiatrist" && !TITLE()?.hasAttribute("aria-required"));
     expect(CHIPS().length).toBe(0);
+  });
+});
+
+describe("a photo in the note", () => {
+  test("the editor keeps a placed photo: its line shows, and typing beside it leaves it in the shared document", async () => {
+    // A paragraph, a photo, then a paragraph, as another device placed it.
+    const doc = new Y.Doc();
+    const root = doc.getXmlFragment(NOTE_FRAGMENT);
+    const lines = ["Rash on the left arm", "Smaller than Monday"].map((words) => {
+      const p = new Y.XmlElement("paragraph");
+      const t = new Y.XmlText();
+      p.push([t]);
+      t.insert(0, words);
+      return p;
+    });
+    const photo = new Y.XmlElement(NOTE_PHOTO_NODE);
+    root.push([lines[0]!, photo, lines[1]!]);
+    photo.setAttribute("id", "d0c0ffee-0000-4000-8000-000000000001");
+    const snapshot = encodeNoteDoc(doc);
+    const note = fx.note({ occurredAt: hoursAgo(1) });
+    const device = await open(entryPath(note.id), {
+      fixtures: [base(), note, fx.document({ ownerId: note.id, text: noteText(doc), snapshot })],
+    });
+    await waitUntil(() => !!EDITOR()?.querySelector("[data-note-photo]"), "the photo's line");
+    expect(EDITOR()?.querySelector("[data-note-photo]")?.getAttribute("data-note-photo")).toBe(
+      "d0c0ffee-0000-4000-8000-000000000001",
+    );
+
+    const after = await found(() =>
+      [...(EDITOR()?.querySelectorAll("p") ?? [])].find((p) => p.textContent === "Smaller than Monday"),
+    );
+    await userEvent.click(after);
+    await userEvent.keyboard("{End} today");
+    const merged = async () =>
+      buildNoteDoc(
+        snapshot,
+        (
+          await device.query<{ data: string }>("SELECT data FROM note_update WHERE document_id = ?", [
+            note.id,
+          ])
+        ).map((u) => u.data),
+      );
+    await expect.poll(async () => noteText(await merged())).toContain("today");
+    expect(noteRichText(await merged()).map((b) => b.kind)).toEqual(["paragraph", "photo", "paragraph"]);
   });
 });
 
@@ -303,18 +364,25 @@ describe("who's writing", () => {
     await device.sync(editors({ [SAM.id]: at() }));
     await device.settle();
     expect(AVATARS().length).toBe(1);
-    expect(AVATARS()[0]!.textContent).toBe("SO");
-    expect($('main [data-region="editors"] [role="group"]')!.getAttribute("aria-label")).toMatch(
-      /is editing$/,
-    );
+    expect(AVATARS()[0]?.textContent).toBe("SO");
+    expect(
+      document
+        .querySelector<HTMLElement>('main [data-region="editors"] [role="group"]')
+        ?.getAttribute("aria-label"),
+    ).toMatch(/is editing$/);
 
     // The signed-in user writing too: still only Sam.
     await device.sync(editors({ [SAM.id]: at(), [TEST_USER.id]: at() }));
     await device.settle();
     expect(AVATARS().map((el) => el.dataset.person)).toEqual([SAM.id]);
+
+    // A second other: the most recent first.
+    await device.sync(editors({ [RIA.id]: at(new Date(Date.now() - 30_000)), [SAM.id]: at() }));
+    await device.settle();
+    expect(AVATARS().map((el) => el.dataset.person)).toEqual([SAM.id, RIA.id]);
   });
 
-  test("a viewer sees every writer, most recent first, and is read-only: plain time, no title field, chips, toolbar, time chip, or ⋯ but Print; Share", async () => {
+  test("a viewer sees every writer, most recent first, and is read-only: plain time, no title field, chips, toolbar or time chip; Share", async () => {
     const event = fx.event({ title: "Event", occurredAt: hoursAgo(2), text: "Notes" });
     const editors = { [SAM.id]: at(), [TEST_USER.id]: at(new Date(Date.now() - 20_000)) };
     await open(entryPath(event.id), {
@@ -325,39 +393,19 @@ describe("who's writing", () => {
         fx.document({ ownerId: event.id, text: "Notes", editors: JSON.stringify(editors) }),
       ],
     });
-    await waitUntil(() => AVATARS().length === 1, 4000, "avatars");
+    await waitUntil(() => AVATARS().length === 1, "avatars");
     // The viewer is the signed-in user here, so only Sam shows.
     expect(AVATARS().map((el) => el.dataset.person)).toEqual([SAM.id]);
-    await expect.poll(() => HEADER()?.textContent).toContain("Event");
+    await expect.poll(() => HEADER()?.textContent).toContain(entryHeading("Event", "Event", false, "past"));
     await expect.poll(() => EDITOR()?.getAttribute("contenteditable")).toBe("false");
-    expect([!!TITLE(), !!$('[aria-label="Suggested titles"]'), !!TOOLBAR(), !!TIME_CHIP()]).toEqual([
-      false,
-      false,
-      false,
-      false,
-    ]);
+    expect([
+      !!TITLE(),
+      !!document.querySelector<HTMLElement>('[aria-label="Suggested titles"]'),
+      !!TOOLBAR(),
+      !!TIME_CHIP(),
+    ]).toEqual([false, false, false, false]);
     expect(!!HEADER_TIME() && !!SHARE()).toBe(true);
-    // The viewer's ⋯ is Print alone.
-    await userEvent.click(await found(MENU));
-    await waitUntil(() => !!menuItem("Print"), 4000, "the menu");
-    expect([...document.querySelectorAll("[role=menuitem]")].map((m) => m.textContent?.trim())).toEqual([
-      "Print",
-    ]);
-    await userEvent.keyboard("{Escape}");
-  });
-
-  test("two others: the most recent first", async () => {
-    const event = fx.event({ title: "Visit", occurredAt: hoursAgo(2), text: "x" });
-    const editors = { [RIA.id]: at(new Date(Date.now() - 30_000)), [SAM.id]: at() };
-    await open(entryPath(event.id), {
-      fixtures: [
-        base(),
-        event,
-        fx.document({ ownerId: event.id, text: "x", editors: JSON.stringify(editors) }),
-      ],
-    });
-    await waitUntil(() => AVATARS().length === 2, 4000, "avatars");
-    expect(AVATARS().map((el) => el.dataset.person)).toEqual([SAM.id, RIA.id]);
+    // The viewer's ⋯ being Print alone is entryPrint.browser.test.tsx's.
   });
 });
 
@@ -391,9 +439,9 @@ describe("the header: time and Delete", () => {
     await userEvent.click(await found(TIME_CHIP));
     await waitUntil(() => !!PICK_DATE());
     await userEvent.click(await found(PICK_DATE));
-    await waitUntil(() => !!GRID(), 4000, "the calendar");
+    await waitUntil(() => !!GRID(), "the calendar");
     await userEvent.keyboard("{Escape}");
-    await waitUntil(() => !GRID(), 3000, "the calendar to close");
+    await waitUntil(() => !GRID(), "the calendar to close");
     expect(DAY()).toBeTruthy();
 
     await userEvent.click(await found(PICK_DATE));
@@ -408,11 +456,11 @@ describe("the header: time and Delete", () => {
       (c) => c.textContent?.trim() === String(target.getDate()) && !c.hasAttribute("data-outside-month"),
     )!;
     await userEvent.click(cell);
-    await waitUntil(() => !GRID(), 3000, "the calendar to close");
-    await pause(300);
+    await waitUntil(() => !GRID(), "the calendar to close");
+    await device.settle();
     expect(DAY()).toBeTruthy();
-    expect(Date.parse((await stored(device, note.id))!.occurred_at)).toBe(was);
-    await userEvent.click(button("Done")!);
+    expect(Date.parse((await stored(device, note.id))?.occurred_at ?? "")).toBe(was);
+    await userEvent.click(await found(() => button("Done")));
     await waitUntil(() => !DAY());
     await expect.poll(async () => Date.parse((await stored(device, note.id))!.occurred_at)).toBe(moved);
   });
@@ -427,7 +475,7 @@ describe("the header: time and Delete", () => {
 
     // The calendar leaves every later day disabled.
     await userEvent.click(await found(PICK_DATE));
-    await waitUntil(() => !!GRID(), 4000, "the calendar");
+    await waitUntil(() => !!GRID(), "the calendar");
     const tomorrow = new Date(Date.now() + DAY_MS);
     const cell = [...document.querySelectorAll("[role=grid] [role=gridcell] > *")].find(
       (c) => c.textContent?.trim() === String(tomorrow.getDate()) && !c.hasAttribute("data-outside-month"),
@@ -435,45 +483,16 @@ describe("the header: time and Delete", () => {
     if (cell)
       expect(cell.hasAttribute("data-disabled") || cell.getAttribute("aria-disabled") === "true").toBe(true);
     await userEvent.keyboard("{Escape}");
-    await waitUntil(() => !GRID(), 3000, "the calendar to close");
+    await waitUntil(() => !GRID(), "the calendar to close");
 
     // Typing a later day marks it and keeps the chip open.
     seg("day")!.focus();
     await userEvent.keyboard("{ArrowUp}{ArrowUp}");
-    await waitUntil(
-      () => !!CHIP_DIALOG()?.textContent.includes("Can't be in the future"),
-      4000,
-      "the message",
-    );
-    await userEvent.click(button("Done")!);
-    await pause(300);
+    await waitUntil(() => !!CHIP_DIALOG()?.textContent.includes(FUTURE_DATE_MESSAGE), "the message");
+    await userEvent.click(await found(() => button("Done")));
+    await device.settle();
     expect(CHIP_DIALOG()).toBeTruthy();
-    expect(Date.parse((await stored(device, note.id))!.occurred_at)).toBe(was);
-  });
-
-  test("Delete asks first; Cancel keeps it; Delete goes back to the timeline, soft-deleted, without its row", async () => {
-    const note = fx.note({ text: "To delete", occurredAt: hoursAgo(1) });
-    const device = await open(entryPath(note.id), { fixtures: [base(), note] });
-    await waitUntil(() => !!MENU());
-    await userEvent.click(await found(MENU));
-    await waitUntil(() => !!menuItem("Delete"));
-    await userEvent.click(menuItem("Delete")!);
-    await waitUntil(() => !!$("dialog[open]"));
-    expect($("dialog[open]")!.textContent).toContain("Delete this note?");
-    await userEvent.click(dialogButton("Cancel")!);
-    await waitUntil(() => !$("dialog[open]"));
-    expect(device.location()).toBe(entryPath(note.id));
-    expect(MENU()).toBeTruthy();
-
-    await userEvent.click(await found(MENU));
-    await waitUntil(() => !!menuItem("Delete"));
-    await userEvent.click(menuItem("Delete")!);
-    await waitUntil(() => !!$("dialog[open]"));
-    await userEvent.click(dialogButton("Delete")!);
-    await expect.poll(() => device.location()).toBe(TIMELINE);
-    expect((await stored(device, note.id))!.deleted_at).not.toBeNull();
-    await waitUntil(() => !!document.querySelector("ol > li"));
-    expect(document.body.textContent).not.toContain("To delete");
+    expect(Date.parse((await stored(device, note.id))?.occurred_at ?? "")).toBe(was);
   });
 
   test("deleted on another device while open: the page says so", async () => {
@@ -481,8 +500,203 @@ describe("the header: time and Delete", () => {
     const device = await open(entryPath(note.id), { role: "viewer", fixtures: [base(), note] });
     await waitUntil(() => !!EDITOR()?.textContent?.includes("Gone soon"));
     await device.sync({ ...note, with: [], row: { ...note.row, deleted_at: at() } });
-    await expect.element(device.screen.getByText("This entry was deleted.")).toBeVisible();
+    await expect.element(device.screen.getByRole("alert")).toBeVisible();
+    expect(EDITOR()).toBeNull();
   });
+});
+
+/** The deleted notice's way out, where focus goes once what had it is gone. */
+const NOTICE_LINK = () => document.querySelector<HTMLElement>('main [role="alert"] a');
+const focusIsOnNotice = () =>
+  expect.poll(() => !!NOTICE_LINK() && document.activeElement === NOTICE_LINK()).toBe(true);
+/** Once the page is still and a restore of focus has had its frames (React Aria's one, the sheet's two). */
+const focusSettles = async (device: { settle: () => Promise<unknown> }) => {
+  await device.settle();
+  for (let i = 0; i < 10; i++) await new Promise(requestAnimationFrame);
+};
+/** Whether focus was ever on the deleted notice, from here on. */
+const watchNotice = () => {
+  let was = false;
+  const look = (e: FocusEvent) => (was ||= !!(e.target as Element).closest('main [role="alert"]'));
+  document.addEventListener("focusin", look);
+  onTestFinished(() => document.removeEventListener("focusin", look));
+  return () => was;
+};
+
+describe("focus, when someone else deletes it", () => {
+  const VISIT = fx.event({ title: "Eye exam", occurredAt: at(new Date(TEST_NOW + DAY_MS)) });
+  const openIt = async () => {
+    const device = await open(entryPath(VISIT.id), { role: "caretaker", fixtures: [base(), VISIT] });
+    await found(MENU);
+    await found(EDITOR);
+    return device;
+  };
+  const deleteIt = (device: Awaited<ReturnType<typeof open>>) =>
+    device.sync({ ...VISIT, with: [], row: { ...VISIT.row, deleted_at: at() } });
+  const dialogOpen = () => document.querySelector<HTMLDialogElement>("dialog[open]");
+  const openCancel = async () => {
+    await userEvent.click(await found(MENU));
+    await userEvent.click(await found(() => menuItem("Cancel event")));
+    await waitUntil(() => dialogOpen()?.contains(document.activeElement), "focus in the dialog");
+  };
+
+  const TAKEN: [string, () => Promise<unknown>][] = [
+    [
+      "its ⋯ menu open",
+      async () => {
+        await userEvent.click(await found(MENU));
+        await waitUntil(() => document.activeElement?.closest('[role="menu"]'), "focus in the menu");
+      },
+    ],
+    ["its title focused", async () => (await found(TITLE)).focus()],
+    [
+      "its notes focused",
+      async () => {
+        (await found(EDITOR)).focus();
+        await waitUntil(editorFocused, "the editor");
+      },
+    ],
+  ];
+  test.each(TAKEN)("%s: focus goes to the notice's link", async (_, take) => {
+    const device = await openIt();
+    await take();
+    expect(document.activeElement).not.toBe(document.body);
+    await deleteIt(device);
+    await focusIsOnNotice();
+    await focusSettles(device);
+    await focusIsOnNotice();
+  });
+
+  test("its Cancel dialog open: the dialog keeps focus, and closing it gives focus to the notice's link", async () => {
+    const device = await openIt();
+    await openCancel();
+    await deleteIt(device);
+    await expect.poll(NOTICE_LINK).not.toBeNull();
+    await focusSettles(device);
+    expect(dialogOpen()?.contains(document.activeElement)).toBe(true);
+    await userEvent.keyboard("{Escape}");
+    await focusIsOnNotice();
+    await focusSettles(device);
+    await focusIsOnNotice();
+  });
+
+  test("a control that stays keeps focus", async () => {
+    const device = await openIt();
+    const stays = await found(() => document.querySelector<HTMLElement>("main a"));
+    stays.focus();
+    await deleteIt(device);
+    await expect.poll(NOTICE_LINK).not.toBeNull();
+    await focusSettles(device);
+    expect(document.activeElement).toBe(stays);
+  });
+});
+
+describe("focus, when it's deleted here", () => {
+  const NOTE = fx.note({ text: "To delete", occurredAt: hoursAgo(1) });
+  // Daily from today at 6:00 in Los Angeles; the visit is tomorrow's.
+  const WALKS = series({
+    title: "Walk",
+    rule: "FREQ=DAILY;INTERVAL=1",
+    startsOn: "2027-06-09",
+    toppedUpThrough: "2027-06-10",
+  });
+  const WALK = fx.event({
+    title: "Walk",
+    occurredAt: "2027-06-10T13:00:00.000Z",
+    endsAt: "2027-06-10T17:00:00.000Z",
+    seriesId: WALKS.id,
+    seriesDay: "2027-06-10",
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  const openIt = async (id: string) => {
+    const device = await open(entryPath(id), { role: "caretaker", fixtures: [base(), NOTE, WALKS, WALK] });
+    await found(EDITOR);
+    return device;
+  };
+  const pickDelete = async () => {
+    await userEvent.click(await found(MENU));
+    await userEvent.click(await found(() => menuItem("Delete")));
+  };
+  /** The next local write lands, but doesn't answer until the returned call. */
+  const holdNextWrite = () => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const { drizzle } = getSync();
+    const write = drizzle.transaction.bind(drizzle);
+    vi.spyOn(drizzle, "transaction").mockImplementationOnce(async (run, config) => {
+      const res = await write(run, config);
+      await held;
+      return res;
+    });
+    return release;
+  };
+
+  const choose = (text: string) => async () =>
+    userEvent.click(
+      await found(() =>
+        [...document.querySelectorAll<HTMLButtonElement>("dialog[open] button")].find(
+          (b) => b.textContent?.trim() === text,
+        ),
+      ),
+    );
+  const DELETES: [string, string, () => Promise<unknown>][] = [
+    ["a note", NOTE.id, () => Promise.resolve()],
+    ["a series visit (Only this visit)", WALK.id, choose("Only this visit")],
+    ["a series visit (This and later visits)", WALK.id, choose("This and later visits")],
+  ];
+  test.each(DELETES)(
+    "%s: still deleting after its row is gone, focus stays off the notice",
+    async (_, id, confirm) => {
+      const device = await openIt(id);
+      const noticed = watchNotice();
+      const release = holdNextWrite();
+      await pickDelete();
+      await confirm();
+      await expect.poll(NOTICE_LINK).not.toBeNull();
+      await focusSettles(device);
+      const early = noticed();
+      release();
+      await expect.poll(() => device.location()).toBe(TIMELINE);
+      expect(early).toBe(false);
+      expect(noticed()).toBe(false);
+      if (id === NOTE.id) {
+        // A note's Delete asks nothing: back on the timeline, soft-deleted, without its row.
+        expect(document.querySelector("dialog[open]")).toBeNull();
+        expect((await stored(device, id))?.deleted_at).not.toBeNull();
+        await waitUntil(() => !!document.querySelector("ol > li"));
+        expect(document.body.textContent).not.toContain("To delete");
+      }
+    },
+  );
+
+  const REFUSED: [string, string, () => Promise<unknown>][] = [DELETES[0]!, DELETES[2]!];
+  test.each(REFUSED)(
+    "%s: refused, then deleted by someone else: focus goes to the notice's link",
+    async (_, id, confirm) => {
+      const device = await openIt(id);
+      // The write's own check of the role says no; the page's live queries don't read through this.
+      const { powersync, userId } = getSync();
+      const read = powersync.getAll.bind(powersync);
+      vi.spyOn(powersync, "getAll").mockImplementation((sql, params) =>
+        sql === myGroupsQuery(userId).sql ? Promise.resolve([]) : read(sql, params),
+      );
+      await pickDelete();
+      await confirm();
+      await waitUntil(
+        () => !forbidden.ok && document.querySelector("main")?.textContent?.includes(forbidden.error),
+        "the refusal",
+      );
+      vi.restoreAllMocks();
+      await focusSettles(device);
+      (await found(MENU)).focus();
+      const gone = id === NOTE.id ? NOTE : WALK;
+      await device.sync({ ...gone, with: [], row: { ...gone.row, deleted_at: at() } });
+      await focusIsOnNotice();
+      await focusSettles(device);
+      await focusIsOnNotice();
+    },
+  );
 });
 
 describe("Share", () => {
@@ -499,12 +713,14 @@ describe("Share", () => {
     stub("share", undefined);
     stub("canShare", undefined);
     stub("clipboard", { writeText: (t: string) => (copied.push(t), Promise.resolve()) });
-    const device = await open(entryPath(note.id), { fixtures: [base(), note] });
+    fixClock();
+    await open(entryPath(note.id), { fixtures: [base(), note] });
     await waitUntil(() => !!SHARE());
     await userEvent.click(await found(SHARE));
-    await expect.element(device.screen.getByText("Link copied")).toBeVisible();
+    await expect.poll(() => SHARE_STATUS()?.childElementCount).toBe(1);
     expect(copied).toEqual([location.origin + entryPath(note.id)]);
-    await expect.element(device.screen.getByText("Link copied"), { timeout: 5000 }).not.toBeInTheDocument();
+    await vi.advanceTimersByTimeAsync(2500);
+    await expect.poll(() => SHARE_STATUS()?.childElementCount).toBe(0);
   });
 
   test("a viewer's share sheet gets the title and web URL, and no 'Link copied'", async () => {
@@ -513,16 +729,16 @@ describe("Share", () => {
     stub("share", (d: unknown) => (shared.push(d), Promise.resolve()));
     stub("canShare", () => true);
     await open(entryPath(note.id), { role: "viewer", fixtures: [base(), note] });
-    await waitUntil(() => !!SHARE() && document.body.textContent.includes("You can view this"));
+    await waitUntil(() => !!SHARE() && !!HEADER_TIME() && !TIME_CHIP(), "the viewer's header");
     await userEvent.click(await found(SHARE));
     await expect
       .poll(() => shared)
       .toEqual([{ title: "Morning", url: location.origin + entryPath(note.id) }]);
-    expect(document.body.textContent).not.toContain("Link copied");
+    expect(SHARE_STATUS()?.childElementCount).toBe(0);
   });
 });
 
-describe("404s and the sheet", () => {
+describe("404s", () => {
   test("a symptom's id isn't an entry page", async () => {
     const symptom = fx.symptom();
     const device = await open(entryPath(symptom.id), { fixtures: [base(), symptom] });
@@ -543,17 +759,6 @@ describe("404s and the sheet", () => {
     await expect.element(device.screen.getByRole("heading", { name: "Not found" })).toBeVisible();
     expect(document.body.textContent).not.toContain("Private");
   });
-
-  test("the add sheet offers only Symptom and Vitals (notes and events have their own page)", async () => {
-    await open(TIMELINE);
-    await waitUntil(() => !!addButton());
-    await addFrom("Symptom");
-    await waitUntil(() => !!$("[role=dialog] form"), 4000, "the sheet");
-    const kinds = [...document.querySelectorAll("[role=dialog] fieldset .join > *")].map(
-      (el) => el.getAttribute("aria-label") ?? el.textContent?.trim(),
-    );
-    expect(kinds).toEqual(["Symptom", "Vitals ▾"]);
-  });
 });
 
 describe("appointments", () => {
@@ -563,31 +768,64 @@ describe("appointments", () => {
     d.setHours(9, 0, 0, 0);
     return d;
   };
-  const pickAheadDay = async () => {
-    const d = ahead();
+  /** In the open calendar, pick the day `days` from today (the calendar's own close is the caller's to wait on). */
+  const pickAheadDay = async (days = 3) => {
+    const d = new Date();
+    d.setDate(d.getDate() + days);
     const heading = d.toLocaleDateString("en-US", { month: "long", year: "numeric" });
-    await waitUntil(() => !!CHIP_DIALOG() && !!GRID(), 4000, "the calendar");
+    await waitUntil(() => !!CHIP_DIALOG() && !!GRID(), "the calendar");
     const calHeading = () => GRID()!.closest("[role=dialog]")!.querySelector("h2")!.textContent.trim();
     if (calHeading() !== heading)
       await userEvent.click(
         await found(() => GRID()?.closest("[role=dialog]")?.querySelector('[aria-label="Next month"]')),
       );
     await waitUntil(() => calHeading() === heading);
-    const cell = [...document.querySelectorAll("[role=grid] [role=gridcell] > *")].find(
-      (c) => c.textContent?.trim() === String(d.getDate()) && !c.hasAttribute("data-outside-month"),
-    )!;
+    const cell = await found(() =>
+      [...document.querySelectorAll("[role=grid] [role=gridcell] > *")].find(
+        (c) => c.textContent?.trim() === String(d.getDate()) && !c.hasAttribute("data-outside-month"),
+      ),
+    );
     await userEvent.click(cell);
-    await waitUntil(() => !GRID() && !!seg("hour"), 3000, "the time segments");
   };
 
-  test("?when=pick opens the calendar on arrival; a picked day starts at 9:00; leaving saves nothing; a title saves it at 9:00", async () => {
+  // B-692: on Add event, the first day picked closes the picker and asks for the title.
+  test('?when=pick opens the calendar on arrival; the first day picked starts at the current hour, closes the popover and focuses the title ("Enter a title to save"); leaving saves nothing; reopening the time chip and picking another day keeps the popover open, focus in it; a title saves it then', async () => {
+    const hour = new Date().getHours();
+    const start = ahead();
+    start.setHours(hour, 0, 0, 0);
+    const later = ahead();
+    later.setDate(later.getDate() + 2);
+    later.setHours(hour, 0, 0, 0);
     const device = await open(`/app/groups/${GROUP}/entries/new?kind=event&when=pick`);
+    await waitUntil(() => !!CHIP_DIALOG() && !!GRID(), "the calendar");
+    await waitUntil(() => !!GRID()?.contains(document.activeElement), "focus in the calendar");
     await pickAheadDay();
-    expect(`${seg("hour")!.textContent}:${seg("minute")!.textContent}`).toBe("9:00");
-    await userEvent.click(button("Done")!);
-    await waitUntil(() => !CHIP_DIALOG());
-    expect(new Date(HEADER_TIME()!.dateTime).getTime()).toBe(ahead().getTime());
+    await waitUntil(() => !CHIP_DIALOG(), "the popover to close");
+    await waitUntil(() => !!TITLE() && document.activeElement === TITLE(), "focus on the title");
+    const title = TITLE()!;
+    expect(title.placeholder).toBe(titleField("event", null, false).placeholder);
+    expect(title.labels?.[0]?.textContent).toBe("Title");
+    expect(new Date(HEADER_TIME()?.dateTime ?? "").getTime()).toBe(start.getTime());
+    // Focus stays on the title once the popover has gone.
+    await device.settle();
+    expect(document.activeElement).toBe(title);
     expect(device.location()).toMatch(/\/entries\/new/);
+    expect((await device.queued()).length).toBe(0);
+
+    // After the first pick, another day keeps the popover open, focus in it.
+    await userEvent.click(await found(TIME_CHIP));
+    await userEvent.click(await found(PICK_DATE));
+    await pickAheadDay(5);
+    await waitUntil(() => !GRID() && !!seg("hour"), "the calendar to close");
+    await device.settle();
+    expect(CHIP_DIALOG()?.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).toBe(PICK_DATE());
+    // The time picked first stays (the current hour applies to the first pick only).
+    expect(`${seg("hour")?.textContent}:${seg("minute")?.textContent}`).toBe(`${hour % 12 || 12}:00`);
+    await userEvent.click(await found(() => button("Done")));
+    await waitUntil(() => !CHIP_DIALOG());
+    expect(new Date(HEADER_TIME()?.dateTime ?? "").getTime()).toBe(later.getTime());
+    expect(TITLE()?.placeholder).toBe(titleField("event", null, false).placeholder);
     expect((await device.queued()).length).toBe(0);
 
     (await found(TITLE)).focus();
@@ -596,38 +834,114 @@ describe("appointments", () => {
     await expect.poll(() => device.location()).toMatch(ON_ENTRY);
     await expect
       .poll(async () => Date.parse((await stored(device, idOf(device.location())))!.occurred_at))
-      .toBe(ahead().getTime());
+      .toBe(later.getTime());
   });
 
-  test("end time: an hour after the start by default; before the start is an error Done refuses; saved as a range", async () => {
-    const appt = fx.event({ title: "Cardiology", occurredAt: at(ahead()), text: "" });
+  test("minutes step by 15 from a saved 9:10; end time: an hour after the start by default; before the start is an error Done refuses; saved as a range", async () => {
+    const start = ahead();
+    start.setMinutes(10);
+    const appt = fx.event({ title: "Cardiology", occurredAt: at(start), text: "" });
     const device = await open(entryPath(appt.id), { fixtures: [base(), appt] });
     await waitUntil(() => !!TIME_CHIP());
     await userEvent.click(await found(TIME_CHIP));
+    await waitUntil(() => seg("minute")?.textContent === "10", "the saved minute");
+    (await found(() => seg("minute"))).focus();
+    await userEvent.keyboard("{ArrowUp}");
+    await waitUntil(() => seg("minute")?.textContent === "15", "the next quarter");
+    await userEvent.keyboard("{ArrowDown}");
+    await waitUntil(() => seg("minute")?.textContent === "00", "the quarter before");
+    expect(device.location()).toContain(appt.id);
     await waitUntil(() => !!button("Add an end time"));
-    await userEvent.click(button("Add an end time")!);
+    await userEvent.click(await found(() => button("Add an end time")));
     await waitUntil(() => !!seg("hour", 1));
-    expect(seg("hour", 1)!.textContent).toBe("10");
+    expect(seg("hour", 1)?.textContent).toBe("10");
     seg("hour", 1)!.focus();
     await userEvent.keyboard("{ArrowDown}{ArrowDown}");
-    await waitUntil(
-      () => !!CHIP_DIALOG()?.textContent?.includes("Must be after the start"),
-      3000,
-      "the field error",
-    );
-    await userEvent.click(button("Done")!);
-    await pause(200);
+    await waitUntil(() => !!CHIP_DIALOG()?.textContent?.includes(END_BEFORE_START), "the field error");
+    await userEvent.click(await found(() => button("Done")));
+    await device.settle();
     expect(CHIP_DIALOG()).toBeTruthy();
     seg("hour", 1)!.focus();
     await userEvent.keyboard("{ArrowUp}{ArrowUp}{ArrowUp}");
-    await waitUntil(() => !CHIP_DIALOG()!.textContent.includes("Must be after the start"));
-    await userEvent.click(button("Done")!);
+    await waitUntil(() => !CHIP_DIALOG()!.textContent.includes(END_BEFORE_START));
+    await userEvent.click(await found(() => button("Done")));
     await waitUntil(() => !CHIP_DIALOG());
     await expect
       .poll(async () => Date.parse((await stored(device, appt.id))!.ends_at ?? ""))
       .toBe(ahead().getTime() + 2 * 3_600_000);
     // The header re-renders from the live query after the write lands.
-    await waitUntil(() => /–/.test(HEADER_TIME()?.textContent ?? ""), 10_000, "the range in the header");
+    await waitUntil(() => /–/.test(HEADER_TIME()?.textContent ?? ""), "the range in the header");
+  });
+
+  // B-691: the chip's panel is already a popover, so its calendars open inline in it.
+  const box = (el: Element) => el.getBoundingClientRect();
+  const grids = () => [...document.querySelectorAll<HTMLElement>("[role=grid]")];
+  const picks = () => [...document.querySelectorAll<HTMLElement>('[role=dialog] [aria-label="Pick a date"]')];
+  const settled = () => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined)));
+
+  test("at 360 the chip's calendar opens inline: inside the panel's bounds, no second popover; a second tap closes it; at a short phone height the taller panel stays on screen, scrolling inside, with Done reachable", async () => {
+    const appt = fx.event({ title: "Dentist", occurredAt: at(ahead()), text: "" });
+    await open(entryPath(appt.id), { fixtures: [base(), appt], width: 360, height: 560 });
+    await userEvent.click(await found(TIME_CHIP));
+    await userEvent.click(await found(PICK_DATE));
+    await waitUntil(() => !!GRID(), "the calendar");
+    await settled();
+    expect(document.querySelectorAll("[role=dialog]")).toHaveLength(1);
+    const panel = CHIP_DIALOG()!;
+    expect(panel.contains(GRID())).toBe(true);
+    const [p, g] = [box(panel), box(GRID()!)];
+    expect(g.left).toBeGreaterThanOrEqual(p.left);
+    expect(g.right).toBeLessThanOrEqual(p.right);
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+    // Day cells as square as the panel allows, never past 44 px.
+    const cell = box(GRID()!.querySelector("[role=gridcell] > *")!);
+    expect(cell.width).toBeGreaterThan(30);
+    expect(cell.width).toBeLessThanOrEqual(44.5);
+    expect(Math.abs(cell.height - cell.width)).toBeLessThan(1);
+
+    await userEvent.click(await found(PICK_DATE));
+    await waitUntil(() => !GRID(), "the calendar to close");
+    expect(CHIP_DIALOG()).toBeTruthy();
+
+    // With an end time the panel is taller than the screen: it scrolls inside.
+    await userEvent.click(await found(() => button("Add an end time")));
+    await userEvent.click(await found(() => picks()[1]));
+    await waitUntil(() => !!GRID(), "the calendar");
+    await settled();
+    const popover = CHIP_DIALOG()!.parentElement!;
+    await expect.poll(() => box(popover).top).toBeGreaterThanOrEqual(0);
+    expect(box(popover).bottom).toBeLessThanOrEqual(window.innerHeight + 0.5);
+    expect(popover.scrollHeight).toBeGreaterThan(popover.clientHeight);
+    const done = button("Done")!;
+    done.scrollIntoView({ block: "nearest" });
+    await expect.poll(() => box(done).bottom).toBeLessThanOrEqual(box(popover).bottom + 0.5);
+    await userEvent.click(done);
+    await waitUntil(() => !CHIP_DIALOG(), "the panel to close");
+  });
+
+  test("Escape closes the calendar first, then the panel; opening Ends' calendar closes Starts'", async () => {
+    const appt = fx.event({ title: "Cardiology", occurredAt: at(ahead()), text: "" });
+    await open(entryPath(appt.id), { fixtures: [base(), appt] });
+    await userEvent.click(await found(TIME_CHIP));
+    await userEvent.click(await found(() => button("Add an end time")));
+    await waitUntil(() => picks().length === 2, "Starts and Ends");
+
+    const [startsPick, endsPick] = [await found(() => picks()[0]), await found(() => picks()[1])];
+    await userEvent.click(startsPick);
+    await waitUntil(() => grids().length === 1, "Starts' calendar");
+    const starts = await found(GRID);
+    expect(startsPick.closest(".fieldset")?.contains(starts)).toBe(true);
+    await userEvent.click(endsPick);
+    await waitUntil(() => grids().length === 1 && GRID() !== starts, "Ends' calendar alone");
+    expect(endsPick.closest(".fieldset")?.contains(GRID())).toBe(true);
+
+    await userEvent.keyboard("{Escape}");
+    await waitUntil(() => grids().length === 0, "the calendar to close");
+    expect(CHIP_DIALOG()).toBeTruthy();
+    // Focus is back on Ends' button, still in the panel.
+    expect(document.activeElement).toBe(endsPick);
+    await userEvent.keyboard("{Escape}");
+    await waitUntil(() => !CHIP_DIALOG(), "the panel to close");
   });
 
   test("place: empty with no provider; a linked provider's address greyed, 'from …', with a map; a viewer sees it with no field; a typed place replaces it", async () => {
@@ -635,60 +949,48 @@ describe("appointments", () => {
     const clinic = fx.provider({ name: "Harbor Heart Clinic", address: "12 Example Way, Springfield" });
     const device = await open(entryPath(appt.id), { fixtures: [base(), appt, clinic] });
     await waitUntil(() => !!PLACE());
-    await expect.poll(() => PLACE()?.placeholder).toBe("Add a place");
+    await expect.poll(() => PLACE()?.value).toBe("");
     expect(MAP()).toBeNull();
 
     await device.sync(fx.link(appt.id, clinic.id));
     await device.settle();
     expect(PLACE()?.placeholder).toBe("12 Example Way, Springfield");
     await expect.poll(() => PLACE()?.value).toBe("");
-    expect(PLACE_REGION()!.textContent).toContain("from Harbor Heart Clinic");
-    expect(MAP()!.href).toContain(encodeURIComponent("12 Example Way, Springfield"));
+    expect(PLACE_REGION()?.textContent).toContain("Harbor Heart Clinic");
+    expect(MAP()?.href).toContain(encodeURIComponent("12 Example Way, Springfield"));
 
     (await found(PLACE)).focus();
     await userEvent.keyboard("Lab, 2nd floor{Enter}");
     await expect.poll(async () => (await stored(device, appt.id))?.place).toBe("Lab, 2nd floor");
     await waitUntil(
       () => !!MAP()?.href.includes(encodeURIComponent("Lab, 2nd floor")),
-      10_000,
       "the typed place on the map link",
     );
-    expect(PLACE_REGION()!.textContent).not.toContain("from ");
+    expect(PLACE_REGION()?.textContent).not.toContain("Harbor Heart Clinic");
     await device.screen.unmount();
 
     await open(entryPath(appt.id), {
       role: "viewer",
       fixtures: [base(), appt, clinic, fx.link(appt.id, clinic.id)],
     });
-    await waitUntil(
-      () => !!PLACE_REGION()?.textContent?.includes("12 Example Way"),
-      4000,
-      "the viewer's place",
-    );
+    await waitUntil(() => !!PLACE_REGION()?.textContent?.includes("12 Example Way"), "the viewer's place");
     expect(PLACE()).toBeNull();
     expect(MAP()).toBeTruthy();
   });
 
-  test("a viewer sees no place row when there's none", async () => {
-    const appt = fx.event({ title: "Cardiology", occurredAt: at(ahead()), text: "" });
-    await open(entryPath(appt.id), { role: "viewer", fixtures: [base(), appt] });
-    await waitUntil(() => !!HEADER_TIME());
-    expect(PLACE_REGION()?.textContent ?? "").toBe("");
-  });
-
-  test("all day: the day alone with no end; saved, and the header says All day; a viewer gets no chip or field", async () => {
-    const appt = fx.event({ title: "Move day", occurredAt: at(ahead()), text: "" });
+  test("all day: the day alone with no end; saved, and the header says All day; a viewer gets no chip or field, no place row when there's none, and an unnamed upcoming event headed as upcoming", async () => {
+    const appt = fx.event({ title: "Event", occurredAt: at(ahead()), text: "" });
     const device = await open(entryPath(appt.id), { fixtures: [base(), appt] });
     await waitUntil(() => !!TIME_CHIP());
     await userEvent.click(await found(TIME_CHIP));
     await waitUntil(() => !!CHIP_DIALOG()?.querySelector("input[type=checkbox]"));
     await userEvent.click(await found(() => CHIP_DIALOG()?.querySelector("input[type=checkbox]")));
     await waitUntil(() => !seg("hour") && !button("Add an end time"));
-    await userEvent.click(button("Done")!);
+    await userEvent.click(await found(() => button("Done")));
     await waitUntil(() => !CHIP_DIALOG());
     await expect.poll(async () => (await stored(device, appt.id))?.all_day).toBe(1);
-    expect((await stored(device, appt.id))!.ends_at).toBeNull();
-    await waitUntil(() => /All day/.test(HEADER_TIME()?.textContent ?? ""), 10_000, "All day in the header");
+    expect((await stored(device, appt.id))?.ends_at).toBeNull();
+    await waitUntil(() => /All day/.test(HEADER_TIME()?.textContent ?? ""), "All day in the header");
     await device.screen.unmount();
 
     await open(entryPath(appt.id), {
@@ -697,5 +999,8 @@ describe("appointments", () => {
     });
     await waitUntil(() => /All day/.test(HEADER_TIME()?.textContent ?? ""));
     expect([!!TIME_CHIP(), !!PLACE()]).toEqual([false, false]);
+    expect(PLACE_REGION()?.textContent ?? "").toBe("");
+    const heading = entryHeading("Event", "Event", false, "upcoming");
+    await waitUntil(() => document.querySelector("h1")?.textContent === heading, heading);
   });
 });

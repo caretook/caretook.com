@@ -1,6 +1,6 @@
 # Local development datastore. Start it with `pnpm datastore:start`.
 # Every port and the project name come from variables, so parallel loops can each
-# run a stack (scripts/loops/new.sh writes them into the worktree's root .env,
+# run a stack (Risa's new.sh writes them into the worktree's root .env,
 # which Compose reads). The defaults are the main checkout's.
 name: ${CARETOOK_STACK:-caretook}
 
@@ -15,7 +15,7 @@ services:
     command: ["postgres", "-c", "wal_level=logical"]
     # Host ports avoid 5432 so this can run next to other local Postgres instances.
     ports:
-      - "${PG_PORT:-5434}:5432"
+      - "127.0.0.1:${PG_PORT:-5434}:5432"
     volumes:
       # Postgres 18+ images keep data in a versioned subdirectory of /var/lib/postgresql.
       - ./.postgres/data:/var/lib/postgresql
@@ -26,7 +26,9 @@ services:
       retries: 15
 
   # PowerSync: replicates Postgres into per-user sync buckets and streams them
-  # to clients (see powersync/). Production uses PowerSync Cloud.
+  # to clients (see powersync/). Production uses PowerSync Cloud. On a new stack
+  # `pnpm datastore:start` starts it after the migrations: one that finds no
+  # publication waits 30 s before it looks again, with nothing to sync until then.
   powersync:
     image: journeyapps/powersync-service:1.28.3
     command: ["start", "-r", "unified"]
@@ -47,7 +49,7 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:
-      - "${POWERSYNC_PORT:-8080}:8080"
+      - "127.0.0.1:${POWERSYNC_PORT:-8080}:8080"
     volumes:
       - ./powersync:/config:ro
 

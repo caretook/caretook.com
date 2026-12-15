@@ -1,21 +1,38 @@
 import type { ActionResult } from "~/lib/core/api";
 
+import { common, groupSettings, settings } from "@caretook/data/i18n";
 import { useState } from "react";
 import { useFetcher } from "react-router";
 import { SettingsCard } from "~/components/settings";
 import { Message, ToggleField } from "~/components/ui";
-
-export const DETAILS_OUTSIDE_EXPLAINED =
-  "Members can choose to include titles, places and providers in their own reminder emails, calendar feeds and Google Calendar. Turn this off to keep what leaves Caretook generic for everyone.";
+import { googleComingSoon, useGoogleStatus } from "~/lib/calendars/useGoogleStatus";
+import { useText } from "~/lib/i18n/useText";
+import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
 
 /**
- * The owners' "Details outside Caretook" switch (calendars, appointments-2):
- * online, through `calendars.group.setDetailsAllowed`. `allowed` is the
+ * The owners' "Details outside Caretook" switch (calendars):
+ * online, through `calendars.group.setDetailsAllowed`, as `userId` (the user
+ * the page was loaded for). `allowed` is the
  * device's copy (live); the choice shows while it saves and until the
  * group's row syncs back, and a refused change shows what's saved with the
- * reason. Offline it's a status line.
+ * reason. Offline it's a status line. Online it reads whether this server
+ * has Google set up, to say Google Calendar is coming soon where it hasn't.
  */
-export function DetailsOutsideCard({ allowed, editable }: { allowed: boolean; editable: boolean }) {
+export function DetailsOutsideCard({
+  userId,
+  groupId,
+  allowed,
+  editable,
+}: {
+  userId: string;
+  groupId: string;
+  allowed: boolean;
+  editable: boolean;
+}) {
+  const t = useText(groupSettings);
+  const shared = useText(common);
+  const saved = useText(settings);
+  const googleSoon = googleComingSoon(useGoogleStatus(userId, groupId, editable).status);
   const fetcher = useFetcher<ActionResult>();
   const busy = fetcher.state !== "idle";
   const failed = !busy && fetcher.data?.ok === false ? fetcher.data.error : null;
@@ -26,15 +43,20 @@ export function DetailsOutsideCard({ allowed, editable }: { allowed: boolean; ed
 
   const send = (on: boolean) => {
     setWanted(on);
-    void fetcher.submit({ intent: "detailsOutside", allowed: on ? "on" : "off" }, { method: "post" });
+    void fetcher.submit(
+      { intent: "detailsOutside", allowed: on ? "on" : "off", [FOR_USER_FIELD]: userId },
+      { method: "post" },
+    );
   };
 
   return (
-    <SettingsCard id="details-outside-allowed" title="Details outside Caretook">
-      <p className="text-base-content/70 text-sm">{DETAILS_OUTSIDE_EXPLAINED}</p>
+    <SettingsCard id="details-outside-allowed" title={t("details.outside.title")}>
+      <p className="text-muted text-sm">
+        {t(googleSoon ? "details.outside.explainedGoogleSoon" : "details.outside.explained")}
+      </p>
       {editable ? (
         <ToggleField
-          label="Let members include details"
+          label={t("details.outside.label")}
           checked={shown}
           disabled={busy}
           data-details-allowed=""
@@ -42,10 +64,10 @@ export function DetailsOutsideCard({ allowed, editable }: { allowed: boolean; ed
         />
       ) : (
         <p className="text-sm" data-details-allowed-status="">
-          {allowed ? "Members may include details." : "Details stay private for everyone."}
+          {allowed ? t("details.outside.on") : t("details.outside.off")}
         </p>
       )}
-      <Message>{busy ? "Saving…" : fetcher.data?.ok ? "Saved." : ""}</Message>
+      <Message>{busy ? shared("actions.saving") : fetcher.data?.ok ? saved("saved.done") : ""}</Message>
       {failed && <Message tone="error">{failed}</Message>}
     </SettingsCard>
   );

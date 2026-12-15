@@ -1,65 +1,20 @@
-// The todos ticked done on this page, for their Undo: "Done: Call the
-// pharmacy · Undo" for about 10 s after each tick, wherever a
-// `TodoUndoStatus` is mounted (the list, the todo page, Upcoming, the simple
-// card, `LinkedTodos`). Several at once, newest first, each with its own
-// expiry; undoing one removes only it, and ticking the same todo again
-// replaces its entry. Plain module state (no React), like passUndo.ts. Pure
-// apart from the clock; web:unit tests it.
+// The label of a tick's Undo. `useTodoTick` records each tick in the
+// recent-actions store (`lib/app-shell/recentActions.ts`), where ticks close
+// together join one entry; this names it.
 
-/** How long Undo is offered, from each tick. */
-export const TODO_UNDO_MS = 10_000;
+import type { Words } from "@caretook/data/i18n";
 
-export type TodoUndo = {
-  /** A fresh key per tick, so a status line announces each one. */
-  key: string;
-  groupId: string;
-  todoId: string;
-  /** The todo's title, for its Undo button's name ("Undo Call the pharmacy"). */
-  title: string;
-  /** "Done: Call the pharmacy". */
-  label: string;
-  /** Epoch ms after which Undo is no longer offered. */
-  expiresAt: number;
-};
+import { completedText } from "@caretook/data/domain";
+import { ENGLISH, tallyText } from "@caretook/data/i18n";
+import { clearRecentActions } from "~/lib/app-shell/recentActions";
 
-const NONE: readonly TodoUndo[] = [];
-/** Newest first. Replaced, never mutated, so it's a stable snapshot between changes. */
-let offers: readonly TodoUndo[] = NONE;
-const listeners = new Set<() => void>();
-const set = (next: readonly TodoUndo[]) => {
-  offers = next.length ? next : NONE;
-  listeners.forEach((l) => l());
-};
+export type TodoTicked = { todoId: string; title: string };
 
-/** Offer Undo for a todo just ticked done, ahead of the others (replacing this todo's earlier offer). */
-export function offerTodoUndo(tick: Omit<TodoUndo, "key" | "expiresAt">, now = Date.now()) {
-  const offer = { ...tick, key: `${now}-${tick.todoId}`, expiresAt: now + TODO_UNDO_MS };
-  set([offer, ...offers.filter((o) => o.todoId !== tick.todoId && o.expiresAt > now)]);
-}
+/** "Done: Call the pharmacy" for one todo, "Done: 3 to-dos" for several. */
+export const todoUndoLabel = (ticks: readonly TodoTicked[], words: Words = ENGLISH) =>
+  ticks.length === 1
+    ? completedText(ticks[0]!.title, words)
+    : words.of(tallyText)("todo.ticked", { count: ticks.length });
 
-/** This group's live offers, newest first (none: an empty list). */
-export function todoUndoFor(groupId: string, now = Date.now()): TodoUndo[] {
-  return offers.filter((o) => o.groupId === groupId && o.expiresAt > now);
-}
-
-/** Stop offering one Undo (after it's used): `key`'s. With no key, every offer. */
-export function clearTodoUndo(key?: string) {
-  if (key === undefined) {
-    if (offers.length) set(NONE);
-    return;
-  }
-  if (offers.some((o) => o.key === key)) set(offers.filter((o) => o.key !== key));
-}
-
-/** Drop the offers whose time is up. */
-export function pruneTodoUndo(now = Date.now()) {
-  if (offers.some((o) => o.expiresAt <= now)) set(offers.filter((o) => o.expiresAt > now));
-}
-
-export function subscribeTodoUndo(listener: () => void) {
-  listeners.add(listener);
-  return () => void listeners.delete(listener);
-}
-
-/** Every offer, for `useSyncExternalStore`. */
-export const todoUndoSnapshot = (): readonly TodoUndo[] => offers;
+/** Forget every recorded Undo, ticks' among them (the screens' tests run it between tests). */
+export const clearTodoUndo = () => clearRecentActions();

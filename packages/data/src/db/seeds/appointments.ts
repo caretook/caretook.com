@@ -1,11 +1,8 @@
 import { inArray } from "drizzle-orm";
 import { getDb } from "../client";
 import {
-  encodeNoteDoc,
   entryProviderId,
-  noteDocFromText,
   noteDocumentSchema,
-  noteText,
   timelineEntryProviderSchema,
   timelineEntrySchema,
   userSchema,
@@ -14,13 +11,14 @@ import { DEV_GROUP_ID, DEV_RECIPIENT_ID } from "./careGroups";
 import { SEED_GROUPS as PROVIDER_GROUPS } from "./providers";
 import { SECOND_GROUP_ID, SECOND_RECIPIENT_ID } from "./secondGroup";
 import { occurredAtOf } from "./timelineEntries";
+import { encodeNoteDoc, noteDocFromText, noteText } from "../../domain/live-notes/noteYjs";
 
 // Fictional appointments (future events), placed
 // relative to the seeding time so they stay in the future after a reset:
-// about three weeks ahead for Grandma Pat (Dev Family), with a couple of
+// about three weeks ahead for Grandma Edie (Edie's Family), with a couple of
 // cancelled visits in the past, and one appointment for Grandpa Lou.
 //
-// Their own ids (…3f1d2bb1… for Dev Family, …3f1d2bb2… for Dev Family 2),
+// Their own ids (…3f1d2bb1… for Edie's Family, …3f1d2bb2… for Lou's Family),
 // following list order: append only. `rescheduledTo` names another seed in
 // the same list by its `key`.
 
@@ -53,7 +51,7 @@ export type SeedAppointment = {
 const HARBOR_HEART = "48 Harbor Heart Center\nSpringfield, CA 90000";
 const WESTSIDE = "1200 Westside Ave, Suite 300\nSpringfield, CA 90000";
 
-/** Grandma Pat's upcoming items and two past cancellations (Dev Family). */
+/** Grandma Edie's upcoming items and two past cancellations (Edie's Family). */
 export const DEV_FAMILY_APPOINTMENTS: SeedAppointment[] = [
   {
     key: "patel",
@@ -94,13 +92,13 @@ export const DEV_FAMILY_APPOINTMENTS: SeedAppointment[] = [
     with: ["maria"],
   },
   {
-    key: "hospice",
+    key: "recliner",
     daysAhead: 9,
     time: "00:00",
     allDay: true,
     author: "member@example.com",
     kind: "event",
-    title: "Hospice intake visit",
+    title: "Delivery of the new recliner",
     text: "They'll call in the morning with a time window.",
   },
   {
@@ -159,7 +157,7 @@ export const DEV_FAMILY_APPOINTMENTS: SeedAppointment[] = [
   },
 ];
 
-/** Grandpa Lou's one upcoming appointment (Dev Family 2). */
+/** Grandpa Lou's one upcoming appointment (Lou's Family). */
 export const SECOND_GROUP_APPOINTMENTS: SeedAppointment[] = [
   {
     key: "lindqvist",
@@ -267,7 +265,7 @@ export const seedRows = (now: number) =>
     return { rows, links };
   });
 
-export const seed = async () => {
+export const seed = async (now: number) => {
   const db = getDb();
   const authors = [...new Set(GROUPS.flatMap((g) => g.appointments.map((a) => a.author)))];
   const users = await db
@@ -276,7 +274,6 @@ export const seed = async () => {
     .where(inArray(userSchema.email, authors));
   const idByEmail = new Map(users.map((u) => [u.email, u.id]));
 
-  const now = Date.now();
   // Written two days ago, so nobody shows as typing.
   const writtenAt = new Date(now - 2 * DAY).toISOString();
   for (const { rows, links } of seedRows(now)) {

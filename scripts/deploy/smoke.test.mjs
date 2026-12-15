@@ -1,4 +1,4 @@
-// pnpm deploy:smoke (hosting slice 5): the CLI around smoke(), run as the
+// pnpm deploy:smoke: the CLI around smoke(), run as the
 // deploy Action runs it, against a local server standing in for a deploy.
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
@@ -20,7 +20,7 @@ const server = createServer((req, res) => {
   if (req.url === "/api/auth/jwks") return res.writeHead(200).end(JSON.stringify({ keys: [{ kid: "k" }] }));
   if (req.url === "/rpc/me/get")
     return res.writeHead(401).end(JSON.stringify({ json: { code: "UNAUTHORIZED" } }));
-  if (req.url === "/api/cron/outbox" || req.url === "/api/cron/calendar")
+  if (["/api/cron/outbox", "/api/cron/calendar", "/api/cron/files"].includes(req.url))
     return res.writeHead(cronStatus).end();
   if (req.url === "/mcp")
     return res.writeHead(401, { "www-authenticate": 'Bearer resource_metadata="x"' }).end();
@@ -56,7 +56,7 @@ describe("pnpm deploy:smoke", () => {
 
   it("exits 1 naming the failed check", async () => {
     cronStatus = 200;
-    const res = await run(["production"], { APP_URL: origin, POWERSYNC_URL: origin });
+    const res = await run(["production"], { APP_URL: origin, POWERSYNC_URL: origin, SMOKE_RETRY_MS: "0" });
     expect(res.status).toBe(1);
     expect(res.out).toMatch(/✗ cron-locked/);
     expect(res.out).not.toMatch(/noindex/);

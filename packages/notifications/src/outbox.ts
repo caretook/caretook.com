@@ -1,13 +1,20 @@
-import type { AppError, Tx } from "@caretook/data";
+import type { AppError, OutboxStatus, PurgeLimits, Tx } from "@caretook/data";
+import type { Language } from "@caretook/data/language";
 import type { NotificationDefinition } from "./define";
 import type { NotificationName } from "./registry";
 import type { NotificationData } from "./render";
 import type { Sender } from "./senders";
 
 import {
+  EXPIRED_ERROR,
+  PURGE_BATCH_SIZE,
+  PURGE_MAX_BATCHES,
   SUPPRESSED_ERROR,
+  DEFAULT_LANGUAGE,
   SYSTEM_USER,
   dbMayFail,
+  deleteInBatches,
+  emailKey,
   emailSuppressionService,
   getDb,
   isError,
@@ -15,9 +22,12 @@ import {
   newError,
   notificationOutboxSchema as outbox,
   rateLimitService,
+  resolveLanguagePreference,
+  retentionService,
   txOrDb,
+  userSchema,
 } from "@caretook/data";
-import { and, eq, inArray, lt, lte, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getMailConfig } from "./config";
 import { linkBuilder } from "./links";
@@ -35,14 +45,18 @@ export const PURGE_AFTER_DAYS = 30;
 export const STALE_CLAIM_MINUTES = 10;
 
 /**
- * Sign-in and account mail, sent even to a suppressed address (hosting PRD)
- * so nobody is locked out of their account. Every other notification to a
+ * Sign-in mail, account mail and account notices, sent even to a suppressed
+ * address so nobody is locked out of their account, or misses a change to its
+ * security. Every other notification to a
  * suppressed address is skipped with `last_error` = `suppressed`.
  */
 export const SUPPRESSION_EXEMPT: readonly NotificationName[] = [
   "signInEmail",
   "resetPassword",
   "verifyEmail",
+  "approveEmailChange",
+  "confirmNewEmail",
+  "twoFactorChanged",
 ];
 
 const BACKOFF_BASE_MS = 60_000;
@@ -111,6 +125,21 @@ export type NotifyOptions<N extends NotificationName> = {
    * with the same key queues nothing, and Resend gets it too.
    */
   idempotencyKey: string;
+  /**
+   * ISO. From this moment the message is no use: it is skipped as `expired`,
+   * never sent, and no retry is scheduled past it. Left out: it never expires.
+   */
+  expiresAt?: string;
+  /**
+   * The language to write it in. Left out: the saved language of the account
+   * with this inbox, else English (an address with no account, mail to staff).
+   */
+  language?: Language;
+  /**
+   * With no `language`, the language for an address whose account has none
+   * saved (or that has no account), instead of English: an invite's.
+   */
+  fallbackLanguage?: Language;
   /** The caller's transaction: the row commits or rolls back with it. */
   tx?: Tx;
   /**
@@ -124,6 +153,21 @@ export type Queued = { id: string; created: boolean };
 
 const recipientZ = z.email();
 
+/** The saved language of the account with `address`'s inbox, else `fallback` (English). */
+export const recipientLanguage = async (
+  address: string,
+  tx?: Tx,
+  fallback: Language = DEFAULT_LANGUAGE,
+): Promise<Language | AppError> =>
+  dbMayFail(async () => {
+    const [row] = await txOrDb(tx)
+      .select({ preferences: userSchema.preferences })
+      .from(userSchema)
+      .where(eq(userSchema.emailKey, emailKey(address)))
+      .limit(1);
+    return resolveLanguagePreference(row?.preferences) ?? fallback;
+  }, "notify:enqueue");
+
 /**
  * Queue a notification: validate its data, render it, and write an outbox
  * row (in `tx` when given). Returns the row's id, or an AppError for bad data
@@ -131,7 +175,17 @@ const recipientZ = z.email();
  */
 export const notify = async <N extends NotificationName>(
   name: N,
-  { to, actor, data, idempotencyKey, tx, deliver = true }: NotifyOptions<N>,
+  {
+    to,
+    actor,
+    data,
+    idempotencyKey,
+    expiresAt,
+    language,
+    fallbackLanguage,
+    tx,
+    deliver = true,
+  }: NotifyOptions<N>,
 ): Promise<Queued | AppError> => {
   const recipient = to.trim();
   if (!recipientZ.safeParse(recipient).success) {
@@ -148,7 +202,13 @@ export const notify = async <N extends NotificationName>(
   }
 
   const config = getMailConfig();
-  const rendered = await renderNotification(name, data, { recipient, appUrl: config.appUrl });
+  const written = language ?? (await recipientLanguage(recipient, tx, fallbackLanguage));
+  if (isError(written)) return written;
+  const rendered = await renderNotification(name, data, {
+    recipient,
+    appUrl: config.appUrl,
+    language: written,
+  });
   if (isError(rendered)) return rendered;
 
   const db = txOrDb(tx);
@@ -156,7 +216,7 @@ export const notify = async <N extends NotificationName>(
   const queued = await dbMayFail(async (): Promise<Queued> => {
     const [row] = await db
       .insert(outbox)
-      .values({ name, recipient, ...rendered, idempotencyKey, createdBy: by, updatedBy: by })
+      .values({ name, recipient, ...rendered, idempotencyKey, expiresAt, createdBy: by, updatedBy: by })
       .onConflictDoNothing({ target: outbox.idempotencyKey })
       .returning({ id: outbox.id });
     if (row) return { id: row.id, created: true };
@@ -180,7 +240,10 @@ export const notify = async <N extends NotificationName>(
 export type DeliverySummary = {
   claimed: number;
   sent: number;
+  /** Every skipped row, the expired ones included. */
   skipped: number;
+  /** Of the skipped rows, those past their expiry. */
+  expired: number;
   retried: number;
   failed: number;
 };
@@ -230,6 +293,10 @@ const messageOf = (row: typeof outbox.$inferSelect, config: { from: string; appU
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error)).slice(0, 2000);
 
+/** Is the row's expiry at or before `at` (ms)? A row with none never expires. */
+const expiredBy = (row: typeof outbox.$inferSelect, at: number) =>
+  row.expiresAt !== null && new Date(row.expiresAt).getTime() <= at;
+
 /**
  * Claim due rows (pending and due, or stuck in `sending`) with
  * `FOR UPDATE SKIP LOCKED`, so concurrent sweeps never take the same row,
@@ -252,23 +319,28 @@ const claim = (limit: number, ids?: readonly string[]) => {
     .limit(limit)
     .for("update", { skipLocked: true });
 
-  return db
-    .update(outbox)
-    .set({
-      status: "sending",
-      attempts: sql`${outbox.attempts} + 1`,
-      claimedAt: sql`now()`,
-      updatedBy: SYSTEM_USER.id,
-    })
-    .where(inArray(outbox.id, candidates))
-    .returning();
+  return (
+    db
+      .update(outbox)
+      .set({
+        status: "sending",
+        attempts: sql`${outbox.attempts} + 1`,
+        claimedAt: sql`now()`,
+        updatedBy: SYSTEM_USER.id,
+      })
+      // An array, not IN: a plan that reruns an IN subquery locks past the limit.
+      .where(sql`${outbox.id} = ANY(ARRAY(${candidates}))`)
+      .returning()
+  );
 };
 
 /**
  * Send what's due: up to `limit` rows (or just `ids`), each once. A failure
  * goes back to pending with exponential backoff, and is marked failed after
  * MAX_ATTEMPTS. A row to a suppressed address is skipped (`suppressed`)
- * unless its notification is in SUPPRESSION_EXEMPT.
+ * unless its notification is in SUPPRESSION_EXEMPT. A row past its expiry is
+ * skipped (`expired`) without calling the sender, checked right before its
+ * send, and so is a failed one whose next try would fall at or after it.
  */
 export const deliverDue = async ({
   limit = BATCH_LIMIT,
@@ -280,7 +352,14 @@ export const deliverDue = async ({
   const claimed = await dbMayFail(() => claim(Math.min(limit, BATCH_LIMIT), ids), "notify:deliver");
   if (isError(claimed)) return claimed;
 
-  const summary: DeliverySummary = { claimed: claimed.length, sent: 0, skipped: 0, retried: 0, failed: 0 };
+  const summary: DeliverySummary = {
+    claimed: claimed.length,
+    sent: 0,
+    skipped: 0,
+    expired: 0,
+    retried: 0,
+    failed: 0,
+  };
   if (!claimed.length) return summary;
 
   const config = getMailConfig();
@@ -298,7 +377,9 @@ export const deliverDue = async ({
   for (const row of claimed) {
     let result: Awaited<ReturnType<Sender["send"]>>;
     try {
-      if (exempt(row.name)) {
+      if (expiredBy(row, Date.now())) {
+        result = { status: "skipped", reason: EXPIRED_ERROR };
+      } else if (exempt(row.name)) {
         result = await via.send(messageOf(row, config));
       } else if (isError(suppressed)) {
         // Unknown whether it's suppressed: try again later rather than risk it.
@@ -310,6 +391,14 @@ export const deliverDue = async ({
       }
     } catch (error) {
       result = { status: "error", error: errorText(error) };
+    }
+    // A retry that could only arrive too late is not scheduled.
+    if (
+      result.status === "error" &&
+      row.attempts < MAX_ATTEMPTS &&
+      expiredBy(row, Date.now() + retryDelayMs(row.attempts))
+    ) {
+      result = { status: "skipped", reason: EXPIRED_ERROR };
     }
 
     const done = await dbMayFail(async () => {
@@ -327,6 +416,7 @@ export const deliverDue = async ({
           .where(mine(row.id));
       } else if (result.status === "skipped") {
         summary.skipped++;
+        if (result.reason === EXPIRED_ERROR) summary.expired++;
         await db
           .update(outbox)
           .set({ status: "skipped", sentAt: sql`now()`, lastError: result.reason, ...redactedBody(row.name) })
@@ -362,34 +452,93 @@ export const deliverDue = async ({
   return summary;
 };
 
-/** Delete sent, skipped, bounced and complained rows older than `olderThanDays`. Returns how many. */
-export const purgeSent = async ({ olderThanDays = PURGE_AFTER_DAYS } = {}) => {
-  const removed = await dbMayFail(
-    () =>
-      getDb()
-        .delete(outbox)
-        .where(
-          and(
-            inArray(outbox.status, ["sent", "skipped", "bounced", "complained"]),
-            lt(outbox.sentAt, sql`now() - make_interval(days => ${olderThanDays})`),
-          ),
-        )
-        .returning({ id: outbox.id }),
-    "notify:deliver",
-  );
-  return isError(removed) ? removed : removed.length;
-};
+/** The statuses `purgeSent` takes: never a row that is waiting, being sent or failed (`purgeFailed` takes those). */
+const PURGEABLE: OutboxStatus[] = ["sent", "skipped", "bounced", "complained"];
 
 /**
- * One cron run: deliver what's due, then purge old sent rows and old
- * rate-limit rows (ours and Better Auth's; hosting PRD).
+ * Delete sent, skipped, bounced and complained rows older than
+ * `olderThanDays`, in batches: what's over a run's cap waits for the next
+ * one. A row's age is its `sent_at`, or its last change when it has none.
+ * Each kind goes oldest first, the ones with no `sent_at` before the others,
+ * within one cap: two statements, so each can use the `sent_at` index.
+ * Returns how many.
+ */
+export const purgeSent = async ({
+  olderThanDays = PURGE_AFTER_DAYS,
+  batchSize = PURGE_BATCH_SIZE,
+  maxBatches = PURGE_MAX_BATCHES,
+}: { olderThanDays?: number } & PurgeLimits = {}) =>
+  dbMayFail(async () => {
+    const purgeable = inArray(outbox.status, PURGEABLE);
+    const cutoff = sql`now() - make_interval(days => ${olderThanDays})`;
+    const undated = await deleteInBatches(
+      {
+        table: outbox,
+        where: sql`${purgeable} AND ${isNull(outbox.sentAt)} AND ${lt(outbox.updatedAt, cutoff)}`,
+        oldest: outbox.updatedAt,
+      },
+      { batchSize, maxBatches },
+    );
+    const dated = await deleteInBatches(
+      {
+        table: outbox,
+        where: sql`${purgeable} AND ${lt(outbox.sentAt, cutoff)}`,
+        oldest: outbox.sentAt,
+      },
+      { batchSize, maxBatches: maxBatches - Math.ceil(undated / batchSize) },
+    );
+    return undated + dated;
+  }, "notify:deliver");
+
+/**
+ * Delete failed rows whose last change (`updated_at`) is over `olderThanDays`
+ * old, in batches, oldest first, under the same caps as `purgeSent`. Returns how many.
+ */
+export const purgeFailed = async ({
+  olderThanDays = PURGE_AFTER_DAYS,
+  batchSize = PURGE_BATCH_SIZE,
+  maxBatches = PURGE_MAX_BATCHES,
+}: { olderThanDays?: number } & PurgeLimits = {}) =>
+  dbMayFail(
+    () =>
+      deleteInBatches(
+        {
+          table: outbox,
+          where: sql`${eq(outbox.status, "failed")} AND ${lt(outbox.updatedAt, sql`now() - make_interval(days => ${olderThanDays})`)}`,
+          oldest: outbox.updatedAt,
+        },
+        { batchSize, maxBatches },
+      ),
+    "notify:deliver",
+  );
+
+/**
+ * One cron run: deliver what's due, then purge old sent and failed rows, old
+ * rate-limit rows (ours and Better Auth's), and expired sessions, OAuth
+ * tokens, unused OAuth clients and problem reports closed long ago
+ * (retentionService).
  */
 export const sweepOutbox = async (opts: { sender?: Sender; limit?: number } = {}) => {
   const delivered = await deliverDue(opts);
   if (isError(delivered)) return delivered;
-  const purged = await purgeSent();
-  if (isError(purged)) return purged;
+  const sent = await purgeSent();
+  if (isError(sent)) return sent;
+  const failed = await purgeFailed();
+  if (isError(failed)) return failed;
+  const purged = sent + failed;
   const rateLimits = await rateLimitService.purge();
   if (isError(rateLimits)) return rateLimits;
-  return { ...delivered, purged, rateLimitsPurged: rateLimits.hits + rateLimits.authCounters };
+  const retention = await retentionService.purge();
+  if (isError(retention)) return retention;
+  return {
+    ...delivered,
+    purged,
+    rateLimitsPurged: rateLimits.hits + rateLimits.authCounters,
+    retentionPurged:
+      retention.sessions +
+      retention.accessTokens +
+      retention.refreshTokens +
+      retention.clients +
+      retention.problemReports,
+  };
 };

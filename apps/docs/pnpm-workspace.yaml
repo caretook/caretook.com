@@ -1,0 +1,10 @@
+# Its own workspace root, outside the repo's: the site is installed and built
+# alone (`pnpm --dir apps/docs install --frozen-lockfile`).
+
+# A new package version waits a day (minutes) before it can be installed.
+minimumReleaseAge: 1440
+
+# Starlight 0.43 pairs with the Markdown processor 0.4; mdx 8.2 wants 0.5. Drop
+# this when a Starlight release takes the newer one (`pnpm peers check`).
+overrides:
+  "@astrojs/mdx": 8.1.6

@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { GOOGLE_ERROR_TEXT, googleCardView, googleConnectHref, showsGoogleCard } from "./googleCardView";
+import { connections } from "@caretook/data/i18n";
+import { googleCardView, googleConnectHref, showsGoogleCard } from "./googleCardView";
 
-// The Google Calendar card's pure parts (appointments-2 slice 7).
+const GOOGLE_ERROR_TEXT = connections.text.calendar.google.error;
+
+// The Google Calendar card's pure parts.
 
 const connected = {
   connected: true as const,
@@ -20,8 +23,8 @@ describe("showsGoogleCard", () => {
 });
 
 describe("googleConnectHref", () => {
-  it("goes to the web-only Connect route for the group", () => {
-    expect(googleConnectHref("g1")).toBe("/api/google/connect?groupId=g1");
+  it("goes to the web-only Connect route for the group, naming the user it was shown to", () => {
+    expect(googleConnectHref("g1", "u1")).toBe("/api/google/connect?groupId=g1&forUser=u1");
   });
 });
 

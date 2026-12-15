@@ -1,6 +1,7 @@
+import { emails } from "@caretook/data/i18n/server";
 import { z } from "zod";
 import { defineNotification } from "../define";
-import { appPathZ, tokenZ } from "./appPath";
+import { appPathZ, greeting, tokenZ } from "./appPath";
 import { ButtonLink, Code, EmailLayout, Muted, Paragraph } from "./layout";
 
 // "Send email" (B-96): one email with both a one-tap link and a
@@ -16,7 +17,8 @@ export const signInEmail = defineNotification({
     /** Where the link lands once signed in. */
     next: appPathZ.default("/app"),
   }),
-  email: (data, { link }) => {
+  email: (data, { link, language, words }) => {
+    const t = words.of(emails);
     // Better Auth's endpoint checks the token, sets the session and
     // redirects; a used or expired link goes back to sign-in to say so.
     const href = link("/api/auth/magic-link/verify", {
@@ -27,18 +29,15 @@ export const signInEmail = defineNotification({
     return {
       // The code stays out of the subject and the preview, which a lock
       // screen shows (and the outbox keeps the subject after delivery).
-      subject: "Your Caretook sign-in link and code",
+      subject: t("signInEmail.subject"),
       react: (
-        <EmailLayout preview="Sign in to Caretook with one tap, or with a code.">
-          <Paragraph>Hi,</Paragraph>
-          <Paragraph>Tap the button to sign in to Caretook on this device.</Paragraph>
-          <ButtonLink href={href}>Sign in to Caretook</ButtonLink>
-          <Paragraph>Or enter this code on the Caretook sign-in screen:</Paragraph>
+        <EmailLayout language={language} preview={t("signInEmail.preview")}>
+          <Paragraph>{greeting(undefined, words)}</Paragraph>
+          <Paragraph>{t("signInEmail.tap")}</Paragraph>
+          <ButtonLink href={href}>{t("signInEmail.button")}</ButtonLink>
+          <Paragraph>{t("signInEmail.orCode")}</Paragraph>
           <Code>{data.code}</Code>
-          <Muted>
-            The link works once, and the link and code work for five minutes. If you didn't ask for them, you
-            can ignore this email: nobody can sign in without them.
-          </Muted>
+          <Muted>{t("signInEmail.footer")}</Muted>
         </EmailLayout>
       ),
     };

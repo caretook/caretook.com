@@ -27,6 +27,7 @@ export type ConnectPage =
   | { state: "invalid" }
   | {
       state: "consent";
+      userId: string;
       client: { name: string; redirectHost: string };
       groups: ConnectGroup[];
       offGroups: OffGroup[];

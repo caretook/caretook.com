@@ -2,14 +2,15 @@ import type { SchemaTables, TableColumns } from "./syncConfig";
 
 import { syncedColumns } from "./syncConfig";
 
-// The database roles (hosting PRD), as idempotent SQL that `pnpm db:roles`
+// The database roles, as idempotent SQL that `pnpm db:roles`
 // applies with the migrations role after every migration:
 //
 // - migrations: DDL (CREATE on the database and the public schema); it owns
 //   the tables it creates.
 // - app: CONNECT, USAGE, SELECT/INSERT/UPDATE/DELETE on every table and
 //   USAGE/SELECT on sequences, no CREATE; default privileges give it the same
-//   on tables the migrations role creates later.
+//   on tables the migrations role creates later. APP_APPEND_ONLY_TABLES (the
+//   audit log) then lose UPDATE and DELETE.
 // - replication: REPLICATION, and SELECT on exactly the columns the sync
 //   config reads (`syncedColumns`), or on the whole table for
 //   REPLICATION_WHOLE_TABLES; nothing on any other table.
@@ -43,7 +44,8 @@ export const DEFAULT_ROLE_NAMES: RoleNames = {
  * never devices.
  *
  * - "user": its email, role, preferences and disabled fields must never
- *   reach devices (the streams and the publication list id, name, image).
+ *   reach devices (the streams and the publication list id, name, image and
+ *   the two avatar ids).
  * - "note_document" and "timeline_entry": `search_vector` (migration 0016,
  *   hand-written, not in the Drizzle schema) is derived from text these
  *   tables already sync, and devices build their own index.
@@ -52,6 +54,25 @@ export const DEFAULT_ROLE_NAMES: RoleNames = {
  * fails when a synced table can't be read with `SELECT *`.
  */
 export const REPLICATION_WHOLE_TABLES: readonly string[] = ["user", "note_document", "timeline_entry"];
+
+/**
+ * Tables the app role may INSERT into and SELECT from but never UPDATE or
+ * DELETE (B-332): the staff audit log. Revoked after the
+ * grant on every table, so each `pnpm db:roles` run restores it.
+ */
+export const APP_APPEND_ONLY_TABLES: readonly string[] = ["admin_audit_log"];
+
+/**
+ * The app role's session limits: a request gives up on a lock or a statement,
+ * and a transaction left open ends, instead of holding up everyone else. The
+ * migrations and replication roles have none (`migrate()` sets its own). Work
+ * that may run longer sets its own with `SET LOCAL`. New connections only.
+ */
+export const APP_ROLE_SETTINGS: Readonly<Record<string, string>> = {
+  lock_timeout: "10s",
+  statement_timeout: "30s",
+  idle_in_transaction_session_timeout: "60s",
+};
 
 const NAME = /^[a-z_][a-z0-9_]{0,62}$/;
 
@@ -89,6 +110,27 @@ BEGIN
 END
 $$;`;
 
+/**
+ * ALTER ROLE … SET for each of `settings` that differs. A connected role that
+ * may not alter `role` gets a warning naming the statement its owner must
+ * run, never a failure.
+ */
+export const roleSettings = (role: string, settings: Readonly<Record<string, string>>) =>
+  Object.entries(settings).map(([name, value]) => {
+    const alter = `ALTER ROLE ${ident(role)} SET ${name} = ${literal(value)}`;
+    return `DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_roles WHERE rolname = ${literal(role)} AND ${literal(`${name}=${value}`)} = ANY (rolconfig)
+  ) THEN
+    ${alter};
+  END IF;
+EXCEPTION WHEN insufficient_privilege THEN
+  RAISE WARNING '%', ${literal(`The connected role may not alter ${role}. Run as the owner: ${alter};`)};
+END
+$$;`;
+  });
+
 /** A statement on the current database, whose name isn't known up front. */
 const onDatabase = (statement: string) => `DO $$
 BEGIN
@@ -98,6 +140,26 @@ $$;`;
 
 const tableList = (grants: TableColumns[]) =>
   grants.map((g) => `${ident(g.table)} (${g.columns.map(ident).join(", ")})`).join(",\n    ");
+
+/**
+ * LOCK … IN SHARE UPDATE EXCLUSIVE MODE (what CREATE and ALTER PUBLICATION
+ * take) on `grants`' tables and those `publication` lists now, in name order.
+ */
+const lockPublishedTables = (publication: string, grants: TableColumns[]) => `DO $$
+DECLARE
+  t text;
+BEGIN
+  FOR t IN
+    SELECT name FROM unnest(ARRAY[${grants.map((g) => literal(g.table)).join(", ")}]::text[]) AS name
+    UNION
+    SELECT tablename::text FROM pg_publication_tables
+    WHERE pubname = ${literal(publication)} AND schemaname = 'public'
+    ORDER BY 1
+  LOOP
+    EXECUTE format('LOCK TABLE public.%I IN SHARE UPDATE EXCLUSIVE MODE', t);
+  END LOOP;
+END
+$$;`;
 
 export type RolesSql = {
   /** The SQL, one statement per entry, to run in order in one transaction. */
@@ -137,6 +199,15 @@ export const rolesSql = ({
   const r = ident(repl);
 
   const statements = [
+    // First, before any GRANT or REVOKE rewrites a table's pg_class row: the
+    // lock the publication statement at the end takes, on every table it will
+    // name (the synced ones and any it publishes now). Taken late, it
+    // deadlocks with (auto)vacuum or ANALYZE: that holds this lock on a table
+    // while its pg_class update waits for this transaction's grant on the
+    // same row. Taken first, autovacuum skips the table and a manual VACUUM
+    // just waits.
+    lockPublishedTables(publication, replication),
+
     // The roles. LOGIN without a password: the runbook sets one.
     ensureRole(migrations, "LOGIN"),
     ensureRole(
@@ -149,6 +220,8 @@ export const rolesSql = ({
       "LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE REPLICATION",
       "rolsuper OR NOT rolcanlogin OR rolcreatedb OR rolcreaterole OR NOT rolreplication",
     ),
+
+    ...roleSettings(app, APP_ROLE_SETTINGS),
 
     // Nobody but the migrations role creates anything.
     `REVOKE CREATE ON SCHEMA public FROM PUBLIC;`,
@@ -166,6 +239,10 @@ export const rolesSql = ({
     `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${a};`,
     `ALTER DEFAULT PRIVILEGES FOR ROLE ${m} IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ${a};`,
     `ALTER DEFAULT PRIVILEGES FOR ROLE ${m} IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO ${a};`,
+    // ...but append-only tables stay append-only: the app inserts and reads
+    // them, never changes or deletes a row. Their foreign keys' ON DELETE SET
+    // NULL runs as the table owner, so deleting a user or group still works.
+    ...APP_APPEND_ONLY_TABLES.map((table) => `REVOKE UPDATE, DELETE ON TABLE ${ident(table)} FROM ${a};`),
 
     // replication: exactly the synced columns. Revoking table privileges
     // revokes column privileges too, so a column a stream dropped goes.

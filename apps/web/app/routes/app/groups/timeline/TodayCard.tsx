@@ -3,18 +3,24 @@ import type { LatestVital } from "~/lib/core/rpc";
 import type { TodaySummary } from "./todayStatus";
 import type { TimelineData } from "./useTimelineData";
 
-import { formatReading, VITALS } from "@caretook/data/schema";
-import { CalendarClock, ChevronDown, ListTodo } from "lucide-react";
+import { labelWords, timelineToday } from "@caretook/data/i18n";
+import { vital as vitalLabels } from "@caretook/data/labels/vitals";
+import { formatReading } from "@caretook/data/schema";
+import { CalendarClock, ListTodo } from "lucide-react";
 import { Link } from "react-router";
 import { RepeatMark } from "~/components/entry";
 import { TodoRepeatMark } from "~/components/todos";
+import { Chevron, Collapse, GHOST_BG } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { formatAgo } from "~/lib/core/format";
-import { nextStripText, upcomingTitle } from "~/lib/appointments/upcomingLabels";
+import { useFormat } from "~/lib/i18n/useFormat";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
+import { nextEventTitle, nextStripText } from "~/lib/appointments/upcomingLabels";
 import { todoStripText, todoStripWho } from "~/lib/todos/todoStrip";
 import { KIND_META } from "~/lib/timeline/entryDisplay";
 import { COLUMN_CAP } from "./layout";
 import { TodayMedicationsRow } from "./TodayMedicationsRow";
+import { TodayRoleRows } from "./TodayRoleRows";
 import { TodayRow, TodayRowSkeleton } from "./TodayRow";
 import { useTodayCard } from "./useTodayCard";
 
@@ -27,11 +33,11 @@ const VitalsIcon = KIND_META.vital.Icon;
  */
 function SummaryLine({ summary: { overdue, soon, rest } }: { summary: TodaySummary }) {
   const parts = [
-    overdue && { text: overdue, className: "text-error shrink-0 font-semibold", data: "overdue" },
-    soon && { text: soon, className: "text-warning shrink-0 font-semibold", data: "soon" },
+    overdue && { text: overdue, className: "text-error-ink shrink-0 font-semibold", data: "overdue" },
+    soon && { text: soon, className: "text-warning-ink shrink-0 font-semibold", data: "soon" },
     rest && {
       text: rest,
-      className: "text-base-content/70 min-w-0 overflow-hidden text-ellipsis",
+      className: "text-muted min-w-0 overflow-hidden text-ellipsis",
       data: "rest",
     },
   ].filter((p) => !!p);
@@ -40,7 +46,7 @@ function SummaryLine({ summary: { overdue, soon, rest } }: { summary: TodaySumma
     <span className="flex min-w-0 whitespace-pre" data-today-summary>
       {parts.map((p, i) => (
         <span key={p.data} className={p.className} data-summary-part={p.data}>
-          {i > 0 && <span className="text-base-content/40"> · </span>}
+          {i > 0 && <span className="text-faint"> · </span>}
           {p.text}
         </span>
       ))}
@@ -50,13 +56,15 @@ function SummaryLine({ summary: { overdue, soon, rest } }: { summary: TodaySumma
 
 /**
  * The Today card (B-169), above the full timeline: one row each for the
- * latest vitals, the next appointment, the medications due and the todos
+ * latest vitals, the next appointment, your next role and the roles still
+ * needed this week (`TodayRoleRows`), the medications due and the todos
  * overdue (or due today), each hidden when it has nothing, each tinted by its
  * status (`todayStatus`) and ending in "See all ›" to its full view (the
  * vitals row instead shows all its readings in place when they don't fit,
  * B-186). Its header collapses it to one line ("3 overdue · 2 due soon · BP
- * 130/85 mmHg · 1 appt"): collapsed on every load, a tap opening it for the
- * page view. Viewers see it too (without Given all). The whole card hides
+ * 130/85 mmHg · 1 event"): collapsed on every load, a tap opening it for the
+ * page view, its rows sliding open and shut (`Collapse`, the chevron turning,
+ * like a day's summary). Viewers see it too (without Given all). The whole card hides
  * once every row is known to be empty.
  */
 export function TodayCard({
@@ -75,11 +83,15 @@ export function TodayCard({
   now: Date;
   units: UnitChoices;
 }) {
+  const t = useText(timelineToday);
+  const words = useWords();
+  const format = useFormat();
   const today = useTodayCard({ groupId, latestVitals, next, units });
   if (today.empty) return null;
   const { collapsed, status, todos } = today;
-  const nextText = nextStripText(next, now);
-  const todo = todos.strip && { ...todoStripText(todos.strip), strip: todos.strip };
+  const nextTitle = (entry: Parameters<typeof nextEventTitle>[0]) => nextEventTitle(entry, now);
+  const nextText = nextStripText(next, now, {}, nextTitle);
+  const todo = todos.strip && { ...todoStripText(todos.strip, words), strip: todos.strip };
 
   return (
     <section
@@ -91,91 +103,93 @@ export function TodayCard({
       <h2 id="today-card-heading" className="text-sm">
         <button
           type="button"
-          className="flex min-h-9 w-full items-center gap-2 px-3 text-left"
+          className={`flex min-h-9 w-full items-center gap-2 px-3 text-left ${GHOST_BG}`}
           aria-expanded={!collapsed}
           aria-controls="today-card-rows"
           onClick={() => today.setCollapsed(!collapsed)}
           data-today-toggle
         >
-          <ChevronDown
-            className={`size-4 shrink-0 transition-transform ${collapsed ? "-rotate-90" : ""}`}
-            aria-hidden="true"
-          />
-          <span className="font-semibold">Today</span>
+          <Chevron open={!collapsed} />
+          <span className="font-semibold">{t("card.heading")}</span>
           {collapsed && <SummaryLine summary={today.summary} />}
         </button>
       </h2>
-      <ul
-        id="today-card-rows"
-        hidden={collapsed}
-        className="divide-base-300 border-base-300 divide-y border-t"
-      >
-        {today.vitals.length > 0 && (
-          <TodayRow
-            row="vitals"
-            status={status.vitals}
-            Icon={VitalsIcon}
-            iconClass="text-secondary"
-            expandable
-          >
-            <span className="sr-only">Latest vitals: </span>
-            {today.vitals.map(({ reading, occurredAt }, i) => (
-              <span key={reading.type} title={VITALS[reading.type].label} data-vital={reading.type}>
-                {i > 0 && <span className="text-base-content/40"> · </span>}
-                <span className="font-semibold tabular-nums">{formatReading(reading, units)}</span>{" "}
-                <time dateTime={occurredAt} className="text-base-content/60 text-xs">
-                  {formatAgo(occurredAt)}
-                </time>
-              </span>
-            ))}
-          </TodayRow>
-        )}
-        {next.next && nextText && (
-          <TodayRow
-            row="appointment"
-            status={status.appointment}
-            Icon={CalendarClock}
-            seeAll={appUrls.planner(groupId)}
-            seeAllLabel="See all in Planner"
-          >
-            <Link
-              to={appUrls.entry(groupId, next.next.id)}
-              className="link-hover"
-              aria-label={`${nextText}: open ${upcomingTitle(next.next)}`}
-              data-next={next.next.id}
-            >
-              {nextText}
-            </Link>
-            <RepeatMark seriesId={next.next.seriesId} className="text-base-content/70 ms-1" />
-          </TodayRow>
-        )}
-        <TodayMedicationsRow
-          groupId={groupId}
-          canWrite={canWrite}
-          medications={today.medications}
-          status={status.medications}
-        />
-        {!todos.ready ? (
-          <TodayRowSkeleton row="todos" />
-        ) : (
-          todo && (
+      <Collapse open={!collapsed} id="today-card-rows">
+        <ul className="divide-base-300 border-base-300 divide-y border-t">
+          {today.vitals.length > 0 && (
             <TodayRow
-              row="todos"
-              status={status.todos}
-              Icon={ListTodo}
-              stale={!todos.fresh}
-              seeAll={appUrls.todos(groupId, { who: todoStripWho(todo.strip) })}
-              seeAllLabel="See all todos"
+              row="vitals"
+              status={status.vitals}
+              Icon={VitalsIcon}
+              iconClass="text-secondary"
+              expandable
             >
-              <span title={todo.text} data-todo={todo.strip.todo.id} data-todo-state={todo.strip.state}>
-                <span className="font-semibold">{todo.lead}:</span> {todo.title}
-                <TodoRepeatMark todo={todo.strip.todo} className="text-base-content/70 ms-1" />
-                {todo.rest && <span> · {todo.rest}</span>}
-              </span>
+              <span className="sr-only">{t("card.latestVitals")} </span>
+              {today.vitals.map(({ reading, occurredAt }, i) => (
+                <span
+                  key={reading.type}
+                  title={labelWords({ vital: vitalLabels }, reading.type, words)}
+                  data-vital={reading.type}
+                >
+                  {i > 0 && <span className="text-faint"> · </span>}
+                  <span className="font-semibold tabular-nums">
+                    {formatReading(reading, units, words)}
+                  </span>{" "}
+                  <time dateTime={occurredAt} className="text-faint text-xs">
+                    {format.ago(occurredAt)}
+                  </time>
+                </span>
+              ))}
             </TodayRow>
-          )
-        )}
-      </ul>
+          )}
+          {next.next && nextText && (
+            <TodayRow
+              row="appointment"
+              status={status.appointment}
+              Icon={CalendarClock}
+              seeAll={appUrls.planner(groupId)}
+              seeAllLabel={t("card.seeAllPlanner")}
+            >
+              <Link
+                to={appUrls.entry(groupId, next.next.id)}
+                className="link-hover"
+                aria-label={t("card.openNext", { text: nextText, title: nextTitle(next.next) })}
+                data-next={next.next.id}
+              >
+                {nextText}
+              </Link>
+              <RepeatMark seriesId={next.next.seriesId} className="text-muted ms-1" />
+            </TodayRow>
+          )}
+          <TodayRoleRows groupId={groupId} roles={today.roles} now={now} />
+          <TodayMedicationsRow
+            groupId={groupId}
+            canWrite={canWrite}
+            medications={today.medications}
+            status={status.medications}
+          />
+          {!todos.ready ? (
+            <TodayRowSkeleton row="todos" />
+          ) : (
+            todo && (
+              <TodayRow
+                row="todos"
+                status={status.todos}
+                Icon={ListTodo}
+                stale={!todos.fresh}
+                seeAll={appUrls.todos(groupId, { who: todoStripWho(todo.strip) })}
+                seeAllLabel={t("card.seeAllTodos")}
+              >
+                <span title={todo.text} data-todo={todo.strip.todo.id} data-todo-state={todo.strip.state}>
+                  <span className="font-semibold">{todo.lead}:</span> {todo.title}
+                  <TodoRepeatMark todo={todo.strip.todo} className="text-muted ms-1" />
+                  {todo.rest && <span> · {todo.rest}</span>}
+                </span>
+              </TodayRow>
+            )
+          )}
+        </ul>
+      </Collapse>
     </section>
   );
 }

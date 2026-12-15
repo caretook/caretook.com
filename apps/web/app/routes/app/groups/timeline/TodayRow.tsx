@@ -2,37 +2,40 @@ import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import type { TodayStatus } from "./todayStatus";
 
+import { timelineToday } from "@caretook/data/i18n";
 import { BellRing, ChevronRight, OctagonAlert, TriangleAlert } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";
+import { ICON, ICON_SM, Skeleton } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
 import { STALE } from "./layout";
 
 /**
  * Each status's look: a tinted row in the theme's colour, its own icon (so
- * it never rests on colour alone) and its words for screen readers.
+ * it never rests on colour alone); its words for screen readers are
+ * `row.status.<status>`.
  */
 export const STATUS_LOOK: Record<
   Exclude<TodayStatus, "neutral">,
-  { row: string; icon: string; Icon: LucideIcon; label: string }
+  { row: string; icon: string; Icon: LucideIcon }
 > = {
-  error: { row: "bg-error/10", icon: "text-error", Icon: OctagonAlert, label: "Urgent" },
-  warning: { row: "bg-warning/10", icon: "text-warning", Icon: TriangleAlert, label: "Needs attention" },
-  info: { row: "bg-info/10", icon: "text-info", Icon: BellRing, label: "Coming up soon" },
+  error: { row: "bg-error/10", icon: "text-error-ink", Icon: OctagonAlert },
+  warning: { row: "bg-warning/10", icon: "text-warning-ink", Icon: TriangleAlert },
+  info: { row: "bg-info/10", icon: "text-info-ink", Icon: BellRing },
 };
 
 /** The card's rows are this tall at least, and so is a row's skeleton (nothing moves when it answers). */
 const ROW_HEIGHT = "min-h-9";
 
 /** The row's end, See all or Show all: the same quiet link look. */
-const END_LOOK =
-  "link-hover text-base-content/70 inline-flex shrink-0 items-center text-xs whitespace-nowrap";
+const END_LOOK = "link-hover text-muted inline-flex shrink-0 items-center text-xs whitespace-nowrap";
 
 /** A row's place while nothing is known yet (a first visit this session). */
 export function TodayRowSkeleton({ row }: { row: string }) {
   return (
     <li aria-hidden="true" data-today-skeleton={row}>
       <div className={`${ROW_HEIGHT} flex items-center px-3`}>
-        <span className="skeleton h-4 w-2/3" />
+        <Skeleton lines={1} className="w-2/3" />
       </div>
     </li>
   );
@@ -52,7 +55,7 @@ export function TodayRow({
   row,
   status,
   Icon,
-  iconClass = "text-base-content/70",
+  iconClass = "text-muted",
   action,
   below,
   stale = false,
@@ -83,6 +86,7 @@ export function TodayRow({
       seeAllLabel?: never;
     }
 )) {
+  const t = useText(timelineToday);
   const look = status === "neutral" ? null : STATUS_LOOK[status];
   const Shown = look?.Icon ?? Icon;
   const lineId = useId();
@@ -117,19 +121,21 @@ export function TodayRow({
     >
       <div className={`${ROW_HEIGHT} flex items-center gap-2 px-3 text-sm`}>
         <Shown
-          className={`size-4 shrink-0 ${look?.icon ?? iconClass}`}
+          className={`${ICON} shrink-0 ${look?.icon ?? iconClass}`}
           aria-hidden="true"
           data-status-icon={look ? status : undefined}
         />
+        {/* `relative`: an sr-only text inside is absolute, so without it the line's overflow doesn't clip it; past a
+            long title it then widened the whole page (a sideways scroll on phones), collapsed or not. */}
         <div
           ref={line}
           id={lineId}
-          className={`min-w-0 flex-1 py-1 ${expanded ? "break-words" : "truncate"}`}
+          className={`relative min-w-0 flex-1 py-1 ${expanded ? "break-words" : "truncate"}`}
           data-today-line
         >
           {look && (
             <span className="sr-only" data-status-text>
-              {look.label}:{" "}
+              {t(`row.status.${status as Exclude<TodayStatus, "neutral">}`)}:{" "}
             </span>
           )}
           {children}
@@ -145,13 +151,13 @@ export function TodayRow({
               onClick={() => setExpanded(!expanded)}
               data-show-all
             >
-              {expanded ? "Show less" : "Show all"}
+              {expanded ? t("row.showLess") : t("row.showAll")}
             </button>
           )
         ) : (
           <Link to={end.seeAll} className={END_LOOK} aria-label={end.seeAllLabel} data-see-all>
-            See all
-            <ChevronRight className="size-3.5" aria-hidden="true" />
+            {t("row.seeAll")}
+            <ChevronRight className={ICON_SM} aria-hidden="true" />
           </Link>
         )}
       </div>

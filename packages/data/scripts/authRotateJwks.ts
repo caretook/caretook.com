@@ -2,7 +2,7 @@ import { authKeysService } from "../src/services";
 import { parseRotateJwksArgs, ROTATE_JWKS_USAGE } from "../src/utils/rotateJwksArgs";
 import { run } from "./run";
 
-// pnpm auth:rotate-jwks [--reason "why"] (hosting slice 9): retire the JWT
+// pnpm auth:rotate-jwks [--reason "why"]: retire the JWT
 // signing key, so the app makes a new one (encrypted with the current
 // secret) on the next token, recorded in the audit log with no actor (the
 // system). An ordinary write: DATABASE_URL, never BETTER_AUTH_SECRET.

@@ -1,27 +1,33 @@
 import type { RecipientProfile } from "~/lib/profiles/profile.sync";
 
-import { Pencil, Printer } from "lucide-react";
-import { Link } from "react-router";
-import { canEditRecipient, canReadRecipient } from "@caretook/data/schema";
-import { DetailHeader, UserAvatar } from "~/components/ui";
+import { common, profile as profileText, profilePages } from "@caretook/data/i18n";
+import { Pencil } from "lucide-react";
+import { BookletLink } from "~/components/print/controls";
+import { Button, DetailHeader, UserAvatar } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
-import { ageText, birthdayText, PROFILE_NEEDS_CONNECTION } from "~/lib/profiles/recipientDisplay";
-import { PROFILE_SHEET_STATE, useOnline } from "./profileSheet";
+import { useLanguage, useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
+import { ageText, birthdayText } from "~/lib/profiles/recipientDisplay";
+import { useOnline } from "~/lib/sync/useOnline";
+import { PROFILE_SHEET_STATE } from "./profileSheet";
+import { canEditRecipient } from "@caretook/data/domain";
 
 /**
  * The profile's heading (`DetailHeader`): the recipient's avatar, the name
  * everyone uses, the full name when a preferred one is set, the birthday and
- * age (on the recipient's own day), and, for writers, the emergency sheet's
- * Print link (it opens offline too) and Edit (online only; offline it says
- * why it's disabled).
+ * age (on the recipient's own day), Print for every member (the care
+ * booklet, which opens offline too), and, for writers, Edit (online only;
+ * offline it says why it's disabled).
  */
 export function ProfileHeader({ profile }: { profile: RecipientProfile }) {
   const group = useGroup();
-  const age = ageText(profile.dateOfBirth, profile.timeZone, new Date());
-  const born = profile.dateOfBirth ? birthdayText(profile.dateOfBirth) : null;
+  const t = useText(profilePages);
+  const words = useWords();
+  const language = useLanguage();
+  const age = ageText(profile.dateOfBirth, profile.timeZone, new Date(), words);
+  const born = profile.dateOfBirth ? birthdayText(profile.dateOfBirth, undefined, language) : null;
   const fullName = profile.preferredName && profile.name !== profile.preferredName ? profile.name : null;
-  const printable = canReadRecipient(group.role, "details");
   const editable = canEditRecipient(group.role, "basics");
   return (
     <DetailHeader
@@ -34,19 +40,17 @@ export function ProfileHeader({ profile }: { profile: RecipientProfile }) {
             {fullName && <p data-full-name="">{fullName}</p>}
             {(born || age) && (
               <p className="text-base-content" data-birthday="">
-                {[born && `Born ${born}`, age].filter(Boolean).join(" · ")}
+                {[born && t("header.born", { date: born }), age].filter(Boolean).join(" · ")}
               </p>
             )}
           </>
         )
       }
       actions={
-        (printable || editable) && (
-          <div className="flex flex-wrap items-start justify-end gap-2">
-            {printable && <PrintLink groupId={group.id} />}
-            {editable && <EditBasics groupId={group.id} />}
-          </div>
-        )
+        <div className="flex flex-wrap items-start justify-end gap-2">
+          <BookletLink groupId={group.id} short />
+          {editable && <EditBasics groupId={group.id} />}
+        </div>
       }
     />
   );
@@ -54,57 +58,40 @@ export function ProfileHeader({ profile }: { profile: RecipientProfile }) {
 
 function EditBasics({ groupId }: { groupId: string }) {
   const online = useOnline();
+  const t = useText(profilePages);
+  const shared = useText(profileText);
+  const actions = useText(common);
   if (!online)
     return (
       <div className="flex shrink-0 flex-col items-end gap-1 text-right">
-        <button
-          type="button"
-          className="btn btn-sm"
+        <Button
+          size="sm"
+          icon={Pencil}
           disabled
-          aria-label="Edit profile"
+          aria-label={t("edit.profile")}
           aria-describedby="profile-edit-offline"
           data-edit-basics=""
         >
-          <Pencil className="size-4" aria-hidden="true" />
-          Edit
-        </button>
-        <p
-          id="profile-edit-offline"
-          className="text-base-content/70 max-w-40 text-xs"
-          data-needs-connection=""
-        >
-          {PROFILE_NEEDS_CONNECTION}
+          {actions("actions.edit")}
+        </Button>
+        <p id="profile-edit-offline" className="text-muted max-w-40 text-xs" data-needs-connection="">
+          {shared("needsConnection")}
         </p>
       </div>
     );
   return (
-    <Link
+    <Button
       to={appUrls.profile(groupId, "basics")}
       state={PROFILE_SHEET_STATE}
       prefetch="render"
       preventScrollReset
-      className="btn btn-sm shrink-0"
-      aria-label="Edit profile"
+      size="sm"
+      icon={Pencil}
+      className="shrink-0"
+      aria-label={t("edit.profile")}
       data-edit-basics=""
     >
-      <Pencil className="size-4" aria-hidden="true" />
-      Edit
-    </Link>
-  );
-}
-
-/** The emergency sheet (writers only: their devices have the details it prints). */
-function PrintLink({ groupId }: { groupId: string }) {
-  return (
-    <Link
-      to={appUrls.profilePrint(groupId)}
-      prefetch="render"
-      className="btn btn-sm"
-      aria-label="Print emergency sheet"
-      data-print-link=""
-    >
-      <Printer className="size-4" aria-hidden="true" />
-      Print
-    </Link>
+      {actions("actions.edit")}
+    </Button>
   );
 }

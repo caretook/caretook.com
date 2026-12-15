@@ -1,5 +1,9 @@
 import type { AllergyState } from "~/lib/medications/allergies";
 
+import { useId } from "react";
+import { medications } from "@caretook/data/i18n";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { allergySummary, allergyText } from "~/lib/medications/allergies";
 
 /**
@@ -8,15 +12,19 @@ import { allergySummary, allergyText } from "~/lib/medications/allergies";
  * recorded", so an empty block is never read as none.
  */
 export function PrintAllergies({ state }: { state: AllergyState }) {
+  // A page can print the block more than once, so each copy names its own heading.
+  const t = useText(medications);
+  const words = useWords();
+  const headingId = useId();
   return (
     <section
-      aria-labelledby="print-allergies"
+      aria-labelledby={headingId}
       className="border-base-content/40 space-y-1 border-2 px-3 py-2"
       data-print-section="print-allergies"
       data-print-allergies={state.kind}
     >
-      <h2 id="print-allergies" className="text-base font-semibold">
-        Allergies
+      <h2 id={headingId} className="text-base font-semibold">
+        {t("allergies.title")}
       </h2>
       {state.kind === "recorded" ? (
         <ul className="list-disc ps-5 text-sm">
@@ -26,12 +34,12 @@ export function PrintAllergies({ state }: { state: AllergyState }) {
               className={a.severity === "severe" ? "font-semibold" : undefined}
               data-print-allergy
             >
-              {allergyText(a)}
+              {allergyText(a, words)}
             </li>
           ))}
         </ul>
       ) : (
-        <p className="text-sm font-semibold">{allergySummary(state)}</p>
+        <p className="text-sm font-semibold">{allergySummary(state, words)}</p>
       )}
     </section>
   );

@@ -3,7 +3,14 @@ import { toActionResult } from "~/lib/core/api";
 // What a refused admin action shows.
 
 export type AdminActionResult =
-  { ok: true; message: string } | { ok: false; error: string; issues: { path: string; message: string }[] };
+  | { ok: true; message: string }
+  | {
+      ok: false;
+      error: string;
+      issues: { path: string; message: string }[];
+      /** The care groups in the way, each shown with a link to its page. */
+      groups?: { id: string; name: string }[];
+    };
 
 /** An API error as a form result; anything that isn't one is rethrown. */
 export const adminFailure = (e: unknown): AdminActionResult => {

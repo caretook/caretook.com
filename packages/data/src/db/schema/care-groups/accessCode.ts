@@ -8,8 +8,8 @@ import { careGroupSchema } from "./careGroup";
 import { audits, id, timestamps } from "../core/columns";
 import { userSchema } from "../auth/user";
 
-// Access codes: staff-made tickets for starting a new care group (invites
-// slice 5). Someone with a code creates an account and their own group, as
+// Access codes: staff-made tickets for starting a new care group.
+// Someone with a code creates an account and their own group, as
 // its owner, at /join/:code. Codes are multi-use, with a label (where they
 // were handed out), an expiry and an optional maximum number of uses.
 //

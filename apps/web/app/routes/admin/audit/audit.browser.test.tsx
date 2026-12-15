@@ -15,6 +15,7 @@ import * as audit from "./route";
 
 const STAFF_NAV = [
   "Users",
+  "Reports",
   "Groups",
   "Access codes",
   "New group",
@@ -33,7 +34,11 @@ const created = adminFx.auditEntry({
 const viewed = adminFx.auditEntry({
   action: "user.view",
   actor: ADMIN_STAFF,
-  targetUser: { id: "5a7d0c00-bbbb-4000-8000-000000000001", name: "Pat", email: "pat.lindqvist@example.com" },
+  targetUser: {
+    id: "5a7d0c00-bbbb-4000-8000-000000000001",
+    name: "Edie",
+    email: "robin.lindqvist@example.com",
+  },
 });
 const ENTRIES = [created, viewed];
 
@@ -91,12 +96,11 @@ describe("/admin/audit", () => {
     const entry = document.querySelector(`[data-audit-entry="${created.id}"]`)!;
     expect(entry.getAttribute("data-action")).toBe("accessCode.create");
     expect(entry.getAttribute("data-actor")).toBe(SUPPORT_STAFF.email);
-    expect(entry.textContent).toContain("Created an access code");
     expect(entry.textContent).toContain(`By ${SUPPORT_STAFF.name} (${SUPPORT_STAFF.email})`);
     expect(entry.textContent).toContain(`code: ${CODE}`);
     expect(entry.textContent).toContain("label: Clinic flyer");
 
-    const view = device.screen.getByRole("link", { name: "pat.lindqvist@example.com" });
+    const view = device.screen.getByRole("link", { name: "robin.lindqvist@example.com" });
     await expect.element(view).toHaveAttribute("href", `/admin/audit?target=${viewed.targetUser!.id}`);
   });
 

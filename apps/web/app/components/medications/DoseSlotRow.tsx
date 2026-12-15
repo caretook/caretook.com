@@ -1,41 +1,47 @@
-import type { DoseStatus } from "@caretook/data/schema";
-import type { DoseSlot, SlotState } from "~/lib/medications/dueDoses";
+import type { DoseStatus, DoseSlot, SlotState } from "@caretook/data/schema";
+import type { BadgeTone } from "~/components/ui";
 
-import { Check, Ellipsis } from "lucide-react";
-import { Link } from "react-router";
-import { Menu } from "~/components/ui";
-import { appUrls } from "~/lib/app-shell/appUrls";
-import { isOpen } from "~/lib/medications/dueDoses";
-import { medicationTitle, slotStateText } from "~/lib/medications/medicationDisplay";
+import { Ban, Check, Ellipsis, SkipForward } from "lucide-react";
+import { clockText } from "@caretook/data/domain";
+import { medications } from "@caretook/data/i18n";
+import { Badge, Button, Menu, Message, STATUS_TONE } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
+import { ExtraDoseWarning } from "./ExtraDoseWarning";
+import { MedicationCard } from "./MedicationCard";
 import { usePassLog } from "./usePassLog";
+import { isOpen, extraDoseText, medicationTitle, slotStateText } from "@caretook/data/schema";
 
-const BADGE: Record<SlotState, string> = {
-  upcoming: "badge-ghost",
-  due: "badge-warning",
-  overdue: "badge-error",
-  given: "badge-primary badge-soft",
-  skipped: "badge-neutral badge-outline",
-  refused: "badge-neutral badge-outline",
-  missed: "badge-error badge-outline",
+const TONE: Record<SlotState, BadgeTone> = {
+  upcoming: "neutral",
+  due: STATUS_TONE.dueSoon,
+  overdue: STATUS_TONE.overdue,
+  given: STATUS_TONE.done,
+  skipped: STATUS_TONE.past,
+  refused: STATUS_TONE.past,
+  missed: STATUS_TONE.overdue,
 };
 
 /** A slot's state as a badge: "Due", "Overdue", "Given 8:05"… */
 export function SlotBadge({ slot, timeZone }: { slot: DoseSlot; timeZone: string }) {
+  const words = useWords();
   return (
-    <span className={`badge badge-sm shrink-0 ${BADGE[slot.state]}`} data-slot-state={slot.state}>
-      {slotStateText(slot, timeZone)}
-    </span>
+    <Badge tone={TONE[slot.state]} className="shrink-0" data-slot-state={slot.state}>
+      {slotStateText(slot, timeZone, words)}
+    </Badge>
   );
 }
 
 export type MarkStatus = Exclude<DoseStatus, "given">;
 
 /**
- * One medication at one of today's times (alone, or inside a pass): its name
- * (a link to its page), its amount, its state and who logged it. While it's
+ * One medication at one of today's times (alone, or inside a pass), as its
+ * `MedicationCard` (the whole card opens its page): its amount, its state
+ * and who logged it. While it's
  * still open, writers get a one-tap Given (logged now, for this slot, with
  * its amount, in `passLogId`'s round when it's in a pass) and a menu for
- * Skipped and Refused (`onMark`, which asks for a note).
+ * Skipped and Refused (`onMark`, which asks for a note). Given more than
+ * once, it says so (`ExtraDoseWarning`), to viewers too.
  */
 export function DoseSlotRow({
   slot,
@@ -56,58 +62,74 @@ export function DoseSlotRow({
   loggedBy?: string | null;
   onMark: (slot: DoseSlot, status: MarkStatus) => void;
 }) {
+  const t = useText(medications);
+  const words = useWords();
   const { logSlot, busy, error } = usePassLog(groupId);
   const { medication } = slot;
   const title = medicationTitle(medication);
   const open = canWrite && isOpen(slot);
+  const twice = extraDoseText(slot, timeZone, words);
 
   return (
-    <li
-      className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2"
+    <MedicationCard
+      medication={medication}
+      groupId={groupId}
       data-slot={`${medication.id}@${slot.time}`}
+      badge={<SlotBadge slot={slot} timeZone={timeZone} />}
+      actions={
+        open && (
+          <>
+            <Button
+              variant="primary"
+              size="sm"
+              icon={Check}
+              disabled={busy}
+              aria-label={t("dose.giveOne", { medication: title, time: clockText(slot.time, words) })}
+              data-give=""
+              onClick={() => void logSlot(slot, "given", { passLogId })}
+            >
+              {t("dose.give")}
+            </Button>
+            <Menu
+              label={t("dose.more", { medication: title, time: clockText(slot.time, words) })}
+              variant="ghost"
+              size="sm"
+              shape="square"
+              items={[
+                {
+                  id: "skipped",
+                  icon: SkipForward,
+                  label: t("dose.skipped"),
+                  onAction: () => onMark(slot, "skipped"),
+                },
+                {
+                  id: "refused",
+                  icon: Ban,
+                  label: t("dose.refused"),
+                  onAction: () => onMark(slot, "refused"),
+                },
+              ]}
+            >
+              <Ellipsis className="size-4" aria-hidden="true" />
+            </Menu>
+          </>
+        )
+      }
+      notes={
+        (twice || error) && (
+          <>
+            {twice && <ExtraDoseWarning text={twice} />}
+            {error && <Message tone="error">{error}</Message>}
+          </>
+        )
+      }
     >
-      <div className="min-w-0 flex-1">
-        <Link to={appUrls.medication(groupId, medication.id)} className="link-hover font-medium break-words">
-          {title}
-        </Link>
-        {slot.amount && <p className="text-base-content/70 text-sm">{slot.amount}</p>}
-      </div>
-      <SlotBadge slot={slot} timeZone={timeZone} />
+      {slot.amount && <p className="text-muted text-sm">{slot.amount}</p>}
       {loggedBy && slot.dose && (
-        <span className="text-base-content/70 text-sm" data-logged-by>
-          by {loggedBy}
-        </span>
-      )}
-      {open && (
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            disabled={busy}
-            aria-label={`Given: ${title}, ${slot.time}`}
-            data-give
-            onClick={() => void logSlot(slot, "given", { passLogId })}
-          >
-            <Check className="size-4" aria-hidden="true" />
-            Given
-          </button>
-          <Menu
-            label={`More for ${title}, ${slot.time}`}
-            className="btn btn-ghost btn-sm btn-square"
-            items={[
-              { id: "skipped", label: "Skipped…", onAction: () => onMark(slot, "skipped") },
-              { id: "refused", label: "Refused…", onAction: () => onMark(slot, "refused") },
-            ]}
-          >
-            <Ellipsis className="size-4" aria-hidden="true" />
-          </Menu>
-        </div>
-      )}
-      {error && (
-        <p role="alert" className="text-error w-full text-sm">
-          {error}
+        <p className="text-muted text-sm" data-logged-by>
+          {t("dose.by", { name: loggedBy })}
         </p>
       )}
-    </li>
+    </MedicationCard>
   );
 }

@@ -1,6 +1,11 @@
 packages:
   - "apps/*"
   - "packages/*"
+  # The help site: its own workspace root and lockfile (apps/docs/pnpm-workspace.yaml).
+  - "!apps/docs"
 
 allowBuilds:
   esbuild: true
+
+# A new package version waits a day (minutes) before it can be installed.
+minimumReleaseAge: 1440

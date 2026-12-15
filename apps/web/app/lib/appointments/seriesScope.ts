@@ -1,9 +1,11 @@
 import type { TimedEntry } from "./upcoming";
 
+import { events } from "@caretook/data/i18n";
+import { activeLanguage, textOf } from "../i18n/text";
 import { entryTiming } from "./upcoming";
 
 // When a change to a series visit asks "Only this visit" or "This and later
-// visits" (appointments-2, slice 2), and how the question is worded. Pure;
+// visits", and how the question is worded. Pure;
 // web:unit tests it. The writes are `planSeriesEdit`'s (`@caretook/data/series`).
 
 export type SeriesAction = "edit" | "cancel" | "reschedule" | "delete";
@@ -30,21 +32,12 @@ export const asksScope = (entry: ScopedEntry, now: Date) =>
 export const asksScopeOnEdit = (entry: ScopedEntry, now: Date) =>
   asksScope(entry, now) && !entry.seriesDetached;
 
-const VERBS: Record<SeriesAction, string> = {
-  edit: "Change",
-  cancel: "Cancel",
-  reschedule: "Reschedule",
-  delete: "Delete",
-};
-
-/** The dialog's title and message: "Delete a repeating appointment", … */
-export const scopeQuestion = (action: SeriesAction) => {
+/** The dialog's title and message: "Delete a repeating event", … */
+export const scopeQuestion = (action: SeriesAction, language = activeLanguage()) => {
+  const t = textOf(events);
   return {
-    title: `${VERBS[action]} a repeating appointment`,
-    message:
-      action === "edit" || action === "reschedule"
-        ? "Change only this visit, or this one and the visits after it? Past visits stay as they were."
-        : `${VERBS[action]} only this visit, or this one and the visits after it? The series ends here if you choose later visits.`,
+    title: t(`scope.${action}.title`, { lng: language }),
+    message: t(`scope.${action}.message`, { lng: language }),
   };
 };
 

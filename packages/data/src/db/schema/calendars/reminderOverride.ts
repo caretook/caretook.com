@@ -10,7 +10,7 @@ import { timelineEntrySchema } from "../timeline/timelineEntry";
 import { REMINDER_OVERRIDE_MODES } from "./calendarRules";
 
 // A member's reminder choice for one appointment or reminder
-// (appointments-2, the "Remind me" sheet): no reminders for it (`mute`), or
+// (the "Remind me" sheet): no reminders for it (`mute`), or
 // extra leads for it (`extra`, with `leads`). For that member only; deleted
 // when they leave or are removed, and with the entry.
 export const reminderOverrideSchema = pgTable(

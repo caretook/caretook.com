@@ -1,10 +1,10 @@
 import type { DeviceAnnouncement } from "~/lib/admin/announcement";
 
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import * as timeline from "~/routes/app/groups/timeline/route";
 import { renderWithDevice } from "../../../../test/device";
 import { TEST_GROUP, TEST_USER } from "../../../../test/fixtures";
+import { PROBE } from "../../../../test/probe";
 
 // Staff in the /app frame (admin.mjs steps 1, 4, 10 and 11's screen parts):
 // the account menu's Admin item by global role, and the announcement banner
@@ -12,7 +12,6 @@ import { TEST_GROUP, TEST_USER } from "../../../../test/fixtures";
 // access, the audit log and a posted banner reaching /app through the server
 // are app-shell.mjs's.
 
-const TIMELINE = { path: "/app/groups/:groupId/timeline", module: timeline };
 const url = `/app/groups/${TEST_GROUP.id}/timeline`;
 
 const open = ({
@@ -24,7 +23,7 @@ const open = ({
   announcement?: () => DeviceAnnouncement | null;
 } = {}) =>
   renderWithDevice({
-    route: TIMELINE,
+    route: PROBE,
     url,
     frame: true,
     user: { ...TEST_USER, role },
@@ -68,7 +67,7 @@ const banner = () => document.querySelector('[data-region="announcement"] [data-
 const bannerText = () => banner()?.textContent?.trim() ?? null;
 
 describe("the announcement banner", () => {
-  test("shows under the header in its tone, with Dismiss; dismissed, it stays gone on the next load; new text shows", async () => {
+  test("shows under the header in its tone, with Dismiss; dismissed, it stays gone on the next load; new text shows; offline, the cached one shows after a reload", async () => {
     let answer = MAINTENANCE;
     const first = await open({ announcement: () => answer });
     await expect.poll(bannerText).toBe(MAINTENANCE.text);
@@ -87,22 +86,56 @@ describe("the announcement banner", () => {
     await again.screen.unmount();
 
     answer = SLOW;
-    await open({ announcement: () => answer });
+    const last = await open({ announcement: () => answer });
     await expect.poll(bannerText).toBe(SLOW.text);
     await expect.poll(() => banner()?.getAttribute("data-tone")).toBe("info");
+    await last.screen.unmount();
+
+    // Offline after a reload, the device's cached copy shows.
+    const offline = await open();
+    await expect.poll(bannerText).toBe(SLOW.text);
+    await offline.screen.unmount();
   });
 
-  test("offline, the cached banner shows; it goes at its end time without a reload", async () => {
-    const endsAt = new Date(Date.now() + 2_000).toISOString();
-    const online = await open({ announcement: () => ({ ...SLOW, endsAt }) });
-    await expect.poll(bannerText).toBe(SLOW.text);
-    await online.screen.unmount();
+  test("it goes at its end time without a reload, offline too", async () => {
+    // The end is set when the server answers (after the screen is up), on a held clock: `Date` and
+    // the end-time timer move only when the test advances them, so a slow render can't use up the
+    // window (B-484).
+    const WINDOW_MS = 1_000;
+    let reachable = false;
+    let endsAt = "";
+    let asked = 0;
+    await open({
+      announcement: () => {
+        asked += 1;
+        if (!reachable) throw new TypeError("Failed to fetch (offline)");
+        endsAt = new Date(Date.now() + WINDOW_MS).toISOString();
+        return { ...SLOW, endsAt };
+      },
+    });
+    await expect.poll(() => asked).toBe(1);
+    expect(banner()).toBeNull();
 
-    // The server can't be reached: this device's copy.
-    await open();
-    await expect.poll(bannerText).toBe(SLOW.text);
-    await expect.poll(banner, { timeout: 5_000 }).toBeNull();
-    expect(Date.now()).toBeGreaterThanOrEqual(Date.parse(endsAt));
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    try {
+      reachable = true;
+      window.dispatchEvent(new Event("online"));
+      await expect.poll(bannerText).toBe(SLOW.text);
+
+      // Offline again: the cached copy still shows.
+      reachable = false;
+      window.dispatchEvent(new Event("online"));
+      await expect.poll(() => asked).toBe(3);
+      expect(bannerText()).toBe(SLOW.text);
+
+      // Just before its end it still shows; at its end it goes.
+      vi.advanceTimersByTime(Date.parse(endsAt) - Date.now() - 100);
+      expect(bannerText()).toBe(SLOW.text);
+      vi.advanceTimersByTime(200);
+      await expect.poll(banner).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test("cleared on the server: the cached one goes", async () => {

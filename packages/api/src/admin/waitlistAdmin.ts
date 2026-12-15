@@ -6,7 +6,7 @@ import { iso } from "../dto";
 import { unwrap } from "../errors";
 import { staffProcedure } from "../procedures";
 
-// `admin.waitlist.*` (marketing slice 5): the waitlist for Caretook staff
+// `admin.waitlist.*`: the waitlist for Caretook staff
 // (admin and support; a group's owner gets a 403 like anyone else). Each row
 // is exactly what the visitor typed into the form, plus when they joined:
 // no ids of who wrote it, nothing else about them.

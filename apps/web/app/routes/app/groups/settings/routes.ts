@@ -8,7 +8,15 @@ export const groupSettingsRoutes: RouteConfigEntry[] = [
     route("members", "routes/app/groups/settings/members/route.tsx"),
     // Members' own AI assistants (connectors): the owners' switch and the group's connections.
     route("assistants", "routes/app/groups/settings/assistants/route.tsx"),
-    // Calendar & reminders (calendars, appointments-2): each member's own reminders, feed, Google and details.
+    // Calendar & reminders (calendars): each member's own reminders, feed, Google and details.
     route("calendar", "routes/app/groups/settings/calendar/route.tsx"),
+    // The group's tags: rename, recolor, delete.
+    route("tags", "routes/app/groups/settings/tags/route.tsx"),
+    // The group's symptom catalog: entry counts, archive and unarchive.
+    route("symptoms", "routes/app/groups/settings/symptoms/route.tsx"),
+    // The roles people take on an event: built in or added, hidden, how often used.
+    route("roles", "routes/app/groups/settings/roles/route.tsx"),
+    // What this member did on this device in the last 30 minutes, with Undo.
+    route("recent", "routes/app/groups/settings/recent/route.tsx"),
   ]),
 ];

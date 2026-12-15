@@ -1,4 +1,4 @@
-// Calendars (appointments-2): a member's calendar settings, the details
+// Calendars: a member's calendar settings, the details
 // consent, and the owners' "Details outside Caretook" switch.
 export const CALENDARS_ERRORS = {
   "calendarSettingService:notMember": {
@@ -12,6 +12,10 @@ export const CALENDARS_ERRORS = {
   "calendarSettingService:detailsForbidden": {
     message: "Your group's owners keep details private",
     statusCode: 403,
+  },
+  "calendarSettingService:consentOutdated": {
+    message: "The wording of this consent has changed. Reload Caretook to read the new wording",
+    statusCode: 409,
   },
   "calendarSettingService:detailsOwnerOnly": {
     message: "Only an owner can change whether details may leave Caretook",
@@ -30,7 +34,7 @@ export const CALENDARS_ERRORS = {
     statusCode: 404,
   },
   "reminderOverrideService:notFound": {
-    message: "Appointment not found",
+    message: "Event not found",
     statusCode: 404,
   },
   "reminderOverrideService:invalid": {
@@ -46,7 +50,7 @@ export const CALENDARS_ERRORS = {
   "memberCalendarSettingModel:removeForMember": {
     message: "Failed to delete the member's calendar settings",
   },
-  // Google Calendar (slice 7): connecting, the push, and the Google client's
+  // Google Calendar: connecting, the push, and the Google client's
   // own failures (returned, never thrown; never carrying a token).
   "googleConnectionService:notMember": {
     message: "Care group not found",
@@ -69,6 +73,11 @@ export const CALENDARS_ERRORS = {
   "googleConnectionService:noRefreshToken": {
     message: "Google didn't give Caretook lasting access. Try Connect again.",
     statusCode: 400,
+  },
+  "googleConnectionService:otherAccount": {
+    message:
+      "That Google account isn't the one connected here, or its calendar is gone. Disconnect, then connect again.",
+    statusCode: 409,
   },
   "googleConnectionService:db": {
     message: "Failed to read or write the Google connection",

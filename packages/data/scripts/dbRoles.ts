@@ -4,7 +4,7 @@ import { migrationsDatabaseUrl } from "../src/utils/dbAccessArgs";
 import { loadEnv } from "../src/utils/loadEnv";
 import { run } from "./run";
 
-// pnpm db:roles (hosting PRD): create or update the app, migrations and
+// pnpm db:roles: create or update the app, migrations and
 // replication roles and the `powersync` publication from
 // powersync/sync-config.yaml, then print what each role holds. Idempotent;
 // the deploy runs it after every migration. Runs with MIGRATIONS_DATABASE_URL.

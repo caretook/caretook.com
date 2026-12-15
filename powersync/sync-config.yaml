@@ -16,7 +16,7 @@
 #   (`SELECT *`): a synced table lists all its columns, timestamps and audits
 #   included, except the few rolesSql grants whole (REPLICATION_WHOLE_TABLES).
 #
-# The service reads this only at startup: `pnpm powersync:restart` after a change.
+# The service reads this only at startup: `docker compose restart powersync` after a change.
 
 config:
   edition: 3
@@ -28,39 +28,42 @@ streams:
     with:
       my_groups: SELECT group_id FROM care_group_member WHERE user_id = auth.user_id()
     queries:
-      # `simple_tiles`: how simple mode picks its four tiles (assistant).
+      # `easy_tiles`: how easy mode picks its four tiles (assistant).
       # `connectors_enabled`: the owners' Assistants switch (connectors).
       # `details_outside_allowed`: the owners' "Details outside Caretook" switch (appointments-2).
-      - SELECT id, name, simple_tiles, created_at, updated_at, created_by, updated_by, connectors_enabled, details_outside_allowed FROM care_group WHERE id IN my_groups
+      # `connectors_read_only`: the owners' read-only choice for assistants (assistant-access).
+      - SELECT id, name, easy_tiles, created_at, updated_at, created_by, updated_by, connectors_enabled, details_outside_allowed, connectors_read_only, document_audience, entry_file_audience FROM care_group WHERE id IN my_groups
       # `invited_by` and `created_at`: who invited each member and when they joined (the Members page).
       # `relationship` and `shared_fields`: the member's own sharing choices;
       # `emergency_rank` and `is_primary_contact`: the emergency list's badges;
       # `emergency_dropped_at`: the managers' note when someone fell off it.
-      # `simple_mode` and `simple_mode_locked`: the managers' simple-mode default and lock (assistant).
       - >-
         SELECT id, group_id, user_id, role, invited_by, created_at,
         relationship, shared_fields, emergency_rank, is_primary_contact, emergency_dropped_at,
-        simple_mode, simple_mode_locked, updated_at, created_by, updated_by
+        updated_at, created_by, updated_by
         FROM care_group_member WHERE group_id IN my_groups
       # `time_zone`: a medication's schedule times are in the recipient's zone.
       # `date_of_birth`: the printable medication sheet works offline.
       # The medical basics and `notes` (the note for helpers): every member sees them.
       # `no_known_allergies_at`: "No known allergies" was recorded (medications-2).
       # `no_known_conditions_at`: "No known conditions" was recorded (conditions).
+      # The daily routine (meals, mobility, sleep) and likes and dislikes: every member sees them.
       - >-
         SELECT id, group_id, name, preferred_name, time_zone, date_of_birth,
         code_status, blood_type, primary_language, pronouns, notes, no_known_allergies_at,
-        created_at, updated_at, created_by, updated_by, no_known_conditions_at
+        created_at, updated_at, created_by, updated_by, no_known_conditions_at,
+        routine_meals, routine_mobility, routine_sleep, likes, dislikes
         FROM care_recipient WHERE group_id IN my_groups
       # `ends_at`, `all_day`, `place`, the cancel fields and `rescheduled_to`:
       # appointments and reminders (future events and notes).
       # `via`: written through a member's AI assistant ("via Claude"; connectors).
       # `series_id`, `series_day`, `series_detached`: a repeating series' visit (appointments-2).
+      # `symptom_type_id`: a symptom's catalog row (symptom-catalog; the server derives it).
       - >-
         SELECT id, group_id, recipient_id, kind, occurred_at, time_zone, title, body, details,
         deleted_at, created_at, updated_at, created_by, updated_by,
         ends_at, all_day, place, cancelled_at, cancelled_by, cancel_reason, rescheduled_to, via,
-        series_id, series_day, series_detached
+        series_id, series_day, series_detached, symptom_type_id
         FROM timeline_entry WHERE group_id IN my_groups
       # Live documents: the compacted snapshot and every pending Yjs update,
       # so any document opens and edits offline. Viewers get them too (read-only).
@@ -108,7 +111,7 @@ streams:
       # The medication passes (Morning, Evening…), soft-deleted ones included
       # (a medication naming a deleted pass keeps its last time).
       - >-
-        SELECT id, group_id, recipient_id, name, time, sort_order,
+        SELECT id, group_id, recipient_id, name, time, timing, sort_order,
         deleted_at, created_at, updated_at, created_by, updated_by
         FROM medication_pass WHERE group_id IN my_groups
       # The recipient's allergies, soft-deleted ones included.
@@ -118,12 +121,13 @@ streams:
         FROM recipient_allergy WHERE group_id IN my_groups
       # The group's todos, soft-deleted ones included (so deletes reach devices).
       # `via`: added through a member's AI assistant (connectors). `repeat_*`:
-      # a repeating todo's rule, anchor and chain (planner-2).
+      # a repeating todo's rule, anchor and chain (planner-2). `parent_id`: a
+      # subtask's parent (todo-subtasks). `claimed`: the assignee took it themselves.
       - >-
         SELECT id, group_id, recipient_id, title, assignee_id, assignee_name, due_on, due_time,
-        done_at, done_by, provider_id, medication_id, event_id,
+        done_at, done_by, provider_id, medication_id,
         deleted_at, created_at, updated_at, created_by, updated_by, via,
-        repeat_rule, repeat_starts_on, repeat_id
+        repeat_rule, repeat_starts_on, repeat_id, parent_id, claimed
         FROM todo WHERE group_id IN my_groups
       # The recipient's conditions, soft-deleted ones included (so deletes reach devices).
       - >-
@@ -144,30 +148,112 @@ streams:
         title, duration_minutes, place, provider_ids, topped_up_through,
         deleted_at, created_at, updated_at, created_by, updated_by
         FROM appointment_series WHERE group_id IN my_groups
+      # The group's symptom catalog (symptom-catalog): every member, every role.
+      # Rows are added, never removed (but with the group); a writer archives one
+      # (`archived_at`) and a merge leaves a tombstone (`replaced_by_id`): both server-set.
+      - >-
+        SELECT id, group_id, name, name_key, created_at, updated_at, created_by, updated_by,
+        archived_at, replaced_by_id
+        FROM symptom_type WHERE group_id IN my_groups
+      # Which todos a note or event links (planner-3): entry ↔ todo links (hard deletes).
+      - >-
+        SELECT id, group_id, entry_id, todo_id, created_at, updated_at, created_by, updated_by
+        FROM timeline_entry_todo WHERE group_id IN my_groups
+      # The group's shared tags, and which records carry them (tags; hard deletes).
+      - >-
+        SELECT id, group_id, name, name_key, created_at, updated_at, created_by, updated_by, color
+        FROM tag WHERE group_id IN my_groups
+      - >-
+        SELECT id, group_id, tag_id, entry_id, todo_id, provider_id, medication_id, created_at, updated_at, created_by, updated_by
+        FROM record_tag WHERE group_id IN my_groups
+      # Who each entry was with, and as what: a member or a typed name ('' once
+      # the entry was deleted). Hard deletes.
+      - >-
+        SELECT id, group_id, entry_id, role, user_id, name, created_at, updated_at, created_by, updated_by, claimed
+        FROM timeline_entry_member WHERE group_id IN my_groups
+      # The roles each event needs someone in. Hard deletes.
+      - >-
+        SELECT id, group_id, entry_id, role, created_at, updated_at, created_by, updated_by
+        FROM timeline_entry_need WHERE group_id IN my_groups
+      # The group's own roles, beside the built-in ones, and the built-ins'
+      # hidden state (`builtin` set): every member, every role. Rows are never
+      # removed (but with the group).
+      - >-
+        SELECT id, group_id, name, hidden, builtin, entry_id, created_at, updated_at, created_by, updated_by
+        FROM group_role WHERE group_id IN my_groups
+      # A repeating event's roles on every visit: a need (no `user_id`), or a
+      # member's standing claim (`from_series_id`: a split's copy). Hard deletes.
+      - >-
+        SELECT id, group_id, series_id, role, user_id, from_series_id, created_at, updated_at, created_by, updated_by
+        FROM appointment_series_role WHERE group_id IN my_groups
+      # The recipient's documents every member sees (a DNR or advance directive,
+      # and "other") and the files on notes and events (`entry`, with their
+      # `entry_id`), once stored (`state` ready) and only at audience `everyone`,
+      # removed ones included (so deletes reach devices, and Undo). The wrapped
+      # key is useless without the group's key, which never syncs. ID and
+      # insurance cards, and narrower audiences, come in the streams below; a
+      # file whose audience changes moves between them on the next sync.
+      - >-
+        SELECT id, group_id, recipient_id, kind, entry_id, name, mime, file_bytes, preview_bytes, file_key,
+        preview_key, wrapped_key, state, disturbing_reason, audience, deleted_at, created_at, updated_at,
+        created_by, updated_by
+        FROM recipient_document WHERE group_id IN my_groups
+        AND (kind = 'directive' OR kind = 'other' OR kind = 'entry') AND audience = 'everyone' AND state = 'ready'
 
   # The recipient's sensitive details (phones, email, address, insurance,
-  # outside contacts) for owners, admins and caretakers only: viewers' devices
-  # never hold them. A role change moves a device in or out on its next sync.
-  # Writers are every role but viewer (PowerSync has no `IN (…)` over a list):
-  # a new read-only role must be excluded here too.
+  # outside contacts) for owners, admins and caretakers only (WRITER_ROLES in
+  # constants/roles.ts): viewers' and the easy roles' devices never hold them.
+  # A role change moves a device in or out on its next sync. PowerSync has no
+  # `IN (…)` over a list, so this lists the roles that aren't writers: every
+  # new role that isn't a writer must be excluded here too.
   care_group_writers:
     auto_subscribe: true
     with:
       writer_groups: >-
         SELECT group_id FROM care_group_member
-        WHERE user_id = auth.user_id() AND role != 'viewer'
+        WHERE user_id = auth.user_id() AND role != 'viewer' AND role != 'easy_helper' AND role != 'easy_viewer'
     queries:
       - >-
         SELECT id, group_id, recipient_id, phones, email, address, insurance, outside_contacts, updated_at,
         created_at, created_by, updated_by
         FROM care_recipient_details WHERE group_id IN writer_groups
+      # The recipient's files for writers' devices only, once stored: every kind
+      # at audience `everyone` or `writers` (`fileVisibleTo`; ID and insurance
+      # cards at either, as the details above). `admins` is the next stream's.
+      - >-
+        SELECT id, group_id, recipient_id, kind, entry_id, name, mime, file_bytes, preview_bytes, file_key,
+        preview_key, wrapped_key, state, disturbing_reason, audience, deleted_at, created_at, updated_at,
+        created_by, updated_by
+        FROM recipient_document WHERE group_id IN writer_groups
+        AND (audience = 'everyone' OR audience = 'writers') AND state = 'ready'
 
-  # Co-members' public profiles (name and picture) for author names.
+  # The recipient's files at audience `admins`, every kind, for owners and
+  # admins only (GROUP_MANAGER_ROLES in constants/roles.ts; `audienceIncludes`):
+  # other roles' devices never hold them. A role or audience change moves a
+  # device in or out on its next sync. PowerSync has no `IN (…)` over a list,
+  # so this lists the roles that aren't managers: every new role that isn't a
+  # manager must be excluded here too.
+  care_group_managers:
+    auto_subscribe: true
+    with:
+      manager_groups: >-
+        SELECT group_id FROM care_group_member
+        WHERE user_id = auth.user_id() AND role != 'caretaker' AND role != 'viewer'
+        AND role != 'easy_helper' AND role != 'easy_viewer'
+    queries:
+      - >-
+        SELECT id, group_id, recipient_id, kind, entry_id, name, mime, file_bytes, preview_bytes, file_key,
+        preview_key, wrapped_key, state, disturbing_reason, audience, deleted_at, created_at, updated_at,
+        created_by, updated_by
+        FROM recipient_document WHERE group_id IN manager_groups
+        AND audience = 'admins' AND state = 'ready'
+
+  # Co-members' public profiles (name, picture and avatar choice) for author names.
   member_profiles:
     auto_subscribe: true
     with:
       my_groups: SELECT group_id FROM care_group_member WHERE user_id = auth.user_id()
     query: >-
-      SELECT "user".id, "user".name, "user".image FROM "user"
+      SELECT "user".id, "user".name, "user".image, "user".avatar_color, "user".avatar_icon FROM "user"
       INNER JOIN care_group_member ON care_group_member.user_id = "user".id
       WHERE care_group_member.group_id IN my_groups

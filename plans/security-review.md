@@ -161,13 +161,14 @@ The question: should only the people in a care group be able to read its data, a
 
 ## Decisions
 
-| Question                              | Answer (2026-11-19)                                        |
-| ------------------------------------- | ---------------------------------------------------------- |
-| E2E (B-57)                            | A now; C (files only) with the `documents` PRD             |
-| S-1: when a delete scrubs content     | open: for the `data-rights` PRD interview                  |
-| S-2: offline use before sign-in       | 3 days                                                     |
-| S-9: two-factor                       | required for owners, admins and staff; optional for others |
-| S-4: soften the draft legal pages now | open: with B-54                                            |
+| Question                              | Answer (2026-11-19)                                                 |
+| ------------------------------------- | ------------------------------------------------------------------- |
+| E2E (B-57)                            | A now; C (files only) with the `documents` PRD                      |
+| S-1: when a delete scrubs content     | open: for the `data-rights` PRD interview                           |
+| S-2: offline use before sign-in       | 3 days                                                              |
+| S-9: two-factor                       | required for owners, admins and staff; optional for others          |
+| S-4: soften the draft legal pages now | open: with B-54                                                     |
+| S-11: encrypt the device copy (B-145) | 2026-12-09: web as is; Capacitor ships SQLCipher and secure storage |
 
 ## Fix list (proposed backlog items)
 

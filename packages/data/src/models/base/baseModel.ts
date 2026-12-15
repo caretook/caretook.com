@@ -3,9 +3,15 @@ import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import type { DbQueryWith, DbSchemaName, DbSelect, Tx } from "../../db";
 import type { AppError } from "../../errors";
 import type { AuthUser, PermissionScope } from "../../permissions";
-import type { Filter, QueryCreateArgs, QuerySelectArgs, QueryUpdateArgs } from "./queryHelpers";
+import type {
+  Filter,
+  QueryCommonArgs,
+  QueryCreateArgs,
+  QuerySelectArgs,
+  QueryUpdateArgs,
+} from "./queryHelpers";
 
-import { count, eq, or, sql } from "drizzle-orm";
+import { and, count, eq, or, sql } from "drizzle-orm";
 import { SYSTEM_USER } from "../../constants";
 import { dbMayFail, getSchema, txOrDb } from "../../db";
 import { PROTECTED_FIELDS } from "../../db/schema";
@@ -27,6 +33,12 @@ export type BaseModelArgs<K extends DbSchemaName, TRow, TModel> = {
   dbToModel: (row: TRow) => TModel;
   /** Relations loaded by default on reads. */
   getWith?: () => DbQueryWith<K>;
+  /**
+   * What reads add to the permission scope for `authUser`: for a table whose
+   * rows a role sees only some of (by a column, not a field). Undefined adds
+   * nothing.
+   */
+  readWhere?: (authUser: AuthUser | null) => SQL | undefined;
 };
 
 // ---------------------------------------------------------------------------
@@ -100,14 +112,22 @@ const idsFilter = <K extends DbSchemaName>(ids: string[]) =>
 // Reads
 // ---------------------------------------------------------------------------
 
+/** The read's WHERE: the filter, the permission scope and the model's `readWhere`. */
+const readQueryWhere = <K extends DbSchemaName, TRow, TModel>(
+  { schemaName, readWhere }: BaseModelArgs<K, TRow, TModel>,
+  permission: "read" | "list",
+  args: QuerySelectArgs<K>,
+) => {
+  const where = generateQueryWhere(schemaName, permission, args);
+  if (isError(where) || !readWhere) return where;
+  return and(where, readWhere(args.authUser));
+};
+
 export const get =
-  <K extends DbSchemaName, TRow, TModel>({
-    schemaName,
-    dbToModel,
-    getWith,
-  }: BaseModelArgs<K, TRow, TModel>) =>
+  <K extends DbSchemaName, TRow, TModel>(model: BaseModelArgs<K, TRow, TModel>) =>
   async (args: QuerySelectArgs<K>) => {
-    const where = generateQueryWhere(schemaName, "read", args);
+    const { schemaName, dbToModel, getWith } = model;
+    const where = readQueryWhere(model, "read", args);
     if (isError(where)) return where;
     const limited = limitedSelection(schemaName, "read", args.authUser);
 
@@ -133,13 +153,10 @@ export const getById =
     get(model)({ ...args, filter: idFilter<K>(id) });
 
 export const list =
-  <K extends DbSchemaName, TRow, TModel>({
-    schemaName,
-    dbToModel,
-    getWith,
-  }: BaseModelArgs<K, TRow, TModel>) =>
+  <K extends DbSchemaName, TRow, TModel>(model: BaseModelArgs<K, TRow, TModel>) =>
   async (args: QuerySelectArgs<K>) => {
-    const where = generateQueryWhere(schemaName, "list", args);
+    const { schemaName, dbToModel, getWith } = model;
+    const where = readQueryWhere(model, "list", args);
     if (isError(where)) return where;
 
     const orderBy = generateOrderBy(schemaName, args.orderBy);
@@ -160,15 +177,20 @@ export const list =
     );
     if (isError(rows)) return rows;
 
-    const countRes = await dbMayFail(
-      () => txOrDb(args.tx).select({ count: count() }).from(getTable(schemaName)).where(where),
-      "baseModel:list",
-      { schemaName },
-    );
-    if (isError(countRes)) return countRes;
+    // Unpaged, the rows are every match, so only a page needs a COUNT for its total.
+    let total = rows.length;
+    if (args.paginate) {
+      const countRes = await dbMayFail(
+        () => txOrDb(args.tx).select({ count: count() }).from(getTable(schemaName)).where(where),
+        "baseModel:list",
+        { schemaName },
+      );
+      if (isError(countRes)) return countRes;
+      total = countRes[0]?.count ?? 0;
+    }
 
     return {
-      count: countRes[0]?.count ?? 0,
+      count: total,
       data: rows.map((row) => dbToModel((limited ? applyLimits(row as Row, limited.visible) : row) as TRow)),
     };
   };
@@ -217,6 +239,79 @@ export const create =
 
     // Re-read through `get` so the result has relations and read permissions applied.
     return getById(model)(String(created.id), args);
+  };
+
+/**
+ * `create` for many rows in one INSERT (B-755): the same scope, field and
+ * scope-landing checks on every row (one scope query per distinct set of
+ * scoped values), then one re-read through `list`. All or nothing: a refused
+ * row refuses the lot. Returns the rows in `data`'s order.
+ *
+ * `inOrder` stamps the rows' `created_at` strictly increasing in `data`'s
+ * order (each row's own clock plus a millisecond per row before it), so rows
+ * read oldest first come back in that order: one INSERT's rows would
+ * otherwise tie at the column's millisecond precision.
+ */
+export const createMany =
+  <K extends DbSchemaName, TRow, TModel extends { id: string }>(
+    model: BaseModelArgs<K, TRow, TModel> & { inOrder?: boolean },
+  ) =>
+  async (args: QueryCommonArgs & { data: QueryCreateArgs<K>["data"][] }) => {
+    const { schemaName } = model;
+    const { authUser } = args;
+    if (!args.data.length) return [] as TModel[];
+
+    const scope = getPermissionScope(schemaName, "create", authUser);
+    if (isError(scope)) return scope;
+
+    const rows = args.data.map((row) => omitFields(row, PROTECTED_FIELDS));
+    const checked = new Map<string, boolean>();
+    for (const data of rows) {
+      const unauthorizedFields = getUnauthorizedFields({ schemaName, permission: "create", authUser, data });
+      if (unauthorizedFields.length) {
+        return newError({ code: "permissions:fieldUnauthorized", meta: { fields: unauthorizedFields } });
+      }
+      const key = scope.type === "all" ? "" : JSON.stringify(scope.rules.map((rule) => data[rule.field]));
+      let inScope = checked.get(key);
+      if (inScope === undefined) {
+        const res = await dataInScope(scope, data, args.tx);
+        if (isError(res)) return res;
+        checked.set(key, (inScope = res));
+      }
+      if (!inScope) return rejectError(authUser);
+    }
+
+    const table = getTable(schemaName);
+    const actor = actorId(authUser);
+    const res = await dbMayFail(
+      () =>
+        txOrDb(args.tx)
+          .insert(table)
+          .values(
+            rows.map((data, i) => ({
+              ...data,
+              ...(model.inOrder && {
+                createdAt: sql`clock_timestamp() + ${i} * interval '1 millisecond'`,
+              }),
+              createdBy: actor,
+              updatedBy: actor,
+            })),
+          )
+          .returning({ id: table.id }),
+      "baseModel:create",
+      { schemaName },
+    );
+    if (isError(res)) return res;
+    if (res.length !== rows.length) return newError({ code: "baseModel:create:nothingCreated" });
+
+    const created = await list(model)({
+      authUser,
+      tx: args.tx,
+      filter: idsFilter<K>(res.map((r) => String(r.id))),
+    });
+    if (isError(created)) return created;
+    const byId = new Map(created.data.map((row) => [row.id, row]));
+    return res.flatMap((r) => byId.get(String(r.id)) ?? []);
   };
 
 export const update =

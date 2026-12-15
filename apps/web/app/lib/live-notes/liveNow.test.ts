@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { announcementText, liveDocuments, liveDotLabel, listNames, writingLabel } from "./liveNow";
+import { liveDocuments } from "./liveNow";
+import { announcementText, liveDotLabel, listNames, writingLabel } from "./liveText";
 
 const doc = (id: string, ...edits: [string, string][]) => ({
   id,

@@ -1,13 +1,18 @@
 import type { TodayCardData } from "./useTodayCard";
 
+import { timelineToday } from "@caretook/data/i18n";
 import { CheckCheck, Pill } from "lucide-react";
 import { Link, useLocation } from "react-router";
 import { PassUndoStatus, usePassLog } from "~/components/medications";
+import { Button, LINK, Message } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { givenAllLabel, scheduleZoneNote } from "~/lib/medications/medicationDisplay";
+import { useHold } from "~/lib/core/useHold";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { medicationStripText } from "~/lib/medications/medicationStrip";
 import { SHEET_LINK_STATE } from "./sheet";
 import { TodayRow, TodayRowSkeleton } from "./TodayRow";
+import { givenAllLabel, scheduleZoneNote } from "@caretook/data/schema";
 
 const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -17,7 +22,9 @@ const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
  * pass is due; then "Due: …" with **Given all** for writers, and "Overdue: …"
  * (an overdue earlier pass takes the row). For writers the pass's name opens
  * the Dose sheet on that pass (filters kept); Given all logs every open
- * medication in it and offers Undo below. Viewers get the text only.
+ * medication in it and offers Undo below. The pass just given keeps the row
+ * for a moment (`useHold`), its Given all off, so the rest of a double click
+ * never gives the next one. Viewers get the text only.
  * Remembered from earlier this session, it's dimmed with Given all off until
  * the device confirms it; on a first visit a skeleton holds its place.
  */
@@ -25,22 +32,29 @@ export function TodayMedicationsRow({
   groupId,
   canWrite,
   medications,
-  status,
+  status: liveStatus,
 }: {
   groupId: string;
   canWrite: boolean;
   medications: TodayCardData["medications"];
   status: TodayCardData["status"]["medications"];
 }) {
-  const { strip, ready, fresh, timeZone } = medications;
+  const t = useText(timelineToday);
+  const words = useWords();
+  const { ready, fresh, timeZone } = medications;
   const { search } = useLocation();
   const { givenAll, busy, error } = usePassLog(groupId);
+  const live = { strip: medications.strip, status: liveStatus };
+  const { held, holdFor } = useHold(groupId, live);
+  // Given, until the next pass takes the row; still open (its write out, refused or undone), it shows as it is.
+  const given = !!held?.strip && held.strip.pass.key !== live.strip?.pass.key;
+  const { strip, status } = given ? held : live;
   if (!ready) return <TodayRowSkeleton row="medications" />;
   if (!strip) return null;
 
   const { state, pass, tomorrow } = strip;
-  const { lead, title, rest, text } = medicationStripText(strip);
-  const zoneNote = scheduleZoneNote(timeZone, deviceZone());
+  const { lead, title, rest, text } = medicationStripText(strip, words);
+  const zoneNote = scheduleZoneNote(timeZone, deviceZone(), words);
   const dueNow = state !== "next";
 
   return (
@@ -50,26 +64,31 @@ export function TodayMedicationsRow({
       Icon={Pill}
       stale={!fresh}
       seeAll={appUrls.medicationSchedule(groupId)}
-      seeAllLabel="See all medications"
+      seeAllLabel={t("card.seeAllMedications")}
       action={
         canWrite &&
         dueNow && (
-          <button
-            type="button"
-            className={`btn btn-xs shrink-0 ${state === "overdue" ? "btn-error" : "btn-warning"}`}
-            disabled={busy || !fresh}
-            aria-label={givenAllLabel(pass)}
-            data-given-all
-            onClick={() => void givenAll(pass)}
+          <Button
+            variant={state === "overdue" ? "danger" : "warning"}
+            size="xs"
+            icon={CheckCheck}
+            className="shrink-0"
+            disabled={busy || given || !fresh}
+            aria-label={givenAllLabel(pass, words)}
+            data-given-all=""
+            onClick={() => void holdFor(() => givenAll(pass))}
           >
-            <CheckCheck className="size-3.5" aria-hidden="true" />
-            Given all
-          </button>
+            {t("card.givenAll")}
+          </Button>
         )
       }
       below={
         <>
-          {error && <p className="text-error px-3 pb-1 text-sm">{error}</p>}
+          {error && (
+            <Message tone="error" className="px-3 pb-1">
+              {error}
+            </Message>
+          )}
           <PassUndoStatus groupId={groupId} className="not-empty:px-3 not-empty:pb-2" />
         </>
       }
@@ -79,7 +98,7 @@ export function TodayMedicationsRow({
         data-med-state={state}
         title={zoneNote ? `${text} · ${zoneNote}` : text}
       >
-        <span className={dueNow ? "font-semibold" : "text-base-content/70"}>{lead}:</span>{" "}
+        <span className={dueNow ? "font-semibold" : "text-muted"}>{lead}:</span>{" "}
         {canWrite && !tomorrow ? (
           <Link
             to={appUrls.newDose(
@@ -95,8 +114,8 @@ export function TodayMedicationsRow({
             state={SHEET_LINK_STATE}
             preventScrollReset
             prefetch="render"
-            className="link font-medium"
-            aria-label={`${title}: open the Dose sheet`}
+            className={`${LINK} font-medium`}
+            aria-label={t("card.openDose", { title })}
             data-med-open
           >
             {title}
@@ -105,7 +124,7 @@ export function TodayMedicationsRow({
           <span className="font-medium">{title}</span>
         )}
         <span> · {rest}</span>
-        {zoneNote && <span className="text-base-content/60"> · {zoneNote}</span>}
+        {zoneNote && <span className="text-faint"> · {zoneNote}</span>}
       </span>
     </TodayRow>
   );

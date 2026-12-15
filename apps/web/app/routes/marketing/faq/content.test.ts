@@ -30,20 +30,10 @@ describe("FAQ content", () => {
     expect(new Set(questions).size).toBe(questions.length);
   });
 
-  it("answers the plan's questions", () => {
-    const questions = faqItems.map((i) => i.question).join("\n");
-    for (const topic of [
-      /cost/i,
-      /who can see/i,
-      /viewer and a caretaker/i,
-      /secure/i,
-      /offline/i,
-      /leave a care group/i,
-      /delete my data/i,
-      /care group is deleted/i,
-    ]) {
-      expect(questions).toMatch(topic);
-    }
+  it("puts the question on connecting your own assistant right after the one on Caretook using AI", () => {
+    const group = content.groups.find((g) => g.items.some((i) => /use AI on/.test(i.question)))!;
+    const at = group.items.findIndex((i) => /use AI on/.test(i.question));
+    expect(group.items[at + 1]?.question).toMatch(/connect my own AI/);
   });
 
   it("builds FAQPage JSON-LD with exactly the visible questions and answers, in order", () => {

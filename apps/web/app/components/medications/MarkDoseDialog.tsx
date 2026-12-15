@@ -1,11 +1,15 @@
 import type { MarkStatus } from "./DoseSlotRow";
-import type { DoseSlot } from "~/lib/medications/dueDoses";
 
 import { useState } from "react";
-import { MEDICATION_LIMITS } from "@caretook/data/schema";
+import { MEDICATION_LIMITS, medicationTitle } from "@caretook/data/schema";
+import { clockText } from "@caretook/data/domain";
+import { medications } from "@caretook/data/i18n";
 import { ConfirmDialog, Field } from "~/components/ui";
-import { clockTime, medicationTitle } from "~/lib/medications/medicationDisplay";
+import { useMessageText } from "~/lib/i18n/errorText";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { usePassLog } from "./usePassLog";
+import type { DoseSlot } from "@caretook/data/schema";
 
 /** A slot being marked Skipped or Refused, in its pass's round when it's in one. */
 export type Marking = { slot: DoseSlot; status: MarkStatus; passLogId?: string | null };
@@ -24,20 +28,26 @@ export function MarkDoseDialog({
   groupId: string;
   onClose: () => void;
 }) {
+  const t = useText(medications);
+  const words = useWords();
+  const said = useMessageText();
   const { logSlot, busy, error } = usePassLog(groupId);
   const [note, setNote] = useState("");
 
-  const label = marking?.status === "refused" ? "Refused" : "Skipped";
+  const status = marking?.status === "refused" ? "refused" : "skipped";
   return (
     <ConfirmDialog
       open={marking !== null}
       title={
         marking
-          ? `${label}: ${medicationTitle(marking.slot.medication)}, ${clockTime(marking.slot.time)}`
+          ? t(`mark.title.${status}`, {
+              medication: medicationTitle(marking.slot.medication),
+              time: clockText(marking.slot.time, words),
+            })
           : ""
       }
-      message={error}
-      confirmLabel={`Mark ${label.toLowerCase()}`}
+      message={said(error)}
+      confirmLabel={t(`mark.confirm.${status}`)}
       confirmDisabled={busy}
       onConfirm={() => {
         if (!marking) return;
@@ -52,11 +62,10 @@ export function MarkDoseDialog({
         onClose();
       }}
     >
-      <Field label="Note (optional)">
+      <Field label={t("mark.note")} kind="textarea">
         {(control) => (
           <textarea
             {...control}
-            className="textarea w-full"
             rows={2}
             maxLength={MEDICATION_LIMITS.doseNote}
             value={note}

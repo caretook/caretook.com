@@ -19,20 +19,15 @@ import {
 import { isError, newError } from "../errors";
 import { careRecipientModel, recipientAllergyModel } from "../models";
 import { rejectError } from "../permissions";
+import { invalid } from "./invalid";
+import { createIfAbsent } from "./upserted";
 import { resolveRecipient } from "./medicationService";
 
 // The care recipient's allergies. Write through here, not the model: content
 // is validated here, and adding an allergy clears "No known allergies"
 // (`care_recipient.no_known_allergies_at`) in the same transaction.
 
-export const serviceName = "recipientAllergy";
 export const schemaName = recipientAllergyModel.schemaName;
-
-const invalid = (error: z.ZodError) =>
-  newError({
-    code: "recipientAllergyService:invalid",
-    meta: { issues: error.issues.map(({ path, message }) => ({ path: path.join("."), message })) },
-  });
 
 const notFound = () => newError({ code: "recipientAllergyService:notFound" });
 
@@ -66,7 +61,7 @@ export const list = (ctx: ServiceContext, { groupId, ...opts }: IncludeDeleted &
 export const create = (ctx: ServiceContext, input: RecipientAllergyCreateInput) =>
   withTransaction(async (tx) => {
     const parsed = recipientAllergyCreateZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("recipientAllergyService:invalid", parsed.error);
     const { recipientId, ...data } = parsed.data;
 
     const recipient = await resolveRecipient(ctx, tx, data.groupId, recipientId);
@@ -87,7 +82,7 @@ export const create = (ctx: ServiceContext, input: RecipientAllergyCreateInput) 
 export const update = (ctx: ServiceContext, id: string, input: RecipientAllergyUpdateInput) =>
   withTransaction(async (tx) => {
     const parsed = recipientAllergyUpdateZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("recipientAllergyService:invalid", parsed.error);
     const patch = Object.fromEntries(Object.entries(parsed.data).filter(([, v]) => v !== undefined));
 
     const existing = await recipientAllergyModel.getById(id, { ...ctx, tx });
@@ -95,7 +90,7 @@ export const update = (ctx: ServiceContext, id: string, input: RecipientAllergyU
     if (!existing) return notFound();
 
     const merged = recipientAllergyContentZSchema.safeParse({ ...existing, ...patch });
-    if (!merged.success) return invalid(merged.error);
+    if (!merged.success) return invalid("recipientAllergyService:invalid", merged.error);
 
     const updated = await recipientAllergyModel.update({
       ...ctx,
@@ -110,32 +105,58 @@ export const update = (ctx: ServiceContext, id: string, input: RecipientAllergyU
   }, ctx);
 
 /**
- * Create the allergy with this id, or bring the existing one up to date
- * (PowerSync's upload queue). Safe to replay; the group and recipient never
- * change, and a deleted allergy stays deleted.
+ * Create the allergy with this id if there is none: what PowerSync's upload
+ * queue sends for a row a device created. A replay changes nothing (only a
+ * PATCH edits), whatever the actor's role now, so it never reverts a newer
+ * edit. The group and recipient never change, and an id the actor can't see is refused
+ * without saying whether it exists. Says whether it created (`Upserted`).
  */
 export const upsert = (ctx: ServiceContext, input: RecipientAllergyUpsertInput) =>
   withTransaction(async (tx) => {
     const parsed = recipientAllergyUpsertZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
-    const { id, groupId, recipientId, ...content } = parsed.data;
+    if (!parsed.success) return invalid("recipientAllergyService:invalid", parsed.error);
+    const { id, groupId, recipientId } = parsed.data;
 
-    const existing = await recipientAllergyModel.getById(id, {
-      authUser: SYSTEM_USER,
+    return createIfAbsent({
+      ctx,
       tx,
-      includeDeleted: true,
+      getById: recipientAllergyModel.getById,
+      id,
+      create: () => create({ ...ctx, tx }, input),
+      immutable: (visible) =>
+        visible.groupId !== groupId || (recipientId !== undefined && visible.recipientId !== recipientId)
+          ? newError({ code: "recipientAllergyService:immutable" })
+          : undefined,
     });
-    if (isError(existing)) return existing;
-    if (!existing) return create({ ...ctx, tx }, input);
+  }, ctx);
 
+/**
+ * Undo of one's own delete (a device's PATCH clearing `deleted_at`): the same
+ * row comes back, its id, author and creation time, with `input`'s words,
+ * which the device kept because the delete scrubbed them here (substance,
+ * reaction, severity). Only the member who deleted it, while they may still
+ * delete it (`restoreOwnDelete`, in SQL); the merged allergy must be valid.
+ * Back on file, it clears "No known allergies", as adding one does. Null,
+ * with nothing written, when it isn't theirs to bring back.
+ */
+export const restoreOwn = (ctx: ServiceContext, id: string, input: RecipientAllergyUpdateInput) =>
+  withTransaction(async (tx) => {
+    const parsed = recipientAllergyUpdateZSchema.safeParse(input);
+    if (!parsed.success) return invalid("recipientAllergyService:invalid", parsed.error);
+    const locked = await recipientAllergyModel.lockForRestore(id, tx);
+    if (locked) return locked;
     const visible = await recipientAllergyModel.getById(id, { ...ctx, tx, includeDeleted: true });
     if (isError(visible)) return visible;
-    if (!visible) return rejectError(ctx.authUser);
-    if (visible.groupId !== groupId || (recipientId !== undefined && visible.recipientId !== recipientId))
-      return newError({ code: "recipientAllergyService:immutable" });
-    if (visible.deletedAt) return visible;
+    if (!visible) return notFound();
+    if (!visible.deletedAt || visible.updatedBy !== ctx.authUser?.id) return null;
 
-    return update({ ...ctx, tx }, id, content);
+    const patch = Object.fromEntries(Object.entries(parsed.data).filter(([, v]) => v !== undefined));
+    const merged = recipientAllergyContentZSchema.safeParse({ ...visible, ...patch });
+    if (!merged.success) return invalid("recipientAllergyService:invalid", merged.error);
+
+    const restored = await recipientAllergyModel.restoreOwnDelete(id, merged.data, { ...ctx, tx });
+    if (isError(restored) || !restored) return restored;
+    return (await clearNoKnownAllergies(tx, restored.recipientId)) ?? restored;
   }, ctx);
 
 /** Soft delete (writers). */

@@ -1,36 +1,24 @@
-import type { AuthUser } from "@caretook/data";
-
 import { getAuth } from "@caretook/auth";
 import {
+  accountAdminService,
   adminAuditLogModel,
+  appSettingService,
   getDb,
   isError,
+  newError,
   notificationOutboxSchema,
   sessionSchema,
   SYSTEM_USER,
 } from "@caretook/data";
 import { setBackgroundRunner, sharedMemorySender } from "@caretook/notifications";
-import { createRouterClient, ORPCError } from "@orpc/server";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createGroup, createUser } from "../../../data/test/fixtures";
-import { router } from "..";
+import { clientFor, codeOf } from "../testing";
 
-// Staff account help (admin slice 2): search, an account's page, and the
+// Staff account help: search, an account's page, and the
 // help actions (resend verification, send a reset, sign sessions out), each
 // with a reason and one audit entry in its own transaction.
-
-const clientFor = (authUser: AuthUser | null) => createRouterClient(router, { context: { authUser } });
-
-const codeOf = async (promise: Promise<unknown>) => {
-  try {
-    await promise;
-    return "ok";
-  } catch (e) {
-    if (e instanceof ORPCError) return String(e.code);
-    throw e;
-  }
-};
 
 // Emails are delivered in the background: collect that work so tests can wait for it.
 const pending: Promise<unknown>[] = [];
@@ -54,6 +42,17 @@ const auditFor = async (targetUserId: string) => {
   const res = await adminAuditLogModel.search({
     authUser: SYSTEM_USER,
     filter: { target: targetUserId },
+    paginate: { page: 1, limit: 100 },
+  });
+  if (isError(res)) throw new Error(String(res.code));
+  return res.data;
+};
+
+/** `actorId`'s audit entries with `action`, read at once (no waiting on background work). */
+const entriesBy = async (actorId: string, action: "user.view" | "user.search") => {
+  const res = await adminAuditLogModel.search({
+    authUser: SYSTEM_USER,
+    filter: { actorId, action },
     paginate: { page: 1, limit: 100 },
   });
   if (isError(res)) throw new Error(String(res.code));
@@ -133,6 +132,19 @@ describe("admin.users.search", () => {
     const second = await api.admin.users.search({ page: 2 });
     expect(second.page).toBe(2);
     expect(second.users.length).toBe(Math.max(0, Math.min(50, total - 50)));
+
+    // Each search with text is on the log with that text when it returns; a
+    // listing without text isn't a search.
+    const searches = await entriesBy(support.user.id, "user.search");
+    expect(searches).toHaveLength(3);
+    expect(searches.map((e) => e.changes)).toEqual(
+      expect.arrayContaining([
+        { query: [tag.toUpperCase(), tag.toUpperCase()] },
+        { query: [suffix, suffix] },
+        { query: ["%", "%"] },
+      ]),
+    );
+    expect(searches[0]).toMatchObject({ targetUserId: null, targetGroupId: null, reason: null });
   });
 });
 
@@ -193,10 +205,10 @@ describe("admin.users.get", () => {
     const forbidden = (await careColumns()).flatMap((c) => [c, camel(c)]);
     expect(keysOf(page).filter((k) => forbidden.includes(k))).toEqual([]);
 
-    // Opening the page is recorded (in the background).
-    const views = (await auditFor(target.user.id)).filter((e) => e.action === "user.view");
+    // Opening the page is recorded before it answers.
+    const views = await entriesBy(support.user.id, "user.view");
     expect(views).toHaveLength(1);
-    expect(views[0]).toMatchObject({ actorId: support.user.id });
+    expect(views[0]).toMatchObject({ actorId: support.user.id, targetUserId: target.user.id });
   });
 
   it("is a 404 for an unknown account", async () => {
@@ -311,5 +323,214 @@ describe("the help actions", () => {
     expect(await codeOf(api.admin.users.revokeAllSessions(help))).toBe("FORBIDDEN");
     expect(await auditFor(target.user.id)).toHaveLength(0);
     // Support: covered action by action above (each test's actor is support).
+  });
+});
+
+describe("an account's care group limit", () => {
+  const groupLimitOf = async (userId: string) =>
+    (await query<{ group_limit: number | null }>(`select group_limit from "user" where id = $1`, [userId]))[0]
+      ?.group_limit;
+  const limitEntries = async (userId: string) =>
+    (await auditFor(userId)).filter((e) => e.action === "user.setGroupLimit");
+
+  it("support reads how many groups a member started, the limit, and no override", async () => {
+    const support = await createUser("usr-limit-read", "support");
+    const member = await createUser("usr-limit-member");
+    await createGroup(member);
+    const fallback = await appSettingService.getSetting("limits.groupsStarted");
+    expect(await clientFor(support.ctx.authUser).admin.users.groupLimit({ userId: member.user.id })).toEqual({
+      started: 1,
+      limit: fallback,
+      override: null,
+    });
+  });
+
+  it("support and admin set it with a reason, once on the log; null resets to the default", async () => {
+    const support = await createUser("usr-limit-support", "support");
+    const admin = await createUser("usr-limit-admin", "admin");
+    const member = await createUser("usr-limit-target");
+    const userId = member.user.id;
+    const fallback = await appSettingService.getSetting("limits.groupsStarted");
+    const bySupport = clientFor(support.ctx.authUser).admin.users;
+    const byAdmin = clientFor(admin.ctx.authUser).admin.users;
+
+    expect(await bySupport.setGroupLimit({ userId, limit: 5, reason: "Runs care for two parents" })).toEqual({
+      started: 0,
+      limit: 5,
+      override: 5,
+    });
+    expect(await groupLimitOf(userId)).toBe(5);
+    let entries = await limitEntries(userId);
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({
+      actorId: support.user.id,
+      targetUserId: userId,
+      reason: "Runs care for two parents",
+      changes: { groupLimit: [null, 5] },
+    });
+
+    // The same value again changes nothing and adds no entry.
+    expect(await byAdmin.setGroupLimit({ userId, limit: 5, reason: "Again" })).toMatchObject({ override: 5 });
+    expect(await limitEntries(userId)).toHaveLength(1);
+
+    // Null goes back to the default.
+    expect(await byAdmin.setGroupLimit({ userId, limit: null, reason: "No longer needed" })).toEqual({
+      started: 0,
+      limit: fallback,
+      override: null,
+    });
+    expect(await groupLimitOf(userId)).toBeNull();
+    entries = await limitEntries(userId);
+    expect(entries).toHaveLength(2);
+    expect(entries.find((e) => e.actorId === admin.user.id)).toMatchObject({
+      changes: { groupLimit: [5, null] },
+    });
+    expect(await bySupport.groupLimit({ userId })).toEqual({ started: 0, limit: fallback, override: null });
+  });
+
+  it("refuses members, a missing reason, a limit out of range, and an unknown account", async () => {
+    const member = await createUser("usr-limit-nobody");
+    const admin = await createUser("usr-limit-checks", "admin");
+    const target = await createUser("usr-limit-checked");
+    const userId = target.user.id;
+    const asMember = clientFor(member.ctx.authUser).admin.users;
+    expect(await codeOf(asMember.groupLimit({ userId }))).toBe("FORBIDDEN");
+    expect(await codeOf(asMember.setGroupLimit({ userId, limit: 5, reason: "Because" }))).toBe("FORBIDDEN");
+    // Not even their own.
+    expect(
+      await codeOf(asMember.setGroupLimit({ userId: member.user.id, limit: 50, reason: "Because" })),
+    ).toBe("FORBIDDEN");
+
+    const api = clientFor(admin.ctx.authUser).admin.users;
+    for (const reason of [undefined, "", "   "]) {
+      const input = { userId, limit: 5, reason } as { userId: string; limit: number; reason: string };
+      expect(await codeOf(api.setGroupLimit(input))).toBe("BAD_REQUEST");
+    }
+    for (const limit of [0, -1, 1001, 2.5]) {
+      expect(await codeOf(api.setGroupLimit({ userId, limit, reason: "Out of range" }))).toBe("BAD_REQUEST");
+    }
+    expect(await groupLimitOf(userId)).toBeNull();
+    expect(await limitEntries(userId)).toHaveLength(0);
+    expect(await limitEntries(member.user.id)).toHaveLength(0);
+
+    expect(await codeOf(api.groupLimit({ userId: randomUUID() }))).toBe("NOT_FOUND");
+    expect(await codeOf(api.setGroupLimit({ userId: randomUUID(), limit: 5, reason: "Nobody" }))).toBe(
+      "NOT_FOUND",
+    );
+  });
+});
+
+describe("resetting two-factor", () => {
+  /** Two-factor on for `userId`, as the plugin leaves it once a code verified, and one session. */
+  const enrol = async (userId: string) => {
+    await query(`insert into two_factor (user_id, secret, backup_codes) values ($1, 'secret', 'codes')`, [
+      userId,
+    ]);
+    await query(`update "user" set two_factor_enabled = true where id = $1`, [userId]);
+    await addSessions(userId, ["Phone"]);
+  };
+  const isOn = async (userId: string) =>
+    (
+      await query<{ on: boolean; rows: number }>(
+        `select two_factor_enabled as "on",
+           (select count(*)::int from two_factor where user_id = $1) as rows
+         from "user" where id = $1`,
+        [userId],
+      )
+    )[0];
+  /** The notices queued to `email`, whether or not they've gone out. */
+  const queuedTo = async (email: string) => {
+    await settle();
+    return query<{ subject: string }>(
+      `select * from notification_outbox where lower(recipient) = lower($1) and name = 'twoFactorChanged'`,
+      [email],
+    );
+  };
+
+  it("emails the person one notice, naming neither the staff member nor the reason", async () => {
+    const admin = await createUser("usr-2fa-admin", "admin");
+    const target = await createUser("usr-2fa-target");
+    await enrol(target.user.id);
+    const reason = "Dropped the phone in a lake";
+
+    expect(
+      await clientFor(admin.ctx.authUser).admin.users.resetTwoFactor({ userId: target.user.id, reason }),
+    ).toEqual({ revoked: 1 });
+
+    expect(await isOn(target.user.id)).toEqual({ on: false, rows: 0 });
+    const rows = await queuedTo(target.user.email);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.subject).toContain("staff");
+    const mail = await mailTo(target.user.email, "twoFactorChanged");
+    expect(mail).toHaveLength(1);
+    expect(mail[0]!.text).toContain(target.user.name);
+    const sent = JSON.stringify(mail[0]) + JSON.stringify(rows[0]);
+    for (const hidden of [admin.user.name, admin.user.email, reason]) expect(sent).not.toContain(hidden);
+    expect((await auditFor(target.user.id)).map((e) => e.action)).toEqual(["user.twoFactorReset"]);
+  });
+
+  it("cuts a name too long for the email instead of refusing the reset", async () => {
+    const admin = await createUser("usr-2fa-long-admin", "admin");
+    const target = await createUser("usr-2fa-long");
+    await enrol(target.user.id);
+    await query(`update "user" set name = $2 where id = $1`, [target.user.id, ` ${"n".repeat(150)} `]);
+
+    await clientFor(admin.ctx.authUser).admin.users.resetTwoFactor({
+      userId: target.user.id,
+      reason: "Lost phone",
+    });
+    const [mail] = await mailTo(target.user.email, "twoFactorChanged");
+    expect(mail!.text).toContain("n".repeat(100));
+    expect(mail!.text).not.toContain("n".repeat(101));
+  });
+
+  it("queues nothing when it's refused: support, two-factor off, yourself", async () => {
+    const admin = await createUser("usr-2fa-no-admin", "admin");
+    const support = await createUser("usr-2fa-no-support", "support");
+    const target = await createUser("usr-2fa-no-target");
+    const off = await createUser("usr-2fa-no-off");
+    await enrol(target.user.id);
+    await enrol(admin.user.id);
+    const reset = (by: typeof admin, userId: string) =>
+      codeOf(clientFor(by.ctx.authUser).admin.users.resetTwoFactor({ userId, reason: "Asked" }));
+
+    expect(await reset(support, target.user.id)).toBe("FORBIDDEN");
+    expect(await reset(admin, off.user.id)).toBe("CONFLICT");
+    expect(await reset(admin, admin.user.id)).not.toBe("ok");
+    for (const { user } of [target, off, admin]) expect(await queuedTo(user.email)).toEqual([]);
+    expect(await isOn(admin.user.id)).toEqual({ on: true, rows: 1 });
+  });
+
+  it("resets a disabled account and emails nothing", async () => {
+    const admin = await createUser("usr-2fa-dis-admin", "admin");
+    const target = await createUser("usr-2fa-dis");
+    await enrol(target.user.id);
+    await query(`update "user" set disabled_at = now() where id = $1`, [target.user.id]);
+
+    expect(
+      await clientFor(admin.ctx.authUser).admin.users.resetTwoFactor({
+        userId: target.user.id,
+        reason: "Asked",
+      }),
+    ).toEqual({ revoked: 1 });
+    expect(await isOn(target.user.id)).toEqual({ on: false, rows: 0 });
+    expect(await queuedTo(target.user.email)).toEqual([]);
+  });
+
+  it("changes nothing when the notice can't be queued", async () => {
+    const admin = await createUser("usr-2fa-err-admin", "admin");
+    const target = await createUser("usr-2fa-err");
+    await enrol(target.user.id);
+    const fails = () => Promise.resolve(newError({ code: "accountAdmin:query" }));
+
+    const res = await accountAdminService.resetTwoFactor(
+      admin.ctx,
+      { userId: target.user.id, reason: "Asked" },
+      { mail: { verification: fails, reset: fails, twoFactorReset: fails } },
+    );
+    expect(isError(res) && res.code).toBe("accountAdmin:query");
+    expect(await isOn(target.user.id)).toEqual({ on: true, rows: 1 });
+    expect(await sessionCount(target.user.id)).toBe(1);
+    expect(await auditFor(target.user.id)).toEqual([]);
   });
 });

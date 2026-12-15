@@ -6,7 +6,7 @@ import { iso } from "../dto";
 import { unwrap } from "../errors";
 import { authedProcedure } from "../procedures";
 
-// Server search (search PRD, slice 6): one care group's entries, providers
+// Server search: one care group's entries, providers
 // and medications, with the app's query language. For the API and the
 // assistant; the app searches its device index and never calls this.
 

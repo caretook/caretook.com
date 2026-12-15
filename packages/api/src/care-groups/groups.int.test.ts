@@ -1,33 +1,37 @@
-import type { AuthUser } from "@caretook/data";
+import type { AuthUserLookup } from "../procedures";
 
 import {
   accessCodeModel,
   accessCodeRedemptionModel,
+  accountSchema,
   careGroupInviteService,
   careGroupMemberModel,
   careGroupModel,
   careRecipientModel,
   getDb,
   isError,
+  legalAcceptanceModel,
+  legalAcceptanceService,
   medicationPassModel,
+  newError,
   SYSTEM_USER,
   userModel,
 } from "@caretook/data";
 import { setBackgroundRunner, sharedMemorySender } from "@caretook/notifications";
-import { createRouterClient, ORPCError } from "@orpc/server";
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { createGroup, createUser } from "../../../data/test/fixtures";
-import { router } from "..";
+import { createRpcHandler } from "../handler";
+import { clientFor, codesOf } from "../testing";
+import { LEGAL_VERSIONS } from "@caretook/data/domain";
 
-// Starting care groups (invites slice 5) through the router: careGroup.create,
+// Starting care groups through the router: careGroup.create,
 // access codes (sign-up and its group in one transaction) and the staff-only
 // admin procedures, with the memory sender.
 
 const PASSWORD = "a long enough passphrase";
 const system = { authUser: SYSTEM_USER };
 
-const clientFor = (authUser: AuthUser | null) => createRouterClient(router, { context: { authUser } });
 const anonymous = clientFor(null);
 
 const pending: Promise<unknown>[] = [];
@@ -40,17 +44,6 @@ const mailTo = async (to: string) => {
 };
 
 const newAddress = (label: string) => `${label}-${randomUUID().slice(0, 8)}@example.com`;
-
-const codeOf = async (call: Promise<unknown>) => {
-  try {
-    await call;
-    return "ok";
-  } catch (e) {
-    if (e instanceof ORPCError)
-      return `${e.code}:${String((e.data as { code?: string } | undefined)?.code ?? "")}`;
-    throw e;
-  }
-};
 
 const userByEmail = async (email: string) => {
   const user = await userModel.get({ ...system, filter: { email: { type: "eq", value: email } } });
@@ -106,10 +99,10 @@ describe("careGroup.create", () => {
 
   it("refuses an empty recipient name, and anyone signed out", async () => {
     const me = await createUser("creator-bad");
-    expect(await codeOf(clientFor(me.ctx.authUser).careGroup.create({ recipientName: "  " }))).toMatch(
+    expect(await codesOf(clientFor(me.ctx.authUser).careGroup.create({ recipientName: "  " }))).toMatch(
       /^BAD_REQUEST/,
     );
-    expect(await codeOf(anonymous.careGroup.create({ recipientName: "Pat" }))).toBe("UNAUTHORIZED:");
+    expect(await codesOf(anonymous.careGroup.create({ recipientName: "Edie" }))).toBe("UNAUTHORIZED:");
   });
 });
 
@@ -121,7 +114,91 @@ describe("access codes", () => {
       email,
       password: PASSWORD,
       group: { recipientName, preferredName: "Nana Rose" },
+      legal: true,
     });
+
+  const acceptancesOf = (userId: string) =>
+    getDb().query.legalAcceptanceSchema.findMany({ where: (t, { eq }) => eq(t.userId, userId) });
+
+  it("refuses a sign-up without the legal box, creating nothing", async () => {
+    const { api } = await staff();
+    const code = await api.admin.accessCode.create({ label: "No box", expiresInDays: 1, maxUses: 1 });
+    const email = newAddress("no-legal");
+    const input = {
+      code: code.code,
+      name: "New Person",
+      email,
+      password: PASSWORD,
+      group: { recipientName: "Rose Example" },
+    };
+    for (const attempt of [input, { ...input, legal: false }]) {
+      // @ts-expect-error the type requires `legal: true`; the server must refuse it too.
+      expect(await codesOf(anonymous.accessCode.signUp(attempt))).toMatch(/^BAD_REQUEST/);
+    }
+    expect(await userByEmail(email)).toBeNull();
+    expect((await api.admin.accessCode.get({ id: code.id })).useCount).toBe(0);
+  });
+
+  it("records one acceptance naming the versions and the source", async () => {
+    const { api } = await staff();
+    const code = await api.admin.accessCode.create({ label: "Accepts", expiresInDays: 1 });
+    const email = newAddress("accepts");
+    await signUp(code.code, email);
+    const user = await userByEmail(email);
+    expect(await acceptancesOf(user!.id)).toEqual([
+      expect.objectContaining({
+        source: "access_code",
+        termsVersion: LEGAL_VERSIONS.terms,
+        privacyVersion: LEGAL_VERSIONS.privacy,
+        healthDataPrivacyVersion: LEGAL_VERSIONS.healthDataPrivacy,
+        wordingVersion: LEGAL_VERSIONS.wording,
+      }),
+    ]);
+    expect(await legalAcceptanceService.hasCurrent(user!.id)).toBe(true);
+  });
+
+  it("writes no acceptance for an address that already has an account, with the same answer", async () => {
+    const { api } = await staff();
+    const code = await api.admin.accessCode.create({ label: "Existing", expiresInDays: 1 });
+    const existing = await createUser("legal-existing");
+    expect(await signUp(code.code, existing.user.email)).toEqual({ email: existing.user.email });
+    expect(await acceptancesOf(existing.user.id)).toEqual([]);
+    expect(await legalAcceptanceService.hasCurrent(existing.user.id)).toBe(false);
+  });
+
+  it("lets only the person read a row and only the system write one; deleting the account keeps it", async () => {
+    const { api, ctx: staffCtx } = await staff();
+    const code = await api.admin.accessCode.create({ label: "Rows", expiresInDays: 1 });
+    const email = newAddress("rows");
+    await signUp(code.code, email);
+    const user = await userByEmail(email);
+    const [row] = await acceptancesOf(user!.id);
+    const person = { authUser: { ...staffCtx.authUser, id: user!.id, role: "member" as const } };
+    const other = await createUser("legal-other");
+
+    expect(await legalAcceptanceModel.getById(row!.id, person)).toMatchObject({ id: row!.id });
+    expect(await legalAcceptanceModel.getById(row!.id, other.ctx)).toBeNull();
+    expect(await legalAcceptanceModel.getById(row!.id, staffCtx)).toBeNull();
+
+    const data = {
+      userId: user!.id,
+      source: "access_code" as const,
+      termsVersion: "x",
+      privacyVersion: "x",
+      healthDataPrivacyVersion: "x",
+      wordingVersion: "x",
+    };
+    for (const ctx of [person, other.ctx, staffCtx]) {
+      expect(isError(await legalAcceptanceModel.create({ ...ctx, data }))).toBe(true);
+    }
+    expect(await acceptancesOf(user!.id)).toHaveLength(1);
+
+    expect(
+      isError(await userModel.remove({ ...system, filter: { id: { type: "eq", value: user!.id } } })),
+    ).toBe(false);
+    // Evidence outlives the account: the row stays, by bare id.
+    expect(await acceptancesOf(user!.id)).toHaveLength(1);
+  });
 
   it("signs up and starts a group as its owner, in one go, and records the redemption", async () => {
     const { api } = await staff();
@@ -180,7 +257,7 @@ describe("access codes", () => {
     ] as const) {
       expect(await anonymous.accessCode.preview({ code })).toEqual({ state });
       const email = newAddress(`refused-${state}`);
-      expect(await codeOf(signUp(code, email))).toBe("CONFLICT:accessCodeService:unusable");
+      expect(await codesOf(signUp(code, email))).toBe("CONFLICT:accessCodeService:unusable");
       expect(await userByEmail(email)).toBeNull();
     }
     expect(await anonymous.accessCode.preview({ code: "CARE-NOPE-NOPE" })).toEqual({ state: "notFound" });
@@ -245,18 +322,139 @@ describe("access codes", () => {
     const revoked = await api.admin.accessCode.create({ label: "Revoked", expiresInDays: 1 });
     await api.admin.accessCode.revoke({ id: revoked.id });
     const existing = await createUser("taken-revoked");
-    expect(await codeOf(signUp(revoked.code, existing.user.email))).toBe(
+    expect(await codesOf(signUp(revoked.code, existing.user.email))).toBe(
       "CONFLICT:accessCodeService:unusable",
     );
-    expect(await codeOf(signUp(revoked.code, newAddress("revoked-new")))).toBe(
+    expect(await codesOf(signUp(revoked.code, newAddress("revoked-new")))).toBe(
       "CONFLICT:accessCodeService:unusable",
     );
-    expect(await codeOf(signUp("CARE-ZZZZ-ZZZZ", existing.user.email))).toBe(
-      await codeOf(signUp("CARE-ZZZZ-ZZZZ", newAddress("unknown-new"))),
+    expect(await codesOf(signUp("CARE-ZZZZ-ZZZZ", existing.user.email))).toBe(
+      await codesOf(signUp("CARE-ZZZZ-ZZZZ", newAddress("unknown-new"))),
     );
     expect((await mailTo(existing.user.email)).filter((m) => m.name === "accessCodeExistingAccount")).toEqual(
       [],
     );
+  });
+
+  describe("a sign-up for nobody signed in", () => {
+    const input = (code: string, email: string) => ({
+      code,
+      name: "New Person",
+      email,
+      password: PASSWORD,
+      group: { recipientName: "Rose Example" },
+      legal: true as const,
+    });
+    const newCode = async () => {
+      const { api } = await staff();
+      const { id, code } = await api.admin.accessCode.create({
+        label: "Nobody",
+        expiresInDays: 1,
+        maxUses: 1,
+      });
+      return { code, uses: async () => (await api.admin.accessCode.get({ id })).useCount };
+    };
+    const rpc = createRpcHandler({ prefix: "/rpc" });
+    /** The call as a browser makes it, and how often its session was asked for. */
+    const post = async (json: object, lookup: AuthUserLookup) => {
+      const asked = vi.fn(lookup);
+      const { status } = await rpc(
+        new Request("http://localhost/rpc/accessCode/signUp", {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-csrf-token": "orpc" },
+          body: JSON.stringify({ json }),
+        }),
+        asked,
+        { clientIp: `203.0.113.${1 + Math.floor(Math.random() * 250)}` },
+      );
+      return { status, lookups: asked.mock.calls.length };
+    };
+
+    it("is refused under any session, making nothing and using nothing; with none it's made", async () => {
+      const { code, uses } = await newCode();
+      const email = newAddress("nobody");
+      const forNobody = { ...input(code, email), forNobody: true as const };
+      const owner = await createUser("nobody-owner");
+      await createGroup(owner);
+      const before = (await mailTo(owner.user.email)).length;
+      for (const { ctx } of [await createUser("nobody-other"), owner]) {
+        expect(await codesOf(clientFor(ctx.authUser).accessCode.signUp(forNobody))).toBe("UNAUTHORIZED:");
+      }
+      // An address that has an account, too: no email says so.
+      const taken = { ...forNobody, email: owner.user.email };
+      expect(await codesOf(clientFor(owner.ctx.authUser).accessCode.signUp(taken))).toBe("UNAUTHORIZED:");
+      expect(await mailTo(owner.user.email)).toHaveLength(before);
+      expect(await userByEmail(email)).toBeNull();
+      expect(await uses()).toBe(0);
+
+      expect(await anonymous.accessCode.signUp(forNobody)).toEqual({ email });
+      expect(await userByEmail(email)).not.toBeNull();
+      expect(await uses()).toBe(1);
+    });
+
+    it("takes only true", async () => {
+      const { code, uses } = await newCode();
+      const not = { ...input(code, newAddress("not")), forNobody: false as unknown as true };
+      expect(await codesOf(anonymous.accessCode.signUp(not))).toMatch(/^BAD_REQUEST/);
+      expect(await uses()).toBe(0);
+    });
+
+    it("through /rpc, asks the session once, and a lookup that fails makes nothing", async () => {
+      const { code, uses } = await newCode();
+      const forNobody = { ...input(code, newAddress("rpc")), forNobody: true };
+      const other = await createUser("nobody-rpc");
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      onTestFinished(() => logged.mockRestore());
+      expect(await post(forNobody, () => Promise.resolve(other.ctx.authUser))).toEqual({
+        status: 401,
+        lookups: 1,
+      });
+      expect(
+        await post(forNobody, () => Promise.resolve(newError({ code: "baseModel:create:nothingCreated" }))),
+      ).toEqual({ status: 500, lookups: 1 });
+      expect(await uses()).toBe(0);
+      expect(await post(forNobody, () => Promise.resolve(null))).toEqual({ status: 200, lookups: 1 });
+      expect(await uses()).toBe(1);
+    });
+
+    it("without it, no session is looked up", async () => {
+      const { code, uses } = await newCode();
+      const other = await createUser("nobody-plain");
+      expect(await post(input(code, newAddress("plain")), () => Promise.resolve(other.ctx.authUser))).toEqual(
+        { status: 200, lookups: 0 },
+      );
+      expect(await uses()).toBe(1);
+    });
+
+    it("a revoked session's cookie counts as nobody", async () => {
+      const { code, uses } = await newCode();
+      const { getAuth, getAuthUser } = await import("@caretook/auth");
+      const login = await createUser("nobody-revoked");
+      await getDb().$client.query(`update "user" set email_verified = true where id = $1`, [login.user.id]);
+      await getDb()
+        .insert(accountSchema)
+        .values({
+          userId: login.user.id,
+          providerId: "credential",
+          accountId: login.user.id,
+          password: await (await getAuth().$context).password.hash(PASSWORD),
+        });
+      const res = await getAuth().api.signInEmail({
+        body: { email: login.user.email, password: PASSWORD },
+        asResponse: true,
+      });
+      // The cached copy too, still fresh.
+      const set = res.headers.getSetCookie().map((line) => line.split(";")[0]!);
+      expect(set.some((pair) => /session_data=./.test(pair))).toBe(true);
+      const headers = new Headers({ cookie: set.join("; ") });
+      const forNobody = { ...input(code, newAddress("revoked-cookie")), forNobody: true };
+      const asCookie: AuthUserLookup = ({ live }) => getAuthUser(headers, { live });
+
+      expect((await post(forNobody, asCookie)).status).toBe(401);
+      await getDb().$client.query(`delete from session where user_id = $1`, [login.user.id]);
+      expect((await post(forNobody, asCookie)).status).toBe(200);
+      expect(await uses()).toBe(1);
+    });
   });
 
   it("refuses a weak password before creating anything", async () => {
@@ -264,13 +462,14 @@ describe("access codes", () => {
     const code = await api.admin.accessCode.create({ label: "Weak", expiresInDays: 1 });
     const email = newAddress("weak");
     expect(
-      await codeOf(
+      await codesOf(
         anonymous.accessCode.signUp({
           code: code.code,
           name: "W",
           email,
           password: "short",
           group: { recipientName: "X" },
+          legal: true,
         }),
       ),
     ).toBe("BAD_REQUEST:ticket:weakPassword");
@@ -285,10 +484,10 @@ describe("admin.*", () => {
     const member = await createUser("not-staff");
     for (const who of [owner, member]) {
       const api = clientFor(who.ctx.authUser);
-      expect(await codeOf(api.admin.accessCode.list())).toBe("FORBIDDEN:");
-      expect(await codeOf(api.admin.accessCode.create({ label: "x", expiresInDays: 1 }))).toBe("FORBIDDEN:");
+      expect(await codesOf(api.admin.accessCode.list())).toBe("FORBIDDEN:");
+      expect(await codesOf(api.admin.accessCode.create({ label: "x", expiresInDays: 1 }))).toBe("FORBIDDEN:");
       expect(
-        await codeOf(
+        await codesOf(
           api.admin.careGroup.createWithOwnerInvite({
             groupName: "G",
             recipientName: "R",
@@ -298,7 +497,7 @@ describe("admin.*", () => {
         ),
       ).toBe("FORBIDDEN:");
     }
-    expect(await codeOf(anonymous.admin.accessCode.list())).toBe("UNAUTHORIZED:");
+    expect(await codesOf(anonymous.admin.accessCode.list())).toBe("UNAUTHORIZED:");
   });
 
   it("lists codes with their uses, newest first", async () => {
@@ -321,7 +520,7 @@ describe("admin.*", () => {
     const ownerEmail = newAddress("new-owner");
     const { groupId } = await api.admin.careGroup.createWithOwnerInvite({
       groupName: "Example family",
-      recipientName: "Pat Example",
+      recipientName: "Edith Example",
       ownerEmail,
       attested: true,
     });
@@ -331,16 +530,22 @@ describe("admin.*", () => {
     expect(await passesOf(groupId)).toEqual(DEFAULT_PASS_LIST);
 
     const [mail] = await mailTo(ownerEmail);
-    expect(mail?.subject).toContain("Pat Example");
+    expect(mail?.subject).toContain("Edith Example");
     const token = /\/invite\/([A-Za-z0-9_-]+)/.exec(mail?.text ?? "")?.[1];
     if (!token) throw new Error("no invite link");
 
     // The invitee signs up from the link and joins as owner.
-    await anonymous.invite.signUp({ token, name: "New Owner", email: ownerEmail, password: PASSWORD });
+    await anonymous.invite.signUp({
+      token,
+      name: "New Owner",
+      email: ownerEmail,
+      password: PASSWORD,
+      legal: true,
+    });
     const owner = await userByEmail(ownerEmail);
     const joined = await careGroupInviteService.accept(
       { authUser: { id: owner!.id, roleNames: ["member"] } },
-      { token, consent: true },
+      { token, consent: true, legal: true },
     );
     expect(joined).toMatchObject({ groupId, role: "owner" });
   });

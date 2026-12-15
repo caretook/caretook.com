@@ -1,0 +1,109 @@
+import { BRAND } from "../../../components/brand/name";
+
+import type { Translated } from "../sections/types";
+import type { HomeContent } from "./content";
+import { MARKETING_LINKS, waitlistPath } from "../site/pages";
+import { HOME_PRICE_PROMISE_ES, PRICE_HEADLINE_ES } from "../site/price";
+
+/**
+ * Home in Spanish (neutral Latin American, "tú"; the glossary in
+ * `packages/data/src/i18n/GLOSSARY.md`). A draft: reviewed: false. The brand's
+ * name and tagline stay as `BRAND` has them; Jot is never translated. The
+ * waitlist form's labels and thanks are here, its messages are `publicForms`'.
+ */
+export const homeContentEs = {
+  meta: {
+    title: `${BRAND.name}: ${BRAND.tagline}`,
+    description:
+      "Caretook, el diario de cuidado compartido y gratuito: notas diarias, síntomas, signos vitales, medicamentos y visitas de un ser querido, en un lugar. En cualquier teléfono, incluso sin conexión.",
+  },
+
+  hero: {
+    lockup: {
+      descriptor: "Un diario de cuidado familiar, hecho por quienes ya lo han vivido.",
+      link: ["hecho por", "quienes ya lo han vivido"],
+    },
+    lead: "Cómo durmió, qué dijo el médico, qué medicamento cambió: anótalo una vez y todas las personas que ayudan pueden verlo. Nadie tiene que contar la historia tres veces.",
+    primary: { label: "Únete a la lista de espera", href: waitlistPath("es") },
+    secondary: { label: "¿Tienes un código de acceso?", href: MARKETING_LINKS.join },
+  },
+
+  tour: {
+    id: "see-it",
+    heading: "Conoce Caretook",
+    all: "Ver todas las funciones",
+    views: [
+      {
+        id: "timeline",
+        label: "Cronología",
+        body: ["Mira cómo fue el día, desde la presión de la mañana hasta la última visita."],
+        image: {
+          name: "timeline-rows",
+          alt: "La cronología de Grandma Edie: la tarjeta de Hoy con su última presión arterial, el próximo evento, los medicamentos de la noche y una tarea vencida, y después los registros de hoy.",
+        },
+      },
+      {
+        id: "medications",
+        label: "Medicamentos",
+        body: ["Consulta las dosis pendientes y marca cada una como dada, omitida o rechazada."],
+        image: {
+          name: "medications",
+          alt: "El horario de medicamentos de hoy de Grandma Edie: los horarios de Mañana y Noche, cada uno con un botón de Todo dado, unas gotas para los ojos a la hora de dormir y acetaminofén según necesidad.",
+        },
+      },
+      {
+        id: "planner",
+        label: "Planificador",
+        body: ["Organiza citas y tareas en un solo lugar y mira quién se encarga de cada una."],
+        image: {
+          name: "planner",
+          alt: "La lista de próximos eventos del Planificador: las tareas de hoy y de mañana junto con un evento semanal de un grupo de caminata en el centro para personas mayores.",
+        },
+      },
+      {
+        id: "jot",
+        label: "Jot",
+        body: ["Escribe o di una frase y Jot la guarda como una nota."],
+        image: {
+          name: "quick-entry",
+          alt: "Jot con una línea escrita, leída como dos registros para guardar: una nota sobre caminar hasta el buzón con el andador y una medición de presión arterial de 128/76.",
+        },
+      },
+    ],
+  },
+
+  story: { link: "Nuestra historia" },
+
+  promise: {
+    id: "privacy-promise",
+    heading: "Nuestra promesa de privacidad",
+    body: "El diario de cuidado es de tu familia, no nuestro. Descarga una copia o bórralo cuando quieras. Sin anuncios ni rastreadores. Nunca vendemos tu información ni usamos tus notas de cuidado para entrenar IA.",
+    policy: "Lee nuestra política de privacidad",
+  },
+
+  price: {
+    id: "free-for-families",
+    heading: PRICE_HEADLINE_ES,
+    body: HOME_PRICE_PROMISE_ES,
+  },
+
+  waitlist: {
+    id: "waitlist",
+    heading: "Ayúdanos a mejorar Caretook",
+    body: "Prueba Caretook con tu familia y cuéntanos qué podemos mejorar. Te avisaremos cuando haya lugar para tu familia. No te enviaremos nada más.",
+    close: "Cerrar",
+    form: {
+      email: { label: "Correo electrónico" },
+      optional: "Opcional",
+      firstName: { label: "Nombre" },
+      caringFor: { label: "¿A quién cuidas?", none: "Elige una opción" },
+      heardFrom: { label: "¿Cómo conociste Caretook?" },
+      submit: "Únete a la lista de espera",
+      sending: "Enviando…",
+      thanks: {
+        heading: "Gracias, ya estás en la lista.",
+        body: "Te escribiremos cuando haya lugar para tu familia. Si ya te habías registrado, actualizamos tus datos.",
+      },
+    },
+  },
+} satisfies Translated<HomeContent>;

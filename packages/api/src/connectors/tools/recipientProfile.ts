@@ -4,14 +4,19 @@ import {
   providerService,
   recipientAllergyService,
   recipientConditionService,
-  sortConditions,
 } from "@caretook/data";
 import { z } from "zod";
 import { defineTool, READ_ANNOTATIONS } from "../registry";
 import { recipientAge } from "./readSupport";
 import { asMember, loadGroup } from "./shared";
+import { idSuffix } from "./textIds";
+import { sortConditions } from "@caretook/data/domain";
 
 const SEVERITY_RANK = { severe: 0, moderate: 1, mild: 2, unknown: 3 } as const;
+
+/** An allergy as the profile's text says it: "Penicillin (hives) [severe]". */
+export const allergyWords = (a: { substance: string; reaction: string | null; severity: string }) =>
+  `${a.substance}${a.reaction ? ` (${a.reaction})` : ""} [${a.severity}]`;
 
 /**
  * The care recipient's medical basics: names, age (never the birthday),
@@ -23,7 +28,7 @@ export const recipientProfile = defineTool({
   name: "recipient_profile",
   title: "Care recipient profile",
   description:
-    "The care recipient's profile: name and preferred name, age (not the birthday), pronouns, primary language, code status, blood type, the note for helpers, allergies (substance, reaction, severity, or that no known allergies is recorded), and conditions (id, name, active or resolved, since, note, who diagnosed it and which providers manage it by name, active first, or that no known conditions is recorded). Contact details and insurance are not available.",
+    "The care recipient's profile: name and preferred name, age (not the birthday), pronouns, primary language, code status, blood type, the note for helpers, allergies (id, substance, reaction, severity, or that no known allergies is recorded), and conditions (id, name, active or resolved, since, note, who diagnosed it and which providers manage it by name, active first, or that no known conditions is recorded). Contact details and insurance are not available.",
   scope: "read",
   input: z.object({}),
   annotations: READ_ANNOTATIONS,
@@ -81,7 +86,7 @@ export const recipientProfile = defineTool({
           (a, b) =>
             SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || a.substance.localeCompare(b.substance),
         )
-        .map((a) => ({ substance: a.substance, reaction: a.reaction, severity: a.severity })),
+        .map((a) => ({ id: a.id, substance: a.substance, reaction: a.reaction, severity: a.severity })),
       noKnownAllergies: !!recipient.noKnownAllergiesAt && allergies.data.length === 0,
       conditions: conditionList,
       noKnownConditions: !!recipient.noKnownConditionsAt && conditionList.length === 0,
@@ -97,7 +102,7 @@ export const recipientProfile = defineTool({
         profile.noteForHelpers && `Note for helpers: ${profile.noteForHelpers}`,
       ].filter(Boolean),
       profile.allergies.length
-        ? `Allergies: ${profile.allergies.map((a) => `${a.substance}${a.reaction ? ` (${a.reaction})` : ""} [${a.severity}]`).join("; ")}.`
+        ? `Allergies: ${profile.allergies.map((a) => `${allergyWords(a)}${idSuffix(a.id)}`).join("; ")}.`
         : profile.noKnownAllergies
           ? "No known allergies."
           : "Allergies not recorded.",
@@ -111,7 +116,7 @@ export const recipientProfile = defineTool({
                 c.diagnosedBy && `diagnosed by ${c.diagnosedBy}`,
                 c.managedBy.length ? `managed by ${c.managedBy.join(", ")}` : null,
               ].filter(Boolean);
-              return `${c.name}${bits.length ? ` (${bits.join("; ")})` : ""}`;
+              return `${c.name}${bits.length ? ` (${bits.join("; ")})` : ""}${idSuffix(c.id)}`;
             })
             .join("; ")}.`
         : profile.noKnownConditions

@@ -1,24 +1,26 @@
 import type { Route } from "./+types/route";
-import type { ShouldRevalidateFunctionArgs } from "react-router";
 import type { ActionResult } from "~/lib/core/api";
 import type { StatusIntent } from "~/lib/medications/medicationStatusForm";
 import type { MedicationRow, RecipientRow } from "~/lib/medications/medications.sync";
 
+import { medicationPages } from "@caretook/data/i18n";
 import { useCallback, useEffect } from "react";
 import { redirect } from "react-router";
 import { MedicationStatusActions } from "~/components/medications";
 import { Sheet } from "~/components/ui";
 import { getGroup } from "~/lib/app-shell/group";
-import { medicationTitle, scheduleZoneNote } from "~/lib/medications/medicationDisplay";
+import { recordEdit } from "~/lib/app-shell/editUndo";
 import { editMedicationGuard, sheetTab } from "~/lib/medications/medicationSheets";
+import { deleteMedication } from "~/lib/medications/deleteMedication";
 import { statusRequestFromForm } from "~/lib/medications/medicationStatusForm";
 import { sessionContext } from "~/lib/auth/session";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { useLiveQuery } from "~/lib/sync";
 import {
   changeMedicationStatus,
   medicationQuery,
   recipientQuery,
-  removeMedication,
   toMedication,
   updateMedication,
 } from "~/lib/medications/medications.sync";
@@ -28,15 +30,20 @@ import {
   setMedicationConditions,
 } from "~/lib/profiles/medicationConditions.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
-import { MedicationForm } from "../MedicationForm";
-import { issuesForSlotRows, medicationFromForm } from "../medicationFormData";
-import { loadFormSources, useCloseMedicationSheet, useMedicationFormSources } from "../medicationSheet";
+import { loadIntervalAnchors } from "~/lib/medications/dueDoses.sync";
+import { MedicationForm } from "~/components/medications";
+import { MedicationTags } from "../MedicationTags";
+import { issuesForSlotRows, medicationFromForm } from "~/lib/medications/medicationFormData";
+import { loadFormSources, useMedicationFormSources } from "~/lib/medications/medicationFormSources";
+import { useCloseMedicationSheet } from "../medicationSheet";
+import { medicationTitle, scheduleZoneNote } from "@caretook/data/schema";
 
 // Shared by web + native. `medications/<tab>/:medicationId/edit`: the edit
 // sheet, over Schedule or the list (opened from a tab or from the
-// medication's page, over the list, which it goes back to), with the status
-// actions (Mark completed, Discontinue, Restart) and Delete. A viewer, and a
+// medication's page, over the list, which it goes back to), with its Tags,
+// the status actions (Mark completed, Discontinue, Restart) and Delete. A viewer, and a
 // medication that's missing, deleted or in another group, land on the tab.
+// A save offers Undo (`recordEdit`).
 
 export async function clientLoader({ request, params, context }: Route.ClientLoaderArgs) {
   const group = getGroup(context);
@@ -51,10 +58,12 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
     medication: medicationRows[0] ? toMedication(medicationRows[0]) : null,
   });
   if ("redirect" in decision) throw redirect(decision.redirect);
-  const [sources, [recipient], linked] = await Promise.all([
+  const [sources, [recipient], linked, intervalAnchors] = await Promise.all([
     loadFormSources(db, group.id),
     readRows<RecipientRow>(db, recipientQuery(group.id)),
     loadMedicationConditions(db, params.medicationId),
+    // Every few hours' Next dose at starts from its last due time or answer.
+    loadIntervalAnchors(db, group.id, params.medicationId),
   ]);
   return {
     medication: decision.sheet,
@@ -63,8 +72,12 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
     // What it's for as the sheet opens (the For field's chips).
     conditionIds: linked.map((c) => c.id),
     recipientTimeZone: recipient?.time_zone ?? null,
+    intervalAnchors,
   };
 }
+
+/** What a medication's edit Undo puts back: the form's fields and the conditions it's for. */
+type MedicationEditFields = Parameters<typeof updateMedication>[2] & { conditionIds: string[] };
 
 /**
  * Local writes: the edit (with its change entry, when a tracked field
@@ -81,28 +94,62 @@ export async function clientAction({
   const { db } = context.get(sessionContext);
   const form = await request.formData();
   const status = statusRequestFromForm(form);
-  if (status?.intent === "remove") return removeMedication(db, params.medicationId);
+  if (status?.intent === "remove") return deleteMedication(db, params.medicationId);
   if (status) return changeMedicationStatus(db, params.medicationId, status.change);
-  const { input, newProviders, slotRows, conditionIds } = medicationFromForm(form);
+  // The stored schedule: an interval's own amount has no field and is kept.
+  const [row] = await readRows<MedicationRow>(db, medicationQuery(params.medicationId));
+  const { input, newProviders, slotRows, conditionIds } = medicationFromForm(
+    form,
+    row ? toMedication(row)?.schedule : undefined,
+  );
   const badConditions = await checkMedicationConditions(db, group.id, conditionIds);
   if (badConditions) return badConditions;
+  // What it was for before the save, for Undo (by id, sorted: the order chosen doesn't matter).
+  const priorConditionIds = (await loadMedicationConditions(db, params.medicationId)).map((c) => c.id).sort();
   const result = await updateMedication(db, params.medicationId, input, newProviders, {
     requireType: true,
   });
   if (!result.ok) return { ...result, issues: issuesForSlotRows(result.issues, slotRows) };
-  return setMedicationConditions(db, params.medicationId, conditionIds);
+  const linked = await setMedicationConditions(db, params.medicationId, conditionIds);
+  const before = row && toMedication(row);
+  const [savedRow] = await readRows<MedicationRow>(db, medicationQuery(params.medicationId));
+  const saved = savedRow && toMedication(savedRow);
+  if (linked.ok && before && saved)
+    recordEdit<MedicationEditFields>({
+      groupId: group.id,
+      name: saved.name,
+      key: `medication:${params.medicationId}`,
+      before: { ...before, conditionIds: priorConditionIds },
+      // The form's fields as stored (the schedule as checked, a provider added with it by its id),
+      // and the conditions it's for, which Undo puts back with them.
+      after: {
+        ...(Object.fromEntries(
+          Object.keys(input).map((key) => [key, saved[key as keyof typeof input]]),
+        ) as typeof input),
+        conditionIds: [...new Set(conditionIds.filter(Boolean))].sort(),
+      },
+      // An ordinary edit, with its change entry (an old medication's missing type may come back),
+      // then the condition links, each only when the save changed it.
+      write: async ({ conditionIds: priorIds, ...prior }) => {
+        if (Object.keys(prior).length) {
+          const reverted = await updateMedication(db, params.medicationId, prior);
+          if (!reverted.ok) return reverted;
+        }
+        return priorIds ? setMedicationConditions(db, params.medicationId, priorIds) : { ok: true };
+      },
+    });
+  return linked;
 }
 
 /**
  * The sheet closes on a save or a delete, so its loader doesn't run again
  * (after a delete it would find the medication gone and redirect as well).
  */
-export function shouldRevalidate({ formMethod, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
-  if (formMethod) return false;
-  return defaultShouldRevalidate;
-}
+export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function EditMedicationSheet({ loaderData, params }: Route.ComponentProps) {
+  const t = useText(medicationPages);
+  const words = useWords();
   const close = useCloseMedicationSheet();
   const { providers, names, passes, conditions } = useMedicationFormSources(params.groupId, loaderData);
 
@@ -124,13 +171,15 @@ export default function EditMedicationSheet({ loaderData, params }: Route.Compon
   const zoneNote = scheduleZoneNote(
     loaderData.recipientTimeZone,
     Intl.DateTimeFormat().resolvedOptions().timeZone,
+    words,
   );
 
   return (
     <Sheet
+      guardChanges={!gone}
       isOpen
       onOpenChange={(open) => !open && close()}
-      title={`Edit ${medicationTitle(loaderData.medication)}`}
+      title={t("edit", { medication: medicationTitle(loaderData.medication) })}
     >
       <MedicationForm
         key={loaderData.medication.id}
@@ -141,9 +190,11 @@ export default function EditMedicationSheet({ loaderData, params }: Route.Compon
         conditions={conditions}
         conditionIds={loaderData.conditionIds}
         zoneNote={zoneNote}
+        intervalAnchors={loaderData.intervalAnchors}
         onDone={() => close()}
         onCancel={() => close()}
       />
+      {!gone && <MedicationTags medication={medication} />}
       <div className="border-base-300 mt-4 border-t pt-4">
         <MedicationStatusActions
           medication={medication}

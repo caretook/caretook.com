@@ -1,9 +1,12 @@
 import type { ReactNode } from "react";
-import type { DuePass } from "~/lib/medications/duePasses";
 import type { UsualSuggestion } from "~/lib/assistant/quickEntryPredictions";
 
+import type { DuePass } from "@caretook/data/schema";
+
+import { jot } from "@caretook/data/i18n";
+import { givePassText } from "@caretook/data/schema";
 import { ChipGroup } from "~/components/ui";
-import { givePassText } from "~/lib/medications/medicationDisplay";
+import { useText } from "~/lib/i18n/useText";
 
 /**
  * The suggestions popover's body, for an empty box: first the passes due
@@ -33,6 +36,7 @@ export function QuickEntrySuggestions({
   /** Close the popover. */
   close: () => void;
 }) {
+  const t = useText(jot);
   const fill = (text: string) => {
     onFill(text);
     close();
@@ -40,9 +44,9 @@ export function QuickEntrySuggestions({
   return (
     <div className="space-y-3" data-quick-suggestions>
       {onGivePass && duePasses.length > 0 && (
-        <Row caption="Due now" data="due">
+        <Row caption={t("suggest.due")} data="due">
           <ChipGroup
-            label="Due now"
+            label={t("suggest.due")}
             actions={duePasses.map((pass) => ({
               id: pass.key,
               label: givePassText(pass),
@@ -56,17 +60,17 @@ export function QuickEntrySuggestions({
         </Row>
       )}
       {usual.length > 0 && (
-        <Row caption="Usual around now" data="usual">
+        <Row caption={t("suggest.usual")} data="usual">
           <ChipGroup
-            label="Usual around now"
+            label={t("suggest.usual")}
             actions={usual.map((s) => ({ id: s.key, label: s.label, onPress: () => fill(s.fill) }))}
           />
         </Row>
       )}
       {recent.length > 0 && (
-        <Row caption="Your recent lines" data="recent">
+        <Row caption={t("suggest.recent")} data="recent">
           <ChipGroup
-            label="Your recent lines"
+            label={t("suggest.recent")}
             actions={recent.map((line) => ({ id: line, label: line, onPress: () => fill(line) }))}
           />
         </Row>
@@ -78,7 +82,7 @@ export function QuickEntrySuggestions({
 function Row({ caption, data, children }: { caption: string; data: string; children: ReactNode }) {
   return (
     <div className="space-y-1" data-quick-row={data}>
-      <p className="text-base-content/70 text-xs" aria-hidden="true">
+      <p className="text-muted text-xs" aria-hidden="true">
         {caption}
       </p>
       {children}

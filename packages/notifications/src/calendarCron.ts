@@ -2,18 +2,19 @@ import {
   appointmentSeriesService,
   calendarPullService,
   calendarSyncService,
+  googleCleanupService,
   isError,
   logError,
 } from "@caretook/data";
-import { hasCronSecret } from "./cron";
+import { hasCronSecret, type RecordJobRun, runCronJob } from "./cron";
 import { sweepReminders } from "./reminders";
 
 // The calendar cron (`/api/cron/calendar`, every minute): a named, ordered
 // list of bounded steps. Each step's failure, thrown or returned, is caught
 // and logged and never stops the next. Later slices append their steps to
-// CALENDAR_STEPS in the plan's order: reminders, Google push, Google pull,
+// CALENDAR_STEPS in the plan's order: reminders, Google push, pull and cleanup,
 // then the series top-up last, so the list reads
-// [reminders, googlePush, googlePull, seriesTopUp]: insert before the top-up.
+// [reminders, googlePush, googlePull, googleCleanup, seriesTopUp]: insert before the top-up.
 
 export type CronStepContext = { now: Date };
 
@@ -48,11 +49,12 @@ export const runCronSteps = async (
   return results;
 };
 
-/** The steps, in order: reminders (slice 6), Google push (7) and pull (9), then the top-up. */
+/** The steps, in order: reminders, Google push, pull and cleanup, then the top-up. */
 export const CALENDAR_STEPS: readonly CronStep[] = [
   { name: "reminders", run: ({ now }) => sweepReminders(now) },
   { name: "googlePush", run: ({ now }) => calendarSyncService.sweep({ now }) },
   { name: "googlePull", run: ({ now }) => calendarPullService.pullDue({ now }) },
+  { name: "googleCleanup", run: ({ now }) => googleCleanupService.sweep({ now }) },
   { name: "seriesTopUp", run: ({ now }) => appointmentSeriesService.topUp(now) },
 ];
 
@@ -64,8 +66,10 @@ const json = (body: unknown, status: number) =>
 
 /**
  * The handler behind `/api/cron/calendar`: 503 without a configured
- * secret, 401 without the bearer, else every step's result (200, even when
- * a step failed: the failure is in its entry and the log).
+ * secret, 401 without the bearer, else `{ steps }`, every step's result:
+ * 200 when all succeeded, 500 when any failed (the failure is in its entry
+ * and the log). The run is recorded in `job_run` as `calendar`, with the
+ * failed steps' names.
  */
 export const handleCalendarCron = async (
   request: Request,
@@ -73,9 +77,18 @@ export const handleCalendarCron = async (
     secret = process.env.CRON_SECRET,
     steps = CALENDAR_STEPS,
     now = new Date(),
-  }: { secret?: string; steps?: readonly CronStep[]; now?: Date } = {},
+    record,
+  }: { secret?: string; steps?: readonly CronStep[]; now?: Date; record?: RecordJobRun } = {},
 ) => {
   if (!secret?.trim()) return json({ error: "CRON_SECRET is not set" }, 503);
   if (!hasCronSecret(request, secret.trim())) return json({ error: "Unauthorized" }, 401);
-  return json({ steps: await runCronSteps(steps, { now }) }, 200);
+  const run = await runCronJob(
+    "calendar",
+    async () => {
+      const results = await runCronSteps(steps, { now });
+      return { steps: results, failedSteps: results.filter((s) => !s.ok).map((s) => s.name) };
+    },
+    { record },
+  );
+  return json({ steps: run.steps }, run.failedSteps.length > 0 ? 500 : 200);
 };

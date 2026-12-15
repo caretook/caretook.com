@@ -1,14 +1,37 @@
-import type { ActionPreview } from "~/lib/assistant/quickEntryPreview";
+import type { QuickEntryKind, ActionPreview } from "@caretook/data/schema";
+import type { LucideIcon } from "lucide-react";
+import type { KindChip } from "~/lib/timeline/entryDisplay";
 import type { QuickEntryCard as Card } from "./quickEntryCards";
 
-import { ListTodo, X } from "lucide-react";
-import { ChipGroup, IconButton } from "~/components/ui";
-import { KIND_META } from "~/lib/timeline/entryDisplay";
+import { common, jot, labelWords } from "@caretook/data/i18n";
+import { quickEntryKind } from "@caretook/data/labels/assistant";
+import { ListTodo, PillBottle, Stethoscope, X } from "lucide-react";
+import { Badge, Button, ChipGroup, IconButton, IconChip } from "~/components/ui";
+import { useMessageText } from "~/lib/i18n/errorText";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
+import { KIND_META, TODO_CHIP } from "~/lib/timeline/entryDisplay";
+import { QuickEntrySymptomDefault } from "./QuickEntrySymptomDefault";
+
+/**
+ * The chip of a card that isn't a timeline entry: a todo (the Todos
+ * section's icon), a new medication (the medication list's change chip) or
+ * a new provider (the Providers section's icon).
+ */
+const OTHER_CHIPS: Record<"todo" | "medication" | "provider", { Icon: LucideIcon } & KindChip> = {
+  todo: { Icon: ListTodo, ...TODO_CHIP },
+  medication: { Icon: PillBottle, accent: "teal", look: "soft" },
+  provider: { Icon: Stethoscope, accent: "indigo", look: "soft" },
+};
+const chipOf = (kind: QuickEntryKind) =>
+  kind === "todo" || kind === "medication" || kind === "provider" ? OTHER_CHIPS[kind] : KIND_META[kind];
 
 /**
  * One part of the line, as it will be saved: its kind, what it says and
  * when, its warnings (red ones stop Save), the other ways to read it as
  * buttons ("Make it a note"), Edit (the usual sheet, filled in) and Remove.
+ * The reading itself is the primary button: it saves as Enter does (every
+ * card, "Save all" with several); the chips only switch the reading.
  */
 export function QuickEntryCard({
   card,
@@ -16,8 +39,12 @@ export function QuickEntryCard({
   draftLine,
   error,
   onChoose,
+  onSymptomChoice,
   onEdit,
   onRemove,
+  onSave,
+  canSave,
+  count,
 }: {
   card: Card;
   preview: ActionPreview;
@@ -25,15 +52,30 @@ export function QuickEntryCard({
   draftLine?: string | null;
   error?: string;
   onChoose: (index: number) => void;
+  /** A symptom card's answer (`card.symptomDefault`): the catalog's name, or null for "Add new". */
+  onSymptomChoice?: (use: string | null) => void;
   onEdit: () => void;
   onRemove: () => void;
+  /** What Enter does: saves every card. */
+  onSave: () => void;
+  /** False while any card blocks or a save is busy. */
+  canSave: boolean;
+  /** How many cards the line has: with several, the button is "Save all". */
+  count: number;
 }) {
-  const { kind, label } = card.reading;
-  // A todo isn't a timeline entry, so it has no KIND_META: the Todos section's icon.
-  const { Icon, iconClass } =
-    kind === "todo" ? { Icon: ListTodo, iconClass: "bg-accent text-accent-content" } : KIND_META[kind];
+  const t = useText(jot);
+  const c = useText(common);
+  const words = useWords();
+  const said = useMessageText();
+  const { kind } = card.reading;
+  const label = labelWords({ quickEntryKind }, kind, words);
+  const { Icon, accent, look } = chipOf(kind);
   const blocked = card.blocking.length > 0 || !!error;
   const headingId = `quick-card-${card.key.replace(/[^\w-]/g, "_")}`;
+  const saveName =
+    count === 1
+      ? t("card.add", { label, title: preview.title })
+      : t("card.addAll", { count, label, title: preview.title });
   return (
     <li
       className={`rounded-box bg-base-100 border p-3 ${blocked ? "border-error" : "border-base-300"}`}
@@ -41,47 +83,52 @@ export function QuickEntryCard({
       aria-labelledby={headingId}
     >
       <div className="flex items-start gap-2">
-        <span
-          className={`rounded-field grid size-8 shrink-0 place-items-center ${iconClass}`}
-          aria-hidden="true"
+        <button
+          type="button"
+          className="rounded-field hover:bg-primary/10 active:bg-primary/15 -m-1 flex min-w-0 flex-1 cursor-pointer items-start gap-2 p-1 text-start disabled:cursor-default disabled:hover:bg-transparent"
+          onClick={onSave}
+          disabled={!canSave}
+          aria-label={saveName}
+          data-quick-save-card=""
         >
-          <Icon className="size-4" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p id={headingId} className="text-sm">
-            <span className="badge badge-neutral badge-sm font-semibold" data-quick-kind>
-              {label}
+          <IconChip icon={Icon} accent={accent} look={look} shape="rounded" />
+          <span className="block min-w-0 flex-1">
+            <span id={headingId} className="block text-sm">
+              <Badge data-quick-kind="">{label}</Badge>
+              {preview.when && <span className="text-muted"> · {preview.when}</span>}
             </span>
-            <span className="text-base-content/70"> · {preview.when}</span>
-          </p>
-          <p className="font-medium break-words" data-quick-title>
-            {preview.title}
-          </p>
-          {preview.detail && (
-            <p className="text-base-content/80 text-sm break-words" data-quick-detail>
-              {preview.detail}
-            </p>
-          )}
-          {draftLine && (
-            <p className="text-base-content/70 text-sm break-words" data-quick-opens-draft>
-              {draftLine}
-            </p>
-          )}
-        </div>
-        <IconButton label={`Remove "${card.text}"`} icon={X} onPress={onRemove} />
+            <span className="block font-medium break-words" data-quick-title>
+              {preview.title}
+            </span>
+            {preview.detail && (
+              <span className="text-muted block text-sm break-words" data-quick-detail>
+                {preview.detail}
+              </span>
+            )}
+            {draftLine && (
+              <span className="text-muted block text-sm break-words" data-quick-opens-draft>
+                {draftLine}
+              </span>
+            )}
+          </span>
+        </button>
+        <IconButton label={c("kit.remove", { label: `"${card.text}"` })} icon={X} onPress={onRemove} />
       </div>
 
       {(card.blocking.length > 0 || error) && (
-        <ul className="text-error mt-2 space-y-0.5 text-sm" data-quick-blocking>
+        <ul className="text-error-ink mt-2 space-y-0.5 text-sm" data-quick-blocking>
           {[...card.blocking, ...(error ? [error] : [])].map((m) => (
-            <li key={m}>{m}</li>
+            <li key={m}>{said(m)}</li>
           ))}
         </ul>
+      )}
+      {card.symptomDefault && onSymptomChoice && (
+        <QuickEntrySymptomDefault symptom={card.symptomDefault} onChoose={onSymptomChoice} />
       )}
       {card.notices.length > 0 && (
         <ul className="border-warning mt-2 space-y-0.5 border-s-4 ps-2 text-sm" data-quick-notice>
           {card.notices.map((m) => (
-            <li key={m}>{m}</li>
+            <li key={m}>{said(m)}</li>
           ))}
         </ul>
       )}
@@ -89,7 +136,7 @@ export function QuickEntryCard({
       <div className="mt-2 flex flex-wrap items-center gap-2">
         {(card.kindChoices.length > 0 || card.alternatives.length > 0) && (
           <ChipGroup
-            label={`Other ways to save "${card.text}"`}
+            label={t("card.otherWays", { text: card.text })}
             actions={[...card.kindChoices, ...card.alternatives].map((a) => ({
               id: String(a.index),
               label: a.label,
@@ -97,14 +144,15 @@ export function QuickEntryCard({
             }))}
           />
         )}
-        <button
-          type="button"
-          className="btn btn-ghost btn-sm ms-auto"
+        <Button
+          variant="ghost"
+          size="sm"
+          className="ms-auto"
           onClick={onEdit}
-          aria-label={`Edit "${card.text}"`}
+          aria-label={t("card.edit", { text: card.text })}
         >
-          Edit
-        </button>
+          {c("actions.edit")}
+        </Button>
       </div>
     </li>
   );

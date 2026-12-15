@@ -1,5 +1,5 @@
 // Playwright Test's config for the browser-check specs (`<check>.spec.mjs`).
-// browser.sh (`pnpm prd browser`) runs one spec at a time with this config:
+// browser.sh (`risa browser`) runs one spec at a time with this config:
 // one worker, no retries (browser.sh retries once on contention and logs
 // FLAKY), and the checks' own reporter (reporter.mjs), which prints the PASS,
 // FAIL and SKIP lines and the "N/M passed" tally browser.sh reads. Test
@@ -24,7 +24,8 @@ export default defineConfig({
   use: {
     baseURL: process.env.BASE ?? "http://localhost:5176",
     viewport: { width: 420, height: 900 },
-    timezoneId: "America/Los_Angeles",
+    // The one zone setting (scripts/ci/zones.mjs). Read inline: tests copy this file alone.
+    timezoneId: process.env.CARETOOK_TEST_ZONE || "America/Los_Angeles",
     locale: "en-US",
     actionTimeout: 15_000,
     navigationTimeout: 30_000,

@@ -1,15 +1,30 @@
+import { connectPage } from "@caretook/data/i18n";
 import { ASSISTANT_REQUEST_WINDOW_DAYS } from "@caretook/data/schema";
-import { ASK_OWNERS, ASKED_NOTE, askedOn, ASKING_OWNERS, canAskAgain } from "~/lib/connectors/connectGuide";
+import { Button, Message } from "~/components/ui/plain";
+import { askedOn, canAskAgain } from "~/lib/connectors/connectGuide";
+import { useLanguage, useText } from "~/lib/i18n/useText";
 import { useAskOwners } from "./useAskOwners";
 
 /**
- * "Ask owners to turn this on" (connectors-2, B-194), for a member who isn't
+ * "Ask owners to turn this on" (B-194), for a member who isn't
  * an owner while the group's switch is off: emails every owner. After
  * asking, "Asked on <date>" until a week has passed. `askedAt` is the last
  * request when the page already has it (/connect); without it, it loads.
+ * The calls name `userId`, the user the page was loaded for, when it's given.
+ * Its words are `connectPage.ask`, in the public text, so /connect has them too.
  */
-export function AskOwners({ groupId, askedAt: initial }: { groupId: string; askedAt?: string | null }) {
-  const { askedAt, busy, error, ask } = useAskOwners(groupId, initial);
+export function AskOwners({
+  groupId,
+  askedAt: initial,
+  userId,
+}: {
+  groupId: string;
+  askedAt?: string | null;
+  userId?: string;
+}) {
+  const t = useText(connectPage);
+  const language = useLanguage();
+  const { askedAt, busy, error, ask } = useAskOwners(groupId, initial, userId);
   if (askedAt === undefined) return <div data-ask-owners="loading" />;
   const asked = !canAskAgain(askedAt, new Date(), ASSISTANT_REQUEST_WINDOW_DAYS);
 
@@ -18,20 +33,16 @@ export function AskOwners({ groupId, askedAt: initial }: { groupId: string; aske
       {asked && askedAt ? (
         <p role="status" className="text-sm">
           <strong className="font-medium" data-asked-on="">
-            {askedOn(askedAt)}
+            {askedOn(askedAt, undefined, language)}
           </strong>
-          . {ASKED_NOTE}
+          . {t("ask.note")}
         </p>
       ) : (
-        <button type="button" className="btn btn-sm" disabled={busy} onClick={() => void ask()}>
-          {busy ? ASKING_OWNERS : ASK_OWNERS}
-        </button>
+        <Button size="sm" busy={busy} busyLabel={t("ask.asking")} onClick={() => void ask()}>
+          {t("ask.button")}
+        </Button>
       )}
-      {error && (
-        <p role="alert" className="text-error text-sm">
-          {error}
-        </p>
-      )}
+      {error && <Message tone="error">{error}</Message>}
     </div>
   );
 }

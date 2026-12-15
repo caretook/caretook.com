@@ -1,6 +1,8 @@
 import type { ActionResult } from "../core/api";
 import type { LocalMedication, MedicationRow } from "../medications/medications.sync";
+import type { Filled } from "../sync/deviceRow";
 import type { SyncDb } from "../sync/index";
+import type { DeviceRow, recipientConditions } from "../sync/schema";
 import type { LocalQuery } from "../timeline/timeline.sync";
 import type { ConditionRow, LocalCondition } from "./conditions.sync";
 
@@ -13,7 +15,7 @@ import { medicationConditions } from "../sync/schema";
 import { forbidden, groupFor, nowTimestamp, readRows, WRITER_ROLES } from "../timeline/timeline.sync";
 import { toConditions } from "./conditions.sync";
 
-// What a medication is for, on this device (conditions slice 4): the
+// What a medication is for, on this device: the
 // medication ↔ condition links (`medication_condition`), read by the
 // medication page and form and by a condition's sheet, and written by the
 // medication form. Writes queue for upload, where medicationConditionService
@@ -102,7 +104,7 @@ export const checkMedicationConditions = async (
 ): Promise<Refusal | null> => {
   const ids = unique(conditionIds);
   if (!ids.length) return null;
-  const rows = await readRows<{ id: string }>(db, {
+  const rows = await readRows<DeviceRow<typeof recipientConditions, "id">>(db, {
     sql: `SELECT id FROM recipient_condition
           WHERE group_id = ? AND deleted_at IS NULL AND id IN (${ids.map(() => "?").join(", ")})`,
     params: [groupId, ...ids],
@@ -131,7 +133,9 @@ export const setMedicationConditions = async (
   const bad = await checkMedicationConditions(db, medication.groupId, wanted);
   if (bad) return bad;
 
-  const current = await readRows<{ id: string; condition_id: string }>(db, {
+  const current = await readRows<
+    Filled<DeviceRow<typeof medicationConditions, "id" | "condition_id">, "condition_id">
+  >(db, {
     sql: `SELECT mc.id, mc.condition_id FROM medication_condition mc
           JOIN recipient_condition c ON c.id = mc.condition_id
           WHERE mc.medication_id = ? AND c.deleted_at IS NULL`,

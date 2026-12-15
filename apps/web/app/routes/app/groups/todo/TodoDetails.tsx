@@ -1,43 +1,54 @@
 import type { LocalTodo } from "~/lib/todos/todos.sync";
 
-import { todoState } from "@caretook/data/schema";
 import { Repeat } from "lucide-react";
+import { TodoClaim } from "~/components/todos/TodoClaim";
+import { todoPages } from "@caretook/data/i18n";
 import { Section } from "~/components/ui";
-import { todoRepeatLine } from "~/lib/todos/todoDisplay";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { assigneeText, doneByLine, dueLines } from "./todoPage";
+import { todoState, todoRepeatLine } from "@caretook/data/domain";
 
 /**
- * Who the todo is for, when it's due (with the overdue or due line while
+ * Who the todo is for (taken and given back here: `TodoClaim`), when it's due (with the overdue or due line while
  * open, and the zone note when the device is elsewhere), how it repeats
  * ("Repeats weekly on Monday"), and who finished it.
  */
 export function TodoDetails({
   todo,
   nameOf,
+  me,
   now,
   timeZone,
   zoneNote,
 }: {
   todo: LocalTodo;
   nameOf: (userId: string) => string;
+  me: string;
   now: number;
   timeZone: string;
   zoneNote: string | null;
 }) {
-  const due = dueLines(todo, now, timeZone);
-  const doneBy = doneByLine(todo, nameOf, now, timeZone);
+  const t = useText(todoPages);
+  const words = useWords();
+  const due = dueLines(todo, now, timeZone, words);
+  const doneBy = doneByLine(todo, nameOf, now, timeZone, me, words);
   const overdue = todoState(todo, now, timeZone) === "overdue";
-  const repeats = todoRepeatLine(todo);
+  const repeats = todoRepeatLine(todo, words);
   return (
-    <Section title="Details" id="details">
+    <Section title={t("page.details.title")} id="details">
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-        <dt className="text-muted">Assigned to</dt>
-        <dd data-todo-assignee>{assigneeText(todo, nameOf)}</dd>
-        <dt className="text-muted">Due</dt>
+        <dt className="text-muted">{t("page.details.assigned")}</dt>
+        <dd data-todo-assignee>
+          <TodoClaim todo={todo} nameOf={nameOf}>
+            {assigneeText(todo, nameOf, words)}
+          </TodoClaim>
+        </dd>
+        <dt className="text-muted">{t("page.details.due")}</dt>
         <dd data-todo-due>
           <span>{due.day}</span>
           {due.status && (
-            <span className={`block ${overdue ? "text-error" : "text-muted"}`}>{due.status}</span>
+            <span className={`block ${overdue ? "text-error-ink" : "text-muted"}`}>{due.status}</span>
           )}
           {todo.dueTime && zoneNote && <span className="text-muted block">{zoneNote}</span>}
         </dd>
@@ -49,7 +60,7 @@ export function TodoDetails({
         </p>
       )}
       {doneBy && (
-        <p className="text-success text-sm font-medium" data-todo-done-by>
+        <p className="text-success-ink text-sm font-medium" data-todo-done-by>
           {doneBy}
         </p>
       )}

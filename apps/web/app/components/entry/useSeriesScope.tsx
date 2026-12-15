@@ -1,10 +1,19 @@
 import type { PlanSeries, SeriesEditChange } from "@caretook/data/series";
-import type { SeriesEditResult } from "~/lib/appointments/series.sync";
+import type { FullSeriesRow, SeriesEditResult } from "~/lib/appointments/series.sync";
 import type { ScopedEntry, SeriesAction } from "~/lib/appointments/seriesScope";
 
+import { entries, frame } from "@caretook/data/i18n";
 import { lazy, Suspense, useEffect, useState } from "react";
-import { applySeriesEdit, fullSeriesQuery, toPlanSeries } from "~/lib/appointments/series.sync";
+import { recordAction } from "~/lib/app-shell/recentActions";
+import {
+  applySeriesEdit,
+  fullSeriesQuery,
+  restoreSeriesLater,
+  toPlanSeries,
+} from "~/lib/appointments/series.sync";
 import { asksScope } from "~/lib/appointments/seriesScope";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
 import { getSync } from "~/lib/sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import { CancelEventDialog } from "./CancelEventDialog";
@@ -20,8 +29,6 @@ type Visit = ScopedEntry & { id: string; seriesDay?: string | null };
 export type ScopeAsk = {
   /** "Only this visit" (or any change to a one-off or a past visit): the screen's own write. */
   only: () => void;
-  /** "Only this visit" chosen in the dialog, when it differs (Delete: the dialog was the confirm). */
-  onlyChosen?: () => void;
   /** "This and later visits", when it isn't the default (the series sheet, or the series write). */
   later?: () => void;
   /** Cancel or Escape. */
@@ -32,14 +39,16 @@ export type ScopeAsk = {
 
 /**
  * "Only this visit" or "This and later visits" before a change to a series
- * visit (appointments-2), on any screen with entries' ⋯ menus. `ask` runs
+ * visit, on any screen with entries' ⋯ menus. `ask` runs
  * `only` at once for a one-off or a visit that has started, and otherwise
  * opens `SeriesScopeDialog`. This and later: Delete ends the series here,
  * Cancel asks a reason and ends it, and Edit and Reschedule open the series
- * sheet. `element` is where the dialogs render; `error` is the last
+ * sheet. A This and later delete records "Deleted: <title> and later
+ * visits" with Undo (`restoreSeriesLater`), wherever it was asked. `element` is where the dialogs render; `error` is the last
  * refusal's message. `enabled` (writers) fetches the sheet's code at once.
  */
 export function useSeriesScope(enabled: boolean) {
+  const t = useText(entries);
   const [asking, setAsking] = useState<{ entry: Visit; action: SeriesAction; ask: ScopeAsk } | null>(null);
   const [cancelling, setCancelling] = useState<{ entry: Visit; ask: ScopeAsk } | null>(null);
   const [editing, setEditing] = useState<{
@@ -54,19 +63,25 @@ export function useSeriesScope(enabled: boolean) {
   }, [enabled]);
 
   const run = async (entry: Visit, change: SeriesEditChange, ask: ScopeAsk) => {
-    const res = await applySeriesEdit(getSync(), { visitId: entry.id, scope: "later", change });
+    const db = getSync();
+    const res = await applySeriesEdit(db, { visitId: entry.id, scope: "later", change });
     setError(res.ok ? null : res.error);
+    const kept = res.ok ? res.kept : undefined;
+    if (kept)
+      recordAction({
+        groupId: kept.groupId,
+        label: textOf(frame)("deletedLater", { title: kept.title }),
+        undo: () => restoreSeriesLater(db, kept),
+        toastData: { "data-series-removed": kept.seriesId },
+      });
     if (res.ok) ask.done?.(res);
     return res;
   };
 
   const openSheet = async (entry: Visit, ask: ScopeAsk) => {
-    const [row] = await readRows<Parameters<typeof toPlanSeries>[0]>(
-      getSync(),
-      fullSeriesQuery(entry.seriesId ?? null),
-    );
+    const [row] = await readRows<FullSeriesRow>(getSync(), fullSeriesQuery(entry.seriesId ?? null));
     const series = row ? toPlanSeries(row) : null;
-    if (!series || !entry.seriesDay) return setError("This visit's series hasn't synced yet");
+    if (!series || !entry.seriesDay) return setError(t("series.notSynced"));
     setError(null);
     setEditing({ series, entry, ask, error: null });
   };
@@ -76,7 +91,7 @@ export function useSeriesScope(enabled: boolean) {
     setAsking(null);
     if (!current) return;
     const { entry, action, ask } = current;
-    if (scope === "only") return (ask.onlyChosen ?? ask.only)();
+    if (scope === "only") return ask.only();
     if (ask.later) return ask.later();
     if (action === "delete") return void run(entry, { action: "delete" }, ask);
     if (action === "cancel") return setCancelling({ entry, ask });
@@ -122,6 +137,7 @@ export function useSeriesScope(enabled: boolean) {
               onClose={() => setEditing(null)}
               onSave={(change) => {
                 const current = editing;
+                setEditing({ ...current, error: null });
                 void run(current.entry, change, current.ask).then((res) =>
                   res.ok ? setEditing(null) : setEditing({ ...current, error: res.error }),
                 );

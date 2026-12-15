@@ -21,9 +21,9 @@ import { careRecipientSchema } from "../profiles/careRecipient";
 import { audits, enumCheck, id, timestamps } from "../core/columns";
 import { scheduleTimeZSchema } from "../medications/medication";
 import { timeZoneZSchema } from "../core/timeZone";
-import { parseRule, SERIES_LIMITS } from "./repeatRule";
+import { parseRule, SERIES_LIMITS } from "../../../domain/appointments/repeatRule";
 
-// A repeating appointment or reminder (appointments-2, B-60): "dialysis,
+// A repeating appointment or reminder (B-60): "dialysis,
 // Mon Wed Fri at 6:00". The series holds the rule and a template; each
 // visit is an ordinary timeline entry (`series_id`, `series_day`) with its
 // own notes, providers and cancel, written 90 days ahead (by the device that
@@ -40,8 +40,8 @@ import { parseRule, SERIES_LIMITS } from "./repeatRule";
 const timestampColumn = (name: string) =>
   timestamp(name, { precision: 3, mode: "string", withTimezone: true });
 
-/** The kinds the column stores. New and edited series are events only (`kind` below); a stored note series is left alone. */
-export const SERIES_KINDS = ["event", "note"] as const;
+/** The kinds the column stores: series are events only. */
+export const SERIES_KINDS = ["event"] as const;
 export type SeriesKind = (typeof SERIES_KINDS)[number];
 
 export const appointmentSeriesSchema = pgTable(
@@ -174,7 +174,7 @@ const crossFields = (value: CrossFields, ctx: z.RefinementCtx) => {
 };
 
 // Series are events only: a note is past-only, and a reminder is a todo.
-const kind = z.literal("event", { error: "A series makes appointments" });
+const kind = z.literal("event", { error: "A series makes events" });
 
 /** A series' content (everything but its group and recipient). On create, and on update against the merged row. */
 export const appointmentSeriesContentZSchema = z.object({ kind, ...seriesFields }).superRefine(crossFields);
@@ -215,8 +215,7 @@ export type AppointmentSeriesUpdateInput = z.input<typeof appointmentSeriesUpdat
 
 /** A stored series' content, ready to merge a patch over and re-validate. */
 export const appointmentSeriesContentOf = (series: AppointmentSeries): AppointmentSeriesContentInput => ({
-  // A stored note series carries its kind, so an edit of it is refused.
-  kind: series.kind as "event",
+  kind: series.kind,
   rule: series.rule,
   startsOn: series.startsOn,
   startTime: series.startTime,

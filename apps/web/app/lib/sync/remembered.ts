@@ -1,4 +1,4 @@
-// The tile cache (timeline-ux, B-166): the last answer of each header
+// The tile cache (B-166): the last answer of each header
 // tile's live query, held in memory for the session, so a tile mounted again
 // (Back to the timeline) paints at once instead of popping in when its query
 // answers. Keyed by user, group and a name the caller picks (not the SQL: a

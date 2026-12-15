@@ -10,6 +10,7 @@ export * from "./config";
 export * from "./calendarCron";
 export * from "./cron";
 export * from "./define";
+export * from "./health";
 export * from "./devMail";
 export * from "./links";
 export * from "./outbox";

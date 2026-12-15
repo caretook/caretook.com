@@ -1,26 +1,36 @@
+import { labelWords, providers } from "@caretook/data/i18n";
+import { conditionStatus } from "@caretook/data/labels/conditions";
 import { HeartPulse } from "lucide-react";
 import { Link } from "react-router";
-import { Section } from "~/components/ui";
+import { IconChip, List, Section } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { useProviderConditions } from "~/lib/profiles/conditionProviders.sync";
 import { sinceText } from "~/lib/profiles/conditions";
 import { PROFILE_SHEET_STATE } from "~/lib/profiles/profileSheetLink";
 
+/** What this provider does for it: "Diagnosed", "Manages", or "Diagnosed and Manages" (the words' key). */
+const roleOf = (c: { diagnosed: boolean; manages: boolean }) =>
+  c.diagnosed && c.manages ? "both" : c.diagnosed ? "diagnosed" : c.manages ? "manages" : null;
+
 /**
- * The conditions this provider diagnosed or manages (conditions slice 3),
+ * The conditions this provider diagnosed or manages,
  * active first, live (a condition added, resolved or deleted on another
  * device shows without a reload). Each opens its sheet over the profile;
  * closing it comes back here. Nothing shows for a provider with none.
  */
 export function ProviderConditions({ groupId, providerId }: { groupId: string; providerId: string }) {
+  const t = useText(providers);
+  const words = useWords();
   const conditions = useProviderConditions(groupId, providerId);
   if (conditions.length === 0) return null;
 
   return (
-    <Section title="Conditions" id="conditions" data-provider-conditions="">
-      <ul className="rounded-box border-base-300 bg-base-100 divide-base-200 divide-y overflow-hidden border">
+    <Section title={t("conditions.title")} id="conditions" data-provider-conditions="">
+      <List>
         {conditions.map((c) => {
-          const roles = [c.diagnosed && "Diagnosed", c.manages && "Manages"].filter(Boolean).join(" and ");
+          const role = roleOf(c);
           const since = sinceText(c);
           return (
             <li key={c.id}>
@@ -30,19 +40,14 @@ export function ProviderConditions({ groupId, providerId }: { groupId: string; p
                 className="hover:bg-base-200/50 flex items-center gap-3 px-3 py-2.5"
                 data-condition-id={c.id}
               >
-                <span
-                  aria-hidden="true"
-                  className="bg-primary/15 text-primary grid size-8 shrink-0 place-items-center rounded-full"
-                >
-                  <HeartPulse className="size-4" />
-                </span>
+                <IconChip icon={HeartPulse} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium" data-condition-name>
                     {c.name}
                   </span>
-                  <span className="text-base-content/70 block text-sm">
-                    <span data-condition-role>{roles}</span>
-                    {c.status === "resolved" && " · Resolved"}
+                  <span className="text-muted block text-sm">
+                    <span data-condition-role>{role && t(`conditions.${role}`)}</span>
+                    {c.status === "resolved" && ` · ${labelWords({ conditionStatus }, "resolved", words)}`}
                     {since && ` · ${since}`}
                   </span>
                 </span>
@@ -50,7 +55,7 @@ export function ProviderConditions({ groupId, providerId }: { groupId: string; p
             </li>
           );
         })}
-      </ul>
+      </List>
     </Section>
   );
 }

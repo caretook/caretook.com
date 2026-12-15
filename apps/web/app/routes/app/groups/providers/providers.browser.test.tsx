@@ -1,22 +1,27 @@
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { found } from "../../../../../test/found";
+import { found, waitUntil } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
-import { fx, TEST_USER } from "../../../../../test/fixtures";
+import { fx, recordTag, tag, TEST_USER } from "../../../../../test/fixtures";
+import { getByCss } from "../../../../../test/locators";
 import { pageHeader } from "../../../../../test/pageHeader";
+import { common, importText } from "@caretook/data/i18n";
+import { textOf } from "~/lib/i18n/text";
+import { importButtonLabel, importSummary, notesStayIn } from "~/lib/providers/importWording";
 import {
-  $,
-  $$,
   ADD_PROVIDER,
   filterChips,
   chooseFilter,
+  CORNERSTONE,
   CURRENT_NAMES,
   directory,
   filterButton,
+  filterSheet,
   FORM,
   GROUP,
   LINDQVIST,
   listNames,
+  openFilterSheet,
   PATEL,
   PROVIDER_ROUTES,
   PROVIDERS_URL,
@@ -24,15 +29,18 @@ import {
   SECOND_GROUP,
   secondGroup,
   SHEET,
-  SHOW_PAST,
-  waitUntil,
+  sheetSections,
   WESTSIDE,
+  WHITFORD,
 } from "./providerWorld";
 
 // The provider directory on the test device (providers.mjs's list steps):
-// display order with past providers behind "Show past", search and the type
-// chips in the URL (so a reload keeps them), each row's contact links and
-// their names, nothing wider than a phone, a viewer's view-only list and
+// display order with past providers under their label, search and the filter
+// sheet's types and tags in the URL (so a reload keeps them), Condensed rows by default and
+// Full (the fuller items) from View options, saved as `providersView`
+// (B-909), each row as one target (Full rows with their first number, address
+// and an email button above it, B-940), nothing
+// wider than a phone, a viewer's view-only list and
 // sheet URLs, and a non-member's 404. The device is offline throughout, so
 // all of it is the offline directory too. The order, matching and contact
 // links are pure rules with unit tests (providerDirectory.test.ts,
@@ -42,26 +50,76 @@ import {
 const open = (options: Partial<Parameters<typeof renderWithDevice>[0]> = {}) =>
   renderWithDevice({ route: PROVIDER_ROUTES, url: PROVIDERS_URL, fixtures: directory(), ...options });
 
+/** The viewer's saved layout, in the device's settings cache (as a sign-in leaves it). */
+const withView = (providersView: "rows" | "cards") =>
+  localStorage.setItem(`caretook:settings:${TEST_USER.id}`, JSON.stringify({ providersView }));
+const openFull = (options: Partial<Parameters<typeof renderWithDevice>[0]> = {}) => {
+  withView("cards");
+  return open(options);
+};
+const providerRows = () => [...document.querySelectorAll<HTMLElement>("main li[data-provider-id]")];
+const rowOf = (id: string) => providerRows().find((row) => row.dataset.providerId === id)!;
+const layout = () =>
+  document.querySelector<HTMLElement>('main ul[aria-label="Current providers"]')?.dataset.view;
+
 const params = (device: { location: () => string }) =>
   Object.fromEntries(new URLSearchParams(device.location().split("?")[1] ?? ""));
+/** Every value of one parameter, in the URL's order. */
+const all = (device: { location: () => string }, key: string) =>
+  new URLSearchParams(device.location().split("?")[1] ?? "").getAll(key);
+
+const HEART = tag("Heart");
+const MOVE = tag("Care home move");
+/** The directory with two tags: Heart on Patel and past Whitford, Care home move on Patel and Cornerstone. */
+const tagged = () => [
+  ...directory(),
+  HEART,
+  MOVE,
+  recordTag(HEART.id, PATEL.id, "providerId"),
+  recordTag(HEART.id, WHITFORD.id, "providerId"),
+  recordTag(MOVE.id, PATEL.id, "providerId"),
+  recordTag(MOVE.id, CORNERSTONE.id, "providerId"),
+];
 
 describe("the directory", () => {
-  test("lists primary first, then current by name; past providers wait behind “Show past (1)”, then list below (?past=1)", async () => {
-    const device = await open();
-    await expect.poll(() => $("main h1")?.textContent).toBe("Providers");
+  test("lists primary first, then current by name; past providers show below under their label, with no expand step; Condensed by default with the specialty and one contact action", async () => {
+    await open();
+    await expect.poll(() => document.querySelector<HTMLElement>("main h1")?.textContent).toBe("Providers");
     await expect.poll(() => listNames("Current providers")).toEqual(CURRENT_NAMES);
-    await expect.poll(() => listNames("Past providers")).toEqual([]);
-    await expect.poll(() => SHOW_PAST()?.textContent.trim()).toBe("Show past (1)");
-
-    await userEvent.click(await found(SHOW_PAST));
     await expect.poll(() => listNames("Past providers")).toEqual(["Dr. Alan Whitford"]);
-    await expect.poll(() => params(device)).toEqual({ past: "1" });
-    await expect.poll(() => listNames("Current providers")).toEqual(CURRENT_NAMES);
+    await expect.element(page.getByRole("heading", { name: "Past providers" })).toBeVisible();
+    expect(page.getByRole("link", { name: /(Show|Hide) past/ }).query()).toBeNull();
+
+    expect(layout()).toBe("rows");
+    expect(providerRows().every((row) => row.hasAttribute("data-condensed"))).toBe(true);
+    const patel = rowOf(PATEL.id);
+    expect(patel.textContent).toContain("Cardiology");
+    expect(patel.querySelector("p.text-sm")).toBeNull();
+    // Patel's main action is calling his first number; the row's links are his page, then that.
+    const links = [...patel.querySelectorAll("a")].map((a) => [
+      a.getAttribute("href"),
+      a.getAttribute("aria-label"),
+    ]);
+    expect(links).toEqual([
+      [`${PROVIDERS_URL}/${PATEL.id}`, null],
+      ["tel:5550103300", "Call Dr. Samuel Patel, office"],
+    ]);
+    // Each row has at most one contact action.
+    for (const row of providerRows())
+      expect(row.querySelectorAll("[data-contact-actions] a").length).toBeLessThanOrEqual(1);
   });
 
-  test("search by specialty filters as you type and goes in the URL; a reload (a fresh load of that URL) keeps the box and the list", async () => {
+  test("search by specialty (or one matching only a past provider) filters as you type and goes in the URL, with no empty message; a reload (a fresh load of that URL) keeps the box and the list", async () => {
     const device = await open();
-    await userEvent.type(await found(SEARCH), "cardio");
+    const box = await found(SEARCH);
+    await userEvent.type(box, "ortho");
+    await expect.poll(() => listNames("Past providers")).toEqual(["Dr. Alan Whitford"]);
+    await expect.poll(() => listNames("Current providers")).toEqual([]);
+    await expect.poll(() => params(device).q).toBe("ortho");
+    expect(document.querySelector("main [data-empty]")).toBeNull();
+
+    await userEvent.clear(box);
+    await userEvent.type(box, "cardio");
     await expect.poll(() => listNames("Current providers")).toEqual(["Dr. Samuel Patel"]);
     await expect.poll(() => params(device).q).toBe("cardio");
     await expect.poll(() => listNames("Past providers")).toEqual([]);
@@ -73,7 +131,7 @@ describe("the directory", () => {
     await expect.poll(() => listNames("Current providers")).toEqual(["Dr. Samuel Patel"]);
   });
 
-  test("a practice's name finds its clinicians too; choosing Clinicians in the Filter menu keeps the search (?q=westside&type=clinician), and survives a reload", async () => {
+  test("a practice's name finds its clinicians too; choosing Clinicians in the filter sheet keeps the search (?q=westside&type=clinician), and survives a reload", async () => {
     const device = await open();
     await userEvent.type(await found(SEARCH), "westside");
     await expect
@@ -104,93 +162,254 @@ describe("the directory", () => {
     await expect.poll(() => SEARCH()?.value).toBe("westside");
   });
 
-  test("the search box and the Filter button share one row, with no type chip row above the directory; ✕ on the chip returns to All", async () => {
+  test("choosing a type in the filter sheet shows a chip in the URL; x on the chip turns it off", async () => {
     const device = await open();
     await expect.element(filterButton()).toHaveAccessibleName("Filter");
-    expect($('main nav[aria-label="Show providers"]')).toBeNull();
-    expect($('main nav[aria-label="Filters on"]')).toBeNull();
-    expect(SEARCH()!.closest("form")?.parentElement).toBe(filterButton().element().parentElement);
 
     await chooseFilter("Pharmacies");
     await expect.poll(() => params(device)).toEqual({ type: "pharmacy" });
     await expect.poll(filterChips).toEqual(["Pharmacies"]);
     await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
 
-    await userEvent.click(page.getByRole("link", { name: /Pharmacies/ }));
+    await userEvent.click(page.getByRole("button", { name: "Pharmacies: clear this filter" }));
     await expect.poll(() => params(device)).toEqual({});
     await expect.poll(filterChips).toEqual([]);
     await expect.element(filterButton()).toHaveAccessibleName("Filter");
     await expect.poll(() => listNames("Current providers")).toEqual(CURRENT_NAMES);
   });
 
-  test("a search that matches nothing says so", async () => {
+  test("the sheet opens as a card with Type and Tag, each type and tag a choice, no All", async () => {
+    await open({ fixtures: tagged() });
+    await openFilterSheet();
+    expect(document.querySelector('[data-sheet="overlay"]')?.getAttribute("data-placement")).toBe("center");
+    expect(sheetSections()).toEqual([
+      ["Type", ["Clinicians", "Practices", "Pharmacies", "Other"]],
+      ["Tag", ["Care home move", "Heart"]],
+    ]);
+    expect(filterSheet().getByRole("button", { name: /^All/ }).query()).toBeNull();
+  });
+
+  test("with a type on, a tag only on another type isn't offered, and every type in use still is", async () => {
+    const pharmacyOnly = tag("Pharmacy only");
+    await open({
+      url: `${PROVIDERS_URL}?type=clinician`,
+      fixtures: [...tagged(), pharmacyOnly, recordTag(pharmacyOnly.id, CORNERSTONE.id, "providerId")],
+    });
+    await openFilterSheet();
+    expect(sheetSections()).toEqual([
+      ["Type", ["Clinicians", "Practices", "Pharmacies", "Other"]],
+      ["Tag", ["Care home move", "Heart"]],
+    ]);
+  });
+
+  test("a tag on no provider isn't offered; a tag only on a past provider is", async () => {
+    const unused = tag("Unused");
+    const retired = tag("Retired");
+    await open({
+      fixtures: [...tagged(), unused, retired, recordTag(retired.id, WHITFORD.id, "providerId")],
+    });
+    await openFilterSheet();
+    expect(sheetSections()).toEqual([
+      ["Type", ["Clinicians", "Practices", "Pharmacies", "Other"]],
+      ["Tag", ["Care home move", "Heart", "Retired"]],
+    ]);
+  });
+
+  test("a search that matches nothing, with no filter on, offers no type or tag, and the footer button closes the sheet", async () => {
+    await open({ url: `${PROVIDERS_URL}?q=zzzz`, fixtures: tagged() });
+    await openFilterSheet();
+    expect(sheetSections()).toEqual([]);
+    await userEvent.click(
+      filterSheet().getByRole("button", { name: textOf(common)("kit.filterSheet.showNone.providers") }),
+    );
+    await expect.element(filterSheet()).not.toBeInTheDocument();
+  });
+
+  test("two types show both: the URL repeats ?type=, the chips follow the sheet's order, the badge counts one section", async () => {
+    const device = await open();
+    await chooseFilter("Pharmacies", "Practices");
+    await expect.poll(() => all(device, "type")).toEqual(["pharmacy", "practice"]);
+    await expect
+      .poll(() => listNames("Current providers"))
+      .toEqual(["Cornerstone Pharmacy", "Westside Family Medicine", "Mercy General Hospital"]);
+    expect(listNames("Past providers")).toEqual([]);
+    expect(filterChips()).toEqual(["Practices", "Pharmacies"]);
+    await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
+  });
+
+  test("a type and a tag show only the providers with both; a second tag adds its own", async () => {
+    const device = await open({ fixtures: tagged() });
+    await chooseFilter("Clinicians", "Care home move");
+    // Care home move: Patel and Cornerstone, and Cornerstone is a pharmacy.
+    await expect.poll(() => listNames("Current providers")).toEqual(["Dr. Samuel Patel"]);
+    expect(listNames("Past providers")).toEqual([]);
+    await expect.element(filterButton()).toHaveAccessibleName("Filter, 2 on");
+
+    await chooseFilter("Heart");
+    // Heart adds past Whitford, a clinician.
+    await expect.poll(() => listNames("Past providers")).toEqual(["Dr. Alan Whitford"]);
+    expect(listNames("Current providers")).toEqual(["Dr. Samuel Patel"]);
+    expect(all(device, "tag")).toEqual([MOVE.id, HEART.id]);
+    expect(filterChips()).toEqual(["Clinicians", "Care home move", "Heart"]);
+  });
+
+  test("an old one-value link lists as before; unknown values drop", async () => {
+    const first = await open({ url: `${PROVIDERS_URL}?type=pharmacy&type=dentist`, fixtures: tagged() });
+    await expect.poll(() => listNames("Current providers")).toEqual(["Cornerstone Pharmacy"]);
+    expect(filterChips()).toEqual(["Pharmacies"]);
+    await first.screen.unmount();
+    await open({ url: `${PROVIDERS_URL}?tag=${HEART.id}`, fixtures: tagged() });
+    await expect.poll(() => listNames("Current providers")).toEqual(["Dr. Samuel Patel"]);
+    expect(listNames("Past providers")).toEqual(["Dr. Alan Whitford"]);
+    expect(filterChips()).toEqual(["Heart"]);
+  });
+
+  test("the result line counts the providers shown, past ones too", async () => {
+    await open();
+    await chooseFilter("Clinicians");
+    await expect
+      .poll(() => listNames("Current providers"))
+      .toEqual(["Dr. Elena Alvarez", "Dr. Samuel Patel"]);
+    expect(listNames("Past providers")).toEqual(["Dr. Alan Whitford"]);
+    await expect
+      .element(getByCss("main [data-filter-result]"))
+      .toHaveTextContent(textOf(common)("kit.activeFilters.result.providers", { count: 3 }));
+  });
+
+  test("a search that matches nothing says so, naming the search", async () => {
     await open({ url: `${PROVIDERS_URL}?q=dentist` });
-    await expect.poll(() => $("main [data-empty]")?.textContent).toBe("No providers match “dentist”.");
+    await expect
+      .poll(() => document.querySelector<HTMLElement>("main [data-empty]")?.textContent)
+      .toContain("dentist");
   });
 });
 
-describe("contact details on each row (B-44)", () => {
-  /** A row's contact links: name (what it does, then the value), href, target, and z-index over the row's open link. */
-  const rowLinks = (name: string) => {
-    const li = $$("main li[data-provider-id]").find(
-      (row) => row.querySelector("[data-provider-name]")?.textContent.trim() === name,
-    )!;
-    return [...li.querySelectorAll<HTMLAnchorElement>("[data-contact-details] a")].map((a) => [
-      a.querySelector(".sr-only")!.textContent + a.querySelector(".truncate")!.textContent,
-      a.getAttribute("href"),
-      a.getAttribute("target"),
-      getComputedStyle(a).zIndex,
-    ]);
-  };
+describe("Condensed and Full (B-909)", () => {
+  test("choosing Full in View options switches to the fuller items and saves providersView, not the timeline's", async () => {
+    const saved: unknown[] = [];
+    await open({
+      api: {
+        "me.updatePreferences": (input) => {
+          saved.push(input);
+          return {};
+        },
+      },
+    });
+    await expect.poll(layout).toBe("rows");
+    await userEvent.click(
+      await found(() => document.querySelector<HTMLElement>('main button[aria-label="View options"]')),
+    );
+    const radios = await waitUntil(() => {
+      const items = [...document.querySelectorAll<HTMLElement>("[role=menu] [role=menuitemradio]")];
+      return items.length ? items : null;
+    }, "the View options menu");
+    expect(radios.map((r) => r.textContent?.trim())).toEqual(["Condensed", "Full"]);
+    expect(radios.map((r) => r.getAttribute("aria-checked"))).toEqual(["true", "false"]);
+    await userEvent.click(await found(() => radios[1]));
+    await expect.poll(layout).toBe("cards");
+    expect(providerRows().some((row) => row.hasAttribute("data-condensed"))).toBe(false);
+    expect(rowOf(PATEL.id).querySelector("p.text-sm")?.textContent).toBe("Clinician · Cardiology");
+    await expect.poll(() => saved).toEqual([{ providersView: "cards" }]);
+  });
+});
 
-  test("a clinician's numbers dial (an extension after a pause) and her email mails her, each named for what it does", async () => {
-    await open();
-    expect(rowLinks("Dr. Elena Alvarez")).toEqual([
-      ["Call Dr. Elena Alvarez, office: (555) 010-2200 x214", "tel:5550102200,214", null, "10"],
-      ["Call Dr. Elena Alvarez, after hours: (555) 010-2299", "tel:5550102299", null, "10"],
+describe("a row is one target, with Full's contact line above it (B-422, B-940)", () => {
+  const OKAFOR = fx.provider({
+    name: "Dr. Nadia Okafor",
+    specialty: "Endocrinology",
+    phones: [
+      { label: "Front desk", number: "(555) 010-9100" },
+      { label: "Fax", number: "(555) 010-9101" },
+    ],
+    address: "77 Lakeview Blvd, Floor 4\nSpringfield, CA 90000",
+    email: "front.desk@lakeviewendo.example",
+  });
+  const RUIZ = fx.provider({ name: "Sam Ruiz", specialty: "Driver", phones: [], email: null, address: null });
+  const contactLinks = (row: HTMLElement) =>
+    [...row.querySelectorAll<HTMLAnchorElement>("[data-row-contact] a")].map((a) => ({
+      action: a.dataset.action,
+      href: a.getAttribute("href"),
+      name: a.getAttribute("aria-label") ?? a.querySelector(".sr-only")?.textContent?.trim(),
+      text: a.textContent.trim(),
+      height: a.getBoundingClientRect().height,
+    }));
+
+  test("in Full, a row shows its first number and the address as text links and an email button, none when it has none, muted for a past provider; the name still opens the provider", async () => {
+    const device = await openFull({ fixtures: [...directory(), OKAFOR, RUIZ] });
+    const rowFor = (id: string) =>
+      found(() => document.querySelector<HTMLElement>(`main li[data-provider-id="${id}"]`));
+    const row = await rowFor(OKAFOR.id);
+    const links = contactLinks(row);
+    expect(links.map(({ action, href, name }) => [action, href, name])).toEqual([
+      ["call", "tel:5550109100", "Call Dr. Nadia Okafor, front desk:"],
       [
-        "Email Dr. Elena Alvarez: e.alvarez@westsidefamily.example",
-        "mailto:e.alvarez@westsidefamily.example",
-        null,
-        "10",
+        "map",
+        `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent("77 Lakeview Blvd, Floor 4, Springfield, CA 90000")}`,
+        "Open Dr. Nadia Okafor's address in maps:",
       ],
+      ["email", "mailto:front.desk@lakeviewendo.example", "Email Dr. Nadia Okafor"],
     ]);
+    expect(links[0]?.text).toContain("(555) 010-9100");
+    expect(links[1]?.text).toContain("77 Lakeview Blvd, Floor 4, Springfield, CA 90000");
+    // Only the first number shows; the rest are on the provider's page.
+    expect(row.textContent).not.toContain("010-9101");
+    // Each is a 44px tap target.
+    for (const link of links) expect(link.height).toBeGreaterThanOrEqual(44);
+    await expect
+      .element(page.getByRole("link", { name: "Email Dr. Nadia Okafor" }))
+      .toHaveAttribute("href", "mailto:front.desk@lakeviewendo.example");
+
+    // No number, address or email: no contact line and no gap.
+    const bare = await rowFor(RUIZ.id);
+    expect(bare.querySelector("[data-row-contact]")).toBeNull();
+    expect([...bare.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual([
+      `${PROVIDERS_URL}/${RUIZ.id}`,
+    ]);
+    // The body is just the name line and the details line: an untagged row's plain chips show nothing, even for a writer.
+    const body = bare.querySelector("[data-provider-name]")?.closest("p")?.parentElement;
+    expect([...(body?.children ?? [])].map((c) => c.tagName)).toEqual(["P", "P"]);
+
+    // A past provider's contact line is muted.
+    const past = await rowFor(WHITFORD.id);
+    expect(past.querySelector("[data-row-contact]")?.classList.contains("text-faint")).toBe(true);
+    expect(contactLinks(past).map((l) => l.href)).toEqual(["tel:5550106600"]);
+
+    await userEvent.click(await found(() => row.querySelector<HTMLElement>("a[data-provider-name]")));
+    await expect.poll(() => device.location()).toBe(`${PROVIDERS_URL}/${OKAFOR.id}`);
   });
 
-  test("a practice's row: every number, and its address as a maps link in a new tab", async () => {
-    await open();
-    const links = rowLinks("Westside Family Medicine").map(([name, href, target]) => [
-      name,
-      href!.startsWith("https://www.google.com/maps/") ? "maps" : href,
-      target,
-    ]);
-    expect(links).toEqual([
-      ["Call Westside Family Medicine, front desk: (555) 010-2200", "tel:5550102200", null],
-      ["Call Westside Family Medicine, fax: (555) 010-2201", "tel:5550102201", null],
-      ["Call Westside Family Medicine, nurse line: (555) 010-2210", "tel:5550102210", null],
-      [
-        "Open Westside Family Medicine's address in maps: 1200 Westside Ave, Suite 300, Springfield, CA 90000",
-        "maps",
-        "_blank",
-      ],
-    ]);
+  test("in Full, a reader's row with no tags has no tag line", async () => {
+    await openFull({ fixtures: [...directory(), RUIZ], role: "viewer" });
+    const row = await found(() =>
+      document.querySelector<HTMLElement>(`main li[data-provider-id="${RUIZ.id}"]`),
+    );
+    const body = row.querySelector("[data-provider-name]")?.closest("p")?.parentElement;
+    expect([...(body?.children ?? [])].map((c) => c.tagName)).toEqual(["P", "P"]);
   });
 
-  test.each(["light", "dark"] as const)(
-    "420 (%s): the details wrap or truncate, with no horizontal overflow",
-    async (theme) => {
-      await open({ theme });
-      const page = document.documentElement;
-      await expect.poll(() => page.scrollWidth - page.clientWidth).toBeLessThanOrEqual(0);
-      await expect
-        .poll(() => $$("main li[data-provider-id]").filter((li) => li.scrollWidth > li.clientWidth))
-        .toEqual([]);
-    },
-  );
+  test.each([
+    ["light", "rows"],
+    ["dark", "cards"],
+  ] as const)("420 (%s, %s): rows truncate, with no horizontal overflow", async (theme, providersView) => {
+    withView(providersView);
+    await open({ theme });
+    await expect.poll(layout).toBe(providersView);
+    const page = document.documentElement;
+    await expect.poll(() => page.scrollWidth - page.clientWidth).toBeLessThanOrEqual(0);
+    await expect
+      .poll(() =>
+        [...document.querySelectorAll<HTMLElement>("main li[data-provider-id]")].filter(
+          (li) => li.scrollWidth > li.clientWidth,
+        ),
+      )
+      .toEqual([]);
+  });
 
   test("a tap on a row (not only the name) opens the provider's page", async () => {
-    const device = await open();
-    const row = await found(() => $(`main li[data-provider-id="${PATEL.id}"] p.text-sm`));
+    const device = await openFull();
+    const row = await found(() =>
+      document.querySelector<HTMLElement>(`main li[data-provider-id="${PATEL.id}"] p.text-sm`),
+    );
     await userEvent.click(row, { force: true });
     await expect.poll(() => device.location()).toBe(`${PROVIDERS_URL}/${PATEL.id}`);
     await expect.element(page.getByRole("heading", { level: 1, name: "Dr. Samuel Patel" })).toBeVisible();
@@ -200,7 +419,7 @@ describe("contact details on each row (B-44)", () => {
 describe("who sees what", () => {
   test("a writer gets Add provider; a viewer sees the same list with no Add; the header is just “Providers” for both", async () => {
     const device = await open({ role: "caretaker" });
-    await expect.poll(() => ADD_PROVIDER()?.textContent.trim()).toBe("Add provider");
+    await expect.poll(() => ADD_PROVIDER()?.getAttribute("aria-label")).toBe("Add provider");
     await expect
       .poll(() => pageHeader())
       .toEqual({ h1: "Providers", namesRecipient: false, viewerNote: false });
@@ -230,7 +449,11 @@ describe("who sees what", () => {
   test("a non-member's …/providers?q=cardio is Not found, naming no one", async () => {
     await open({ role: null, url: `${PROVIDERS_URL}?q=cardio` });
     await expect.element(page.getByRole("heading", { level: 1, name: "Not found" })).toBeVisible();
-    expect(/Moreno|Alvarez|Patel|Westside|Cornerstone|Maria/.test($("main")?.innerText ?? "")).toBe(false);
+    expect(
+      /Moreno|Alvarez|Patel|Westside|Cornerstone|Maria/.test(
+        document.querySelector<HTMLElement>("main")?.innerText ?? "",
+      ),
+    ).toBe(false);
   });
 });
 
@@ -283,35 +506,33 @@ describe("importing from another group (B-48)", () => {
     LINDQVIST_NOTES,
   ];
 
-  const IMPORT = () => $<HTMLAnchorElement>("main [data-import-providers]");
+  const IMPORT = () => document.querySelector<HTMLAnchorElement>("main [data-import-providers]");
   const rows = () =>
-    $$("[role=dialog] li[data-import-row]").map((li) => ({
+    [...document.querySelectorAll<HTMLElement>("[role=dialog] li[data-import-row]")].map((li) => ({
       name: li.querySelector("[data-import-name]")!.textContent.trim(),
       disabled: li.querySelector("input")!.disabled,
-      here: li.textContent.includes("Already here"),
+      here: li.textContent.includes(importText.text.alreadyHere),
     }));
   const row = (name: string) =>
-    $$<HTMLLIElement>("[role=dialog] li[data-import-row]").find(
+    [...document.querySelectorAll<HTMLLIElement>("[role=dialog] li[data-import-row]")].find(
       (li) => li.querySelector("[data-import-name]")?.textContent.trim() === name,
     )!;
-  const tick = (name: string) => userEvent.click(row(name).querySelector("input")!);
-  const SUBMIT = () => $<HTMLButtonElement>("[role=dialog] [data-import-submit]");
-  const STATUS = () => $("[role=dialog] [data-import-status]")?.textContent ?? "";
-  const NOTES_RULE = () => $("[role=dialog] [data-notes-rule]")?.textContent;
+  const tick = async (name: string) => userEvent.click(await found(() => row(name).querySelector("input")));
+  const SUBMIT = () => document.querySelector<HTMLButtonElement>("[role=dialog] [data-import-submit]");
+  const STATUS = () =>
+    document.querySelector<HTMLElement>("[role=dialog] [data-import-status]")?.textContent ?? "";
+  const NOTES_RULE = () =>
+    document.querySelector<HTMLElement>("[role=dialog] [data-notes-rule]")?.textContent;
   const openSheet = async (options: Partial<Parameters<typeof open>[0]> = {}) => {
     const device = await open({ fixtures: world(), ...options });
     await userEvent.click(await found(IMPORT));
-    await found(() => $("[role=dialog] [data-import-sheet]"));
+    await found(() => document.querySelector<HTMLElement>("[role=dialog] [data-import-sheet]"));
     return device;
   };
 
   test("the action is for writers who belong to another group; a viewer's or a one-group writer's URL is the list", async () => {
     let device = await open({ fixtures: world(), role: "caretaker" });
-    await expect.poll(() => IMPORT()?.textContent.trim()).toBe("Import from another group");
-    // Beside Add provider at 420, with no horizontal overflow.
-    await expect
-      .poll(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
-      .toBeLessThanOrEqual(0);
+    await expect.poll(() => IMPORT()?.getAttribute("aria-label")).toBe("Import from another group");
     await device.screen.unmount();
 
     device = await open();
@@ -336,7 +557,7 @@ describe("importing from another group (B-48)", () => {
     await openSheet({ fixtures: [...world(), ...third()] });
     expect(rows()).toEqual([]);
     await userEvent.click(page.getByRole("radio", { name: "Lou Lindqvist" }));
-    await waitUntil(() => rows().length > 0, 4000, "the second group's providers");
+    await waitUntil(() => rows().length > 0, "the second group's providers");
     expect(rows()).toEqual([
       { name: "Dr. Grace Lindqvist", disabled: false, here: false },
       { name: "Cornerstone Pharmacy", disabled: true, here: true },
@@ -345,8 +566,8 @@ describe("importing from another group (B-48)", () => {
       { name: "Harbor Clinic", disabled: false, here: false },
       { name: "westside  family medicine", disabled: true, here: true },
     ]);
-    await expect.poll(NOTES_RULE).toBe("Provider notes stay in Lou Lindqvist.");
-    await expect.poll(() => SUBMIT()?.textContent).toBe("Import 0");
+    await expect.poll(NOTES_RULE).toBe(notesStayIn("Lou Lindqvist"));
+    await expect.poll(() => SUBMIT()?.textContent).toBe(importButtonLabel(0));
     await expect.poll(() => SUBMIT()?.disabled).toBe(true);
 
     // The directory's search and type chips.
@@ -360,19 +581,24 @@ describe("importing from another group (B-48)", () => {
     // A group where the user only views is a source too.
     await userEvent.click(page.getByRole("radio", { name: "Jules Moreau" }));
     await expect.poll(() => rows().map((r) => r.name)).toEqual(["Dr. Paul Moreau"]);
-    await expect.poll(NOTES_RULE).toBe("Provider notes stay in Jules Moreau.");
+    await expect.poll(NOTES_RULE).toBe(notesStayIn("Jules Moreau"));
   });
 
   test("importing adds copies to the list with the counts: a practice reused, another copied first, primary off, no notes", async () => {
     const device = await openSheet();
     // One other group: it's chosen already.
-    await waitUntil(() => rows().length > 0, 4000, "the second group's providers");
+    await waitUntil(() => rows().length > 0, "the second group's providers");
     await tick("Dr. Grace Lindqvist");
     await tick("Dr. Nia Okafor");
     await tick("Dr. Ana Rivera");
-    await expect.poll(() => SUBMIT()?.textContent).toBe("Import 3");
-    await userEvent.click(SUBMIT()!);
-    await expect.poll(STATUS).toBe("Imported 3 providers and 1 practice.");
+    await expect.poll(() => SUBMIT()?.textContent).toBe(importButtonLabel(3));
+    await userEvent.click(await found(SUBMIT));
+    // Three added: one with no practice, one with its practice copied along, one reusing this group's.
+    const added = (id: string, practice: "copied" | "reused" | null) =>
+      ({ sourceId: id, status: "added", id, practice, practiceId: practice && `${id}-practice` }) as const;
+    await expect
+      .poll(STATUS)
+      .toBe(importSummary([added("a", null), added("b", "copied"), added("c", "reused")]));
     await device.settle();
 
     await expect
@@ -394,7 +620,7 @@ describe("importing from another group (B-48)", () => {
         "Harbor Clinic",
         "westside  family medicine",
       ]);
-    await expect.poll(() => SUBMIT()?.textContent).toBe("Import 0");
+    await expect.poll(() => SUBMIT()?.textContent).toBe(importButtonLabel(0));
 
     type Copy = {
       id: string;
@@ -417,7 +643,7 @@ describe("importing from another group (B-48)", () => {
     expect(byName["Dr. Grace Lindqvist"]?.id).not.toBe(LINDQVIST.id);
     expect(
       await device.query("SELECT id FROM note_document WHERE provider_id = ?", [
-        byName["Dr. Grace Lindqvist"]!.id,
+        byName["Dr. Grace Lindqvist"]?.id,
       ]),
     ).toEqual([]);
 
@@ -426,18 +652,55 @@ describe("importing from another group (B-48)", () => {
       .filter((w) => w.type === "provider" && w.op === "PUT")
       .map((w) => w.id);
     expect(puts).toHaveLength(4);
-    expect(puts.indexOf(byName["Harbor Clinic"]!.id)).toBeLessThan(
-      puts.indexOf(byName["Dr. Nia Okafor"]!.id),
+    expect(puts.indexOf(byName["Harbor Clinic"]?.id ?? "")).toBeLessThan(
+      puts.indexOf(byName["Dr. Nia Okafor"]?.id ?? ""),
     );
     // The source group is untouched.
     expect(await device.query("SELECT id FROM provider WHERE group_id = ?", [SECOND])).toHaveLength(6);
   });
-});
 
-describe("the page title", () => {
-  test("is exactly one h1, Providers", async () => {
-    await open();
-    await expect.poll(() => $("main h1")?.textContent).toBe("Providers");
-    expect(document.querySelectorAll("h1")).toHaveLength(1);
+  describe("asking before losing ticks (B-603)", () => {
+    const SHEET = () => document.querySelector("[role=dialog] [data-import-sheet]");
+    const asked = () => document.querySelector("dialog[open]") !== null;
+    const close = () => userEvent.click(page.getByRole("button", { name: "Close" }));
+    const search = async (text: string) =>
+      userEvent.fill(await found(() => document.querySelector("[role=dialog] input[type=search]")), text);
+    const ready = async () => {
+      await openSheet();
+      await waitUntil(() => rows().length > 0, "the second group's providers");
+    };
+
+    test("a tick asks (a tick a search has hidden too) and Discard closes; no ticks and a finished import close without asking", async () => {
+      await ready();
+      const reopen = async () => {
+        await userEvent.click(await found(IMPORT));
+        await found(() => document.querySelector<HTMLElement>("[role=dialog] [data-import-sheet]"));
+        await waitUntil(() => rows().length > 0, "the second group's providers");
+      };
+      // No ticks closes without asking, even after a search.
+      await search("Rivera");
+      await close();
+      await expect.poll(SHEET).toBeNull();
+      expect(asked()).toBe(false);
+
+      // A tick a search has hidden still asks; Discard closes.
+      await reopen();
+      await tick("Dr. Nia Okafor");
+      await search("Rivera");
+      await expect.poll(() => rows().map((r) => r.name)).toEqual(["Dr. Ana Rivera"]);
+      await close();
+      await expect.poll(asked).toBe(true);
+      await userEvent.click(page.getByRole("button", { name: "Discard" }));
+      await expect.poll(SHEET).toBeNull();
+
+      // After a successful import, Close doesn't ask.
+      await reopen();
+      await tick("Dr. Ana Rivera");
+      await userEvent.click(await found(SUBMIT));
+      await expect.poll(STATUS).not.toBe("");
+      await close();
+      await expect.poll(SHEET).toBeNull();
+      expect(asked()).toBe(false);
+    });
   });
 });

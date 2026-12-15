@@ -14,8 +14,10 @@ import {
   todoService,
   timelineEntryModel,
   timelineEntryService,
+  userService,
 } from "@caretook/data";
-import { addDays, dayInZone, memberCalendarSettingSchema, zonedInstant } from "@caretook/data/schema";
+import { calendar, emails } from "@caretook/data/i18n/server";
+import { DETAILS_CONSENT_VERSION, memberCalendarSettingSchema } from "@caretook/data/schema";
 import { randomUUID } from "node:crypto";
 import { eq, inArray } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -23,8 +25,9 @@ import { createGroup, createUser, ok, system } from "../../data/test/fixtures";
 import { deliverDue } from "./outbox";
 import { handleReminderUnsubscribe, sweepReminders } from "./reminders";
 import { createMemorySender } from "./senders";
+import { addDays, dayInZone, zonedInstant } from "@caretook/data/domain";
 
-// The reminder sweep (appointments-2 slice 6) on the test database, with the
+// The reminder sweep on the test database, with the
 // memory sender: a send goes once however often the cron runs, a moved
 // visit sends again, the wording is generic until a member consents, a
 // suppressed address is skipped, the unsubscribe link turns reminders off,
@@ -97,7 +100,54 @@ const sweep = async (now: Date) => {
 
 const to = (sent: OutgoingMessage[], email: string) => sent.filter((m) => m.to === email);
 
+type Text = { readonly [key: string]: string | Text };
+/** A namespace's sentences, cut at their placeholders: English a Spanish email may not show. */
+const pieces = (text: Text): string[] =>
+  Object.values(text).flatMap((value) =>
+    typeof value === "string"
+      ? value
+          .split(/\{\{\w+\}\}/)
+          .map((piece) => piece.trim())
+          .filter((piece) => piece.length >= 4)
+      : pieces(value),
+  );
+
 describe("sweepReminders", { timeout: 30_000 }, () => {
+  it("writes a member's reminder in their saved language, calendar text included", async () => {
+    const { ana, ben, group, remindersOn, addAppointment } = await setup();
+    ok(await userService.updateOwnPreferences(ana.ctx, { language: "es" }));
+    const details = { detailsConsent: true, detailsConsentVersion: DETAILS_CONSENT_VERSION };
+    await remindersOn(ana, { reminderLeads: [60], ...details });
+    await remindersOn(ben, { reminderLeads: [60], ...details });
+    const visit = await addAppointment();
+    const provider = ok(
+      await providerService.create(ana.ctx, {
+        groupId: group.id,
+        type: "clinician",
+        name: "Dr. Rivera Example",
+      }),
+    );
+    ok(
+      await entryProviderService.link(ana.ctx, {
+        groupId: group.id,
+        entryId: visit.id,
+        providerId: provider!.id,
+      }),
+    );
+
+    const { sent } = await sweep(HOUR_BEFORE);
+    const [spanish] = to(sent, ana.user.email);
+    const [english] = to(sent, ben.user.email);
+    expect(english?.html).toMatch(/<html[^>]*\slang="en"/);
+    expect(spanish?.html).toMatch(/<html[^>]*\slang="es"/);
+    expect(spanish?.text).toContain("Riverside Clinic");
+    expect(spanish?.text).toContain("Dr. Rivera Example");
+    const all = `${spanish!.subject}\n${spanish!.text}`;
+    // No English sentence, the calendar's "Event for", "With" and "AM" included.
+    for (const piece of [...pieces(emails.text), ...pieces(calendar.text)]) expect(all).not.toContain(piece);
+    expect(all).not.toMatch(/\b[AP]M\b/);
+  });
+
   it("sends each reminder once, however often or late the cron runs", async () => {
     const { ana, remindersOn, addAppointment } = await setup();
     await remindersOn(ana);
@@ -118,6 +168,19 @@ describe("sweepReminders", { timeout: 30_000 }, () => {
     await sweep(plus(EVENING_BEFORE, -1));
     const late = to((await sweep(plus(EVENING_BEFORE, 5 * 60))).sent, ana.user.email);
     expect(late).toHaveLength(1);
+  });
+
+  it("queues a reminder that expires when its event starts", async () => {
+    const { ana, remindersOn, addAppointment } = await setup();
+    await remindersOn(ana, { reminderLeads: [60] });
+    await addAppointment();
+
+    const res = await sweepReminders(HOUR_BEFORE, { deliver: false });
+    if (isError(res)) throw new Error(String(res.code));
+    const rows = await getDb().select().from(outbox).where(inArray(outbox.id, res.ids));
+    const mine = rows.filter((row) => row.recipient === ana.user.email);
+    expect(mine).toHaveLength(1);
+    expect(new Date(mine[0]?.expiresAt ?? 0).toISOString()).toBe(NINE.toISOString());
   });
 
   it("sends again when a visit moves, and nothing once it's cancelled", async () => {
@@ -161,21 +224,28 @@ describe("sweepReminders", { timeout: 30_000 }, () => {
     );
 
     const [generic] = to((await sweep(HOUR_BEFORE)).sent, ana.user.email);
-    expect(generic?.subject).toMatch(/^Appointment for Pat Example · .+ · 9:00–10:00$/);
+    expect(generic?.subject).toMatch(/^Event for Edith Example · \w{3}, \w{3} \d+ · 9:00–10:00 AM P[SD]T$/);
     for (const part of [generic!.subject, generic!.text, generic!.html]) {
       expect(part).not.toContain("Dialysis");
       expect(part).not.toContain("Riverside");
       expect(part).not.toContain("Rivera");
     }
+    expect(generic!.text).toMatch(/9:00–10:00 AM P[SD]T/);
+    expect(generic!.html).toMatch(/9:00–10:00 AM P[SD]T/);
     expect(generic!.text).toContain(`/app/groups/${group.id}/entries/${visit.id}`);
     expect(generic!.headers).toMatchObject({ "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" });
 
     // With consent: the title, place and provider.
-    ok(await calendarSettingService.update(ana.ctx, group.id, { detailsConsent: true }));
+    ok(
+      await calendarSettingService.update(ana.ctx, group.id, {
+        detailsConsent: true,
+        detailsConsentVersion: DETAILS_CONSENT_VERSION,
+      }),
+    );
     const moved = plus(NINE, 30);
     ok(await timelineEntryService.update(ana.ctx, visit.id, { occurredAt: moved.toISOString() }));
     const [detailed] = to((await sweep(plus(moved, -60))).sent, ana.user.email);
-    expect(detailed?.subject).toContain("Appointment for Pat Example: Dialysis");
+    expect(detailed?.subject).toContain("Event for Edith Example: Dialysis");
     expect(detailed!.text).toContain("At Riverside Clinic");
     expect(detailed!.text).toContain("With Dr. Rivera Example");
 
@@ -190,6 +260,37 @@ describe("sweepReminders", { timeout: 30_000 }, () => {
     );
     const [forbidden] = to((await sweep(plus(later, -60))).sent, ana.user.email);
     expect(forbidden?.subject).not.toContain("Dialysis");
+  });
+
+  it("is generic when the consent wording changed, until the member agrees again", async () => {
+    const { ana, group, remindersOn, addAppointment } = await setup();
+    await remindersOn(ana, {
+      reminderLeads: [60],
+      detailsConsent: true,
+      detailsConsentVersion: DETAILS_CONSENT_VERSION,
+    });
+    const visit = await addAppointment();
+    await getDb()
+      .update(memberCalendarSettingSchema)
+      .set({ detailsConsentVersion: "2020-01-01" })
+      .where(eq(memberCalendarSettingSchema.userId, ana.user.id));
+
+    const [stale] = to((await sweep(HOUR_BEFORE)).sent, ana.user.email);
+    for (const part of [stale!.subject, stale!.text, stale!.html]) {
+      expect(part).not.toContain("Dialysis");
+      expect(part).not.toContain("Riverside");
+    }
+
+    ok(
+      await calendarSettingService.update(ana.ctx, group.id, {
+        detailsConsent: true,
+        detailsConsentVersion: DETAILS_CONSENT_VERSION,
+      }),
+    );
+    const moved = plus(NINE, 30);
+    ok(await timelineEntryService.update(ana.ctx, visit.id, { occurredAt: moved.toISOString() }));
+    const [agreed] = to((await sweep(plus(moved, -60))).sent, ana.user.email);
+    expect(agreed?.subject).toContain("Event for Edith Example: Dialysis");
   });
 
   it("sends nothing for a stored future note", async () => {
@@ -238,7 +339,7 @@ describe("sweepReminders", { timeout: 30_000 }, () => {
         .sort(),
     ).toEqual(["appointmentReminder", "todoDue"]);
     const todo = to(sent, ben.user.email).find((m) => m.name === "todoDue");
-    expect(todo?.subject).toMatch(/^Todo for Pat Example · .+ · 9:00$/);
+    expect(todo?.subject).toMatch(/^Todo for Edith Example · \w{3}, \w{3} \d+ · 9:00 AM P[SD]T$/);
     expect(todo?.text).not.toContain("prescription");
     // Cy's was queued and then skipped, not sent.
     expect(to(sent, cy.user.email)).toEqual([]);
@@ -246,6 +347,33 @@ describe("sweepReminders", { timeout: 30_000 }, () => {
     expect(rows.filter((r) => r.recipient === cy.user.email).map((r) => [r.status, r.lastError])).toEqual([
       ["skipped", "suppressed"],
     ]);
+  });
+
+  it("reminds a subtask's assignee: subtasks leave calendars, not reminders", async () => {
+    const { ana, ben, group, remindersOn } = await setup();
+    await remindersOn(ben, { reminderLeads: [60] });
+    const parent = ok(
+      await todoService.create(ana.ctx, {
+        groupId: group.id,
+        title: "Get the house ready",
+        assigneeId: ana.user.id,
+        dueOn: addDays(DAY, 1),
+      }),
+    )!;
+    const step = ok(
+      await todoService.create(ana.ctx, {
+        groupId: group.id,
+        parentId: parent.id,
+        title: "Fit the grab bar",
+        assigneeId: ben.user.id,
+        dueOn: DAY,
+        dueTime: "09:00",
+      }),
+    )!;
+
+    const mine = to((await sweep(HOUR_BEFORE)).sent, ben.user.email);
+    expect(mine.map((m) => m.name)).toEqual(["todoDue"]);
+    expect(mine[0]!.text).toContain(`/app/groups/${group.id}/todos/${step.id}`);
   });
 
   it("turns reminders off from the email's unsubscribe link", async () => {
@@ -264,7 +392,9 @@ describe("sweepReminders", { timeout: 30_000 }, () => {
     expect(asked.status).toBe(200);
     expect(await asked.text()).toContain('<form method="post">');
     expect(ok(await calendarSettingService.get(ana.ctx, group.id)).remindersOn).toBe(true);
-    const forged = `${token.slice(0, -2)}xx`;
+    // Change the signature's first character: every bit of it counts (the last one carries only 4).
+    const sigAt = token.lastIndexOf(".") + 1;
+    const forged = `${token.slice(0, sigAt)}${token[sigAt] === "A" ? "B" : "A"}${token.slice(sigAt + 1)}`;
     expect((await handleReminderUnsubscribe(new Request(url, { method: "POST" }), forged)).status).toBe(404);
 
     // A mail app's one-click POST turns them off; the 1 h reminder doesn't come.
@@ -276,6 +406,13 @@ describe("sweepReminders", { timeout: 30_000 }, () => {
     expect(await res.text()).toContain("Reminder emails are off");
     expect(ok(await calendarSettingService.get(ana.ctx, group.id)).remindersOn).toBe(false);
     expect(to((await sweep(HOUR_BEFORE)).sent, ana.user.email)).toEqual([]);
+
+    // The pages are in the member's saved language.
+    ok(await userService.updateOwnPreferences(ana.ctx, { language: "es" }));
+    const inSpanish = await (
+      await handleReminderUnsubscribe(new Request(url, { method: "GET" }), token)
+    ).text();
+    expect(inSpanish).toContain('<html lang="es">');
   });
 
   it("sends nothing to someone who left the group", async () => {

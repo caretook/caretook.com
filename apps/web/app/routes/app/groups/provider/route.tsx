@@ -1,24 +1,26 @@
 import type { Route } from "./+types/route";
-import type { ShouldRevalidateFunctionArgs } from "react-router";
 import type { ProviderRow } from "~/lib/providers/providers.sync";
 
-import { Pencil } from "lucide-react";
+import { providers } from "@caretook/data/i18n";
+import { canTagRecord } from "@caretook/data/schema";
 import { useState } from "react";
-import { Link } from "react-router";
 import { EditorAvatars, LiveNotesEditor } from "~/components/notes";
+import { QuickTags, useRecordTags } from "~/components/tags";
 import { LinkedTodos } from "~/components/todos";
-import { BackLink, Page, Section } from "~/components/ui";
+import { BackLink, Message, Notice, Page, Section, useLostFocus } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
-import { PROVIDER_SHEET_STATE } from "~/lib/providers/providerSheetLink";
+import { pageTitle } from "~/lib/app-shell/pageTitle";
+import { useText } from "~/lib/i18n/useText";
+import { useRecordView } from "~/lib/core/recentlyViewed";
 import { sessionContext } from "~/lib/auth/session";
 import { getSync, useLiveQuery } from "~/lib/sync";
 import { providerQuery, toProvider } from "~/lib/providers/providers.sync";
 import { useMentionProviders } from "~/lib/providers/mentionProviders.sync";
 import { ContactList } from "./ContactList";
-import { CopyToGroup } from "./CopyToGroup";
 import { LinkedEntries } from "./LinkedEntries";
 import { loadProvider } from "./loadProvider";
+import { ProviderActions } from "./ProviderActions";
 import { ProviderConditions } from "./ProviderConditions";
 import { ProviderHeader } from "./ProviderHeader";
 import { ProviderMedications } from "./ProviderMedications";
@@ -32,7 +34,7 @@ import { useProviderNotes } from "./useProviderNotes";
 // is the provider's), created on the first real change.
 
 export function meta({ loaderData }: Route.MetaArgs) {
-  return [{ title: loaderData ? `${loaderData.provider.name} · Caretook` : "Caretook" }];
+  return [{ title: pageTitle(loaderData?.provider.name) }];
 }
 
 export async function clientLoader({ params, context }: Route.ClientLoaderArgs) {
@@ -41,11 +43,7 @@ export async function clientLoader({ params, context }: Route.ClientLoaderArgs) 
   return loadProvider(db, params.groupId, params.providerId);
 }
 
-/** Live queries keep the page current, so submissions need no reload. */
-export function shouldRevalidate({ formMethod, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
-  if (formMethod) return false;
-  return defaultShouldRevalidate;
-}
+export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function Provider(props: Route.ComponentProps) {
   // Another provider is another page (and another document): start fresh.
@@ -54,8 +52,9 @@ export default function Provider(props: Route.ComponentProps) {
 
 function ProviderPage({ loaderData, params }: Route.ComponentProps) {
   const { groupId, providerId } = params;
+  const t = useText(providers);
   // Live: a role changed on another device shows without a reload.
-  const { canWrite, displayName } = useGroup();
+  const { canWrite, displayName, role, userId } = useGroup();
   const [copyStatus, setCopyStatus] = useState("");
   // Read once: after sign-out closes the database, this page may render once more before it goes.
   const [db] = useState(getSync);
@@ -67,6 +66,14 @@ function ProviderPage({ loaderData, params }: Route.ComponentProps) {
   const live = rows[0] ? toProvider(rows[0]) : null;
   const provider = live ?? loaderData.provider;
   const deleted = !live || !!live.deletedAt || live.groupId !== groupId;
+  // Deleted by someone else: focus that was on what goes with it goes to the notice.
+  const deletedNotice = useLostFocus(deleted);
+  // Recently viewed (B-947): the todo link box suggests it.
+  useRecordView(userId, "provider", deleted ? null : providerId);
+  // Tags: plain chips for every role; Manage tags in the ⋯ for whoever may tag it.
+  const tags = useRecordTags("provider", providerId);
+  const mayTag =
+    !deleted && canTagRecord(role, { target: "provider", createdBy: provider.createdBy }, userId);
 
   const { ensureSaved, saveError } = useProviderNotes(providerId, loaderData.hasDocument);
   // The group's providers, for mentions in the notes (chips only: nothing links here).
@@ -75,47 +82,49 @@ function ProviderPage({ loaderData, params }: Route.ComponentProps) {
   return (
     <Page bands>
       <Section>
-        <BackLink to={directoryUrl} label="Providers" />
+        <BackLink to={directoryUrl} label={t("title")} />
 
         <ProviderHeader
           provider={provider}
+          tags={
+            !deleted &&
+            tags.length > 0 && (
+              <QuickTags
+                target="provider"
+                recordId={providerId}
+                label={provider.name}
+                createdBy={provider.createdBy}
+                max={null}
+                tags={tags}
+                readOnly
+                className="mt-1"
+              />
+            )
+          }
           editors={
             !deleted && <EditorAvatars documentId={providerId} groupId={groupId} viewerId={db.userId} />
           }
           actions={
-            canWrite &&
+            (canWrite || mayTag) &&
             !deleted && (
-              <>
-                <CopyToGroup provider={provider} groupName={displayName} onResult={setCopyStatus} />
-                <Link
-                  to={appUrls.editProvider(groupId, providerId)}
-                  // Closing the sheet goes back here.
-                  state={PROVIDER_SHEET_STATE}
-                  prefetch="render"
-                  className="btn btn-ghost btn-sm gap-1"
-                  data-edit-provider
-                >
-                  <Pencil className="size-4" aria-hidden="true" />
-                  Edit
-                </Link>
-              </>
+              <ProviderActions
+                provider={provider}
+                canEdit={canWrite}
+                groupName={displayName}
+                onCopied={setCopyStatus}
+              />
             )
           }
         />
 
-        <p role="status" className="text-sm empty:hidden" data-copy-status>
-          {copyStatus}
-        </p>
+        <Message data-copy-status="">{copyStatus}</Message>
       </Section>
 
       {deleted ? (
         <Section>
-          <div role="alert" className="alert">
-            <span>This provider was deleted.</span>
-            <Link to={directoryUrl} className="btn btn-sm">
-              Back to providers
-            </Link>
-          </div>
+          <Notice ref={deletedNotice} tone="error" action={{ label: t("page.back"), to: directoryUrl }}>
+            {t("page.deleted")}
+          </Notice>
         </Section>
       ) : (
         <>
@@ -128,22 +137,14 @@ function ProviderPage({ loaderData, params }: Route.ComponentProps) {
           <LinkedTodos link={{ providerId }} band />
 
           <Section
-            title="Notes"
+            title={t("page.notes")}
             id="notes"
-            description={
-              canWrite
-                ? "Shared with the care group: parking, who to ask for, anything worth knowing."
-                : "Shared with the care group. You can view these notes."
-            }
+            description={canWrite ? t("page.notesHint") : t("page.notesHintViewer")}
           >
-            {saveError && (
-              <p role="alert" className="text-error text-sm">
-                {saveError}
-              </p>
-            )}
+            {saveError && <Message tone="error">{saveError}</Message>}
             <LiveNotesEditor
               key={providerId}
-              label={`Notes on ${provider.name}`}
+              label={t("page.notesLabel", { name: provider.name })}
               db={db}
               documentId={providerId}
               groupId={groupId}

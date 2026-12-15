@@ -8,6 +8,11 @@
     "./schema": "./src/db/schema/index.ts",
     "./errors": "./src/errors/index.ts",
     "./permissions": "./src/permissions/index.ts",
+    "./domain": "./src/domain/index.ts",
+    "./i18n": "./src/i18n/index.ts",
+    "./i18n/server": "./src/i18n/server.ts",
+    "./labels/*": "./src/i18n/en/labels/*.ts",
+    "./language": "./src/db/schema/app-shell/language.ts",
     "./series": "./src/db/schema/appointments/series.ts"
   },
   "scripts": {
@@ -17,6 +22,7 @@
     "datastore:seed": "tsx scripts/seed.ts",
     "datastore:clear": "tsx scripts/clear.ts",
     "datastore:reset:staging": "tsx scripts/resetStaging.ts",
+    "datastore:reset:onboarding": "tsx scripts/resetOnboarding.ts",
     "datastore:powersync": "tsx scripts/powersync.ts",
     "datastore:studio": "drizzle-kit studio",
     "admin:grant": "tsx scripts/adminGrant.ts",
@@ -26,22 +32,27 @@
     "calendar:google-smoke": "tsx scripts/googleSmoke.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-kms": "3.1188.0",
+    "@aws-sdk/credential-provider-web-identity": "3.972.94",
     "@googleapis/calendar": "20.2.0",
-    "drizzle-orm": "^0.45.4",
-    "drizzle-zod": "^0.8.3",
+    "@vercel/blob": "2.9.0",
+    "@vercel/functions": "3.11.3",
+    "drizzle-orm": "0.45.4",
+    "drizzle-zod": "0.8.3",
     "google-auth-library": "11.3.4",
-    "pg": "^8.23.1",
+    "i18next": "27.2.10",
+    "pg": "8.23.1",
     "rrule": "2.8.1",
-    "typescript-errors": "^1.1.1",
+    "typescript-errors": "1.1.1",
     "yjs": "13.6.33",
-    "zod": "^4.6.7"
+    "zod": "4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^24.19.2",
-    "@types/pg": "^8.23.1",
+    "@types/node": "24.19.2",
+    "@types/pg": "8.23.1",
     "better-auth": "1.7.25",
-    "drizzle-kit": "^0.31.11",
-    "tsx": "^4.23.15",
-    "typescript": "^5.9.3"
+    "drizzle-kit": "0.31.11",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3"
   }
 }

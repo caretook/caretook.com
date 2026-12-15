@@ -121,7 +121,13 @@ describe("field-limited reads", () => {
 
   it("selects hidden user columns only for whole rows", () => {
     const limited = limitedSelection("userSchema", "read", member);
-    expect(limited && [...limited.visible].sort()).toEqual(["id", "image", "name"]);
+    expect(limited && [...limited.visible].sort()).toEqual([
+      "avatarColor",
+      "avatarIcon",
+      "id",
+      "image",
+      "name",
+    ]);
     expect(limited?.columns).toMatchObject({ email: false, role: false, preferences: false });
     expect(limited?.columns).not.toHaveProperty("name");
     expect(Object.keys(limited?.extras ?? {})).toContain(WHOLE_ROW_KEY);
@@ -139,7 +145,7 @@ describe("field-limited reads", () => {
     });
     const byName = generateQueryWhere("userSchema", "read", {
       authUser: member,
-      filter: { name: { type: "eq", value: "Pat" } },
+      filter: { name: { type: "eq", value: "Edie" } },
     });
     if (isError(where) || !where || isError(byName) || !byName) throw new Error("no where");
     // The owned rule appears twice: once in the scope, once as the whole-row condition.

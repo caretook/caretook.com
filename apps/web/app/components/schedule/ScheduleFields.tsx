@@ -1,9 +1,13 @@
 import type { Schedule } from "~/lib/appointments/entrySchedule";
 
+import { events } from "@caretook/data/i18n";
 import { useState } from "react";
+import { Button, ToggleField } from "~/components/ui";
 import { DateTimeField } from "~/components/ui/date";
+import { useText } from "~/lib/i18n/useText";
+import { localTimeZone } from "~/lib/core/format";
+import { currentHourIn } from "~/lib/core/timeOfDay";
 import {
-  DEFAULT_START,
   defaultEnd,
   endError,
   startError,
@@ -12,13 +16,18 @@ import {
   withStart,
 } from "~/lib/appointments/entrySchedule";
 
+/** An event's minute segment steps by a quarter hour. */
+const EVENT_MINUTE_STEP = 15;
+
 /**
  * When a note or event is: its start (or day, all day), All day, and for
  * events an optional end ("Add an end time", "No end time"). Controlled: the
  * caller holds the schedule and gets each edit. An end before the start
  * shows the field's error (`endError`), and a note's start ahead of now
  * shows `startError` (the field maxes at now); the caller checks both before it
- * saves. Used by the entry page's time chip and the reschedule sheet.
+ * saves. An event's minutes step by 15 (a saved minute stays) and a time it
+ * has to invent is the current hour at :00. Used by the entry page's time chip
+ * and the reschedule sheet.
  */
 export function ScheduleFields({
   kind,
@@ -27,6 +36,7 @@ export function ScheduleFields({
   onChange,
   startLabel,
   pickDay = false,
+  onDayPick,
   moveStart = withStart,
 }: {
   kind: "note" | "event";
@@ -36,11 +46,14 @@ export function ScheduleFields({
   onChange: (schedule: Schedule) => void;
   /** The start field's label, when not "Starts" (events) or "When" (notes). */
   startLabel?: string;
-  /** Open the calendar first, and start at 9:00 once a day is picked. */
+  /** Open the calendar first, and start at the current hour once a day is picked. */
   pickDay?: boolean;
+  /** A day was picked in the start field's calendar (after `onChange`; typing doesn't count). */
+  onDayPick?: () => void;
   /** How a new start applies (the reschedule sheet keeps the event's length). */
   moveStart?: (schedule: Schedule, occurredAt: string, timeZone: string) => Schedule;
 }) {
+  const t = useText(events);
   // Each field is uncontrolled: a remount (a new key) starts it from the schedule.
   const [version, setVersion] = useState(0);
   const [endVersion, setEndVersion] = useState(0);
@@ -49,6 +62,8 @@ export function ScheduleFields({
   const [now] = useState(() => new Date());
   const past = kind === "note";
   const futureError = startError(kind, schedule, now);
+
+  const minuteStep = kind === "event" ? EVENT_MINUTE_STEP : undefined;
 
   const edit = (next: Schedule, remount = false) => {
     onChange(next);
@@ -59,13 +74,25 @@ export function ScheduleFields({
     <>
       <DateTimeField
         key={`start-${version}`}
-        label={schedule.allDay ? "Day" : (startLabel ?? (kind === "event" ? "Starts" : "When"))}
+        label={
+          schedule.allDay
+            ? t("schedule.day")
+            : (startLabel ?? t(kind === "event" ? "schedule.starts" : "schedule.when"))
+        }
         granularity={schedule.allDay ? "day" : "minute"}
         defaultValue={schedule.occurredAt}
-        dayPickTime={pickDay && version === 0 && !schedule.allDay ? DEFAULT_START : undefined}
+        // The field shows the device's zone, so its current hour is the device's.
+        dayPickTime={
+          pickDay && version === 0 && !schedule.allDay
+            ? { hour: currentHourIn(localTimeZone()), minute: 0 }
+            : undefined
+        }
+        minuteStep={minuteStep}
         calendarOpen={pickDay && version === 0}
+        onCalendarPick={onDayPick}
         max={past ? now.toISOString() : undefined}
         error={futureError ?? undefined}
+        required
         // A moved start can move the end too: remount the end field to show it.
         onChange={(iso) => {
           const next = moveStart(schedule, iso, timeZone);
@@ -73,42 +100,46 @@ export function ScheduleFields({
           if (next.endsAt !== schedule.endsAt && schedule.endsAt) setEndVersion((v) => v + 1);
         }}
       />
-      <label className="label text-base-content cursor-pointer gap-2 text-sm">
-        <input
-          type="checkbox"
-          className="toggle toggle-sm"
-          checked={schedule.allDay}
-          onChange={(e) => edit(withAllDay(schedule, e.target.checked, timeZone), true)}
-        />
-        All day
-      </label>
+      <ToggleField
+        label={t("allDay")}
+        checked={schedule.allDay}
+        onChange={(e) =>
+          edit(
+            withAllDay(
+              schedule,
+              e.target.checked,
+              timeZone,
+              // withAllDay places it in the entry's zone, so the hour is that zone's.
+              kind === "event" ? { hour: currentHourIn(timeZone), minute: 0 } : undefined,
+            ),
+            true,
+          )
+        }
+      />
       {kind === "event" &&
         !schedule.allDay &&
         (schedule.endsAt ? (
           <div>
             <DateTimeField
               key={`end-${version}-${endVersion}`}
-              label="Ends"
+              label={t("schedule.ends")}
+              minuteStep={minuteStep}
               defaultValue={schedule.endsAt}
               error={error ?? undefined}
               onChange={(iso) => edit(withEnd(schedule, iso))}
             />
-            <button
-              type="button"
-              className="btn btn-ghost btn-xs"
-              onClick={() => edit(withEnd(schedule, null), true)}
-            >
-              No end time
-            </button>
+            <Button variant="ghost" size="xs" onClick={() => edit(withEnd(schedule, null), true)}>
+              {t("schedule.noEnd")}
+            </Button>
           </div>
         ) : (
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
+          <Button
+            variant="ghost"
+            size="sm"
             onClick={() => edit(withEnd(schedule, defaultEnd(schedule)), true)}
           >
-            Add an end time
-          </button>
+            {t("schedule.addEnd")}
+          </Button>
         ))}
     </>
   );

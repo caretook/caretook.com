@@ -1,9 +1,18 @@
 import type { Fixture } from "../../../../../test/fixtures";
 
+import { startOfDay } from "@caretook/data/domain";
 import { conditionChangeId } from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { at, condition, conditionChangeEntry, fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
+import {
+  at,
+  condition,
+  conditionChangeEntry,
+  fx,
+  TEST_GROUP,
+  TEST_TIME_ZONE,
+  TEST_USER,
+} from "../../../../../test/fixtures";
 import {
   addCondition,
   removeCondition,
@@ -23,16 +32,17 @@ import {
   rowWith,
   setView,
   TIMELINE_URL,
-  waitUntil,
+  chooseEasyMode,
 } from "./timelineWorld";
+import { fixClock, found, waitUntil } from "../../../../../test/found";
 
-// Condition changes on the timeline (conditions slice 2), on the test
+// Condition changes on the timeline, on the test
 // device: rows and cards say what changed ("Added Type 2 diabetes", "Since:
 // 2015 → 2014", "Resolved Hip fracture") behind the Condition change icon;
 // the Filter sheet's kind shows only them; a change opens nothing and its ⋯
 // is Delete only; a write on this device puts its change entry in the same
 // transaction, after the condition, under the id the server derives; and
-// simple mode's "Remove my last entry" never offers one. Wording is
+// easy mode's "Remove my last entry" never offers one. Wording is
 // conditionChange.test.ts's.
 
 const DIABETES = condition({ name: "Type 2 diabetes", sinceYear: 2014, note: "Diet-controlled" });
@@ -86,8 +96,56 @@ const texts = () =>
 const menuItems = () => [...document.querySelectorAll("[role=menuitem]")].map((m) => m.textContent?.trim());
 
 describe("condition changes on the timeline", () => {
-  test("rows say what changed, behind the Condition change icon; cards say the same", async () => {
-    await open();
+  test("a condition added with only a year shows the year as its day's heading, with no clock time or month", async () => {
+    const since = condition({ name: "Asthma", sinceYear: 2018 });
+    await open("", {
+      fixtures: [
+        since,
+        conditionChangeEntry({
+          conditionId: since.id,
+          conditionName: "Asthma",
+          occurredAt: at(startOfDay("2018-01-01", TEST_TIME_ZONE)),
+          details: { after: { name: "Asthma", status: "active", sinceYear: 2018 } },
+        }),
+      ],
+    });
+    const row = await found(() => rowWith("Added Asthma"));
+    expect(row.querySelector("time")?.textContent?.trim()).toBe("2018");
+    expect(row.textContent).not.toMatch(/Jan|12:00/);
+    // Its spoken names (open link, ⋯ menu, tags) carry the year too, never a clock time.
+    const names = [row, ...row.querySelectorAll("[aria-label]")].map(
+      (el) => el.getAttribute("aria-label") ?? "",
+    );
+    expect(names.join(" | ")).not.toContain("12:00");
+    expect(row.querySelector('button[aria-label^="Actions for"]')?.getAttribute("aria-label")).toContain(
+      "2018",
+    );
+    expect(row.closest("section")?.querySelector("[data-day-header] h3")?.textContent).toContain("2018");
+  });
+
+  test("today keeps its own heading when its only row is a condition added with a since that falls at today's midnight", async () => {
+    // The first of a month, whatever the real date: a since of that month is today's midnight.
+    fixClock(new Date(2027, 5, 1, 12, 0));
+    const since = condition({ name: "Asthma", sinceYear: 2027, sinceMonth: 6 });
+    await open("", {
+      fixtures: [
+        since,
+        conditionChangeEntry({
+          conditionId: since.id,
+          conditionName: "Asthma",
+          occurredAt: at(startOfDay("2027-06-01", TEST_TIME_ZONE)),
+          details: { after: { name: "Asthma", status: "active", sinceYear: 2027, sinceMonth: 6 } },
+        }),
+      ],
+    });
+    const row = await found(() => rowWith("Added Asthma"));
+    const heading = row.closest("section")?.querySelector("[data-day-header] h3")?.textContent ?? "";
+    expect(heading).toContain("Today");
+    expect(heading).not.toContain("June 2027");
+  });
+
+  test("rows and cards say what changed behind the Condition change icon; the Filter sheet and the icon list only them; a change opens nothing and its ⋯ is Copy link and Delete", async () => {
+    const device = await open();
     await expect
       .poll(texts)
       .toEqual([
@@ -100,13 +158,9 @@ describe("condition changes on the timeline", () => {
     expect(iconOf(row).getAttribute("aria-label")).toBe("Show only condition changes");
     expect(iconOf(row).querySelector("svg")).not.toBeNull();
 
-    await setView("Cards");
+    await setView("Full");
     await expect.poll(texts).toContain("Changed Type 2 diabetes | Since: 2015 → 2014");
-  });
 
-  test("the Filter sheet's Condition changes lists only them; the kind icon filters too", async () => {
-    const device = await open();
-    await expect.poll(() => rows().length).toBeGreaterThan(0);
     await openFilters();
     expect(chips().map((a) => a.textContent?.trim())).toContain("Condition changes");
     await userEvent.click(chip("Condition changes"));
@@ -115,27 +169,29 @@ describe("condition changes on the timeline", () => {
     await device.settle();
     expect(rowKinds()).toBe("Condition change: ");
     expect(texts()).toHaveLength(3);
+
+    const hip = () => rowWith("Resolved Hip fracture");
+    expect(openOf(await found(hip))).toBeNull();
+    // Still taggable, as an entry: by ⋯'s Manage tags (its chips are plain).
+    expect(hip()?.querySelector("[data-quick-tag-add]")).toBeNull();
+    await userEvent.click(await found(() => hip()?.querySelector('button[aria-label^="Actions for"]')));
+    await expect.poll(menuItems).toEqual(["Manage tags", "Copy link", "Delete"]);
     await device.screen.unmount();
 
     const again = await open();
     await expect.poll(() => rowWith("Resolved Hip fracture")).toBeTruthy();
-    await userEvent.click(iconOf(rowWith("Resolved Hip fracture")!));
+    await userEvent.click(await found(() => iconOf(rowWith("Resolved Hip fracture")!)));
     await expect.poll(() => again.location()).toBe(`${TIMELINE_URL}?kind=conditionChange`);
   });
 
-  test("a change opens nothing and its ⋯ is Delete only", async () => {
-    await open("?kind=conditionChange");
-    await expect.poll(() => rowWith("Resolved Hip fracture")).toBeTruthy();
-    const row = () => rowWith("Resolved Hip fracture");
-    expect(openOf(row()!)).toBeNull();
-    await userEvent.click(row()!.querySelector('button[aria-label^="Actions for"]')!);
-    await expect.poll(menuItems).toEqual(["Delete"]);
-  });
-
-  test("a viewer sees the rows, with no ⋯", async () => {
+  test("a viewer sees the rows, with a ⋯ of Copy link alone", async () => {
     await open("?kind=conditionChange", { role: "viewer" });
     await expect.poll(texts).toHaveLength(3);
-    expect(rowWith("Resolved Hip fracture")!.querySelector('button[aria-label^="Actions for"]')).toBeNull();
+    await userEvent.click(
+      await found(() => rowWith("Resolved Hip fracture")?.querySelector('button[aria-label^="Actions for"]')),
+    );
+    await expect.poll(menuItems).toEqual(["Copy link"]);
+    expect(rowWith("Resolved Hip fracture")?.querySelector("[data-quick-tag-add]")).toBeNull();
   });
 });
 
@@ -165,31 +221,35 @@ describe("a condition written on this device", () => {
       ["PUT", "timeline_entry"],
       ["PATCH", "recipient_condition"],
     ]);
-    // Each entry's id is the condition's and the save's time, as the server derives it.
+    // Each entry's id is the condition's and the save's time, as the server derives it; the
+    // "added" entry is dated the first of its since (1 January 2020, midnight in the recipient's
+    // zone), the others at the save.
     for (const i of [0, 2, 4]) {
       const updatedAt = queued[i]!.data!.updated_at as string;
-      expect(queued[i + 1]!.id).toBe(conditionChangeId(id, updatedAt));
-      expect(queued[i + 1]!.data).toMatchObject({ kind: "conditionChange", occurred_at: updatedAt });
+      const occurredAt = i === 0 ? "2020-01-01T08:00:00.000000Z" : updatedAt;
+      expect(queued[i + 1]?.id).toBe(conditionChangeId(id, updatedAt));
+      expect(queued[i + 1]?.data).toMatchObject({ kind: "conditionChange", occurred_at: occurredAt });
     }
   });
 });
 
-describe("simple mode", () => {
+describe("easy mode", () => {
   test("Remove my last entry never offers a condition change", async () => {
-    const membership = fx.member({
-      userId: TEST_USER.id,
-      role: "caretaker",
-      simpleMode: 1,
-      simpleModeLocked: 0,
-    });
+    const membership = fx.member({ userId: TEST_USER.id, role: "caretaker" });
+    chooseEasyMode();
     const mine = fx.symptom({ name: "Dizzy", occurredAt: minutesAgo(20), createdAt: minutesAgo(20) });
     const device = await openTimeline({ role: null, fixtures: [membership, mine] });
-    await waitUntil(() => !!document.querySelector("[data-simple-timeline]"), 4000, "the simple view");
+    await waitUntil(() => !!document.querySelector("[data-easy-timeline]"), "the easy view");
     expect((await addCondition(device.db, TEST_GROUP.id, { name: "Gout" })).ok).toBe(true);
     await device.settle();
 
     await userEvent.click(page.getByRole("button", { name: "Remove my last entry" }));
-    const dialogText = () => document.querySelector("dialog[open]")?.textContent ?? "";
-    await expect.poll(dialogText).toContain("Symptom: Dizzy.");
+    // The symptom goes, not the newer condition change, and then nothing is offered.
+    const live = async () =>
+      (await device.query<{ kind: string }>("SELECT kind FROM timeline_entry WHERE deleted_at IS NULL")).map(
+        (e) => e.kind,
+      );
+    await expect.poll(live).toEqual(["conditionChange"]);
+    await expect.element(page.getByRole("button", { name: "Remove my last entry" })).not.toBeInTheDocument();
   });
 });

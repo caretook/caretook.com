@@ -1,0 +1,1 @@
+CREATE INDEX "timeline_entry_deleted_at_idx" ON "timeline_entry" USING btree ("deleted_at") WHERE "timeline_entry"."deleted_at" IS NOT NULL;

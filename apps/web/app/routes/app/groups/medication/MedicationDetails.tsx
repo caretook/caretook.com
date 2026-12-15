@@ -1,30 +1,28 @@
 import type { ReactNode } from "react";
-import type { SchedulePass } from "~/lib/medications/medicationDisplay";
 import type { LocalMedication } from "~/lib/medications/medications.sync";
 
 import { Link } from "react-router";
-import { Section } from "~/components/ui";
+import { labelWords, medicationPrint } from "@caretook/data/i18n";
+import { medicationType } from "@caretook/data/labels/medicationTypes";
+import { EmptyState, LINK, Section } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { localTimeZone } from "~/lib/core/format";
-import {
-  formatDate,
-  medicationTypeDetail,
-  scheduleText,
-  scheduleZoneNote,
-  stoppedText,
-} from "~/lib/medications/medicationDisplay";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { PROFILE_SHEET_STATE } from "~/lib/profiles/profileSheetLink";
+import type { SchedulePass } from "@caretook/data/schema";
+import { formatDate, scheduleText, scheduleZoneNote, stoppedText } from "@caretook/data/schema";
 
 function Row({ id, label, children }: { id: string; label: string; children: ReactNode }) {
   return (
     <div className="flex flex-wrap gap-x-4 gap-y-0.5 px-3 py-2.5" data-detail={id}>
-      <dt className="text-base-content/70 w-28 shrink-0 text-sm">{label}</dt>
+      <dt className="text-muted w-28 shrink-0 text-sm">{label}</dt>
       <dd className="min-w-0 flex-1 wrap-break-word whitespace-pre-line">{children}</dd>
     </div>
   );
 }
 
-const LIST = "rounded-box border-base-300 bg-base-100 divide-base-200 divide-y overflow-hidden border";
+const LIST = "rounded-box border-base-300 bg-base-100 divide-base-300 divide-y overflow-hidden border";
 
 /**
  * What the medication is (its type, or "not set") and how it's taken
@@ -41,19 +39,25 @@ export function MedicationDetails({
 }: {
   groupId: string;
   medication: LocalMedication;
-  /** The live conditions it's for (conditions slice 4), by name. */
+  /** The live conditions it's for, by name. */
   conditions: readonly { id: string; name: string }[];
   /** The group's passes, deleted ones too: the schedule reads by pass name. */
   passes: readonly SchedulePass[];
   recipientTimeZone: string | null;
 }) {
-  const zoneNote = scheduleZoneNote(recipientTimeZone, localTimeZone());
-  const stopped = stoppedText(medication);
+  const t = useText(medicationPrint);
+  const words = useWords();
+  const zoneNote = scheduleZoneNote(recipientTimeZone, localTimeZone(), words);
+  const stopped = stoppedText(medication, undefined, words);
 
   return (
-    <Section title="Details" id="details">
+    <Section title={t("page.details.title")} id="details">
       {stopped && (
-        <div role="note" className="alert alert-soft" data-medication-stopped>
+        <div
+          role="note"
+          className="rounded-box border-base-300 bg-base-100 border px-3 py-2"
+          data-medication-stopped
+        >
           <span>
             {stopped}
             {medication.stopNote && <span className="block text-sm">{medication.stopNote}</span>}
@@ -62,32 +66,34 @@ export function MedicationDetails({
       )}
 
       <dl className={LIST} data-medication-details>
-        <Row id="type" label="Type">
-          {medicationTypeDetail(medication.type)}
+        <Row id="type" label={t("page.details.type")}>
+          {medication.type
+            ? labelWords({ medicationType }, medication.type, words)
+            : t("page.details.typeNotSet")}
         </Row>
-        <Row id="schedule" label="Schedule">
-          {scheduleText(medication.schedule, passes, medication.dose)}
-          {zoneNote && <span className="text-base-content/70 block text-sm">{zoneNote}</span>}
+        <Row id="schedule" label={t("page.details.schedule")}>
+          {scheduleText(medication.schedule, passes, medication.dose, words)}
+          {zoneNote && <span className="text-muted block text-sm">{zoneNote}</span>}
         </Row>
         {medication.dose && (
-          <Row id="dose" label="Dose">
+          <Row id="dose" label={t("page.details.dose")}>
             {medication.dose}
           </Row>
         )}
         {medication.directions && (
-          <Row id="directions" label="Directions">
+          <Row id="directions" label={t("page.details.directions")}>
             {medication.directions}
           </Row>
         )}
         {conditions.length > 0 && (
-          <Row id="for" label="For">
+          <Row id="for" label={t("page.details.for")}>
             {conditions.map((c, i) => (
               <span key={c.id}>
                 {i > 0 && ", "}
                 <Link
                   to={appUrls.condition(groupId, c.id)}
                   state={PROFILE_SHEET_STATE}
-                  className="link"
+                  className={LINK}
                   data-medication-condition={c.id}
                 >
                   {c.name}
@@ -97,13 +103,13 @@ export function MedicationDetails({
           </Row>
         )}
         {medication.reason && (
-          <Row id="reason" label="Reason">
+          <Row id="reason" label={t("page.details.reason")}>
             {medication.reason}
           </Row>
         )}
         {medication.startedOn && (
-          <Row id="started" label="Started">
-            {formatDate(medication.startedOn)}
+          <Row id="started" label={t("page.details.started")}>
+            {formatDate(medication.startedOn, words.locale)}
           </Row>
         )}
       </dl>
@@ -113,16 +119,26 @@ export function MedicationDetails({
 
 /** The refill details: last filled, quantity, refills left, Rx number (only what's set). */
 export function MedicationRefills({ medication }: { medication: LocalMedication }) {
+  const t = useText(medicationPrint);
+  const words = useWords();
   const refills = [
-    ["last-filled", "Last filled", medication.lastFilledOn ? formatDate(medication.lastFilledOn) : null],
-    ["quantity", "Quantity", medication.quantity],
-    ["refills-left", "Refills left", medication.refillsLeft === null ? null : String(medication.refillsLeft)],
-    ["rx-number", "Rx number", medication.rxNumber],
+    [
+      "last-filled",
+      t("page.refills.lastFilled"),
+      medication.lastFilledOn ? formatDate(medication.lastFilledOn, words.locale) : null,
+    ],
+    ["quantity", t("page.refills.quantity"), medication.quantity],
+    [
+      "refills-left",
+      t("page.refills.refillsLeft"),
+      medication.refillsLeft === null ? null : String(medication.refillsLeft),
+    ],
+    ["rx-number", t("page.refills.rxNumber"), medication.rxNumber],
   ].filter((row): row is [string, string, string] => !!row[2]);
   return (
-    <Section title="Refills" id="refills" data-medication-refills="">
+    <Section title={t("page.refills.title")} id="refills" data-medication-refills="">
       {refills.length === 0 ? (
-        <p className="text-muted text-sm">No refill details yet.</p>
+        <EmptyState>{t("page.refills.none")}</EmptyState>
       ) : (
         <dl className={LIST}>
           {refills.map(([id, label, value]) => (

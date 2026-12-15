@@ -2,24 +2,47 @@ import { Menu, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Link, NavLink } from "react-router";
 
-import { Wordmark } from "~/components/brand";
-import { IconButton } from "~/components/ui/plain";
-import { MARKETING_LINKS, MARKETING_PAGES } from "../site/pages";
+import { FullLogo } from "~/components/brand";
+import { Collapse, IconButton } from "~/components/ui/plain";
+import { BAND_PAGE, CONTAINER, HEADER_SURFACE } from "../sections/look";
+import { useSiteLanguage } from "../site/language";
+import { MARKETING_LINKS, MARKETING_PAGES, pagePath, waitlistPath } from "../site/pages";
+import { FRAME_WORDS } from "./frameWords";
+import { useWaitlistLink } from "./waitlistLink";
 
 const HEADER_PAGES = MARKETING_PAGES.filter((p) => "header" in p && p.header);
 
+/** The menu panel's fade, beside `Collapse`'s slide. */
+const FADE =
+  "motion-safe:transition-opacity motion-safe:duration-(--motion) motion-safe:ease-(--motion-ease)";
+
 /**
- * The marketing header: the wordmark, the header pages, Sign in and Join the
- * waitlist. Below `md` the pages and Sign in move into a disclosure menu: a
- * button with `aria-expanded` that opens a panel under the header. It traps
- * nothing; Escape closes it and returns focus to the button, and choosing a
- * link closes it.
+ * The marketing header: the wordmark, the header pages, Sign in and Join the waitlist (left out when
+ * `waitlist` is false), in the page's
+ * language (a page not written in it is linked at its English address; the browser's language picks the page, there is no switch). Below `md` the pages and Sign in move into a disclosure menu: a
+ * button with `aria-expanded` that slides and fades open a panel under the
+ * header (`Collapse`; at once under "reduce motion"). It traps nothing; Escape
+ * closes it and returns focus to the button, and choosing a link closes it, at
+ * once: a panel still sliding shut would move the page under the scroll to
+ * where the link goes.
  */
-export function MarketingHeader() {
+export function MarketingHeader({ waitlist = true }: { waitlist?: boolean }) {
+  const language = useSiteLanguage();
+  const { header: words, pages } = FRAME_WORDS[language];
   const [open, setOpen] = useState(false);
+  // Closed by a link: no closing motion.
+  const [chosen, setChosen] = useState(false);
   const menuId = useId();
   const buttonRef = useRef<HTMLButtonElement>(null);
-  const close = () => setOpen(false);
+  const close = () => {
+    setOpen(false);
+    setChosen(true);
+  };
+  const waitlistLink = useWaitlistLink(waitlistPath(language));
+  const toggle = () => {
+    setOpen((v) => !v);
+    setChosen(false);
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -33,68 +56,88 @@ export function MarketingHeader() {
   }, [open]);
 
   const navLink = ({ isActive }: { isActive: boolean }) =>
-    `rounded-field px-3 py-2 font-medium hover:bg-base-200 ${isActive ? "text-primary" : ""}`;
+    `rounded-2xl px-3 py-2 font-medium hover:bg-base-200 max-[900px]:px-2 ${isActive ? "bg-primary/6 text-primary-ink" : ""}`;
 
   return (
-    <header className="sticky top-0 z-30 border-b border-base-300 bg-base-100/95 backdrop-blur">
-      <div className="mx-auto flex h-16 w-full max-w-5xl items-center gap-2 px-4 sm:px-6">
-        <Link to="/" className="mr-auto rounded-field" aria-label="Caretook home">
-          <Wordmark />
+    <header className={`sticky top-0 z-30 ${HEADER_SURFACE}`}>
+      <div className={`${CONTAINER} flex h-16 items-center gap-2 max-[380px]:gap-0.5 max-[380px]:px-2`}>
+        <Link to={pagePath("home", language)} className="mr-auto rounded-field" aria-label={words.homeLabel}>
+          <FullLogo />
         </Link>
-        <nav aria-label="Main" className="hidden items-center gap-1 md:flex">
+        <nav
+          aria-label={words.navLabel}
+          className="hidden items-center gap-2.5 max-[900px]:gap-1 max-[900px]:text-base md:flex"
+        >
           {HEADER_PAGES.map((page) => (
-            <NavLink key={page.id} to={page.path} className={navLink}>
-              {page.label}
+            <NavLink key={page.id} to={pagePath(page.id, language)} className={navLink}>
+              {pages[page.id]}
             </NavLink>
           ))}
-          <Link to={MARKETING_LINKS.signIn} className="rounded-field px-3 py-2 font-medium hover:bg-base-200">
-            Sign in
+          <Link
+            to={MARKETING_LINKS.signIn}
+            className="rounded-2xl px-3 py-2 font-medium hover:bg-base-200 max-[900px]:px-2"
+          >
+            {words.signIn}
           </Link>
         </nav>
-        <Link to={MARKETING_LINKS.waitlist} onClick={close} className="btn btn-primary btn-sm sm:btn-md">
-          Join the waitlist
-        </Link>
+        {waitlist && (
+          <Link
+            {...waitlistLink}
+            onClick={(event) => {
+              close();
+              waitlistLink.onClick?.(event);
+            }}
+            className="btn btn-primary btn-sm max-[380px]:max-w-30 max-[380px]:min-h-[2.6rem] max-[380px]:px-2 max-[380px]:text-[0.78rem] max-[380px]:leading-tight max-[380px]:whitespace-normal sm:btn-md"
+          >
+            {words.waitlist}
+          </Link>
+        )}
         <IconButton
           ref={buttonRef}
-          label="Menu"
+          label={words.menu}
           icon={open ? X : Menu}
           size="md"
           className="md:hidden"
           expanded={open}
           controls={menuId}
-          onPress={() => setOpen((v) => !v)}
+          onPress={toggle}
         />
       </div>
-      <nav
+      {/* Important: the Collapse rules are outside the utilities' layer. */}
+      <Collapse
+        open={open}
         id={menuId}
-        aria-label="Main"
-        hidden={!open}
-        className="border-t border-base-300 bg-base-100 md:hidden"
-        data-marketing-menu
+        className={chosen ? "transition-none!" : undefined}
+        data-marketing-menu=""
       >
-        <ul className="mx-auto flex max-w-5xl flex-col px-4 py-2">
-          {HEADER_PAGES.map((page) => (
-            <li key={page.id}>
-              <NavLink
-                to={page.path}
+        <nav
+          aria-label={words.navLabel}
+          className={`border-t border-base-300 md:hidden ${BAND_PAGE} ${open ? "" : "opacity-0"} ${chosen ? "" : FADE}`}
+        >
+          <ul className={`${CONTAINER} flex flex-col py-2`}>
+            {HEADER_PAGES.map((page) => (
+              <li key={page.id}>
+                <NavLink
+                  to={pagePath(page.id, language)}
+                  onClick={close}
+                  className={({ isActive }) => `block py-3 ${navLink({ isActive })}`}
+                >
+                  {pages[page.id]}
+                </NavLink>
+              </li>
+            ))}
+            <li>
+              <Link
+                to={MARKETING_LINKS.signIn}
                 onClick={close}
-                className={({ isActive }) => `block py-3 ${navLink({ isActive })}`}
+                className="block rounded-2xl px-3 py-3 font-medium hover:bg-base-200"
               >
-                {page.label}
-              </NavLink>
+                {words.signIn}
+              </Link>
             </li>
-          ))}
-          <li>
-            <Link
-              to={MARKETING_LINKS.signIn}
-              onClick={close}
-              className="block rounded-field px-3 py-3 font-medium hover:bg-base-200"
-            >
-              Sign in
-            </Link>
-          </li>
-        </ul>
-      </nav>
+          </ul>
+        </nav>
+      </Collapse>
     </header>
   );
 }

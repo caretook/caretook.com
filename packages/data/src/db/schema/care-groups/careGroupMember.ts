@@ -57,12 +57,6 @@ export const careGroupMemberSchema = pgTable(
     // sharing a phone (null: they didn't). Managers see a note on the profile
     // until they're back on the list or a manager saves the list. System only.
     emergencyDroppedAt: timestampColumn("emergency_dropped_at"),
-    // Simple mode (simpleMode.ts): the owner's default for this member, and
-    // whether they're locked in it (a lock means simple). Set by owners and
-    // admins, through careGroupMemberService.setMode; only owners change an
-    // owner's, and nobody their own lock.
-    simpleMode: boolean("simple_mode").notNull().default(false),
-    simpleModeLocked: boolean("simple_mode_locked").notNull().default(false),
     ...timestamps,
     ...audits,
   },
@@ -84,6 +78,6 @@ export type CareGroupMemberInsert = Omit<InferInsertModel<CareGroupMemberSchema>
 export type CareGroupMemberUpdate = Partial<CareGroupMemberInsert>;
 export type CareGroupMember = CareGroupMemberSelect;
 
-export const careGroupMemberSelectZSchema = createSelectSchema(careGroupMemberSchema);
-export const careGroupMemberInsertZSchema = createInsertSchema(careGroupMemberSchema);
-export const careGroupMemberUpdateZSchema = createUpdateSchema(careGroupMemberSchema);
+export const careGroupMemberSelectZSchema = /* @__PURE__ */ createSelectSchema(careGroupMemberSchema);
+export const careGroupMemberInsertZSchema = /* @__PURE__ */ createInsertSchema(careGroupMemberSchema);
+export const careGroupMemberUpdateZSchema = /* @__PURE__ */ createUpdateSchema(careGroupMemberSchema);

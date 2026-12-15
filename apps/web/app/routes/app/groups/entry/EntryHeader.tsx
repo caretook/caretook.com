@@ -1,32 +1,35 @@
 import type { TimelineEntryKind } from "@caretook/data/schema";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 
+import { entryPage } from "@caretook/data/i18n";
 import { useState } from "react";
 import { TIMELINE_LIMITS } from "@caretook/data/schema";
 import { scheduleText } from "~/lib/appointments/entrySchedule";
 import { KindIcon } from "~/components/entry";
 import { Field } from "~/components/ui";
+import { useLanguage, useText } from "~/lib/i18n/useText";
 
 /**
- * The entry page's header, in four regions so each feature fills only its
- * own:
+ * The entry page's header, in regions so each feature fills only its own:
  *
  *   [icon] [title ............] [editors] [actions]
- *          [time] [via]
- *          [repeat .........]
- *          [with ...........]
- *          [suggestion .....]
- *          [place ..........]
+ *   [time] [via]
+ *   [repeat ..........................]
+ *   [place ...........................]
+ *   [tags ............................]
+ *   [suggestion ......................]
+ *   [sections ........................]
  *
  * - `title`: `EntryTitle` (editable for writers) or plain text.
+ * - `editors`: who is typing now (avatars).
+ * - `actions`: Share, the ⋯ menu.
  * - `time`: when it happened (`EntryTimeChip` for writers, `EntryTime` otherwise).
  * - `via`: the member's AI assistant it was added through (`ViaTag`), after the time.
  * - `repeat`: how it repeats (`EntryRepeat`: a series visit's rule, a new entry's Repeat button).
- * - `editors`: who is typing now (avatars).
- * - `actions`: Share, the ⋯ menu.
- * - `with`: the providers it was with (notes and events).
- * - `suggestion`: an offer drawn from the entry (an event's care period).
  * - `place`: where an event is (an appointment's address).
+ * - `tags`: its tags (chips, every role).
+ * - `suggestion`: an offer drawn from the entry (an event's care period).
+ * - `sections`: who's on it, each under its heading (Providers, Caretakers, Needs someone).
  *
  * Empty regions take no space.
  */
@@ -36,11 +39,12 @@ export function EntryHeader({
   time,
   editors,
   actions,
-  with: withRegion,
   suggestion,
   place,
   via,
   repeat,
+  tags,
+  sections,
 }: {
   kind: TimelineEntryKind;
   title: ReactNode;
@@ -48,18 +52,35 @@ export function EntryHeader({
   via?: ReactNode;
   editors?: ReactNode;
   actions?: ReactNode;
-  with?: ReactNode;
   suggestion?: ReactNode;
   place?: ReactNode;
   /** How it repeats (a series visit's rule, or a new entry's Repeat button). */
   repeat?: ReactNode;
+  /** Its tags' chips. */
+  tags?: ReactNode;
+  /** Who's on it, a section each. */
+  sections?: ReactNode;
 }) {
   return (
-    <header className="flex items-start gap-3">
-      <KindIcon kind={kind} />
-      <div className="min-w-0 flex-1 space-y-0.5">
-        <div data-region="title">{title}</div>
-        <div data-region="time" className="text-base-content/70 text-sm">
+    <header className="space-y-3">
+      <div className="flex items-start gap-3">
+        <KindIcon kind={kind} />
+        <div data-region="title" className="min-w-0 flex-1">
+          {title}
+        </div>
+        {editors && (
+          <div data-region="editors" className="flex shrink-0 items-center -space-x-1.5 pt-1">
+            {editors}
+          </div>
+        )}
+        {actions && (
+          <div data-region="actions" className="flex shrink-0 items-center gap-1">
+            {actions}
+          </div>
+        )}
+      </div>
+      <div className="space-y-1">
+        <div data-region="time" className="text-muted text-sm">
           {time}
           {via && (
             <span data-region="via" className="ml-2">
@@ -68,34 +89,29 @@ export function EntryHeader({
           )}
         </div>
         {repeat && (
-          <div data-region="repeat" className="pt-0.5 empty:hidden">
+          <div data-region="repeat" className="empty:hidden">
             {repeat}
           </div>
         )}
-        {withRegion && (
-          <div data-region="with" className="pt-1.5 empty:hidden">
-            {withRegion}
-          </div>
-        )}
-        {suggestion && (
-          <div data-region="suggestion" className="pt-1.5 empty:hidden">
-            {suggestion}
-          </div>
-        )}
         {place && (
-          <div data-region="place" className="pt-1 empty:hidden">
+          <div data-region="place" className="empty:hidden">
             {place}
           </div>
         )}
+        {tags && (
+          <div data-region="tags" className="py-2 empty:hidden">
+            {tags}
+          </div>
+        )}
+        {suggestion && (
+          <div data-region="suggestion" className="pt-0.5 empty:hidden">
+            {suggestion}
+          </div>
+        )}
       </div>
-      {editors && (
-        <div data-region="editors" className="flex shrink-0 items-center -space-x-1.5 pt-1">
-          {editors}
-        </div>
-      )}
-      {actions && (
-        <div data-region="actions" className="flex shrink-0 items-center gap-1">
-          {actions}
+      {sections && (
+        <div data-region="sections" className="space-y-0.5 empty:hidden">
+          {sections}
         </div>
       )}
     </header>
@@ -117,9 +133,10 @@ export function EntryTime({
   allDay?: boolean;
   timeZone: string;
 }) {
+  const language = useLanguage();
   return (
     <time dateTime={occurredAt} data-all-day={allDay || undefined}>
-      {scheduleText({ id: "", occurredAt, endsAt, allDay, timeZone }, new Date())}
+      {scheduleText({ id: "", occurredAt, endsAt, allDay, timeZone }, new Date(), {}, language)}
     </time>
   );
 }
@@ -132,16 +149,23 @@ export function EntryTime({
 export function EntryTitle({
   value,
   placeholder,
+  required,
+  inputRef,
   onCommit,
   onTextChange,
 }: {
   value: string | null;
   placeholder: string;
+  /** It must be filled (a draft event's): `aria-required` (the label is hidden, so no `*`). */
+  required?: boolean;
+  /** The input, for the page to focus. */
+  inputRef?: Ref<HTMLInputElement>;
   /** Called with the trimmed text when it differs from `value`. */
   onCommit: (title: string) => void;
   /** Called with the field's text as it's typed (before it's committed). */
   onTextChange?: (text: string) => void;
 }) {
+  const t = useText(entryPage);
   const stored = value ?? "";
   const [text, setText] = useState(stored);
   const [editing, setEditing] = useState(false);
@@ -160,10 +184,11 @@ export function EntryTitle({
   };
 
   return (
-    <Field label="Title" labelHidden>
+    <Field label={t("titleLabel")} labelHidden required={required}>
       {(control) => (
         <input
           {...control}
+          ref={inputRef}
           type="text"
           value={text}
           maxLength={TIMELINE_LIMITS.title}

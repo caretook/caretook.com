@@ -15,8 +15,8 @@ import {
 import { createUser, ok } from "../../data/test/fixtures";
 import { createAuth, getAuth } from ".";
 
-// Rotating the JWT signing key and BETTER_AUTH_SECRET (hosting slice 9,
-// B-158), against Better Auth 1.7.25 itself:
+// Rotating the JWT signing key and BETTER_AUTH_SECRET (B-158),
+// against Better Auth 1.7.25 itself:
 //
 // - `pnpm auth:rotate-jwks` (authKeysService.rotate) retires the key; the
 //   next token makes a new one, the JWKS serves both, and each verifies.

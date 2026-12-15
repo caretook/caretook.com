@@ -1,0 +1,307 @@
+import type { DeviceOptions } from "../../../../../test/device";
+import type { GroupRole } from "../../../../../test/fixtures";
+
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { commands, page, userEvent } from "vitest/browser";
+import * as booklet from "./route";
+import { page as frontPage } from "./pages/front";
+import { page as asNeededLogPage } from "./pages/asNeededLog";
+import { page as medicationChangesPage } from "./pages/medicationChanges";
+import { page as routinePage } from "./pages/routine";
+import { page as timelinePage } from "./pages/timeline";
+import { page as visitNotesPage } from "./pages/visitNotes";
+import { applyLanguage } from "~/lib/i18n/language";
+import { renderWithDevice } from "../../../../../test/device";
+import { allergy, condition, fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
+import { getByCss } from "../../../../../test/locators";
+
+// The care booklet's page: the checklist and `?pages=`, Print, the front
+// page from the device's copy, and how it prints (only the ticked pages,
+// each on its own sheet). The page contract and selection rules are
+// unit-tested in lib/booklet/booklet.test.ts.
+
+const URL = `/app/groups/${TEST_GROUP.id}/booklet`;
+const ROUTE = { path: "/app/groups/:groupId/booklet", module: booklet };
+
+// Grandma June lives where it's already tomorrow (UTC+14): the page's
+// printed date is her day, not the test device's (Jun 9, 2027).
+const RECIPIENT = {
+  name: "June Moreno",
+  preferredName: "Grandma June",
+  dateOfBirth: "1940-06-02",
+  timeZone: "Pacific/Kiritimati",
+  codeStatus: "dnr",
+  bloodType: "A+",
+  primaryLanguage: "English",
+  pronouns: "she/her",
+  notes: "Hard of hearing on the right: sit on her left.",
+};
+
+const WORLD = [
+  allergy({ substance: "Latex", severity: "mild" }),
+  allergy({ substance: "Penicillin", reaction: "hives", severity: "severe" }),
+  allergy({ substance: "Sulfa", severity: "moderate" }),
+  condition({ name: "Type 2 diabetes", sinceYear: 2015 }),
+  condition({ name: "Atrial fibrillation" }),
+  condition({ name: "Shingles", status: "resolved" }),
+];
+
+const open = ({
+  role = "owner",
+  url = URL,
+  ...options
+}: Partial<DeviceOptions> & { role?: GroupRole } = {}) =>
+  renderWithDevice({
+    route: ROUTE,
+    url,
+    role,
+    bareDevice: true,
+    ...options,
+    fixtures: [fx.group(), fx.recipient(RECIPIENT), fx.member({ userId: TEST_USER.id, role }), WORLD],
+  });
+
+const front = () => document.querySelector("main [data-booklet-page=front]");
+const picks = () =>
+  [...document.querySelectorAll<HTMLInputElement>("main [data-booklet-pick]")].map(
+    (box) => `${box.dataset.bookletPick}${box.checked ? "+" : "-"}`,
+  );
+/** Whether each entry is ticked, by id: the booklet's other pages come and go by role, so tests name their own. */
+const ticked = () =>
+  Object.fromEntries(
+    [...document.querySelectorAll<HTMLInputElement>("main [data-booklet-pick]")].map((box) => [
+      box.dataset.bookletPick ?? "",
+      box.checked,
+    ]),
+  );
+const tickedOthers = () =>
+  Object.entries(ticked())
+    .filter(([id, on]) => id !== "front" && on)
+    .map(([id]) => id);
+const lines = (): Record<string, string | undefined> =>
+  Object.fromEntries(
+    [...(front()?.querySelectorAll<HTMLElement>("[data-front-line]") ?? [])].map(
+      (el): [string, string | undefined] => [
+        el.dataset.frontLine ?? "",
+        el.querySelector("dd")?.textContent?.trim(),
+      ],
+    ),
+  );
+const texts = (sel: string) =>
+  [...(front()?.querySelectorAll(sel) ?? [])].map((el) => el.textContent?.trim() ?? "");
+const field = (f: string) => front()?.querySelector(`[data-booklet-field="${f}"]`)?.textContent?.trim();
+const unselectAll = () => page.getByRole("button", { name: "Unselect all", exact: true });
+const selectAll = () => page.getByRole("button", { name: "Select all", exact: true });
+const pickAll = () => document.querySelector<HTMLButtonElement>("main [data-booklet-pick-all]");
+const pick = (id: string) => document.querySelector<HTMLInputElement>(`main [data-booklet-pick="${id}"]`);
+const printButton = () => page.getByRole("button", { name: "Print" });
+
+afterEach(async () => {
+  await commands.media(null);
+  vi.restoreAllMocks();
+});
+
+describe("the care booklet", () => {
+  test("an owner sees the checklist, all ticked, and the front page: the profile, allergies and conditions, the header in her zone; unticking the front page empties ?pages= and disables Print; Print prints the ticked pages", async () => {
+    const device = await open();
+    await expect.poll(() => ticked().front).toBe(true);
+    expect(picks().every((p) => p.endsWith("+"))).toBe(true);
+    await expect.element(page.getByRole("checkbox", { name: /Profile/ })).toBeChecked();
+    await expect.poll(lines).toEqual({
+      name: "June Moreno",
+      preferredName: "Grandma June",
+      birthday: expect.stringMatching(/^June 2, 1940 · Age 8\d$/) as string,
+      codeStatus: "DNR",
+      bloodType: expect.stringContaining("A+") as string,
+      primaryLanguage: "English",
+      pronouns: "she/her",
+    });
+    expect(texts("[data-print-allergy]")).toEqual([
+      "Penicillin (hives, severe)",
+      "Sulfa (moderate)",
+      "Latex (mild)",
+    ]);
+    // Active conditions only: the resolved one stays off.
+    expect(texts("[data-print-condition]").sort()).toEqual([
+      "Atrial fibrillation",
+      "Type 2 diabetes (since 2015)",
+    ]);
+    expect(front()?.querySelector("[data-front-note] p")?.textContent).toBe(RECIPIENT.notes);
+    expect(field("title")).toBe(frontPage.title);
+    expect(field("recipient")).toBe("Grandma June");
+    expect(field("group")).toBe(TEST_GROUP.name);
+    expect(field("printed")).toMatch(/\bJun 10, 2027$/);
+
+    const print = vi.spyOn(window, "print").mockImplementation(() => undefined);
+    await userEvent.click(printButton());
+    expect(print).toHaveBeenCalledTimes(1);
+
+    const others = tickedOthers();
+    await userEvent.click(page.getByRole("checkbox", { name: /Profile/ }));
+    await expect.poll(() => ticked().front).toBe(false);
+    expect(front()).toBeNull();
+    // The other pages stay ticked; unticking them too empties ?pages= and disables Print.
+    expect(tickedOthers()).toEqual(others);
+    for (const id of others) await userEvent.click(getByCss(`main [data-booklet-pick="${id}"]`));
+    await expect.poll(device.location).toBe(`${URL}?pages=`);
+    await expect.poll(() => picks().every((p) => p.endsWith("-"))).toBe(true);
+    await expect.element(printButton()).toBeDisabled();
+  });
+
+  test("two unticks before the URL catches up both count", async () => {
+    const device = await open();
+    await expect.poll(() => ticked().front).toBe(true);
+    const others = tickedOthers();
+    // Both clicks land in one task, before the first untick's navigation commits.
+    document.querySelector<HTMLInputElement>('main [data-booklet-pick="front"]')?.click();
+    document.querySelector<HTMLInputElement>(`main [data-booklet-pick="${others[0]}"]`)?.click();
+    await expect.poll(device.location).toBe(`${URL}?pages=${others.slice(1).join(",")}`);
+    await expect.poll(() => ticked().front).toBe(false);
+    expect(tickedOthers()).toEqual(others.slice(1));
+  });
+
+  test("Unselect all unticks every page, then reads Select all and ticks them all; one tick turns it back", async () => {
+    const device = await open();
+    await expect.element(unselectAll()).toBeVisible();
+    const ids = Object.keys(ticked());
+    await userEvent.click(unselectAll());
+    await expect.poll(device.location).toBe(`${URL}?pages=`);
+    await expect.poll(() => picks().every((p) => p.endsWith("-"))).toBe(true);
+    await expect.element(printButton()).toBeDisabled();
+
+    await userEvent.click(selectAll());
+    await expect.poll(device.location).toBe(`${URL}?pages=${ids.join(",")}`);
+    await expect.poll(() => picks().every((p) => p.endsWith("+"))).toBe(true);
+
+    await userEvent.click(unselectAll());
+    await expect.element(selectAll()).toBeVisible();
+    await userEvent.click(page.getByRole("checkbox", { name: /Profile/ }));
+    await expect.poll(device.location).toBe(`${URL}?pages=front`);
+    // Some ticked, not all: it still unticks them.
+    await expect.element(unselectAll()).toBeVisible();
+    await expect.element(selectAll()).not.toBeInTheDocument();
+    await userEvent.click(unselectAll());
+    await expect.poll(device.location).toBe(`${URL}?pages=`);
+    await expect.element(selectAll()).toBeVisible();
+  });
+
+  test("a tick before the button's navigation commits builds on it", async () => {
+    const device = await open({ url: `${URL}?pages=todos` });
+    await expect.poll(() => ticked().todos).toBe(true);
+    const ids = Object.keys(ticked());
+    // Both clicks land in one task: none, then the front page, so todos stays unticked.
+    pickAll()?.click();
+    pick("front")?.click();
+    await expect.poll(ticked).toEqual(Object.fromEntries(ids.map((id) => [id, id === "front"])));
+    expect(device.location()).toBe(`${URL}?pages=front`);
+  });
+
+  test("a press right after a tick, before its navigation commits, unticks that page too", async () => {
+    const device = await open({ url: `${URL}?pages=todos` });
+    await expect.poll(() => ticked().todos).toBe(true);
+    pick("front")?.click();
+    pickAll()?.click();
+    await expect.poll(device.location).toBe(`${URL}?pages=`);
+    await expect.poll(() => picks().every((p) => p.endsWith("-"))).toBe(true);
+  });
+
+  test("?pages=front opened directly ticks only it", async () => {
+    await open({ url: `${URL}?pages=front` });
+    await expect.poll(() => ticked().front).toBe(true);
+    expect(tickedOthers()).toEqual([]);
+    await expect.element(getByCss("main [data-booklet-page=front]")).toBeInTheDocument();
+  });
+
+  test("an empty ?pages= opens with nothing ticked", async () => {
+    await open({ url: `${URL}?pages=` });
+    await expect.poll(() => ticked().front).toBe(false);
+    expect(picks().every((p) => p.endsWith("-"))).toBe(true);
+    await expect.element(printButton()).toBeDisabled();
+  });
+
+  test("printed: no frame, checklist or controls, and every page but the first starts a new sheet", async () => {
+    await open({ frame: true });
+    await expect.poll(() => lines().name).toBe("June Moreno");
+    const shown = (el: Element | null) => !!el && el.getClientRects().length > 0;
+    expect(shown(document.querySelector("[data-booklet-checklist]"))).toBe(true);
+    await commands.media("print");
+    const layout = () => {
+      const pages = [...document.querySelectorAll("main [data-booklet-page]")];
+      return {
+        header: shown(document.querySelector("header.navbar")),
+        tabBar: shown(document.querySelector('nav[data-tab-bar][aria-label="Group sections"]')),
+        checklist: shown(document.querySelector("[data-booklet-checklist]")),
+        pickAll: shown(pickAll()),
+        controls: [...document.querySelectorAll("button, a, input")].filter(shown).length,
+        pages: pages.filter(shown).length,
+        breaks: pages.map((p, i) => (getComputedStyle(p).breakBefore === "page") === i > 0),
+        background: getComputedStyle(document.body).backgroundColor,
+      };
+    };
+    const count = picks().length;
+    await expect.poll(layout).toEqual({
+      header: false,
+      tabBar: false,
+      checklist: false,
+      pickAll: false,
+      controls: 0,
+      // Every ticked page prints; the first starts the paper, each later one a new sheet.
+      pages: count,
+      breaks: Array.from({ length: count }, () => true),
+      background: "rgb(255, 255, 255)",
+    });
+  });
+
+  // Every role that opens the booklet (the easy roles never reach it) gets the write-in pages, ticked.
+  test.each(["owner", "admin", "caretaker", "viewer"] as const)(
+    "a %s gets the write-in pages in the checklist",
+    async (role) => {
+      await open({ role });
+      const pages = [asNeededLogPage, medicationChangesPage, routinePage, timelinePage, visitNotesPage];
+      await expect.poll(() => pages.every((p) => ticked()[p.id] === true)).toBe(true);
+    },
+  );
+
+  test("a viewer gets the front page", async () => {
+    await open({ role: "viewer" });
+    await expect.poll(() => ticked().front).toBe(true);
+    await expect.poll(() => lines().codeStatus).toBe("DNR");
+    expect(texts("[data-print-allergy]")).toHaveLength(3);
+  });
+
+  test("offline, it opens from the device's copy alone, with no call to the server", async () => {
+    const asked: string[] = [];
+    // Every request the device makes is looked up here; none is answered, as offline.
+    const api = new Proxy(
+      {},
+      {
+        get: (_target, path) => {
+          if (typeof path === "string") asked.push(path);
+          return undefined;
+        },
+      },
+    );
+    await open({ api, noSetupRecord: true });
+    await expect.poll(() => lines().name).toBe("June Moreno");
+    expect(texts("[data-print-allergy]")).toHaveLength(3);
+    await expect.element(printButton()).toBeEnabled();
+    // The /app frame's own account refresh (`me.get`) is the only request; the booklet makes none.
+    expect(asked.filter((path) => path !== "me.get")).toEqual([]);
+  });
+
+  test("in Spanish the setup screen, a checklist entry and the cover (its printed date too) read in Spanish", async () => {
+    await applyLanguage("es");
+    await open();
+    await expect.element(page.getByRole("heading", { level: 1, name: "Libreta de cuidado" })).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "Quitar la selección" })).toBeVisible();
+    await expect.element(page.getByRole("checkbox", { name: /Portada/ })).toBeChecked();
+    const cover = () => document.querySelector("main [data-booklet-page=cover]");
+    await expect
+      .poll(() => cover()?.querySelector("[data-booklet-field=title]")?.textContent)
+      .toBe("Portada");
+    expect(cover()?.querySelector("[data-booklet-field=printed]")?.textContent).toMatch(/^Impreso el /);
+    expect(cover()?.querySelector("[data-cover-page=front] [data-cover-field=marks]")?.textContent).toBe(
+      "Solo lectura",
+    );
+    expect(cover()?.querySelector("[data-cover-photos] h3")?.textContent).toBe("Cómo devolver las hojas");
+  });
+});

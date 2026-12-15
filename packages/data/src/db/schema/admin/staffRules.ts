@@ -1,14 +1,18 @@
+import type { StaffRoleName } from "../../../constants/roles";
+
 import { z } from "zod";
 
-// What Caretook staff may do in /admin (admin PRD). Pure and client-safe: the
+// What Caretook staff may do in /admin. Pure and client-safe: the
 // API's `staffProcedure`, the services, `requireStaff` and the app's account
 // menu all ask this module, and it's the only one that knows what the two
 // staff roles (`admin`, `support`) are allowed. Neither grants any care data:
-// group data is still decided by group membership alone (see PERMISSIONS).
+// group data is still decided by group membership alone (see PERMISSIONS). A
+// problem report can show some, as its sender wrote or pictured it.
 
-/** The global roles that count as staff. */
-export const STAFF_ROLE_NAMES = ["admin", "support"] as const;
-export type StaffRoleName = (typeof STAFF_ROLE_NAMES)[number];
+// Defined with the role names, where the pure domain can import them too
+// (it imports no value from this folder).
+export { STAFF_ROLE_NAMES, isStaff } from "../../../constants/roles";
+export type { StaffRoleName } from "../../../constants/roles";
 
 /** Roles staff can give an account through /admin and `pnpm admin:grant` (`member` removes staff access). */
 export const ASSIGNABLE_ROLE_NAMES = ["admin", "support", "member"] as const;
@@ -25,8 +29,12 @@ export const STAFF_CAPABILITIES = {
   "users.help": BOTH,
   /** Disable and re-enable accounts. */
   "users.disable": ADMIN,
+  /** Delete an account, and the records someone added. */
+  "users.delete": ADMIN,
   /** Make someone support or admin, or remove their staff role. */
   "users.setRole": ADMIN,
+  /** Raise, lower or reset one account's care group limit. */
+  "users.limits": BOTH,
   /** Search care groups and open a group's page (never its care data). */
   "groups.read": BOTH,
   /** Owner recovery, role changes and removals in a group. */
@@ -43,16 +51,12 @@ export const STAFF_CAPABILITIES = {
   "settings.read": BOTH,
   /** Change the app settings. */
   "settings.write": ADMIN,
+  /** List, open and change the problem reports people send, their pictures included. */
+  "problemReports.handle": BOTH,
 } as const satisfies Record<string, readonly StaffRoleName[]>;
 
 export type StaffCapability = keyof typeof STAFF_CAPABILITIES;
 export const STAFF_CAPABILITY_NAMES = Object.keys(STAFF_CAPABILITIES) as StaffCapability[];
-
-const isStaffRoleName = (role: string): role is StaffRoleName => STAFF_ROLE_NAMES.some((r) => r === role);
-
-/** Whether any of `roleNames` (an AuthUser's, or a session user's role) is a staff role. */
-export const isStaff = (roleNames: readonly string[] | null | undefined) =>
-  !!roleNames?.some(isStaffRoleName);
 
 /** Whether `roleNames` grant `capability`. */
 export const staffCan = (roleNames: readonly string[] | null | undefined, capability: StaffCapability) => {

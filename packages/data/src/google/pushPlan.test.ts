@@ -1,10 +1,9 @@
-import type { CalendarItem } from "../db/schema";
-
 import { describe, expect, it } from "vitest";
 import { STATUS_PROPERTY, UID_PROPERTY } from "./client";
 import { eventHash, googleEventId, planPush, toGoogleEvent } from "./pushPlan";
+import type { CalendarItem } from "../domain/calendars/calendarItems";
 
-// The Google push plan (appointments-2 slice 7), on the appointments area's
+// The Google push plan, on the appointments area's
 // week (Thu 19 Nov 2026, Los Angeles). Names and places are made up.
 
 const LA = "America/Los_Angeles";
@@ -18,7 +17,7 @@ const item = (v: Partial<CalendarItem> = {}): CalendarItem => ({
   end: "2026-11-19T18:00:00.000Z",
   timeZone: LA,
   status: "confirmed",
-  recipientName: "Pat",
+  recipientName: "Edie",
   title: "Dialysis",
   place: "Riverside Clinic",
   providers: ["Dr. Rivera"],
@@ -40,9 +39,9 @@ describe("toGoogleEvent", () => {
     const event = toGoogleEvent(item(), "generic");
     expect(event).toEqual({
       id: googleEventId("entry:e1"),
-      summary: "Appointment for Pat",
+      summary: "Event for Edie",
       description:
-        "Thu 19 Nov · 9:00–10:00\nOpen in Caretook: https://caretook.example/app/groups/g1/entries/e1",
+        "Thu, Nov 19 · 9:00–10:00 AM PST\nOpen in Caretook: https://caretook.example/app/groups/g1/entries/e1",
       location: null,
       start: { dateTime: "2026-11-19T17:00:00.000Z", timeZone: LA },
       end: { dateTime: "2026-11-19T18:00:00.000Z", timeZone: LA },
@@ -54,14 +53,14 @@ describe("toGoogleEvent", () => {
 
   it("adds the details with consent", () => {
     const event = toGoogleEvent(item(), "details");
-    expect(event.summary).toBe("Appointment for Pat: Dialysis");
+    expect(event.summary).toBe("Event for Edie: Dialysis");
     expect(event.location).toBe("Riverside Clinic");
     expect(event.description).toContain("With Dr. Rivera");
   });
 
   it("keeps a cancelled appointment, marked cancelled and free", () => {
     const event = toGoogleEvent(item({ status: "cancelled" }), "generic");
-    expect(event.summary).toBe("Cancelled: Appointment for Pat");
+    expect(event.summary).toBe("Cancelled: Event for Edie");
     expect(event.transparency).toBe("transparent");
     expect(event.privateProperties[STATUS_PROPERTY]).toBe("cancelled");
   });
@@ -121,7 +120,7 @@ describe("planPush", () => {
       level: "generic",
     });
     expect(plan.upserts).toHaveLength(1);
-    expect(plan.upserts[0]!.event.summary).toBe("Appointment for Pat");
+    expect(plan.upserts[0]!.event.summary).toBe("Event for Edie");
   });
 
   it("deletes the events of items that are gone (deleted, done, out of the window)", () => {

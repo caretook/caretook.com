@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { entries } from "@caretook/data/i18n";
 import { endOfListText, nextLimit, PAGE_SIZE, pageWindow } from "./paging";
 
 describe("nextLimit", () => {
@@ -74,24 +75,32 @@ describe("pageWindow with the settled window", () => {
 });
 
 describe("endOfListText", () => {
+  const texts = { endText: entries.text.older.end, loadingText: entries.text.older.loading };
+
   it("says it's loading while a page loads", () => {
-    expect(endOfListText({ empty: false, loading: true, hasOlder: true })).toBe("Loading older…");
+    expect(endOfListText({ empty: false, loading: true, hasOlder: true, ...texts })).toBe("Loading older…");
   });
 
   it("says it's the beginning once there's nothing older", () => {
-    expect(endOfListText({ empty: false, loading: false, hasOlder: false })).toBe(
+    expect(endOfListText({ empty: false, loading: false, hasOlder: false, ...texts })).toBe(
       "That's the beginning of the timeline",
     );
   });
 
   it("says nothing while there's more, or on an empty timeline (it has its own message)", () => {
-    expect(endOfListText({ empty: false, loading: false, hasOlder: true })).toBe("");
-    expect(endOfListText({ empty: true, loading: false, hasOlder: false })).toBe("");
+    expect(endOfListText({ empty: false, loading: false, hasOlder: true, ...texts })).toBe("");
+    expect(endOfListText({ empty: true, loading: false, hasOlder: false, ...texts })).toBe("");
   });
 
   it("says another list's end in its own words", () => {
     expect(
-      endOfListText({ empty: false, loading: false, hasOlder: false, endText: "No earlier visits" }),
+      endOfListText({
+        ...texts,
+        empty: false,
+        loading: false,
+        hasOlder: false,
+        endText: "No earlier visits",
+      }),
     ).toBe("No earlier visits");
   });
 });

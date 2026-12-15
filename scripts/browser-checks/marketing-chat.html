@@ -1,0 +1,208 @@
+<!doctype html>
+<!--
+  A staged chat for the marketing site's "assistants" picture: a member asks
+  their own assistant (Claude, connected to Caretook) what changed this week,
+  it uses Caretook, and answers from the sample family's timeline. A picture
+  only: there is no chat inside the app. Self-contained (system fonts, no
+  network, no logos), in light and dark by prefers-color-scheme.
+  marketing-screenshots.mjs renders it with page.setContent at the phone size.
+  All content is fictional.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Chat</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #faf9f6;
+        --surface: #ffffff;
+        --bubble: #eeece6;
+        --text: #26251f;
+        --muted: #75726a;
+        --line: #e2dfd7;
+        --chip: #f1efe9;
+        --accent: #5b6b5d;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #1f1e1c;
+          --surface: #2a2926;
+          --bubble: #34332f;
+          --text: #ecebe6;
+          --muted: #a3a097;
+          --line: #3a3934;
+          --chip: #2f2e2a;
+          --accent: #a9b9aa;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+      }
+      body {
+        background: var(--bg);
+        color: var(--text);
+        font:
+          15px/1.5 -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          Roboto,
+          "Helvetica Neue",
+          Arial,
+          sans-serif;
+        display: flex;
+        flex-direction: column;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 14px 18px;
+        border-bottom: 1px solid var(--line);
+      }
+      header .back {
+        width: 20px;
+        height: 20px;
+        color: var(--muted);
+      }
+      header .name {
+        font-weight: 600;
+        font-size: 16px;
+      }
+      header .sub {
+        font-size: 12px;
+        color: var(--muted);
+      }
+      main {
+        flex: 1;
+        overflow: hidden;
+        padding: 18px 18px 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+      .you {
+        align-self: flex-end;
+        max-width: 82%;
+        background: var(--bubble);
+        border-radius: 18px 18px 4px 18px;
+        padding: 10px 14px;
+      }
+      .tool {
+        align-self: flex-start;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 13px;
+        color: var(--muted);
+        background: var(--chip);
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        padding: 4px 12px 4px 8px;
+      }
+      .tool svg {
+        width: 16px;
+        height: 16px;
+        color: var(--accent);
+      }
+      .answer p {
+        margin: 0 0 8px;
+      }
+      .answer ul {
+        margin: 0 0 8px;
+        padding-left: 20px;
+      }
+      .answer li {
+        margin-bottom: 6px;
+      }
+      .answer strong {
+        font-weight: 600;
+      }
+      footer {
+        padding: 10px 14px 18px;
+      }
+      .composer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 22px;
+        padding: 10px 10px 10px 16px;
+        color: var(--muted);
+      }
+      .send {
+        width: 30px;
+        height: 30px;
+        border-radius: 50%;
+        background: var(--line);
+        display: grid;
+        place-items: center;
+        color: var(--muted);
+      }
+      .send svg {
+        width: 16px;
+        height: 16px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <svg
+        class="back"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        aria-hidden="true"
+      >
+        <path d="M15 18l-6-6 6-6" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+      <div>
+        <div class="name">Claude</div>
+        <div class="sub">Caretook connected</div>
+      </div>
+    </header>
+    <main>
+      <div class="you">What changed with Grandma Edie this week?</div>
+      <div class="tool">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M20 6L9 17l-5-5" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        Used Caretook
+      </div>
+      <div class="answer">
+        <p>Here's her week from the family's timeline:</p>
+        <ul>
+          <li>
+            <strong>Doctor's visit:</strong> Dr. Alvarez said her blood pressure looks good. Keep up the
+            evening walks.
+          </li>
+          <li>
+            <strong>Afternoons:</strong> Maria noted three days of confusion around 4 pm. Music and tea helped
+            each time.
+          </li>
+          <li><strong>New:</strong> slight ankle swelling in the evenings, flagged for the nurse.</li>
+          <li><strong>Good news:</strong> she tried the adult day program and joined the music group.</li>
+        </ul>
+        <p>One thing to do: her blood pressure refill is due in about five days.</p>
+      </div>
+    </main>
+    <footer>
+      <div class="composer">
+        Reply…
+        <span class="send">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M12 19V5M5 12l7-7 7 7" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </span>
+      </div>
+    </footer>
+  </body>
+</html>

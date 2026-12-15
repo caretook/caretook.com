@@ -2,13 +2,16 @@ import type { ProviderStatus, ProviderType } from "@caretook/data/schema";
 
 import type { OtherGroupProviders } from "./fromGroups";
 
+import { ENGLISH, providerParts, type Words } from "@caretook/data/i18n";
 import { fromGroupSections } from "./fromGroups";
-import { compareProviders, matchesQuery, PROVIDER_TYPE_META, queryTokens } from "./providerDirectory";
+import { compareProviders, fold, matchesQuery, queryTokens } from "./providerDirectory";
+import { providerDescription } from "./providerText";
 
 // The `@` popup's choices in a live document, pure: what's offered for the
 // text typed after the `@`. The same matching and order as the With
 // picker's (`providerDirectory`), but linked providers stay in, since a
-// mention is also text. Writers also get a last row that adds the typed
+// mention is also text. Editors given the group's members list matching
+// members after the providers. Writers also get a last row that adds the typed
 // name as a provider. No React or database; web:unit tests it.
 
 export type MentionProvider = {
@@ -37,6 +40,7 @@ export const mentionOptions = (
   providers: readonly MentionProvider[],
   query: string,
   limit = MENTION_LIMIT,
+  words: Words = ENGLISH,
 ): MentionOption[] => {
   const names = new Map(providers.map((p) => [p.id, p.name]));
   const tokens = queryTokens(query);
@@ -45,12 +49,33 @@ export const mentionOptions = (
     .filter((p) => matchesQuery(p, tokens, p.practiceId ? names.get(p.practiceId) : null))
     .sort(compareProviders)
     .slice(0, limit)
-    .map((p) => {
-      const practice = p.practiceId ? names.get(p.practiceId) : null;
-      const what = p.specialty || PROVIDER_TYPE_META[p.type].label;
-      const parts = [what, practice, p.status === "past" ? "Past" : null].filter(Boolean);
-      return { id: p.id, label: p.name, description: parts.join(" · ") };
-    });
+    .map((p) => ({
+      id: p.id,
+      label: p.name,
+      description: providerDescription(p, p.practiceId ? names.get(p.practiceId) : null, words),
+    }));
+};
+
+/** One of the group's current members, as the `@` popup reads them (a nameless one is never offered). */
+export type MentionMember = { userId: string; name: string | null };
+
+/**
+ * The popup's member choices for `query`: the group's current members
+ * (`members`) whose name matches every typed word (case and accents
+ * ignored), by name, up to `limit`. Each one's `id` is their user id.
+ */
+export const memberMentionOptions = (
+  members: readonly MentionMember[],
+  query: string,
+  limit = MENTION_LIMIT,
+): MentionOption[] => {
+  const tokens = queryTokens(query);
+  return members
+    .flatMap(({ userId: id, name: label }) =>
+      label && tokens.every((token) => fold(label).includes(token)) ? [{ id, label, description: "" }] : [],
+    )
+    .sort((a, b) => a.label.localeCompare(b.label))
+    .slice(0, limit);
 };
 
 /** The popup's last row for writers: add the typed name as a new provider (a clinician). */
@@ -70,11 +95,16 @@ export type MentionFromGroup = {
   description: string;
 };
 
-/** A row of the popup: one of the group's providers, another group's, or the add row. */
-export type MentionChoice = ({ kind: "provider" } & MentionOption) | MentionFromGroup | MentionAdd;
+/** A row of the popup: one of the group's providers or members, another group's provider, or the add row. */
+export type MentionChoice =
+  | ({ kind: "provider" } & MentionOption)
+  | ({ kind: "member" } & MentionOption)
+  | MentionFromGroup
+  | MentionAdd;
 
 /** What the add row says. */
-export const addProviderLabel = (name: string) => `Add "${name}" as a provider`;
+export const addProviderLabel = (name: string, words: Words = ENGLISH) =>
+  words.of(providerParts)("mention.add", { name });
 
 /** A name, compared: case, accents and spacing ignored. */
 const sameName = (name: string) => queryTokens(name).join(" ");
@@ -84,17 +114,22 @@ const sameName = (name: string) => queryTokens(name).join(" ");
  * the group has exactly that name (case, accents and spacing ignored), so
  * "Dr. Chen" is offered beside "Dr. Chen-Li" but not beside "dr. chen".
  */
-export const mentionAddRow = (providers: readonly MentionProvider[], query: string): MentionAdd | null => {
+export const mentionAddRow = (
+  providers: readonly MentionProvider[],
+  query: string,
+  words: Words = ENGLISH,
+): MentionAdd | null => {
   const name = query.trim().replace(/\s+/g, " ");
   const folded = sameName(name);
   if (!folded) return null;
   if (providers.some((p) => !p.deletedAt && sameName(p.name) === folded)) return null;
-  return { kind: "add", name, label: addProviderLabel(name) };
+  return { kind: "add", name, label: addProviderLabel(name, words) };
 };
 
 /**
  * Every row of the popup, in order: the matching providers
- * (`mentionOptions`), then the "From <group>" sections of the user's other
+ * (`mentionOptions`), then, when `members` is given, the matching members
+ * (`memberMentionOptions`), then the "From <group>" sections of the user's other
  * groups (`others`; once something is typed, minus ones already here, up to
  * 5 each: `fromGroupSections`), then, for writers (`canAdd`), the add row.
  * The add row is always the separate, final part.
@@ -106,24 +141,35 @@ export const mentionChoices = (
     canAdd,
     limit = MENTION_LIMIT,
     others = [],
-  }: { canAdd: boolean; limit?: number; others?: readonly OtherGroupProviders[] },
+    members,
+  }: {
+    canAdd: boolean;
+    limit?: number;
+    others?: readonly OtherGroupProviders[];
+    members?: readonly MentionMember[];
+  },
+  words: Words = ENGLISH,
 ): MentionChoice[] => {
-  const matches: MentionChoice[] = mentionOptions(providers, query, limit).map((o) => ({
+  const matches: MentionChoice[] = mentionOptions(providers, query, limit, words).map((o) => ({
     kind: "provider",
     ...o,
   }));
-  const fromGroups: MentionChoice[] = fromGroupSections(others, providers, query).flatMap((s) =>
-    s.options.map((o) => ({
-      kind: "fromGroup" as const,
-      id: o.sourceId,
-      groupId: o.groupId,
-      heading: s.heading,
-      label: o.label,
-      description: o.description,
-    })),
+  const people: MentionChoice[] = members
+    ? memberMentionOptions(members, query, limit).map((o) => ({ kind: "member", ...o }))
+    : [];
+  const fromGroups: MentionChoice[] = fromGroupSections(others, providers, query, undefined, words).flatMap(
+    (s) =>
+      s.options.map((o) => ({
+        kind: "fromGroup" as const,
+        id: o.sourceId,
+        groupId: o.groupId,
+        heading: s.heading,
+        label: o.label,
+        description: o.description,
+      })),
   );
-  const add = canAdd ? mentionAddRow(providers, query) : null;
-  return [...matches, ...fromGroups, ...(add ? [add] : [])];
+  const add = canAdd ? mentionAddRow(providers, query, words) : null;
+  return [...matches, ...people, ...fromGroups, ...(add ? [add] : [])];
 };
 
 /**
@@ -131,13 +177,14 @@ export const mentionChoices = (
  * spaces allowed so a new name like "Rosa Lind" can be typed whole). It
  * closes on a leading space, and once a third word starts while the words
  * before it match no provider here or in the other groups' sections
- * (`others`): "@Mom said to" is text, not a search, while "@Dr. Elena Al"
+ * (`others`), nor a member (`members`): "@Mom said to" is text, not a search, while "@Dr. Elena Al"
  * still finds Dr. Elena Alvarez.
  */
 export const mentionQueryOpen = (
   providers: readonly MentionProvider[],
   query: string,
   others: readonly OtherGroupProviders[] = [],
+  members: readonly MentionMember[] = [],
 ) => {
   if (/^\s/.test(query)) return false;
   const lastSpace = query.search(/\s\S*$/);
@@ -146,6 +193,7 @@ export const mentionQueryOpen = (
   return (
     queryTokens(before).length < 2 ||
     mentionOptions(providers, before, 1).length > 0 ||
-    fromGroupSections(others, providers, before, 1).length > 0
+    fromGroupSections(others, providers, before, 1).length > 0 ||
+    memberMentionOptions(members, before, 1).length > 0
   );
 };

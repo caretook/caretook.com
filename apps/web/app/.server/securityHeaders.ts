@@ -1,4 +1,4 @@
-// The browser security headers (quick-fixes slice 22, B-81; security review
+// The browser security headers (B-81; security review
 // S-5), built in one place for every web response:
 //
 //   - documents (entry.server.tsx `handleRequest`): the whole set, with a
@@ -14,8 +14,10 @@
 // Server only (node:crypto). The policy itself is pure: `contentSecurityPolicy`.
 import { createHash, randomBytes } from "node:crypto";
 
+import { blobOrigins } from "@caretook/data";
 import { BUILD_APP_ENV, isNoindex, X_ROBOTS_TAG } from "../lib/marketing/noindex";
 import { THEME_SCRIPT } from "../lib/app-shell/theme";
+import { SCREENSHOT_ORIGIN } from "../routes/marketing/site/screenshotManifest";
 
 export type CspOptions = {
   /** This response's nonce (base64), for the inline scripts React Router and React render. */
@@ -24,6 +26,8 @@ export type CspOptions = {
   powerSyncUrl?: string;
   /** The API's origin when it isn't this one (`VITE_API_ORIGIN`; the native app). */
   apiOrigin?: string;
+  /** Where the device uploads and downloads sealed files: the file store's link origins (none for the stand-in). */
+  fileStoreOrigins?: string[];
   /** The Vite dev server: its HMR websocket. */
   dev?: boolean;
   /** For a `<meta>` element: drops `frame-ancestors`, which browsers ignore (and complain about) there. */
@@ -52,7 +56,11 @@ const originOf = (url: string | undefined) => {
 
 export function contentSecurityPolicy(options: CspOptions = {}): string {
   const connect = ["'self'"];
-  for (const origin of [originOf(options.powerSyncUrl), originOf(options.apiOrigin)]) {
+  for (const origin of [
+    originOf(options.powerSyncUrl),
+    originOf(options.apiOrigin),
+    ...(options.fileStoreOrigins ?? []).map(originOf),
+  ]) {
     if (origin && !connect.includes(origin)) connect.push(origin);
   }
   // Vite's HMR socket (dev only; 'self' doesn't match ws: in every browser).
@@ -71,7 +79,8 @@ export function contentSecurityPolicy(options: CspOptions = {}): string {
     // Inline styles: React Aria and Tiptap set style attributes in rendered
     // HTML and insert <style> elements, and Vite injects CSS as <style> in dev.
     ["style-src", "'self'", "'unsafe-inline'"],
-    ["img-src", "'self'", "data:", "blob:"],
+    // The marketing pictures' host, once they're uploaded (the uploader writes the manifest).
+    ["img-src", "'self'", "data:", "blob:", ...(SCREENSHOT_ORIGIN ? [SCREENSHOT_ORIGIN] : [])],
     ["font-src", "'self'", "data:"],
     ["connect-src", ...connect],
     // PowerSync's shared and dedicated workers (same-origin modules; blob: for its fallbacks).
@@ -107,7 +116,7 @@ export const HOST_HEADERS = {
 export type HeaderOptions = CspOptions & {
   /** HTTPS only: production (a check build too; browsers ignore it over http). */
   hsts?: boolean;
-  /** Staging: `X-Robots-Tag: noindex` on every response (hosting slice 1). */
+  /** Staging: `X-Robots-Tag: noindex` on every response. */
   noindex?: boolean;
 };
 
@@ -129,6 +138,7 @@ export function securityHeaders(options: HeaderOptions = {}): Record<string, str
 export const envOptions = (env: NodeJS.ProcessEnv = process.env): HeaderOptions => ({
   powerSyncUrl: (import.meta.env.VITE_POWERSYNC_URL as string | undefined) || env.POWERSYNC_URL,
   apiOrigin: import.meta.env.VITE_API_ORIGIN,
+  fileStoreOrigins: blobOrigins(env),
   dev: import.meta.env.DEV,
   hsts: env.NODE_ENV === "production",
   // Staging, at run time or as built (they agree: each environment builds itself).

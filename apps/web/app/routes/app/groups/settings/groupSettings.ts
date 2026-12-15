@@ -1,21 +1,27 @@
 import type { AuthUser } from "@caretook/data/permissions";
 import type { ActionResult } from "~/lib/core/api";
 
-import { hasPermission } from "@caretook/data/permissions";
-import type { SimpleTile, SimpleTiles } from "@caretook/data/schema";
-
 import {
-  careGroupInsertZSchema,
-  careRecipientProfileZSchema,
-  SIMPLE_TILE_COUNT,
-} from "@caretook/data/schema";
-import { tileFromKey, tileKey } from "../../../../lib/assistant/simpleTiles";
+  GROUP_ROLES,
+  GROUP_ROLE_NAMES,
+  OWNERS,
+  WRITERS,
+  hasGroupRole,
+  hasPermission,
+  isManagerRole,
+  isOwnerRole,
+} from "@caretook/data/permissions";
+import type { EasyTile, EasyTiles } from "@caretook/data/schema";
+
+import { careGroupNameZSchema, careRecipientProfileZSchema, EASY_TILE_COUNT } from "@caretook/data/schema";
+import { tileFromKey, tileKey } from "../../../../lib/assistant/easyTiles";
+import { groupSettings, members } from "@caretook/data/i18n";
+import { roleGroup } from "@caretook/data/labels/roles";
+import { activeWords } from "~/lib/i18n/useWords";
+import { textOf } from "~/lib/i18n/text";
 
 // The pure parts of group settings (`./route.tsx`): who may
 // edit what, and turning a submitted form into a valid change or field errors.
-
-/** What every save says when the request can't reach the server. */
-export const NEEDS_CONNECTION = "Needs a connection to edit.";
 
 /**
  * Which parts of group settings a member with `role` may edit, by the same
@@ -45,16 +51,45 @@ export const groupSettingsAccess = (groupId: string, role: string | null) => {
 
 type GroupRoles = NonNullable<AuthUser["groupRoles"]>;
 
+/**
+ * What a member with `role` may do on the group's Symptoms page, by the role
+ * sets the server checks (`symptomTypeService`; it stays the authority):
+ * archive and unarchive for writers, replace (merge one symptom into
+ * another) for owners. Anyone else sees the list only.
+ * The role is the member's in `groupId`, the page's group.
+ */
+export const symptomCatalogAccess = (groupId: string, role: string | null | undefined) => ({
+  archive: hasGroupRole(WRITERS, role),
+  replace: hasGroupRole(OWNERS, role),
+});
+
 type Failure = Extract<ActionResult, { ok: false }>;
 type Parsed<T> = { ok: true; data: T } | Failure;
 
-const TOO_LONG = "Use 120 characters or fewer.";
+/** The longest a group's name or zone field may be. */
+const MAX_LENGTH = 120;
+
+// The words below are read when a form is submitted, in the language in use then.
+const errors = () => {
+  const t = textOf(groupSettings);
+  return {
+    tooLong: t("details.errors.tooLong", { max: MAX_LENGTH }),
+    enterName: t("details.errors.enterName"),
+    chooseZone: t("details.errors.chooseZone"),
+    checkName: t("details.errors.checkName"),
+    checkZone: t("details.errors.checkZone"),
+    chooseTileMode: t("details.errors.chooseTileMode"),
+    pickFour: t("details.errors.pickFour"),
+    pickDifferent: t("details.errors.pickDifferent"),
+  };
+};
 
 /** What each field's error says (the schemas' own messages aren't written for people). */
 const fieldMessage = (field: string, value: string) => {
-  if (field === "name") return value.trim() ? TOO_LONG : "Enter a name.";
-  if (field === "timeZone") return "Choose a time zone from the list.";
-  return TOO_LONG;
+  const say = errors();
+  if (field === "name") return value.trim() ? say.tooLong : say.enterName;
+  if (field === "timeZone") return say.chooseZone;
+  return say.tooLong;
 };
 
 const failure = (
@@ -72,9 +107,9 @@ const failure = (
 
 /** A submitted group name: trimmed, or the name field's error. */
 export const parseGroupName = (values: { name: string }): Parsed<{ name: string }> => {
-  const parsed = careGroupInsertZSchema.pick({ name: true }).safeParse(values);
+  const parsed = careGroupNameZSchema.safeParse(values);
   if (parsed.success) return { ok: true, data: parsed.data };
-  return failure(parsed.error.issues, values, "Check the care group's name.");
+  return failure(parsed.error.issues, values, errors().checkName);
 };
 
 /**
@@ -86,7 +121,7 @@ export const parseRecipientTimeZone = (values: { timeZone: string }): Parsed<{ t
   const timeZone = values.timeZone.trim();
   if (!timeZone) return { ok: true, data: {} };
   const parsed = careRecipientProfileZSchema.pick({ timeZone: true }).safeParse({ timeZone });
-  if (!parsed.success) return failure(parsed.error.issues, values, "Check the care recipient's time zone.");
+  if (!parsed.success) return failure(parsed.error.issues, values, errors().checkZone);
   return { ok: true, data: parsed.data.timeZone ? { timeZone: parsed.data.timeZone } : {} };
 };
 
@@ -94,22 +129,23 @@ export const parseRecipientTimeZone = (values: { timeZone: string }): Parsed<{ t
 export const tileFieldName = (index: number) => `tile${index}`;
 
 /**
- * A submitted "Simple mode tiles" choice: learned from use, the fixed set,
+ * A submitted "Easy mode tiles" choice: learned from use, the fixed set,
  * or four different tiles (`custom`). Anything else is the card's error.
  */
-export const parseSimpleTilesChoice = (form: {
+export const parseEasyTilesChoice = (form: {
   mode: string;
   tiles: readonly string[];
-}): Parsed<{ simpleTiles: SimpleTiles }> => {
+}): Parsed<{ easyTiles: EasyTiles }> => {
   if (form.mode === "learned" || form.mode === "fixed")
-    return { ok: true, data: { simpleTiles: { mode: form.mode } } };
-  if (form.mode !== "custom") return { ok: false, error: "Choose how the tiles are picked.", issues: [] };
+    return { ok: true, data: { easyTiles: { mode: form.mode } } };
+  const say = errors();
+  if (form.mode !== "custom") return { ok: false, error: say.chooseTileMode, issues: [] };
   const tiles = form.tiles.map(tileFromKey);
-  const picked = tiles.filter((tile): tile is SimpleTile => !!tile);
-  if (picked.length !== SIMPLE_TILE_COUNT) return { ok: false, error: "Pick four tiles.", issues: [] };
-  if (new Set(picked.map(tileKey)).size !== SIMPLE_TILE_COUNT)
-    return { ok: false, error: "Pick four different tiles.", issues: [] };
-  return { ok: true, data: { simpleTiles: { mode: "custom", tiles: picked } } };
+  const picked = tiles.filter((tile): tile is EasyTile => !!tile);
+  if (picked.length !== EASY_TILE_COUNT) return { ok: false, error: say.pickFour, issues: [] };
+  if (new Set(picked.map(tileKey)).size !== EASY_TILE_COUNT)
+    return { ok: false, error: say.pickDifferent, issues: [] };
+  return { ok: true, data: { easyTiles: { mode: "custom", tiles: picked } } };
 };
 
 // ---------------------------------------------------------------------------
@@ -148,21 +184,29 @@ const supportedTimeZones = (): readonly string[] => {
 // ---------------------------------------------------------------------------
 
 /** Group roles, highest first: the order of the members list and of a role menu. */
-export const MEMBER_ROLES = ["owner", "admin", "caretaker", "viewer"] as const;
+export const MEMBER_ROLES = GROUP_ROLE_NAMES;
 export type MemberRole = (typeof MEMBER_ROLES)[number];
-
-const ROLE_LABELS: Record<MemberRole, string> = {
-  owner: "Owner",
-  admin: "Admin",
-  caretaker: "Caretaker",
-  viewer: "Viewer",
-};
 
 const isMemberRole = (role: string | null): role is MemberRole =>
   MEMBER_ROLES.some((known) => known === role);
 
-/** A role's name for people. A role this build doesn't know shows as it is. */
-export const roleLabel = (role: string | null) => (isMemberRole(role) ? ROLE_LABELS[role] : role || "Member");
+const roleInfo = (role: string | null) => GROUP_ROLES.find((known) => known.name === role);
+
+/** A role picker's groups, in order: the regular roles, then "Easier to use" (`roleGroupName` words them). */
+const ROLE_GROUP_IDS = Object.keys(roleGroup) as (keyof typeof roleGroup)[];
+
+export type RoleGroup = { id: keyof typeof roleGroup; roles: MemberRole[] };
+
+/**
+ * The roles a picker offers, grouped (`<optgroup>`s): the regular ones,
+ * then the easy roles under "Easier to use". Groups with none are left out;
+ * roles keep the order given.
+ */
+export const roleGroups = (roles: readonly string[]): RoleGroup[] =>
+  ROLE_GROUP_IDS.map((id) => ({
+    id,
+    roles: roles.filter((role): role is MemberRole => isMemberRole(role) && roleInfo(role)?.group === id),
+  })).filter((group) => group.roles.length > 0);
 
 /**
  * What the signed-in member may do to one member of the group, by the rules
@@ -182,17 +226,13 @@ export const memberAccess = ({
   actorRole: string | null;
   memberRole: string | null;
   isSelf: boolean;
-}): { roles: MemberRole[]; remove: boolean; leave: boolean; simpleMode: boolean; lock: boolean } => {
-  const owner = actorRole === "owner";
-  const manages = (owner || actorRole === "admin") && (owner || memberRole !== "owner");
+}): { roles: MemberRole[]; remove: boolean; leave: boolean } => {
+  const owner = isOwnerRole(actorRole);
+  const manages = isManagerRole(actorRole) && (owner || !isOwnerRole(memberRole));
   return {
-    roles: manages ? MEMBER_ROLES.filter((role) => owner || role !== "owner") : [],
+    roles: manages ? MEMBER_ROLES.filter((role) => owner || !isOwnerRole(role)) : [],
     remove: manages && !isSelf,
     leave: isSelf,
-    // Simple mode's default for them: whoever may change their role.
-    simpleMode: manages,
-    // Locking them in it: the same, but never yourself.
-    lock: manages && !isSelf,
   };
 };
 
@@ -211,4 +251,5 @@ export const sortMembers = <T extends { role: string | null; name: string | null
 };
 
 /** What a member is called on the page: their name, or "Member" until their profile has synced. */
-export const memberName = (name: string | null) => name?.trim() || "Member";
+export const memberName = (name: string | null, words = activeWords()) =>
+  name?.trim() || words.of(members)("fallbackName");

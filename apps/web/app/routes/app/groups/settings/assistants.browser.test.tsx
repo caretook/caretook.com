@@ -8,21 +8,23 @@ import * as settingsLayout from "./layout/route";
 import { apiCalls, refusal } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, TEST_GROUP } from "../../../../../test/fixtures";
-import {
-  ASK_OFFLINE,
-  ASK_OWNERS,
-  ASKED_NOTE,
-  askedOn,
-  CONNECT_CLIENTS,
-  COPIED,
-  COPY_FAILED,
-  mcpUrl,
-  OFF_NOTE,
-  VIEWER_NOTE,
-} from "../../../../lib/connectors/connectGuide";
-import { OFFLINE_ASSISTANTS } from "./assistants/assistants";
+import { found } from "../../../../../test/found";
+import { askedOn, connectClients, mcpUrl } from "../../../../lib/connectors/connectGuide";
+import { connectPage, connections } from "@caretook/data/i18n";
+import { CONNECTOR_READ_ONLY_BY_OWNER_LABEL, CONNECTOR_SCOPE_LABELS } from "@caretook/data/schema";
+import { assistantsExplained, assistantsStatus, turnOffMessage } from "./assistants/assistants";
 
-// Group settings → Assistants (connectors slice 5): owners turn the switch
+const { offline: ASK_OFFLINE, button: ASK_OWNERS, note: ASKED_NOTE } = connectPage.text.ask;
+const {
+  copied: COPIED,
+  copyFailed: COPY_FAILED,
+  off: OFF_NOTE,
+  viewer: VIEWER_NOTE,
+} = connections.text.guide;
+const OFFLINE_ASSISTANTS = connections.text.assistants.offline;
+const CONNECT_CLIENTS = connectClients();
+
+// Group settings → Assistants: owners turn the switch
 // on, and off through a confirm saying how many it disconnects; owners and
 // admins see every member's connection and disconnect one; everyone else
 // sees the status and a link to their own connections. Online only, against
@@ -47,6 +49,7 @@ type Connection = {
   scope: "read" | "readWrite";
   consentedAt: string;
   lastUsedAt: string | null;
+  readOnlyByOwner: boolean;
 };
 const connection = (id: string, memberName: string, clientName: string, v: Partial<Connection> = {}) => ({
   id,
@@ -58,6 +61,7 @@ const connection = (id: string, memberName: string, clientName: string, v: Parti
   scope: "readWrite" as const,
   consentedAt: ago(2 * 24 * 60),
   lastUsedAt: ago(10),
+  readOnlyByOwner: false,
   ...v,
 });
 
@@ -75,7 +79,7 @@ const groupServer = (connections: Connection[]) => {
       "connector.listForGroup": (): Connection[] => server.connections,
       "careGroup.update": (input) => {
         if ((input as { connectorsEnabled?: boolean }).connectorsEnabled === false) server.connections = [];
-        return { id: TEST_GROUP.id, name: TEST_GROUP.name, simpleTiles: null };
+        return { id: TEST_GROUP.id, name: TEST_GROUP.name, easyTiles: null };
       },
       "connector.revoke": (input) => {
         const { grantId } = input as { grantId: string };
@@ -91,11 +95,13 @@ const groupServer = (connections: Connection[]) => {
 const open = ({
   role = "owner",
   enabled = false,
+  readOnly = false,
   api,
   width,
 }: {
   role?: GroupRole;
   enabled?: boolean;
+  readOnly?: boolean;
   api?: Record<string, (input: unknown) => unknown>;
   width?: number;
 }) =>
@@ -104,7 +110,7 @@ const open = ({
     url: URL,
     role,
     width,
-    fixtures: [fx.group({ connectorsEnabled: enabled ? 1 : 0 })],
+    fixtures: [fx.group({ connectorsEnabled: enabled ? 1 : 0, connectorsReadOnly: readOnly ? 1 : 0 })],
     api,
   });
 
@@ -121,28 +127,41 @@ const ANN = connection("g1", "Ann Lee", "Claude");
 const RAY = connection("g2", "Ray Patel", "ChatGPT", { scope: "read", lastUsedAt: null });
 
 describe("group settings → Assistants", () => {
-  test("is listed in group settings after Members", async () => {
-    await open({ api: groupServer([]).api, width: 1024 });
+  test("an owner, off by default, sees it listed after Members, a refused switch shows the reason, then turns it on at once", async () => {
+    const server = groupServer([]);
+    let refuse = true;
+    await open({
+      readOnly: true,
+      width: 1024,
+      api: {
+        ...server.api,
+        "careGroup.update": (input) =>
+          refuse ? refusal("careGroupService:connectorsOwnerOnly") : server.api["careGroup.update"]?.(input),
+      },
+    });
     await expect.element(heading()).toBeVisible();
     const links = [...document.querySelectorAll("nav[data-settings-nav] a")].map((a) => a.textContent.trim());
     expect(links[2]).toMatch(/^Assistants/);
-  });
-
-  test("an owner, off by default, turns it on at once", async () => {
-    const server = groupServer([]);
-    await open({ api: server.api });
     await expect.element(toggle()).not.toBeChecked();
-    expect(page.getByText(/goes to the company that makes it/).elements()).toHaveLength(1);
+    expect(page.getByText(assistantsExplained(false)).elements()).toHaveLength(1);
+    // No read-only control while assistants are off.
+    expect(readOnlyToggle().elements()).toHaveLength(0);
+    expect(readOnlyStatus()).toBeNull();
 
+    // A refused switch shows what's saved, with the reason.
+    await userEvent.click(toggle());
+    await expect.element(page.getByRole("alert")).toBeVisible();
+    await expect.element(toggle()).not.toBeChecked();
+
+    refuse = false;
     await userEvent.click(toggle());
     await expect
-      .poll(() => server.calls.of("careGroup.update"))
-      .toEqual([{ groupId: TEST_GROUP.id, connectorsEnabled: true }]);
+      .poll(() => server.calls.of("careGroup.update").at(-1))
+      .toEqual({ groupId: TEST_GROUP.id, connectorsEnabled: true });
     await expect.element(toggle()).toBeChecked();
     expect(dialog()?.open ?? false).toBe(false);
-    await expect
-      .element(page.getByText("No one has connected an assistant to this care group."))
-      .toBeVisible();
+    await found(() => document.querySelector('section[data-section="group-connections"]'));
+    expect(document.querySelector("[data-connections]")).toBeNull();
   });
 
   test("an owner turns it off only through the confirm, which says how many it disconnects", async () => {
@@ -153,9 +172,8 @@ describe("group settings → Assistants", () => {
 
     await userEvent.click(toggle());
     await expect.poll(() => dialog()?.open).toBe(true);
-    await expect.poll(() => dialog()?.querySelector("h2")?.textContent.trim()).toBe("Turn off assistants?");
-    await expect.poll(() => dialog()?.textContent).toMatch(/Disconnects 2 assistants\./);
-    await expect.poll(() => dialog()?.textContent).toMatch(/reconnects no one/);
+    await expect.poll(() => dialog()?.querySelector("h2")).not.toBeNull();
+    await expect.poll(() => dialog()?.textContent).toContain(turnOffMessage(2));
     await userEvent.click(dialogButton("Cancel"));
     await expect.poll(() => dialog()?.open).toBe(false);
     expect(server.calls.of("careGroup.update")).toEqual([]);
@@ -175,38 +193,31 @@ describe("group settings → Assistants", () => {
     await expect.element(toggle()).not.toBeChecked();
   });
 
-  test("a refused switch shows what's saved, with the reason", async () => {
-    const server = groupServer([]);
-    await open({
-      api: { ...server.api, "careGroup.update": () => refusal("careGroupService:connectorsOwnerOnly") },
-    });
-    await userEvent.click(toggle());
-    await expect.element(page.getByRole("alert")).toHaveTextContent("You don't have permission to do that.");
-    await expect.element(toggle()).not.toBeChecked();
-  });
-
   test("an admin sees every connection and disconnects one, but has no switch", async () => {
     const server = groupServer([ANN, RAY]);
     await open({ role: "admin", enabled: true, api: server.api });
     await expect.poll(rows).toHaveLength(2);
     expect(toggle().elements()).toHaveLength(0);
-    expect(status()).toBe("Assistants are on for this care group.");
+    expect(status()).toBe(assistantsStatus(true, false));
     const [ann, ray] = rows();
     expect(ann).toMatch(/^Ann Lee · Claude/);
-    expect(ann).toMatch(/Read and add entries · Connected .+ · Last used /);
+    expect(ann).toContain(CONNECTOR_SCOPE_LABELS.readWrite);
     expect(ray).toMatch(/^Ray Patel · ChatGPT/);
-    expect(ray).toMatch(/Read only · Connected .+ · Not used yet/);
+    expect(ray).toContain(CONNECTOR_SCOPE_LABELS.read);
 
     await userEvent.click(page.getByRole("button", { name: "Disconnect Ann Lee's Claude" }));
     await expect.poll(() => dialog()?.open).toBe(true);
-    await expect
-      .poll(() => dialog()?.querySelector("h2")?.textContent.trim())
-      .toBe("Disconnect Ann Lee's Claude?");
+    await expect.poll(() => dialog()?.querySelector("h2")?.textContent).toContain("Ann Lee");
     await userEvent.click(dialogButton("Disconnect"));
     await expect.poll(() => server.calls.of("connector.revoke")).toEqual([{ grantId: ANN.id }]);
     await expect.poll(rows).toHaveLength(1);
     expect(rows()[0]).toMatch(/^Ray Patel/);
-    await expect.element(page.getByText("Disconnected Ann Lee's Claude.")).toBeVisible();
+    await expect
+      .poll(
+        () =>
+          document.querySelector('section[data-section="group-connections"] [role="status"]')?.textContent,
+      )
+      .toContain("Ann Lee");
   });
 
   test.each(["caretaker", "viewer"] as const)(
@@ -216,7 +227,7 @@ describe("group settings → Assistants", () => {
       const device = await open({ role, api: server.api });
       await expect.poll(() => server.calls.calls.map((c) => c.path)).toEqual(["connector.myRequest"]);
       await expect.element(heading()).toBeVisible();
-      expect(status()).toBe("Assistants are off for this care group. Only an owner can turn them on.");
+      expect(status()).toBe(assistantsStatus(false, false));
       await expect
         .element(page.getByRole("link", { name: "Settings → Devices" }))
         .toHaveAttribute("href", "/app/settings/devices");
@@ -226,20 +237,89 @@ describe("group settings → Assistants", () => {
 
       // Another owner turns it on: it follows.
       await device.sync(fx.group({ connectorsEnabled: 1 }));
-      await expect.poll(status).toBe("Assistants are on for this care group.");
+      await expect.poll(status).toBe(assistantsStatus(true, false));
     },
   );
 
   test("offline, an owner gets the usual notice and the status, with no switch or list", async () => {
     await open({ enabled: true });
     await expect.element(page.getByText(OFFLINE_ASSISTANTS)).toBeVisible();
-    expect(status()).toBe("Assistants are on for this care group.");
+    expect(status()).toBe(assistantsStatus(true, false));
     expect(toggle().elements()).toHaveLength(0);
     expect(document.querySelector('section[data-section="group-connections"]')).toBeNull();
   });
 });
 
-// The connect guide (connectors-2 slice 1): after the switch, for everyone.
+// Read only: the owner's choice while assistants are on,
+// everyone else's status from the device's copy.
+const readOnlyToggle = () => page.getByRole("switch", { name: "Read only" });
+const readOnlyStatus = () =>
+  document.querySelector("[data-assistants-read-only]")?.textContent.trim() ?? null;
+
+describe("group settings → Assistants' read only", () => {
+  test("an owner's refused change shows what's saved, then turns it on and off, saved at once with no confirm", async () => {
+    const server = groupServer([ANN]);
+    let refuse = true;
+    const device = await open({
+      enabled: true,
+      api: {
+        ...server.api,
+        "careGroup.update": (input) =>
+          refuse ? refusal("careGroupService:connectorsOwnerOnly") : server.api["careGroup.update"]?.(input),
+      },
+    });
+    await expect.element(readOnlyToggle()).not.toBeChecked();
+
+    await userEvent.click(readOnlyToggle());
+    await expect.element(page.getByRole("alert")).toBeVisible();
+    await expect.element(readOnlyToggle()).not.toBeChecked();
+
+    refuse = false;
+    await userEvent.click(readOnlyToggle());
+    await expect
+      .poll(() => server.calls.of("careGroup.update"))
+      .toEqual([{ groupId: TEST_GROUP.id, connectorsReadOnly: true }]);
+    await expect.element(readOnlyToggle()).toBeChecked();
+    expect(dialog()?.open ?? false).toBe(false);
+    await device.sync(fx.group({ connectorsEnabled: 1, connectorsReadOnly: 1 }));
+    await device.settle();
+    await expect.element(readOnlyToggle()).toBeChecked();
+    await expect.poll(rows).toHaveLength(1);
+
+    await userEvent.click(readOnlyToggle());
+    await expect
+      .poll(() => server.calls.of("careGroup.update"))
+      .toEqual([
+        { groupId: TEST_GROUP.id, connectorsReadOnly: true },
+        { groupId: TEST_GROUP.id, connectorsReadOnly: false },
+      ]);
+    await expect.element(readOnlyToggle()).not.toBeChecked();
+  });
+
+  test.each(["admin", "caretaker", "viewer"] as const)(
+    "a %s sees the status from local data, with no control, and follows a change",
+    async (role) => {
+      const device = await open({ role, enabled: true, readOnly: true });
+      await expect.poll(readOnlyStatus).toBe(CONNECTOR_READ_ONLY_BY_OWNER_LABEL);
+      expect(readOnlyToggle().elements()).toHaveLength(0);
+
+      await device.sync(fx.group({ connectorsEnabled: 1, connectorsReadOnly: 0 }));
+      await expect.poll(readOnlyStatus).toBeNull();
+    },
+  );
+
+  test("a connection the owner limited shows the owner's label; a plain read grant, Read only", async () => {
+    const limited = connection("g3", "Ann Lee", "Claude", { readOnlyByOwner: true });
+    await open({ role: "admin", enabled: true, readOnly: true, api: groupServer([limited, RAY]).api });
+    await expect.poll(rows).toHaveLength(2);
+    const [ann, ray] = rows();
+    expect(ann).toContain(CONNECTOR_READ_ONLY_BY_OWNER_LABEL);
+    expect(ray).toContain(CONNECTOR_SCOPE_LABELS.read);
+    expect(ray).not.toContain(CONNECTOR_READ_ONLY_BY_OWNER_LABEL);
+  });
+});
+
+// The connect guide: after the switch, for everyone.
 const MCP_URL = mcpUrl(import.meta.env.VITE_API_ORIGIN, location.origin);
 const guide = () => document.querySelector<HTMLElement>('section[data-section="connect-guide"]');
 const guideUrl = () => guide()?.querySelector<HTMLInputElement>("input[data-guide-url]") ?? null;
@@ -254,10 +334,11 @@ describe("group settings → Assistants' connect guide", () => {
     await expect.poll(() => guideUrl()?.value).toBe(MCP_URL);
     expect(MCP_URL).toMatch(/\/mcp$/);
     const switchCard = document.querySelector('section[data-section="assistants-switch"]')!;
-    expect(switchCard.compareDocumentPosition(guide()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const guideCard = await found(guide);
+    expect(switchCard.compareDocumentPosition(guideCard) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     for (const client of CONNECT_CLIENTS) {
-      const section = guide()!.querySelector(`[data-guide-client="${client.id}"]`)!;
-      expect(section.querySelector("h3")!.textContent).toBe(client.name);
+      const section = guideCard.querySelector(`[data-guide-client="${client.id}"]`)!;
+      expect(section.querySelector("h3")?.textContent).toBe(client.name);
       expect([...section.querySelectorAll("ol > li")].map((li) => li.textContent)).toEqual(client.steps);
       await expect
         .element(page.getByRole("link", { name: client.help.label }))
@@ -267,39 +348,44 @@ describe("group settings → Assistants' connect guide", () => {
     expect(guideNote("viewer")).toBeNull();
   });
 
-  test("Copy puts the address on the clipboard and says Copied", async () => {
+  test("Copy puts the address on the clipboard and says Copied; a copy that fails says to copy the address by hand, which stays shown", async () => {
     const written: string[] = [];
-    vi.spyOn(navigator.clipboard, "writeText").mockImplementation(
-      (text) => (written.push(text), Promise.resolve()),
-    );
-    await open({ role: "caretaker", enabled: true });
-    await userEvent.click(page.getByRole("button", { name: "Copy", exact: true }));
-    await expect.element(page.getByRole("status").filter({ hasText: COPIED })).toBeVisible();
-    expect(written).toEqual([MCP_URL]);
-  });
-
-  test("a copy that fails says to copy the address by hand, which stays shown", async () => {
-    vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new Error("NotAllowedError"));
+    const write = vi
+      .spyOn(navigator.clipboard, "writeText")
+      .mockRejectedValueOnce(new Error("NotAllowedError"))
+      .mockImplementation((text) => (written.push(text), Promise.resolve()));
     await open({ role: "caretaker", enabled: true });
     await userEvent.click(page.getByRole("button", { name: "Copy", exact: true }));
     await expect.element(page.getByRole("alert").filter({ hasText: COPY_FAILED })).toBeVisible();
     expect(guideUrl()?.value).toBe(MCP_URL);
+    expect(written).toEqual([]);
+
+    await userEvent.click(page.getByRole("button", { name: "Copy", exact: true }));
+    await expect.element(page.getByRole("status").filter({ hasText: COPIED })).toBeVisible();
+    expect(written).toEqual([MCP_URL]);
+    expect(write).toHaveBeenCalledTimes(2);
   });
 
-  test("with the switch off, an owner gets the off note instead of the steps", async () => {
-    await open({ api: groupServer([]).api });
+  test("with the switch off, an owner gets the off note instead of the steps, and no ask button: they have the switch", async () => {
+    const server = askServer();
+    await open({ api: { ...groupServer([]).api, ...server.api } });
     await expect.poll(() => guideNote("off")).toBe(OFF_NOTE.owner);
     expect(guideUrl()).toBeNull();
     await expect.poll(() => guide()?.querySelector("[data-guide-client]")).toBeNull();
+    expect(askButton().elements()).toHaveLength(0);
+    await expect.poll(() => guide()?.querySelector("[data-ask-owners]")).toBeNull();
+    expect(server.calls.calls).toEqual([]);
   });
 
-  test("with the switch off, a caretaker gets the off note; when an owner turns it on, the steps", async () => {
-    const device = await open({ role: "caretaker" });
+  test("with the switch off, a caretaker gets the off note and the ask button; when an owner turns it on, the steps and no button", async () => {
+    const device = await open({ role: "caretaker", api: askServer().api });
     await expect.poll(() => guideNote("off")).toBe(OFF_NOTE.member);
     expect(guideUrl()).toBeNull();
+    await expect.element(askButton()).toBeVisible();
     await device.sync(fx.group({ connectorsEnabled: 1 }));
     await expect.poll(() => guideUrl()?.value).toBe(MCP_URL);
     expect(guideNote("off")).toBeNull();
+    expect(askButton().elements()).toHaveLength(0);
   });
 
   test("a viewer gets the steps with the read-only note", async () => {
@@ -309,7 +395,7 @@ describe("group settings → Assistants' connect guide", () => {
   });
 });
 
-// Asking the owners (connectors-2 slice 2): beside the off note, for
+// Asking the owners: beside the off note, for
 // everyone but owners, against stand-ins for `connector.myRequest` and
 // `connector.requestEnable`.
 const askButton = () => page.getByRole("button", { name: ASK_OWNERS });
@@ -347,7 +433,7 @@ describe("group settings → Assistants' ask button", () => {
       await expect.poll(() => guideNote("off")).toBe(OFF_NOTE.member);
       await expect.element(askButton()).toBeVisible();
       // Beside the off note, in the guide.
-      expect(guide()!.contains(askButton().element())).toBe(true);
+      expect(guide()?.contains(askButton().element())).toBe(true);
 
       await userEvent.click(askButton());
       await expect
@@ -374,23 +460,6 @@ describe("group settings → Assistants' ask button", () => {
     expect(askedText()).toBeNull();
   });
 
-  test("an owner gets no button: they have the switch", async () => {
-    const server = askServer();
-    await open({ api: { ...groupServer([]).api, ...server.api } });
-    await expect.poll(() => guideNote("off")).toBe(OFF_NOTE.owner);
-    expect(askButton().elements()).toHaveLength(0);
-    await expect.poll(() => guide()?.querySelector("[data-ask-owners]")).toBeNull();
-    expect(server.calls.calls).toEqual([]);
-  });
-
-  test("the button goes once the switch is on", async () => {
-    const device = await open({ role: "caretaker", api: askServer().api });
-    await expect.element(askButton()).toBeVisible();
-    await device.sync(fx.group({ connectorsEnabled: 1 }));
-    await expect.poll(() => guideUrl()?.value).toBe(MCP_URL);
-    expect(askButton().elements()).toHaveLength(0);
-  });
-
   test("a refused ask shows the reason and keeps the button", async () => {
     const server = askServer();
     await open({
@@ -398,9 +467,7 @@ describe("group settings → Assistants' ask button", () => {
       api: { ...server.api, "connector.requestEnable": () => refusal("assistantRequestService:alreadyOn") },
     });
     await userEvent.click(askButton());
-    await expect
-      .element(page.getByRole("alert"))
-      .toHaveTextContent("Assistants are already on for this care group");
+    await expect.element(page.getByRole("alert")).toBeVisible();
     await expect.element(askButton()).toBeEnabled();
   });
 

@@ -1,4 +1,5 @@
 import type { SyncDb } from "../sync/index";
+import type { careRecipients, DeviceRow } from "../sync/schema";
 import type { LocalQuery } from "../timeline/timeline.sync";
 
 import { useMemo } from "react";
@@ -7,22 +8,28 @@ import { readRows } from "../timeline/timeline.sync";
 
 // The care recipient's profile as every member's device has it (profiles):
 // the name, birthday and time zone, the medical basics and the note for
-// helpers, from the synced `care_recipient` row. Read-only here: profile
+// helpers, the daily routine, likes and dislikes, from the synced `care_recipient` row. Read-only here: profile
 // writes are online only, through `careGroup.updateRecipient`.
 
-export type RecipientProfileRow = {
-  id: string;
-  group_id: string | null;
-  name: string | null;
-  preferred_name: string | null;
-  date_of_birth: string | null;
-  time_zone: string | null;
-  code_status: string | null;
-  blood_type: string | null;
-  primary_language: string | null;
-  pronouns: string | null;
-  notes: string | null;
-};
+export type RecipientProfileRow = DeviceRow<
+  typeof careRecipients,
+  | "id"
+  | "group_id"
+  | "name"
+  | "preferred_name"
+  | "date_of_birth"
+  | "time_zone"
+  | "code_status"
+  | "blood_type"
+  | "primary_language"
+  | "pronouns"
+  | "notes"
+  | "routine_meals"
+  | "routine_mobility"
+  | "routine_sleep"
+  | "likes"
+  | "dislikes"
+>;
 
 export type RecipientProfile = {
   id: string;
@@ -38,12 +45,18 @@ export type RecipientProfile = {
   primaryLanguage: string | null;
   pronouns: string | null;
   notes: string | null;
+  routineMeals: string | null;
+  routineMobility: string | null;
+  routineSleep: string | null;
+  likes: string | null;
+  dislikes: string | null;
 };
 
 /** The group's care recipient, with everything every member reads. */
 export const recipientProfileQuery = (groupId: string): LocalQuery => ({
   sql: `SELECT id, group_id, name, preferred_name, date_of_birth, time_zone, code_status, blood_type,
-    primary_language, pronouns, notes FROM care_recipient WHERE group_id = ? ORDER BY id LIMIT 1`,
+    primary_language, pronouns, notes, routine_meals, routine_mobility, routine_sleep, likes, dislikes
+    FROM care_recipient WHERE group_id = ? ORDER BY id LIMIT 1`,
   params: [groupId],
 });
 
@@ -63,6 +76,11 @@ export const toRecipientProfile = (row: RecipientProfileRow): RecipientProfile =
     primaryLanguage: row.primary_language || null,
     pronouns: row.pronouns || null,
     notes: row.notes || null,
+    routineMeals: row.routine_meals || null,
+    routineMobility: row.routine_mobility || null,
+    routineSleep: row.routine_sleep || null,
+    likes: row.likes || null,
+    dislikes: row.dislikes || null,
   };
 };
 
@@ -93,6 +111,11 @@ export type RecipientProfileFields = Partial<
     | "primaryLanguage"
     | "pronouns"
     | "notes"
+    | "routineMeals"
+    | "routineMobility"
+    | "routineSleep"
+    | "likes"
+    | "dislikes"
   >
 >;
 

@@ -2,30 +2,24 @@ import type { ActionResult } from "~/lib/core/api";
 import type { RecipientProfile } from "~/lib/profiles/profile.sync";
 import type { BasicsField } from "./basicsFormData";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useFetcher } from "react-router";
+import { labelWords, profile as profileWords, profilePages } from "@caretook/data/i18n";
+import { codeStatus } from "@caretook/data/labels/profiles";
 import { BLOOD_TYPES, CODE_STATUSES, RECIPIENT_LIMITS } from "@caretook/data/schema";
-import { ChoiceGroup, Field } from "~/components/ui";
+import { ChoiceGroup, Field, LINK } from "~/components/ui";
 import { careGroupUrls } from "~/lib/care-groups/urls";
-import {
-  bloodTypeLabel,
-  CODE_STATUS_LABELS,
-  PROFILE_NEEDS_CONNECTION,
-} from "~/lib/profiles/recipientDisplay";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
+import { bloodTypeLabel, ROUTINE_FIELD_IDS, routineFields } from "~/lib/profiles/recipientDisplay";
 import { groupSettingsAccess, timeZoneLabel } from "../settings/groupSettings";
-import { useOnline } from "./profileSheet";
-
-const NOT_SET = "Not set";
-
-const CODE_STATUS_OPTIONS = [
-  { value: "", label: NOT_SET },
-  ...CODE_STATUSES.map((value) => ({ value, label: CODE_STATUS_LABELS[value] })),
-];
+import { openedField } from "./basicsFormData";
+import { SheetButtons } from "./SheetButtons";
 
 /**
  * The Basics sheet's form: name, preferred name, birthday, code status, blood
- * type, language, pronouns and the note for helpers. It posts every field to
- * the sheet's action (online only); a save closes the sheet, and an error
+ * type, language, pronouns, the note for helpers and the daily routine. It posts every field to
+ * the sheet's action (online only), with the routine as it opened, so only edited routine fields are saved; a save closes the sheet, and an error
  * shows on its field, which takes focus.
  */
 export function BasicsForm({
@@ -42,8 +36,16 @@ export function BasicsForm({
   const fetcher = useFetcher<ActionResult>();
   const busy = fetcher.state !== "idle";
   const result = busy ? undefined : fetcher.data;
-  const online = useOnline();
   const formRef = useRef<HTMLFormElement>(null);
+  const words = useWords();
+  const t = useText(profilePages);
+  const notSet = t("basicsForm.notSet");
+  const codeStatusOptions = [
+    { value: "", label: notSet },
+    ...CODE_STATUSES.map((value) => ({ value, label: labelWords({ codeStatus }, value, words) })),
+  ];
+  // The routine as the fields opened with it, kept as the copy changes underneath, so a save sends only what was edited.
+  const [opened] = useState(() => ROUTINE_FIELD_IDS.map((id) => [id, profile[id] ?? ""] as const));
 
   useEffect(() => {
     if (!result) return;
@@ -57,47 +59,36 @@ export function BasicsForm({
   return (
     <fetcher.Form method="post" noValidate className="space-y-1" ref={formRef} data-basics-form="">
       <TextInput
-        label="Name"
+        label={t("basicsForm.name")}
         name="name"
         value={profile.name}
         error={error("name")}
         max={RECIPIENT_LIMITS.name}
       />
       <TextInput
-        label="Preferred name"
+        label={t("basicsForm.preferredName")}
         name="preferredName"
         value={profile.preferredName}
         error={error("preferredName")}
         max={RECIPIENT_LIMITS.preferredName}
-        help="What everyone calls them. Shown in place of the name."
+        help={t("basicsForm.preferredNameHelp")}
       />
-      <Field label="Birthday" error={error("dateOfBirth")}>
+      <Field kind="input" label={t("basicsForm.birthday")} error={error("dateOfBirth")}>
         {(control) => (
-          <input
-            {...control}
-            name="dateOfBirth"
-            type="date"
-            defaultValue={profile.dateOfBirth ?? ""}
-            className={`input w-full ${error("dateOfBirth") ? "input-error" : ""}`}
-          />
+          <input {...control} name="dateOfBirth" type="date" defaultValue={profile.dateOfBirth ?? ""} />
         )}
       </Field>
       <ChoiceGroup
-        label="Code status"
+        label={words.of(profileWords)("basics.codeStatus")}
         name="codeStatus"
-        options={CODE_STATUS_OPTIONS}
+        options={codeStatusOptions}
         defaultValue={profile.codeStatus ?? ""}
         error={error("codeStatus")}
       />
-      <Field label="Blood type" error={error("bloodType")}>
+      <Field kind="select" label={words.of(profileWords)("basics.bloodType")} error={error("bloodType")}>
         {(control) => (
-          <select
-            {...control}
-            name="bloodType"
-            defaultValue={profile.bloodType ?? ""}
-            className={`select w-full ${error("bloodType") ? "select-error" : ""}`}
-          >
-            <option value="">{NOT_SET}</option>
+          <select {...control} name="bloodType" defaultValue={profile.bloodType ?? ""}>
+            <option value="">{notSet}</option>
             {BLOOD_TYPES.map((type) => (
               <option key={type} value={type}>
                 {bloodTypeLabel(type)}
@@ -107,22 +98,23 @@ export function BasicsForm({
         )}
       </Field>
       <TextInput
-        label="Primary language"
+        label={words.of(profileWords)("basics.primaryLanguage")}
         name="primaryLanguage"
         value={profile.primaryLanguage}
         error={error("primaryLanguage")}
         max={RECIPIENT_LIMITS.primaryLanguage}
       />
       <TextInput
-        label="Pronouns"
+        label={words.of(profileWords)("basics.pronouns")}
         name="pronouns"
         value={profile.pronouns}
         error={error("pronouns")}
         max={RECIPIENT_LIMITS.pronouns}
       />
       <Field
-        label="Note for helpers"
-        help="What anyone helping should know, such as “hard of hearing on the left; uses a walker”."
+        kind="textarea"
+        label={t("basicsForm.note")}
+        help={t("basicsForm.noteHelp")}
         error={error("notes")}
       >
         {(control) => (
@@ -132,31 +124,33 @@ export function BasicsForm({
             rows={4}
             defaultValue={profile.notes ?? ""}
             maxLength={RECIPIENT_LIMITS.notes + 20}
-            className={`textarea w-full ${error("notes") ? "textarea-error" : ""}`}
           />
         )}
       </Field>
 
+      <fieldset className="pt-2" data-routine-fields="">
+        <legend className="font-medium">{words.of(profileWords)("routine.title")}</legend>
+        {routineFields(words).map(({ id, label }) => (
+          <Field key={id} kind="textarea" label={label} error={error(id)}>
+            {(control) => (
+              <textarea
+                {...control}
+                name={id}
+                rows={2}
+                defaultValue={profile[id] ?? ""}
+                maxLength={RECIPIENT_LIMITS[id] + 20}
+              />
+            )}
+          </Field>
+        ))}
+        {opened.map(([id, value]) => (
+          <input key={id} type="hidden" name={openedField(id)} value={value} />
+        ))}
+      </fieldset>
+
       <TimeZoneLine groupId={profile.groupId} groupRole={role} timeZone={profile.timeZone} />
 
-      {!online && (
-        <p className="text-base-content/70 text-sm" data-needs-connection="">
-          {PROFILE_NEEDS_CONNECTION}
-        </p>
-      )}
-      {result && !result.ok && (
-        <p role="alert" className="text-error text-sm">
-          {result.error}
-        </p>
-      )}
-      <div className="flex justify-end gap-2 pt-3">
-        <button type="button" className="btn btn-ghost" onClick={onCancel}>
-          Cancel
-        </button>
-        <button type="submit" className="btn btn-primary" disabled={busy || !online}>
-          {busy ? "Saving…" : "Save"}
-        </button>
-      </div>
+      <SheetButtons busy={busy} result={result} onCancel={onCancel} />
     </fetcher.Form>
   );
 }
@@ -182,16 +176,9 @@ function TextInput({
   help?: string;
 }) {
   return (
-    <Field label={label} help={help} error={error}>
+    <Field kind="input" label={label} help={help} error={error}>
       {(control) => (
-        <input
-          {...control}
-          name={name}
-          defaultValue={value ?? ""}
-          maxLength={max + 20}
-          autoComplete="off"
-          className={`input w-full ${error ? "input-error" : ""}`}
-        />
+        <input {...control} name={name} defaultValue={value ?? ""} maxLength={max + 20} autoComplete="off" />
       )}
     </Field>
   );
@@ -210,16 +197,17 @@ export function TimeZoneLine({
   groupRole: string | null;
   timeZone: string | null;
 }) {
+  const t = useText(profilePages);
   const canChange = groupSettingsAccess(groupId, groupRole).editRecipient;
   if (!timeZone && !canChange) return null;
   return (
-    <p className="text-base-content/70 text-sm" data-time-zone-line="">
-      Time zone: {timeZone ? timeZoneLabel(timeZone) : "Not set"}
+    <p className="text-muted text-sm" data-time-zone-line="">
+      {t("basicsForm.timeZone", { zone: timeZone ? timeZoneLabel(timeZone) : t("basicsForm.notSet") })}
       {canChange && (
         <>
           {" · "}
-          <Link to={careGroupUrls.groupSettings(groupId, "details")} className="link link-primary">
-            Change in group settings
+          <Link to={careGroupUrls.groupSettings(groupId, "details")} className={LINK}>
+            {t("basicsForm.changeZone")}
           </Link>
         </>
       )}

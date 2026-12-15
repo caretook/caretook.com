@@ -1,6 +1,9 @@
 import type { ConditionStatus } from "@caretook/data/schema";
 
-import { sortConditions } from "@caretook/data/schema";
+import { sortConditions } from "@caretook/data/domain";
+import { profile, type Words } from "@caretook/data/i18n";
+import { conditionSinceWords } from "@caretook/data/schema";
+import { activeWords } from "../i18n/useWords";
 
 // The recipient's conditions, in words: their order (active first), the
 // "since" text, a condition's one-line summary and the card's states. Pure:
@@ -16,39 +19,25 @@ export type ConditionLike = {
   note: string | null;
 };
 
-export const CONDITION_STATUS_LABELS: Record<ConditionStatus, string> = {
-  active: "Active",
-  resolved: "Resolved",
+/** The months' names, January first, in `words`' language. */
+export const monthNames = (words: Words = activeWords()): string[] => {
+  const format = new Intl.DateTimeFormat(words.locale ?? words.language, { month: "long", timeZone: "UTC" });
+  return Array.from({ length: 12 }, (_, month) => format.format(Date.UTC(2000, month, 1)));
 };
-
-export const MONTH_NAMES = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-] as const;
-
-export { sortConditions };
 
 /** "2015", "March 2021", or null when there's no since. */
-export const sinceDate = ({ sinceYear, sinceMonth }: Pick<ConditionLike, "sinceYear" | "sinceMonth">) => {
-  if (sinceYear === null) return null;
-  const month = sinceMonth !== null ? MONTH_NAMES[sinceMonth - 1] : undefined;
-  return month ? `${month} ${sinceYear}` : String(sinceYear);
-};
+export const sinceDate = (
+  { sinceYear, sinceMonth }: Pick<ConditionLike, "sinceYear" | "sinceMonth">,
+  words: Words = activeWords(),
+) => conditionSinceWords(sinceYear, sinceMonth, words);
 
 /** "since 2015", "since March 2021", or null. */
-export const sinceText = (condition: Pick<ConditionLike, "sinceYear" | "sinceMonth">) => {
-  const date = sinceDate(condition);
-  return date ? `since ${date}` : null;
+export const sinceText = (
+  condition: Pick<ConditionLike, "sinceYear" | "sinceMonth">,
+  words: Words = activeWords(),
+) => {
+  const date = sinceDate(condition, words);
+  return date ? words.of(profile)("conditions.since", { date }) : null;
 };
 
 /**
@@ -56,13 +45,17 @@ export const sinceText = (condition: Pick<ConditionLike, "sinceYear" | "sinceMon
  * diet-controlled)", "Hip fracture (resolved; since March 2019)",
  * "Asthma".
  */
-export const conditionText = ({ name, status, sinceYear, sinceMonth, note }: Omit<ConditionLike, "id">) => {
+export const conditionText = (
+  { name, status, sinceYear, sinceMonth, note }: Omit<ConditionLike, "id">,
+  words: Words = activeWords(),
+) => {
+  const t = words.of(profile);
   const details = [
-    status === "resolved" ? "resolved" : null,
-    sinceText({ sinceYear, sinceMonth }),
+    status === "resolved" ? t("conditions.resolved") : null,
+    sinceText({ sinceYear, sinceMonth }, words),
     note?.trim() || null,
   ].filter(Boolean);
-  return details.length ? `${name} (${details.join("; ")})` : name;
+  return details.length ? t("conditions.summary", { name, details: details.join("; ") }) : name;
 };
 
 /** The card's three states: conditions on file (active and past), "No known conditions", or nothing recorded yet. */
@@ -82,6 +75,3 @@ export const conditionState = <C extends ConditionLike>(
     past: sorted.filter((c) => c.status !== "active"),
   };
 };
-
-export const NO_KNOWN_CONDITIONS = "No known conditions";
-export const CONDITIONS_NOT_RECORDED = "Conditions not recorded";

@@ -2,7 +2,6 @@ import type { ProviderRow } from "./providers.sync";
 
 import { describe, expect, it } from "vitest";
 import {
-  deleteBlockedNote,
   practiceDependentsQuery,
   practiceHasProvidersRefusal,
   practiceInUseRefusal,
@@ -61,6 +60,14 @@ describe("toProvider", () => {
       toProviders([row(), row({ id: "p2", type: "dentist" }), row({ id: "p3", name: null })]),
     ).toHaveLength(1);
   });
+
+  it("keeps a deleted one whose name a delete scrubbed", () => {
+    expect(toProvider(row({ name: "", deleted_at: "2026-11-18T08:00:00.000000Z" }))).toMatchObject({
+      name: "",
+      deletedAt: "2026-11-18T08:00:00.000Z",
+    });
+    expect(toProvider(row({ name: "" }))).toBeNull();
+  });
 });
 
 describe("practiceInUseRefusal", () => {
@@ -105,19 +112,5 @@ describe("practiceHasProvidersRefusal", () => {
       issues: [],
     });
     expect(practiceHasProvidersRefusal(0)).toBeNull();
-  });
-});
-
-describe("deleteBlockedNote", () => {
-  it("counts the providers that name a practice or pharmacy", () => {
-    expect(deleteBlockedNote("practice", 1)).toBe(
-      "1 provider is linked to this practice. Move them to another practice, or delete them, first.",
-    );
-    expect(deleteBlockedNote("pharmacy", 2)).toMatch(/^2 providers are linked to this pharmacy\./);
-  });
-
-  it("is null when nothing names it", () => {
-    expect(deleteBlockedNote("practice", 0)).toBeNull();
-    expect(deleteBlockedNote("clinician", 3)).toBeNull();
   });
 });

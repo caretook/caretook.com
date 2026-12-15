@@ -2,10 +2,11 @@ import type { CarePeriodCreateInput } from "../db";
 
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { createGroup, createUser, ok } from "../../test/fixtures";
-import { periodSpans, toChangeTime } from "../db/schema";
+import { createGroup, createWorld, ok } from "../../test/fixtures";
+import { toChangeTime } from "../db/schema";
 import { isError } from "../errors";
 import { carePeriodService, noteDocumentService, providerService } from ".";
+import { periodSpans } from "../domain/care-periods/carePeriodTrack";
 
 // Every test builds its own group and users, so tests never depend on each other.
 
@@ -22,19 +23,7 @@ const HOUR = 3_600_000;
 const ago = (hours: number) => new Date(Date.now() - hours * HOUR).toISOString();
 
 const setup = async () => {
-  const u = {
-    owner: await createUser("owner"),
-    admin: await createUser("admin"),
-    caretaker: await createUser("caretaker"),
-    viewer: await createUser("viewer"),
-    outsider: await createUser("outsider"),
-    staff: await createUser("staff", "admin"),
-  };
-  const { group, recipient } = await createGroup(u.owner, [
-    { user: u.admin.user, role: "admin" },
-    { user: u.caretaker.user, role: "caretaker" },
-    { user: u.viewer.user, role: "viewer" },
-  ]);
+  const { u, group, recipient } = await createWorld({ extras: ["outsider", "staff"] });
   const input = (overrides: Partial<CarePeriodCreateInput> = {}): CarePeriodCreateInput => ({
     groupId: group.id,
     type: "hospital",
@@ -239,7 +228,10 @@ describe("carePeriodService: writing", () => {
     const id = randomUUID();
     const first = ok(await carePeriodService.upsert(u.caretaker.ctx, { ...input(), id }));
     const again = ok(await carePeriodService.upsert(u.caretaker.ctx, { ...input({ label: "Ward 3" }), id }));
-    expect(again).toMatchObject({ id, label: "Ward 3", createdAt: first!.createdAt });
+    expect(again).toMatchObject({
+      created: false,
+      row: { id, label: first.row?.label, createdAt: first.row?.createdAt },
+    });
 
     const other = await setup();
     expect(codeOf(await carePeriodService.upsert(other.u.caretaker.ctx, { ...other.input(), id }))).toBe(
@@ -254,7 +246,7 @@ describe("carePeriodService: writing", () => {
     const gone = await addPeriod();
     ok(await carePeriodService.remove(u.caretaker.ctx, gone.id));
     const replay = ok(await carePeriodService.upsert(u.caretaker.ctx, { ...input(), id: gone.id }));
-    expect(replay?.deletedAt).toBeTruthy();
+    expect(replay.row?.deletedAt).toBeTruthy();
     expect(group.id).toBeTruthy();
   });
 

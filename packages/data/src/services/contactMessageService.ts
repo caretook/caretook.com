@@ -1,21 +1,22 @@
 import type { Tx } from "../db";
-import type { ContactSendInput, SpamVerdict } from "../db/schema";
+import type { ContactSendInput } from "../db/schema";
 import type { AppError } from "../errors";
 import type { ContactMessageModel } from "../models";
 import type { ServiceContext, ServiceSelectArgs } from "./types";
 
 import { DEFAULT_PAGE_SIZE, SYSTEM_USER } from "../constants";
 import { withTransaction } from "../db";
-import { contactSendZSchema, spamVerdict } from "../db/schema";
+import { contactSendZSchema } from "../db/schema";
 import { isError, newError } from "../errors";
 import { contactMessageModel } from "../models";
+import type { SpamVerdict } from "../domain/marketing/publicFormRules";
+import { spamVerdict } from "../domain/marketing/publicFormRules";
 
-export const serviceName = "contactMessage";
 export const schemaName = contactMessageModel.schemaName;
 
 type K = typeof schemaName;
 
-// The contact form (marketing slice 4): the message is stored and its email
+// The contact form: the message is stored and its email
 // to the support address queued in one transaction, so neither exists
 // without the other. The mailer is injected (the API passes one that calls
 // notify), as invites do, so this package never depends on notifications.

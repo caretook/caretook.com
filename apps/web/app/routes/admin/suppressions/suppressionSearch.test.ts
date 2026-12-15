@@ -8,11 +8,14 @@ import {
 
 describe("parseSuppressionSearch", () => {
   it("reads the text and page", () => {
-    expect(parseSuppressionSearch("?q=pat%40example.com&page=3")).toEqual({ q: "pat@example.com", page: 3 });
+    expect(parseSuppressionSearch("?q=robin%40example.com&page=3")).toEqual({
+      q: "robin@example.com",
+      page: 3,
+    });
   });
 
   it("drops spaces (addresses have none) and caps the length", () => {
-    expect(parseSuppressionSearch("?q=+pat+@example.com+").q).toBe("pat@example.com");
+    expect(parseSuppressionSearch("?q=+robin+@example.com+").q).toBe("robin@example.com");
     expect(parseSuppressionSearch(`?q=${"a".repeat(300)}`).q).toHaveLength(254);
   });
 
@@ -26,12 +29,12 @@ describe("suppressionSearch", () => {
   it("leaves out what's empty or the first page", () => {
     expect(suppressionSearch("")).toBe("");
     expect(suppressionSearch(" ", 1)).toBe("");
-    expect(suppressionSearch("pat", 2)).toBe("?q=pat&page=2");
+    expect(suppressionSearch("robin", 2)).toBe("?q=robin&page=2");
   });
 
   it("round-trips", () => {
-    expect(parseSuppressionSearch(suppressionSearch("pat@example.com", 4))).toEqual({
-      q: "pat@example.com",
+    expect(parseSuppressionSearch(suppressionSearch("robin@example.com", 4))).toEqual({
+      q: "robin@example.com",
       page: 4,
     });
   });

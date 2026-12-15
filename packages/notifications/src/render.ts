@@ -1,8 +1,12 @@
+import type { Words } from "@caretook/data/i18n";
+import type { Language } from "@caretook/data/language";
 import type { z } from "zod";
 import type { EmailContent, EmailContext } from "./define";
 import type { NotificationName, Notifications } from "./registry";
 
 import { newError } from "@caretook/data/errors";
+import { serverWords } from "@caretook/data/i18n/server";
+import { DEFAULT_LANGUAGE } from "@caretook/data/language";
 import { render } from "@react-email/render";
 import { linkBuilder } from "./links";
 import { NOTIFICATIONS } from "./registry";
@@ -11,17 +15,31 @@ export type NotificationData<N extends NotificationName> = z.input<Notifications
 
 export type RenderedNotification = { subject: string; html: string; text: string };
 
+const wordsByLanguage = new Map<Language, Words>();
+
+/** A language's words for emails: one instance per language, which never changes language. */
+export const emailWords = (language: Language): Words => {
+  let words = wordsByLanguage.get(language);
+  if (!words) wordsByLanguage.set(language, (words = serverWords(language)));
+  return words;
+};
+
 const issuesOf = (error: z.ZodError) =>
   error.issues.map(({ path, message }) => ({ path: path.join("."), message }));
 
 /**
  * Validate `data` against the notification's schema, then render its email
- * to HTML and plain text. Bad data is refused before anything renders.
+ * to HTML and plain text, in `language` (English by default). Bad data is
+ * refused before anything renders.
  */
 export const renderNotification = async <N extends NotificationName>(
   name: N,
   data: NotificationData<N>,
-  { recipient, appUrl }: { recipient: string; appUrl: string },
+  {
+    recipient,
+    appUrl,
+    language = DEFAULT_LANGUAGE,
+  }: { recipient: string; appUrl: string; language?: Language },
 ) => {
   const definition = NOTIFICATIONS[name];
   if (!definition) return newError({ code: "notify:invalidData", meta: { name } });
@@ -38,6 +56,8 @@ export const renderNotification = async <N extends NotificationName>(
     const { subject, react } = email(parsed.data, {
       recipient,
       link: linkBuilder(appUrl),
+      language,
+      words: emailWords(language),
     });
     const [html, text] = await Promise.all([render(react), render(react, { plainText: true })]);
     if (!subject.trim() || !text.trim()) throw new Error("Empty subject or text");

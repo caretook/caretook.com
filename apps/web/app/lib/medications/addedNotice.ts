@@ -6,6 +6,11 @@
 // it can close; the timeline shows it (`AddedMedicationToast`). Pure apart
 // from the clock; web:unit tests it.
 
+import type { Words } from "@caretook/data/i18n";
+
+import { medications } from "@caretook/data/i18n";
+import { activeWords } from "../i18n/useWords";
+
 /** How long the notice stays. */
 export const ADDED_NOTICE_MS = 10_000;
 
@@ -43,7 +48,8 @@ export function offerAddedNotice(
 }
 
 /** The notice's message. */
-export const addedNoticeText = (notice: Pick<AddedNotice, "name">) => `Added ${notice.name}`;
+export const addedNoticeText = (notice: Pick<AddedNotice, "name">, words: Words = activeWords()) =>
+  words.of(medications)("added", { medication: notice.name });
 
 /**
  * The notice to show at this location in this group, or null: none, another

@@ -18,9 +18,6 @@ import {
   appendLineZSchema,
   CONDITION_STATUSES,
   conditionSinceWords,
-  DEVICE_FUTURE_SKEW_MS,
-  FUTURE_DATE_MESSAGE,
-  isTooFarAhead,
   assistantActionService,
   DOSE_STATUSES,
   ENTRY_APPEND_LIMITS,
@@ -47,15 +44,28 @@ import {
 import { z } from "zod";
 import { entryPath, linkTo, passLogPath, profilePath, todoPath } from "../links";
 import { defineTool, WRITE_ANNOTATIONS } from "../registry";
+import { asNeededRoundNotices, doseWarningNotices } from "./doseWarnings";
 import { loadGroup, loadMembers } from "./shared";
+import type { Weekday } from "@caretook/data/domain";
+import {
+  addDays,
+  dayInZone,
+  DEVICE_FUTURE_SKEW_MS,
+  FUTURE_DATE_MESSAGE,
+  isTooFarAhead,
+  ruleText,
+  SERIES_LIMITS,
+  todoRepeatText,
+  WEEKDAYS,
+} from "@caretook/data/domain";
 
-// The write tools (connectors PRD): one per assistant action, each a batch
+// The write tools: one per assistant action, each a batch
 // of one through the server's runner (`assistantActionService.run`) with
 // `via` set to the connection's client name. Inputs are the actions' own
 // shapes minus `type` (a time defaults to now; an event's zone, and a todo's
 // assignee by name, are filled in here). Each answers with quick entry's
 // preview wording and a link to what it made. Nothing deletes or completes:
-// people do that in the app. The edits (connectors-2) only add to a note's
+// people do that in the app. The edits only add to a note's
 // or event's text, or change its title or time, and don't set `via`.
 
 const when = z.iso
@@ -96,12 +106,15 @@ type Made =
 
 /**
  * Run one action, then answer in quick entry's words with a link. `names`
- * fills the preview's names (a medication, a pass, providers, members).
+ * fills the preview's names (a medication, a pass, providers, members);
+ * `warnings`, read before the action runs, follow the first line unless
+ * nothing was added.
  */
 const carryOut = async (
   ctx: ToolContext,
   action: AssistantAction,
   names: (ids: string[]) => Promise<Partial<PreviewContext> | AppError> = () => Promise.resolve({}),
+  warnings?: readonly string[],
 ): Promise<ToolOutput | AppError> => {
   const loaded = await loadGroup(ctx);
   if (isError(loaded)) return loaded;
@@ -155,12 +168,32 @@ const carryOut = async (
   const url = path ? linkTo(ctx.origin, path) : null;
   const line = [preview.title, preview.detail, preview.when].filter(Boolean).join(" · ");
   const what =
-    action.type === "addTodo" ? "Added todo" : made.length > 1 ? `Logged ${made.length} entries` : "Logged";
+    action.type === "addTodo"
+      ? "Added todo"
+      : res.alreadyLogged.length
+        ? "Already logged, nothing added"
+        : made.length > 1
+          ? `Logged ${made.length} entries`
+          : "Logged";
+  const notices = res.alreadyLogged.length ? [] : (warnings ?? []);
   return {
-    text: [`${what}: ${line}`, ...(url ? [url] : []), `Shown as "via ${ctx.clientName}".`].join("\n"),
+    text: [`${what}: ${line}`, ...notices, ...(url ? [url] : []), `Shown as "via ${ctx.clientName}".`].join(
+      "\n",
+    ),
     structured: {
       preview,
-      ...(action.type === "addTodo" ? { todoId: first?.id ?? null } : { entryIds: ids }),
+      ...(warnings ? { warnings: notices } : {}),
+      ...(action.type === "addTodo"
+        ? {
+            todoId: first?.id ?? null,
+            dueOn: action.dueOn ?? null,
+            repeats: todoRepeatText({
+              dueTime: action.dueTime ?? null,
+              repeatRule: action.repeatRule ?? null,
+              repeatStartsOn: action.dueOn ?? null,
+            }),
+          }
+        : { entryIds: ids }),
       url,
       via: ctx.clientName,
     },
@@ -228,7 +261,7 @@ const medicationNames = (ctx: ToolContext, medicationId: string) => async () => 
 export const logDose = defineTool({
   name: "log_dose",
   title: "Log a medication dose",
-  description: `Record one dose of a current medication as ${DOSE_STATUSES.join(", ")}, with an optional amount ("1 tablet") and note. Use a medication's id from the medication list. To mark a whole medication round given, use give_pass instead. Ask the member before calling.`,
+  description: `Record one dose of a current medication as ${DOSE_STATUSES.join(", ")}, with an optional amount ("1 tablet") and note. Use a medication's id from the medication list. A dose near a scheduled time counts for that slot: repeating the same status, amount and note adds nothing, while a different amount or note records a separate dose. A given dose is still logged when its slot was already given, its as-needed maximum for the day is reached or its least gap hasn't passed; the answer says so on the line after the first (and in warnings): tell the member. To mark a whole med time given, use give_pass instead. Ask the member before calling.`,
   scope: "readWrite",
   input: z.object({
     ...shapeOf(logDoseActionZSchema),
@@ -236,46 +269,68 @@ export const logDose = defineTool({
     occurredAt: when,
   }),
   annotations: WRITE_ANNOTATIONS,
-  handler: (input, ctx) =>
-    carryOut(
+  handler: async (input, ctx) => {
+    const loaded = await loadGroup(ctx);
+    if (isError(loaded)) return loaded;
+    const occurredAt = input.occurredAt ?? ctx.now.toISOString();
+    // Read before the dose is saved, as the Dose sheet warns before it saves.
+    const warnings = await doseWarningNotices(ctx, loaded.timeZone, {
+      medicationId: input.medicationId,
+      status: input.status,
+      occurredAt,
+    });
+    if (isError(warnings)) return warnings;
+    return carryOut(
       ctx,
-      { type: "logDose", ...input, occurredAt: input.occurredAt ?? ctx.now.toISOString() },
+      { type: "logDose", ...input, occurredAt },
       medicationNames(ctx, input.medicationId),
-    ),
+      warnings,
+    );
+  },
 });
 
 export const givePass = defineTool({
   name: "give_pass",
-  title: "Give a medication round",
+  title: "Give a med time",
   description:
-    "Mark a medication round (a pass, such as Morning or Evening) given: one dose for each medication in it that nothing has answered yet that day, as the app's Given all does. Doses already logged are left alone. Use a pass's id from today's doses. Ask the member before calling.",
+    "Mark a med time (a named time of day for medications, such as Morning or Evening, or medications given together every few hours) given, one dose for each medication in its round that nothing has answered yet, as the app's Given all does: at a time of day, the round due now, else the next one. An every-few-hours med time gives the round the time falls in, and is refused when none is near. An as-needed med time gives a round of all its medications at the time; it is still given when that is over a medication's daily maximum or before its least gap has passed, and the answer says so on the line after the first (and in warnings): tell the member. Doses already logged are left alone. Use a med time's id from today's doses. Ask the member before calling.",
   scope: "readWrite",
   input: z.object({
     ...shapeOf(givePassActionZSchema),
-    passId: givePassActionZSchema.shape.passId.describe("The pass's id."),
+    passId: givePassActionZSchema.shape.passId.describe("The med time's id."),
     occurredAt: when,
   }),
   annotations: WRITE_ANNOTATIONS,
-  handler: (input, ctx) =>
-    carryOut(
+  handler: async (input, ctx) => {
+    const loaded = await loadGroup(ctx);
+    if (isError(loaded)) return loaded;
+    const occurredAt = input.occurredAt ?? ctx.now.toISOString();
+    // Read before the round is saved, as Given all warns before it saves.
+    const warnings = await asNeededRoundNotices(ctx, loaded.timeZone, input.passId, new Date(occurredAt));
+    if (isError(warnings)) return warnings;
+    return carryOut(
       ctx,
-      { type: "givePass", ...input, occurredAt: input.occurredAt ?? ctx.now.toISOString() },
+      { type: "givePass", ...input, occurredAt },
       async (ids) => {
         const pass = await medicationPassService.getById({ authUser: ctx.authUser }, input.passId);
         if (isError(pass)) return pass;
         return { passes: new Map(pass ? [[pass.id, { name: pass.name, open: ids.length }]] : []) };
       },
-    ),
+      warnings,
+    );
+  },
 });
 
 export const addNote = defineTool({
   name: "add_note",
   title: "Add a note",
   description:
-    "Add a note to the timeline, for what has happened (a note can't be in the future: use add_todo with a due day for something to do later, or add_event for an appointment): plain text (new lines for paragraphs), with an optional short title and providers it mentions (ids from the provider directory; each is mentioned where the text says @ and their name, else at the end, and linked). Members can go on editing it in the app. Ask the member before calling.",
+    "Add a note to the timeline, for what has happened (a note can't be in the future: use add_todo with a due day for something to do later, or add_event for an event or appointment ahead): plain text (new lines for paragraphs), with an optional short title and providers it mentions (ids from the provider directory; each is mentioned where the text says @ and their name, else at the end, and linked). Members can go on editing it in the app. Ask the member before calling.",
   scope: "readWrite",
   input: z.object({
     ...shapeOf(addNoteActionZSchema),
+    // The action allows a title alone; a connector's note always has text.
+    text: addNoteActionZSchema.shape.text.min(1),
     occurredAt: when,
   }),
   annotations: WRITE_ANNOTATIONS,
@@ -291,9 +346,9 @@ export const addNote = defineTool({
 
 export const addEvent = defineTool({
   name: "add_event",
-  title: "Add an event or appointment",
+  title: "Add an event",
   description:
-    "Add an event to the timeline: something that happened, or an appointment ahead (a future time is fine). Optionally all day, an end time, a place and providers (ids from the provider directory). Ask the member before calling.",
+    "Add an event to the timeline: something that happened, or an event ahead such as an appointment (a future time is fine). Optionally all day, an end time, a place, a text (its notes: plain text, new lines for paragraphs) and providers (ids from the provider directory). Ask the member before calling.",
   scope: "readWrite",
   input: z.object({
     ...shapeOf(addEventActionZSchema),
@@ -320,18 +375,98 @@ export const addEvent = defineTool({
 const ASSIGNEE_ISSUE = (message: string) =>
   newError({ code: "assistantActionService:invalid", meta: { issues: [{ path: "assignee", message }] } });
 
+const REPEAT_EVERY = ["day", "week", "month"] as const;
+const REPEAT_FREQ = { day: "daily", week: "weekly", month: "monthly" } as const;
+
+/** `add_todo`'s repeat: structured, never RRULE text (the rule is built here). */
+export const todoRepeatZSchema = z.object({
+  every: z.enum(REPEAT_EVERY).describe("Repeat every day, week or month."),
+  interval: z
+    .number()
+    .int()
+    .min(1)
+    .max(SERIES_LIMITS.interval)
+    .optional()
+    .describe("Every N days, weeks or months, e.g. 2 for every other week. Default: 1."),
+  weekdays: z
+    .array(z.enum(WEEKDAYS))
+    .min(1)
+    .max(WEEKDAYS.length)
+    .optional()
+    .describe(
+      "Weekly only: the days it repeats on (MO, TU, WE, TH, FR, SA, SU). Default: the due day's weekday.",
+    ),
+});
+export type TodoRepeat = z.infer<typeof todoRepeatZSchema>;
+
+const weekdayOfDay = (day: string) => {
+  const [y, m, d] = day.split("-").map(Number);
+  // getUTCDay counts from Sunday; WEEKDAYS from Monday.
+  return WEEKDAYS[(new Date(Date.UTC(y!, m! - 1, d)).getUTCDay() + 6) % 7]!;
+};
+
+/** The first day on or after `from` that falls on one of `days` (as quick entry's repeats count it). */
+const nextWeekday = (from: string, days: readonly Weekday[]) => {
+  let day = from;
+  while (!days.includes(weekdayOfDay(day))) day = addDays(day, 1);
+  return day;
+};
+
+/**
+ * A todo's repeat (B-253) as the action takes it: the rule as text
+ * (`ruleText`, as the Repeat sheet and quick entry write it) and the due day
+ * it starts on. Without a due day it starts today (the recipient's day), or
+ * for a week on given weekdays the first of them from today. A week repeats
+ * on its weekdays, else the due day's; a month on the due day's date (the
+ * 31st skips months without one, as quick entry's "every month on the 31st").
+ * No end: a member stops it in the app.
+ */
+export const todoRepeatInput = (
+  repeat: TodoRepeat,
+  dueOn: string | null | undefined,
+  today: string,
+): { repeatRule: string; dueOn: string } | { issue: { path: "repeat"; message: string } } => {
+  const issue = (message: string) => ({ issue: { path: "repeat" as const, message } });
+  const interval = repeat.interval ?? 1;
+  if (!Number.isInteger(interval) || interval < 1 || interval > SERIES_LIMITS.interval)
+    return issue(`Repeat every 1 to ${SERIES_LIMITS.interval}.`);
+  const listed = repeat.weekdays?.length ? [...new Set(repeat.weekdays)] : null;
+  if (listed && repeat.every !== "week") return issue("Only a weekly repeat takes weekdays.");
+
+  const freq = REPEAT_FREQ[repeat.every];
+  let start = dueOn ?? today;
+  if (listed) {
+    const next = nextWeekday(start, listed);
+    if (dueOn && next !== dueOn)
+      return issue(`The due day isn't one of the repeat's days. The next one is ${next}.`);
+    start = next;
+  }
+  const repeatRule = ruleText({
+    freq,
+    interval,
+    weekdays: freq === "weekly" ? (listed ?? [weekdayOfDay(start)]) : [],
+    monthly: freq === "monthly" ? { by: "date", day: Number(start.slice(8, 10)) } : null,
+    end: { type: "never" },
+  });
+  return { repeatRule, dueOn: start };
+};
+
 export const addTodo = defineTool({
   name: "add_todo",
   title: "Add a todo",
   description:
-    "Add a todo to the group's list, the way to remember something for later: a title, optionally a member to do it (by name, as the group overview lists them), a due day (YYYY-MM-DD) with an optional time (HH:MM, the recipient's time zone), and links to a provider, a medication or an event by id. Ask the member before calling.",
+    "Add a todo to the group's list, the way to remember something for later: a title, optionally a member to do it (by name, as the group overview lists them), a due day (YYYY-MM-DD) with an optional time (HH:MM, the recipient's time zone), and links to a provider, a medication or an event by id. To repeat it, set repeat: every day, week (optionally on weekdays) or month, optionally every N; without a due day it starts on the first matching day from today; a member stops a repeat in the app. Ask the member before calling.",
   scope: "readWrite",
   input: z.object({
-    ...(({ assigneeId: _assigneeId, ...rest }) => rest)(shapeOf(addTodoActionZSchema)),
+    // RRULE text is never an input (B-253): `repeat` is built into the rule, and a raw `repeatRule` sent is dropped with the other unknown keys.
+    ...(({ assigneeId: _assigneeId, repeatRule: _repeatRule, ...rest }) => rest)(
+      shapeOf(addTodoActionZSchema),
+    ),
     assignee: z.string().trim().min(1).max(120).optional().describe("The member to do it, by name."),
+    repeat: todoRepeatZSchema.optional().describe("Make it a repeating todo. Default: it doesn't repeat."),
   }),
   annotations: WRITE_ANNOTATIONS,
-  handler: async ({ assignee, ...input }, ctx) => {
+  handler: async ({ assignee, repeat, ...input }, ctx) => {
     const members = await loadMembers(ctx);
     if (isError(members)) return members;
     let assigneeId: string | null = null;
@@ -349,7 +484,16 @@ export const addTodo = defineTool({
         );
       assigneeId = matches[0]!.id;
     }
-    return carryOut(ctx, { type: "addTodo", ...input, assigneeId }, () =>
+    let repeating = {};
+    if (repeat) {
+      const loaded = await loadGroup(ctx);
+      if (isError(loaded)) return loaded;
+      const worked = todoRepeatInput(repeat, input.dueOn, dayInZone(ctx.now, loaded.timeZone));
+      if ("issue" in worked)
+        return newError({ code: "assistantActionService:invalid", meta: { issues: [worked.issue] } });
+      repeating = worked;
+    }
+    return carryOut(ctx, { type: "addTodo", ...input, assigneeId, ...repeating }, () =>
       Promise.resolve({
         members: new Map(members.map((m) => [m.id, { name: m.name ?? "Someone" }])),
       }),
@@ -358,7 +502,7 @@ export const addTodo = defineTool({
 });
 
 // ---------------------------------------------------------------------------
-// Edits (connectors-2)
+// Edits
 // ---------------------------------------------------------------------------
 
 const entryIdInput = z.uuid().describe("The note's or event's id, from list_timeline, search or upcoming.");
@@ -474,7 +618,7 @@ export const updateEntry = defineTool({
 });
 
 // ---------------------------------------------------------------------------
-// Conditions (connectors-2)
+// Conditions
 // ---------------------------------------------------------------------------
 
 const conditionIdInput = z.uuid().describe("The condition's id, from recipient_profile.");

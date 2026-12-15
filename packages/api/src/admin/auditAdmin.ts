@@ -6,7 +6,7 @@ import { iso } from "../dto";
 import { unwrap } from "../errors";
 import { staffProcedure } from "../procedures";
 
-// `admin.audit.*` (admin PRD): the staff audit log, for every staff member
+// `admin.audit.*`: the staff audit log, for every staff member
 // (`audit.read`). Each entry is who acted, what, on which account or group
 // (by name and email, the group by name only), the reason and the changed
 // fields: never care data, which the log never holds.

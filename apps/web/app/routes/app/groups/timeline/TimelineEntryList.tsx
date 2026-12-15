@@ -8,54 +8,73 @@ import type {
 } from "@caretook/data/schema";
 import type { TimelineEntry } from "~/lib/core/rpc";
 import type { TimelineSearchState } from "./timelineSearch";
+import type { SectionAccent } from "~/lib/app-shell/sectionAccents";
+import type { FilterState } from "~/components/ui";
 
-import { parseSearch } from "@caretook/data/schema";
+import { timeline } from "@caretook/data/i18n";
+import { canHaveNoteDocument } from "@caretook/data/schema";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import {
   CancelEventDialog,
   OlderEntries,
+  TimelineEntryRow,
   useEventCancel,
+  useEntryRemoval,
   useEventReschedule,
+  useOpenTodoCounts,
   useRemindMe,
   useSeriesScope,
+  useSymptomFileCounts,
 } from "~/components/entry";
-import { ConfirmDialog } from "~/components/ui";
+import { EmptyState, Message, NO_FILTERS, Notice } from "~/components/ui";
 import { canReschedule } from "~/lib/appointments/eventReschedule";
 import { upcomingTitle } from "~/lib/appointments/upcomingLabels";
 import { canRemind } from "~/lib/calendars/remindMe";
 import { asksScope, ONLY_THIS_VISIT_STATE } from "~/lib/appointments/seriesScope";
-import { dayLabel, localTimeZone } from "~/lib/core/format";
+import { localTimeZone } from "~/lib/core/format";
 import { useGroup } from "~/lib/app-shell/group";
-import { emptyTimelineText } from "./entryLabels";
-import { SEARCH_END_TEXT, searchAnnouncement, searchStateText } from "./timelineSearch";
+import { useFormat } from "~/lib/i18n/useFormat";
+import { useLanguage, useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
+import { sectionAccent } from "~/lib/app-shell/sectionAccents";
+import { useSymptomFilterTypes } from "~/lib/timeline/symptomFilter.sync";
+import { clearSymptoms } from "~/lib/timeline/timelineFilters";
+import { emptyTimelineText } from "~/lib/timeline/entryLabels";
+import { sinceHeading } from "~/lib/timeline/entrySince";
+import { searchAnnouncement, searchEndText, searchStateText } from "./timelineSearch";
 import { entryOpen } from "~/lib/timeline/entryOpen";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { BackToToday } from "./BackToToday";
 import { DayHeader } from "./DayHeader";
+import { FailedFiles } from "./FailedFiles";
+import { RefusedFiles } from "./RefusedFiles";
 import { foldPassLogs } from "./dayItems";
+import { NewerEntries } from "./NewerEntries";
 import { PassLogItem } from "./PassLogItem";
 import { PeriodMarkerItem } from "./PeriodMarkerItem";
 import { COLUMN_CAP, ROWS_BOX } from "./layout";
-import { OFFSCREEN_ROWS, ROW_SIZE, settledDays } from "./offscreenRows";
+import { offscreenRowsClass, ROW_SIZE, settledDays } from "./offscreenRows";
 import { summariesByDay } from "./daySummary";
 import { DaySummaryLine } from "./DaySummaryLine";
 import { SHEET_LINK_STATE } from "./sheet";
-import { TimelineEntryCard } from "./TimelineEntryCard";
-import { TimelineEntryRow } from "./TimelineEntryRow";
-import { dayKeyIn, withMarkers } from "./timelineDays";
+import { dayKeyIn, shortDayLabel, withMarkers } from "~/lib/timeline/timelineDays";
 import { QuickAddPrefetch } from "./QuickAddMenu";
-import { useEntryRemoval } from "./useEntryRemoval";
+import { usePassLogRemoval } from "./usePassLogRemoval";
+import { useJumpLanding } from "./useJumpLanding";
+import { useGroupRecordTags } from "~/components/tags";
 
 // The entries' column (1024 px from `lg`), shared with the quick-add bar and the filter chips.
 export { COLUMN_CAP } from "./layout";
+import { canChangeEntry, parseSearch } from "@caretook/data/domain";
 
 const NO_SEARCH = { q: "", state: "none" } as const;
 
 /** The empty Today's line (a writer's unfiltered full view with nothing logged today). */
-export const EMPTY_TODAY_TEXT = "Nothing logged today yet.";
+export const EMPTY_TODAY_TEXT = timeline.text.empty.today;
 
-/** Simple mode's larger list: everything in it, text, icons and taps alike, a quarter bigger. */
-/** Simple mode shows no care period markers. */
+/** Easy mode's larger list: everything in it, text, icons and taps alike, a quarter bigger. */
+/** Easy mode shows no care period markers. */
 const NO_MARKERS: never[] = [];
 /** No day skips its rows (a restored window's first frames). */
 const NO_SETTLED = new Set<string>();
@@ -67,28 +86,40 @@ const LIST_CLASS: Record<TimelineView, string> = {
 };
 
 /** The filters and search a list shows (the URL's), as `TimelineEntryList` takes them. */
+const NO_SYMPTOMS: readonly string[] = [];
+
+/** Whether any filter choice is on. */
+const anyChosen = (choices: FilterState) => Object.values(choices.chosen).some((ids) => ids.length > 0);
+
 export type TimelineEntryListFilters = {
   kind: TimelineEntryKind | null;
   author: string | null;
   vital?: VitalType | null;
+  symptoms?: readonly string[];
+  tag?: { id: string; name: string } | null;
+  /** Every filter choice on (`readChoices`). */
+  choices?: FilterState;
   search?: { q: string; state: TimelineSearchState };
 };
 
 /**
  * The entries, a section per day under a sticky heading (with the care
- * period that covers the day: `DayHeader`), as rows or cards,
+ * period that covers the day: `DayHeader`), each entry a `TimelineEntryRow`
+ * in the view's look (cards: Full; rows: Condensed),
  * with the care periods' boundary markers at their moments (filters on or
  * off; a day with only a marker gets its own section), each day's summary
  * line in its sticky header while no filter or search is on, then `OlderEntries`,
- * which loads older pages as the end comes near. Writers get each entry's ⋯ menu, with one delete
- * confirm for the whole list, and each day heading's + menu; a writer's list
+ * which loads older pages as the end comes near. Writers get each entry's ⋯ menu (an Easy
+ * helper, those of the entries they made; Delete acts at once, with its toast's Undo), and each day heading's + menu; a writer's list
  * always has a Today heading, so today's + is always there. With no filter or
  * search on and nothing logged today, that heading says so and offers "Add an
- * entry" (`onAddEntry`), in place of the empty timeline's line.
+ * entry" (`onAddEntry`), in place of the empty timeline's line. An empty
+ * list under the symptom-type filter names the chosen types and offers "Show
+ * all symptoms" (`clearSymptoms`).
  *
- * `simple` is simple mode's list: rows only, at the full timeline's type
+ * `easy` is easy mode's list: rows only, at the full timeline's type
  * scale (no zoom), with no filter links, no + menus and no care periods (markers or the day headers'
- * Change); the ⋯ menus, sheets and delete confirm are the full timeline's.
+ * Change); the ⋯ menus and sheets are the full timeline's.
  */
 export function TimelineEntryList({
   data,
@@ -99,8 +130,11 @@ export function TimelineEntryList({
   kind,
   author,
   vital = null,
+  symptoms = NO_SYMPTOMS,
+  tag = null,
+  choices = NO_FILTERS,
   search: searching = NO_SEARCH,
-  simple = false,
+  easy = false,
   summaryMode = "highlights",
   onAddEntry,
 }: {
@@ -113,12 +147,18 @@ export function TimelineEntryList({
     | "liveLabelOf"
     | "nameOf"
     | "providersOf"
+    | "peopleLineOf"
+    | "passPeopleLineOf"
+    | "richTextOf"
     | "imageOf"
     | "passNameOf"
     | "markers"
     | "periods"
     | "summaryEntries"
     | "restored"
+    | "returning"
+    | "jump"
+    | "newer"
   >;
   view: TimelineView;
   units: UnitChoices;
@@ -129,18 +169,29 @@ export function TimelineEntryList({
   author: string | null;
   /** The vital-type filter (`?vital=`), when it's on (the empty list names it). */
   vital?: VitalType | null;
+  /** The symptom-type filter's catalog ids (`?symptom=`), when it's on. */
+  symptoms?: readonly string[];
+  /** The tag filter (`?tag=`), when it's on (the empty list names it). */
+  tag?: { id: string; name: string } | null;
+  /** Every filter choice on (`readChoices`): any on, or a change, counts as filtering. */
+  choices?: FilterState;
   /** The search (`?q=`) and what it's doing (`timelineSearch`). */
   search?: { q: string; state: TimelineSearchState };
-  /** Simple mode's list (above). */
-  simple?: boolean;
+  /** Easy mode's list (above). */
+  easy?: boolean;
   /** The day summaries' setting: none, highlights (the default) or everything. */
   summaryMode?: DaySummaryMode;
   /** The empty Today's "Add an entry" (the full view brings the quick-entry field up). */
   onAddEntry?: () => void;
 }) {
   const { search } = useLocation();
+  const t = useText(timeline);
+  const language = useLanguage();
+  const words = useWords();
+  const format = useFormat();
   const navigate = useNavigate();
   const removal = useEntryRemoval();
+  const roundRemoval = usePassLogRemoval(groupId);
   const cancelling = useEventCancel();
   const rescheduling = useEventReschedule(groupId, canWrite);
   const remind = useRemindMe(groupId);
@@ -165,21 +216,57 @@ export function TimelineEntryList({
             only: () => void navigate(appUrls.entry(groupId, entry.id), { state: ONLY_THIS_VISIT_STATE }),
           })
       : undefined;
-  const Entry = view === "cards" ? TimelineEntryCard : TimelineEntryRow;
+  // One display in both views: Full spaces the entries apart, Condensed sits them close (B-1015).
+  const look = view === "cards" ? "full" : "condensed";
+  const group = useGroup();
+  // The open-todo marks: one live query for the group (none in easy mode).
+  const openTodos = useOpenTodoCounts(groupId, !easy);
+  // The symptoms' file marks: one live query for the group, easy mode included.
+  const fileCounts = useSymptomFileCounts(groupId);
+  // Edit and Delete: writers on every row, an Easy helper on the rows they made (`canChangeEntry`).
+  const mayChange = (createdBy: string | null) =>
+    canWrite || canChangeEntry({ role: group.role, userId: group.userId, entry: { createdBy } });
+  // Tags: one live query for every row's quick tags (`RowTags`; no Tags in ⋯).
+  const entryTags = useGroupRecordTags(groupId, "entry");
   // The markers, placed among the entries by moment in the viewer's days; their times are the recipient's.
-  const recipientZone = useGroup().recipient?.timeZone ?? "UTC";
+  const recipientZone = group.recipient?.timeZone ?? "UTC";
   const now = new Date();
   const timeZone = localTimeZone();
-  const days = withMarkers(data.days, simple ? NO_MARKERS : data.markers, timeZone, now);
+  const days = withMarkers(data.days, easy ? NO_MARKERS : data.markers, timeZone, now, language);
   const todayKey = dayKeyIn(now.toISOString(), timeZone);
-  const adding = canWrite && !simple;
+  const adding = canWrite && !easy;
   // Nothing logged today, with no filter or search on: the Today heading says so (`EmptyToday`).
-  const emptyToday = adding && !kind && !author && !vital && !searching.q && data.days[0]?.key !== todayKey;
+  const unfiltered = !anyChosen(choices) && !searching.q;
+  // A jump's window that stops short of today has no Today heading or prompt.
+  const reachesToday = !data.jump?.bounded;
+  const emptyToday = adding && unfiltered && reachesToday && data.days[0]?.key !== todayKey;
+  // No entries at all, with nothing filtering them: the section's icon above the line. Easy mode stays neutral.
+  const emptyMark =
+    unfiltered && data.days.length === 0
+      ? sectionAccent("timeline", { easy: easy || group.easyRole })
+      : undefined;
+  // Today keeps its own label: a condition added this month is dated at today's midnight.
+  const since = (day: (typeof days)[number]) =>
+    day.key === todayKey
+      ? null
+      : sinceHeading(
+          day.entries.map((it) => (it.type === "entry" ? it.entry : null)),
+          words,
+        );
   const sections =
-    adding && days[0]?.key !== todayKey
-      ? [{ key: todayKey, label: dayLabel(now.toISOString(), timeZone, now), entries: [] }, ...days]
+    adding && reachesToday && days[0]?.key !== todayKey
+      ? [
+          {
+            key: todayKey,
+            label: format.dayLabel(now.toISOString(), timeZone, now),
+            short: shortDayLabel(todayKey, timeZone, now, language),
+            entries: [],
+          },
+          ...days,
+        ]
       : days;
-  // Days before the newest page skip drawing their rows while off screen (`offscreenRows`).
+  // Days before the newest page (and before Today) skip drawing their rows while off screen
+  // (`offscreenRows`; never on WebKit, B-1046).
   // A restored window's rows (Back to it, `timelinePaging.ts`) are new elements with no
   // remembered size, so its first frames draw them all: the page is as tall as the one left
   // when the scroll position comes back, and each row remembers its size before it skips again.
@@ -191,7 +278,14 @@ export function TimelineEntryList({
     });
     return () => cancelAnimationFrame(frame);
   }, [drawAll]);
-  const settled = drawAll ? NO_SETTLED : settledDays(sections);
+  // So are days added above a jump's window: drawn once, so no estimated height moves the page.
+  const windowBound = data.jump?.before ?? null;
+  const [drawnBound, setDrawnBound] = useState(windowBound);
+  if (drawnBound !== windowBound) {
+    setDrawnBound(windowBound);
+    setDrawAll(true);
+  }
+  const settled = drawAll ? NO_SETTLED : settledDays(sections, todayKey);
   // Each day's summary line (none while a filter or search is on: `summaryEntries` is null then; none when they're off).
   const summaries =
     summaryMode !== "off" &&
@@ -200,14 +294,14 @@ export function TimelineEntryList({
       data.summaryEntries,
       sections.map((d) => d.key),
       timeZone,
-      { units, nameOf: data.nameOf },
+      { units, nameOf: data.nameOf, words },
     );
 
   // A new filter starts again from the newest entry: when the list's top is
   // above the screen (a kind icon or author tapped far down), bring it back,
   // before the end of a shorter list could load another page.
   const list = useRef<HTMLElement>(null);
-  const filterKey = `${kind}|${vital}|${author}|${searching.q}`;
+  const filterKey = JSON.stringify([choices, searching.q]);
   const lastFilter = useRef(filterKey);
   useLayoutEffect(() => {
     if (lastFilter.current === filterKey) return;
@@ -215,23 +309,43 @@ export function TimelineEntryList({
     const el = list.current;
     if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: "start" });
   }, [filterKey]);
+  // A jump lands on its day (only a jump: sheets and Back keep the scroll).
+  const landed = useJumpLanding(list, !!data.jump, data.returning);
 
-  const emptyText = emptyTimelineText(kind, author && data.nameOf(author), searching.q, vital);
+  // The symptom-type filter's names, for the empty list ("No pain or nausea …"), with a way back to every symptom.
+  const symptomTypes = useSymptomFilterTypes(groupId);
+  const symptomNames = symptoms.flatMap((id) => symptomTypes.find((t) => t.id === id)?.name ?? []);
+  const emptyText = emptyTimelineText(
+    kind,
+    author && data.nameOf(author),
+    searching.q,
+    vital,
+    symptomNames,
+    tag?.name,
+    language,
+  );
+  const clearSymptomsAction =
+    kind === "symptom" && symptoms.length > 0
+      ? { label: t("symptomsShowAll"), to: { search: clearSymptoms(search) } }
+      : undefined;
   const announcement = searchAnnouncement({
     q: searching.q,
     state: searching.state,
     shown: data.days.reduce((n, day) => n + day.entries.length, 0),
     hasOlder: data.hasOlder,
     emptyText,
+    words,
   });
 
   // Matches are marked in the history's rows and cards (the Upcoming block stays as it is).
   const parsed = useMemo(() => (searching.q ? parseSearch(searching.q) : undefined), [searching.q]);
   const item = (entry: TimelineEntry, marked = false) => {
-    const open = entryOpen({ groupId, entry, canWrite, search });
+    const open = entryOpen({ groupId, entry, canWrite: mayChange(entry.createdBy), search });
+    const files = fileCounts.get(entry.id);
     return (
-      <Entry
+      <TimelineEntryRow
         key={entry.id}
+        look={look}
         entry={entry}
         authorName={data.nameOf(entry.createdBy)}
         authorImage={data.imageOf(entry.createdBy)}
@@ -244,12 +358,8 @@ export function TimelineEntryList({
             : editSeriesOf(entry)
         }
         onDelete={
-          canWrite
-            ? () =>
-                scope.ask(entry, "delete", {
-                  only: () => removal.ask(entry),
-                  onlyChosen: () => removal.removeNow(entry),
-                })
+          mayChange(entry.createdBy)
+            ? () => scope.ask(entry, "delete", { only: () => void removal.remove(entry) })
             : undefined
         }
         cancel={cancelOf(entry)}
@@ -260,46 +370,72 @@ export function TimelineEntryList({
         }
         liveLabel={data.liveLabelOf(entry.id)}
         providers={data.providersOf(entry.id)}
+        people={data.peopleLineOf(entry)}
+        richText={look === "full" && canHaveNoteDocument(entry.kind) ? data.richTextOf(entry.id) : undefined}
         search={marked ? parsed : undefined}
-        simple={simple}
+        easy={easy}
+        openTodos={canHaveNoteDocument(entry.kind) ? openTodos.get(entry.id) : undefined}
+        files={files ? { count: files, to: appUrls.symptomFiles(groupId, entry.id, { search }) } : undefined}
+        fileNotice={
+          entry.kind === "symptom" ? (
+            <>
+              {mayChange(entry.createdBy) && <FailedFiles entryId={entry.id} />}
+              <RefusedFiles entryId={entry.id} mayRetry={mayChange(entry.createdBy)} />
+            </>
+          ) : undefined
+        }
+        tags={entryTags.get(entry.id)}
       />
     );
   };
+
+  // Beside the day it's about, so newer days loaded above don't come between them.
+  const jumpNotice = data.jump?.notice && (
+    <Notice tone="info" role="status" data-jump-notice="">
+      {data.jump.notice}
+    </Notice>
+  );
 
   return (
     <>
       <section
         ref={list}
         aria-labelledby="timeline-heading"
-        className={`space-y-4 ${COLUMN_CAP}`}
-        data-simple-list={simple ? "" : undefined}
+        className={`space-y-4 ${COLUMN_CAP} ${data.jump ? "pb-16" : ""} ${data.jump?.bounded ? "[overflow-anchor:none]" : ""}`}
+        data-easy-list={easy ? "" : undefined}
       >
         <h2 id="timeline-heading" className="sr-only">
-          Timeline
+          {t("title")}
         </h2>
-        {(cancelling.error || scope.error) && (
-          <p role="alert" className="text-error text-sm">
-            {cancelling.error ?? scope.error}
-          </p>
+        {(removal.error || roundRemoval.error || cancelling.error || scope.error) && (
+          <Message tone="error">
+            {removal.error ?? roundRemoval.error ?? cancelling.error ?? scope.error}
+          </Message>
         )}
         {/* Always there, so a search's first result is announced too. */}
         <p role="status" className="sr-only" data-search-status>
           {announcement}
         </p>
+        {data.jump && (
+          <NewerEntries newer={data.newer} armed={landed} empty={data.days.length === 0} list={list} />
+        )}
+        {!sections.some((day) => day.key === data.jump?.noticeDay) && jumpNotice}
         {sections.map((day) => (
           <section key={day.key} aria-labelledby={`day-${day.key}`}>
+            {day.key === data.jump?.noticeDay && <div className="mb-4">{jumpNotice}</div>}
             <DayHeader
               dayKey={day.key}
-              label={day.label}
+              label={since(day) ?? day.label}
+              short={since(day) ?? day.short}
               newestAt={day.entries[0]?.occurredAt}
               groupId={groupId}
               periods={data.periods}
-              simple={simple}
+              easy={easy}
               summary={summaries && <DaySummaryLine summary={summaries.get(day.key)} mode={summaryMode} />}
             />
             {day.entries.length > 0 && (
               <ol
-                className={`${LIST_CLASS[view]} ${ROW_SIZE[view]} ${settled.has(day.key) ? OFFSCREEN_ROWS : ""}`}
+                className={`${LIST_CLASS[view]} ${ROW_SIZE[view]} ${settled.has(day.key) ? offscreenRowsClass() : ""}`}
                 data-view={view}
               >
                 {/* Doses logged in one round fold into one pass log; care period markers keep their moments. */}
@@ -321,24 +457,41 @@ export function TimelineEntryList({
                       passLogId={it.id}
                       passName={data.passNameOf(it.passId)}
                       doses={it.entries}
+                      people={data.passPeopleLineOf(it.entries)}
                       occurredAt={it.occurredAt}
                       authorName={data.nameOf(it.entries[0]!.createdBy)}
                       authorImage={data.imageOf(it.entries[0]!.createdBy)}
-                      sheetTo={canWrite ? appUrls.passSheet(groupId, it.id, { search }) : undefined}
+                      sheetTo={
+                        it.entries.every((e) => mayChange(e.createdBy))
+                          ? appUrls.passSheet(groupId, it.id, { search })
+                          : undefined
+                      }
+                      onDelete={
+                        it.entries.every((e) => mayChange(e.createdBy))
+                          ? () => void roundRemoval.remove(it.id, data.passNameOf(it.passId))
+                          : undefined
+                      }
                     />
                   ),
                 )}
               </ol>
             )}
-            {emptyToday && day.key === todayKey && <EmptyToday onAddEntry={onAddEntry} />}
+            {emptyToday && day.key === todayKey && <EmptyToday onAddEntry={onAddEntry} mark={emptyMark} />}
           </section>
         ))}
         {/* After the headings, so a writer's empty timeline starts with Today's +. */}
-        {data.days.length === 0 && !emptyToday && (
-          <p className="text-base-content/70" data-empty>
-            {searchStateText(searching.state) ?? emptyText}
-          </p>
-        )}
+        {data.days.length === 0 &&
+          !emptyToday &&
+          !data.jump?.notice &&
+          (emptyMark ? (
+            <EmptyState {...emptyMark} data-empty="">
+              {emptyText}
+            </EmptyState>
+          ) : (
+            <EmptyState data-empty="" action={clearSymptomsAction}>
+              {searchStateText(searching.state, words) ?? emptyText}
+            </EmptyState>
+          ))}
         {adding && <QuickAddPrefetch groupId={groupId} />}
 
         <OlderEntries
@@ -346,17 +499,11 @@ export function TimelineEntryList({
           loading={data.loadingOlder}
           empty={data.days.length === 0}
           onLoadOlder={data.loadOlder}
-          endText={searching.q ? SEARCH_END_TEXT : undefined}
+          endText={searching.q ? searchEndText(words) : undefined}
         />
       </section>
+      {data.jump && <BackToToday groupId={groupId} />}
 
-      <ConfirmDialog
-        open={removal.asking}
-        title="Delete this entry?"
-        confirmLabel="Delete"
-        onClose={removal.cancel}
-        onConfirm={removal.confirm}
-      />
       <CancelEventDialog open={cancelling.asking} onConfirm={cancelling.confirm} onClose={cancelling.close} />
       {rescheduling.sheet}
       {remind.sheet}
@@ -365,19 +512,18 @@ export function TimelineEntryList({
   );
 }
 
-/** Under an empty Today: a muted line and "Add an entry" (when there's a quick-entry box to go to). */
-function EmptyToday({ onAddEntry }: { onAddEntry?: () => void }) {
+/**
+ * Under an empty Today: a muted line and "Add an entry" (when there's a
+ * quick-entry box to go to). `mark`: the timeline has no entries at all, so
+ * the section's icon sits above the line.
+ */
+function EmptyToday({ onAddEntry, mark }: { onAddEntry?: () => void; mark?: SectionAccent }) {
+  const t = useText(timeline);
   return (
-    <div
-      className={`mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-3 ${ROWS_BOX}`}
-      data-empty-today
-    >
-      <p className="text-base-content/70">{EMPTY_TODAY_TEXT}</p>
-      {onAddEntry && (
-        <button type="button" className="btn btn-sm btn-outline" onClick={onAddEntry}>
-          Add an entry
-        </button>
-      )}
+    <div className={`mt-2 px-3 py-3 ${ROWS_BOX}`} data-empty-today>
+      <EmptyState {...mark} action={onAddEntry ? { label: t("empty.add"), onAction: onAddEntry } : undefined}>
+        {t("empty.today")}
+      </EmptyState>
     </div>
   );
 }

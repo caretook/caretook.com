@@ -33,3 +33,19 @@ export { ToggleField } from "../ToggleField";
 export { DetailHeader } from "../DetailHeader";
 export type { DetailTone } from "../DetailHeader";
 export { Section } from "../Section";
+// The button shapes and the props of the one Button.
+export type { ButtonShape } from "../buttonClass";
+export type { ButtonProps } from "../Button";
+// The choice dialog.
+export { ChoiceDialog } from "../ChoiceDialog";
+export type { ChoiceTone, DialogChoice } from "../ChoiceDialog";
+// What drives a native modal dialog of a page's own (the marketing site's waitlist).
+export { useShowModal } from "../useShowModal";
+// Motion's turning chevron and sliding region.
+export { Chevron } from "../Chevron";
+export { Collapse } from "../Collapse";
+// The accents and the icon chip.
+export { ACCENTS, accentClass } from "../accents";
+export type { Accent, AccentLook, AccentOrNeutral } from "../accents";
+export { IconChip } from "../IconChip";
+export type { IconChipLook, IconChipSize } from "../IconChip";

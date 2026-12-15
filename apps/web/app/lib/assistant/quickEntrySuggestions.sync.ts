@@ -1,4 +1,5 @@
 import type { PredictionEntry } from "./quickEntryPredictions";
+import type { DeviceRow, timelineEntries } from "../sync/schema";
 import type { LocalQuery } from "../timeline/timeline.sync";
 
 import { fromLocalTimestamp, toLocalTimestamp } from "../timeline/timeline.sync";
@@ -7,7 +8,7 @@ import { fromLocalTimestamp, toLocalTimestamp } from "../timeline/timeline.sync"
 // `lib/assistant/quickEntryPredictions.ts`): the group's live vitals, symptoms, doses
 // and notes since a moment, from the device, so they work offline.
 
-export type PredictionRow = { kind: string | null; occurred_at: string | null; details: string | null };
+export type PredictionRow = DeviceRow<typeof timelineEntries, "kind" | "occurred_at" | "details">;
 
 /** The group's live vitals, symptoms, doses and notes at or after `since` (ISO 8601). */
 export const predictionEntriesQuery = (groupId: string, since: string): LocalQuery => ({

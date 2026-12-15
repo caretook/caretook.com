@@ -1,18 +1,20 @@
 import type { Route } from "./+types/route";
-import type { ShouldRevalidateFunctionArgs } from "react-router";
 import type { ActionResult } from "~/lib/core/api";
 import type { ConditionIntent } from "../ConditionDetails";
 
+import { profilePages, setup } from "@caretook/data/i18n";
 import { useEffect, useState } from "react";
 import { redirect, useFetcher } from "react-router";
 import { Sheet } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
+import { deleteCondition } from "~/lib/profiles/deleteCondition";
 import {
   loadConditionRows,
   reactivateCondition,
-  removeCondition,
   resolveCondition,
   toCondition,
   useCondition,
@@ -20,7 +22,7 @@ import {
 import { loadConditionMedications, useConditionMedications } from "~/lib/profiles/medicationConditions.sync";
 import { loadConditionProviders, useConditionProviders } from "~/lib/profiles/conditionProviders.sync";
 import { useCloseProfileSheet } from "../../profileSheet";
-import { CONDITION_FIELD, conditionActionFromForm } from "../conditionActions";
+import { CONDITION_FIELD, conditionActionFromForm } from "~/lib/profiles/conditionActions";
 import { ConditionDetails } from "../ConditionDetails";
 import { ConditionGone } from "../ConditionGone";
 import { ConditionMedications } from "../ConditionMedications";
@@ -29,7 +31,7 @@ import { ConditionProviders } from "../ConditionProviders";
 // Shared by web + native. `…/profile/conditions/:conditionId`: one of the
 // recipient's conditions in a sheet over the profile, for every member: its
 // status, since and note, who diagnosed it and who manages it. Writers get Edit, Resolve or Reactivate, and Delete
-// behind a confirm (for a mistake). Local writes, so it works offline. A
+// behind a confirm with a big warning (for a mistake), then Undo. Local writes, so it works offline. A
 // missing or deleted condition lands on the profile.
 
 export async function clientLoader({ params, context }: Route.ClientLoaderArgs) {
@@ -54,26 +56,23 @@ export async function clientAction({
   const { db } = context.get(sessionContext);
   const action = conditionActionFromForm(await request.formData());
   if (!action || !("conditionId" in action) || action.conditionId !== params.conditionId)
-    return { ok: false, error: "Nothing to do", issues: [] };
+    return { ok: false, error: textOf(profilePages)("errors.nothingToDo"), issues: [] };
   switch (action.intent) {
     case "resolve":
       return resolveCondition(db, action.conditionId);
     case "reactivate":
       return reactivateCondition(db, action.conditionId);
     case "remove":
-      return removeCondition(db, action.conditionId);
+      return deleteCondition(db, action.conditionId);
     default:
-      return { ok: false, error: "Nothing to do", issues: [] };
+      return { ok: false, error: textOf(profilePages)("errors.nothingToDo"), issues: [] };
   }
 }
 
-/** Live queries keep the sheet current. */
-export function shouldRevalidate({ formMethod, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
-  if (formMethod) return false;
-  return defaultShouldRevalidate;
-}
+export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function ConditionSheet({ loaderData, params }: Route.ComponentProps) {
+  const t = useText(setup);
   const close = useCloseProfileSheet(params.groupId);
   const group = useGroup();
   const condition = useCondition(params.groupId, params.conditionId, loaderData.rows);
@@ -98,7 +97,11 @@ export default function ConditionSheet({ loaderData, params }: Route.ComponentPr
   };
 
   return (
-    <Sheet isOpen onOpenChange={(open) => !open && close()} title={condition?.name ?? "Condition"}>
+    <Sheet
+      isOpen
+      onOpenChange={(open) => !open && close()}
+      title={condition?.name ?? t("conditions.sheet.title")}
+    >
       {condition ? (
         <ConditionDetails
           groupId={group.id}

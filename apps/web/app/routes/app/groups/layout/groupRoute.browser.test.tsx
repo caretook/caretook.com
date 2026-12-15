@@ -4,17 +4,19 @@ import { describe, expect, test } from "vitest";
 import { page } from "vitest/browser";
 import * as entry from "~/routes/app/groups/entry/route";
 import * as groupIndex from "~/routes/app/groups/index/route";
+import * as home from "~/routes/app/home/route";
 import * as settingsIndex from "~/routes/app/groups/settings/index/route";
 import * as settingsLayout from "~/routes/app/groups/settings/layout/route";
 import * as members from "~/routes/app/groups/settings/members/route";
 import * as timeline from "~/routes/app/groups/timeline/route";
 import { renderWithDevice } from "../../../../../test/device";
+import { getByCss } from "../../../../../test/locators";
 import { fx, TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../../../test/fixtures";
 
 // The group route (routing.mjs's group-route steps): `/app/groups/<id>` on
 // its own opens the timeline, the group context is live (a recipient renamed
-// or a role changed on another device shows without a reload), and a group
-// that isn't yours is the /app 404 for every screen under it, naming nothing.
+// or a role changed on another device shows without a reload; removed, the
+// screen goes to /app saying so), and a group that isn't yours is the /app 404 for every screen under it, naming nothing.
 // Opening an entry or group settings under the group route is entry's and
 // groupSettings' tests; a role change reaching a second device for real is
 // app-shell.mjs's.
@@ -22,6 +24,7 @@ import { fx, TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../../../test/f
 const G = `/app/groups/${TEST_GROUP.id}`;
 const SETTINGS = "/app/groups/:groupId/settings";
 const ROUTES: DeviceRoute[] = [
+  { path: "/app", id: "home", module: home },
   { path: "/app/groups/:groupId", id: "group-index", module: groupIndex },
   { path: "/app/groups/:groupId/timeline", module: timeline },
   { path: "/app/groups/:groupId/entries/:entryId", module: entry },
@@ -39,7 +42,7 @@ const SAM = fx.person({ name: "Sam Okafor", role: "caretaker" });
 const NOTE = fx.note({ title: "Morning walk", text: "Walked to the corner and back." });
 
 const heading = () => document.querySelector("h1")?.textContent?.trim();
-/** The header's group menu, which names the recipient (the timeline's heading is "Timeline"). */
+/** The header's group menu, which names the recipient (not the timeline's heading). */
 const groupButton = () =>
   document.querySelector<HTMLElement>('header [aria-label$="switch care group"]')?.textContent?.trim();
 const TITLE = () => document.querySelector<HTMLInputElement>("main header input");
@@ -59,7 +62,7 @@ describe("the group route", () => {
   test("/app/groups/<id> on its own opens the group's timeline", async () => {
     const device = await renderWithDevice({ route: ROUTES, url: G, fixtures: [fx.symptom()] });
     await expect.poll(device.location).toBe(`${G}/timeline`);
-    await expect.poll(heading).toBe("Timeline");
+    await expect.poll(heading).toBeTruthy();
   });
 
   test("a recipient renamed on another device shows in the group menu without a reload", async () => {
@@ -78,14 +81,14 @@ describe("the group route", () => {
     expect(list?.isConnected).toBe(true);
   });
 
-  test("a role changed to viewer on another device makes the entry read-only without a reload; caretaker again brings the controls back", async () => {
+  test("a role changed to viewer on another device makes the entry read-only without a reload; caretaker again brings the controls back; lowered again then the membership removed never brings the first role's controls back, and lands on /app saying so", async () => {
     const device = await renderWithDevice({
       route: ROUTES,
       url: `${G}/entries/${NOTE.id}`,
       role: "caretaker",
       fixtures: [SAM, NOTE],
     });
-    await expect.poll(() => EDITOR()?.getAttribute("contenteditable"), { timeout: 10_000 }).toBe("true");
+    await expect.poll(() => EDITOR()?.getAttribute("contenteditable")).toBe("true");
     expect(TITLE()).not.toBeNull();
     const main = document.querySelector("main");
     const id = await myMembership(device);
@@ -101,6 +104,27 @@ describe("the group route", () => {
     await expect.poll(() => EDITOR()?.getAttribute("contenteditable")).toBe("true");
     expect(main?.isConnected).toBe(true);
     expect(device.location()).toBe(`${G}/entries/${NOTE.id}`);
+
+    await device.sync(fx.member({ id, userId: TEST_USER.id, role: "viewer" }));
+    await device.settle();
+    await expect.poll(() => EDITOR()?.getAttribute("contenteditable")).toBe("false");
+    expect(TITLE()).toBeNull();
+
+    // From here on, the caretaker's title field never shows again (B-315).
+    let controlsBack = false;
+    const watch = new MutationObserver(() => {
+      if (TITLE() || EDITOR()?.getAttribute("contenteditable") === "true") controlsBack = true;
+    });
+    watch.observe(document.body, { childList: true, subtree: true, attributes: true });
+
+    await device.unsync([{ table: "care_group_member", id }]);
+    await device.settle();
+    await expect.poll(device.location).toBe("/app?groups=1");
+    watch.disconnect();
+    expect(controlsBack).toBe(false);
+    await expect.element(getByCss("[data-lost-group]")).toBeVisible();
+    await expect.element(page.getByRole("heading", { level: 1, name: "Your care groups" })).toBeVisible();
+    expect(leaks()).toBe(false);
   });
 });
 

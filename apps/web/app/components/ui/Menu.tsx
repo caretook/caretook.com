@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 import type { NavigateOptions } from "react-router";
+import type { ButtonLook } from "./buttonClass";
 import type { MenuEntry, MenuItem, NormalizedGroup, NormalizedSection } from "./menuModel";
 
-import { Check, ChevronRight } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Check } from "lucide-react";
+import { useId, useMemo, useState } from "react";
 import {
   Button,
   Header,
@@ -16,8 +17,10 @@ import {
   Separator,
 } from "react-aria-components";
 import { useHref, useNavigate } from "react-router";
+import { buttonClass } from "./buttonClass";
+import { Chevron } from "./Chevron";
 import { chosenKey, linkOptions, normalizeMenu, sectionName } from "./menuModel";
-import { SURFACE } from "./styles";
+import { HIT_AREA, SURFACE } from "./styles";
 
 // Link items' router options (their history state) are React Router's.
 declare module "react-aria-components" {
@@ -27,6 +30,14 @@ declare module "react-aria-components" {
 }
 
 const WIDTH = { sm: "w-44", md: "w-56", lg: "w-64" } as const;
+// daisyUI's `menu` wraps its column (`flex-flow: column wrap`), which sizes each item to its own text and
+// lets a long one run past the box: one column keeps items the menu's width. The cap narrows a menu
+// wider than a small screen, keeping React Aria's 12px edge padding on each side.
+const MENU = "menu flex-nowrap max-w-[calc(100vw-1.5rem)] outline-none";
+// An item's label wraps rather than run off or lose its end.
+const LABEL = "min-w-0 flex-1 break-words";
+/** A `scrollable` menu's tallest, in px; a longer one scrolls. */
+const SCROLL_MAX_HEIGHT = 320;
 // Without its inline padding: px-3, or pl-9 (a group's items, under its label).
 const ITEM =
   "rounded-field flex cursor-pointer items-center gap-2 py-2 outline-none data-[focused]:bg-base-200 data-[disabled]:cursor-default data-[disabled]:opacity-50";
@@ -41,21 +52,33 @@ const ITEM =
  * keeping the menu open; all closed again each time it opens) and
  * `SEPARATOR`s; see `menuModel.ts`.
  *
+ * The trigger takes a button's look (`variant`, `size`, `shape`, through
+ * `buttonClass`), so it matches the buttons beside it; `className` only adds
+ * outer classes. `hitArea` gives the trigger a 44px tap target around a
+ * smaller look (`HIT_AREA`): only the /app header uses it, where its menus
+ * can't grow.
+ *
  * The menu is named by the button (its `label`, else its text) unless
  * `menuLabel` is given. Link items navigate through React Router, with their
- * `state` as history state.
+ * `state` as history state. The menu fades in and out (`motion-overlay`,
+ * `--motion`); it leaves the DOM after its exit, well inside the wait
+ * `useShowModal` gives a dialog opened from one of its items.
  */
 export function Menu({
   label,
   menuLabel,
   children,
   className,
+  variant,
+  size,
+  shape,
   isDisabled,
   items,
   placement = "bottom end",
   width = "sm",
   scrollable,
   title,
+  hitArea,
   ...data
 }: {
   /** The button's accessible name, when its content is only an icon or needs more words. */
@@ -64,20 +87,31 @@ export function Menu({
   menuLabel?: string;
   /** The button's content (an icon, a name, an avatar). */
   children: ReactNode;
-  /** Classes for the button (the outer element). */
+  /** Outer classes for the button (a margin, `shrink-0`), never its look. */
   className?: string;
+  /** The trigger's look, as a `Button`'s. */
+  variant?: ButtonLook["variant"];
+  size?: ButtonLook["size"];
+  shape?: ButtonLook["shape"];
   isDisabled?: boolean;
   items: readonly MenuEntry[];
   placement?: "bottom start" | "bottom end";
   width?: keyof typeof WIDTH;
-  /** Long lists: caps the height (20rem) and scrolls. */
+  /** Long lists: caps the height (320px, less on a short screen) and scrolls. */
   scrollable?: boolean;
   /** The button's tooltip (e.g. the same words as an icon-only button's `label`). */
   title?: string;
+  /** A 44px hit area around a smaller trigger (the /app header only). */
+  hitArea?: boolean;
   /** `data-*` attributes for the button (hooks for tests and checks). */
   [data: `data-${string}`]: string | boolean | undefined;
 }) {
   const navigate = useNavigate();
+  // A sheet opened from an item finds this button to return focus to (the item is gone by then).
+  const triggerKey = useId();
+  const triggerClass = [buttonClass({ variant, size, shape }), hitArea ? HIT_AREA : "", className ?? ""]
+    .filter(Boolean)
+    .join(" ");
   const entries = useMemo(() => normalizeMenu(items), [items]);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const toggle = (id: string) =>
@@ -92,7 +126,8 @@ export function Menu({
       <MenuTrigger onOpenChange={(isOpen) => isOpen && setExpanded(new Set())}>
         <Button
           aria-label={label}
-          className={className}
+          data-menu-trigger={triggerKey}
+          className={triggerClass}
           isDisabled={isDisabled}
           // React Aria drops `title` (it keeps `data-*`): add it to the element it renders.
           render={title ? (props) => <button {...props} title={title} /> : undefined}
@@ -102,13 +137,16 @@ export function Menu({
         </Button>
         <Popover
           placement={placement}
-          className={`${SURFACE} ${scrollable ? "max-h-80 overflow-y-auto" : ""}`}
+          // A prop, not a class: React Aria sets the max-height inline (less when there's less room).
+          maxHeight={scrollable ? SCROLL_MAX_HEIGHT : undefined}
+          className={`${SURFACE} motion-overlay ${scrollable ? "overflow-y-auto" : ""}`}
         >
           <AriaMenu
+            data-menu-of={triggerKey}
             aria-label={menuLabel}
             // The trigger labels the menu by itself (`aria-labelledby`, which wins): an own name clears that.
             aria-labelledby={menuLabel ? "" : undefined}
-            className={`menu ${WIDTH[width]} outline-none`}
+            className={`${MENU} ${WIDTH[width]}`}
           >
             {entries.flatMap((entry) =>
               entry.type === "separator" ? (
@@ -134,6 +172,8 @@ function Section({ section }: { section: NormalizedSection }) {
     <AriaMenuSection
       id={section.id}
       aria-label={title ? undefined : section.ariaLabel}
+      // A heading after another part of the menu gets room above it, so it reads as its own group's.
+      className={!header && title ? "not-first:mt-2" : undefined}
       {...(selection && {
         selectionMode: "single" as const,
         disallowEmptySelection: true,
@@ -177,11 +217,8 @@ function groupEntries(group: NormalizedGroup, isExpanded: boolean, onToggle: () 
       className={`${ITEM} px-3`}
     >
       {Icon && <Icon aria-hidden="true" className="size-4 shrink-0" />}
-      <span className="min-w-0 flex-1 truncate">{group.label}</span>
-      <ChevronRight
-        aria-hidden="true"
-        className={`size-4 shrink-0 transition-transform ${isExpanded ? "rotate-90" : ""}`}
-      />
+      <span className={LABEL}>{group.label}</span>
+      <Chevron open={isExpanded} />
     </AriaMenuItem>
   );
   if (!isExpanded) return [toggle];
@@ -199,18 +236,18 @@ function Item({ item, selectable, inGroup }: { item: MenuItem; selectable?: bool
       routerOptions={linkOptions(item)}
       isDisabled={item.isDisabled}
       onAction={selectable ? undefined : item.onAction}
-      className={`${ITEM} ${inGroup ? "pr-3 pl-9" : "px-3"} ${item.tone === "danger" ? "text-error" : ""}`}
+      className={`${ITEM} ${inGroup ? "pr-3 pl-9" : "px-3"} ${item.tone === "danger" ? "text-error-ink" : ""}`}
     >
       {({ isSelected }) => (
         <>
           {Icon && <Icon aria-hidden="true" className="size-4 shrink-0" />}
           {item.description ? (
             <span className="min-w-0 flex-1">
-              <span className="block truncate">{item.label}</span>
+              <span className="block break-words">{item.label}</span>
               <span className="text-muted block truncate text-sm">{item.description}</span>
             </span>
           ) : (
-            <span className="min-w-0 flex-1 truncate">{item.label}</span>
+            <span className={LABEL}>{item.label}</span>
           )}
           {selectable && (
             <Check aria-hidden="true" className={`size-4 shrink-0 ${isSelected ? "" : "invisible"}`} />

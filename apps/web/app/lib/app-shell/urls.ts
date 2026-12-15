@@ -1,10 +1,21 @@
-import { HOME, searchString } from "../core/urls";
+import type { GroupSetupStep } from "./groupSetupSteps";
+
+import { groupHome, HOME, searchString } from "../core/urls";
+import { GROUP_SETUP_STEPS, isGroupSetupStep } from "./groupSetupSteps";
 
 /** `/app?groups=1`: show the list of groups rather than going on to one. */
 export const GROUP_LIST_PARAM = "groups";
 
 /** The account's settings subpages, in list order (`/app/settings/<page>`). */
-export const ACCOUNT_SETTINGS_PAGES = ["units", "timeline", "account", "contact", "devices"] as const;
+export const ACCOUNT_SETTINGS_PAGES = [
+  "units",
+  "language",
+  "timeline",
+  "account",
+  "contact",
+  "devices",
+  "not-saved",
+] as const;
 export type AccountSettingsPage = (typeof ACCOUNT_SETTINGS_PAGES)[number];
 const isAccountSettingsPage = (page: unknown): page is AccountSettingsPage =>
   (ACCOUNT_SETTINGS_PAGES as readonly unknown[]).includes(page);
@@ -18,6 +29,13 @@ export const appShellUrls = {
    */
   settings: (page?: AccountSettingsPage) =>
     `${HOME}/settings${isAccountSettingsPage(page) ? `/${page}` : ""}`,
-  /** `/app`'s list of groups, even when it would go on to one (simple mode's way to another group). */
+  /** `/app`'s list of groups, even when it would go on to one (easy mode's way to another group). */
   groupList: () => `${HOME}${searchString({ [GROUP_LIST_PARAM]: "1" })}`,
+  /** A group's setup pages: one step, by default (or for an unknown one) the first. */
+  setup: (groupId: string, step?: GroupSetupStep) =>
+    `${groupHome(groupId)}/setup/${isGroupSetupStep(step) ? step : GROUP_SETUP_STEPS[0]}`,
+  /** After the steps, on a device that can install the app: how to. Not a step. */
+  setupInstall: (groupId: string) => `${groupHome(groupId)}/setup/install`,
+  /** An invited member's welcome. */
+  welcome: (groupId: string) => `${groupHome(groupId)}/welcome`,
 } as const;

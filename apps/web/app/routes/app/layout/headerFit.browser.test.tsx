@@ -1,0 +1,240 @@
+import { afterEach, describe, expect, test } from "vitest";
+import { page } from "vitest/browser";
+import { APP_HEADER } from "~/lib/app-shell/appHeader";
+import { renderWithDevice } from "../../../../test/device";
+import { fx, TEST_GROUP, TEST_USER } from "../../../../test/fixtures";
+import { PROBE } from "../../../../test/probe";
+
+// B-848: across the medium widths (the header's section links show from
+// `sm`, 640px; icons only below `lg`), the links never run into the Caretook
+// link, the group menu or the account menu, every link stays on screen, and a
+// long recipient name truncates in the group menu instead of pushing them.
+
+/** A second group whose recipient has a long name. */
+const LONG = {
+  id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1b03",
+  recipient: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1c03",
+};
+const longGroup = [
+  fx.group({ id: LONG.id, name: "Ellery Family" }),
+  fx.recipient({
+    id: LONG.recipient,
+    groupId: LONG.id,
+    name: "Josephine Ellery",
+    preferredName: "Great-Grandmother Josephine Alexandra",
+  }),
+  fx.member({ userId: TEST_USER.id, groupId: LONG.id, role: "owner" }),
+];
+
+const header = () => document.querySelector("body header")!;
+const groupButton = () => page.getByRole("button", { name: /switch care group$/ });
+const userButton = () => page.getByRole("button", { name: `Account menu for ${TEST_USER.name}` });
+const searchLink = () => page.getByRole("link", { name: "Search this care group" });
+const LINKS = '[data-region="sections"] nav[aria-label="Group sections"] a';
+
+type Box = Pick<DOMRect, "left" | "top" | "right" | "bottom">;
+
+const intersects = (a: Box, b: Box) =>
+  a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+// The widths that differ: the narrowest with links, both sides of the `lg`
+// break (icons only, then labelled) and a long name where it is tightest.
+const CASES = [
+  ["a short name", TEST_GROUP.id, [640, 1024]],
+  ["a long name", LONG.id, [640, 1023, 1024]],
+] as const;
+
+describe("the header at medium widths", () => {
+  for (const [label, groupId, widths] of CASES)
+    for (const width of widths)
+      test(`at ${width}, ${label}: the section links clear the group menu and the account menu`, async () => {
+        await renderWithDevice({
+          route: PROBE,
+          url: `/app/groups/${groupId}/timeline`,
+          frame: true,
+          width,
+          fixtures: [fx.note({ text: "Slept well" }), ...longGroup],
+        });
+        await expect.element(groupButton()).toBeVisible();
+        await expect.element(userButton()).toBeVisible();
+        const links = [...document.querySelectorAll(LINKS)];
+        expect(links.map((a) => a.textContent?.trim())).toEqual([
+          "Timeline",
+          "Planner",
+          "Medications",
+          "Providers",
+        ]);
+        const group = groupButton().element().getBoundingClientRect();
+        const brand = header().querySelector('[data-region="group"] a')!.getBoundingClientRect();
+        const user = userButton().element().getBoundingClientRect();
+        const viewport = document.documentElement.clientWidth;
+        for (const link of links) {
+          const r = link.getBoundingClientRect();
+          const name = link.textContent?.trim();
+          expect(intersects(r, brand), `${name} and the Caretook link`).toBe(false);
+          expect(intersects(r, group), `${name} and the group menu`).toBe(false);
+          expect(intersects(r, user), `${name} and the account menu`).toBe(false);
+          expect(r.left, `${name} on screen`).toBeGreaterThanOrEqual(0);
+          expect(r.right, `${name} on screen`).toBeLessThanOrEqual(viewport);
+          // Icons only below `lg`, labelled from it.
+          expect(r.width, `${name}'s width`).toSatisfy((w: number) => (width < 1024 ? w < 48 : w > 60));
+        }
+        expect(group.left, "the group menu after the Caretook link").toBeGreaterThanOrEqual(brand.right);
+        expect(group.right, "the group menu before the links").toBeLessThanOrEqual(
+          links[0]!.getBoundingClientRect().left,
+        );
+        expect(group.width, "the group menu keeps room for its name").toBeGreaterThan(80);
+        expect(user.right).toBeLessThanOrEqual(viewport);
+        expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(viewport);
+      });
+});
+
+// B-1143: search, the group menu and the account menu each take a tap at
+// least 44×44px (a hit area around the 32px look), at the header's full height
+// and compact, without the areas overlapping or the header growing or wrapping.
+
+const TAP = 44;
+
+/** A control's hit area: its `::before`, centred on it, at least the control's own size. */
+const hitArea = (el: Element) => {
+  const r = el.getBoundingClientRect();
+  const before = getComputedStyle(el, "::before");
+  const w = Math.max(r.width, parseFloat(before.width) || 0);
+  const h = Math.max(r.height, parseFloat(before.height) || 0);
+  const x = r.left + r.width / 2;
+  const y = r.top + r.height / 2;
+  return new DOMRect(x - w / 2, y - h / 2, w, h);
+};
+
+/** A tap at (x, y) reaches `el`. */
+const reaches = (el: Element, x: number, y: number) => {
+  const hit = document.elementFromPoint(x, y);
+  return !!hit && el.contains(hit);
+};
+
+afterEach(() => {
+  document.body.style.minHeight = "";
+  window.scrollTo(0, 0);
+});
+
+describe("the header's tap targets", () => {
+  for (const width of [320, 640])
+    test(`at ${width}, full height then compact: search and both menus take a 44px tap, apart`, async () => {
+      await renderWithDevice({
+        route: PROBE,
+        url: `/app/groups/${TEST_GROUP.id}/timeline`,
+        frame: true,
+        width,
+        fixtures: [fx.note({ text: "Slept well" })],
+      });
+      await expect.element(userButton()).toBeVisible();
+      for (const compact of [false, true]) {
+        const expected = compact ? APP_HEADER.compact : APP_HEADER.full;
+        if (compact) {
+          document.body.style.minHeight = "4000px";
+          window.scrollTo(0, 600);
+          await expect.poll(() => window.scrollY).toBe(600);
+        }
+        await expect.poll(() => header().getBoundingClientRect().height).toBeCloseTo(expected, 0);
+
+        const controls = [
+          ["search", searchLink().element()],
+          ["the group menu", groupButton().element()],
+          ["the account menu", userButton().element()],
+        ] as const;
+        const areas = controls.map(([name, el]) => {
+          const area = hitArea(el);
+          expect(area.width, `${name}'s hit area is wide enough`).toBeGreaterThanOrEqual(TAP);
+          expect(area.height, `${name}'s hit area is tall enough`).toBeGreaterThanOrEqual(TAP);
+          // Taps just inside each corner of the 44px square reach the control.
+          const r = el.getBoundingClientRect();
+          const cx = r.left + r.width / 2;
+          const cy = r.top + r.height / 2;
+          const reach = TAP / 2 - 1;
+          for (const [dx, dy] of [
+            [-reach, -reach],
+            [reach, -reach],
+            [-reach, reach],
+            [reach, reach],
+          ] as const)
+            expect(reaches(el, cx + dx, cy + dy), `a tap at ${name}'s corner (${dx}, ${dy})`).toBe(true);
+          // Inside the header, whatever its height.
+          expect(area.top, `${name} inside the header`).toBeGreaterThanOrEqual(0);
+          expect(area.bottom, `${name} inside the header`).toBeLessThanOrEqual(expected);
+          return [name, area] as const;
+        });
+        areas.forEach(([a, first], i) =>
+          areas
+            .slice(i + 1)
+            .forEach(([b, second]) => expect(intersects(first, second), `${a} and ${b} overlap`).toBe(false)),
+        );
+
+        // The header still fits on one line with no horizontal scroll.
+        const viewport = document.documentElement.clientWidth;
+        expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(viewport);
+        for (const [name, area] of areas) {
+          expect(area.left, `${name} on screen`).toBeGreaterThanOrEqual(0);
+          expect(area.right, `${name} on screen`).toBeLessThanOrEqual(viewport);
+        }
+        const tops = controls.map(([, el]) => {
+          const r = el.getBoundingClientRect();
+          return r.top + r.height / 2;
+        });
+        for (const top of tops)
+          expect(Math.abs(top - expected / 2), "one line, centred").toBeLessThanOrEqual(2);
+      }
+    });
+});
+
+// B-1569: the sync badge ("Offline") sits right after the group menu, so its
+// coming and going moves nothing else in the header, and it fits beside the
+// menu at a phone's width without overflowing or covering search.
+
+const badge = () => header().querySelector('[data-region="status"] [role="status"]:not(.sr-only)');
+
+describe("the sync badge", () => {
+  for (const width of [320, 640, 1024])
+    test(`at ${width}: going offline shows it right after the group menu; search, the links and the account menu stay put`, async () => {
+      const device = await renderWithDevice({
+        route: PROBE,
+        url: `/app/groups/${TEST_GROUP.id}/timeline`,
+        frame: true,
+        width,
+        connected: true,
+        fixtures: [fx.note({ text: "Slept well" })],
+      });
+      await expect.element(userButton()).toBeVisible();
+      expect(badge()).toBeNull();
+      const fixed = () =>
+        (
+          [
+            ["search", searchLink().element()],
+            ["the account menu", userButton().element()],
+            ...[...document.querySelectorAll(LINKS)].map((a) => [a.textContent?.trim() ?? "", a] as const),
+          ] as [string, Element][]
+        ).map(([name, el]) => {
+          // Across, to the whole pixel: the header's line can settle a fraction of a pixel up or down.
+          const r = el.getBoundingClientRect();
+          return [
+            name,
+            { left: Math.round(r.left), right: Math.round(r.right), top: r.top, bottom: r.bottom },
+          ] as const;
+        });
+      const before = fixed();
+
+      device.connect(false);
+      await expect.poll(badge).not.toBeNull();
+      const shown = badge()!.getBoundingClientRect();
+      const group = groupButton().element().getBoundingClientRect();
+      expect(shown.left, "the badge after the group menu").toBeGreaterThanOrEqual(group.right);
+      expect(shown.left - group.right, "the badge just after the group menu").toBeLessThanOrEqual(12);
+      const after = fixed();
+      expect(
+        after.map(([name, { left, right }]) => [name, left, right]),
+        "nothing else moved across",
+      ).toEqual(before.map(([name, { left, right }]) => [name, left, right]));
+      for (const [name, rect] of before) expect(intersects(shown, rect), `the badge and ${name}`).toBe(false);
+      expect(shown.right).toBeLessThanOrEqual(document.documentElement.clientWidth);
+      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+    });
+});

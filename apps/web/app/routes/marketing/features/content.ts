@@ -1,151 +1,281 @@
 import type {
   CtaBandContent,
-  FeatureGridContent,
   PageMeta,
   PageIntroContent,
   ShowcaseContent,
+  ShowcaseGroupContent,
 } from "../sections/types";
 import { MARKETING_LINKS } from "../site/pages";
 
 /**
- * Features page copy (draft: the user edits it). Change the words here; the
- * layout is in the section components and `route.tsx`. Screenshots are named
+ * Features page copy. The words are the user's (2026-12-13, B-2060): copy them
+ * letter for letter, never reword. Change them here; the layout is in the
+ * section components and `route.tsx`. Screenshots are named
  * from `site/screenshots.ts`, with alt text saying what each one shows.
+ *
+ * Every block says only what the app does today, written from its area doc
+ * (docs/domain/). Nothing is listed as coming.
  */
 export const content = {
   meta: {
     title: "Features",
     description:
-      "How Caretook helps a family keep track of someone's care: a shared timeline, notes written together, vitals, a provider directory, sharing with the right access, and offline use.",
+      "What's in Caretook, the free shared care journal: a timeline, logging in seconds, an easy mode, a printable care booklet, notes written together, medications, todos, providers and sharing.",
   } satisfies PageMeta,
 
   intro: {
-    eyebrow: "Free while in early access",
-    heading: "Everything your family needs to keep track, in one place",
-    lead: "Caretook keeps a loved one's care in one shared timeline: what happened today, how they're feeling, their readings, and the notes from every visit. Here's how each part works.",
+    heading: "Everything your family needs to track, in one place",
+    lead: "One shared place for what happened today, what they take and what's coming up, so everyone helping is working from the same facts.",
   } satisfies PageIntroContent,
 
-  showcases: [
+  groups: [
     {
-      id: "timeline",
-      icon: "timeline",
-      heading: "One shared timeline",
-      paragraphs: [
-        "Everything about your loved one's day goes on one timeline, newest first, grouped by day. Add a note, a symptom, a reading or an event in a few taps, and everyone in the care group sees it at once.",
-        "Show it as compact rows or roomier cards, and narrow it to just notes, symptoms, events or vitals with one tap.",
-      ],
-      points: [
-        "Symptoms with how bad they are, from 0 to 10",
-        "Events like a visit, a fall or a pickup",
-        "Each entry shows who added it and when",
-      ],
-      image: {
-        name: "timeline-rows",
-        alt: "Grandma Pat's timeline on a phone: today's entries, with a note about lunch and blood pressure readings, and buttons to add a note, symptom, event or vitals.",
-      },
-    },
-    {
-      id: "notes-together",
-      icon: "notes",
-      heading: "Notes and events, written together",
-      paragraphs: [
-        "Start a note in one tap and just type: it's saved as you go. Your sister can open the same note and add to it at the same time, and you both see each other's words appear.",
-        "When someone is writing, the timeline says so, with a Join button, so the notes from an appointment end up in one place instead of three text threads.",
-      ],
-      points: [
-        "Headings, bold and lists for visit notes",
-        "See who else has been writing",
-        "Share a link to a note with the family",
-      ],
-      image: {
-        name: "live-note",
-        alt: "A note titled Cardiology follow-up, open on a phone, with notes from the visit and the next steps, and the initials of the other person writing it at the top.",
-      },
-    },
-    {
-      id: "live-now",
-      icon: "family",
-      heading: "See who's writing right now",
-      paragraphs: [
-        "A banner at the top of the timeline shows who is writing and what, so you can join in or simply follow along. A dot marks the entry being written.",
-      ],
-      image: {
-        name: "live-now",
-        alt: "The timeline in dark mode with a banner saying Dev Caretaker is writing Cardiology follow-up, a Join button, and the note at the top of today's entries.",
-      },
-    },
-    {
-      id: "vitals",
-      icon: "vitals",
-      heading: "Vitals at a glance",
-      paragraphs: [
-        "Blood pressure, heart rate, temperature, oxygen, weight, blood sugar, sleep and more. The latest readings sit at the top of the timeline; open them all with one tap.",
-        "Enter readings in the units you're used to. If a number looks unusual, Caretook asks you to double-check it, and still saves it if it's right.",
-      ],
-      image: {
-        name: "vitals",
-        alt: "Every latest vital opened above the timeline: blood pressure, heart rate, oxygen, temperature, bowel movement, urine, sleep, weight, blood sugar and breathing rate, each with how long ago it was taken.",
-      },
-    },
-    {
-      id: "sharing",
-      icon: "invite",
-      heading: "Family, with the right access",
-      paragraphs: [
-        "A care group is the shared space for the person you care for. Invite only the people they agree to share with, and give each person a role.",
-      ],
-      points: [
-        "Owners and admins manage who's in the group",
-        "Caretakers add and edit entries",
-        "Viewers can follow along without changing anything",
-        "Anyone can leave a group whenever they like",
-      ],
-      image: {
-        name: "members",
-        alt: "A care group's members screen: three people, an owner, a caretaker and a viewer, each with their role.",
-      },
-    },
-    {
-      id: "providers",
-      icon: "providers",
-      heading: "Providers and contacts",
-      paragraphs: [
-        "Keep the doctors, practices, pharmacies and other helpers in one directory the whole care group shares, so nobody has to dig for a phone number in the middle of a hard day.",
-        "Each provider has their phone numbers, address and website, and a shared notes page anyone in the group can add to, like the notes on an entry.",
-      ],
-      points: [
-        "Mark the main doctor, and keep past providers for the record",
-        "Clinicians linked to their practice",
-        "Shared notes for each provider",
+      id: "the-day",
+      heading: "Day to day",
+      intro: "From daily routines to gradual changes, see the whole picture of how they're doing.",
+      sections: [
+        {
+          id: "timeline",
+          label: "Timeline",
+          heading: "One shared timeline",
+          paragraphs: [
+            "Catch up on today or look back through weeks of notes, symptoms and readings to see what’s changed. Each entry shows who added it and when.",
+          ],
+          image: {
+            name: "timeline-rows",
+            alt: "Grandma Edie's timeline on a phone: the Today card with her latest blood pressure, the next event, the evening medicines and one overdue todo, then today's entries: a lunch note, knee pain, physical therapy and a blood pressure reading.",
+          },
+        },
+        {
+          id: "quick-entry",
+          label: "Jot",
+          heading: "Jot it down, typed or spoken",
+          paragraphs: [
+            "A walk and a blood pressure reading can fit in one sentence. Jot turns it into two entries for you to review.",
+          ],
+          image: {
+            name: "quick-entry",
+            alt: "Jot open on a phone with one typed line, read as two entries to save: a note about walking to the mailbox with the walker and a blood pressure reading of 128/76.",
+          },
+        },
+        {
+          id: "symptoms",
+          label: "Symptoms",
+          heading: "Symptoms, rated 0 to 10",
+          paragraphs: [
+            "When the doctor asks if the pain is getting worse, you can compare today’s rating with last week’s.",
+          ],
+          image: {
+            name: "symptoms",
+            alt: "Grandma Edie's timeline on a phone, filtered to symptoms: knee pain rated 4 out of 10 today, dizziness rated 2, fatigue, and an earlier knee pain rated 6, each under its day.",
+          },
+        },
+        {
+          id: "vitals",
+          label: "Vitals",
+          heading: "Vitals at a glance",
+          paragraphs: [
+            "See the latest blood pressure, blood sugar and other readings at a glance, along with when each was taken.",
+          ],
+          image: {
+            name: "vitals",
+            alt: "Every latest vital opened above the timeline: blood pressure, heart rate, oxygen, temperature, bowel movement, urine, sleep, weight, blood sugar and breathing rate, each with how long ago it was taken.",
+          },
+        },
+        {
+          id: "care-periods",
+          label: "Care periods",
+          heading: "Home, hospital, rehab: where they are now",
+          paragraphs: ["See how long they’ve been home and when they were last in the hospital or rehab."],
+          image: {
+            name: "care-periods",
+            alt: "Where Grandma Edie's care has been: at home now on day 15, after a short planned hospital stay for her knee and five days in rehab.",
+          },
+        },
       ],
     },
     {
-      id: "offline",
-      icon: "offline",
-      heading: "Works with no signal",
-      paragraphs: [
-        "Hospitals and waiting rooms often have poor reception. Caretook keeps a copy of your care group on your phone, so you can keep reading and adding entries with no signal. Everything syncs as soon as you're back online.",
+      id: "meds",
+      heading: "Medications",
+      sections: [
+        {
+          id: "medications",
+          label: "Medications",
+          heading: "Medications and doses",
+          paragraphs: [
+            "When someone else takes over, one shared schedule shows which doses have already been given and what’s due next.",
+          ],
+          image: {
+            name: "medications",
+            alt: "Grandma Edie's medication schedule for today: the Morning and Evening med times, each with a Given all button, an eye drop at bedtime, and acetaminophen as needed.",
+          },
+        },
       ],
     },
-  ] satisfies ShowcaseContent[],
-
-  coming: {
-    id: "coming-soon",
-    heading: "Coming soon",
-    intro: "We're building this next, with the families using Caretook now.",
-    items: [
-      {
-        icon: "medications",
-        title: "Medications",
-        body: "A list of current and past medications, with doses and why they were stopped, and a sheet you can print for the next appointment.",
-      },
-    ],
-  } satisfies FeatureGridContent,
+    {
+      id: "planning",
+      heading: "Visits and planning",
+      intro: "Know who’s going to the visit, what the doctor said and who’s following up.",
+      sections: [
+        {
+          id: "notes-together",
+          label: "Notes",
+          // Merged in: "See who's writing right now".
+          alsoAt: ["live-now"],
+          heading: "Notes, written together",
+          paragraphs: [
+            "You and your sister can write in the same note during a visit, even if one of you joins by phone.",
+          ],
+          image: {
+            name: "live-note",
+            alt: "An event titled Family lunch at the lake, open on a phone: today at 4:30 PM at the lake house, with the plans for the day, and the initials of the other person writing it at the top.",
+          },
+        },
+        {
+          id: "planner",
+          label: "Planner",
+          // Merged in: "In your own calendar, with reminders".
+          alsoAt: ["calendars"],
+          heading: "A planner you share",
+          paragraphs: [
+            "See upcoming visits in the calendar you already use. Before each visit, catch up on what’s changed since you last saw that provider.",
+          ],
+          image: {
+            name: "planner",
+            alt: "The Planner's upcoming list: today's and tomorrow's todos together with a weekly walking group event at the senior center.",
+          },
+        },
+        {
+          id: "todos",
+          label: "Todos",
+          heading: "What needs doing, and who's got it",
+          paragraphs: [
+            "When someone offers to help, they can see what’s still open and take a task like picking up a prescription.",
+          ],
+          image: {
+            name: "todos",
+            alt: "The shared todo list by day: pick up groceries and the walker today, call the pharmacy tomorrow, each with who it's assigned to.",
+          },
+        },
+        {
+          id: "providers",
+          label: "Providers",
+          heading: "Providers and contacts",
+          paragraphs: [
+            "Anyone helping can find the right number for the doctor or pharmacy without waiting for a reply in the family chat.",
+          ],
+          image: {
+            name: "providers",
+            alt: "Grandma Edie's provider directory: her pharmacy, doctors, family medicine practice, home health aide and hospital, each with a call button.",
+          },
+        },
+      ],
+    },
+    {
+      id: "helpers",
+      heading: "Everyone who helps",
+      intro: "Some relatives help every day. Others just want to know how things are going.",
+      sections: [
+        {
+          id: "sharing",
+          label: "Sharing",
+          heading: "Family, with the right access",
+          paragraphs: [
+            "With your loved one’s permission, invite relatives to follow along or help keep the journal up to date.",
+          ],
+          image: {
+            name: "members",
+            alt: "Grandma Edie's timeline as a family member with an easy viewer's role sees it: the next event and today's entries, with nothing to add or change.",
+          },
+        },
+        {
+          id: "easy-mode",
+          label: "Easy mode",
+          heading: "An easy mode, for anyone who finds apps hard",
+          paragraphs: [
+            "A simpler screen puts today’s tasks and four large buttons up front for relatives who find apps hard to use.",
+          ],
+          image: {
+            name: "easy-mode",
+            alt: "The timeline in Easy mode: the next event, large buttons for her medicines, sleep, a note about her day and bowel movement, a box to jot down what happened, then today's entries.",
+          },
+        },
+        {
+          id: "booklet",
+          label: "Booklet",
+          heading: "A care booklet, for anyone who'd rather use paper",
+          paragraphs: [
+            "A printed booklet keeps emergency contacts close at hand and gives everyone a weekly dose chart they can mark by hand.",
+          ],
+          // The printed page is always white, so its light and dark files are the same picture (one hash).
+          image: {
+            name: "booklet",
+            alt: "The care booklet's weekly medication chart for Grandma Edie: each morning, evening and bedtime dose by day of the week, with boxes to mark given, skipped or refused, and spaces to write the time of a medicine taken only when needed.",
+          },
+        },
+        {
+          id: "profile",
+          label: "Profile",
+          heading: "A profile of the person you care for",
+          paragraphs: [
+            "When a new doctor asks about allergies, insurance or medical history, the details are all on one page.",
+          ],
+          image: {
+            name: "profile",
+            alt: "Grandma Edie's profile: her name, birthday and age, blood type, language, allergies and her conditions with when each began.",
+          },
+        },
+      ],
+    },
+    {
+      id: "good-to-know",
+      heading: "Good to know",
+      intro: "Catch up before a visit, even when you’re short on time.",
+      sections: [
+        {
+          id: "offline",
+          label: "Offline",
+          heading: "Works with no signal",
+          paragraphs: [
+            "Even in a waiting room with no signal, you can read and add notes. Your changes sync when you’re back online.",
+          ],
+          image: {
+            name: "offline",
+            alt: "Grandma Edie's timeline on a phone while offline: an Offline badge in the header and a banner saying changes save on the device and sync on reconnecting, with today's entries still showing.",
+          },
+        },
+        {
+          id: "search",
+          label: "Search",
+          heading: "Find anything",
+          paragraphs: [
+            "Find the first mention of a symptom or what the doctor said, even if you don’t remember the date.",
+          ],
+          image: {
+            name: "search",
+            alt: "Search results for pressure in Grandma Edie's care group: tag filters, then her primary care doctor and her blood pressure medicine, each with its Blood pressure tag.",
+          },
+        },
+        {
+          id: "assistants",
+          label: "AI assistants",
+          heading: "Connect your own Claude or ChatGPT",
+          paragraphs: [
+            "If a group owner enables it, Claude or ChatGPT can help you catch up before a visit. The AI provider receives what it reads under its own terms. Caretook itself doesn't use AI on your information.",
+          ],
+          image: {
+            name: "assistants",
+            alt: "A chat with Claude, connected to Caretook: asked what changed with Grandma Edie this week, it answers from the family's timeline with her doctor's visit, afternoons of confusion, new ankle swelling and some good news, and a refill due in about five days.",
+          },
+        },
+      ],
+    },
+  ] satisfies ShowcaseGroupContent[],
 
   cta: {
     id: "get-started",
     heading: "Ready when your family is",
-    body: "Caretook is free while in early access. Join the waitlist, or use your access code if you have one.",
+    body: "Caretook is free for families. Join the waitlist, or use your access code if you have one.",
     actions: [
       { label: "Join the waitlist", href: MARKETING_LINKS.waitlist },
       { label: "Have an access code?", href: MARKETING_LINKS.join },
@@ -154,3 +284,6 @@ export const content = {
 };
 
 export type FeaturesContent = typeof content;
+
+/** Every section on the page, in order, whichever group it's in. */
+export const featureSections = content.groups.flatMap((g): ShowcaseContent[] => g.sections);

@@ -1,3 +1,5 @@
+import type { Language } from "@caretook/data/language";
+import type { Words } from "@caretook/data/i18n";
 import type { ReactElement } from "react";
 import type { z } from "zod";
 import type { LinkBuilder } from "./links";
@@ -7,6 +9,10 @@ export type EmailContext = {
   recipient: string;
   /** Builds an absolute link from an app path, on APP_URL. */
   link: LinkBuilder;
+  /** The recipient's language: their saved one, else English (a signed-out auth email: the request's). */
+  language: Language;
+  /** The words in `language`: `words.of(emails)` for the template's own. */
+  words: Words;
 };
 
 export type EmailContent = { subject: string; react: ReactElement };

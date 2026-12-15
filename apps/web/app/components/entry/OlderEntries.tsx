@@ -1,5 +1,7 @@
 import { useEffect, useRef } from "react";
+import { entries } from "@caretook/data/i18n";
 import { endOfListText } from "~/lib/core/paging";
+import { useText } from "~/lib/i18n/useText";
 
 /**
  * The end of a growing list (the timeline, Upcoming's Past tab): a sentinel that loads the next page when it comes
@@ -23,6 +25,7 @@ export function OlderEntries({
   /** What it says once there's nothing older (default: the timeline's). */
   endText?: string;
 }) {
+  const t = useText(entries);
   const sentinel = useRef<HTMLDivElement>(null);
   // The latest callback, so the observer isn't rebuilt for a new function each render.
   const load = useRef(onLoadOlder);
@@ -45,15 +48,17 @@ export function OlderEntries({
     return () => observer.disconnect();
   }, [hasOlder, loading]);
 
-  const text = endOfListText({ empty, loading, hasOlder, endText });
+  const text = endOfListText({
+    empty,
+    loading,
+    hasOlder,
+    endText: endText ?? t("older.end"),
+    loadingText: t("older.loading"),
+  });
   return (
     <div data-older-entries>
       {hasOlder && <div ref={sentinel} aria-hidden="true" className="h-px" data-older-sentinel />}
-      <p
-        role="status"
-        aria-live="polite"
-        className="text-base-content/70 py-2 text-center text-sm empty:py-0"
-      >
+      <p role="status" aria-live="polite" className="text-muted py-2 text-center text-sm empty:py-0">
         {text}
       </p>
     </div>

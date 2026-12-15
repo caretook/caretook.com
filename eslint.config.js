@@ -6,6 +6,7 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import globals from "globals";
 import jsxA11y from "eslint-plugin-jsx-a11y";
 import tseslint from "typescript-eslint";
+import caretook, { ceilingRules, kitGuard, roleGuard, textGuard } from "./scripts/eslint/plugin.mjs";
 
 export default defineConfig(
   globalIgnores([
@@ -13,10 +14,14 @@ export default defineConfig(
     "**/build/",
     "**/coverage/",
     "**/.react-router/",
+    "apps/docs/dist/",
+    "apps/docs/.astro/",
     "**/db/migrations/",
     ".postgres/",
     ".loops/",
     ".claude/worktrees/",
+    // Type-aware rule tests' fixtures, each folder with its own tsconfig.
+    "scripts/eslint/fixtures/",
   ]),
 
   js.configs.recommended,
@@ -27,8 +32,11 @@ export default defineConfig(
   {
     languageOptions: {
       globals: globals.node,
+      // One program for the whole repo (tsconfig.eslint.json), not the project service's program per
+      // tsconfig: each package's program re-checked @caretook/data's source, and the five held 7.7 GB
+      // at once against 3.2 GB for one (B-1423). `pnpm typecheck` still checks each package on its own.
       parserOptions: {
-        projectService: { allowDefaultProject: ["vitest.config.ts"] },
+        project: ["./tsconfig.eslint.json"],
         tsconfigRootDir: import.meta.dirname,
       },
     },
@@ -62,6 +70,40 @@ export default defineConfig(
           ],
         },
       ],
+    },
+  },
+
+  // The component-test harness's rules (scripts/eslint/plugin.mjs). A real exception carries
+  // `// eslint-disable-next-line caretook/<rule> -- <reason>`.
+  {
+    files: ["apps/web/**/*.browser.test.tsx", "apps/web/test/**", "apps/web/**/*World.tsx"],
+    plugins: { caretook },
+    rules: {
+      "caretook/no-call-timeout": "error",
+      "caretook/no-non-null-user-event": "error",
+      "caretook/no-non-null-in-expect": "error",
+      "caretook/no-fixed-sleep": "error",
+    },
+  },
+
+  // The kit's guard: React Aria only in ui/, no hand-written kit classes (lists: scripts/eslint/kit-guard.mjs).
+  ...kitGuard,
+
+  // The role guard: no role-name comparisons outside the role module (lists: scripts/eslint/role-guard.mjs).
+  ...roleGuard,
+
+  // The text guard: no words written in the JSX of the app (exemptions: scripts/eslint/text-guard.mjs).
+  ...textGuard,
+
+  // Rules held to per-file ceilings: an old file may not add more, a new one starts at 0 (scripts/eslint/ceiling.mjs).
+  ...ceilingRules,
+
+  // Vitest's config doesn't type-check under the strict base (it imports .mjs and .ts paths), so it
+  // keeps TypeScript's default project, as before.
+  {
+    files: ["vitest.config.ts"],
+    languageOptions: {
+      parserOptions: { project: false, projectService: { allowDefaultProject: ["vitest.config.ts"] } },
     },
   },
 

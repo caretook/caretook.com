@@ -1,16 +1,18 @@
-import type { NoteEdit, RecentEditor } from "@caretook/data/schema";
 import type { LiveDocument } from "./liveNow";
+import type { Filled } from "../sync/deviceRow";
+import type { DeviceRow, noteDocuments, timelineEntries } from "../sync/schema";
 import type { LocalQuery } from "../timeline/timeline.sync";
 
+import { useEffect, useState } from "react";
+import { liveDocuments } from "./liveNow";
+import { useLiveQuery } from "../sync/index";
+import type { NoteEdit, RecentEditor } from "@caretook/data/domain";
 import {
   parseNoteEditors,
   RECENT_EDITORS_TICK_MS,
   RECENT_EDITORS_WINDOW_MS,
   recentEditors,
-} from "@caretook/data/schema";
-import { useEffect, useState } from "react";
-import { liveDocuments } from "./liveNow";
-import { useLiveQuery } from "../sync/index";
+} from "@caretook/data/domain";
 
 // "Who's typing" on this device: each document's compacted `editors` plus
 // its pending updates' authors, through the shared pure `recentEditors`.
@@ -19,7 +21,7 @@ import { useLiveQuery } from "../sync/index";
 // the same `useNow` timer.
 
 /** A document's `editors` (JSON text) and its pending updates' authors (a JSON array). */
-export type EditorsRow = { id: string; editors: string | null; pending: string | null };
+export type EditorsRow = DeviceRow<typeof noteDocuments, "id" | "editors"> & { pending: string | null };
 
 const editorsSelect = `SELECT d.id, d.editors,
          (SELECT json_group_array(json_object('createdBy', u.created_by, 'createdAt', u.created_at))
@@ -83,7 +85,7 @@ export const useRecentEditors = (documentId: string, viewerId: string) => {
 };
 
 /** A group document's editors row, with its entry's kind and title (live entries only). */
-export type LiveEditorsRow = EditorsRow & { kind: string; title: string | null };
+export type LiveEditorsRow = EditorsRow & Filled<DeviceRow<typeof timelineEntries, "kind" | "title">, "kind">;
 
 /** Every live (not deleted) note's and event's editors in the group, for the live dot and the Live now banner. */
 export const groupLiveEditorsQuery = (groupId: string): LocalQuery => ({

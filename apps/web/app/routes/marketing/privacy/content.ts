@@ -1,13 +1,13 @@
 import type { LegalPageContent } from "../sections/legal";
 
 /**
- * Privacy policy (DRAFT for legal review: the user edits it). Written to
- * AGENTS.md's _Compliance_ section. Words in square brackets without a link,
- * such as [privacy email], are placeholders to fill before review.
+ * Privacy policy (the user approved the text). Written to AGENTS.md's
+ * _Compliance_ section. The Spanish one says the same: change both.
  *
- * Keep it true: describe only what the product does today. The marketing
- * site's promises (no ads, no trackers, deletion) live here too, so a change
- * to them, such as adding analytics, updates this page in the same change.
+ * Keep it true: describe only what the product does today, checked against
+ * `ops/data-copies.md` and the code. The marketing site's promises (no ads, no
+ * trackers, deletion) live here too, so a change to them, such as adding
+ * analytics, updates this page in the same change (`ops/legal-changes.md`).
  */
 export const content = {
   meta: {
@@ -16,8 +16,8 @@ export const content = {
       "How Caretook collects, uses and protects your information and your family's health information, and the choices you have.",
   },
   heading: "Privacy policy",
-  lastUpdated: "2026-11-20",
-  draft: true,
+  lastUpdated: "2026-12-17",
+  draft: false,
   intro: [
     "Caretook helps a family keep track of someone's care. That means you trust us with health information about a person you love. This policy explains what we collect, why, who can see it, and what you can do about it.",
     "Each section starts with a short summary in plain words, followed by the formal text. If the two ever seem to differ, the formal text applies. If you live in Washington State, or anywhere with a similar health data law, our [Consumer health data notice](/health-data-privacy) also applies to you.",
@@ -27,10 +27,10 @@ export const content = {
       id: "who-we-are",
       heading: "Who we are",
       summary:
-        "Caretook is run by [Company legal name]. You can reach us about privacy at [privacy email] or through our [contact page](/contact).",
+        "Caretook is run by Interrobang Consulting, LLC. You can reach us about privacy at privacy@caretook.com or through our [contact page](/contact).",
       formal: [
-        'This privacy policy describes how [Company legal name] ("Caretook", "we", "us") collects, uses, discloses and protects personal information through the website at caretook.com, the Caretook web app and any Caretook mobile app (together, the "Service").',
-        "Our mailing address is [mailing address]. Questions about this policy can be sent to [privacy email] or through the [contact page](/contact).",
+        'This privacy policy describes how Interrobang Consulting, LLC ("Caretook", "we", "us") collects, uses, discloses and protects personal information through the website at caretook.com, the Caretook web app and any Caretook mobile app (together, the "Service").',
+        "Questions about this policy can be sent to privacy@caretook.com or through the [contact page](/contact).",
       ],
     },
     {
@@ -48,24 +48,32 @@ export const content = {
       id: "what-we-collect",
       heading: "What we collect",
       summary:
-        "Your account details, the care information you and your family add (notes, symptoms, vitals, events, providers), and the small amount of technical information needed to sign you in and keep everyone's copy in sync.",
+        "Your account details, the care information you and your family add (such as notes, symptoms, medications, conditions, documents and contacts), and the technical information needed to sign you in, keep everyone's copy in sync and prevent abuse.",
       formal: [
         { subheading: "Information you give us" },
         {
           list: [
-            "Account information: your name, email address, password (stored only as a one-way hash) and, if you add one, a profile picture.",
-            "Settings: your preferred units and display choices.",
-            "Care group information: the care group's name, its members and their roles, and the profile of the person being cared for (name, preferred name and date of birth).",
-            "Care records: timeline entries (notes, symptoms and severity, vital sign readings, events), the text of notes written together, who edited them and when, and the care providers you list (names, specialties, phone numbers, addresses and notes).",
-            "If you join our waitlist or write to us: your email address, first name, who you care for and how you heard about us (all optional except email), or your name, email and message.",
+            "Account information: your name, email address, password (stored only as a one-way hash) and the color and icon you choose for your picture. If you turn on two-factor sign-in, also its secret and backup codes, stored encrypted.",
+            "Your own contact details, if you add them: phone numbers, a contact email and an address. A care group sees only what you choose to share with it.",
+            "Settings: your language, preferred units, reminders and display choices.",
+            "Care group information: the care group's name, its members and their roles, and the email addresses of people invited to it.",
+            "The person being cared for: name, preferred name, date of birth, pronouns, language, time zone, blood type, code status (their wishes in an emergency), allergies, medical conditions, notes for helpers and daily routine; their phone numbers, email and address; and their insurance plans.",
+            "Emergency contacts outside the group: the name, relationship and phone number of people who may not have an account.",
+            "Care records: timeline entries (notes, symptoms and severity, vital sign readings, events), medications, their schedules and doses, todos, care periods (where the person was cared for, and when), tags, and the care providers you list (names, specialties, phone numbers, emails, addresses, websites and notes). We keep who added and changed them, and when.",
+            "Documents and photos you add, such as an ID, an insurance card, a medical directive or a photo on an entry.",
+            "If you connect Google Calendar: the key Google gives us to your Caretook calendar, stored encrypted; the calendar's id and name; which of its events match which records; and when it last synced, with any error. Within 7 days of a disconnect, all of this is gone except the dates and the last error, which stay until your account or the care group is deleted.",
+            "What you agreed to: which version of our legal documents and of each consent, and when.",
+            "If you join our waitlist or write to us: your email address, first name, who you care for and how you heard about us (all optional except email), with the page and link that brought you; or your name, email, topic and message.",
+            "If you report a problem: what you write, and technical details about the app and your device, which we show you before you send. You can also add a picture. A picture may show health information about the person being cared for.",
           ],
         },
         { subheading: "Information collected automatically" },
         {
           list: [
-            "Sign-in cookies and tokens that keep you signed in. These are strictly necessary for the Service.",
-            "Basic technical information our hosting providers record when your device connects (such as IP address, browser type and request times), used for security and to keep the Service running. [Retention period for server logs.]",
-            "On your device, the app keeps a copy of your care groups' records so it works offline, and remembers small preferences (such as light or dark theme). Signing out deletes the offline copy from that device.",
+            "Cookies and tokens that keep you signed in, and a cookie that remembers your language if you choose one. These are strictly necessary for the Service.",
+            "The IP address and browser of each sign-in session. We keep them until the session ends or the account is deleted, and our staff can see them. We also keep an IP address for about an hour to limit abuse.",
+            "Connection logs: our web host and our sync service record technical information when your device connects (such as IP address, browser type and request times), used for security and to keep the Service running. They are kept for up to 30 days.",
+            "On your device, the app keeps a copy of your care groups' records so it works offline, and remembers small things such as your theme and recent searches. Signing out deletes the offline copy from that device, along with any changes not sent yet, after a warning. If your session ends another way while changes are waiting to be sent, the copy stays on the device for you for up to 30 days, and is cleared the next time the app opens after that. The words of a problem report you write without a connection, never a picture, also wait on your device until they are sent or you discard them, and the same rules apply to them.",
           ],
         },
         "We do not use advertising cookies, tracking pixels, cross-site trackers or third-party analytics on the website or in the app.",
@@ -82,30 +90,47 @@ export const content = {
           list: [
             "provide the Service, including showing care records to the members of the care group they belong to and syncing them between devices;",
             "create and secure accounts, prevent abuse and investigate security incidents;",
-            "respond to your messages and requests, and send you service messages (such as sign-in or invitation emails);",
+            "respond to your messages and requests, and send you service messages (such as sign-in and invitation emails, and reminders if you turn them on);",
             "manage the waitlist and tell you when you can start using Caretook, if you asked us to;",
             "comply with law and enforce our [Terms](/terms).",
           ],
         },
-        "We do not use health information for advertising, marketing to you on behalf of others, or building profiles for anyone else. Caretook staff do not browse care records. If support needs to look at a care group's records to help you, we will do so only with the family's permission, and the access is recorded. Disclosures the law requires are described under [Who can see your information](#sharing).",
+        "We do not use health information for advertising, marketing to you on behalf of others, or building profiles for anyone else. To run the Service, our staff can see account details: your name and email address, how you sign in and your sign-in sessions, your care groups and their members, the name of the person being cared for, and which emails we recently sent you and whether they were delivered, but not what they said. For a care group, they can also see how many entries, medications and providers it has and when it was last active. They can see the waitlist, the messages people send us, and the addresses we stopped writing to after a bounce or a spam report. Our staff can see the problem reports people send us, with any picture. They can also change a member's role or remove a member, and we email the group's owners when they do. Without that email, they can invite an owner to a group that has none, and delete an account, along with the entries and todos that person added to shared groups, for example when that person asks us. Caretook staff do not browse care records. We look at them only when someone asks us for help that needs it, or to investigate a security problem or a bug that may have exposed or damaged information. Our rules require us to record that access and to tell the care group's owners afterwards. Problem reports are different: when someone sends us one, we open it, and it may show care information. We record each time we open one, but we don't tell the group's owners. Disclosures the law requires are described under [Who can see your information](#sharing).",
       ],
     },
     {
       id: "sharing",
       heading: "Who can see your information",
       summary:
-        "The people in your care group, the service providers that run Caretook for us, and no one else unless the law requires it. We never sell your information.",
+        "The people in your care group, the service providers that run Caretook for us, and the calendars or AI assistants that members choose to connect. No one else, unless the law requires it. We never sell your information.",
       formal: [
         { subheading: "Your care group" },
-        "Care records are shared with the members of the care group they belong to, according to each member's role (owner, admin, caretaker or viewer). Co-members can see your name and profile picture. Care groups are invitation-only, and an invitation is how information in a group is shared with a new person. Please see [Consent before sharing](#consent).",
+        "Care records are shared with the members of the care group they belong to, according to each member's role (owner, admin, caretaker, viewer, or an easier version of the last two). Only owners, admins and caretakers see the contact details, insurance and outside emergency contacts of the person being cared for, and ID and insurance documents. Co-members can see your name, your picture and the contact details you share with the group; owners and admins can also see whether you confirmed your email address and when you last signed in. If you are invited by email, or ask to join through a link, the group's owners and admins can see your email address; when you ask to join, we also email it to them. Care groups are invitation-only, and an invitation is how information in a group is shared with a new person. Before someone agrees to anything, an invitation shows them the name of the person being cared for. Please see [Consent before sharing](#consent).",
+        { subheading: "A calendar a member connects" },
+        "Any member can connect their own Google Calendar, or follow a care group in another calendar app through a private link (a feed). This is optional. Google, or the company behind the calendar app, then gets the name of the person being cared for and the times of events and of todos with a date. Titles, places and provider names are sent only if that member agrees and the group's owners allow it. The text of notes is not sent. These companies are not our service providers: their own terms apply to what they receive. Anyone who has a feed link can read that calendar without signing in, so keep it private. The reminder emails we send follow the same rule about titles, places and provider names.",
+        "With Google, we make a separate calendar in the member's account and use only that one, never their others. We also read it back: moving an event or a todo there changes its day and time in Caretook, deleting an upcoming event there cancels it, and an event added there becomes one the whole group can see, with its title. A todo deleted there before it's due is put back, and so is a change the member's role doesn't allow. If their role doesn't allow adding events, one they add to that calendar is deleted from Google. Deleting something there that has already started changes nothing in Caretook.",
+        "While Google is connected, an event deleted in Caretook is removed there too. Deleting your account or the care group removes Caretook's whole calendar from Google; if Google can't be reached, we keep trying for up to 7 days. Disconnecting, leaving a group or being removed from it leaves the calendar in Google until you delete it there. We can't reach a calendar whose access has already ended, or take back what a calendar app has already fetched from a feed.",
         { subheading: "An AI assistant you connect" },
-        "If you choose to connect your own AI assistant, the information you can see in that group is sent to the AI vendor you chose. See [Connecting your own AI assistant](#own-assistant).",
+        "If you choose to connect your own AI assistant, the information you can see in the groups you connect it to is sent to the AI vendor you chose. See [Connecting your own AI assistant](#own-assistant).",
         { subheading: "Service providers" },
-        "We use service providers to host the Service, store and sync data, and send email. They process information only on our instructions, under written contracts that require them to protect it and not use it for their own purposes. Our current service providers are: [list of service providers and what each does].",
+        "We use service providers to host the Service, store and sync data, and send email. We use them only to run the Service. Each handles information under its own published terms. Our current service providers are:",
+        {
+          list: [
+            "Neon: our database.",
+            "PowerSync: keeps the copies on your group's devices in sync.",
+            "Vercel: runs our website and servers, and stores documents and photos.",
+            "Resend: sends our email.",
+            "Amazon Web Services: the keys that protect documents and photos.",
+            "The company that hosts our email inbox: the messages you send us.",
+          ],
+        },
+        { subheading: "Other services" },
+        "When you choose a password, we check it against Have I Been Pwned, a public service that is not one of these service providers and is not covered by a contract with us. We send it only the first five characters of a scrambled (hashed) version of the password: never the password itself, your name or your email address, and nothing that identifies you.",
+        "If you tap an address to see it on a map, your device opens Google Maps with that address.",
         { subheading: "Legal reasons" },
         "We may disclose information if required by law, subpoena or court order, or when we believe in good faith that disclosure is necessary to protect someone's safety. Where the law allows, we will tell you first.",
         { subheading: "Business transfers" },
-        "If Caretook is involved in a merger, acquisition or sale of assets, personal information may be transferred as part of that deal, subject to this policy. We will notify you before your information becomes subject to a different privacy policy.",
+        "If Caretook is involved in a merger, acquisition or sale of assets, personal information may be transferred as part of that deal, subject to this policy. We will post a notice in the app before your information becomes subject to a different privacy policy.",
         { subheading: "What we never do" },
         {
           list: [
@@ -120,10 +145,10 @@ export const content = {
       id: "consent",
       heading: "Consent before sharing",
       summary:
-        "A care group holds information about someone else's health. Only invite people the person you care for (or their legal representative) agrees to share with. We ask for consent before health information is collected or shared.",
+        "A care group holds information about someone else's health. Only invite people the person you care for (or their legal representative) agrees to share with. We ask for your agreement when you sign up and before you join a group.",
       formal: [
-        "We collect and share consumer health data only with consent, or where it is necessary to provide the Service you asked for. When you create a care group or add care records, you confirm that you have the authority of the person being cared for, or of their legal representative, to record that information and share it with the members of the group.",
-        "Inviting someone to a care group shares the group's records with them. Before a person joins a care group, they are asked to agree to how the group's information is shared. You can withdraw consent at any time by leaving the group, removing a member (if your role allows), or asking us to delete information (see [Deleting your information](#deletion)).",
+        "We collect and share consumer health data only with consent, or where it is necessary to provide the Service you asked for. When you sign up, we ask you to agree to this policy, our [Terms](/terms) and our [Consumer health data notice](/health-data-privacy). By creating a care group or adding care records, you confirm that you have the authority of the person being cared for, or of their legal representative, to record that information and share it with the members of the group.",
+        "Inviting someone to a care group shares the group's records with them. When you invite someone by email, we ask you to confirm that the person being cared for, or the person who speaks for them, agreed to it. Before a person joins a care group, they are asked to agree to how the group's information is shared. You can withdraw consent at any time by leaving the group, removing a member (if your role allows), or asking us to delete information (see [Deleting your information](#deletion)).",
       ],
     },
     {
@@ -139,32 +164,34 @@ export const content = {
       id: "own-assistant",
       heading: "Connecting your own AI assistant",
       summary:
-        "If you choose to connect Claude, ChatGPT or another AI assistant you already use, what that group's members can see goes to the vendor you picked, under that vendor's terms. It's off for every group until an owner turns it on. You can disconnect any time in Settings, Devices.",
+        "If you choose to connect Claude, ChatGPT or another AI assistant you already use, what you can see in each group you connect it to goes to the vendor you picked, under that vendor's terms. It's off for every group until an owner turns it on. You can disconnect it from any group any time in Settings, Devices.",
       formal: [
-        "A member can connect an AI assistant they already use (for example Claude or ChatGPT) to one care group. This is optional and separate from anything Caretook does itself. It is off for every care group until an owner of the group turns it on, and the owner can turn it off again at any time.",
+        "A member can connect an AI assistant they already use (for example Claude or ChatGPT) to one or more of their care groups, choosing for each whether it may only read or also add entries. This is optional and separate from anything Caretook does itself. It is off for every care group until an owner of the group turns it on, and only groups where it is on can be chosen, and the owner can turn it off again at any time.",
         { subheading: "What is sent, and to whom" },
-        "When the assistant asks, we send it the care group's information that the connecting member can see: the timeline, notes and events, vitals, medications and what is due, appointments, todos, providers (including the phone numbers, addresses and websites of clinicians, practices and pharmacies, but never a provider's email), the names and roles of members, and the care recipient's name, age, allergies and medical conditions (with the names of the providers who diagnosed or manage them). We do not send personal contact details: members' email addresses, phone numbers and addresses, the care recipient's, emergency contacts', or those of providers listed as “other” (such as a neighbor or a private aide). The information goes to the AI vendor the member chose. Caretook is not that vendor's processor and does not control it: the vendor's own terms and privacy settings apply to what it receives, including whether it keeps the conversation or uses it to train its models. Check those settings before you connect.",
-        "Before connecting, the member must tick a statement agreeing that the group's information goes to their chosen vendor. If the member allows it, the assistant can also add entries and todos for them, such as a dose, a note or an appointment. Each is recorded as the member's own entry and marked as made through the assistant.",
+        "When the assistant asks, we send it the information the connecting member can see in the connected care group it asks about: the group's name and time zone, the member's own preferred units, the timeline, notes and events, vitals, medications and what is due, todos, care periods, providers (including the phone numbers, addresses and websites of clinicians, practices and pharmacies, but never a provider's email), the group's tags and what each is on, the names and roles of members, the names and relationships of emergency contacts outside the group, and the care recipient's name, age, pronouns, language, code status, blood type, notes for helpers, allergies and medical conditions (with the names of the providers who diagnosed or manage them). We do not send documents and photos, insurance details, the date of birth, or personal contact details: members' email addresses, phone numbers and addresses, the care recipient's, emergency contacts', or those of providers listed as “other” (such as a neighbor or a private aide). If someone typed one of these into a note or other text, the assistant can read it there. The information goes to the AI vendor the member chose. Caretook is not that vendor's processor and does not control it: the vendor's own terms and privacy settings apply to what it receives, including whether it keeps the conversation or uses it to train its models. Check those settings before you connect.",
+        "Before connecting, the member must tick a statement agreeing that the information of the groups they tick goes to their chosen vendor. If the member allows it, the assistant can also add and change records for them as far as their role allows, such as entries, todos, medications, providers, conditions, allergies and tags, and remove some of them. An owner can limit a group's assistants to reading. Each entry and todo the assistant adds is recorded as the member's own. Entries and todos the assistant adds are marked as made through it. Some other changes, such as moving a medication time, are not marked.",
         { subheading: "What we keep" },
         {
           list: [
             "The member's consent: which statement they agreed to, and when.",
-            "The connection: the assistant's name, the group, whether it may read or also write, when it was connected, and when it was last used.",
+            "The connection, for each group: the assistant's name, the group, whether it may read or also write, when it was connected, and when it was last used.",
+            "The sign-in tokens that keep it connected, and the web address it returns to when it connects.",
           ],
         },
-        "We do not keep a record of what the assistant asked for or read.",
+        "We keep these until the care group or the member's account is deleted, also after a disconnect, except the sign-in tokens, which are deleted once they expire. We do not keep a record of what the assistant asked for or read. If a request fails because of a fault on our side, our server log notes which tool it used and the member's id.",
         { subheading: "How to stop" },
-        "A member can disconnect any of their assistants in Settings, Devices. A group's owners and admins can see the group's connected assistants and disconnect any of them, and an owner can turn the group's switch off, which disconnects every member's assistant at once. Turning the switch back on does not reconnect anyone. A member who leaves the group, or is removed from it, is disconnected from it too. Disconnecting stops further access, but cannot recall what the vendor has already received: to have that removed, use the vendor's own controls. See also [Consent before sharing](#consent).",
+        "A member can disconnect any of their assistants in Settings, Devices. A group's owners and admins can see the group's connected assistants and disconnect any of them, and an owner can turn the group's switch off, which disconnects every member's assistant at once. Turning the switch back on does not reconnect anyone. A member who leaves the group, or is removed from it, is disconnected from it too. Disconnecting from one group leaves the assistant connected to the member's other groups. Disconnecting stops further access, but cannot recall what the vendor has already received: to have that removed, use the vendor's own controls. See also [Consent before sharing](#consent).",
       ],
     },
     {
       id: "security",
       heading: "How we protect it",
       summary:
-        "Information is encrypted in transit and at rest on our servers, access is limited by role, and staff see care records only with your family's permission, with that access recorded. No system is perfect, so we also plan for what happens if something goes wrong.",
+        "Care records are encrypted in transit and where we store them, and access is limited by role. Caretook staff don't browse your care information. We look only when you ask for help that needs it, or to investigate a security problem or a bug that may have exposed or damaged your information. We also read the problem reports people send us, which may show it. No system is perfect, so we also plan for what happens if something goes wrong.",
       formal: [
-        "We use administrative, technical and physical safeguards appropriate to the sensitivity of health information, including encryption in transit (TLS) and encryption at rest for our databases and backups, role-based access controls checked on our servers for every read and every change, hashed passwords and short-lived access tokens. Staff access to care records requires the family's permission and is recorded.",
-        "The offline copy on your device is protected by your device's own security (such as its passcode and storage protections). Signing out deletes it. Please keep your device locked and sign out of shared devices.",
+        "We use administrative and technical safeguards appropriate to the sensitivity of health information. They include encryption in transit (TLS); encryption at rest for our databases and their backups, our sync copies, the documents and photos you add, and the email the Service sends; role-based access controls checked on our servers for every read and every change; hashed passwords; and short-lived access tokens. Staff access to care records is limited to the cases described under [How we use it](#how-we-use-it), and our rules require us to record it and to tell the care group's owners afterwards. Problem reports are the exception described there.",
+        "Documents and photos are also encrypted on your device before they are sent. We hold the keys, so that your group's members can open them: this is not end-to-end encryption.",
+        "The offline copy on your device is protected by your device's own security (such as its passcode and storage protections); we do not encrypt it ourselves, except for documents and photos. Signing out deletes it. If your session ends another way while changes are waiting to be sent, it can stay for up to 30 days (see [What we collect](#what-we-collect)). Please keep your device locked and sign out of shared devices.",
         "No method of transmission or storage is completely secure, and we cannot guarantee absolute security.",
       ],
     },
@@ -182,20 +209,54 @@ export const content = {
       id: "deletion",
       heading: "Deleting your information",
       summary:
-        "While Caretook is in early access, deleting your data means writing to us at [privacy email] or through the contact page. We'll delete your account and what's tied to it, and confirm when it's done. In the app you can already delete entries, leave a group, or remove members.",
+        "You can delete your account yourself in the app: open Settings, then Account. Any care group only you are in is deleted too, and entries you added to shared groups stay there. If you're the only owner of a care group with other members, make someone else an owner or delete the group first. You can also ask us to do it, at privacy@caretook.com or through the contact page. In the app you can also delete entries, leave a group, or remove members. When you delete an entry its words go, but a few facts, such as its type and time, stay.",
       formal: [
-        "You may ask us to delete your account and personal information by writing to [privacy email] or using the [contact page](/contact). During early access, this is the way to delete your data; there is no self-service account deletion yet. We will verify your request, respond within 45 days (see the [Consumer health data notice](/health-data-privacy) for details), and confirm when the deletion is done.",
-        "In the app, writers can delete timeline entries, which hides them from everyone in the group, and any member can leave a care group. A deleted entry is permanently removed from our systems when deletion is requested, and from backups within [backup retention period].",
-        "Care records belong to a care group, and other members rely on them. When you delete your account, entries you added to a care group stay with that group unless you ask us to delete them too, or the group's owner asks us to delete the whole group. [Review: confirm this rule and the handling of a group whose last owner deletes their account.]",
+        { subheading: "Your account" },
+        "You can delete your account yourself in the app (Settings, Account) while you are online. This cannot be undone. You may also ask us to delete your account and personal information by writing to privacy@caretook.com or using the [contact page](/contact). Either way, if you are the only owner of a care group that has other members, you must first make another member an owner or delete the group. If you write to us, we will verify your request, respond within 45 days (see the [Consumer health data notice](/health-data-privacy) for details), and confirm when the deletion is done.",
+        "Deleting your account deletes your sign-in, your contact details, invitations sent to you, the calendar we made in your Google account if it is still connected, the care groups only you belong to, and any waitlist entry and contact messages under the account's exact email address. Problem reports you sent are deleted too, with any picture.",
+        "What stays after your account is deleted:",
+        {
+          list: [
+            "Entries and other records you added to care groups you shared. Care records belong to a care group, and other members rely on them. They stay with the group and show as added by “Former member”.",
+            "Your name, as text, on todos still assigned to you when you left a care group or were removed from it (not ones you took on yourself). If you are still in the group when you delete your account, its todos no longer show your name as the person assigned.",
+            "Your name where someone typed it or mentioned you with an @, such as in a note.",
+            "If email to your address bounced, or was reported to us as spam, a record of the address that stops us from writing to it again.",
+            "The record of what you agreed to, under your account's id, without your name or email address.",
+            "Our log of staff actions, which can include an email address.",
+            "The copy of any message you sent us that is in our support inbox, until we delete it there.",
+          ],
+        },
+        "If you ask us, we will also delete the entries and todos you added to care groups you shared. The group's shared lists, such as medications, providers and conditions, stay, and so do repeating events and the later dates of a repeating todo. Our staff can also delete an account, and those entries and todos, without being asked.",
+        { subheading: "Entries and other records" },
+        "In the app, members whose role allows it can delete entries, and any member can leave a care group. When an entry is deleted, its words are cleared from our database at once. Some facts stay, hidden from the group, until the group is deleted: facts such as the entry's type, time and author, a symptom's name, which medication a dose was for and its status, what kind of change the entry recorded, and its links to tags, providers and todos.",
+        "Deleting another record, such as a medication, a provider, a todo, a care period or a repeating event, also clears its words and leaves facts such as its dates, status and repeat rules. Doses already logged stay whole, and an earlier entry can keep the name of a deleted provider or medication time.",
+        "A document or photo that is removed, or that is on a deleted entry, is deleted with its name after 30 days.",
+        { subheading: "A care group" },
+        "An owner can delete a care group. Its records are deleted from our database at once, for every member, and its documents and photos within days. What stays, without anyone's name, is the record of what people agreed to when they joined the group, asked to join it or invited someone. Our log of staff actions stays too: it notes the deletion, and if our staff set the group up or invited an owner, it can include the group's name and that owner's email address.",
+        { subheading: "Copies" },
+        "Copies of what was deleted are gone from our database's backups and history within 30 days, and our sync service clears out old versions regularly. Members' devices clear their copies the next time they sync. We can't reach what a member has downloaded or printed, or what a calendar app or an AI assistant has already received (see [Who can see your information](#sharing)).",
         "We may keep limited information where the law requires it, and we will tell you if we do.",
       ],
     },
     {
       id: "retention",
       heading: "How long we keep it",
-      summary: "As long as your account or care group is active, and then only as long as the law requires.",
+      summary:
+        "Until you delete it, for most things: your account and your care group's records stay until then. Logs, sent email and backups go on their own within weeks.",
       formal: [
-        "We keep personal information for as long as your account is active or as needed to provide the Service. Waitlist entries are kept until you start using Caretook or ask us to remove them. Contact messages are kept for [retention period]. Backups are overwritten within [backup retention period].",
+        "We keep your account until it is deleted, and a care group's records until the group is deleted. What stays after a deletion is described under [Deleting your information](#deletion). We keep other information for these periods:",
+        {
+          list: [
+            "Our database's backups and history: up to 30 days.",
+            "Connection logs at our web host and our sync service: up to 30 days.",
+            "The IP address and browser of a sign-in session: until the session ends or the account is deleted. An IP address kept to limit abuse: about an hour.",
+            "Email we sent: 30 days, and up to a week longer in our email provider's own backups.",
+            "Contact messages: until you ask us to delete them or delete your account. The copy emailed to our support inbox stays until we delete it there.",
+            "Waitlist entries: until you ask us to delete them or delete your account.",
+            "Documents and photos that were removed, or whose entry was deleted: 30 days.",
+            "Problem reports, with any picture: until you delete your account, or 90 days after we close the report, whichever comes first.",
+          ],
+        },
       ],
     },
     {
@@ -205,7 +266,8 @@ export const content = {
         "You can see, correct, download or delete your information, and withdraw consent. We give these rights to everyone, wherever you live, and we won't treat you differently for using them.",
       formal: [
         "Subject to verification, you may ask to access, correct, delete or receive a copy of your personal information, to learn which third parties it has been shared with, and to withdraw consent. Depending on where you live, you may have additional rights under laws such as Washington's My Health My Data Act or the California Consumer Privacy Act. We honor these requests for all users.",
-        "To make a request, write to [privacy email] or use the [contact page](/contact). If we decline a request, you may appeal (see the [Consumer health data notice](/health-data-privacy#appeals)). We will not discriminate against you for exercising your rights.",
+        "You can do most of this yourself in the app. Settings, Account has Download my data: a file with your account and everything you can see in your care groups. Documents and photos are listed in it, not included.",
+        "To make a request, write to privacy@caretook.com or use the [contact page](/contact). If we decline a request, you may appeal (see the [Consumer health data notice](/health-data-privacy#appeals)). We will not discriminate against you for exercising your rights.",
       ],
     },
     {
@@ -221,17 +283,17 @@ export const content = {
       id: "changes",
       heading: "Changes to this policy",
       summary:
-        "If we change this policy, we'll update the date at the top. For important changes we'll tell you first, and ask again where the law requires.",
+        "If we change this policy, we'll update the date at the top. Before an important change takes effect, we'll post a notice in the app. A change that needs your agreement doesn't apply to you until you agree.",
       formal: [
-        'We may update this policy. The "last updated" date shows when it last changed. If we make material changes, especially to how we use or share health information, we will notify you in the Service or by email before the change takes effect, and obtain your consent where required.',
+        'We may update this policy. The "last updated" date shows when it last changed. Before an important change takes effect, especially one to how we use or share health information, we will post a notice in the app. If a change needs your agreement, it does not apply to you before you agree.',
       ],
     },
     {
       id: "contact",
       heading: "Contact us",
-      summary: "Questions or requests about privacy: [privacy email], or our contact page.",
+      summary: "Questions or requests about privacy: privacy@caretook.com, or our contact page.",
       formal: [
-        "[Company legal name], [mailing address]. Email: [privacy email]. You can also reach us through the [contact page](/contact).",
+        "Interrobang Consulting, LLC. For privacy: privacy@caretook.com. For help with Caretook: support@caretook.com. You can also reach us through the [contact page](/contact).",
       ],
     },
   ],

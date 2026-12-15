@@ -4,18 +4,17 @@ import {
   DEFAULT_TIMELINE_VIEW,
   DEFAULT_UNITS,
   isError,
+  newError,
   noteDocumentService,
   timelineEntryService,
 } from "@caretook/data";
-import { createRouterClient, ORPCError } from "@orpc/server";
 import { randomUUID } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createGroup, createUser, newYDoc, ok, typeParagraph } from "../../data/test/fixtures";
-import { createRpcHandler, router } from ".";
+import { createRpcHandler } from ".";
+import { clientFor, rejection, upload } from "./testing";
 
 // Each test makes its own users and group, so tests never depend on each other.
-
-const clientFor = (authUser: AuthUser | null) => createRouterClient(router, { context: { authUser } });
 
 /** An AuthUser as getAuthUser would build it, with the user's group roles. */
 const withRoles = (authUser: AuthUser, groupRoles: AuthUser["groupRoles"]) => ({ ...authUser, groupRoles });
@@ -43,14 +42,6 @@ const note = (groupId: string) => ({
 });
 
 /** The oRPC error a call rejects with. */
-const rejection = async (call: Promise<unknown>) => {
-  const error = await call.then(
-    () => undefined,
-    (e: unknown) => e,
-  );
-  if (!(error instanceof ORPCError)) throw new Error(`Expected an ORPCError, got ${String(error)}`);
-  return error as ORPCError<string, { code?: string; issues?: { path: string; message: string }[] }>;
-};
 
 describe("auth", () => {
   it("rejects every procedure without a user", async () => {
@@ -66,12 +57,18 @@ describe("auth", () => {
       email: owner.user.email,
       name: "owner",
       image: null,
+      avatar: { color: null, icon: null },
       groupRoles: { [group.id]: "owner" },
       preferences: {},
       units: DEFAULT_UNITS,
       timelineView: DEFAULT_TIMELINE_VIEW,
-      simpleMode: "group",
+      providersView: "rows",
+      tagsView: "rows",
+      easyMode: "full",
       daySummary: "highlights",
+      setupDismissed: [],
+      groupSetup: {},
+      hasContactDetails: false,
     });
   });
 });
@@ -83,7 +80,9 @@ describe("me.updatePreferences", () => {
       preferences: { units: { temperature: "c" } },
       units: { ...DEFAULT_UNITS, temperature: "c" },
       timelineView: DEFAULT_TIMELINE_VIEW,
-      simpleMode: "group",
+      providersView: "rows",
+      tagsView: "rows",
+      easyMode: "full",
       daySummary: "highlights",
     });
     await owner.api.me.updatePreferences({ units: { weight: "kg" } });
@@ -109,14 +108,27 @@ describe("me.updatePreferences", () => {
     expect(me.timelineView).toBe(DEFAULT_TIMELINE_VIEW);
   });
 
+  it("adds to the dismissed setup cards, so one device's dismissal never undoes another's", async () => {
+    const { owner, group } = await setup();
+    const other = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8d0001";
+    await owner.api.me.updatePreferences({ setupDismissed: [group.id] });
+    await owner.api.me.updatePreferences({ setupDismissed: [other] });
+    await owner.api.me.updatePreferences({ setupDismissed: [other] });
+    await owner.api.me.updatePreferences({ timelineView: "cards" });
+    expect((await owner.api.me.get()).setupDismissed).toEqual([group.id, other]);
+  });
+
   it("rejects unknown units and unknown settings", async () => {
     const { owner } = await setup();
     const bad = [
       { units: { temperature: "k" } },
       { theme: "dark" },
       { timelineView: "grid" },
-      { simpleMode: "sometimes" },
+      { providersView: "grid" },
+      { tagsView: "grid" },
+      { easyMode: "sometimes" },
       { daySummary: "some" },
+      { setupDismissed: ["not-a-group"] },
     ] as never[];
     for (const input of bad) {
       expect((await rejection(owner.api.me.updatePreferences(input))).code).toBe("BAD_REQUEST");
@@ -190,7 +202,7 @@ describe("careGroup: group settings", () => {
   const profileOf = (recipient: { id: string; groupId: string }, over: object = {}) => ({
     id: recipient.id,
     groupId: recipient.groupId,
-    name: "Pat Example",
+    name: "Edith Example",
     preferredName: null,
     dateOfBirth: null,
     codeStatus: null,
@@ -202,13 +214,26 @@ describe("careGroup: group settings", () => {
     ...over,
   });
 
+  // The rules are careGroupService's (groupDelete.int.test.ts): one pass-through.
+  it("delete: the owner deletes the group by its name; a wrong name is a 400", async () => {
+    const s = await settingsSetup();
+    const wrong = await rejection(s.owner.careGroup.delete({ groupId: s.group.id, confirmName: "Other" }));
+    expect(wrong.code).toBe("BAD_REQUEST");
+    expect(await s.owner.careGroup.delete({ groupId: s.group.id, confirmName: s.group.name })).toEqual({
+      groupId: s.group.id,
+    });
+    expect(await s.viewer.careGroup.listMine()).toEqual([]);
+  });
+
   describe("update", () => {
     it.each(["owner", "admin"] as const)("lets an %s rename the group, trimmed", async (role) => {
       const s = await settingsSetup();
       expect(await s[role].careGroup.update({ groupId: s.group.id, name: "  Example Family  " })).toEqual({
         id: s.group.id,
         name: "Example Family",
-        simpleTiles: null,
+        easyTiles: null,
+        documentAudience: "writers",
+        entryFileAudience: "everyone",
       });
       expect((await s.viewer.careGroup.listMine())[0]?.name).toBe("Example Family");
     });
@@ -263,31 +288,31 @@ describe("careGroup: group settings", () => {
       const s = await settingsSetup();
       const saved = await s[role].careGroup.updateRecipient({
         groupId: s.group.id,
-        name: "  Patricia Example ",
-        preferredName: " Pat ",
+        name: "  Edith Example ",
+        preferredName: " Edie ",
         dateOfBirth: "1941-03-09",
       });
       const expected = profileOf(s.recipient, {
-        name: "Patricia Example",
-        preferredName: "Pat",
+        name: "Edith Example",
+        preferredName: "Edie",
         dateOfBirth: "1941-03-09",
       });
       expect(saved).toEqual(expected);
       expect(await s.viewer.careGroup.recipient({ groupId: s.group.id })).toEqual(expected);
-      expect((await s.viewer.careGroup.listMine())[0]?.recipient?.displayName).toBe("Pat");
+      expect((await s.viewer.careGroup.listMine())[0]?.recipient?.displayName).toBe("Edie");
     });
 
     it("keeps fields left out, and clears a preferred name or date of birth", async () => {
       const s = await settingsSetup();
       const groupId = s.group.id;
-      await s.owner.careGroup.updateRecipient({ groupId, preferredName: "Pat", dateOfBirth: "1941-03-09" });
-      expect(await s.owner.careGroup.updateRecipient({ groupId, name: "Patricia Example" })).toEqual(
-        profileOf(s.recipient, { name: "Patricia Example", preferredName: "Pat", dateOfBirth: "1941-03-09" }),
+      await s.owner.careGroup.updateRecipient({ groupId, preferredName: "Edie", dateOfBirth: "1941-03-09" });
+      expect(await s.owner.careGroup.updateRecipient({ groupId, name: "Edith Example" })).toEqual(
+        profileOf(s.recipient, { name: "Edith Example", preferredName: "Edie", dateOfBirth: "1941-03-09" }),
       );
-      expect(await s.owner.careGroup.updateRecipient({ groupId })).toMatchObject({ preferredName: "Pat" });
+      expect(await s.owner.careGroup.updateRecipient({ groupId })).toMatchObject({ preferredName: "Edie" });
       expect(
         await s.owner.careGroup.updateRecipient({ groupId, preferredName: "", dateOfBirth: null }),
-      ).toEqual(profileOf(s.recipient, { name: "Patricia Example" }));
+      ).toEqual(profileOf(s.recipient, { name: "Edith Example" }));
     });
 
     it("refuses a viewer with a 403, and changes nothing", async () => {
@@ -328,8 +353,8 @@ describe("careGroup: group settings", () => {
     it("changes the time zone alone, keeping the profile", async () => {
       const s = await settingsSetup();
       const groupId = s.group.id;
-      await s.owner.careGroup.updateRecipient({ groupId, preferredName: "Pat" });
-      const expected = profileOf(s.recipient, { preferredName: "Pat", timeZone: "America/New_York" });
+      await s.owner.careGroup.updateRecipient({ groupId, preferredName: "Edie" });
+      const expected = profileOf(s.recipient, { preferredName: "Edie", timeZone: "America/New_York" });
       expect(await s.caretaker.careGroup.updateRecipient({ groupId, timeZone: "America/New_York" })).toEqual(
         expected,
       );
@@ -364,7 +389,7 @@ describe("careGroup: group settings", () => {
     });
   });
 
-  // Members (app-shell slice 6).
+  // Members.
   type Settings = Awaited<ReturnType<typeof settingsSetup>>;
   type Role = (typeof ROLES)[number];
   const OWNER_ONLY = "Only an owner can add, change or remove owners";
@@ -378,78 +403,39 @@ describe("careGroup: group settings", () => {
   };
   const SEEDED = { owner: "owner", admin: "admin", caretaker: "caretaker", viewer: "viewer" };
 
+  // The role rules themselves (every role against every member action) are
+  // the service's: careGroupMemberService's matrix in
+  // packages/data/src/services/careGroupMember.int.test.ts. Here: each
+  // procedure's own branches (its lookup's 404, its input, its answer) and one
+  // test that its refusals pass through with their status and message.
+
   describe("changeRole", () => {
     const change = (s: Settings, actor: Role | "outsider", target: Role | "outsider", role: Role) =>
       s[actor].careGroup.changeRole({ groupId: s.group.id, userId: s.ids[target], role });
 
-    it("lets an owner give any member any role, owner included, as a public profile", async () => {
-      for (const target of ["admin", "caretaker", "viewer"] as const) {
-        for (const role of ROLES) {
-          const s = await settingsSetup();
-          const saved = await change(s, "owner", target, role);
-          expect(saved).toEqual({ userId: s.ids[target], role, name: target, image: null });
-          expect(JSON.stringify(saved)).not.toContain("@example.com");
-          expect(await rolesOf(s)).toEqual({ ...SEEDED, [target]: role });
-        }
-      }
+    it("answers with the member as a public profile, never an email", async () => {
+      const s = await settingsSetup();
+      const saved = await change(s, "owner", "viewer", "caretaker");
+      expect(saved).toEqual({ userId: s.ids.viewer, role: "caretaker", name: "viewer", image: null });
+      expect(JSON.stringify(saved)).not.toMatch(/@|email/i);
+      expect(await rolesOf(s)).toEqual({ ...SEEDED, viewer: "caretaker" });
     });
 
-    it("lets an admin change roles below owner, their own included", async () => {
+    it("passes the service's refusals through: 403 for a role that can't, ownerOnly, and 409 for the last owner", async () => {
       const s = await settingsSetup();
-      expect(await change(s, "admin", "caretaker", "viewer")).toMatchObject({ role: "viewer" });
-      expect(await change(s, "admin", "viewer", "admin")).toMatchObject({ role: "admin" });
-      expect(await change(s, "admin", "admin", "caretaker")).toMatchObject({ role: "caretaker" });
-      expect(await rolesOf(s)).toEqual({
-        owner: "owner",
-        admin: "caretaker",
-        caretaker: "viewer",
-        viewer: "admin",
-      });
-    });
+      expect((await rejection(change(s, "viewer", "caretaker", "admin"))).code).toBe("FORBIDDEN");
 
-    it("refuses an admin who makes someone an owner, or changes an owner", async () => {
-      const s = await settingsSetup();
-      const attempts = [
-        () => change(s, "admin", "caretaker", "owner"),
-        () => change(s, "admin", "admin", "owner"),
-        () => change(s, "admin", "owner", "viewer"),
-      ];
-      for (const attempt of attempts) {
-        const error = await rejection(attempt());
-        expect(error.code).toBe("FORBIDDEN");
-        expect(error.data?.code).toBe("careGroupMemberService:ownerOnly");
-        expect(error.message).toBe(OWNER_ONLY);
-      }
+      const ownerOnly = await rejection(change(s, "admin", "caretaker", "owner"));
+      expect(ownerOnly.code).toBe("FORBIDDEN");
+      expect(ownerOnly.data?.code).toBe("careGroupMemberService:ownerOnly");
+      expect(ownerOnly.message).toBe(OWNER_ONLY);
+
+      const lastOwner = await rejection(change(s, "owner", "owner", "admin"));
+      expect(lastOwner.code).toBe("CONFLICT");
+      expect(lastOwner.data?.code).toBe("careGroupMemberService:lastOwner");
+      expect(lastOwner.message).toBe(LAST_OWNER);
+      expect(JSON.stringify([ownerOnly.data, lastOwner.data])).not.toMatch(/@|email/i);
       expect(await rolesOf(s)).toEqual(SEEDED);
-    });
-
-    it.each(["caretaker", "viewer"] as const)(
-      "refuses a %s with a 403, whoever the target, and changes nothing",
-      async (role) => {
-        const s = await settingsSetup();
-        for (const target of ROLES) {
-          for (const to of ROLES) {
-            if (SEEDED[target] === to) continue;
-            expect((await rejection(change(s, role, target, to))).code).toBe("FORBIDDEN");
-          }
-        }
-        expect(await rolesOf(s)).toEqual(SEEDED);
-      },
-    );
-
-    it("keeps the last owner an owner (409), until there's another", async () => {
-      const s = await settingsSetup();
-      const error = await rejection(change(s, "owner", "owner", "admin"));
-      expect(error.code).toBe("CONFLICT");
-      expect(error.data?.code).toBe("careGroupMemberService:lastOwner");
-      expect(error.message).toBe(LAST_OWNER);
-      expect(await rolesOf(s)).toEqual(SEEDED);
-
-      await change(s, "owner", "admin", "owner");
-      expect(await change(s, "owner", "owner", "viewer")).toMatchObject({ role: "viewer" });
-      expect(await rolesOf(s)).toEqual({ ...SEEDED, owner: "viewer", admin: "owner" });
-      // The new owner is now the last one.
-      expect((await rejection(change(s, "admin", "admin", "caretaker"))).code).toBe("CONFLICT");
     });
 
     it("answers a non-member, and a user who isn't in the group, with a 404", async () => {
@@ -476,72 +462,28 @@ describe("careGroup: group settings", () => {
     const without = (...gone: Role[]) =>
       Object.fromEntries(Object.entries(SEEDED).filter(([label]) => !gone.includes(label as Role)));
 
-    it.each(["admin", "caretaker", "viewer"] as const)(
-      "lets an owner remove a %s, who then loses the group",
-      async (target) => {
-        const s = await settingsSetup();
-        const result = await remove(s, "owner", target);
-        expect(result).toEqual({ groupId: s.group.id, userId: s.ids[target] });
-        expect(await rolesOf(s)).toEqual(without(target));
-        expect(await s[target].careGroup.listMine()).toEqual([]);
-        expect(await s[target].careGroup.members({ groupId: s.group.id })).toEqual([]);
-      },
-    );
-
-    it("lets an owner remove another owner, but an admin can't remove an owner", async () => {
+    it("answers with the group and the user removed, never an email", async () => {
       const s = await settingsSetup();
-      await s.owner.careGroup.changeRole({ groupId: s.group.id, userId: s.ids.caretaker, role: "owner" });
-      const error = await rejection(remove(s, "admin", "caretaker"));
-      expect(error.code).toBe("FORBIDDEN");
-      expect(error.data?.code).toBe("careGroupMemberService:ownerOnly");
-      expect(error.message).toBe(OWNER_ONLY);
-      expect((await rejection(remove(s, "admin", "owner"))).message).toBe(OWNER_ONLY);
-      expect(await rolesOf(s)).toEqual({ ...SEEDED, caretaker: "owner" });
-
-      await remove(s, "owner", "caretaker");
-      expect(await rolesOf(s)).toEqual(without("caretaker"));
+      const gone = await remove(s, "admin", "viewer");
+      expect(gone).toEqual({ groupId: s.group.id, userId: s.ids.viewer });
+      expect(await rolesOf(s)).toEqual(without("viewer"));
     });
 
-    it("lets an admin remove a caretaker and a viewer", async () => {
+    it("passes the service's refusals through: 403 for a role that can't, ownerOnly, and 409 for the last owner", async () => {
       const s = await settingsSetup();
-      await remove(s, "admin", "caretaker");
-      await remove(s, "admin", "viewer");
-      expect(await rolesOf(s)).toEqual(without("caretaker", "viewer"));
-    });
+      expect((await rejection(remove(s, "caretaker", "viewer"))).code).toBe("FORBIDDEN");
 
-    it.each(["caretaker", "viewer"] as const)(
-      "refuses a %s who removes anyone else with a 403, and removes nothing",
-      async (role) => {
-        const s = await settingsSetup();
-        for (const target of ROLES.filter((r) => r !== role)) {
-          expect((await rejection(remove(s, role, target))).code).toBe("FORBIDDEN");
-        }
-        expect(await rolesOf(s)).toEqual(SEEDED);
-      },
-    );
+      const ownerOnly = await rejection(remove(s, "admin", "owner"));
+      expect(ownerOnly.code).toBe("FORBIDDEN");
+      expect(ownerOnly.data?.code).toBe("careGroupMemberService:ownerOnly");
+      expect(ownerOnly.message).toBe(OWNER_ONLY);
 
-    it.each(["admin", "caretaker", "viewer"] as const)(
-      "lets a %s leave (remove themselves)",
-      async (role) => {
-        const s = await settingsSetup();
-        expect(await remove(s, role, role)).toEqual({ groupId: s.group.id, userId: s.ids[role] });
-        expect(await rolesOf(s)).toEqual(without(role));
-        expect(await s[role].careGroup.listMine()).toEqual([]);
-      },
-    );
-
-    it("keeps the last owner in the group (409), until there's another", async () => {
-      const s = await settingsSetup();
-      const error = await rejection(remove(s, "owner", "owner"));
-      expect(error.code).toBe("CONFLICT");
-      expect(error.data?.code).toBe("careGroupMemberService:lastOwner");
-      expect(error.message).toBe(LAST_OWNER);
+      const lastOwner = await rejection(remove(s, "owner", "owner"));
+      expect(lastOwner.code).toBe("CONFLICT");
+      expect(lastOwner.data?.code).toBe("careGroupMemberService:lastOwner");
+      expect(lastOwner.message).toBe(LAST_OWNER);
+      expect(JSON.stringify([ownerOnly.data, lastOwner.data])).not.toMatch(/@|email/i);
       expect(await rolesOf(s)).toEqual(SEEDED);
-
-      await s.owner.careGroup.changeRole({ groupId: s.group.id, userId: s.ids.admin, role: "owner" });
-      await remove(s, "owner", "owner");
-      expect(await rolesOf(s, "admin")).toEqual({ ...without("owner"), admin: "owner" });
-      expect(await s.owner.careGroup.listMine()).toEqual([]);
     });
 
     it("answers a non-member, and a user who isn't in the group, with a 404", async () => {
@@ -550,19 +492,6 @@ describe("careGroup: group settings", () => {
       expect((await rejection(remove(s, "outsider", "outsider"))).code).toBe("NOT_FOUND");
       expect((await rejection(remove(s, "owner", "outsider"))).code).toBe("NOT_FOUND");
       expect(await rolesOf(s)).toEqual(SEEDED);
-    });
-
-    it("never returns an email", async () => {
-      const s = await settingsSetup();
-      const changed = await s.owner.careGroup.changeRole({
-        groupId: s.group.id,
-        userId: s.ids.viewer,
-        role: "caretaker",
-      });
-      const gone = await remove(s, "owner", "viewer");
-      const refused = await rejection(remove(s, "owner", "owner"));
-      expect(Object.keys(changed).sort()).toEqual(["image", "name", "role", "userId"]);
-      expect(JSON.stringify([changed, gone, refused.message, refused.data])).not.toMatch(/@|email/i);
     });
   });
 });
@@ -691,16 +620,16 @@ describe("timeline: a note's or event's text is its document", () => {
     expect(renamed).toMatchObject({ title: "Dr. Lee follow-up", body: "BP looked fine" });
   });
 
-  it("returns a null body, without an error, for a note whose document hasn't arrived or compacted", async () => {
+  it("returns a null body for a note whose document hasn't arrived, and pending updates' text otherwise", async () => {
     const { owner, viewer, group } = await setup();
     const waiting = await owner.api.timeline.create({ ...note(group.id), occurredAt: at(8) });
     const pending = await owner.api.timeline.create({ ...note(group.id), occurredAt: at(9) });
-    // Only compacted text is read: pending updates (still being typed) aren't.
+    // Updates not yet compacted (a short typing session) are read too (B-312).
     await writeDocument(owner.ctx, group.id, pending.id, ["Still typing"], { pending: true });
 
     const { data } = await viewer.api.timeline.list({ groupId: group.id });
     expect(data.map((e) => [e.id, e.body])).toEqual([
-      [pending.id, null],
+      [pending.id, "Still typing"],
       [waiting.id, null],
     ]);
     expect(await noteDocumentService.currentText(owner.ctx, pending.id)).toBe("Still typing");
@@ -789,7 +718,7 @@ describe("sync.upload", () => {
       id,
       data: { deleted_at: "2026-11-17 21:00:00Z" },
     };
-    expect((await owner.api.sync.upload({ ops: [patch] })).results).toEqual([{ id, status: "applied" }]);
+    expect(await upload(owner.api, [patch])).toEqual([{ id, status: "applied" }]);
     expect((await viewer.api.timeline.list({ groupId: group.id })).data).toEqual([]);
   });
 
@@ -875,7 +804,7 @@ describe("sync.upload", () => {
       const { entryId, ops } = offlineDocument(group.id, recipient.id, 2);
       const res = await owner.api.sync.upload({ ops });
       expect(res.results.map((r) => r.status)).toEqual(["applied", "applied", "applied", "applied"]);
-      expect((await owner.api.sync.upload({ ops })).results.every((r) => r.status === "applied")).toBe(true);
+      expect((await upload(owner.api, ops)).every((r) => r.status === "applied")).toBe(true);
 
       const text = await noteDocumentService.currentText(owner.ctx, entryId);
       expect(text).toBe("Line 1\nLine 2");
@@ -912,16 +841,20 @@ describe("sync.upload", () => {
       expect(res.results.map((r) => r.status)).toEqual(["applied", "applied", "applied"]);
 
       const [stored] = (await viewer.api.timeline.list({ groupId: group.id })).data;
-      expect(stored).toMatchObject({ id: entryId, kind: "note", body: null, createdBy: owner.user.id });
+      // Not compacted yet, but the list reads the pending update's text (B-312).
+      expect(stored).toMatchObject({
+        id: entryId,
+        kind: "note",
+        body: "Ate lunch",
+        createdBy: owner.user.id,
+      });
       expect(await noteDocumentService.currentText(owner.ctx, entryId)).toBe("Ate lunch");
     });
 
     it("accepts a note and its document split across two batches", async () => {
       const { owner, group, recipient } = await setup();
       const { entryId, entry, document, edit } = offlineNote(group.id, recipient.id);
-      expect((await owner.api.sync.upload({ ops: [entry] })).results).toEqual([
-        { id: entryId, status: "applied" },
-      ]);
+      expect(await upload(owner.api, [entry])).toEqual([{ id: entryId, status: "applied" }]);
       const second = await owner.api.sync.upload({ ops: [document, edit] });
       expect(second.results.map((r) => r.status)).toEqual(["applied", "applied"]);
       expect(await noteDocumentService.currentText(owner.ctx, entryId)).toBe("Ate lunch");
@@ -942,7 +875,7 @@ describe("sync.upload", () => {
       // And once stored, a PATCH can't add one either.
       await owner.api.sync.upload({ ops: [entry] });
       const patch = { op: "PATCH" as const, table: "timeline_entry", id: entryId, data: { body: "x" } };
-      expect((await owner.api.sync.upload({ ops: [patch] })).results[0]).toMatchObject({
+      expect((await upload(owner.api, [patch]))[0]).toMatchObject({
         status: "rejected",
         code: "timelineEntryService:invalid",
       });
@@ -964,48 +897,6 @@ describe("sync.upload", () => {
       expect(stored).toMatchObject({ id: entryId, kind: "event", title: "Dr. Lee", body: null });
     });
 
-    it("rejects an event with a body or no title", async () => {
-      const { owner, group, recipient } = await setup();
-      const { entryId, entry } = offlineNote(group.id, recipient.id);
-      const event = { ...entry, data: { ...entry.data, kind: "event", title: "Dr. Lee" } };
-      const cases = [
-        { data: { ...event.data, body: "Talked about the knee" }, path: "body" },
-        { data: { ...event.data, title: null }, path: "title" },
-        { data: { ...event.data, title: " " }, path: "title" },
-      ];
-      for (const { data, path } of cases) {
-        const res = await owner.api.sync.upload({ ops: [{ ...event, data }] });
-        expect(res.results[0]).toMatchObject({
-          id: entryId,
-          status: "rejected",
-          code: "timelineEntryService:invalid",
-          issues: [expect.objectContaining({ path })],
-        });
-      }
-      // Once stored, a PATCH can't add a body or clear the title either.
-      await owner.api.sync.upload({ ops: [event] });
-      for (const data of [{ body: "x" }, { title: null }]) {
-        const patch = { op: "PATCH" as const, table: "timeline_entry", id: entryId, data };
-        expect((await owner.api.sync.upload({ ops: [patch] })).results[0]).toMatchObject({
-          status: "rejected",
-          code: "timelineEntryService:invalid",
-        });
-      }
-    });
-
-    it("compacts once enough edits arrive", async () => {
-      const { owner, group, recipient } = await setup();
-      const n = noteDocumentService.COMPACT_AFTER_UPDATES;
-      const { entryId, ops } = offlineDocument(group.id, recipient.id, n);
-      await owner.api.sync.upload({ ops });
-
-      const doc = await noteDocumentService.getById(owner.ctx, entryId);
-      if (isError(doc)) throw doc;
-      // Compacted during the upload: the text is the server's, and nothing is pending.
-      expect(doc.text.split("\n")).toEqual(Array.from({ length: n }, (_, i) => `Line ${i + 1}`));
-      expect(doc.snapshot).not.toBeNull();
-    });
-
     it("refuses viewers' edits, and any change but adding", async () => {
       const { owner, viewer, group, recipient } = await setup();
       const { entryId, ops } = offlineDocument(group.id, recipient.id, 1);
@@ -1017,7 +908,7 @@ describe("sync.upload", () => {
         id: randomUUID(),
         data: { group_id: group.id, document_id: entryId, data: typeParagraph(newYDoc(), "Hi") },
       };
-      expect((await viewer.api.sync.upload({ ops: [edit] })).results[0]).toMatchObject({
+      expect((await upload(viewer.api, [edit]))[0]).toMatchObject({
         status: "rejected",
         code: "permissions:unauthorized",
       });
@@ -1054,7 +945,7 @@ describe("sync.upload", () => {
 
       // And a PATCH can't change them.
       const patch = { op: "PATCH" as const, table: "note_document", id: entryId, data: { editors: forged } };
-      expect((await owner.api.sync.upload({ ops: [patch] })).results[0]).toMatchObject({
+      expect((await upload(owner.api, [patch]))[0]).toMatchObject({
         status: "rejected",
         code: "sync:readOnlyTable",
       });
@@ -1092,6 +983,65 @@ describe("HTTP handler", () => {
     const headers = { "x-csrf-token": "orpc" };
     expect((await handle(call("me/get", { headers }), null)).status).toBe(401);
     expect((await handle(call("nope/nothing", { headers }), null)).status).toBe(404);
+  });
+
+  describe("a call that names its user (x-caretook-user)", () => {
+    const named = (id: string) => ({ "x-csrf-token": "orpc", "x-caretook-user": id });
+    const setAvatar = (headers: Record<string, string>) =>
+      call("me/setAvatar", { headers, body: JSON.stringify({ json: { color: "jade", icon: "bird" } }) });
+    const avatarOf = async (api: Awaited<ReturnType<typeof setup>>["owner"]["api"]) =>
+      (await api.me.get()).avatar;
+
+    it("is answered when the session is theirs", async () => {
+      const { owner } = await setup();
+      const res = await handle(setAvatar(named(owner.user.id)), owner.ctx.authUser);
+      expect(res.status).toBe(200);
+      expect(await avatarOf(owner.api)).toEqual({ color: "jade", icon: "bird" });
+    });
+
+    it("is a lost session when the session is someone else's: nothing is changed or given out", async () => {
+      const { owner, viewer } = await setup();
+      const before = await avatarOf(viewer.api);
+      const write = await handle(setAvatar(named(owner.user.id)), viewer.ctx.authUser);
+      const read = await handle(call("me/get", { headers: named(owner.user.id) }), viewer.ctx.authUser);
+      const lost = await handle(call("me/get", { headers: { "x-csrf-token": "orpc" } }), null);
+      const answer = await lost.text();
+      for (const res of [write, read]) {
+        expect(res.status).toBe(401);
+        expect(await res.text()).toBe(answer);
+      }
+      expect(await avatarOf(viewer.api)).toEqual(before);
+      expect(await avatarOf(owner.api)).toEqual(before);
+    });
+
+    it("is refused by a name that isn't exactly theirs", async () => {
+      const { owner } = await setup();
+      for (const name of ["", `${owner.user.id}, ${owner.user.id}`, owner.user.id.slice(0, 8)])
+        expect((await handle(call("me/get", { headers: named(name) }), owner.ctx.authUser)).status).toBe(401);
+    });
+
+    it("grants nothing without a session, and a lookup error is still a 500", async () => {
+      const { owner } = await setup();
+      const request = () => call("me/get", { headers: named(owner.user.id) });
+      expect((await handle(request(), null)).status).toBe(401);
+      const log = vi.spyOn(console, "error").mockImplementation(() => {});
+      const failed = await rpc(request(), () =>
+        Promise.resolve(newError({ code: "userModel:getAuthFacts" })),
+      );
+      log.mockRestore();
+      expect(failed.status).toBe(500);
+    });
+
+    it("is checked for staff procedures too, and not for public ones", async () => {
+      const { owner } = await setup();
+      const admin = await createUser("rpcnamed", "admin");
+      const list = (id: string) =>
+        handle(call("admin/accessCode/list", { headers: named(id) }), admin.ctx.authUser);
+      expect((await list(admin.user.id)).status).toBe(200);
+      expect((await list(owner.user.id)).status).toBe(401);
+      const open = call("public/announcement", { headers: named(owner.user.id) });
+      expect((await handle(open, admin.ctx.authUser)).status).toBe(200);
+    });
   });
 
   it("allows CORS only for listed origins", async () => {

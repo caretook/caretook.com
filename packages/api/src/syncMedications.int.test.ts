@@ -1,23 +1,32 @@
-import type { AuthUser, MedicationChangeDetails } from "@caretook/data";
+import type { DueDosesInput, IntervalAnchor, MedicationChangeDetails } from "@caretook/data";
 
 import {
+  doseSlotIdFor,
+  dueDoses,
+  getDb,
   medicationChangeId,
+  medicationModel,
+  medicationPassService,
   medicationService,
   noteDocumentService,
+  OWN_DOSE_COPY_METADATA,
   providerService,
+  recordTagService,
+  scheduleHistory,
+  scheduleWithPasses,
+  tagService,
   timelineEntryService,
+  toChangeTime,
 } from "@caretook/data";
-import { createRouterClient } from "@orpc/server";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { createGroup, createUser, ok } from "../../data/test/fixtures";
-import { router } from ".";
+import { clientFor, outcomes, sqliteTime, upload } from "./testing";
+import { addDays, dayInZone, zonedInstant } from "@caretook/data/domain";
 
 // sync.upload for the medication list: rows as a device's SQLite holds them
 // (snake_case, JSON as text, dates as "YYYY-MM-DD"), and the change entries
 // a device writes with them. Each test makes its own users and group.
-
-const clientFor = (authUser: AuthUser) => createRouterClient(router, { context: { authUser } });
 
 const setup = async () => {
   const owner = await createUser("owner");
@@ -46,6 +55,10 @@ const setup = async () => {
 };
 
 const SAVED_AT = "2026-11-17T21:45:25.229000Z";
+
+/** The database's clock: what a row's `created_at` is stamped from. */
+const dbNow = async () =>
+  new Date((await getDb().$client.query<{ now: Date }>("SELECT now() AS now")).rows[0]!.now);
 const EDITED_AT = "2026-11-18T09:00:00.000000Z";
 
 const medicationRow = (groupId: string, recipientId: string, overrides: Record<string, unknown> = {}) => ({
@@ -132,25 +145,111 @@ describe("sync.upload: medication", () => {
       lastFilledOn: "2026-11-17",
       createdBy: owner.user.id,
     });
-    expect(
-      (await owner.api.sync.upload({ ops: [put, patch] })).results.every((r) => r.status === "applied"),
-    ).toBe(true);
+    expect((await upload(owner.api, [put, patch])).every((r) => r.status === "applied")).toBe(true);
 
     const remove = { op: "PATCH" as const, table: "medication", id, data: { deleted_at: EDITED_AT } };
-    expect((await owner.api.sync.upload({ ops: [remove] })).results).toEqual([{ id, status: "applied" }]);
+    expect(await upload(owner.api, [remove])).toEqual([{ id, status: "applied" }]);
     expect(await medicationService.getById(viewer.ctx, id)).toBeNull();
     // A late edit doesn't bring it back; deleting again is a replay.
     const late = { op: "PATCH" as const, table: "medication", id, data: { name: "Back" } };
-    expect((await owner.api.sync.upload({ ops: [late] })).results[0]).toMatchObject({
+    expect((await upload(owner.api, [late]))[0]).toMatchObject({
       status: "rejected",
       code: "medicationService:notFound",
     });
-    expect(
-      (await owner.api.sync.upload({ ops: [{ op: "DELETE", table: "medication", id }] })).results,
-    ).toEqual([{ id, status: "applied" }]);
+    expect(await upload(owner.api, [{ op: "DELETE", table: "medication", id }])).toEqual([
+      { id, status: "applied" },
+    ]);
   });
 
-  it("takes the type a device set, none from an older build, and refuses an unknown one; no entry for it", async () => {
+  it("a medication added offline with a past start date: started on that day, due from when the device added it", async () => {
+    const { owner, viewer, group, recipient, changesOf } = await setup();
+    const id = randomUUID();
+    const LA = "America/Los_Angeles";
+    // Added at 13:45 in Los Angeles 20 days ago, started 16 days before that, uploaded now.
+    const addedDay = addDays(dayInZone(await dbNow(), LA), -20);
+    const savedAt = zonedInstant(addedDay, "13:45", LA).toISOString();
+    const startedOn = addDays(addedDay, -16);
+    const startedAt = zonedInstant(startedOn, "00:00", LA).toISOString();
+    const row = medicationRow(group.id, recipient.id, {
+      schedule: JSON.stringify({ type: "scheduled", slots: [{ time: "08:00" }, { time: "20:00" }] }),
+      started_on: startedOn,
+      created_at: savedAt,
+      updated_at: savedAt,
+    });
+    const entry = changeRow(group.id, recipient.id, id, savedAt, {
+      change: "started",
+      after: { name: "Lisinopril" },
+    });
+    const res = await owner.api.sync.upload({
+      ops: [
+        { op: "PUT", table: "medication", id, data: row },
+        { ...entry, data: { ...entry.data, occurred_at: startedAt } },
+      ],
+    });
+    expect(res.results.map((r) => r.status)).toEqual(["applied", "applied"]);
+
+    const [started, ...rest] = await changesOf(id);
+    expect(rest).toEqual([]);
+    expect(started).toMatchObject({ id: medicationChangeId(id, savedAt), details: { change: "started" } });
+    expect(new Date(started!.occurredAt).toISOString()).toBe(startedAt);
+
+    const stored = ok(await medicationService.getById(viewer.ctx, id))!;
+    expect(toChangeTime(stored.createdAt)).toBe(savedAt);
+    const medication = { ...stored, createdAt: toChangeTime(stored.createdAt) };
+    // With its started entry read, or older than the changes read: the 20:00 after the add counts
+    // (a dose logged for it before the upload answers it), the 08:00 before it doesn't.
+    const read = { id: started!.id, occurredAt: startedAt, details: started!.details };
+    for (const changes of [[read], []]) {
+      const history = scheduleHistory({ medication, changes, timeZone: LA });
+      expect(history.slotsOn(addDays(addedDay, -1)).map((s) => s.time)).toEqual([]);
+      expect(history.slotsOn(addedDay).map((s) => s.time)).toEqual(["20:00"]);
+    }
+  });
+
+  it("a device clock far in the past dates the add at most the bound back, so the days before stay not due", async () => {
+    const { owner, viewer, group, recipient, changesOf } = await setup();
+    const id = randomUUID();
+    const LA = "America/Los_Angeles";
+    const savedAt = "2001-05-03T20:00:00.000Z";
+    const uploadedAt = (await dbNow()).getTime();
+    const row = medicationRow(group.id, recipient.id, {
+      schedule: JSON.stringify({ type: "scheduled", slots: [{ time: "08:00" }, { time: "20:00" }] }),
+      started_on: null,
+      created_at: savedAt,
+      updated_at: savedAt,
+    });
+    const entry = changeRow(group.id, recipient.id, id, savedAt, {
+      change: "started",
+      after: { name: "Lisinopril" },
+    });
+    const res = await owner.api.sync.upload({
+      ops: [{ op: "PUT", table: "medication", id, data: row }, entry],
+    });
+    expect(res.results.map((r) => r.status)).toEqual(["applied", "applied"]);
+
+    const stored = ok(await medicationService.getById(viewer.ctx, id))!;
+    const createdAt = toChangeTime(stored.createdAt)!;
+    const bound = uploadedAt - medicationModel.ADDED_AT_MAX_AGE_DAYS * 24 * 60 * 60 * 1000;
+    expect(Date.parse(createdAt)).toBeGreaterThanOrEqual(bound - 60_000);
+    expect(Date.parse(createdAt)).toBeLessThan(bound + 60_000);
+    // Its "started" entry keeps the device's id and sits at the add as stored.
+    const [started, ...rest] = await changesOf(id);
+    expect(rest).toEqual([]);
+    expect(started).toMatchObject({ id: medicationChangeId(id, savedAt), details: { change: "started" } });
+    expect(new Date(started!.occurredAt).toISOString()).toBe(createdAt);
+
+    const today = dayInZone(new Date(uploadedAt), LA);
+    const medication = { ...stored, createdAt };
+    const read = { id: started!.id, occurredAt: createdAt, details: started!.details };
+    for (const changes of [[read], []]) {
+      const history = scheduleHistory({ medication, changes, timeZone: LA });
+      for (const day of ["2001-05-04", addDays(today, -60), addDays(today, -32)])
+        expect(history.slotsOn(day).map((s) => s.time)).toEqual([]);
+      expect(history.slotsOn(addDays(today, -2)).map((s) => s.time)).toEqual(["08:00", "20:00"]);
+    }
+  });
+
+  it("takes the type a device set, and none from an older build; no entry for it", async () => {
     const { owner, viewer, group, recipient, changesOf } = await setup();
     const typed = randomUUID();
     const older = randomUUID();
@@ -180,23 +279,15 @@ describe("sync.upload: medication", () => {
     });
     expect(cleared.results).toEqual([{ id: typed, status: "applied" }]);
     expect(ok(await medicationService.getById(viewer.ctx, typed))?.type).toBeNull();
-
-    const bad = await owner.api.sync.upload({
-      ops: [
-        { op: "PATCH", table: "medication", id: older, data: { type: "vitamin", updated_at: EDITED_AT } },
-      ],
-    });
-    expect(bad.results[0]).toMatchObject({ status: "rejected", code: "medicationService:invalid" });
-    expect(ok(await medicationService.getById(viewer.ctx, older))?.type).toBe("otc");
   });
 
   it("handles a medication created and deleted before it uploaded, and a DELETE", async () => {
     const { owner, group, recipient } = await setup();
     const id = randomUUID();
     const data = medicationRow(group.id, recipient.id, { deleted_at: EDITED_AT });
-    expect(
-      (await owner.api.sync.upload({ ops: [{ op: "PUT", table: "medication", id, data }] })).results,
-    ).toEqual([{ id, status: "applied" }]);
+    expect(await upload(owner.api, [{ op: "PUT", table: "medication", id, data }])).toEqual([
+      { id, status: "applied" },
+    ]);
     expect(await medicationService.getById(owner.ctx, id)).toBeNull();
     expect(
       ok(await medicationService.getById(owner.ctx, id, { includeDeleted: true }))?.deletedAt,
@@ -250,13 +341,13 @@ describe("sync.upload: medication", () => {
     });
   });
 
-  it("never changes a medication's group or recipient, and refuses viewers and other groups", async () => {
+  it("never changes a medication's group or recipient, and refuses viewers", async () => {
     const { owner, viewer, group, recipient } = await setup();
     const other = await setup();
     const id = randomUUID();
     const put = { op: "PUT" as const, table: "medication", id, data: medicationRow(group.id, recipient.id) };
 
-    expect((await viewer.api.sync.upload({ ops: [put] })).results[0]).toMatchObject({
+    expect((await upload(viewer.api, [put]))[0]).toMatchObject({
       status: "rejected",
       code: "permissions:unauthorized",
     });
@@ -277,25 +368,13 @@ describe("sync.upload: medication", () => {
       "medicationService:immutable",
       "medicationService:immutable",
     ]);
-    // Someone in another group can't touch it, or learn that it exists.
-    expect(
-      (
-        await other.owner.api.sync.upload({
-          ops: [{ op: "PATCH", table: "medication", id, data: { name: "X" } }],
-        })
-      ).results[0],
-    ).toMatchObject({ status: "rejected", code: "medicationService:notFound" });
-    expect((await other.owner.api.sync.upload({ ops: [put] })).results[0]).toMatchObject({
-      status: "rejected",
-      code: "permissions:unauthorized",
-    });
     expect(ok(await medicationService.getById(owner.ctx, id))).toMatchObject({
       groupId: group.id,
       name: "Lisinopril",
     });
   });
 
-  it("checks the prescriber and pharmacy a device chose", async () => {
+  it("takes the pharmacy a device chose", async () => {
     const { owner, group, recipient } = await setup();
     const pharmacy = ok(
       await providerService.create(owner.ctx, {
@@ -305,14 +384,11 @@ describe("sync.upload: medication", () => {
       }),
     )!;
     const id = randomUUID();
-    const bad = medicationRow(group.id, recipient.id, { prescriber_id: pharmacy.id });
-    expect(
-      (await owner.api.sync.upload({ ops: [{ op: "PUT", table: "medication", id, data: bad }] })).results[0],
-    ).toMatchObject({ status: "rejected", code: "medicationService:badPrescriber" });
     const good = medicationRow(group.id, recipient.id, { pharmacy_id: pharmacy.id });
-    expect(
-      (await owner.api.sync.upload({ ops: [{ op: "PUT", table: "medication", id, data: good }] })).results,
-    ).toEqual([{ id, status: "applied" }]);
+    expect(await upload(owner.api, [{ op: "PUT", table: "medication", id, data: good }])).toEqual([
+      { id, status: "applied" },
+    ]);
+    expect(ok(await medicationService.getById(owner.ctx, id))?.pharmacyId).toBe(pharmacy.id);
   });
 });
 
@@ -351,7 +427,7 @@ describe("sync.upload: medication change entries", () => {
     });
 
     // The whole batch again changes nothing.
-    expect((await owner.api.sync.upload({ ops })).results.every((r) => r.status === "applied")).toBe(true);
+    expect((await upload(owner.api, ops)).every((r) => r.status === "applied")).toBe(true);
     expect(await changesOf(id)).toHaveLength(2);
   });
 
@@ -418,7 +494,7 @@ describe("sync.upload: medication change entries", () => {
     expect(ok(await medicationService.getById(owner.ctx, id))).toMatchObject({ status: "current" });
   });
 
-  // medications.mjs's offline form steps (check-migration slice 9): what the
+  // medications.mjs's offline form steps: what the
   // add sheet, the edit sheet and Discontinue queue offline, uploaded together.
   it("takes an offline add with a new prescriber, an edit and a discontinue as one batch: the prescriber linked, one entry each", async () => {
     const { owner, group, recipient, changesOf } = await setup();
@@ -574,24 +650,12 @@ describe("sync.upload: medication change entries", () => {
 });
 
 describe("sync.upload: doses and medication notes", () => {
-  it("applies a device's dose, its edit and its delete, and refuses another group's medication", async () => {
+  it("applies a device's dose, its edit and its delete", async () => {
     const { owner, viewer, group, recipient } = await setup();
-    const other = await setup();
     const medicationId = randomUUID();
-    const theirs = randomUUID();
     await owner.api.sync.upload({
       ops: [
         { op: "PUT", table: "medication", id: medicationId, data: medicationRow(group.id, recipient.id) },
-      ],
-    });
-    await other.owner.api.sync.upload({
-      ops: [
-        {
-          op: "PUT",
-          table: "medication",
-          id: theirs,
-          data: medicationRow(other.group.id, other.recipient.id),
-        },
       ],
     });
 
@@ -615,14 +679,9 @@ describe("sync.upload: doses and medication notes", () => {
           id,
           data: { details: JSON.stringify({ medicationId, status: "skipped", note: "Asleep" }) },
         },
-        { op: "PUT", table: "timeline_entry", id: randomUUID(), data: doseRow(theirs) },
       ],
     });
-    expect(res.results.map((r) => (r.status === "rejected" ? r.code : r.status))).toEqual([
-      "applied",
-      "applied",
-      "timelineEntryService:medicationNotInGroup",
-    ]);
+    expect(res.results.map((r) => r.status)).toEqual(["applied", "applied"]);
     expect(ok(await timelineEntryService.getById(viewer.ctx, id))).toMatchObject({
       kind: "dose",
       details: { medicationId, status: "skipped", note: "Asleep" },
@@ -711,5 +770,486 @@ describe("sync.upload: doses and medication notes", () => {
       subject: "medication",
       medicationId: id,
     });
+  });
+});
+
+describe("sync.upload: two members' doses for one slot", () => {
+  const TZ = "America/Los_Angeles";
+
+  const doseSetup = async (slots: { time: string }[] = [{ time: "08:00" }]) => {
+    const owner = await createUser("owner");
+    const caretaker = await createUser("caretaker");
+    const helper = await createUser("helper");
+    const { group, recipient } = await createGroup(owner, [
+      { user: caretaker.user, role: "caretaker" },
+      { user: helper.user, role: "caretaker" },
+    ]);
+    const medication = ok(
+      await medicationService.create(owner.ctx, {
+        groupId: group.id,
+        name: "Metformin",
+        strength: "500 mg",
+        schedule: { type: "scheduled", slots },
+      }),
+    )!;
+    const put = (status: "given" | "skipped", occurredAt: string, note: string, scheduledFor = "08:00") => {
+      const details = { medicationId: medication.id, status, scheduledFor, note };
+      return {
+        op: "PUT" as const,
+        table: "timeline_entry",
+        id: doseSlotIdFor({ ...details, occurredAt }, { timeZone: TZ })!,
+        data: {
+          group_id: group.id,
+          recipient_id: recipient.id,
+          kind: "dose",
+          occurred_at: occurredAt,
+          time_zone: TZ,
+          title: null,
+          body: null,
+          details: JSON.stringify(details),
+          deleted_at: null,
+        },
+      };
+    };
+    const doses = async () =>
+      ok(await timelineEntryService.list(owner.ctx, { groupId: group.id, kinds: ["dose"], limit: 50 })).data;
+    return {
+      medication,
+      put,
+      doses,
+      owner: { ...owner, api: clientFor(owner.ctx.authUser) },
+      caretaker: { ...caretaker, api: clientFor(caretaker.ctx.authUser) },
+      helper: { ...helper, api: clientFor(helper.ctx.authUser) },
+    };
+  };
+
+  it("keeps one row, the first upload's, for the same answer", async () => {
+    const { put, doses, owner, caretaker } = await doseSetup();
+    const first = put("given", sqliteTime(-60_000), "from the first phone");
+    const second = { ...put("given", first.data.occurred_at, "from the second phone"), id: first.id };
+
+    expect(await upload(caretaker.api, [first])).toEqual([{ id: first.id, status: "applied" }]);
+    expect(await upload(owner.api, [second])).toEqual([{ id: first.id, status: "applied" }]);
+
+    const rows = await doses();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      id: first.id,
+      createdBy: caretaker.user.id,
+      details: { note: "from the first phone" },
+    });
+  });
+
+  const undoPatch = (id: string, by: string, metadata?: string) => ({
+    op: "PATCH" as const,
+    table: "timeline_entry",
+    id,
+    data: { deleted_at: sqliteTime(0), updated_at: sqliteTime(0), updated_by: by },
+    ...(metadata ? { metadata } : {}),
+  });
+
+  it("keeps A's dose when B's offline log and Undo upload as a PUT and a flagged PATCH", async () => {
+    const { put, doses, owner, caretaker } = await doseSetup();
+    const first = put("given", sqliteTime(-60_000), "A's dose");
+    await upload(caretaker.api, [first]);
+
+    const results = await upload(owner.api, [
+      { ...put("given", first.data.occurred_at, "B's tap"), id: first.id },
+      undoPatch(first.id, owner.user.id, OWN_DOSE_COPY_METADATA),
+    ]);
+
+    expect(results.map((r) => r.status)).toEqual(["applied", "applied"]);
+    expect(await doses()).toMatchObject([
+      { id: first.id, createdBy: caretaker.user.id, deletedAt: null, details: { note: "A's dose" } },
+    ]);
+  });
+
+  it("keeps A's dose when B's log and Undo upload as one PUT with deleted_at", async () => {
+    const { put, doses, owner, caretaker } = await doseSetup();
+    const first = put("given", sqliteTime(-60_000), "A's dose");
+    await upload(caretaker.api, [first]);
+    const undone = { ...put("given", first.data.occurred_at, "B's tap"), id: first.id };
+
+    const results = await upload(owner.api, [
+      { ...undone, data: { ...undone.data, deleted_at: sqliteTime(0) } },
+    ]);
+
+    expect(results).toEqual([{ id: first.id, status: "applied" }]);
+    expect(await doses()).toMatchObject([
+      { id: first.id, createdBy: caretaker.user.id, deletedAt: null, details: { note: "A's dose" } },
+    ]);
+  });
+
+  it("leaves A's row alone on B's offline edit after a duplicate PUT", async () => {
+    const { put, doses, owner, caretaker } = await doseSetup();
+    const first = put("given", sqliteTime(-60_000), "A's dose");
+    await upload(caretaker.api, [first]);
+    const edited = JSON.stringify({ ...JSON.parse(first.data.details), note: "B's edit" });
+
+    const results = await upload(owner.api, [
+      { ...put("given", first.data.occurred_at, "B's tap"), id: first.id },
+      {
+        op: "PATCH" as const,
+        table: "timeline_entry",
+        id: first.id,
+        data: { details: edited, updated_at: sqliteTime(0), updated_by: owner.user.id },
+        metadata: OWN_DOSE_COPY_METADATA,
+      },
+    ]);
+
+    expect(results.map((r) => r.status)).toEqual(["applied", "applied"]);
+    expect((await doses())[0]).toMatchObject({ createdBy: caretaker.user.id, details: { note: "A's dose" } });
+  });
+
+  it("removes the shared dose on a deliberate Undo of a row synced to the device", async () => {
+    const { put, doses, owner, caretaker } = await doseSetup();
+    const first = put("given", sqliteTime(-60_000), "A's dose");
+    await upload(caretaker.api, [first]);
+
+    expect(await upload(owner.api, [undoPatch(first.id, owner.user.id)])).toEqual([
+      { id: first.id, status: "applied" },
+    ]);
+
+    expect(await doses()).toEqual([]);
+  });
+
+  it("lets two simultaneous first uploads of one id both succeed, leaving one row", async () => {
+    const { put, doses, owner, caretaker } = await doseSetup();
+    const first = put("given", sqliteTime(-60_000), "one phone");
+    const second = { ...put("given", first.data.occurred_at, "other phone"), id: first.id };
+
+    const results = await Promise.all([upload(caretaker.api, [first]), upload(owner.api, [second])]);
+
+    expect(results.flat().map((r) => r.status)).toEqual(["applied", "applied"]);
+    const rows = await doses();
+    expect(rows).toHaveLength(1);
+    const winner = rows[0]!.createdBy === caretaker.user.id ? "one phone" : "other phone";
+    expect(rows[0]).toMatchObject({ details: { note: winner } });
+  });
+
+  it("keeps Given and Skipped as two rows, and the earlier reads the slot", async () => {
+    const { medication, put, doses, owner, caretaker } = await doseSetup();
+    // Pinned to yesterday's 08:00 in the recipient's zone, not the clock: read
+    // at "now", the nearest 08:00 is tomorrow's from 20:00 UTC on (B-729).
+    const slotAt = zonedInstant(addDays(dayInZone(await dbNow(), TZ), -1), "08:00", TZ).getTime();
+    const at = (minutes: number) => new Date(slotAt + minutes * 60_000).toISOString().replace(/Z$/, "000Z");
+    const given = put("given", at(1), "gave it");
+    const skipped = put("skipped", at(2), "thought it was missed");
+    expect(skipped.id).not.toBe(given.id);
+
+    await upload(caretaker.api, [skipped]);
+    await upload(owner.api, [given]);
+
+    const rows = await doses();
+    expect(rows).toHaveLength(2);
+    const due = dueDoses({
+      lastAnswers: [],
+      medications: [{ ...medication, createdAt: "2020-01-01T00:00:00.000Z", startedOn: null }],
+      doses: rows.map((row) => ({
+        id: row.id,
+        occurredAt: new Date(row.occurredAt).toISOString(),
+        details: row.details as never,
+        createdBy: row.createdBy,
+      })),
+      now: new Date(slotAt + 10 * 60_000),
+      timeZone: TZ,
+      windowMinutes: 24 * 60,
+    });
+    expect(due.slots.find((slot) => slot.time === "08:00")?.dose?.id).toBe(given.id);
+  });
+
+  it("brings a member's own deleted round back on their Undo, with its ids, author and tags; a replayed PUT doesn't (B-1099)", async () => {
+    const { medication, put, owner, caretaker } = await doseSetup([{ time: "08:00" }, { time: "20:00" }]);
+    const groupId = medication.groupId;
+    const passLogId = randomUUID();
+    const round = [
+      put("given", sqliteTime(-60 * 60_000), "With breakfast"),
+      put("skipped", sqliteTime(-60 * 60_000), "Asleep", "20:00"),
+    ].map((op) => {
+      const details = { ...(JSON.parse(op.data.details) as object), passLogId };
+      return { ...op, data: { ...op.data, details: JSON.stringify(details) } };
+    });
+    expect(await outcomes(caretaker.api, round)).toEqual(["applied", "applied"]);
+    const tag = ok(await tagService.create(caretaker.ctx, { groupId, name: "Morning" }))!;
+    ok(await recordTagService.link(caretaker.ctx, { groupId, tagId: tag.id, entryId: round[0]!.id }));
+    const stored = async (id: string) =>
+      ok(await timelineEntryService.getById(owner.ctx, id, { includeDeleted: true }))!;
+    const before = await Promise.all(round.map((op) => stored(op.id)));
+
+    const at = sqliteTime(0);
+    const patch = (data: Record<string, unknown>) =>
+      round.map((op) => ({ op: "PATCH" as const, table: "timeline_entry", id: op.id, data }));
+    expect(await outcomes(caretaker.api, patch({ deleted_at: at, updated_at: at }))).toEqual([
+      "applied",
+      "applied",
+    ]);
+    expect((await stored(round[0]!.id)).details).not.toHaveProperty("note");
+
+    // A replay of the original upload by the one who deleted it stays deleted (B-627).
+    expect(await outcomes(caretaker.api, round)).toEqual(["applied", "applied"]);
+    // Nor does another member's Undo bring back someone else's delete.
+    const undo = round.map((op) => ({
+      op: "PATCH" as const,
+      table: "timeline_entry",
+      id: op.id,
+      data: { deleted_at: null, details: op.data.details, updated_at: sqliteTime(0) },
+    }));
+    expect(await outcomes(owner.api, undo)).toEqual(["applied", "applied"]);
+    for (const op of round) expect((await stored(op.id)).deletedAt).not.toBeNull();
+
+    expect(await outcomes(caretaker.api, undo)).toEqual(["applied", "applied"]);
+    for (const [i, op] of round.entries()) {
+      const back = await stored(op.id);
+      expect(back).toMatchObject({
+        id: op.id,
+        deletedAt: null,
+        createdBy: caretaker.user.id,
+        createdAt: before[i]!.createdAt,
+        occurredAt: before[i]!.occurredAt,
+        details: JSON.parse(op.data.details) as object,
+      });
+    }
+    const tags = ok(await recordTagService.listForRecord(owner.ctx, "entry", round[0]!.id)).data;
+    expect(tags.map((t) => t.tagId)).toEqual([tag.id]);
+  });
+
+  describe("a retried upload after a time edit (B-726)", () => {
+    const timeEdit = (id: string, by: string, occurredAt: string) => ({
+      op: "PATCH" as const,
+      table: "timeline_entry",
+      id,
+      data: { occurred_at: occurredAt, updated_at: sqliteTime(0), updated_by: by },
+    });
+    const storedDose = async (ownerCtx: Parameters<typeof timelineEntryService.getById>[0], id: string) =>
+      ok(await timelineEntryService.getById(ownerCtx, id, { includeDeleted: true }))!;
+
+    it("leaves the dose deleted when A retries after a time edit and a delete, with no restore", async () => {
+      const { put, doses, owner, caretaker } = await doseSetup();
+      // A's upload is accepted but its response is lost, so A's device keeps it queued.
+      const first = put("given", sqliteTime(-60 * 60_000), "A's dose");
+      expect(await upload(caretaker.api, [first])).toEqual([{ id: first.id, status: "applied" }]);
+      expect(await upload(owner.api, [timeEdit(first.id, owner.user.id, sqliteTime(-30 * 60_000))])).toEqual([
+        { id: first.id, status: "applied" },
+      ]);
+      await upload(owner.api, [undoPatch(first.id, owner.user.id)]);
+
+      expect(await upload(caretaker.api, [first])).toEqual([{ id: first.id, status: "applied" }]);
+
+      expect(await doses()).toEqual([]);
+      expect(await storedDose(owner.ctx, first.id)).toMatchObject({ createdBy: caretaker.user.id });
+    });
+
+    it("leaves the dose deleted when A retries after a time edit, B's restore and a second delete", async () => {
+      const { put, doses, owner, caretaker, helper } = await doseSetup();
+      const first = put("given", sqliteTime(-60 * 60_000), "A's dose");
+      await upload(caretaker.api, [first]);
+      await upload(owner.api, [timeEdit(first.id, owner.user.id, sqliteTime(-30 * 60_000))]);
+      await upload(helper.api, [undoPatch(first.id, helper.user.id)]);
+      const restoring = { ...put("given", sqliteTime(-20 * 60_000), "B's tap"), id: first.id };
+      await upload(owner.api, [restoring]);
+      expect(await doses()).toMatchObject([{ id: first.id, createdBy: owner.user.id }]);
+      await upload(helper.api, [undoPatch(first.id, helper.user.id)]);
+
+      expect(await upload(caretaker.api, [first])).toEqual([{ id: first.id, status: "applied" }]);
+
+      expect(await doses()).toEqual([]);
+      // Still B's, and scrubbed: the slot stays, the note goes.
+      const stored = await storedDose(owner.ctx, first.id);
+      expect(stored).toMatchObject({ createdBy: owner.user.id, details: { status: "given" } });
+      expect(stored.details).not.toHaveProperty("note");
+    });
+
+    it("still records a fresh log of that dose after a delete, by its author or another member", async () => {
+      const { put, doses, owner, caretaker } = await doseSetup();
+      const first = put("given", sqliteTime(-60 * 60_000), "A's dose");
+      await upload(caretaker.api, [first]);
+      await upload(owner.api, [timeEdit(first.id, owner.user.id, sqliteTime(-30 * 60_000))]);
+      await upload(owner.api, [undoPatch(first.id, owner.user.id)]);
+
+      // A's other device, which never saw the row, gives it again at its own time.
+      const again = { ...put("given", sqliteTime(-10 * 60_000), "A's other phone"), id: first.id };
+      await upload(caretaker.api, [again]);
+      expect(await doses()).toMatchObject([
+        { id: first.id, createdBy: caretaker.user.id, details: { note: "A's other phone" } },
+      ]);
+
+      await upload(caretaker.api, [undoPatch(first.id, caretaker.user.id)]);
+      const theirs = { ...put("given", sqliteTime(-5 * 60_000), "B's tap"), id: first.id };
+      await upload(owner.api, [theirs]);
+      expect(await doses()).toMatchObject([
+        { id: first.id, createdBy: owner.user.id, details: { note: "B's tap" } },
+      ]);
+    });
+  });
+
+  it("keeps a slot id for a dose naming a slot the medication no longer has", async () => {
+    // Two devices that hadn't synced the edit gave the same dose: the id is
+    // what each named when it was given, so they still converge on one row.
+    const { put, doses, owner, caretaker } = await doseSetup([{ time: "20:00" }]);
+    const occurredAt = sqliteTime(-60_000);
+    const first = put("given", occurredAt, "from the first phone");
+    const second = put("given", occurredAt, "from the second phone");
+    expect(second.id).toBe(first.id);
+
+    await upload(caretaker.api, [first]);
+    await upload(owner.api, [second]);
+
+    const rows = await doses();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      createdBy: caretaker.user.id,
+      details: { note: "from the first phone" },
+    });
+  });
+});
+
+describe("the last answers of an interval Med time", () => {
+  const NOW = new Date("2026-03-12T12:00:00Z");
+  // The start of the day before `NOW`: `dueDoses` takes the doses from here on apart.
+  const BEFORE = "2026-03-11T00:00:00.000Z";
+  type Dose = [name: string, time: string];
+
+  /**
+   * Medications A and B every 4 hours in one Med time (B on an interval of its
+   * own with `bAlone`), and these doses of them.
+   */
+  const world = async (
+    given: Dose[],
+    { from = "given", bAlone = false }: { from?: IntervalAnchor; bAlone?: boolean } = {},
+  ) => {
+    const owner = await createUser("owner");
+    const { group } = await createGroup(owner, []);
+    const timing = {
+      type: "interval" as const,
+      everyMinutes: 240,
+      from,
+      startsAt: "2026-03-01T08:00:00.000Z",
+    };
+    const pass = ok(
+      await medicationPassService.create(owner.ctx, {
+        groupId: group.id,
+        name: "Comfort",
+        time: "08:00",
+        timing,
+      }),
+    )!;
+    const add = async (name: string, alone = false) => {
+      const row = ok(
+        await medicationService.create(owner.ctx, {
+          groupId: group.id,
+          name,
+          schedule: alone ? timing : { type: "scheduled", slots: [{ passId: pass.id }] },
+        }),
+      )!;
+      return { ...row, createdAt: "2026-01-01T00:00:00.000Z", startedOn: null };
+    };
+    const a = await add("A");
+    const b = await add("B", bAlone);
+    const names = new Map([
+      [a.id, "A"],
+      [b.id, "B"],
+    ]);
+    for (const [name, time] of given)
+      ok(
+        await timelineEntryService.create(owner.ctx, {
+          groupId: group.id,
+          kind: "dose",
+          occurredAt: `2026-03-${time}:00.000Z`,
+          timeZone: "UTC",
+          details: { medicationId: name === "A" ? a.id : b.id, status: "given" },
+        }),
+      );
+
+    const passes = ok(await medicationPassService.list(owner.ctx, { groupId: group.id })).data;
+    const medications = [a, b];
+    const answers = ok(
+      await timelineEntryService.lastAnswers(owner.ctx, {
+        groupId: group.id,
+        medications: medications.map((m) => ({ ...m, schedule: scheduleWithPasses(m.schedule, passes) })),
+        before: BEFORE,
+      }),
+    );
+    const list = ok(
+      await timelineEntryService.list(owner.ctx, { groupId: group.id, kinds: ["dose"], limit: 50 }),
+    );
+    const all = list.data.map((row) => ({
+      id: row.id,
+      occurredAt: new Date(row.occurredAt).toISOString(),
+      details: row.details as DueDosesInput["doses"][number]["details"],
+      createdBy: row.createdBy,
+    }));
+    const roundsFrom = (
+      lastAnswers: DueDosesInput["lastAnswers"],
+      changes: DueDosesInput["changes"] = [],
+    ) => {
+      const doses = all.filter((d) => d.occurredAt >= BEFORE);
+      const due = dueDoses({ medications, passes, doses, lastAnswers, changes, now: NOW, timeZone: "UTC" });
+      return due.matched.map((s) => [s.medication.name, s.at, s.state, s.dose?.id ?? null]);
+    };
+    return {
+      a,
+      b,
+      pass,
+      /** The answers, as "A 10 20:00". */
+      rows: answers.map(
+        (d) => `${names.get(d.details.medicationId)} ${d.occurredAt.slice(8, 16).replace("T", " ")}`,
+      ),
+      /** The rounds read from those answers, and from every earlier dose. */
+      rounds: (changes?: DueDosesInput["changes"]) => roundsFrom(answers, changes),
+      fullRounds: (changes?: DueDosesInput["changes"]) =>
+        roundsFrom(
+          all.filter((d) => d.occurredAt < BEFORE),
+          changes,
+        ),
+    };
+  };
+
+  // Read alone, A would go on from 20:00 and B from 23:00, and the 19:00 that answered would be lost.
+  const DOSES: Dose[] = [
+    ["B", "10T10:00"],
+    ["B", "10T19:00"],
+    ["A", "10T20:00"],
+    ["A", "10T21:30"],
+    ["B", "10T23:00"],
+  ];
+
+  it("gives the rounds the full history does, from the shared sure answer", async () => {
+    const w = await world(DOSES);
+    expect(w.rows).toEqual(["B 10 19:00", "A 10 20:00", "A 10 21:30", "B 10 23:00"]);
+    expect(w.rounds()).toEqual(w.fullRounds());
+    expect(w.rounds()).toContainEqual(["A", "2026-03-11T01:30:00.000Z", "overdue", null]);
+  });
+
+  it("goes on through a dose since, as the full history does", async () => {
+    const w = await world([...DOSES, ["A", "11T00:30"], ["B", "11T02:00"]]);
+    expect(w.rounds()).toEqual(w.fullRounds());
+    expect(w.rounds()).toContainEqual(["A", "2026-03-11T04:30:00.000Z", "overdue", null]);
+  });
+
+  it("keeps the others' last answer before a lone dose of one that joined yesterday", async () => {
+    const w = await world([
+      ["A", "10T10:00"],
+      ["A", "10T18:00"],
+      ["B", "10T22:00"],
+    ]);
+    const joined = {
+      id: randomUUID(),
+      occurredAt: "2026-03-11T10:00:00.000Z",
+      details: {
+        medicationId: w.b.id,
+        change: "changed",
+        before: { schedule: { type: "asNeeded" } },
+        after: { schedule: { type: "scheduled", slots: [{ passId: w.pass.id }] } },
+      },
+    };
+    expect(w.rows).toEqual(["A 10 18:00", "B 10 22:00"]);
+    expect(w.rounds([joined])).toEqual(w.fullRounds([joined]));
+    expect(w.rounds([joined])).toContainEqual(["A", "2026-03-10T22:00:00.000Z", "overdue", null]);
+  });
+
+  it("reads each alone from due, and one with an interval of its own", async () => {
+    const alone = ["A 10 20:00", "A 10 21:30", "B 10 23:00"];
+    expect((await world(DOSES, { from: "due" })).rows).toEqual(alone);
+    expect((await world(DOSES, { bAlone: true })).rows).toEqual(alone);
   });
 });

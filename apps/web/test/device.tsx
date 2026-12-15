@@ -1,20 +1,34 @@
-import type { ComponentType, ReactNode } from "react";
+import type { ComponentType, ReactElement, ReactNode } from "react";
+import type { createMemoryRouter } from "react-router";
 import type { RenderResult } from "vitest-browser-react";
 import type { SessionUser } from "~/lib/auth/session";
 import type { SyncDb } from "~/lib/sync";
 import type { Fixture, Fixtures, GroupRole } from "./fixtures";
 
-import { useLayoutEffect } from "react";
+import { mergeGroupSetup, SETUP_NUDGES } from "@caretook/data/schema";
+import { Profiler, useLayoutEffect } from "react";
 import { createRoutesStub, Outlet, RouterContextProvider, useLocation } from "react-router";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
-import { sessionContext } from "~/lib/auth/session";
+import { ToastRegion } from "~/components/ui";
+import { cacheSessionUser, cachedSessionUser, sessionChecksDone, sessionContext } from "~/lib/auth/session";
+import { withTimeout } from "~/lib/auth/sessionRules";
 import { installTestDatabase } from "~/lib/sync";
 import { searchIndexSettled } from "~/lib/search/search.sync";
 import * as appLayout from "~/routes/app/layout/route";
 import * as groupLayout from "~/routes/app/groups/layout/route";
-import { openTestDatabase, queuedWrites, setConnected, settle, syncDown, syncRemove } from "./database";
+import {
+  noteCommit,
+  openSpareDatabase,
+  openTestDatabase,
+  queuedWrites,
+  setConnected,
+  settle,
+  syncDown,
+  syncRemove,
+} from "./database";
 import { flattenFixtures, fx, TEST_GROUP, TEST_USER } from "./fixtures";
+import { WAIT_TIMEOUT, waitUntil } from "./found";
 
 // The test device: a screen rendered as it runs on a phone, with the real
 // route modules (middleware, loaders, actions, components), the real live
@@ -114,7 +128,9 @@ export type DeviceOptions = {
   theme?: "light" | "dark";
   /** Render the real /app frame (header, menus, tab bar) around the screen. */
   frame?: boolean;
-  /** Whether the device counts as synced (default true; false shows "Getting your care groups…" states). */
+  /** The history state the first location carries, as a link with `state` leaves it. */
+  state?: unknown;
+  /** Whether the device counts as synced (default true; false shows "Syncing your care groups…" states). */
   firstSyncDone?: boolean;
   /**
    * Build the search index (only search tests need it). The device starts
@@ -133,17 +149,33 @@ export type DeviceOptions = {
    */
   api?: Record<string, (input: unknown) => unknown>;
   /**
-   * Wait for the first screen to settle before returning (default true):
-   * every live query has reported and the DOM is still for a frame. False
-   * returns as soon as React has rendered, for a test of what shows first.
+   * Wait for the first screen before returning (default true): the route's
+   * loaders have finished and it has mounted (or errored; a load that never
+   * finishes stops waiting at `WAIT_TIMEOUT`, or at `{ timeout }`'s ms), every
+   * live query has reported and the DOM is still for a frame. False returns as
+   * soon as React has rendered, for a test of what shows first.
    */
-  settle?: boolean;
+  settle?: boolean | { timeout: number };
   /**
    * Whether PowerSync counts as connected (default false: the device never
    * connects). Screens with online-only controls (the profile's Edit) read
    * this; `api` is what answers their calls. `device.connect()` changes it.
    */
   connected?: boolean;
+  /**
+   * The app starting (B-806): the /app middleware waits on this before the
+   * session is set, as `requireSession` waits on the server and the database
+   * open; `fallback` (root.tsx's `HydrateFallback`) shows meanwhile. Pair it
+   * with `settle: false`.
+   */
+  starting?: { until: Promise<unknown>; fallback: ComponentType };
+  /**
+   * Start with no setup record for `TEST_GROUP`. By default the account has
+   * set it up (opened, every nudge retired), as the seeds leave seeded
+   * members, so no setup redirect or nudge appears: the record is added to a
+   * settings cache the test stored and to every `me.get` answer.
+   */
+  noSetupRecord?: boolean;
 };
 
 export type Device = {
@@ -154,6 +186,8 @@ export type Device = {
   user: SessionUser;
   /** The router's current location (pathname + search), after any navigation. */
   location: () => string;
+  /** The history state of the router's current location, after any navigation. */
+  locationState: () => unknown;
   /** Rows arriving from the server (another device's change), as a sync would apply them. */
   sync: (fixtures: Fixtures) => Promise<void>;
   /** Rows leaving the device as a sync would remove them. */
@@ -179,6 +213,34 @@ const GROUP_PREFIX = "/app/groups/:groupId";
 /** Devices still open, closed after each test by `closeDevices()` (test/setup.ts). */
 const open = new Set<SyncDb>();
 
+type Router = ReturnType<typeof createMemoryRouter>;
+
+/** The routers of every screen rendered, disposed of after each test by `closeDevices()`. */
+const routers = new Set<Router>();
+
+/**
+ * `createRoutesStub`, with its router kept for `closeDevices()`. A router
+ * listens for the window's `pagehide` from its first render until `dispose()`,
+ * which the stub never calls (unmounting doesn't either). Left listening, each
+ * test's router, with its context and so its whole database and Wasm memory,
+ * stays for as long as the file's page does: Chromium refuses the next Wasm
+ * memory at about 125.
+ */
+const routesStub = (...args: Parameters<typeof createRoutesStub>) => {
+  // Called as a hook (it's a component that renders its provider around
+  // `<RouterProvider router>`): the one place the stub shows its router.
+  const useStub = createRoutesStub(...args) as (
+    props: Parameters<ReturnType<typeof createRoutesStub>>[0],
+  ) => ReactElement<{ children?: ReactElement<{ router?: Router }> }>;
+  return function Stub(props: Parameters<typeof useStub>[0]) {
+    const stub = useStub(props);
+    const router = stub.props.children?.props.router;
+    if (!router) throw new Error("The test device can't find createRoutesStub's router (test/device.tsx).");
+    useLayoutEffect(() => void routers.add(router), [router]);
+    return stub;
+  };
+};
+
 const realFetch = window.fetch.bind(window);
 
 /** The device's network: `/rpc` and `/api` go to `api` handlers, or fail as offline; the rest is real (Vite). */
@@ -202,6 +264,7 @@ const deviceFetch =
   };
 
 let currentLocation = "";
+let currentState: unknown = null;
 
 /**
  * Records where the router is, for `device.location()`. A layout effect, so
@@ -212,9 +275,35 @@ function LocationProbe() {
   const location = useLocation();
   useLayoutEffect(() => {
     currentLocation = location.pathname + location.search;
+    currentState = location.state as unknown;
   }, [location]);
   return null;
 }
+
+/** Routes showing their fallback: the router's first load (every loader) hasn't finished. */
+let routesLoading = 0;
+
+/** Renders nothing, as a route with no fallback does, and counts while the first load runs. */
+function FirstLoad() {
+  useLayoutEffect(() => {
+    routesLoading++;
+    return () => {
+      routesLoading--;
+    };
+  }, []);
+  return null;
+}
+
+/** The app's own first-load fallback, counted as `FirstLoad` is. */
+const startingFallback = (Fallback: ComponentType) =>
+  function Starting() {
+    return (
+      <>
+        <FirstLoad />
+        <Fallback />
+      </>
+    );
+  };
 
 type StubRoute = Parameters<typeof createRoutesStub>[0][number];
 
@@ -255,6 +344,7 @@ const toStub = (route: DeviceRoute): StubRoute => ({
   id: route.id ?? route.path,
   path: route.path,
   Component: route.module.default,
+  HydrateFallback: FirstLoad,
   ErrorBoundary: route.module.ErrorBoundary,
   loader: stubLoader(route),
   action: stubAction(route),
@@ -279,14 +369,24 @@ const outsideApp = (route: DeviceRoute): StubRoute => {
   };
 };
 
-/** The /app route's component: the location probe, then the real frame or a bare outlet. */
+/**
+ * The /app route's component: the location probe, then the real frame or a
+ * bare outlet with the frame's toast region (so a screen's toasts show).
+ */
 const withProbe =
   (Frame: RouteModule["default"] | null) =>
   // The stub passes route component props (loaderData, params, matches) through.
   (props: object) => (
     <>
       <LocationProbe />
-      {Frame ? <Frame {...props} /> : <Outlet />}
+      {Frame ? (
+        <Frame {...props} />
+      ) : (
+        <>
+          <Outlet />
+          <ToastRegion />
+        </>
+      )}
     </>
   );
 
@@ -296,13 +396,58 @@ const deviceBasics = (user: SessionUser, role: GroupRole | null, bare: boolean):
   !bare && [fx.group(), fx.recipient(), role && fx.member({ userId: user.id, role })],
 ];
 
+/** `TEST_GROUP` set up, as a seeded member's account has it. */
+const SETUP_DONE = { [TEST_GROUP.id]: { opened: true as const, retired: [...SETUP_NUDGES] } };
+
+/**
+ * Give the account `SETUP_DONE`: in a settings cache the test stored (none
+ * is added: no cache stays no cache), and in every `me.get` answer.
+ */
+const withSetupRecord = (userId: string, api: DeviceOptions["api"] = {}): DeviceOptions["api"] => {
+  const key = `caretook:settings:${userId}`;
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw) {
+      const cached = JSON.parse(raw) as { groupSetup?: Parameters<typeof mergeGroupSetup>[0] };
+      localStorage.setItem(
+        key,
+        JSON.stringify({ ...cached, groupSetup: mergeGroupSetup(SETUP_DONE, cached.groupSetup) }),
+      );
+    }
+  } catch {
+    // No storage: nothing cached.
+  }
+  // A view of the test's own handlers, read at each call: a test may add or
+  // remove one after the device opens (taking a procedure offline, say).
+  return new Proxy(api, {
+    get: (target, name, receiver) => {
+      const handler: unknown = Reflect.get(target, name, receiver);
+      if (name !== "me.get" || typeof handler !== "function") return handler;
+      const get = handler as (input: unknown) => unknown;
+      return async (input: unknown) => {
+        const me: unknown = await get(input);
+        if (me instanceof Response || typeof me !== "object" || me === null) return me;
+        const { groupSetup } = me as { groupSetup?: Parameters<typeof mergeGroupSetup>[0] };
+        return { ...me, groupSetup: mergeGroupSetup(SETUP_DONE, groupSetup) };
+      };
+    },
+  });
+};
+
 /** Open a test device on a screen. See the top of this file. */
 export const renderWithDevice = async (options: DeviceOptions): Promise<Device> => {
   const user: SessionUser = options.user ?? { ...TEST_USER };
+  // The cached user, as a confirmed session check leaves it: a change saved to it
+  // (`updateSessionUser`) shows on the next load and in the next render this test makes.
+  if (cachedSessionUser()?.id !== user.id) cacheSessionUser(user);
+  const sessionUser = (): SessionUser => {
+    const cached = cachedSessionUser();
+    return cached?.id === user.id ? { ...user, ...cached } : user;
+  };
   const role = options.role === undefined ? "owner" : options.role;
   const url = options.url ?? `/app/groups/${TEST_GROUP.id}`;
 
-  window.fetch = deviceFetch(options.api);
+  window.fetch = deviceFetch(options.noSetupRecord ? options.api : withSetupRecord(user.id, options.api));
   const db = await openTestDatabase(user.id);
   open.add(db);
   await syncDown(db, flattenFixtures([deviceBasics(user, role, !!options.bareDevice), options.fixtures]));
@@ -335,14 +480,23 @@ export const renderWithDevice = async (options: DeviceOptions): Promise<Device> 
   ];
 
   const context = new RouterContextProvider();
-  const Stub = createRoutesStub(
+  const Stub = routesStub(
     [
       {
         id: "app",
         path: "/app",
-        middleware: [({ context: ctx }, next) => (ctx.set(sessionContext, { user, db }), next())],
-        loader: () => ({ user }),
+        middleware: [
+          options.starting
+            ? async ({ context: ctx }, next) => {
+                await options.starting?.until;
+                ctx.set(sessionContext, { user: sessionUser(), db });
+                return next();
+              }
+            : ({ context: ctx }, next) => (ctx.set(sessionContext, { user: sessionUser(), db }), next()),
+        ],
+        loader: ({ context: ctx }) => ({ user: ctx.get(sessionContext).user }),
         Component: withProbe(options.frame ? (appLayout.default as RouteModule["default"]) : null),
+        HydrateFallback: options.starting ? startingFallback(options.starting.fallback) : FirstLoad,
         ErrorBoundary: appLayout.ErrorBoundary,
         children: [
           ...inApp,
@@ -362,26 +516,78 @@ export const renderWithDevice = async (options: DeviceOptions): Promise<Device> 
   );
 
   currentLocation = url;
+  currentState = null;
   // With the search index on, settling includes the index taking in what changed.
   const settled = async (settleOptions?: { timeout?: number }) => {
     if (options.search) await searchIndexSettled();
     await settle(db, settleOptions);
   };
   if (options.search) await searchIndexSettled();
-  const screen = await render(<Stub initialEntries={[url]} />);
-  if (options.settle ?? true) await settled();
+  // Every commit counted, for settle.
+  const screen = await render(
+    <Profiler id="device" onRender={noteCommit}>
+      <Stub
+        initialEntries={[
+          options.state === undefined
+            ? url
+            : {
+                pathname: url.split("?")[0],
+                search: url.includes("?") ? `?${url.split("?")[1]}` : "",
+                state: options.state,
+              },
+        ]}
+      />
+    </Profiler>,
+  );
+  const { settle: settles = true } = options;
+  if (settles) {
+    const limit = settles === true ? WAIT_TIMEOUT : settles.timeout;
+    // Loaders read the device before the route mounts, and settle can go quiet in between. A load that
+    // never finishes isn't this wait's failure: carry on, and the test's own read reports it.
+    await waitUntil(() => routesLoading === 0, "the route to mount", limit).catch(() => undefined);
+    await settled();
+  }
+  // The next test's database opens while this one runs.
+  openSpareDatabase();
 
   return {
     screen,
     db,
     user,
     location: () => currentLocation,
+    locationState: () => currentState,
     sync: (fixtures) => syncDown(db, flattenFixtures(fixtures)),
     unsync: (fixtures) => syncRemove(db, fixtures),
     queued: () => queuedWrites(db),
     query: (sql, params = []) => db.powersync.getAll(sql, params),
     settle: settled,
     connect: (connected) => setConnected(db, connected),
+  };
+};
+
+/**
+ * Open a test device's database with no screen: for tests that only write and
+ * read the database, where a rendered route adds nothing they read and reruns
+ * its live queries on every write. Same `user`, `role` and `fixtures`.
+ */
+export const openDevice = async (
+  options: Pick<DeviceOptions, "user" | "role" | "fixtures"> = {},
+): Promise<Omit<Device, "screen" | "location" | "locationState" | "connect">> => {
+  const user: SessionUser = options.user ?? { ...TEST_USER };
+  const role = options.role === undefined ? "owner" : options.role;
+  const db = await openTestDatabase(user.id);
+  open.add(db);
+  await syncDown(db, flattenFixtures([deviceBasics(user, role, false), options.fixtures]));
+  await installTestDatabase(db);
+  openSpareDatabase();
+  return {
+    db,
+    user,
+    sync: (fixtures) => syncDown(db, flattenFixtures(fixtures)),
+    unsync: (fixtures) => syncRemove(db, fixtures),
+    queued: () => queuedWrites(db),
+    query: (sql, params = []) => db.powersync.getAll(sql, params),
+    settle: (settleOptions) => settle(db, settleOptions),
   };
 };
 
@@ -396,7 +602,7 @@ export const renderInRouter = async (
   await page.viewport(options.width ?? 420, options.height ?? 900);
   if (options.theme) document.documentElement.dataset.theme = options.theme;
   const url = options.url ?? "/";
-  const Stub = createRoutesStub([
+  const Stub = routesStub([
     {
       id: "root",
       path: "*",
@@ -413,8 +619,29 @@ export const renderInRouter = async (
   return { screen, location: () => currentLocation };
 };
 
-/** After each test: unmount first (test/setup.ts), then close every device and reset the page. */
+/**
+ * Wait for the session work a test left running (a check the screen started
+ * as the test ended) to finish on that test's answers, storage and database.
+ * Left to run past the reset below, its answer would find the cached user
+ * gone and ask again, on the next test's answers or none: with no one cached
+ * and no answer it is signed out, and the app's navigation to /sign-in takes
+ * Vitest's own frame, so the file hangs. Resolves a message naming the wait if
+ * it isn't over within `WAIT_TIMEOUT`, else null.
+ */
+const sessionWorkEnded = (): Promise<string | null> =>
+  withTimeout(
+    sessionChecksDone().then(() => null),
+    WAIT_TIMEOUT,
+    () =>
+      `closeDevices: a session check the test started was still running after ${WAIT_TIMEOUT} ms ` +
+      "(an answer that never came, or a timer the test faked); the next test would have inherited it.",
+  );
+
+/** After each test: unmount first (test/setup.ts), then dispose of the routers, close every device and reset the page. */
 export const closeDevices = async () => {
+  const stuck = await sessionWorkEnded();
+  for (const router of routers) router.dispose();
+  routers.clear();
   await installTestDatabase(null);
   for (const db of open) await db.powersync.close().catch(() => undefined);
   open.clear();
@@ -425,4 +652,5 @@ export const closeDevices = async () => {
   } catch {
     // No storage: nothing kept.
   }
+  if (stuck) throw new Error(stuck);
 };

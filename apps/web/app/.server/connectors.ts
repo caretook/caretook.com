@@ -1,10 +1,11 @@
 // The web app's door for connectors (server only; see data.ts for why
 // .server/): /connect's loader and action, /mcp, and the two discovery
-// documents. Members' own AI assistants (connectors PRD); the work is in
+// documents. Members' own AI assistants; the work is in
 // @caretook/api's connectors module.
 import type { ConnectedTo, ConnectPage } from "@caretook/api";
 
 import {
+  connectMember,
   createMcpHandler,
   loadConnectPage,
   protectedResourceMetadata as resourceMetadata,
@@ -13,6 +14,7 @@ import {
 } from "@caretook/api";
 import {
   allowedOrigins,
+  clientIpOf,
   connectorAuthServerMetadata,
   getAuthConfig,
   getAuthUser,
@@ -53,7 +55,7 @@ export const handleMcpRequest = (request: Request) => {
     validate: validateConnectorToken(),
     allowedOrigins: [origin(), ...allowedOrigins()],
   });
-  return mcp(request);
+  return mcp(request, { clientIp: clientIpOf(request.headers) });
 };
 
 // ---------------------------------------------------------------------------
@@ -68,12 +70,16 @@ const failed = (event: string, error: Parameters<typeof logError>[1]) => {
 const searchOf = (request: Request) => new URL(request.url).search.replace(/^\?/, "");
 
 /**
- * The signed-in member, or a redirect to sign in and come back here. Read live,
- * not from the 3-minute cookie cache (B-140): consent mints 30-day tokens, so a
- * session ended elsewhere must not still grant one.
+ * The signed-in member, or a redirect to sign in and come back here; past a
+ * rate limit, its Response as is. Read live, not from the 3-minute cookie
+ * cache (B-140): consent mints 30-day tokens, so a session ended elsewhere
+ * must not still grant one.
  */
 const requireMember = async (request: Request) => {
-  const authUser = await getAuthUser(request.headers, { live: true });
+  const authUser = await connectMember(request, {
+    getAuthUser: (headers) => getAuthUser(headers, { live: true }),
+  });
+  if (authUser instanceof Response) throw authUser;
   if (isError(authUser)) throw failed("connect: session lookup failed", authUser);
   if (!authUser) throw redirect(signInUrl(request));
   return authUser;

@@ -1,17 +1,21 @@
 import type { TodoRepeatDraft } from "./todoFormData";
 
 import { Repeat } from "lucide-react";
+import { todoPages } from "@caretook/data/i18n";
 import { lazy, Suspense, useId, useState } from "react";
+import { Button } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { defaultChoice } from "~/lib/appointments/repeatChoice";
-import { todoRepeatLine } from "~/lib/todos/todoDisplay";
 import { FIELD } from "./todoFormData";
+import { todoRepeatLine } from "@caretook/data/domain";
 
 // The sheet's preview needs rrule: its folder loads only when Repeat opens.
 const RepeatSheet = lazy(() => import("~/components/repeat").then((m) => ({ default: m.RepeatSheet })));
 
 /**
- * How a todo repeats (planner-2), under its due day: a button saying the
+ * How a todo repeats, under its due day: a button saying the
  * repeat ("Doesn't repeat", "Repeats weekly on Monday") that opens the
  * repeat sheet, with the same choices as appointments. Off until there's a
  * due day (the repeat starts there). Posts the rule as `repeatRule` (empty:
@@ -32,31 +36,34 @@ export function TodoRepeat({
   onChange: (draft: TodoRepeatDraft) => void;
   error?: string;
 }) {
+  const t = useText(todoPages);
+  const words = useWords();
   const { recipient } = useGroup();
   const [open, setOpen] = useState(false);
   const helpId = useId();
   const label = draft
-    ? (todoRepeatLine({ repeatRule: draft.rule, repeatStartsOn: day }) ?? "Repeats")
-    : "Doesn't repeat";
-  const help = error ?? (day ? null : "Choose a due day to repeat");
+    ? (todoRepeatLine({ repeatRule: draft.rule, repeatStartsOn: day }, words) ?? t("repeat.some"))
+    : t("repeat.none");
+  const help = error ?? (day ? null : t("repeat.needsDay"));
 
   return (
     <div className="fieldset" data-todo-repeat>
-      <span className="fieldset-legend text-sm">Repeat</span>
-      <button
-        type="button"
-        className="btn btn-ghost btn-sm border-base-300 justify-start gap-2 font-normal"
-        aria-label={`Repeat: ${label}`}
+      <span className="fieldset-legend text-sm">{t("repeat.legend")}</span>
+      <Button
+        variant="ghost"
+        size="sm"
+        icon={Repeat}
+        className="border-base-300 justify-start gap-2 font-normal [&>svg]:shrink-0"
+        aria-label={t("repeat.button", { label })}
         aria-describedby={help ? helpId : undefined}
         disabled={!day}
         onClick={() => setOpen(true)}
-        data-todo-repeat-button
+        data-todo-repeat-button=""
       >
-        <Repeat className="size-4 shrink-0" aria-hidden="true" />
         <span>{label}</span>
-      </button>
+      </Button>
       {help && (
-        <p id={helpId} className={`text-sm ${error ? "text-error" : "text-base-content/70"}`}>
+        <p id={helpId} className={`text-sm ${error ? "text-error-ink" : "text-muted"}`}>
           {help}
         </p>
       )}

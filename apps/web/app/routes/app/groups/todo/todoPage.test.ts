@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ENGLISH } from "@caretook/data/i18n";
 import { assigneeText, doneByLine, dueLines, todoBadge } from "./todoPage";
 
 const LA = "America/Los_Angeles";
@@ -6,6 +7,9 @@ const LA = "America/Los_Angeles";
 const NOW = new Date("2026-11-19T18:00:00Z");
 const ME = "u-me";
 const nameOf = (id: string) => (id === ME ? "you" : id === "u-sam" ? "Sam Okafor" : "Former member");
+
+/** Intl puts a narrow no-break space before AM and PM; read it as a plain one. */
+const plain = (text: string | null) => text?.replaceAll("\u202f", " ") ?? null;
 
 const open = { dueOn: null, dueTime: null, doneAt: null };
 
@@ -30,10 +34,15 @@ describe("assigneeText", () => {
 
 describe("dueLines", () => {
   it("gives the day in full, with the time, and the list's due line while open", () => {
-    expect(dueLines({ ...open, dueOn: "2026-11-21", dueTime: "17:00" }, NOW, LA)).toEqual({
-      day: "Saturday, Nov 21 at 17:00",
-      status: "Due Sat 17:00",
+    // The language in use (American English here) reads AM and PM; words with no locale, 24-hour.
+    const american = dueLines({ ...open, dueOn: "2026-11-21", dueTime: "17:00" }, NOW, LA);
+    expect({ day: plain(american.day), status: plain(american.status) }).toEqual({
+      day: "Saturday, Nov 21 at 5:00 PM",
+      status: "Due Sat 5:00 PM",
     });
+    expect(dueLines({ ...open, dueOn: "2026-11-21", dueTime: "17:00" }, NOW, LA, ENGLISH).status).toBe(
+      "Due Sat 17:00",
+    );
     expect(dueLines({ ...open, dueOn: "2026-11-17" }, NOW, LA)).toEqual({
       day: "Tuesday, Nov 17",
       status: "Overdue · 2 days",
@@ -52,16 +61,33 @@ describe("dueLines", () => {
 
 describe("doneByLine", () => {
   it("says who finished it and when, in the recipient's zone", () => {
-    expect(doneByLine({ doneAt: "2026-11-19T17:05:00Z", doneBy: "u-sam" }, nameOf, NOW, LA)).toBe(
-      "Done by Sam Okafor · today at 09:05",
+    expect(plain(doneByLine({ doneAt: "2026-11-19T17:05:00Z", doneBy: "u-sam" }, nameOf, NOW, LA))).toBe(
+      "Done by Sam Okafor · today at 9:05 AM",
     );
     // 02:30 UTC on the 19th is still the 18th in Los Angeles.
-    expect(doneByLine({ doneAt: "2026-11-19T02:30:00Z", doneBy: ME }, nameOf, NOW, LA)).toBe(
-      "Done by you · yesterday at 18:30",
+    expect(plain(doneByLine({ doneAt: "2026-11-19T02:30:00Z", doneBy: ME }, nameOf, NOW, LA, ME))).toBe(
+      "Done by you · yesterday at 6:30 PM",
     );
-    expect(doneByLine({ doneAt: "2026-11-19T17:05:00Z", doneBy: null }, nameOf, NOW, LA)).toBe(
-      "Done by someone · today at 09:05",
+    expect(plain(doneByLine({ doneAt: "2026-11-19T17:05:00Z", doneBy: null }, nameOf, NOW, LA))).toBe(
+      "Done by someone · today at 9:05 AM",
     );
     expect(doneByLine({ doneAt: null, doneBy: null }, nameOf, NOW, LA)).toBeNull();
+  });
+});
+
+describe("doneByLine keys", () => {
+  it("uses the done-by-me key only when the viewer did it", () => {
+    const keys: string[] = [];
+    const words = {
+      ...ENGLISH,
+      of: () => (key: string) => {
+        keys.push(key);
+        return key;
+      },
+    } as unknown as typeof ENGLISH;
+    const at = "2026-11-19T17:05:00Z";
+    doneByLine({ doneAt: at, doneBy: ME }, nameOf, NOW, LA, ME, words);
+    doneByLine({ doneAt: at, doneBy: "u-sam" }, nameOf, NOW, LA, ME, words);
+    expect(keys.filter((k) => k.startsWith("page.done"))).toEqual(["page.doneByMe", "page.doneBy"]);
   });
 });

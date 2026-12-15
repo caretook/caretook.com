@@ -1,14 +1,16 @@
-import type { NoteSectionLine } from "@caretook/data/schema";
 import type { VisitPrepTarget } from "./useVisitPrep";
 
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { Sheet } from "~/components/ui";
+import { visitPrepSheet } from "@caretook/data/i18n";
+import { Button, Loading, Message, Sheet } from "~/components/ui";
 import { DateTimeField } from "~/components/ui/date";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { dateText } from "~/lib/care-periods/periodDisplay";
 import { upcomingTitle } from "~/lib/appointments/upcomingLabels";
+import { useText } from "~/lib/i18n/useText";
 import { useVisitPrepPreview } from "./useVisitPrepPreview";
+import { VisitPrepLines } from "./VisitPrepLines";
 
 /**
  * Preparing for a visit: where the window starts (the last visit with the
@@ -20,15 +22,19 @@ export function VisitPrepSheet({
   target,
   groupId,
   openAfter,
+  openState,
   onClose,
 }: {
   target: VisitPrepTarget;
   groupId: string;
   /** Open the appointment's page once it's in. */
   openAfter: boolean;
+  /** The page's history state when it's opened (its opener, for its Back). */
+  openState?: object;
   onClose: () => void;
 }) {
   const navigate = useNavigate();
+  const t = useText(visitPrepSheet);
   const prep = useVisitPrepPreview(groupId, target.id);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -38,15 +44,16 @@ export function VisitPrepSheet({
   const insert = async () => {
     if (busy) return;
     setBusy(true);
+    setError(null);
     const problem = await prep.insert();
     setBusy(false);
     if (problem) return setError(problem);
     onClose();
-    if (openAfter) void navigate(appUrls.entry(groupId, target.id));
+    if (openAfter) void navigate(appUrls.entry(groupId, target.id), { state: openState });
   };
 
   return (
-    <Sheet isOpen onOpenChange={(open) => !open && onClose()} title={`Prepare for ${title}`}>
+    <Sheet guardChanges isOpen onOpenChange={(open) => !open && onClose()} title={t("title", { title })}>
       <form
         className="space-y-3"
         data-visit-prep-sheet=""
@@ -57,13 +64,17 @@ export function VisitPrepSheet({
       >
         {found && timeZone ? (
           <>
-            <p className="text-base-content/70 text-sm" data-visit-window>
+            <p className="text-muted text-sm" data-visit-window>
               {found.lastVisit
-                ? `From the last visit: ${upcomingTitle({ kind: "event", title: found.lastVisit.title })}, ${dateText(found.lastVisit.occurredAt, timeZone, prep.now)}.`
-                : "No earlier visit with these providers: the last 30 days."}
+                ? t("fromLastVisit", {
+                    visit: upcomingTitle({ kind: "event", title: found.lastVisit.title }),
+                    date: dateText(found.lastVisit.occurredAt, timeZone, prep.now),
+                  })
+                : t("noEarlierVisit")}
             </p>
             <DateTimeField
-              label="Start from"
+              label={t("startFrom")}
+              required
               defaultValue={found.from}
               max={prep.now.toISOString()}
               timeZone={timeZone}
@@ -74,7 +85,7 @@ export function VisitPrepSheet({
             />
           </>
         ) : (
-          <p className="text-base-content/70 text-sm">Reading what happened…</p>
+          <Loading label={t("reading")} />
         )}
 
         <section
@@ -82,56 +93,25 @@ export function VisitPrepSheet({
           className="rounded-box border-base-300 bg-base-200/40 max-h-[50vh] overflow-y-auto border p-3"
           data-visit-prep-preview=""
         >
-          <h3 id="visit-prep-preview" className="text-base-content/70 mb-1 text-xs font-semibold uppercase">
-            Preview
+          <h3 id="visit-prep-preview" className="text-muted mb-1 text-xs font-semibold uppercase">
+            {t("preview")}
           </h3>
-          {prep.lines ? <SectionPreview lines={prep.lines} /> : <p className="text-sm">…</p>}
+          {prep.lines ? <VisitPrepLines lines={prep.lines} /> : <p className="text-sm">…</p>}
         </section>
 
-        <p className="text-base-content/70 text-sm">
-          It goes at the top of the notes, dated. Nothing already there changes.
-        </p>
-        {error && (
-          <p role="alert" className="text-error text-sm">
-            {error}
-          </p>
-        )}
-        <button type="submit" className="btn btn-primary btn-block" disabled={busy || !prep.lines}>
-          {busy ? "Inserting…" : "Insert into the notes"}
-        </button>
+        <p className="text-muted text-sm">{t("notes")}</p>
+        {error && <Message tone="error">{error}</Message>}
+        <Button
+          type="submit"
+          variant="primary"
+          block
+          busy={busy}
+          busyLabel={t("inserting")}
+          disabled={!prep.lines}
+        >
+          {t("insert")}
+        </Button>
       </form>
     </Sheet>
-  );
-}
-
-/** The section's lines as they'll read in the notes: the heading, subheadings and their bullets. */
-function SectionPreview({ lines }: { lines: NoteSectionLine[] }) {
-  const blocks: { key: number; line: NoteSectionLine; bullets: string[] }[] = [];
-  for (const [i, line] of lines.entries()) {
-    const last = blocks.at(-1);
-    if (line.style === "bullet" && last) last.bullets.push(line.text);
-    else blocks.push({ key: i, line, bullets: [] });
-  }
-  return (
-    <div className="space-y-1.5 text-sm">
-      {blocks.map(({ key, line, bullets }) => (
-        <div key={key}>
-          {line.style === "heading" ? (
-            <p className="font-semibold">{line.text}</p>
-          ) : line.style === "subheading" ? (
-            <p className="font-medium">{line.text}</p>
-          ) : (
-            <p>{line.text}</p>
-          )}
-          {bullets.length > 0 && (
-            <ul className="list-disc ps-5">
-              {bullets.map((text, i) => (
-                <li key={i}>{text}</li>
-              ))}
-            </ul>
-          )}
-        </div>
-      ))}
-    </div>
   );
 }

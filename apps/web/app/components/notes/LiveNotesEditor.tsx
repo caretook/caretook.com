@@ -1,24 +1,45 @@
 import type { Editor } from "@tiptap/react";
 import type { Ref } from "react";
 import type { BindNoteDocOptions, NoteDocParts } from "~/lib/live-notes/notes.sync";
-import type { MentionFromGroup, MentionProvider } from "~/lib/providers/mentionOptions";
+import type { MentionFromGroup, MentionMember, MentionProvider } from "~/lib/providers/mentionOptions";
 import type { ImportSource } from "~/lib/providers/providerImport";
-import type { MentionAddResult } from "./useMentionPopup";
+import type { NoteFullScreenOptions } from "./NoteFullScreen";
+import type { MentionAddResult, MentionKind } from "./useMentionPopup";
 
-import { NOTE_FRAGMENT } from "@caretook/data/schema";
+import { entryWords } from "@caretook/data/i18n";
 import Collaboration from "@tiptap/extension-collaboration";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { Bold, Heading2, Italic, List, ListOrdered } from "lucide-react";
+import { Bold, Heading2, ImagePlus, Italic, List, ListOrdered, Maximize2, Minimize2 } from "lucide-react";
 import { useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { Button, EmptyState, IconButton, Message, TITLE_SECTION } from "~/components/ui";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
 import { bindNoteDoc, createNoteDoc } from "~/lib/live-notes/notes.sync";
 import { useOtherGroupProviders } from "~/lib/providers/otherGroupProviders.sync";
 import { createProvider, importProviders } from "~/lib/providers/providers.sync";
+import { useOnline } from "~/lib/sync/useOnline";
 import { MentionTargets } from "./MentionChip";
 import { MentionPopup, mentionOptionId } from "./MentionPopup";
+import { NoteFullScreen } from "./NoteFullScreen";
+import { NotePhoto, NotePhotoOwner } from "./NotePhoto";
 import { ProviderMention, useMentionPopup } from "./useMentionPopup";
+import { NOTE_FRAGMENT, NOTE_PHOTO_NODE } from "@caretook/data/domain";
+
+/** The bar above the text: the toolbar, and the full-screen button. */
+const BAR = "border-base-300 bg-(--color-field)/95 sticky z-10 border-b p-1 backdrop-blur";
+
+/** On the page: the bar's corners, and it sticks under the /app header (full screen fills the screen, square, at its top). */
+const ROUNDED = "rounded-t-box top-(--app-header-h)";
+
+/** Full screen: the bar clear of a notch (top and sides), the text clear of the sides and home bar. */
+const SAFE_BAR =
+  "pt-[max(0.25rem,env(safe-area-inset-top))] pr-[max(0.25rem,env(safe-area-inset-right))] pl-[max(0.25rem,env(safe-area-inset-left))]";
+const SAFE_TEXT =
+  "pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]";
 
 const NO_PROVIDERS: readonly MentionProvider[] = [];
+const NO_MEMBERS: readonly MentionMember[] = [];
 
 /** What a page can do with the editor it shows. */
 export type LiveNotesEditorHandle = {
@@ -43,6 +64,31 @@ export type LiveNotesEditorHandle = {
  * lists the user's other groups' matches under "From <group>"; a pick copies
  * the provider here and mentions the copy: through `onImport` when given
  * (the entry page imports and links), else `importProviders` (no link).
+ * With `members` (the group's current members), the popup also lists
+ * matching members after the providers; a pick inserts a mention with the
+ * member's user id and calls `onMention` with it and "member". Their chips
+ * show the current name and open nothing; a former member's is greyed.
+ * `linkMentions={false}` shows the chips as names, not links (the easy
+ * roles, who can't open a provider's page). `mentionPopup={false}` keeps
+ * the chips but offers no popup (a writer who can't add providers).
+ *
+ * Photos: every document can hold them (a `notePhoto` line, the file's
+ * id), shown as the file's preview when it is one of the entry's files on
+ * this device (the document's id is the entry's), opening its sheet; else a
+ * photo-icon line. With `onAddPhoto`, writers get an add-photo button
+ * (disabled offline) that awaits it and places the returned file's photo at
+ * the cursor (nothing on null).
+ *
+ * `fullScreen` (the entry page) adds an "Open full screen" button, readers
+ * included: the same editor moves into a modal over the page, edge to edge,
+ * its bar headed by the given `title` and `aside` (B-962; on the page the
+ * bar has no title, the page has its heading); the button again or Escape
+ * brings it back, focus on the button.
+ *
+ * Without `canWrite`, on the page, it reads as plain text: no box around it
+ * (`data-note-plain`), the full-screen button alone above the text's end,
+ * and "No text yet" in place of an empty document. Full screen looks the
+ * same for everyone.
  */
 export function LiveNotesEditor({
   label,
@@ -53,22 +99,38 @@ export function LiveNotesEditor({
   onMention,
   onAdd,
   onImport,
+  linkMentions = true,
+  mentionPopup = true,
+  fullScreen,
+  members,
+  onAddPhoto,
   ...options
 }: BindNoteDocOptions & {
   label: string;
   initial: NoteDocParts;
   /** The group's providers, for mention chips and the `@` popup. Without them, chips show the typed name. */
   providers?: readonly MentionProvider[];
-  /** Called with a provider's id when a writer picks one in the `@` popup. */
-  onMention?: (providerId: string) => void;
+  /** Called with the pick's id (a provider's, or a member's user id) and its kind when a writer picks one in the `@` popup. */
+  onMention?: (id: string, kind: MentionKind) => void;
+  /** The group's current members, for the popup's "Members" section and their chips. Without them, no section. */
+  members?: readonly MentionMember[];
   /** Adds the popup's typed name as a provider (and does any linking). Defaults to a clinician in this group. */
   onAdd?: (name: string) => Promise<MentionAddResult>;
   /** Copies a "From <group>" pick here (and does any linking). Defaults to an import into this group. */
   onImport?: (choice: MentionFromGroup, source: readonly ImportSource[]) => Promise<MentionAddResult>;
+  /** Whether mention chips link to the provider's page (default true). */
+  linkMentions?: boolean;
+  /** Whether a writer gets the `@` popup (default true); chips show either way. */
+  mentionPopup?: boolean;
   /** Put the cursor in the document on open (a writer starting a new entry). */
   autofocus?: boolean;
   ref?: Ref<LiveNotesEditorHandle>;
+  /** Offer a full-screen view, headed by its `title`. */
+  fullScreen?: NoteFullScreenOptions;
+  /** Adds a photo as the entry's file: its id to place in the note, or null for none. */
+  onAddPhoto?: () => Promise<string | null>;
 }) {
+  const t = useText(entryWords);
   const { db, documentId, groupId, canWrite, ensureSaved } = options;
   // One Y.Doc for the component's lifetime, holding what the loader read,
   // so the editor opens with the text instead of filling in afterwards.
@@ -91,18 +153,26 @@ export function LiveNotesEditor({
   // through a ref, because ProseMirror re-reads them on each update.
   const canWriteRef = useRef(canWrite);
 
-  const others = useOtherGroupProviders({ userId: db.userId, groupId, enabled: canWrite && !!providers });
+  const popup = canWrite && mentionPopup && !!providers;
+  const others = useOtherGroupProviders({ userId: db.userId, groupId, enabled: popup });
   const mentions = useMentionPopup({
     providers: providers ?? NO_PROVIDERS,
-    enabled: canWrite && !!providers,
+    enabled: popup,
     onMention,
     onAdd: onAdd ?? ((name) => createProvider(db, groupId, { type: "clinician", name })),
     others,
     onImport: onImport ?? ((choice, source) => importInto(db, groupId, choice, source)),
+    members,
   });
+  const photoOwner = useMemo(() => ({ groupId, entryId: documentId }), [groupId, documentId]);
   const targets = useMemo(
-    () => ({ groupId, providers: new Map((providers ?? NO_PROVIDERS).map((p) => [p.id, p])) }),
-    [groupId, providers],
+    () => ({
+      groupId,
+      providers: new Map((providers ?? NO_PROVIDERS).map((p) => [p.id, p])),
+      members: new Map((members ?? NO_MEMBERS).map((m) => [m.userId, m])),
+      links: linkMentions,
+    }),
+    [groupId, providers, members, linkMentions],
   );
 
   const editor = useEditor({
@@ -116,6 +186,8 @@ export function LiveNotesEditor({
       Collaboration.configure({ document: doc, field: NOTE_FRAGMENT }),
       // Always in the schema, so a document with mentions opens anywhere.
       ProviderMention.configure({ suggestion: mentions.suggestion }),
+      // Always in the schema too: an editor without it deletes a placed photo for everyone.
+      NotePhoto,
     ],
     editorProps: {
       attributes: () => ({
@@ -123,7 +195,9 @@ export function LiveNotesEditor({
         "aria-multiline": "true",
         role: "textbox",
         ...(canWriteRef.current ? {} : { "aria-readonly": "true" }),
-        class: "live-notes min-h-[50vh] px-4 py-3 outline-none",
+        // Plain by CSS, from the frame: these are read only on an editor update, and the role is live.
+        class:
+          "live-notes min-h-[50vh] px-4 py-3 outline-none in-data-note-plain:min-h-0 in-data-note-plain:p-0",
       }),
     },
   });
@@ -134,6 +208,21 @@ export function LiveNotesEditor({
     canWriteRef.current = canWrite;
     if (editor && editor.isEditable !== canWrite) editor.setEditable(canWrite);
   }, [editor, canWrite]);
+
+  // Full screen moves the frame, not the editor: its document and selection stay.
+  const [full, setFull] = useState(false);
+  // A note you can't edit has no box on the page.
+  const plain = !canWrite && !full;
+  // Read from `editor`, not the selector's argument: that is null until the first transaction after
+  // the editor is made, and a document nobody touches has none. Null: no editor yet.
+  const isEmpty = useEditorState({ editor, selector: () => editor?.isEmpty ?? null });
+  const toggle = useRef<HTMLButtonElement>(null);
+  const wasFull = useRef(false);
+  useEffect(() => {
+    // Back on the page: focus returns to the button that left it.
+    if (wasFull.current && !full) toggle.current?.focus();
+    wasFull.current = full;
+  }, [full]);
 
   // The text box points at the open popup and its highlighted option (focus stays in the text).
   const { id: popupId, options: shown, active } = mentions.popup;
@@ -149,19 +238,82 @@ export function LiveNotesEditor({
     }
   }, [editor, popupId, shown, active]);
 
-  return (
-    <div className="rounded-box border-base-300 bg-base-100 border">
-      {canWrite && editor && <Toolbar editor={editor} />}
+  const toolbar = canWrite && editor && (
+    <Toolbar editor={editor} bare={!!fullScreen} onAddPhoto={onAddPhoto} />
+  );
+  const frame = (
+    <div
+      className={
+        plain
+          ? undefined
+          : `bg-(--color-field) ${full ? "min-h-0 flex-1 overflow-y-auto" : "rounded-box border-base-300 border"}`
+      }
+      data-note-plain={plain ? "" : undefined}
+    >
+      {fullScreen && full ? (
+        // Wide: one row (title, avatars, toolbar, Exit). Phone: the toolbar on its own row below.
+        <div className={`${BAR} ${SAFE_BAR} top-0 flex flex-wrap items-center gap-1`} data-note-bar="">
+          <h2 className={`${TITLE_SECTION} order-1 min-w-0 flex-1 truncate px-2`}>{fullScreen.title}</h2>
+          {fullScreen.aside && <div className="order-2 flex shrink-0 items-center">{fullScreen.aside}</div>}
+          {toolbar && <div className="order-4 basis-full sm:order-3 sm:basis-auto">{toolbar}</div>}
+          <IconButton
+            ref={toggle}
+            label={t("editor.exitFullScreen")}
+            icon={Minimize2}
+            onPress={() => setFull(false)}
+            className="order-3 sm:order-4"
+            data-note-full-screen-toggle=""
+          />
+        </div>
+      ) : fullScreen ? (
+        // Plain and empty (or not read yet): nothing to open.
+        (!plain || isEmpty === false) && (
+          <div className={`${plain ? "" : `${BAR} ${ROUNDED} `}flex items-center gap-1`} data-note-bar="">
+            <div className="min-w-0 flex-1">{toolbar}</div>
+            <IconButton
+              ref={toggle}
+              label={t("editor.openFullScreen")}
+              icon={Maximize2}
+              haspopup="dialog"
+              onPress={() => setFull(true)}
+              data-note-full-screen-toggle=""
+            />
+          </div>
+        )
+      ) : (
+        toolbar
+      )}
+      {plain && isEmpty && <EmptyState data-note-empty="">{t("editor.empty")}</EmptyState>}
       <MentionTargets value={targets}>
-        <EditorContent editor={editor} />
+        <NotePhotoOwner value={photoOwner}>
+          {/* Hidden while plain and empty, never unmounted: text arriving from someone else shows. */}
+          <EditorContent
+            editor={editor}
+            className={full ? SAFE_TEXT : undefined}
+            hidden={plain && isEmpty === true}
+          />
+        </NotePhotoOwner>
       </MentionTargets>
       <MentionPopup popup={mentions.popup} />
       {mentions.error && (
-        <p role="alert" className="text-error border-base-300 border-t px-4 py-2 text-sm">
+        <Message tone="error" className="border-base-300 border-t px-4 py-2">
           {mentions.error}
-        </p>
+        </Message>
       )}
     </div>
+  );
+  if (!fullScreen) return frame;
+  return (
+    <NoteFullScreen
+      open={full}
+      title={fullScreen.title}
+      onOpen={() => {
+        if (canWriteRef.current) editor?.commands.focus();
+      }}
+      onClose={() => setFull(false)}
+    >
+      {frame}
+    </NoteFullScreen>
   );
 }
 
@@ -175,13 +327,20 @@ const importInto = async (
   const res = await importProviders(db, groupId, source, [choice.id]);
   if (!res.ok) return res;
   const [result] = res.results;
-  return result
-    ? { ok: true, id: result.id }
-    : { ok: false, error: "That provider is gone from the other group." };
+  return result ? { ok: true, id: result.id } : { ok: false, error: textOf(entryWords)("mentions.gone") };
 };
 
 /** Formatting buttons. Kept small: these are working notes, not documents. */
-function Toolbar({ editor }: { editor: Editor }) {
+function Toolbar({
+  editor,
+  bare,
+  onAddPhoto,
+}: {
+  editor: Editor;
+  /** Inside the full-screen bar, which owns the edge. */ bare: boolean;
+  onAddPhoto: (() => Promise<string | null>) | undefined;
+}) {
+  const t = useText(entryWords);
   const state = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
@@ -194,23 +353,33 @@ function Toolbar({ editor }: { editor: Editor }) {
   });
 
   const buttons = [
-    { key: "bold", label: "Bold", Icon: Bold, run: () => editor.chain().focus().toggleBold().run() },
-    { key: "italic", label: "Italic", Icon: Italic, run: () => editor.chain().focus().toggleItalic().run() },
+    {
+      key: "bold",
+      label: t("editor.bold"),
+      Icon: Bold,
+      run: () => editor.chain().focus().toggleBold().run(),
+    },
+    {
+      key: "italic",
+      label: t("editor.italic"),
+      Icon: Italic,
+      run: () => editor.chain().focus().toggleItalic().run(),
+    },
     {
       key: "heading",
-      label: "Heading",
+      label: t("editor.heading"),
       Icon: Heading2,
       run: () => editor.chain().focus().toggleHeading({ level: 2 }).run(),
     },
     {
       key: "bulletList",
-      label: "Bulleted list",
+      label: t("editor.bulletList"),
       Icon: List,
       run: () => editor.chain().focus().toggleBulletList().run(),
     },
     {
       key: "orderedList",
-      label: "Numbered list",
+      label: t("editor.orderedList"),
       Icon: ListOrdered,
       run: () => editor.chain().focus().toggleOrderedList().run(),
     },
@@ -219,23 +388,57 @@ function Toolbar({ editor }: { editor: Editor }) {
   return (
     <div
       role="toolbar"
-      aria-label="Formatting"
-      className="border-base-300 bg-base-100/95 sticky top-0 z-10 flex gap-1 rounded-t-box border-b p-1 backdrop-blur"
+      aria-label={t("editor.toolbar")}
+      className={bare ? "flex gap-1" : `${BAR} ${ROUNDED} flex gap-1`}
     >
       {buttons.map(({ key, label, Icon, run }) => (
-        <button
+        <Button
           key={key}
-          type="button"
-          aria-label={label}
-          aria-pressed={state[key]}
+          label={label}
+          icon={Icon}
+          size="sm"
+          pressed={state[key]}
           // Keep the editor's selection: a toolbar tap shouldn't blur it.
           onMouseDown={(e) => e.preventDefault()}
           onClick={run}
-          className={`btn btn-ghost btn-sm btn-square ${state[key] ? "btn-active" : ""}`}
-        >
-          <Icon className="size-4" aria-hidden="true" />
-        </button>
+        />
       ))}
+      {onAddPhoto && <AddPhoto editor={editor} onAddPhoto={onAddPhoto} />}
     </div>
+  );
+}
+
+/**
+ * Places a photo where the cursor is: awaits `onAddPhoto` (the page's picker
+ * and upload), then inserts the photo with the file's id at the selection as
+ * it is then (Yjs maps it through others' edits meanwhile). Adding needs a
+ * connection, so offline it is disabled, as the profile's Add is.
+ */
+function AddPhoto({ editor, onAddPhoto }: { editor: Editor; onAddPhoto: () => Promise<string | null> }) {
+  const t = useText(entryWords);
+  const online = useOnline();
+  const [busy, setBusy] = useState(false);
+  const add = async () => {
+    setBusy(true);
+    try {
+      const id = await onAddPhoto();
+      if (!id || editor.isDestroyed) return;
+      editor.chain().focus().insertContent({ type: NOTE_PHOTO_NODE, attrs: { id } }).run();
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Button
+      label={t("editor.addPhoto")}
+      icon={ImagePlus}
+      size="sm"
+      // Not a toggle, but among them: the toggles' off look (outlined), so the bar reads as one set.
+      variant="outlined"
+      disabled={!online || busy}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => void add()}
+      data-add-photo=""
+    />
   );
 }

@@ -1,10 +1,21 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { BRAND } from "../../../components/brand/name";
 
+import { content as about } from "../about/content";
+import { contentEs as aboutEs } from "../about/content.es";
+import * as aboutRoute from "../about/route";
+import { content as contact } from "../contact/content";
+import { content as faq } from "../faq/content";
+import { content as features } from "../features/content";
+import { homeContent } from "../home/content";
 import {
   DEFAULT_OG_IMAGE,
   DEFAULT_SITE_URL,
   marketingMeta,
   organizationJsonLd,
+  pageMeta,
   pageTitle,
   resolveSiteUrl,
   siteUrlFrom,
@@ -43,6 +54,55 @@ describe("pageTitle", () => {
   it("adds the site name unless the title has it", () => {
     expect(pageTitle("Features")).toBe("Features · Caretook");
     expect(pageTitle("Caretook: keep track")).toBe("Caretook: keep track");
+  });
+
+  it("gives home the tagline and every other page its own name", () => {
+    expect(pageTitle(homeContent.meta.title)).toBe(`${BRAND.name}: ${BRAND.tagline}`);
+    for (const page of [features, faq, about, contact])
+      expect(pageTitle(page.meta.title)).toBe(`${page.meta.title} · ${BRAND.name}`);
+  });
+
+  it("gives home, features, FAQ and About a description of a sane length that names Caretook", () => {
+    for (const page of [homeContent, features, faq, about]) {
+      const { description } = page.meta;
+      expect(description).toMatch(/caretook/i);
+      expect(description.length).toBeGreaterThan(80);
+      expect(description.length).toBeLessThanOrEqual(200);
+      expect(description).not.toMatch(/care notebook/i);
+    }
+  });
+});
+
+describe("the share image", () => {
+  const { name, tagline } = BRAND;
+  const { descriptor } = homeContent.hero.lockup;
+  const publicFile = (path: string) =>
+    readFileSync(fileURLToPath(new URL(`../../../../public${path}`, import.meta.url)));
+
+  it("has the lockup as its alt text", () => {
+    expect(DEFAULT_OG_IMAGE.alt).toBe(`${name}. ${tagline} ${descriptor}`);
+  });
+
+  it("is drawn from an SVG source that says the same words", () => {
+    const svg = publicFile(DEFAULT_OG_IMAGE.path.replace(/\.png$/, ".svg")).toString("utf8");
+    const words = [...svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((m) => m[1]);
+    // The descriptor is too long for one line: it's drawn as two, between the
+    // tagline and the site's address.
+    expect(words.slice(0, 2)).toEqual([name, tagline]);
+    expect(words.slice(2, -1)).toHaveLength(2);
+    expect(words.slice(2, -1).join(" ")).toBe(descriptor);
+    expect(words.at(-1)).toBe("caretook.com");
+    expect(svg).toContain(`viewBox="0 0 ${DEFAULT_OG_IMAGE.width} ${DEFAULT_OG_IMAGE.height}"`);
+  });
+
+  it("is a PNG of the size the tags give", () => {
+    const png = publicFile(DEFAULT_OG_IMAGE.path);
+    expect(png.subarray(1, 4).toString("latin1")).toBe("PNG");
+    // The IHDR chunk: width then height, big-endian, from byte 16.
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([
+      DEFAULT_OG_IMAGE.width,
+      DEFAULT_OG_IMAGE.height,
+    ]);
   });
 });
 
@@ -109,5 +169,54 @@ describe("marketingMeta", () => {
   it("emits each tag once", () => {
     const keys = tags.map((t) => JSON.stringify([t.title, t.name, t.property, t.rel]));
     expect(new Set(keys).size).toBe(keys.length);
+  });
+});
+
+describe("a page's languages in its head", () => {
+  const siteUrl = "https://caretook.com";
+  const head = (page: Parameters<typeof pageMeta>[0], language: "en" | "es") =>
+    marketingMeta({ title: "t", description: "d", siteUrl, ...pageMeta(page, language) }) as Tag[];
+  const alternates = (tags: Tag[]) =>
+    Object.fromEntries(
+      tags.filter((t) => t.rel === "alternate").map((t) => [String(t.hrefLang), t.href] as const),
+    );
+  const canonical = (tags: Tag[]) => tags.filter((t) => t.rel === "canonical").map((t) => t.href);
+
+  it("gives a page with Spanish the en, es and x-default alternates, and its own canonical in each language", () => {
+    const both = { en: `${siteUrl}/about`, es: `${siteUrl}/es/about`, "x-default": `${siteUrl}/about` };
+    const english = head("about", "en");
+    const spanish = head("about", "es");
+    expect(alternates(english)).toEqual(both);
+    expect(alternates(spanish)).toEqual(both);
+    expect(canonical(english)).toEqual([`${siteUrl}/about`]);
+    expect(canonical(spanish)).toEqual([`${siteUrl}/es/about`]);
+    expect(content(spanish, "property", "og:url")).toBe(`${siteUrl}/es/about`);
+    expect(content(english, "property", "og:locale")).toBe("en_US");
+    expect(content(spanish, "property", "og:locale")).toBe("es_LA");
+    expect(content(spanish, "property", "og:locale:alternate")).toBe("en_US");
+  });
+
+  it("gives a page in one language no alternates", () => {
+    const tags = marketingMeta({
+      title: "Notes",
+      description: "A page with no translation.",
+      path: "/notes",
+      siteUrl,
+      alternates: [{ language: "en", path: "/notes" }],
+    });
+    expect(alternates(tags)).toEqual({});
+    expect(find(tags, "property", "og:locale:alternate")).toBeUndefined();
+    expect(canonical(tags)).toEqual([`${siteUrl}/notes`]);
+  });
+
+  it("follows the route: About's /es/ route has the Spanish title and address", () => {
+    const meta = (id: string) =>
+      aboutRoute.meta({ matches: [{ id: "marketing", loaderData: { siteUrl } }, { id }] } as never) as Tag[];
+    const spanish = meta("es/about");
+    expect(find(spanish, "title", pageTitle(aboutEs.meta.title))).toBeTruthy();
+    expect(canonical(spanish)).toEqual([`${siteUrl}/es/about`]);
+    const english = meta("routes/marketing/about/route");
+    expect(find(english, "title", pageTitle(about.meta.title))).toBeTruthy();
+    expect(canonical(english)).toEqual([`${siteUrl}/about`]);
   });
 });

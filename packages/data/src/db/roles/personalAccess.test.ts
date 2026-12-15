@@ -7,7 +7,7 @@ import {
   schemaTables,
 } from ".";
 
-// Personal access without the secrets (hosting slice 9, B-159): the list
+// Personal access without the secrets (B-159): the list
 // covers every secret-looking table and column in the Drizzle schema, and
 // the grants and revokes it makes.
 
@@ -18,16 +18,26 @@ describe("PERSONAL_ACCESS_EXCLUDED", () => {
 
   it("keeps out the auth tables, the rate limits and the invites' tokens", () => {
     const { tables, columns } = personalAccessGrants(schemaTables());
-    for (const table of ["account", "session", "verification", "jwks", "rate_limit", "rate_limit_hit"]) {
+    for (const table of [
+      "account",
+      "session",
+      "verification",
+      "jwks",
+      "two_factor",
+      "rate_limit",
+      "rate_limit_hit",
+    ]) {
       expect(tables).not.toContain(table);
       expect(columns[table]).toBeUndefined();
     }
     expect(columns.care_group_invite).toContain("status");
     expect(columns.care_group_invite).not.toContain("token_hash");
     expect(columns.care_group_invite).not.toContain("token_ciphertext");
-    expect(tables).toEqual(
-      expect.arrayContaining(["care_group", "timeline_entry", "user", "admin_audit_log"]),
-    );
+    expect(schemaTables().user).toContain("two_factor_enabled");
+    expect(tables).not.toContain("user");
+    expect(columns.user).toContain("email");
+    expect(columns.user).not.toContain("two_factor_enabled");
+    expect(tables).toEqual(expect.arrayContaining(["care_group", "timeline_entry", "admin_audit_log"]));
   });
 
   it("fails on a new secret-looking column or table, and on a stale entry", () => {
@@ -63,19 +73,19 @@ describe("personalAccessSql", () => {
   };
 
   it("grants whole tables and column lists, and revokes exactly those", () => {
-    const sql = personalAccessSql("staff_pat", {
+    const sql = personalAccessSql("staff_robin", {
       ...TABLES,
       care_group_invite: ["id", "token_hash", "token_ciphertext", "status"],
     });
     expect(sql.grant).toEqual([
-      `REVOKE ALL ON ALL TABLES IN SCHEMA public FROM "staff_pat"`,
-      `GRANT SELECT ON "note", "invite" TO "staff_pat"`,
-      `GRANT SELECT ("id", "status") ON "care_group_invite" TO "staff_pat"`,
+      `REVOKE ALL ON ALL TABLES IN SCHEMA public FROM "staff_robin"`,
+      `GRANT SELECT ON "note", "invite" TO "staff_robin"`,
+      `GRANT SELECT ("id", "status") ON "care_group_invite" TO "staff_robin"`,
     ]);
     expect(sql.revoke).toEqual([
-      `REVOKE SELECT ("id", "status") ON "care_group_invite" FROM "staff_pat"`,
-      `REVOKE SELECT ON "note", "invite" FROM "staff_pat"`,
-      `REVOKE ALL ON ALL TABLES IN SCHEMA public FROM "staff_pat"`,
+      `REVOKE SELECT ("id", "status") ON "care_group_invite" FROM "staff_robin"`,
+      `REVOKE SELECT ON "note", "invite" FROM "staff_robin"`,
+      `REVOKE ALL ON ALL TABLES IN SCHEMA public FROM "staff_robin"`,
     ]);
   });
 });

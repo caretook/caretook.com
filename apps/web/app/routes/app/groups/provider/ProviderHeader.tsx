@@ -1,11 +1,14 @@
 import type { ReactNode } from "react";
 import type { LocalProvider, ProviderRow } from "~/lib/providers/providers.sync";
 
+import { labelWords, providerParts, providerShell, shellText } from "@caretook/data/i18n";
+import { providerType } from "@caretook/data/labels/providers";
 import { Link } from "react-router";
 import { PROVIDER_TYPE_ICONS } from "~/components/providers";
-import { Badge, DetailHeader, STATUS_TONE } from "~/components/ui";
+import { Badge, DetailHeader, LINK, STATUS_TONE } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { PROVIDER_TYPE_META } from "~/lib/providers/providerDirectory";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { useLiveQuery } from "~/lib/sync";
 import { providerQuery, toProvider } from "~/lib/providers/providers.sync";
 
@@ -16,17 +19,23 @@ const NO_ROWS: ProviderRow[] = [];
  * Primary or Past badge, and its type, specialty and practice (a link).
  *
  * - `editors`: who is editing the notes now (avatars).
- * - `actions`: Copy to another group and Edit, for writers.
+ * - `actions`: Edit and a ⋯ menu (`ProviderActions`), for writers.
+ * - `tags`: its tags (`QuickTags`), under the details (chips for every role).
  */
 export function ProviderHeader({
   provider,
   editors,
   actions,
+  tags,
 }: {
   provider: LocalProvider;
   editors?: ReactNode;
   actions?: ReactNode;
+  tags?: ReactNode;
 }) {
+  const parts = useText(providerParts);
+  const shell = useText(providerShell);
+  const words = useWords();
   const past = provider.status === "past";
   return (
     <DetailHeader
@@ -36,20 +45,23 @@ export function ProviderHeader({
       titleProps={{ "data-provider-name": "" }}
       badges={
         provider.isPrimary && !past ? (
-          <Badge tone={STATUS_TONE.current}>Primary</Badge>
+          <Badge tone={STATUS_TONE.current}>{parts("primary")}</Badge>
         ) : (
-          past && <Badge tone={STATUS_TONE.past}>Past</Badge>
+          past && <Badge tone={STATUS_TONE.past}>{shell("past")}</Badge>
         )
       }
       details={
         <>
-          {[PROVIDER_TYPE_META[provider.type].label, provider.specialty].filter(Boolean).join(" · ")}
+          {[labelWords({ providerType }, provider.type, words), provider.specialty]
+            .filter(Boolean)
+            .join(" · ")}
           {provider.practiceId && (
             <>
               {" · "}
               <PracticeLink groupId={provider.groupId} practiceId={provider.practiceId} />
             </>
           )}
+          {tags}
         </>
       }
       editors={editors}
@@ -58,21 +70,22 @@ export function ProviderHeader({
   );
 }
 
-/** The clinician's practice, linking to its page; greyed and unlinked once it's deleted. */
+/** The clinician's practice, linking to its page; greyed "Removed provider", unlinked, once it's deleted. */
 function PracticeLink({ groupId, practiceId }: { groupId: string; practiceId: string }) {
+  const t = useText(shellText);
   const query = providerQuery(practiceId);
   const rows = useLiveQuery<ProviderRow>(query.sql, query.params, NO_ROWS);
   const practice = rows[0] ? toProvider(rows[0]) : null;
   if (!practice || practice.groupId !== groupId) return null;
   if (practice.deletedAt) {
     return (
-      <span className="text-base-content/50 whitespace-nowrap" data-practice>
-        {practice.name} (removed)
+      <span className="text-faint whitespace-nowrap" data-practice>
+        {t("removedProvider")}
       </span>
     );
   }
   return (
-    <Link to={appUrls.provider(groupId, practice.id)} className="link whitespace-nowrap" data-practice>
+    <Link to={appUrls.provider(groupId, practice.id)} className={`${LINK} whitespace-nowrap`} data-practice>
       {practice.name}
     </Link>
   );

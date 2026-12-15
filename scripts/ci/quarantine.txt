@@ -1,0 +1,7 @@
+# The quarantine: flaky tests, skipped everywhere except a CI run's quarantine step
+# (CARETOOK_QUARANTINE=run), which can't fail the run. `risa ci` writes it, as
+# a locked commit onto dev, and removes an entry once its item is done.
+#
+# One test per line, three tab-separated fields:
+# <repo-relative test file><TAB><full test name><TAB><backlog item>
+apps/web/app/routes/app/groups/entry/entryDraftNavigation.browser.test.tsx	a change made while the draft's first save is held a change made while that change is written	B-2227

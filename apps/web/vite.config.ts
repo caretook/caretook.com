@@ -1,6 +1,12 @@
+import { readFileSync } from "node:fs";
+import { basename, resolve } from "node:path";
+
 import { reactRouter } from "@react-router/dev/vite";
 import tailwindcss from "@tailwindcss/vite";
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig, type Plugin, type Rolldown } from "vite";
+
+import { clientChunks as lucideChunks } from "../../scripts/build/chunks.mjs";
+import { TEXT_CHUNK, textImportersOf } from "../../scripts/build/manifest.mjs";
 
 // Server-side env for dev and builds: apps/web/.env (auth), then
 // packages/data/.env (DATABASE_URL), so there's one copy of each value. Real
@@ -19,7 +25,8 @@ if (!process.env.VITEST) {
 }
 
 // The bundle budget (scripts/build/) needs to know which source modules each
-// client chunk holds, which Vite's manifest doesn't list: write them beside it.
+// client chunk holds, which Vite's manifest doesn't list: write them beside it,
+// and who imports each English namespace, so a violation can say.
 const chunkModules = (): Plugin => ({
   name: "caretook:chunk-modules",
   apply: "build",
@@ -30,8 +37,66 @@ const chunkModules = (): Plugin => ({
       if (item.type === "chunk") chunks[file] = Object.keys(item.modules);
     }
     this.emitFile({ type: "asset", fileName: ".vite/chunk-modules.json", source: JSON.stringify(chunks) });
+    const importers = textImportersOf(Object.values(chunks).flat(), (id) => this.getModuleInfo(id));
+    this.emitFile({
+      type: "asset",
+      fileName: ".vite/text-importers.json",
+      source: JSON.stringify(importers),
+    });
   },
 });
+
+// The server names a language's text chunks in its response (.server/textPreload.ts),
+// and their hashed names exist only once the client is built. React Router
+// builds the client first: it records them, by chunk name, beside Vite's
+// manifest, and the server build reads that in place of .server/textChunks.ts's
+// empty list. At build, not when serving: a Vercel function has no client files.
+const TEXT_CHUNKS_FILE = ".vite/text-chunks.json";
+const textChunks = (): Plugin => ({
+  name: "caretook:text-chunks",
+  apply: "build",
+  generateBundle(_options, bundle) {
+    if (this.environment.name !== "client") return;
+    const found: Record<string, string[]> = {};
+    for (const item of Object.values(bundle)) {
+      if (item.type === "chunk" && TEXT_CHUNK.test(basename(item.fileName)))
+        (found[item.name] ??= []).push(`/${item.fileName}`);
+    }
+    this.emitFile({ type: "asset", fileName: TEXT_CHUNKS_FILE, source: JSON.stringify(found) });
+  },
+  load: {
+    filter: { id: /[\\/]app[\\/]\.server[\\/]textChunks\.ts$/ },
+    handler() {
+      if (this.environment.name === "client") return null;
+      const { root, environments } = this.environment.getTopLevelConfig();
+      const client = environments.client;
+      if (!client) throw new Error("no client build to read the text chunks of");
+      const file = resolve(root, client.build.outDir, TEXT_CHUNKS_FILE);
+      // Missing, the build fails: the client build always writes it first.
+      return `export const TEXT_CHUNKS = ${readFileSync(file, "utf8")};`;
+    },
+  },
+});
+
+// Native has no marketing pages, so an unused marketing import (AuthCard's
+// header, dropped there) must take the site's links and words with it: no
+// marketing module does anything on load, and Rolldown can't tell by itself.
+const dropMarketing = (): Plugin => ({
+  name: "caretook:drop-marketing",
+  apply: () => process.env.BUILD_TARGET === "native",
+  transform: {
+    filter: { id: /[\\/]routes[\\/]marketing[\\/]/ },
+    handler: () => ({ moduleSideEffects: false }),
+  },
+});
+
+// Client chunk groups (B-960, B-966, B-965): React, lucide-react's own code, the
+// icons only the app reaches in two (`icons` for the first /app load,
+// `icons-pages` for the rest; the public pages never load them), the public pages' icons by page, and the first /app load's small
+// helpers in two chunks. The plugins read which icons each module imports and
+// set the entry signatures the helper groups need. The rules and why: scripts/build/chunks.mjs; `pnpm build:budget`
+// checks the shape.
+const clientChunks = lucideChunks<Plugin, Rolldown.CodeSplittingOptions>();
 
 export default defineConfig({
   // VITE_* as usual, plus APP_ENV (staging | production): it's public, and
@@ -41,13 +106,29 @@ export default defineConfig({
   // (build-target.ts's rule, read here directly: Vite's native config loader can't import it.)
   define: {
     "import.meta.env.BUILD_TARGET": JSON.stringify(process.env.BUILD_TARGET === "native" ? "native" : "web"),
+    // The commit this is built from (Vercel's, then GitHub's). Read only in entry.server.tsx, which
+    // puts it in the page: in client code it would rename the hashed files on every commit.
+    "import.meta.env.APP_VERSION": JSON.stringify(
+      (process.env.VERCEL_GIT_COMMIT_SHA || process.env.GITHUB_SHA || "dev").slice(0, 7),
+    ),
   },
   // Component tests (Vitest's `web:components` project) load this config for
   // `~/`, Tailwind, daisyUI and the dedupes, but render routes in React
   // Router's test stub: the framework plugin isn't for tests.
-  plugins: [tailwindcss(), !process.env.VITEST && reactRouter(), chunkModules()],
+  plugins: [
+    tailwindcss(),
+    !process.env.VITEST && reactRouter(),
+    chunkModules(),
+    textChunks(),
+    dropMarketing(),
+    ...clientChunks.plugins,
+  ],
   // The bundle budget reads .vite/manifest.json from the web client build.
   build: { manifest: true },
+  // Both targets' client builds (the server build keeps its default split).
+  environments: {
+    client: { build: { rolldownOptions: { output: { codeSplitting: clientChunks.codeSplitting } } } },
+  },
   // One copy each of yjs (Yjs breaks with two: its `instanceof` checks fail),
   // React, and ProseMirror's packages.
   resolve: {
@@ -70,6 +151,13 @@ export default defineConfig({
   // The editor's packages are pre-bundled up front, in one pass, so yjs is
   // shared rather than copied into each bundle, and opening live notes for
   // the first time doesn't re-optimize (which reloads the page mid-session).
+  // The same goes for the packages the startup scan misses, reached only
+  // later or behind a dynamic import: a late one reloads every open tab,
+  // which drops the sync stream and can mix old and new chunks. They are the
+  // sync's Drizzle driver, the date fields' date library, the repeat rules'
+  // rrule (a dependency of @caretook/data, hence the `>` path) and the
+  // two-factor setup's QR codes. Check with: a late find logs
+  // "dependency optimized: <name>" after the server starts.
   optimizeDeps: {
     exclude: ["@powersync/web"],
     include: [
@@ -80,7 +168,15 @@ export default defineConfig({
       "@tiptap/y-tiptap",
       "@tiptap/extension-mention",
       "@tiptap/suggestion",
+      "@powersync/drizzle-driver",
+      "@internationalized/date",
+      "@caretook/data > rrule",
+      "qrcode",
     ],
   },
+  // A second dev server on this checkout (the phone server, risa.json's
+  // services.web-phone) sets its own VITE_CACHE_DIR, so the two don't rewrite
+  // each other's pre-bundled packages; unset, Vite's default.
+  ...(process.env.VITE_CACHE_DIR && { cacheDir: process.env.VITE_CACHE_DIR }),
   worker: { format: "es" },
 });

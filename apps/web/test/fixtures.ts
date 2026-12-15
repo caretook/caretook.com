@@ -8,17 +8,27 @@ import type {
   SymptomDetails,
   VitalReading,
 } from "@caretook/data/schema";
+import type { EntryRole } from "@caretook/data/domain";
 
 import {
   conditionManagerId,
-  encodeNoteDoc,
+  entryMemberId,
+  entryNeedId,
   entryProviderId,
+  entryTodoId,
+  groupRoleId,
+  recordTagId,
+  tagId,
+  tagKey,
+  tagName,
   medicationConditionId,
-  noteDocFromText,
+  seriesRoleId,
+  symptomTypeRow,
 } from "@caretook/data/schema";
 import { getTableColumns, getTableName } from "drizzle-orm";
 import { drizzleSchema } from "~/lib/sync/schema";
 import { toLocalTimestamp } from "~/lib/timeline/timeline.sync";
+import { encodeNoteDoc, noteDocFromText } from "@caretook/data/domain";
 
 // Fixture builders for the test device: rows as the device holds them after
 // a sync (the device schema's columns, PowerSync's timestamp text, JSON as
@@ -66,6 +76,23 @@ const row = <K extends TableKey>(key: K, values: Values<K>, extra: Fixture[] = [
   return { table: getTableName(table), id: values.id, row: out as Fixture["row"], with: extra };
 };
 
+/**
+ * JSON as Postgres sends a jsonb column down (what a synced row holds): keys
+ * shortest first, then by code point, with `", "` and `": "` between, not
+ * `JSON.stringify`'s compact form. Seed JSON columns with it so a device
+ * write that rewrites the text unchanged shows in the upload queue.
+ */
+export const pgJson = (value: unknown): string => {
+  if (Array.isArray(value)) return `[${value.map(pgJson).join(", ")}]`;
+  if (value && typeof value === "object") {
+    const keys = Object.keys(value)
+      .filter((k) => (value as Record<string, unknown>)[k] !== undefined)
+      .sort((a, b) => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0));
+    return `{${keys.map((k) => `${JSON.stringify(k)}: ${pgJson((value as Record<string, unknown>)[k])}`).join(", ")}}`;
+  }
+  return JSON.stringify(value);
+};
+
 /** A new random id (UUID v4). */
 export const newId = () => crypto.randomUUID();
 
@@ -95,15 +122,25 @@ export const TEST_RECIPIENT = {
   preferredName: "Grandma June",
 } as const;
 
-export type GroupRole = "owner" | "admin" | "caretaker" | "viewer";
+export type GroupRole = "owner" | "admin" | "caretaker" | "viewer" | "easy_helper" | "easy_viewer";
 
 const groupId = TEST_GROUP.id;
 const recipientId = TEST_RECIPIENT.id;
 
 // --- Groups and people -------------------------------------------------------
 
+// The switches as the server defaults them (not null there, so never null on a synced row).
 const group = (v: Partial<Values<"careGroups">> = {}) =>
-  row("careGroups", { id: TEST_GROUP.id, name: TEST_GROUP.name, ...v });
+  row("careGroups", {
+    id: TEST_GROUP.id,
+    name: TEST_GROUP.name,
+    connectorsEnabled: 0,
+    connectorsReadOnly: 0,
+    detailsOutsideAllowed: 1,
+    documentAudience: "writers",
+    entryFileAudience: "everyone",
+    ...v,
+  });
 
 const recipient = (v: Partial<Values<"careRecipients">> = {}) =>
   row("careRecipients", {
@@ -119,7 +156,14 @@ const user = (v: Partial<Values<"users">> = {}) =>
   row("users", { id: newId(), name: "Sam Okafor", image: null, ...v });
 
 const member = (v: Partial<Values<"careGroupMembers">> & { userId: string }) =>
-  row("careGroupMembers", { id: newId(), groupId, role: "caretaker", createdAt: hoursAgo(24 * 30), ...v });
+  row("careGroupMembers", {
+    id: newId(),
+    groupId,
+    role: "caretaker",
+    createdAt: hoursAgo(24 * 30),
+    isPrimaryContact: 0,
+    ...v,
+  });
 
 /**
  * A co-member: their public profile (`user`) and membership. The fixture's
@@ -229,17 +273,22 @@ const event = ({ text, ...v }: EntryValues & { text?: string } = {}) => {
   return row("timelineEntries", entry, doc);
 };
 
+/** A symptom, pointing at its name's catalog row as the server sets it. */
 const symptom = ({ name = "Headache", severity = 3, ...v }: EntryValues & Partial<SymptomDetails> = {}) =>
   row(
     "timelineEntries",
-    entryBase("symptom", { details: JSON.stringify({ name, severity } satisfies SymptomDetails), ...v }),
+    entryBase("symptom", {
+      details: pgJson({ name, severity } satisfies SymptomDetails),
+      symptomTypeId: symptomTypeRow(v.groupId ?? groupId, name).id,
+      ...v,
+    }),
   );
 
 const vital = ({
   readings = [{ type: "heartRate", value: 72 }],
   ...v
 }: EntryValues & { readings?: VitalReading[] } = {}) =>
-  row("timelineEntries", entryBase("vital", { details: JSON.stringify({ readings }), ...v }));
+  row("timelineEntries", entryBase("vital", { details: pgJson({ readings }), ...v }));
 
 const dose = ({
   medicationId,
@@ -259,7 +308,7 @@ const dose = ({
     "timelineEntries",
     entryBase("dose", {
       title: null,
-      details: JSON.stringify({ medicationId, status, amount, scheduledFor, note: doseNote }),
+      details: pgJson({ medicationId, status, amount, scheduledFor, note: doseNote }),
       ...v,
     }),
   );
@@ -271,7 +320,7 @@ const medicationChange = ({
 }: EntryValues & { medicationId: string; change?: MedicationChangeType }) =>
   row(
     "timelineEntries",
-    entryBase("medicationChange", { title: null, details: JSON.stringify({ medicationId, change }), ...v }),
+    entryBase("medicationChange", { title: null, details: pgJson({ medicationId, change }), ...v }),
   );
 
 // --- Providers, medications, periods -----------------------------------------
@@ -287,7 +336,7 @@ const provider = ({
     type: "clinician",
     name: "Dr. Mira Lark",
     specialty: "Family medicine",
-    phones: JSON.stringify(phones),
+    phones: pgJson(phones),
     status: "current",
     isPrimary: 0,
     createdAt: created,
@@ -327,9 +376,9 @@ const medication = ({
     strength: "10 mg",
     form: "tablet",
     dose: "1 tablet",
-    // `type: null` for one added before types (medications-3).
+    // `type: null` for one added before types.
     type: "prescription",
-    schedule: JSON.stringify(schedule),
+    schedule: pgJson(schedule),
     status: "current",
     startedOn: created.slice(0, 10),
     createdAt: created,
@@ -377,7 +426,7 @@ export const fx = {
   period,
 };
 
-// --- Added by slice 8 (timeline component tests) -----------------------------
+// --- Medication passes -------------------------------------------------------
 
 /** A medication pass (a named round, such as "Morning"), for pass logs: doses whose details carry its id. */
 export const medicationPass = (v: Partial<Values<"medicationPasses">> = {}) => {
@@ -397,7 +446,7 @@ export const medicationPass = (v: Partial<Values<"medicationPasses">> = {}) => {
   });
 };
 
-// --- Added by quick-fixes slice 41 (the emergency sheet's allergies) ---------
+// --- Allergies ---------------------------------------------------------------
 
 /** One of the recipient's allergies. "No known allergies" is the recipient's `noKnownAllergiesAt`. */
 export const allergy = (v: Partial<Values<"recipientAllergies">> = {}) => {
@@ -417,7 +466,7 @@ export const allergy = (v: Partial<Values<"recipientAllergies">> = {}) => {
   });
 };
 
-// --- Added by check-migration slice 10 (the recipient's profile) -------------
+// --- The recipient's profile -------------------------------------------------
 
 type Phone = { label: string; number: string };
 
@@ -466,7 +515,7 @@ export const contactShare = ({
     ...v,
   });
 
-// --- Added by todos slice 1 ---------------------------------------------------
+// --- Todos --------------------------------------------------------------------
 
 /** A todo in the default group: open, unassigned and undated unless overridden (`dueOn` "YYYY-MM-DD", `doneAt` timestamp text). */
 export const todo = (v: Partial<Values<"todos">> = {}) => {
@@ -490,7 +539,7 @@ export const todo = (v: Partial<Values<"todos">> = {}) => {
   });
 };
 
-// --- Added by conditions slice 1 ---------------------------------------------
+// --- Conditions --------------------------------------------------------------
 
 /** One of the recipient's conditions: active, with no since, unless overridden. "No known conditions" is the recipient's `noKnownConditionsAt`. */
 export const condition = (v: Partial<Values<"recipientConditions">> = {}) => {
@@ -513,7 +562,7 @@ export const condition = (v: Partial<Values<"recipientConditions">> = {}) => {
   });
 };
 
-// --- Added by conditions slice 2 ---------------------------------------------
+// --- Condition changes -------------------------------------------------------
 
 /**
  * A condition's change on the timeline (written with the condition, never by
@@ -541,7 +590,7 @@ export const conditionChangeEntry = ({
     }),
   );
 
-// --- Added by conditions slice 4 ---------------------------------------------
+// --- Medications for a condition ---------------------------------------------
 
 /** A medication said to be for a condition (the medication's "For" row). */
 export const medicationCondition = (
@@ -563,7 +612,7 @@ export const medicationCondition = (
   });
 };
 
-// --- Added by conditions slice 3 ---------------------------------------------
+// --- Condition managers ------------------------------------------------------
 
 /** A provider who manages a condition (who diagnosed it is the condition's `diagnosedById`). */
 export const conditionManager = (
@@ -585,7 +634,7 @@ export const conditionManager = (
   });
 };
 
-// --- Added by appointments-2 slice 1 -------------------------------------------
+// --- Series --------------------------------------------------------------------
 
 /**
  * A repeating series in the default group (an appointment series unless
@@ -610,6 +659,204 @@ export const series = (v: Partial<Values<"appointmentSeries">> = {}) => {
     place: null,
     providerIds: "[]",
     toppedUpThrough: "2027-02-16",
+    deletedAt: null,
+    createdAt: created,
+    updatedAt: created,
+    createdBy: TEST_USER.id,
+    updatedBy: TEST_USER.id,
+    ...v,
+  });
+};
+
+/**
+ * A role on every visit of a series (its derived id): needed (no `userId`),
+ * or a member's standing claim.
+ */
+export const seriesRole = (
+  seriesId: string,
+  role: EntryRole,
+  v: Partial<Values<"appointmentSeriesRoles">> = {},
+) => {
+  const created = hoursAgo(24);
+  const userId = v.userId ?? null;
+  return row("appointmentSeriesRoles", {
+    id: seriesRoleId(seriesId, role, userId),
+    groupId,
+    seriesId,
+    role,
+    userId,
+    fromSeriesId: null,
+    createdAt: created,
+    updatedAt: created,
+    createdBy: TEST_USER.id,
+    updatedBy: TEST_USER.id,
+    ...v,
+  });
+};
+
+// --- Symptom catalog ---------------------------------------------------------
+
+/** A row of the group's symptom catalog, with its derived id and key ("Nausea" unless given). */
+export const symptomType = (name = "Nausea", v: Partial<Values<"symptomTypes">> = {}) => {
+  const created = hoursAgo(24 * 30);
+  const base = symptomTypeRow(v.groupId ?? groupId, name);
+  return row("symptomTypes", {
+    ...base,
+    createdAt: created,
+    updatedAt: created,
+    createdBy: TEST_USER.id,
+    updatedBy: TEST_USER.id,
+    ...v,
+  });
+};
+
+// --- Entry todos -------------------------------------------------------------
+
+/** A timeline entry linking a todo (the entry's Todos, the todo's Linked to). */
+export const entryTodo = (entryId: string, todoId: string, v: Partial<Values<"timelineEntryTodos">> = {}) => {
+  const created = hoursAgo(1);
+  return row("timelineEntryTodos", {
+    id: entryTodoId(entryId, todoId),
+    groupId,
+    entryId,
+    todoId,
+    createdAt: created,
+    updatedAt: created,
+    createdBy: TEST_USER.id,
+    updatedBy: TEST_USER.id,
+    ...v,
+  });
+};
+
+// --- Tags --------------------------------------------------------------------
+
+/** A tag in the group's list, with its derived id and key ("Care home move" unless given). */
+export const tag = (name = "Care home move", v: Partial<Values<"tags">> = {}) => {
+  const created = hoursAgo(24 * 7);
+  return row("tags", {
+    id: tagId(v.groupId ?? groupId, tagKey(name)),
+    groupId,
+    name: tagName(name),
+    nameKey: tagKey(name),
+    createdAt: created,
+    updatedAt: created,
+    createdBy: TEST_USER.id,
+    updatedBy: TEST_USER.id,
+    ...v,
+  });
+};
+
+/** A tag on a record: `target` names its column (`entryId` unless given). */
+export const recordTag = (
+  tagIdValue: string,
+  recordId: string,
+  target: "entryId" | "todoId" | "providerId" | "medicationId" = "entryId",
+  v: Partial<Values<"recordTags">> = {},
+) => {
+  const created = hoursAgo(1);
+  return row("recordTags", {
+    id: recordTagId(tagIdValue, recordId),
+    groupId,
+    tagId: tagIdValue,
+    entryId: null,
+    todoId: null,
+    providerId: null,
+    medicationId: null,
+    [target]: recordId,
+    createdAt: created,
+    updatedAt: created,
+    createdBy: TEST_USER.id,
+    updatedBy: TEST_USER.id,
+    ...v,
+  });
+};
+
+// --- The people on an entry --------------------------------------------------
+
+/** Someone on an entry, in a role (a built-in or the group's own): a member (its derived id) or a typed name (a random one). */
+export const entryMember = (
+  entryId: string,
+  role: EntryRole,
+  person: { userId: string } | { name: string },
+  v: Partial<Values<"timelineEntryMembers">> = {},
+) => {
+  const created = hoursAgo(1);
+  return row("timelineEntryMembers", {
+    id: "userId" in person ? entryMemberId(entryId, role, person.userId) : newId(),
+    groupId,
+    entryId,
+    role,
+    userId: null,
+    name: null,
+    ...person,
+    claimed: 0,
+    createdAt: created,
+    updatedAt: created,
+    createdBy: TEST_USER.id,
+    updatedBy: TEST_USER.id,
+    ...v,
+  });
+};
+
+/** A role an event needs someone in, a built-in or the group's own (its derived id). */
+export const entryNeed = (
+  entryId: string,
+  role: EntryRole,
+  v: Partial<Values<"timelineEntryNeeds">> = {},
+) => {
+  const created = hoursAgo(1);
+  return row("timelineEntryNeeds", {
+    id: entryNeedId(entryId, role),
+    groupId,
+    entryId,
+    role,
+    createdAt: created,
+    updatedAt: created,
+    createdBy: TEST_USER.id,
+    updatedBy: TEST_USER.id,
+    ...v,
+  });
+};
+
+/** One of the group's own roles (its derived id). */
+export const groupRole = (name = "Interpreter", v: Partial<Values<"groupRoles">> = {}) => {
+  const created = hoursAgo(24);
+  return row("groupRoles", {
+    id: groupRoleId(v.groupId ?? groupId, name),
+    groupId,
+    name,
+    createdAt: created,
+    updatedAt: created,
+    createdBy: TEST_USER.id,
+    updatedBy: TEST_USER.id,
+    ...v,
+  });
+};
+
+// --- Documents ---------------------------------------------------------------
+
+/**
+ * A stored document (a DNR unless given): its store keys and wrapped key are
+ * made-up text, with no bytes behind them.
+ */
+export const recipientDocument = (v: Partial<Values<"recipientDocuments">> = {}) => {
+  const created = hoursAgo(24);
+  const id = v.id ?? newId();
+  return row("recipientDocuments", {
+    id,
+    groupId,
+    recipientId,
+    kind: "directive",
+    name: "DNR 2026",
+    mime: "image/jpeg",
+    fileBytes: 120_000,
+    previewBytes: 8_000,
+    fileKey: `file-${id}`,
+    previewKey: `preview-${id}`,
+    wrappedKey: "d3JhcHBlZC1rZXk=",
+    state: "ready",
+    disturbingReason: null,
+    audience: "everyone",
     deletedAt: null,
     createdAt: created,
     updatedAt: created,

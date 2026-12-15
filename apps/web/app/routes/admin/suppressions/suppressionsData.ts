@@ -1,6 +1,7 @@
 import type { StaffCapability, SuppressionReason } from "@caretook/data/schema";
 import type { AdminActionResult } from "../adminForms";
 
+import { formString } from "../../../lib/core/form";
 import { adminFailure } from "../adminForms";
 import { parseSuppressionSearch, suppressionPageCount } from "./suppressionSearch";
 
@@ -39,21 +40,16 @@ export const loadSuppressions = async (
 
 export type SuppressionsData = Awaited<ReturnType<typeof loadSuppressions>>;
 
-const text = (form: FormData, name: string) => {
-  const value = form.get(name);
-  return typeof value === "string" ? value.trim() : "";
-};
-
 /** Clear the posted address's suppression, with the posted reason. */
 export const clearSuppressionAction = async (
   form: FormData,
   api: SuppressionsApi,
 ): Promise<AdminActionResult> => {
-  const address = text(form, "address");
-  if (text(form, "intent") !== "clear" || !address)
+  const address = formString(form, "address").trim();
+  if (formString(form, "intent").trim() !== "clear" || !address)
     return { ok: false, error: "Something went wrong. Reload and try again.", issues: [] };
   try {
-    await api.clear({ address, reason: text(form, "reason") });
+    await api.clear({ address, reason: formString(form, "reason").trim() });
     return { ok: true, message: `${address} gets email again.` };
   } catch (e) {
     return adminFailure(e);

@@ -1,12 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   asNeededCountText,
   changeText,
   doseWarningText,
+  extraDoseText,
+  overMaxText,
   dueSlotLabel,
   missedText,
   slotStateText,
-  clockTime,
   doseSlotText,
   doseText,
   formatDate,
@@ -25,7 +26,19 @@ import {
   passMovedText,
   passStateText,
   passTitle,
+  clockAt,
 } from "./medicationDisplay";
+import { REMOVED_PASS } from "./medicationPass";
+import {
+  medicationChange,
+  medicationScheduleZSchema,
+  sameSchedule,
+  type MedicationContent,
+  type MedicationSchedule,
+} from "./medication";
+import { translatedMessage } from "../../../i18n/messageText";
+import { serverText } from "../../../i18n/server";
+import { wordsOf } from "../../../i18n/words";
 
 const MED = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c0001";
 const MORNING = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b9d1001";
@@ -40,11 +53,6 @@ const PASSES = [
 ];
 
 describe("schedule wording", () => {
-  it("reads times without a leading zero, 24-hour", () => {
-    expect(clockTime("08:00")).toBe("8:00");
-    expect(clockTime("20:30")).toBe("20:30");
-    expect(clockTime("00:15")).toBe("0:15");
-  });
   it("joins times with commas and a last 'and'", () => {
     expect(listText([])).toBe("");
     expect(listText(["a"])).toBe("a");
@@ -89,6 +97,99 @@ describe("schedule wording", () => {
     expect(scheduleText({ type: "asNeeded", maxPerDay: 4 })).toBe("As needed, up to 4 a day");
     expect(scheduleText({ type: "asNeeded" })).toBe("As needed");
   });
+  it("says as needed with a gap, alone or after the maximum, in English and Spanish", () => {
+    const SPANISH = wordsOf(serverText("es", { throwOnMissing: true }), "es");
+    const both = (schedule: MedicationSchedule) => [
+      scheduleText(schedule),
+      scheduleText(schedule, [], null, SPANISH),
+    ];
+    expect(both({ type: "asNeeded" })).toEqual(["As needed", "Según se necesite"]);
+    expect(both({ type: "asNeeded", maxPerDay: 4 })).toEqual([
+      "As needed, up to 4 a day",
+      "Según se necesite, hasta 4 al día",
+    ]);
+    expect(both({ type: "asNeeded", minMinutes: 240 })).toEqual([
+      "As needed, at least 4 hours apart",
+      "Según se necesite, con al menos 4 horas entre dosis",
+    ]);
+    expect(both({ type: "asNeeded", minMinutes: 60 })).toEqual([
+      "As needed, at least 1 hour apart",
+      "Según se necesite, con al menos 1 hora entre dosis",
+    ]);
+    expect(both({ type: "asNeeded", maxPerDay: 4, minMinutes: 240 })).toEqual([
+      "As needed, up to 4 a day, at least 4 hours apart",
+      "Según se necesite, hasta 4 al día, con al menos 4 horas entre dosis",
+    ]);
+    expect(both({ type: "asNeeded", maxPerDay: 1, minMinutes: 60 })).toEqual([
+      "As needed, up to 1 a day, at least 1 hour apart",
+      "Según se necesite, hasta 1 al día, con al menos 1 hora entre dosis",
+    ]);
+  });
+  it("stores an as-needed gap in whole hours, 1 to 24, and leaves a missing one missing", () => {
+    expect(medicationScheduleZSchema.parse({ type: "asNeeded", minMinutes: 240 })).toEqual({
+      type: "asNeeded",
+      minMinutes: 240,
+    });
+    expect(medicationScheduleZSchema.parse({ type: "asNeeded", maxPerDay: 3 })).not.toHaveProperty(
+      "minMinutes",
+    );
+    const refusal = (minMinutes: number) =>
+      medicationScheduleZSchema
+        .safeParse({ type: "asNeeded", minMinutes })
+        .error?.issues.map((i) => i.message);
+    expect(refusal(0)).toEqual(["At least 1 hour"]);
+    expect(refusal(90)).toEqual(["Use whole hours"]);
+    expect(refusal(1500)).toEqual(["At most 24 hours"]);
+    const spanish = serverText("es", { throwOnMissing: true });
+    expect([0, 1500].map((m) => translatedMessage(spanish, refusal(m)?.[0] ?? "", "es"))).toEqual([
+      "Al menos 1 hora",
+      "24 horas como máximo",
+    ]);
+  });
+  it("keeps an interval's own words for too short and too long an interval", () => {
+    const refusal = (everyMinutes: number) =>
+      medicationScheduleZSchema
+        .safeParse({ type: "interval", everyMinutes, from: "due", startsAt: "2026-11-19T16:00:00Z" })
+        .error?.issues.map((i) => i.message);
+    expect(refusal(0)).toEqual(["At least every hour"]);
+    expect(refusal(1500)).toEqual(["At most every 24 hours"]);
+  });
+  it("tells as-needed schedules apart by their gap, and records a change of gap", () => {
+    const gap = (minMinutes?: number): MedicationSchedule =>
+      minMinutes ? { type: "asNeeded", maxPerDay: 4, minMinutes } : { type: "asNeeded", maxPerDay: 4 };
+    expect(sameSchedule(gap(240), gap(240))).toBe(true);
+    expect(sameSchedule(gap(), gap())).toBe(true);
+    expect(sameSchedule(gap(240), gap(360))).toBe(false);
+    expect(sameSchedule(gap(240), gap())).toBe(false);
+    expect(sameSchedule(gap(), gap(240))).toBe(false);
+    const med = (schedule: MedicationSchedule) =>
+      ({ name: "Ibuprofen", schedule, status: "current" }) as unknown as MedicationContent;
+    expect(medicationChange(med(gap(240)), med(gap(360)))).toEqual({
+      change: "changed",
+      fields: ["schedule"],
+      before: { schedule: gap(240) },
+      after: { schedule: gap(360) },
+    });
+    expect(medicationChange(med(gap(240)), med(gap(240)))).toBeNull();
+  });
+  it("reads an interval with its anchor, and its amount when it differs from the usual dose", () => {
+    const every = (from: "due" | "given", everyMinutes: number, amount?: string) => ({
+      type: "interval" as const,
+      everyMinutes,
+      from,
+      startsAt: "2026-03-02T16:00:00.000Z",
+      ...(amount ? { amount } : {}),
+    });
+    expect(scheduleText(every("due", 240))).toBe("Every 4 hours, from the due time");
+    expect(scheduleText(every("given", 60))).toBe("Every hour, from when given");
+    expect(scheduleText(every("given", 360, "500 mg"))).toBe("Every 6 hours, from when given (500 mg)");
+    expect(scheduleText(every("due", 480, "2 tablets"), PASSES, "1 tablet")).toBe(
+      "Every 8 hours, from the due time (2 tablets)",
+    );
+    expect(scheduleText(every("due", 480, "1 tablet"), PASSES, "1 tablet")).toBe(
+      "Every 8 hours, from the due time",
+    );
+  });
   it("notes the recipient's zone only when the device is elsewhere", () => {
     expect(scheduleZoneNote("America/Los_Angeles", "America/Los_Angeles")).toBeNull();
     expect(scheduleZoneNote(null, "America/Los_Angeles")).toBeNull();
@@ -131,6 +232,21 @@ describe("medication wording", () => {
     expect(formatDate("2026-11-10", "en-US")).toBe("Nov 10, 2026");
     expect(formatDate("2026-01-01", "en-US")).toBe("Jan 1, 2026");
     expect(formatDate("not a day", "en-US")).toBe("not a day");
+  });
+  it("builds the date formatter once per locale and reuses it (B-798)", () => {
+    const spy = vi.spyOn(Intl, "DateTimeFormat");
+    try {
+      // A locale no other case uses, so the first call builds its formatter here.
+      expect(formatDate("2026-11-10", "en-GB")).toBe("10 Nov 2026");
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(formatDate("2026-01-01", "en-GB")).toBe("1 Jan 2026");
+      expect(stoppedText({ status: "completed", stoppedOn: "2026-11-10", stopReason: null }, "en-GB")).toBe(
+        "Completed 10 Nov 2026",
+      );
+      expect(spy).toHaveBeenCalledTimes(1);
+    } finally {
+      spy.mockRestore();
+    }
   });
   it("says when and why a medication stopped", () => {
     expect(stoppedText({ status: "current", stoppedOn: null, stopReason: null })).toBeNull();
@@ -228,7 +344,7 @@ describe("change wording", () => {
       "14:00 amount 2 tablets → usual dose",
     );
     expect(scheduleChange(at({ passId: GONE }), at({ passId: MORNING }))).toBe(
-      "Added to Morning; removed from a pass",
+      "Added to Morning; removed from a med time",
     );
     // A switch to as needed reads as the whole schedule, before and after.
     expect(
@@ -244,6 +360,20 @@ describe("change wording", () => {
       ),
     ).toBe("Changed schedule Morning and Evening → As needed, up to 2 a day");
     expect(scheduleChangeParts({ type: "asNeeded" }, at({ passId: MORNING }))).toBeNull();
+  });
+  it("names a deleted pass, its name cleared by the delete, Removed med time (data-rights)", () => {
+    const scrubbed = PASSES.map((p) => (p.id === MORNING ? { ...p, name: "" } : p));
+    const at = (...slots: ({ passId: string } | { time: string })[]) => ({
+      type: "scheduled" as const,
+      slots,
+    });
+    expect(scheduleText(at({ passId: MORNING }, { time: "14:00" }), scrubbed)).toBe(
+      `${REMOVED_PASS} and 14:00`,
+    );
+    expect(scheduleChangeParts(at({ passId: MORNING }), at({ passId: EVENING }), scrubbed)).toEqual([
+      "added to Evening",
+      `removed from ${REMOVED_PASS}`,
+    ]);
   });
   it("adds a schedule edit to a restart", () => {
     expect(
@@ -318,6 +448,23 @@ describe("Today wording", () => {
     ).toBe("Missed yesterday: Metformin 500 mg at 8:00 and Lisinopril 10 mg at 20:00");
   });
 
+  it("words a double dose and an as-needed day past its maximum", () => {
+    const at = (occurredAt: string) => ({ id: occurredAt, occurredAt, details: {} as never });
+    const given = { state: "given" as const, dose: at("2026-11-19T16:00:00Z") };
+    expect(extraDoseText({ ...given, extra: [at("2026-11-19T16:20:00Z")] }, LA)).toBe(
+      "Given twice: 8:00 and 8:20",
+    );
+    expect(
+      extraDoseText({ ...given, extra: [at("2026-11-19T16:40:00Z"), at("2026-11-19T16:20:00Z")] }, LA),
+    ).toBe("Given 3 times: 8:00, 8:20 and 8:40");
+    expect(extraDoseText({ ...given, extra: [] }, LA)).toBeNull();
+    const givenAt = ["2026-11-19T16:00:00Z", "2026-11-19T20:00:00Z", "2026-11-20T00:00:00Z"];
+    expect(overMaxText({ count: 3, max: 2, extra: [givenAt[2]], givenAt }, LA)).toBe(
+      "Given 3 times today (most 2 a day): 8:00, 12:00 and 16:00",
+    );
+    expect(overMaxText({ count: 2, max: 2, extra: [], givenAt: givenAt.slice(0, 2) }, LA)).toBeNull();
+  });
+
   it("words the warnings and due slots", () => {
     expect(
       doseWarningText({ type: "alreadyGiven", time: "08:00", givenAt: "2026-11-19T16:05:00Z" }, LA),
@@ -390,5 +537,78 @@ describe("passMovedText (check-migration slice 11)", () => {
     expect(passMovedText({ ...moved, beforeTime: "12:00", afterTime: "12:30" })).toBe(
       "Lunch moved 12:00 → 12:30",
     );
+  });
+});
+
+describe("the medication sentences follow the clock (B-2079)", () => {
+  const US = wordsOf(serverText("en"), "en", "en-US");
+  const plain = (text: string | null | undefined) => (text ?? "").replaceAll("\u202f", " ");
+  const given = "2026-11-19T20:05:00.000Z";
+  const slot = (time: string) => ({ time, state: "due" as const, medication: { name: "Metformin" } });
+  const slots = [{ time: "08:00" }, { time: "20:00" }];
+  const moved = { change: "passMoved" as const, passId: NOON, passName: "Lunch", medicationIds: [MED] };
+
+  it("reads AM or PM with en-US words, and as before with none", () => {
+    const both = (
+      none: string | null | undefined,
+      us: string | null | undefined,
+      before: string,
+      after: string,
+    ) => {
+      expect(none).toBe(before);
+      expect(plain(us)).toBe(after);
+    };
+    both(
+      scheduleText({ type: "scheduled", slots }),
+      scheduleText({ type: "scheduled", slots }, [], null, US),
+      "8:00 and 20:00",
+      "8:00 AM and 8:00 PM",
+    );
+    both(
+      doseSlotText({ scheduledFor: "20:00" }),
+      doseSlotText({ scheduledFor: "20:00" }, US),
+      "20:00 dose",
+      "8:00 PM dose",
+    );
+    const before = { type: "scheduled" as const, slots: [{ time: "08:00" }] };
+    const after = { type: "scheduled" as const, slots: [{ time: "08:00" }, { time: "14:00" }] };
+    both(
+      scheduleChangeParts(before, after)?.join(),
+      scheduleChangeParts(before, after, [], US)?.join(),
+      "added 14:00",
+      "added 2:00 PM",
+    );
+    both(
+      passMovedText({ ...moved, beforeTime: "08:00", afterTime: "20:30" }),
+      passMovedText({ ...moved, beforeTime: "08:00", afterTime: "20:30" }, US),
+      "Lunch moved 8:00 → 20:30",
+      "Lunch moved 8:00 AM → 8:30 PM",
+    );
+    both(
+      missedText([slot("20:00")]),
+      missedText([slot("20:00")], US),
+      "Missed yesterday: Metformin at 20:00",
+      "Missed yesterday: Metformin at 8:00 PM",
+    );
+    both(
+      dueSlotLabel(slot("20:00")),
+      dueSlotLabel(slot("20:00"), US),
+      "Metformin · 20:00 dose",
+      "Metformin · 8:00 PM dose",
+    );
+    both(
+      givenAllLabel({ name: "Evening", slots: [], time: "20:00" }),
+      givenAllLabel({ name: "Evening", slots: [], time: "20:00" }, US),
+      "Given all: Evening, 20:00",
+      "Given all: Evening, 8:00 PM",
+    );
+    const warning = { type: "alreadyGiven" as const, time: "20:00", givenAt: given };
+    expect(doseWarningText(warning, "UTC")).toContain("20:05");
+    expect(plain(doseWarningText(warning, "UTC", US))).toContain("8:05 PM");
+    expect(clockAt(given, "UTC")).toBe("20:05");
+    expect(plain(clockAt(given, "UTC", US))).toBe("8:05 PM");
+    expect(
+      plain(slotStateText({ state: "given", dose: { occurredAt: given } } as never, "UTC", US)),
+    ).toContain("8:05 PM");
   });
 });

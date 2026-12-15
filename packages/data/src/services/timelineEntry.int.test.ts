@@ -1,11 +1,23 @@
 import type { TimelineEntryCreateInput } from "../db";
 
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { createGroup, createUser, ok, system } from "../../test/fixtures";
-import { isError } from "../errors";
-import { timelineEntryModel } from "../models";
-import { careGroupService, careRecipientService, timelineEntryService } from ".";
+import { createGroup, createWorld, newYDoc, ok, system, typeParagraph } from "../../test/fixtures";
+import { SYSTEM_USER } from "../constants";
+import { getDb, withTransaction } from "../db";
+import { careGroupSchema, doseDuplicateUploadSchema, userSchema } from "../db/schema";
+import { isError, newError } from "../errors";
+import { noteUpdateModel, timelineEntryModel } from "../models";
+import {
+  careGroupService,
+  careRecipientService,
+  medicationService,
+  noteDocumentService,
+  timelineEntryService,
+} from ".";
 
 // Every test builds its own group and users, so tests never depend on each other.
 
@@ -15,19 +27,7 @@ const WRITERS = ["owner", "admin", "caretaker"] as const;
 const codeOf = (res: unknown) => (isError(res) ? res.code : "ok");
 
 const setup = async () => {
-  const u = {
-    owner: await createUser("owner"),
-    admin: await createUser("admin"),
-    caretaker: await createUser("caretaker"),
-    viewer: await createUser("viewer"),
-    outsider: await createUser("outsider"),
-    staff: await createUser("staff", "admin"),
-  };
-  const { group, recipient } = await createGroup(u.owner, [
-    { user: u.admin.user, role: "admin" },
-    { user: u.caretaker.user, role: "caretaker" },
-    { user: u.viewer.user, role: "viewer" },
-  ]);
+  const { u, group, recipient } = await createWorld({ extras: ["outsider", "staff"] });
   const note = (overrides: Partial<TimelineEntryCreateInput> = {}) =>
     ({
       groupId: group.id,
@@ -59,6 +59,42 @@ describe("reading", () => {
       expect(await timelineEntryService.getById(u[role].ctx, entry.id)).toBeNull();
       expect(ok(await timelineEntryService.list(u[role].ctx, { groupId: group.id })).data).toEqual([]);
     }
+  });
+
+  it("reads a note's whole text while its last updates wait for compaction (B-312)", async () => {
+    const { u, group, addNote } = await setup();
+    const entry = await addNote({ title: null });
+    ok(await noteDocumentService.create(u.caretaker.ctx, { id: entry.id, groupId: group.id }));
+    const ydoc = newYDoc();
+    const append = async (line: string) =>
+      ok(
+        await noteDocumentService.appendUpdate(u.caretaker.ctx, {
+          id: randomUUID(),
+          groupId: group.id,
+          documentId: entry.id,
+          data: typeParagraph(ydoc, line),
+        }),
+      );
+    // One line compacted, then a few typed in a short session that never reached a compaction.
+    await append("Ate lunch");
+    ok(await noteDocumentService.compact(entry.id));
+    for (const line of ["Napped after", "Walked to the park"]) await append(line);
+    const pending = ok(
+      await noteUpdateModel.list({ ...system, filter: { documentId: { type: "eq", value: entry.id } } }),
+    );
+    expect(pending.data).toHaveLength(2);
+
+    const text = "Ate lunch\nNapped after\nWalked to the park";
+    for (const role of ROLES) {
+      const page = ok(await timelineEntryService.list(u[role].ctx, { groupId: group.id }));
+      expect(page.data.map((e) => e.body)).toEqual([text]);
+      expect(await timelineEntryService.getById(u[role].ctx, entry.id)).toMatchObject({ body: text });
+    }
+    // Reading changes nothing: the updates still wait for the upload path's compaction.
+    const after = ok(
+      await noteUpdateModel.list({ ...system, filter: { documentId: { type: "eq", value: entry.id } } }),
+    );
+    expect(after.data).toHaveLength(2);
   });
 
   it("rejects unauthenticated callers", async () => {
@@ -169,7 +205,7 @@ describe("updating", () => {
       expect(updated).toMatchObject({ title: `Edited by ${role}`, updatedBy: u[role].user.id });
     }
     expect(codeOf(await timelineEntryService.update(u.viewer.ctx, entry.id, { title: "x" }))).toBe(
-      "baseModel:update:nothingUpdated",
+      "permissions:unauthorized",
     );
     expect(codeOf(await timelineEntryService.update(u.outsider.ctx, entry.id, { title: "x" }))).toBe(
       "timelineEntryService:notFound",
@@ -352,7 +388,11 @@ describe("deleting", () => {
   it("won't delete for viewers or outsiders, or delete twice", async () => {
     const { u, addNote } = await setup();
     const entry = await addNote();
-    for (const role of ["viewer", "outsider", "staff"] as const) {
+    // A viewer sees it, so is refused; outsiders learn nothing.
+    expect(codeOf(await timelineEntryService.remove(u.viewer.ctx, entry.id))).toBe(
+      "permissions:unauthorized",
+    );
+    for (const role of ["outsider", "staff"] as const) {
       expect(codeOf(await timelineEntryService.remove(u[role].ctx, entry.id))).toBe(
         "timelineEntryService:notFound",
       );
@@ -396,7 +436,7 @@ describe("deleting", () => {
       ),
     ).toBe(true);
 
-    ok(await careGroupService.remove(u.owner.ctx, { filter: { id: { type: "eq", value: group.id } } }));
+    ok(await careGroupService.remove(u.owner.ctx, { groupId: group.id, confirmName: group.name }));
     expect(await timelineEntryService.getById(system, entry.id, { includeDeleted: true })).toBeNull();
   });
 });
@@ -516,21 +556,31 @@ describe("upsert (the PowerSync upload path)", () => {
     const input = upsertInput(s);
 
     const first = ok(await timelineEntryService.upsert(s.u.caretaker.ctx, input));
-    expect(first).toMatchObject({ id: input.id, title: "Ate lunch", createdBy: s.u.caretaker.user.id });
+    expect(first).toMatchObject({
+      created: true,
+      row: { id: input.id, title: "Ate lunch", createdBy: s.u.caretaker.user.id },
+    });
 
     const again = ok(await timelineEntryService.upsert(s.u.caretaker.ctx, input));
-    expect(again).toMatchObject({ id: input.id, title: "Ate lunch" });
+    expect(again).toMatchObject({ created: false, row: { id: input.id, title: "Ate lunch" } });
     const page = ok(await timelineEntryService.list(s.u.owner.ctx, { groupId: s.group.id }));
     expect(page.data.map((e) => e.id)).toEqual([input.id]);
   });
 
-  it("updates the content of an existing entry, validated as usual", async () => {
+  it("leaves an existing entry as it is on a replay (B-288), validated as usual", async () => {
     const s = await setup();
     const input = upsertInput(s);
     ok(await timelineEntryService.upsert(s.u.caretaker.ctx, input));
 
-    const edited = ok(await timelineEntryService.upsert(s.u.admin.ctx, { ...input, title: "Ate half" }));
-    expect(edited).toMatchObject({ title: "Ate half", updatedBy: s.u.admin.user.id });
+    const other = ok(await timelineEntryService.upsert(s.u.admin.ctx, { ...input, title: "Ate half" }));
+    expect(other).toMatchObject({ created: false, row: { title: "Ate lunch" } });
+    // A co-member's edit since, then the create replayed: the edit stays.
+    ok(await timelineEntryService.update(s.u.admin.ctx, input.id, { title: "Ate a little" }));
+    ok(await timelineEntryService.upsert(s.u.caretaker.ctx, input));
+    expect(ok(await timelineEntryService.getById(s.u.owner.ctx, input.id))).toMatchObject({
+      title: "Ate a little",
+      updatedBy: s.u.admin.user.id,
+    });
 
     expect(codeOf(await timelineEntryService.upsert(s.u.admin.ctx, { ...input, body: "" } as never))).toBe(
       "timelineEntryService:invalid",
@@ -564,8 +614,9 @@ describe("upsert (the PowerSync upload path)", () => {
     ok(await timelineEntryService.remove(s.u.caretaker.ctx, input.id));
 
     const late = ok(await timelineEntryService.upsert(s.u.caretaker.ctx, { ...input, title: "Late edit" }));
-    expect(late).toMatchObject({ title: "Ate lunch" });
-    expect(late?.deletedAt).not.toBeNull();
+    // Scrubbed by the delete (`SCRUB_SPECS`), and the late edit isn't written.
+    expect(late.row).toMatchObject({ title: null });
+    expect(late.row?.deletedAt).not.toBeNull();
   });
 
   it("refuses viewers and outsiders, and doesn't reveal another group's ids", async () => {
@@ -585,5 +636,411 @@ describe("upsert (the PowerSync upload path)", () => {
     expect(codeOf(await timelineEntryService.upsert(s.u.outsider.ctx, reused))).toBe(
       "permissions:unauthorized",
     );
+  });
+});
+
+describe("upsert: a dose's shared slot id", () => {
+  const AT = "2026-11-17T16:05:00.000Z";
+  const LATER = "2026-11-17T16:20:00.000Z";
+
+  const doseSetup = async () => {
+    const world = await createWorld({
+      members: ["admin", "caretaker", "viewer", "easy_helper"],
+      extras: ["outsider"],
+    });
+    const { u, group } = world;
+    const medication = ok(
+      await medicationService.create(u.owner.ctx, {
+        groupId: group.id,
+        name: "Metformin",
+        strength: "500 mg",
+        schedule: { type: "scheduled", slots: [{ time: "08:00" }] },
+      }),
+    )!;
+    const dose = (note: string, id: string, occurredAt = AT) =>
+      ({
+        id,
+        groupId: group.id,
+        kind: "dose",
+        occurredAt,
+        timeZone: "America/Los_Angeles",
+        details: { medicationId: medication.id, status: "given", scheduledFor: "08:00", note },
+      }) as Parameters<typeof timelineEntryService.upsert>[1];
+    const stored = async (id: string) =>
+      ok(await timelineEntryModel.getById(id, { authUser: u.owner.ctx.authUser, includeDeleted: true }))!;
+    return { ...world, dose, stored };
+  };
+
+  it("keeps the first upload when another member uploads the same id", async () => {
+    const { u, dose, stored } = await doseSetup();
+    const id = randomUUID();
+    ok(await timelineEntryService.upsert(u.caretaker.ctx, dose("first", id)));
+
+    const second = ok(await timelineEntryService.upsert(u.admin.ctx, dose("second", id, LATER)));
+
+    expect(second).toMatchObject({
+      created: false,
+      row: { id, createdBy: u.caretaker.user.id, updatedBy: u.caretaker.user.id },
+    });
+    const row = await stored(id);
+    expect(row).toMatchObject({ createdBy: u.caretaker.user.id, details: { note: "first" } });
+    expect(new Date(row.occurredAt).toISOString()).toBe(AT);
+  });
+
+  it("leaves a member's own live dose as it is on a replay (B-288)", async () => {
+    const { u, dose, stored } = await doseSetup();
+    const id = randomUUID();
+    ok(await timelineEntryService.upsert(u.caretaker.ctx, dose("first", id)));
+    ok(await timelineEntryService.upsert(u.caretaker.ctx, dose("their other device", id)));
+    expect((await stored(id)).details).toMatchObject({ note: "first" });
+  });
+
+  it("restores a dose another member deleted, as the uploader's", async () => {
+    const { u, dose, stored } = await doseSetup();
+    const id = randomUUID();
+    ok(await timelineEntryService.upsert(u.caretaker.ctx, dose("first", id)));
+    ok(await timelineEntryService.remove(u.caretaker.ctx, id));
+
+    ok(await timelineEntryService.upsert(u.admin.ctx, dose("second", id, LATER)));
+
+    const row = await stored(id);
+    expect(row).toMatchObject({
+      deletedAt: null,
+      createdBy: u.admin.user.id,
+      updatedBy: u.admin.user.id,
+      via: null,
+      details: { note: "second" },
+    });
+    expect(new Date(row.occurredAt).toISOString()).toBe(LATER);
+  });
+
+  it("keeps a dose deleted when the one who deleted it uploads it again", async () => {
+    const { u, dose, stored } = await doseSetup();
+    const id = randomUUID();
+    ok(await timelineEntryService.upsert(u.caretaker.ctx, dose("first", id)));
+    ok(await timelineEntryService.remove(u.admin.ctx, id));
+
+    ok(await timelineEntryService.upsert(u.admin.ctx, dose("again", id, LATER)));
+
+    const row = await stored(id);
+    expect(row.deletedAt).not.toBeNull();
+    // Scrubbed to its slot (the carve-out), and the upload's note isn't written.
+    expect(row.details).toMatchObject({ status: "given", scheduledFor: "08:00" });
+    expect(row.details).not.toHaveProperty("note");
+  });
+
+  it("tells the author's replay from their other device's tap after another's delete", async () => {
+    const { u, dose, stored } = await doseSetup();
+    const id = randomUUID();
+    ok(await timelineEntryService.upsert(u.caretaker.ctx, dose("first", id)));
+    ok(await timelineEntryService.remove(u.admin.ctx, id));
+
+    ok(await timelineEntryService.upsert(u.caretaker.ctx, dose("first", id)));
+    expect((await stored(id)).deletedAt).not.toBeNull();
+
+    ok(await timelineEntryService.upsert(u.caretaker.ctx, dose("other device", id, LATER)));
+    expect(await stored(id)).toMatchObject({ deletedAt: null, details: { note: "other device" } });
+  });
+
+  describe("a retried duplicate (B-627)", () => {
+    const records = (entryId: string) =>
+      getDb().select().from(doseDuplicateUploadSchema).where(eq(doseDuplicateUploadSchema.entryId, entryId));
+    /** Who has an accepted upload recorded for the entry, sorted. */
+    const uploaders = async (entryId: string) => (await records(entryId)).map((r) => r.userId).sort();
+
+    /** A's dose, B's accepted duplicate at `LATER`, then A's Undo. */
+    const undoneAfterDuplicate = async () => {
+      const world = await doseSetup();
+      const { u, dose } = world;
+      const id = randomUUID();
+      ok(await timelineEntryService.upsert(u.caretaker.ctx, dose("A", id)));
+      ok(await timelineEntryService.upsert(u.admin.ctx, dose("B", id, LATER)));
+      ok(await timelineEntryService.remove(u.caretaker.ctx, id));
+      return { ...world, id };
+    };
+
+    it("leaves the dose deleted when B's accepted duplicate is replayed after A's Undo", async () => {
+      const { u, dose, stored, id } = await undoneAfterDuplicate();
+
+      ok(await timelineEntryService.upsert(u.admin.ctx, dose("B", id, LATER)));
+
+      const row = await stored(id);
+      expect(row.deletedAt).not.toBeNull();
+      expect(row).toMatchObject({
+        createdBy: u.caretaker.user.id,
+        details: { status: "given", scheduledFor: "08:00" },
+      });
+      expect(row.details).not.toHaveProperty("note");
+    });
+
+    it("restores it for a new log by B at another time", async () => {
+      const { u, dose, stored, id } = await undoneAfterDuplicate();
+
+      ok(await timelineEntryService.upsert(u.admin.ctx, dose("B again", id, "2026-11-17T16:40:00.000Z")));
+
+      expect(await stored(id)).toMatchObject({
+        deletedAt: null,
+        createdBy: u.admin.user.id,
+        details: { note: "B again" },
+      });
+    });
+
+    it("restores it for B's first upload after A's Undo, with no earlier duplicate", async () => {
+      const { u, dose, stored } = await doseSetup();
+      const id = randomUUID();
+      ok(await timelineEntryService.upsert(u.caretaker.ctx, dose("A", id)));
+      ok(await timelineEntryService.remove(u.caretaker.ctx, id));
+
+      ok(await timelineEntryService.upsert(u.admin.ctx, dose("B", id, LATER)));
+
+      expect(await stored(id)).toMatchObject({ deletedAt: null, createdBy: u.admin.user.id });
+    });
+
+    it("keeps no record of a failed upload, so its retry is still a first upload", async () => {
+      const { u, dose, stored } = await doseSetup();
+      const id = randomUUID();
+      ok(await timelineEntryService.upsert(u.caretaker.ctx, dose("A", id)));
+
+      const failed = await withTransaction(async (tx) => {
+        ok(await timelineEntryService.upsert({ ...u.admin.ctx, tx }, dose("B", id, LATER)));
+        return newError({ code: "timelineEntryService:notFound" });
+      });
+      expect(codeOf(failed)).toBe("timelineEntryService:notFound");
+      expect(await uploaders(id)).toEqual([u.caretaker.user.id]);
+
+      ok(await timelineEntryService.remove(u.caretaker.ctx, id));
+      ok(await timelineEntryService.upsert(u.admin.ctx, dose("B", id, LATER)));
+      expect(await stored(id)).toMatchObject({ deletedAt: null, createdBy: u.admin.user.id });
+    });
+
+    it("records each accepted upload once (A's first, B's duplicate), and nothing for a viewer", async () => {
+      const { u, dose, id } = await undoneAfterDuplicate();
+      ok(await timelineEntryService.upsert(u.admin.ctx, dose("B", id, LATER)));
+      await timelineEntryService.upsert(u.viewer.ctx, dose("viewer", id));
+
+      expect(await uploaders(id)).toEqual([u.caretaker.user.id, u.admin.user.id].sort());
+    });
+
+    it("drops the records with the entry", async () => {
+      const { id } = await undoneAfterDuplicate();
+      expect(await records(id)).toHaveLength(2);
+
+      ok(
+        await timelineEntryModel.purge({ authUser: SYSTEM_USER, filter: { id: { type: "eq", value: id } } }),
+      );
+
+      expect(await records(id)).toEqual([]);
+    });
+
+    it("drops the records with the user", async () => {
+      const { u, id } = await undoneAfterDuplicate();
+
+      await getDb().delete(userSchema).where(eq(userSchema.id, u.admin.user.id));
+
+      expect(await uploaders(id)).toEqual([u.caretaker.user.id]);
+    });
+
+    it("drops the records with the group", async () => {
+      const { group, id } = await undoneAfterDuplicate();
+
+      await getDb().delete(careGroupSchema).where(eq(careGroupSchema.id, group.id));
+
+      expect(await records(id)).toEqual([]);
+    });
+
+    it("is not in the sync config", () => {
+      const config = readFileSync(
+        fileURLToPath(new URL("../../../../powersync/sync-config.yaml", import.meta.url)),
+        "utf8",
+      );
+      expect(config).not.toContain("dose_duplicate_upload");
+    });
+  });
+
+  describe("a retry after a restore (B-719)", () => {
+    const EDITED = "2026-11-17T16:50:00.000Z";
+
+    /** A's dose at `AT`, deleted, then B's restoring upload at `LATER`. */
+    const restoredByB = async () => {
+      const world = await doseSetup();
+      const { u, dose } = world;
+      const id = randomUUID();
+      ok(await timelineEntryService.upsert(u.caretaker.ctx, dose("A", id)));
+      ok(await timelineEntryService.remove(u.owner.ctx, id));
+      ok(await timelineEntryService.upsert(u.admin.ctx, dose("B", id, LATER)));
+      return { ...world, id };
+    };
+
+    it("leaves the dose deleted when A retries the upload the restore displaced", async () => {
+      const { u, dose, stored, id } = await restoredByB();
+      ok(await timelineEntryService.remove(u.owner.ctx, id));
+
+      ok(await timelineEntryService.upsert(u.caretaker.ctx, dose("A", id)));
+
+      const row = await stored(id);
+      expect(row.deletedAt).not.toBeNull();
+      expect(row).toMatchObject({
+        createdBy: u.admin.user.id,
+        details: { status: "given", scheduledFor: "08:00" },
+      });
+      expect(row.details).not.toHaveProperty("note");
+    });
+
+    it("leaves the dose deleted when B retries the restoring upload after a time edit", async () => {
+      const { u, dose, stored, id } = await restoredByB();
+      ok(await timelineEntryService.update(u.admin.ctx, id, { occurredAt: EDITED }));
+      ok(await timelineEntryService.remove(u.owner.ctx, id));
+
+      ok(await timelineEntryService.upsert(u.admin.ctx, dose("B", id, LATER)));
+
+      const row = await stored(id);
+      expect(row.deletedAt).not.toBeNull();
+      expect(new Date(row.occurredAt).toISOString()).toBe(EDITED);
+    });
+
+    it("still restores for a new log by either of them at another time", async () => {
+      const { u, dose, stored, id } = await restoredByB();
+      ok(await timelineEntryService.remove(u.owner.ctx, id));
+
+      ok(await timelineEntryService.upsert(u.caretaker.ctx, dose("A again", id, EDITED)));
+      expect(await stored(id)).toMatchObject({
+        deletedAt: null,
+        createdBy: u.caretaker.user.id,
+        details: { note: "A again" },
+      });
+
+      ok(await timelineEntryService.remove(u.owner.ctx, id));
+      ok(await timelineEntryService.upsert(u.admin.ctx, dose("B again", id, "2026-11-17T16:55:00.000Z")));
+      expect(await stored(id)).toMatchObject({
+        deletedAt: null,
+        createdBy: u.admin.user.id,
+        details: { note: "B again" },
+      });
+    });
+
+    it("still restores when the displaced author's account is gone", async () => {
+      const { u, dose, stored } = await doseSetup();
+      const id = randomUUID();
+      ok(await timelineEntryService.upsert(u.caretaker.ctx, dose("A", id)));
+      ok(await timelineEntryService.remove(u.owner.ctx, id));
+      await getDb().delete(userSchema).where(eq(userSchema.id, u.caretaker.user.id));
+
+      ok(await timelineEntryService.upsert(u.admin.ctx, dose("B", id, LATER)));
+
+      expect(await stored(id)).toMatchObject({ deletedAt: null, createdBy: u.admin.user.id });
+    });
+  });
+
+  it("lets an Easy helper upload onto another member's live dose, changing nothing", async () => {
+    const { u, dose, stored } = await doseSetup();
+    const id = randomUUID();
+    ok(await timelineEntryService.upsert(u.caretaker.ctx, dose("first", id)));
+
+    expect(codeOf(await timelineEntryService.upsert(u.easy_helper.ctx, dose("helper", id, LATER)))).toBe(
+      "ok",
+    );
+
+    expect(await stored(id)).toMatchObject({ createdBy: u.caretaker.user.id, details: { note: "first" } });
+    // The update permission is no wider: a real edit of that row is still refused.
+    expect(codeOf(await timelineEntryService.update(u.easy_helper.ctx, id, { body: "changed" }))).toBe(
+      "permissions:unauthorized",
+    );
+  });
+
+  it("lets an Easy helper restore a dose another member deleted, and then own it", async () => {
+    const { u, dose, stored } = await doseSetup();
+    const id = randomUUID();
+    ok(await timelineEntryService.upsert(u.caretaker.ctx, dose("first", id)));
+    ok(await timelineEntryService.remove(u.caretaker.ctx, id));
+
+    ok(await timelineEntryService.upsert(u.easy_helper.ctx, dose("helper", id, LATER)));
+
+    expect(await stored(id)).toMatchObject({
+      deletedAt: null,
+      createdBy: u.easy_helper.user.id,
+      details: { note: "helper" },
+    });
+    // Theirs now: an edit is a PATCH, and a replay of the upload changes nothing.
+    ok(
+      await timelineEntryService.update(u.easy_helper.ctx, id, {
+        details: dose("helper edit", id).details as never,
+      }),
+    );
+    ok(await timelineEntryService.upsert(u.easy_helper.ctx, dose("helper", id, LATER)));
+    expect((await stored(id)).details).toMatchObject({ note: "helper edit" });
+  });
+
+  it("lets the first of two simultaneous uploads win, and the other no-op", async () => {
+    const { u, dose, stored } = await doseSetup();
+    const id = randomUUID();
+    const [a, b] = await Promise.all([
+      timelineEntryService.upsert(u.caretaker.ctx, dose("caretaker", id)),
+      timelineEntryService.upsert(u.admin.ctx, dose("admin", id)),
+    ]);
+    ok(a);
+    ok(b);
+    const row = await stored(id);
+    expect(row.details).toMatchObject({
+      note: row.createdBy === u.caretaker.user.id ? "caretaker" : "admin",
+    });
+  });
+
+  it("finds another member's dose for a logger, never for its author or a viewer", async () => {
+    const { u, dose } = await doseSetup();
+    const id = randomUUID();
+    ok(await timelineEntryService.upsert(u.caretaker.ctx, dose("first", id)));
+
+    expect(ok(await timelineEntryService.anotherMembersDose(u.admin.ctx, id))?.id).toBe(id);
+    expect(ok(await timelineEntryService.anotherMembersDose(u.easy_helper.ctx, id))?.id).toBe(id);
+    expect(ok(await timelineEntryService.anotherMembersDose(u.caretaker.ctx, id))).toBeNull();
+    expect(ok(await timelineEntryService.anotherMembersDose(u.viewer.ctx, id))).toBeNull();
+  });
+
+  it("changes nothing for a viewer on a live dose and restores nothing for one", async () => {
+    const { u, dose, stored } = await doseSetup();
+    const id = randomUUID();
+    ok(await timelineEntryService.upsert(u.caretaker.ctx, dose("first", id)));
+    // A replay of a create, whatever the role now: nothing changes.
+    expect(ok(await timelineEntryService.upsert(u.viewer.ctx, dose("viewer", id))).created).toBe(false);
+    expect((await stored(id)).details).toMatchObject({ note: "first" });
+
+    ok(await timelineEntryService.remove(u.caretaker.ctx, id));
+    await timelineEntryService.upsert(u.viewer.ctx, dose("viewer", id));
+    const row = await stored(id);
+    expect(row.deletedAt).not.toBeNull();
+    expect(row.details).toMatchObject({ status: "given", scheduledFor: "08:00" });
+    expect(row.details).not.toHaveProperty("note");
+  });
+
+  it("doesn't let another group's member touch the id, live or deleted", async () => {
+    const { u, dose, stored } = await doseSetup();
+    const id = randomUUID();
+    ok(await timelineEntryService.upsert(u.caretaker.ctx, dose("first", id)));
+    const theirs = await createGroup(u.outsider);
+    const foreign = { ...dose("outsider", id), groupId: theirs.group.id };
+
+    expect(codeOf(await timelineEntryService.upsert(u.outsider.ctx, foreign))).toBe(
+      "permissions:unauthorized",
+    );
+    ok(await timelineEntryService.remove(u.caretaker.ctx, id));
+    expect(codeOf(await timelineEntryService.upsert(u.outsider.ctx, foreign))).toBe(
+      "permissions:unauthorized",
+    );
+    expect((await stored(id)).deletedAt).not.toBeNull();
+  });
+
+  it("leaves other kinds as they were: a deleted one stays, a live one is unchanged", async () => {
+    const s = await setup();
+    const id = randomUUID();
+    const input = { ...s.note(), id } as Parameters<typeof timelineEntryService.upsert>[1];
+    ok(await timelineEntryService.upsert(s.u.caretaker.ctx, input));
+
+    const again = ok(await timelineEntryService.upsert(s.u.admin.ctx, { ...input, title: "Ate half" }));
+    expect(again.row).toMatchObject({ title: "Ate lunch", createdBy: s.u.caretaker.user.id });
+
+    ok(await timelineEntryService.remove(s.u.caretaker.ctx, id));
+    const late = ok(await timelineEntryService.upsert(s.u.admin.ctx, { ...input, title: "Late" }));
+    expect(late.row).toMatchObject({ title: null });
+    expect(late.row?.deletedAt).not.toBeNull();
   });
 });

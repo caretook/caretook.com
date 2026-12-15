@@ -1,14 +1,17 @@
 import type { SeriesScope } from "@caretook/data/series";
+import type { DialogChoice } from "~/components/ui";
 import type { SeriesAction } from "~/lib/appointments/seriesScope";
 
-import { useId, useRef } from "react";
-import { useShowModal } from "~/components/ui";
+import { common, entries } from "@caretook/data/i18n";
+import { ChoiceDialog } from "~/components/ui";
 import { scopeQuestion } from "~/lib/appointments/seriesScope";
+import { useText } from "~/lib/i18n/useText";
 
 /**
- * The question before a change to a series visit (appointments-2): a native
- * modal <dialog> with Only this visit, This and later visits, and Cancel
- * (as Escape). It opens once the ⋯ menu that asked has closed.
+ * The question before a change to a series visit: a
+ * `ChoiceDialog` with Only this visit, This and later visits, and Cancel
+ * (as Escape), in the danger tones for a delete or a cancel. It opens once
+ * the ⋯ menu that asked has closed.
  */
 export function SeriesScopeDialog({
   open,
@@ -21,50 +24,24 @@ export function SeriesScopeDialog({
   onChoose: (scope: SeriesScope) => void;
   onClose: () => void;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
-  const messageId = useId();
-  useShowModal(ref, open);
+  const t = useText(entries);
   const { title, message } = scopeQuestion(action);
   const danger = action === "delete" || action === "cancel";
+  const choices: DialogChoice<SeriesScope>[] = [
+    { id: "only", label: t("series.only"), tone: danger ? "danger" : "primary" },
+    { id: "later", label: t("series.later"), tone: danger ? "dangerQuiet" : "secondary" },
+  ];
 
   return (
-    <dialog
-      ref={ref}
-      className="modal"
+    <ChoiceDialog
+      open={open}
+      title={title}
+      message={message}
+      choices={choices}
+      cancelLabel={useText(common)("kit.cancel")}
+      onChoose={onChoose}
       onClose={onClose}
-      onKeyDown={(e) => e.key === "Escape" && e.stopPropagation()}
-      aria-labelledby={titleId}
-      aria-describedby={messageId}
       data-series-scope={action}
-    >
-      <div className="modal-box">
-        <h2 id={titleId} className="text-lg font-semibold">
-          {title}
-        </h2>
-        <p id={messageId} className="mt-2">
-          {message}
-        </p>
-        <div className="mt-4 flex flex-col gap-2">
-          <button
-            type="button"
-            className={`btn ${danger ? "btn-error" : "btn-primary"}`}
-            onClick={() => onChoose("only")}
-          >
-            Only this visit
-          </button>
-          <button
-            type="button"
-            className={`btn ${danger ? "btn-error btn-outline" : "btn-primary btn-outline"}`}
-            onClick={() => onChoose("later")}
-          >
-            This and later visits
-          </button>
-          <button type="button" className="btn btn-ghost" onClick={onClose}>
-            Cancel
-          </button>
-        </div>
-      </div>
-    </dialog>
+    />
   );
 }

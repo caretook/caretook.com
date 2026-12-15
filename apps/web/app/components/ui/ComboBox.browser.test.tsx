@@ -1,0 +1,256 @@
+import type { ComponentProps } from "react";
+import type { ComboBoxOption } from "./ComboBox";
+
+import { useState } from "react";
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { renderInRouter } from "../../../test/device";
+import { found, waitUntil } from "../../../test/found";
+import { Button, ComboBox, Sheet } from "./index";
+
+// A combo box that takes the cursor itself (`focusOnMount`, `reopenOn`) low in
+// a sheet on a phone (420×900): focusing it scrolls the sheet, and its list
+// still shows. Every name is made up.
+
+const OPTIONS = [
+  { id: "rosa", label: "Rosa Delgado" },
+  { id: "ivo", label: "Ivo Marsh" },
+];
+type Props = Partial<ComponentProps<typeof ComboBox>>;
+
+const onClose = vi.fn();
+beforeEach(() => void onClose.mockReset());
+
+function Person({ start = "", ...props }: Props & { start?: string }) {
+  const [text, setText] = useState(start);
+  return (
+    <ComboBox
+      label="Person"
+      options={OPTIONS}
+      inputValue={text}
+      onInputChange={setText}
+      onSelect={() => undefined}
+      onClose={onClose}
+      {...props}
+    />
+  );
+}
+
+/** Change, replaced by the field further down: past the sheet's bottom edge once Change is at it. */
+function Swap({ start, ...props }: Props & { start?: string }) {
+  const [picking, setPicking] = useState(false);
+  if (!picking) return <Button onClick={() => setPicking(true)}>Change</Button>;
+  return (
+    <div style={{ paddingTop: 160 }}>
+      <Person {...(start !== undefined && { start })} {...props} focusOnMount />
+    </div>
+  );
+}
+
+/** A filter at the top of the sheet, and the field off its bottom edge. */
+function Filtered() {
+  const [filter, setFilter] = useState(0);
+  return (
+    <>
+      <Button onClick={() => setFilter((n) => n + 1)}>Filter</Button>
+      <div style={{ height: 1200 }} />
+      <Person reopenOn={filter} />
+    </>
+  );
+}
+
+const inSheet = (children: React.ReactNode) =>
+  renderInRouter(
+    <Sheet isOpen onOpenChange={() => undefined} title="Round">
+      {children}
+      <div style={{ height: 800 }} />
+    </Sheet>,
+  );
+const PANEL = () => document.querySelector<HTMLElement>('[data-sheet="panel"]');
+const FIELD = () => document.querySelector<HTMLInputElement>("input[role=combobox]");
+const LIST = () => document.querySelector("[role=listbox]");
+const option = page.getByRole("option", { name: "Rosa Delgado", exact: true });
+const focused = () => waitUntil(() => FIELD() && document.activeElement === FIELD(), "the field");
+const frames = async (n = 10) => {
+  for (let i = 0; i < n; i++) await new Promise((done) => requestAnimationFrame(done));
+};
+
+/** Opens the sheet with Change at its bottom edge, and presses it: the field's focus scrolls the sheet. */
+const change = async (props: Props & { start?: string } = {}) => {
+  await inSheet(
+    <>
+      <div style={{ height: 1200 }} />
+      <Swap {...props} />
+    </>,
+  );
+  const button = page.getByRole("button", { name: "Change", exact: true });
+  (await found(() => button.query())).scrollIntoView({ block: "end" });
+  await frames();
+  const before = PANEL()?.scrollTop ?? 0;
+  await userEvent.click(button);
+  await focused();
+  await frames();
+  expect(PANEL()?.scrollTop).toBeGreaterThan(before);
+};
+
+describe("focused as it appears, in a sheet that scrolls to it", () => {
+  test("shows its list and keeps it; a scroll by the person closes it, and it stays closed", async () => {
+    await change();
+    await expect.element(option).toBeVisible();
+    await frames();
+    expect(LIST()).not.toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    PANEL()?.scrollBy(0, -40);
+    await expect.poll(LIST).toBeNull();
+    await frames();
+    expect(LIST()).toBeNull();
+    expect(document.activeElement).toBe(FIELD());
+  });
+
+  test("a pick and Escape close it, and it stays closed", async () => {
+    await change();
+    await userEvent.click(option);
+    await expect.poll(LIST).toBeNull();
+    await frames();
+    expect(LIST()).toBeNull();
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.element(option).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(LIST).toBeNull();
+    await frames();
+    expect(LIST()).toBeNull();
+  });
+
+  test('opensOn="typing" opens nothing until typed in', async () => {
+    await change({ opensOn: "typing", start: "Ro" });
+    expect(LIST()).toBeNull();
+    await userEvent.keyboard("s");
+    await expect.element(option).toBeVisible();
+  });
+});
+
+test("a filter that puts the cursor back in a field out of view opens its list", async () => {
+  await inSheet(<Filtered />);
+  await userEvent.click(page.getByRole("button", { name: "Filter", exact: true }));
+  await focused();
+  await expect.element(option).toBeVisible();
+  await frames();
+  expect(LIST()).not.toBeNull();
+  expect(PANEL()?.scrollTop).toBeGreaterThan(0);
+});
+
+test("a titled section that loses a choice as you type keeps its name, and the rest can be picked", async () => {
+  const onSelect = vi.fn();
+  /** The sections filtered by what's typed, each keeping its id. */
+  function Titled() {
+    const [text, setText] = useState("");
+    const matches = (options: ComboBoxOption[]) =>
+      options.filter((o) => o.label.toLowerCase().includes(text.toLowerCase()));
+    return (
+      <ComboBox
+        label="Person"
+        options={[]}
+        sections={[
+          { id: "family", heading: "Family", options: matches(OPTIONS) },
+          { id: "friends", heading: "Friends", options: matches([{ id: "ada", label: "Ada Marsh" }]) },
+        ]}
+        inputValue={text}
+        onInputChange={setText}
+        onSelect={onSelect}
+      />
+    );
+  }
+  await inSheet(<Titled />);
+  await userEvent.click(page.getByRole("combobox", { name: "Person" }));
+  await expect.element(option).toBeVisible();
+  await userEvent.keyboard("marsh");
+  await expect.element(option).not.toBeInTheDocument();
+  const family = page.getByRole("group", { name: "Family", exact: true });
+  await expect.element(family.getByRole("option", { name: "Ivo Marsh", exact: true })).toBeVisible();
+  await userEvent.keyboard("{ArrowDown}{ArrowDown}{Enter}");
+  expect(onSelect.mock.calls).toEqual([["ada"]]);
+});
+
+test("on a page that scrolls, the arrow keys reach both ends of a long list without moving the page", async () => {
+  const onSelect = vi.fn();
+  const many = Array.from({ length: 40 }, (_, i) => ({ id: `p${i}`, label: `Person ${i}` }));
+  await renderInRouter(
+    <div style={{ paddingTop: 100, paddingBottom: 2000 }}>
+      <Person options={many} onSelect={onSelect} />
+    </div>,
+  );
+  const active = () => document.getElementById(FIELD()?.getAttribute("aria-activedescendant") ?? "");
+  /** Presses `key`: the option `label` is the active one, in view in the list, and the page hasn't moved. */
+  const moves = async (key: string, label: string) => {
+    await userEvent.keyboard(key);
+    await expect.poll(() => active()?.textContent).toBe(label);
+    await frames();
+    expect(window.scrollY).toBe(0);
+    const at = active()?.getBoundingClientRect();
+    const box = LIST()?.parentElement?.getBoundingClientRect();
+    expect(at?.top).toBeGreaterThanOrEqual(box?.top ?? Infinity);
+    expect(at?.bottom).toBeLessThanOrEqual(box?.bottom ?? 0);
+  };
+  await userEvent.click(page.getByRole("combobox", { name: "Person" }));
+  await moves("{ArrowUp}", "Person 39");
+  // A scroll by the person still closes it.
+  window.scrollBy(0, 40);
+  await expect.poll(LIST).toBeNull();
+  window.scrollTo(0, 0);
+  await frames();
+  await moves("{ArrowDown}", "Person 0");
+  await userEvent.keyboard("{Enter}");
+  expect(onSelect.mock.calls).toEqual([["p0"]]);
+});
+
+test("with room to spare, a long list stops at its cap and scrolls to its last option", async () => {
+  const many = Array.from({ length: 30 }, (_, i) => ({ id: `p${i}`, label: `Person ${i}` }));
+  await renderInRouter(<Person options={many} />);
+  await userEvent.click(page.getByRole("combobox", { name: "Person" }));
+  const box = () => LIST()?.parentElement;
+  await expect.poll(() => box()?.offsetHeight).toBeLessThanOrEqual(288);
+  // The cap isn't the window's edge: there's room below it.
+  expect(box()?.getBoundingClientRect().bottom).toBeLessThan(window.innerHeight - 100);
+  expect(box()?.scrollTop).toBe(0);
+  await userEvent.keyboard("{ArrowUp}");
+  await expect.poll(() => box()?.scrollTop).toBeGreaterThan(0);
+  const last = page.getByRole("option", { name: "Person 29", exact: true });
+  await expect.element(last).toHaveAttribute("data-focused", "true");
+  const at = last.element().getBoundingClientRect();
+  const edges = box()?.getBoundingClientRect();
+  expect(at.top).toBeGreaterThanOrEqual(edges?.top ?? Infinity);
+  expect(at.bottom).toBeLessThanOrEqual(edges?.bottom ?? 0);
+});
+
+describe("left before its list shows", () => {
+  /** Acts as soon as the field has focus, before the next frame. */
+  const onFocus = (act: (field: HTMLElement) => void) =>
+    document.addEventListener(
+      "focusin",
+      (e) => {
+        if (e.target instanceof HTMLInputElement) act(e.target);
+      },
+      { once: true },
+    );
+
+  test("Escape: it stays closed", async () => {
+    onFocus((field) =>
+      queueMicrotask(() =>
+        field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })),
+      ),
+    );
+    await renderInRouter(<Person focusOnMount />);
+    await focused();
+    await expect.poll(() => onClose.mock.calls).toEqual([["escape"]]);
+    await frames();
+    expect(LIST()).toBeNull();
+  });
+
+  test("blur: it stays closed", async () => {
+    onFocus((field) => queueMicrotask(() => field.blur()));
+    await renderInRouter(<Person focusOnMount />);
+    await expect.poll(() => onClose.mock.calls).toEqual([["blur"]]);
+    await frames();
+    expect(LIST()).toBeNull();
+  });
+});

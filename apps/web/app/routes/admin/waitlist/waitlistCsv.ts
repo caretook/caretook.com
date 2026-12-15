@@ -1,8 +1,7 @@
-import type { CaringFor, WaitlistSource } from "@caretook/data/schema";
+import type { CaringFor, WaitlistSource } from "@caretook/data/domain";
+import { CARING_FOR_LABELS } from "@caretook/data/domain";
 
-import { CARING_FOR_LABELS } from "@caretook/data/schema";
-
-// The waitlist's CSV export (marketing slice 5): RFC 4180, UTF-8 with a byte
+// The waitlist's CSV export: RFC 4180, UTF-8 with a byte
 // order mark (so spreadsheet apps read accents and emoji right), CRLF line
 // ends. Visitors typed these values, so a cell a spreadsheet would run as a
 // formula (=, +, -, @, tab or CR first) is prefixed with an apostrophe.

@@ -1,11 +1,7 @@
-import type {
-  CarePeriodContent,
-  CarePeriodContentInput,
-  CarePeriodUpdateInput,
-  PeriodSpan,
-} from "@caretook/data/schema";
-import type { ActionResult } from "../core/api";
+import type { CarePeriodContent, CarePeriodContentInput, CarePeriodUpdateInput } from "@caretook/data/schema";
+import type { ActionResult, Refusal } from "../core/api";
 import type { SyncDb } from "../sync/index";
+import type { DeviceRow, careRecipients } from "../sync/schema";
 import type { ProviderRow } from "../providers/providers.sync";
 import type { LocalQuery } from "../timeline/timeline.sync";
 
@@ -15,13 +11,13 @@ import {
   carePeriodContentZSchema,
   carePeriodStartIssue,
   carePeriodUpdateZSchema,
-  DEVICE_FUTURE_SKEW_MS,
   isCarePeriodType,
-  periodSpans,
 } from "@caretook/data/schema";
 import { eq } from "drizzle-orm";
-import { newProviderRow, providersQuery } from "../providers/providers.sync";
-import { carePeriods, noteDocuments, providers } from "../sync/schema";
+import { invalid, refuse } from "../core/api";
+import { readNoteStart } from "../live-notes/noteStart.sync";
+import { newProviderRow, providerQuery, providersQuery } from "../providers/providers.sync";
+import { carePeriods, noteDocuments, noteUpdates, providers } from "../sync/schema";
 import {
   forbidden,
   fromLocalTimestamp,
@@ -31,6 +27,8 @@ import {
   toLocalTimestamp,
   WRITER_ROLES,
 } from "../timeline/timeline.sync";
+import type { PeriodSpan } from "@caretook/data/domain";
+import { DEVICE_FUTURE_SKEW_MS, periodSpans, scrubbedColumns } from "@caretook/data/domain";
 
 // Care periods on this device: local queries for `useLiveQuery` and loaders,
 // and local writes that validate with the shared Zod schema and check the
@@ -42,22 +40,8 @@ import {
 // Rows
 // ---------------------------------------------------------------------------
 
-export type CarePeriodRow = {
-  id: string;
-  group_id: string | null;
-  recipient_id: string | null;
-  type: string | null;
-  label: string | null;
-  place_provider_id: string | null;
-  place_detail: string | null;
-  started_at: string | null;
-  date_only: number | null;
-  deleted_at: string | null;
-  created_at: string | null;
-  updated_at: string | null;
-  created_by: string | null;
-  updated_by: string | null;
-};
+/** A `care_period` row as `SELECT *` returns it. */
+export type CarePeriodRow = DeviceRow<typeof carePeriods>;
 
 export type LocalCarePeriod = CarePeriodContent & {
   id: string;
@@ -123,20 +107,37 @@ export const carePeriodQuery = (id: string): LocalQuery => ({
 export const placeChoicesQuery = (groupId: string): LocalQuery =>
   providersQuery(groupId, { includeDeleted: true });
 
+/** One period, unless it is deleted or not on the device. */
+const livePeriod = async (db: SyncDb, id: string) => {
+  const [row] = await readRows<CarePeriodRow>(db, carePeriodQuery(id));
+  const period = row ? toCarePeriod(row) : null;
+  return period && !period.deletedAt ? period : null;
+};
+
+/**
+ * What a period's page shows: the period, the group's track (for its end and
+ * its neighbours), its place, and its notes document with pending updates.
+ * Null for a period that isn't on the device, is deleted, or is in another
+ * group.
+ */
+export const readCarePeriodPage = async (db: SyncDb, groupId: string, periodId: string) => {
+  const period = await livePeriod(db, periodId);
+  if (!period || period.groupId !== groupId) return null;
+  const [trackRows, placeRows, { hasDocument, initial }] = await Promise.all([
+    readRows<CarePeriodRow>(db, carePeriodsQuery(groupId)),
+    period.placeProviderId
+      ? readRows<ProviderRow>(db, providerQuery(period.placeProviderId))
+      : Promise.resolve([]),
+    readNoteStart(db, periodId, groupId),
+  ]);
+  return { period, trackRows, placeRows, hasDocument, initial };
+};
+
 // ---------------------------------------------------------------------------
 // Writes
 // ---------------------------------------------------------------------------
 
-type Refusal = Extract<ActionResult, { ok: false }>;
 export type CarePeriodWriteResult = { ok: true; id: string } | Refusal;
-
-const refuse = (error: string, issues: Refusal["issues"] = []): Refusal => ({ ok: false, error, issues });
-
-const invalid = (error: { issues: { path: PropertyKey[]; message: string }[] }): Refusal =>
-  refuse(
-    "The care period is invalid",
-    error.issues.map(({ path, message }) => ({ path: path.map(String).join("."), message })),
-  );
 
 const periodMissing = refuse("That care period is gone. It may have been deleted.");
 const badPlace = refuse("The place must be a provider in this care group", [{ ...BAD_PLACE_ISSUE }]);
@@ -147,22 +148,16 @@ const writerGroup = async (db: SyncDb, groupId: string) => {
 };
 
 const recipientZone = async (db: SyncDb, groupId: string) => {
-  const [row] = await readRows<{ id: string; time_zone: string | null }>(db, {
+  const [row] = await readRows<DeviceRow<typeof careRecipients, "id" | "time_zone">>(db, {
     sql: "SELECT id, time_zone FROM care_recipient WHERE group_id = ?",
     params: [groupId],
   });
   return row ? { id: row.id, timeZone: row.time_zone ?? "UTC" } : null;
 };
 
-const livePeriod = async (db: SyncDb, id: string) => {
-  const [row] = await readRows<CarePeriodRow>(db, carePeriodQuery(id));
-  const period = row ? toCarePeriod(row) : null;
-  return period && !period.deletedAt ? period : null;
-};
-
 /** A live provider in the group (any type): see `carePeriodService`'s `checkPlace`. */
 const placeOk = async (db: SyncDb, groupId: string, id: string) => {
-  const [row] = await readRows<Pick<ProviderRow, "group_id" | "deleted_at">>(db, {
+  const [row] = await readRows<DeviceRow<typeof providers, "group_id" | "deleted_at">>(db, {
     sql: "SELECT group_id, deleted_at FROM provider WHERE id = ?",
     params: [id],
   });
@@ -222,7 +217,7 @@ export const createCarePeriod = async (
     ...input,
     ...(place ? { placeProviderId: place.id } : {}),
   });
-  if (!parsed.success) return invalid(parsed.error);
+  if (!parsed.success) return invalid("The care period is invalid", parsed.error);
   const start = startRefusal(parsed.data, recipient.timeZone);
   if (start) return start;
   if (!place && parsed.data.placeProviderId && !(await placeOk(db, groupId, parsed.data.placeProviderId)))
@@ -263,7 +258,7 @@ export const updateCarePeriod = async (
   if (!(await writerGroup(db, existing.groupId))) return forbidden as Refusal;
 
   const shape = carePeriodUpdateZSchema.safeParse(patch);
-  if (!shape.success) return invalid(shape.error);
+  if (!shape.success) return invalid("The care period is invalid", shape.error);
   const place = await newPlaceRow(db, existing.groupId, newPlace);
   if (place && "ok" in place) return place;
   const defined = Object.fromEntries(
@@ -273,7 +268,7 @@ export const updateCarePeriod = async (
   );
   const before = carePeriodContentOf(existing);
   const merged = carePeriodContentZSchema.safeParse({ ...before, ...defined });
-  if (!merged.success) return invalid(merged.error);
+  if (!merged.success) return invalid("The care period is invalid", merged.error);
 
   const startChanged =
     new Date(merged.data.startedAt).getTime() !== new Date(existing.startedAt).getTime() ||
@@ -301,16 +296,93 @@ export const updateCarePeriod = async (
   return { ok: true, id };
 };
 
-/** Soft delete (a period recorded by mistake): the period before it runs on. Deleting what's gone is fine. */
-export const removeCarePeriod = async (db: SyncDb, id: string): Promise<ActionResult> => {
-  const existing = await livePeriod(db, id);
-  if (!existing) return { ok: true };
-  if (!(await writerGroup(db, existing.groupId))) return forbidden;
+/**
+ * What a period's delete took away, kept on this device for its Undo
+ * (`restoreCarePeriod`): the period as it was (its title names the action),
+ * the columns the delete scrubbed as stored here, and its live document's
+ * whole state (base64), or null when it has none.
+ */
+export type KeptCarePeriod = {
+  id: string;
+  groupId: string;
+  period: LocalCarePeriod;
+  content: Pick<CarePeriodRow, "label" | "place_provider_id" | "place_detail">;
+  document: string | null;
+};
+
+export type RemoveCarePeriodResult = { ok: true; kept: KeptCarePeriod | null } | Refusal;
+
+/** The columns a delete clears (`SCRUB_SPECS.care_period`), as the server's trigger leaves them. */
+const SCRUBBED_PERIOD = Object.fromEntries(
+  Object.entries(scrubbedColumns("care_period")).map(([column, value]) => [
+    column.replace(/_(\w)/g, (_, c: string) => c.toUpperCase()),
+    value,
+  ]),
+) as Partial<typeof carePeriods.$inferInsert>;
+
+/**
+ * Soft delete (a period recorded by mistake): the period before it runs on.
+ * This device's copy is scrubbed as the server's trigger scrubs it, and what
+ * that clears is returned (`kept`). Deleting what's gone is fine (no `kept`).
+ */
+export const removeCarePeriod = async (db: SyncDb, id: string): Promise<RemoveCarePeriodResult> => {
+  const [row] = await readRows<CarePeriodRow>(db, carePeriodQuery(id));
+  const period = row ? toCarePeriod(row) : null;
+  if (!row || !period || period.deletedAt) return { ok: true, kept: null };
+  if (!(await writerGroup(db, period.groupId))) return forbidden as Refusal;
+  const kept: KeptCarePeriod = {
+    id,
+    groupId: period.groupId,
+    period,
+    content: { label: row.label, place_provider_id: row.place_provider_id, place_detail: row.place_detail },
+    // Loaded here, not with this module: yjs stays out of the /app shell.
+    document: await (await import("../live-notes/notes.sync")).documentState(db, id),
+  };
   const now = nowTimestamp();
   await db.drizzle
     .update(carePeriods)
-    .set({ deletedAt: now, updatedAt: now, updatedBy: db.userId })
+    .set({ ...SCRUBBED_PERIOD, deletedAt: now, updatedAt: now, updatedBy: db.userId })
     .where(eq(carePeriods.id, id));
+  return { ok: true, kept };
+};
+
+/**
+ * Undo a delete on this device (`removeCarePeriod`'s `kept`), in one local
+ * transaction: the period live again with the words and place it had (they
+ * upload with it: the server's `restoreOwn` takes them back, for the member
+ * who deleted it), then its document as an ordinary `note_update` (after the
+ * row, so the server has a live owner for it). Refused as the delete is; a
+ * period live again, or deleted since by someone else, is left alone.
+ */
+export const restoreCarePeriod = async (db: SyncDb, kept: KeptCarePeriod): Promise<ActionResult> => {
+  const [row] = await readRows<CarePeriodRow>(db, carePeriodQuery(kept.id));
+  if (!row) return periodMissing;
+  if (!(await writerGroup(db, kept.groupId))) return forbidden;
+  if (!row.deleted_at || row.updated_by !== db.userId) return { ok: true };
+
+  const now = nowTimestamp();
+  await db.drizzle.transaction(async (tx) => {
+    await tx
+      .update(carePeriods)
+      .set({
+        label: kept.content.label,
+        placeProviderId: kept.content.place_provider_id,
+        placeDetail: kept.content.place_detail,
+        deletedAt: null,
+        updatedAt: now,
+        updatedBy: db.userId,
+      })
+      .where(eq(carePeriods.id, kept.id));
+    if (kept.document)
+      await tx.insert(noteUpdates).values({
+        id: crypto.randomUUID(),
+        groupId: kept.groupId,
+        documentId: kept.id,
+        data: kept.document,
+        createdAt: now,
+        createdBy: db.userId,
+      });
+  });
   return { ok: true };
 };
 
@@ -323,7 +395,7 @@ export const createCarePeriodDocument = async (db: SyncDb, periodId: string): Pr
   const period = await livePeriod(db, periodId);
   if (!period) return periodMissing;
   if (!(await writerGroup(db, period.groupId))) return forbidden;
-  const existing = await readRows<{ id: string }>(db, {
+  const existing = await readRows<DeviceRow<typeof noteDocuments, "id">>(db, {
     sql: "SELECT id FROM note_document WHERE id = ?",
     params: [periodId],
   });

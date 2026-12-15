@@ -22,9 +22,9 @@ const assistant: GroupSection = {
 const withMore = [...GROUP_SECTIONS, assistant];
 
 describe("GROUP_SECTIONS", () => {
-  it("is Timeline, then Providers, then Medications, then Planner", () => {
-    expect(GROUP_SECTIONS.map((s) => s.id)).toEqual(["timeline", "providers", "medications", "planner"]);
-    expect(GROUP_SECTIONS.map((s) => s.label)).toEqual(["Timeline", "Providers", "Medications", "Planner"]);
+  it("is Timeline, then Planner, then Medications, then Providers (B-1129)", () => {
+    expect(GROUP_SECTIONS.map((s) => s.id)).toEqual(["timeline", "planner", "medications", "providers"]);
+    expect(GROUP_SECTIONS.map((s) => s.label)).toEqual(["Timeline", "Planner", "Medications", "Providers"]);
     expect(timeline.path(G)).toBe(appUrls.timeline(G));
     expect(providers.path(G)).toBe(appUrls.providers(G));
     expect(medications.path(G)).toBe(appUrls.medicationSchedule(G));
@@ -135,8 +135,8 @@ describe("isTabBarHidden", () => {
     expect(isTabBarHidden(`${base}/entries/new`, G)).toBe(true);
     expect(isTabBarHidden(`${base}/entries`, G)).toBe(true);
   });
-  it("hides it outside the group", () => {
-    expect(isTabBarHidden(appUrls.home(), G)).toBe(true);
-    expect(isTabBarHidden(appUrls.settings(), G)).toBe(true);
+  it("shows it on the settings pages, outside the group", () => {
+    expect(isTabBarHidden(appUrls.settings(), G)).toBe(false);
+    expect(isTabBarHidden(appUrls.settings("units"), G)).toBe(false);
   });
 });

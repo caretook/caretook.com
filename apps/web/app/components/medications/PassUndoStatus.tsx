@@ -1,12 +1,17 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { clearUndo, subscribeUndo, undoFor, undoSnapshot } from "~/lib/medications/passUndo";
+import { common } from "@caretook/data/i18n";
+import { Button } from "~/components/ui";
+import { useMessageText } from "~/lib/i18n/errorText";
+import { useText } from "~/lib/i18n/useText";
+import { endUndo, subscribeUndo, undoFor } from "~/lib/medications/passUndo";
 import { undoPassLog } from "./usePassLog";
 
 const noOffer = () => null;
 
 /**
  * The Undo after Given all: "Morning logged · Undo" in one polite status
- * line for about 10 s (`lib/medications/passUndo.ts`), for this group's last round.
+ * line for about 20 s (`lib/medications/passUndo.ts`), for this group's last round
+ * (an Undo toast leaves it be).
  * Undo soft-deletes exactly the doses it wrote; the pass is open again
  * (quick entry's: every entry its line wrote).
  * The live region is always rendered (empty when there's nothing to undo),
@@ -23,28 +28,29 @@ export function PassUndoStatus({
   place?: string | null;
   className?: string;
 }) {
-  const offer = useSyncExternalStore(subscribeUndo, undoSnapshot, noOffer);
+  const t = useText(common);
+  const said = useMessageText();
+  const shown = useSyncExternalStore(subscribeUndo, () => undoFor(groupId, { place }), noOffer);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const shown = offer ? undoFor(groupId, { place }) : null;
 
-  // Clears itself when its time is up.
+  // Ends itself when its time is up.
   useEffect(() => {
     if (!shown) return;
-    const timer = setTimeout(() => clearUndo(shown.key), Math.max(0, shown.expiresAt - Date.now()));
+    const timer = setTimeout(() => endUndo(shown.key), Math.max(0, shown.expiresAt - Date.now()));
     return () => clearTimeout(timer);
   }, [shown]);
 
   return (
     <div role="status" aria-live="polite" className={className} data-pass-undo={shown ? "" : undefined}>
       {shown && (
-        <p className="alert alert-info alert-soft flex items-center justify-between gap-3 py-2 text-sm">
+        <p className="rounded-box bg-info/10 flex items-center justify-between gap-3 px-3 py-2 text-sm">
           <span data-pass-undo-label>{shown.label}</span>
-          <button
-            type="button"
-            className="btn btn-sm btn-ghost"
+          <Button
+            variant="ghost"
+            size="sm"
             disabled={busy}
-            data-pass-undo-button
+            data-pass-undo-button=""
             onClick={() => {
               setBusy(true);
               setError(null);
@@ -53,11 +59,11 @@ export function PassUndoStatus({
                 .finally(() => setBusy(false));
             }}
           >
-            Undo
-          </button>
+            {t("kit.undo")}
+          </Button>
         </p>
       )}
-      {error && <p className="text-error text-sm">{error}</p>}
+      {error && <p className="text-error-ink text-sm">{said(error)}</p>}
     </div>
   );
 }

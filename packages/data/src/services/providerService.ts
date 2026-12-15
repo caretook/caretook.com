@@ -1,9 +1,7 @@
-import type { z } from "zod";
 import type { ProviderCreateInput, ProviderUpdateInput, ProviderUpsertInput, Tx } from "../db";
 import type { IncludeDeleted } from "../models/provider";
 import type { ServiceContext } from "./types";
 
-import { SYSTEM_USER } from "../constants";
 import { withTransaction } from "../db";
 import {
   isPracticeType,
@@ -17,19 +15,14 @@ import {
 import { isError, newError } from "../errors";
 import { careGroupModel, providerModel } from "../models";
 import { rejectError } from "../permissions";
+import { invalid } from "./invalid";
+import { createIfAbsent } from "./upserted";
 
 // A care group's provider directory. Write through here, not the model:
 // this is where content is validated and the practice is checked (a
 // practice or pharmacy in the same group, not deleted).
 
-export const serviceName = "provider";
 export const schemaName = providerModel.schemaName;
-
-const invalid = (error: z.ZodError) =>
-  newError({
-    code: "providerService:invalid",
-    meta: { issues: error.issues.map(({ path, message }) => ({ path: path.join("."), message })) },
-  });
 
 const notFound = () => newError({ code: "providerService:notFound" });
 const badPractice = () =>
@@ -45,7 +38,10 @@ const practiceInUse = () =>
 
 const practiceHasProviders = () => newError({ code: "providerService:practiceHasProviders" });
 
-/** Whether any live provider in the group names this one as its practice. Deleted ones don't count. */
+/**
+ * Whether any live provider in the group names this one as its practice.
+ * Deleted ones don't count. Unpaged, so no COUNT: a practice's providers are few.
+ */
 const hasLiveDependents = async (
   ctx: ServiceContext,
   tx: Tx,
@@ -55,7 +51,6 @@ const hasLiveDependents = async (
     ...ctx,
     tx,
     filter: { groupId: { type: "eq", value: groupId }, practiceId: { type: "eq", value: id } },
-    paginate: { limit: 1, page: 1 },
   });
   if (isError(dependents)) return dependents;
   return dependents.data.length > 0;
@@ -113,7 +108,7 @@ export const list = (ctx: ServiceContext, { groupId, ...opts }: IncludeDeleted &
 export const create = (ctx: ServiceContext, input: ProviderCreateInput) =>
   withTransaction(async (tx) => {
     const parsed = providerCreateZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("providerService:invalid", parsed.error);
     const data = parsed.data;
 
     // A non-member learns nothing about the group.
@@ -134,7 +129,7 @@ export const create = (ctx: ServiceContext, input: ProviderCreateInput) =>
 export const update = (ctx: ServiceContext, id: string, input: ProviderUpdateInput) =>
   withTransaction(async (tx) => {
     const parsed = providerUpdateZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("providerService:invalid", parsed.error);
     const patch = Object.fromEntries(Object.entries(parsed.data).filter(([, v]) => v !== undefined));
 
     const existing = await providerModel.getById(id, { ...ctx, tx });
@@ -154,7 +149,7 @@ export const update = (ctx: ServiceContext, id: string, input: ProviderUpdateInp
       isPrimary: existing.isPrimary,
       ...patch,
     });
-    if (!merged.success) return invalid(merged.error);
+    if (!merged.success) return invalid("providerService:invalid", merged.error);
 
     const inUse = await checkPracticeInUse(ctx, tx, {
       id,
@@ -183,28 +178,86 @@ export const update = (ctx: ServiceContext, id: string, input: ProviderUpdateInp
   }, ctx);
 
 /**
- * Create the provider with this id, or bring the existing one up to date:
- * what PowerSync's upload queue sends for a row a device created. Safe to
- * replay. The group never changes, a deleted provider stays deleted, and an
- * id the actor can't see is refused without saying whether it exists.
+ * Create the provider with this id if there is none: what PowerSync's upload
+ * queue sends for a row a device created. A replay changes nothing (only a
+ * PATCH edits), whatever the actor's role now, so it never reverts a newer
+ * edit. The group never changes, and an id the actor can't see is refused
+ * without saying whether it exists.
  */
 export const upsert = (ctx: ServiceContext, input: ProviderUpsertInput) =>
   withTransaction(async (tx) => {
     const parsed = providerUpsertZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
-    const { id, groupId, ...content } = parsed.data;
+    if (!parsed.success) return invalid("providerService:invalid", parsed.error);
+    const { id, groupId } = parsed.data;
 
-    const existing = await providerModel.getById(id, { authUser: SYSTEM_USER, tx, includeDeleted: true });
-    if (isError(existing)) return existing;
-    if (!existing) return create({ ...ctx, tx }, parsed.data);
+    return createIfAbsent({
+      ctx,
+      tx,
+      getById: providerModel.getById,
+      id,
+      create: () => create({ ...ctx, tx }, parsed.data),
+      immutable: (visible) =>
+        visible.groupId !== groupId ? newError({ code: "providerService:immutable" }) : undefined,
+    });
+  }, ctx);
 
+/**
+ * Undo of one's own delete (a device's PATCH clearing `deleted_at`): the same
+ * row comes back, its id, author, creation time and links, with `input`'s
+ * words, which the device kept because the delete scrubbed them here (name,
+ * specialty, practice, phones, email, address, website; type, status and
+ * primary stay as stored). Only the member who deleted it, while they may
+ * still delete it (`restoreOwnDelete`, in SQL); the merged provider must be
+ * valid. A practice that is no longer a live practice or pharmacy in the
+ * group comes back as none, so the Undo never fails on it. Null, with
+ * nothing written, when it isn't theirs to bring back. Its document comes
+ * back after it, as an ordinary `note_update`.
+ */
+export const restoreOwn = (ctx: ServiceContext, id: string, input: ProviderUpdateInput) =>
+  withTransaction(async (tx) => {
+    const parsed = providerUpdateZSchema.safeParse(input);
+    if (!parsed.success) return invalid("providerService:invalid", parsed.error);
+    const locked = await providerModel.lockForRestore(id, tx);
+    if (locked) return locked;
     const visible = await providerModel.getById(id, { ...ctx, tx, includeDeleted: true });
     if (isError(visible)) return visible;
-    if (!visible) return rejectError(ctx.authUser);
-    if (visible.groupId !== groupId) return newError({ code: "providerService:immutable" });
-    if (visible.deletedAt) return visible;
+    if (!visible) return notFound();
+    if (!visible.deletedAt || visible.updatedBy !== ctx.authUser?.id) return null;
 
-    return update({ ...ctx, tx }, id, content);
+    // Only the scrubbed columns come back from the device; the rest stay as stored.
+    const { name, specialty, practiceId, phones, email, address, website } = parsed.data;
+    const given = { name, specialty, practiceId, phones, email, address, website };
+    const patch = Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined));
+    const merged = providerContentZSchema.safeParse({
+      type: visible.type,
+      name: visible.name,
+      specialty: visible.specialty,
+      practiceId: visible.practiceId,
+      phones: visible.phones,
+      email: visible.email,
+      address: visible.address,
+      website: visible.website,
+      status: visible.status,
+      isPrimary: visible.isPrimary,
+      ...patch,
+    });
+    if (!merged.success) return invalid("providerService:invalid", merged.error);
+    const practice = await checkPractice(ctx, tx, { id, groupId: visible.groupId, ...merged.data });
+    if (isError(practice) && practice.code !== "providerService:badPractice") return practice;
+
+    return providerModel.restoreOwnDelete(
+      id,
+      {
+        name: merged.data.name,
+        specialty: merged.data.specialty,
+        practiceId: practice ? null : merged.data.practiceId,
+        phones: merged.data.phones,
+        email: merged.data.email,
+        address: merged.data.address,
+        website: merged.data.website,
+      },
+      { ...ctx, tx },
+    );
   }, ctx);
 
 /**

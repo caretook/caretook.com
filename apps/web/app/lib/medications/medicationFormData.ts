@@ -1,0 +1,435 @@
+import type {
+  DueDose,
+  DueDoses,
+  IntervalAnchor,
+  MedicationForm,
+  MedicationSchedule,
+  MedicationType,
+  PassLike,
+  ScheduleSlot,
+} from "@caretook/data/schema";
+import type { FieldIssue } from "../core/api";
+import type { NewMedicationProviders } from "./medications.sync";
+
+import {
+  currentRound,
+  doseSlotDay,
+  intervalWindowMinutes,
+  isIntervalPassSlot,
+  isIntervalTiming,
+  MEDICATION_FORMS,
+  passKeyOf,
+} from "@caretook/data/schema";
+import { dayInZone, MEDICATION_TYPES, timeInZone, zonedInstant } from "@caretook/data/domain";
+
+import { formString } from "../core/form";
+
+// The medication sheet's form as a medication: the fields `MedicationForm`
+// posts, read into the shape the device writes (`createMedication`,
+// `updateMedication`) validate. The status fields aren't on the form (the
+// status actions change them). Pure, so web:unit tests it.
+
+/** The form's field names. */
+export const FIELD = {
+  name: "name",
+  /** Prescription, otc, supplement or other (required on save). */
+  type: "type",
+  strength: "strength",
+  form: "form",
+  dose: "dose",
+  directions: "directions",
+  reason: "reason",
+  scheduleType: "scheduleType",
+  /** A ticked pass's check box (its value is the pass's id). */
+  passId: "passId",
+  time: "time",
+  /** A time row's amount, beside its `time` (one each per row, so they line up). */
+  timeAmount: "timeAmount",
+  maxPerDay: "maxPerDay",
+  /** As needed: the least hours between doses (1–24). */
+  minHours: "minHours",
+  /** Every few hours: the hours between doses (1–24). */
+  everyHours: "everyHours",
+  /** Every few hours: counted from the due time or from when given. */
+  intervalFrom: "intervalFrom",
+  /** Every few hours: the next dose's moment (ISO 8601, hidden), from `nextDoseAt`. */
+  startsAt: "startsAt",
+  /** Every few hours: the next dose as typed ("YYYY-MM-DDTHH:MM" in the recipient's zone; not read). */
+  nextDoseAt: "nextDoseAt",
+  startedOn: "startedOn",
+  prescriberId: "prescriberId",
+  newPrescriber: "newPrescriber",
+  pharmacyId: "pharmacyId",
+  newPharmacy: "newPharmacy",
+  lastFilledOn: "lastFilledOn",
+  quantity: "quantity",
+  refillsLeft: "refillsLeft",
+  rxNumber: "rxNumber",
+  /** A chosen condition the medication is for (one hidden field each). */
+  conditionId: "conditionId",
+} as const;
+
+/** A pass's amount field: "passAmount:<passId>". */
+export const passAmountField = (passId: string) => `passAmount:${passId}`;
+
+/** What the form edits: every content field but the status ones. */
+export type MedicationFormInput = {
+  name: string;
+  /** None chosen (an old medication) is null: the save refuses it. */
+  type: MedicationType | null;
+  strength: string;
+  form: MedicationForm | null;
+  dose: string;
+  directions: string;
+  reason: string;
+  schedule: MedicationSchedule;
+  startedOn: string | null;
+  prescriberId: string | null;
+  pharmacyId: string | null;
+  lastFilledOn: string | null;
+  quantity: string;
+  refillsLeft: number | null;
+  rxNumber: string;
+};
+
+export type MedicationFormData = {
+  input: MedicationFormInput;
+  /** A prescriber or pharmacy to add by name, written with the medication. */
+  newProviders: NewMedicationProviders;
+  /** Where each slot sent came from: a pass's check box, or a time row (blank rows are left out). */
+  slotRows: SlotRow[];
+  /** The conditions it's for (written beside the medication: `setMedicationConditions`). */
+  conditionIds: string[];
+};
+
+/** A schedule slot's place in the form. */
+export type SlotRow = { pass: string } | { time: number };
+
+/** A number field: empty is none; anything else is passed on for the schema to judge ("1.5" is refused there). */
+const number = (form: FormData, name: string) => {
+  const value = formString(form, name).trim();
+  return value === "" ? null : Number(value);
+};
+
+const isForm = (value: string): value is MedicationForm =>
+  (MEDICATION_FORMS as readonly string[]).includes(value);
+
+const isType = (value: string): value is MedicationType =>
+  (MEDICATION_TYPES as readonly string[]).includes(value);
+
+/**
+ * The medication in a submitted form. A scheduled medication's slots are the
+ * ticked passes (each with its amount, if typed), then the time rows with a
+ * time (each with its amount); blank time rows are dropped. An as-needed
+ * one's maximum and least gap, or an interval's hours, anchor and next dose (`startsAt`,
+ * already a moment), is read instead, by the chosen schedule type. A new
+ * prescriber's or pharmacy's name replaces a chosen one. The form has no
+ * field for an interval's own amount, so an edit passes the stored schedule
+ * (`current`) and an interval keeps the amount it had. Validation is the
+ * write's (the shared Zod schema), so this never refuses anything.
+ */
+export const medicationFromForm = (form: FormData, current?: MedicationSchedule): MedicationFormData => {
+  const slots: ScheduleSlot[] = [];
+  const slotRows: SlotRow[] = [];
+  const withAmount = <S extends ScheduleSlot>(slot: S, amount: string): S =>
+    amount ? { ...slot, amount } : slot;
+  const passIds = form.getAll(FIELD.passId).flatMap((v) => (typeof v === "string" && v ? [v] : []));
+  for (const passId of new Set(passIds)) {
+    slots.push(withAmount({ passId }, formString(form, passAmountField(passId)).trim()));
+    slotRows.push({ pass: passId });
+  }
+  const amounts = form.getAll(FIELD.timeAmount);
+  form.getAll(FIELD.time).forEach((value, row) => {
+    const time = typeof value === "string" ? value.trim() : "";
+    if (!time) return;
+    const amount = amounts[row];
+    slots.push(withAmount({ time }, typeof amount === "string" ? amount.trim() : ""));
+    slotRows.push({ time: row });
+  });
+  const maxPerDay = number(form, FIELD.maxPerDay);
+  const scheduleType = formString(form, FIELD.scheduleType);
+  const everyHours = number(form, FIELD.everyHours);
+  const minHours = number(form, FIELD.minHours);
+  const schedule: MedicationSchedule =
+    scheduleType === "asNeeded"
+      ? {
+          type: "asNeeded",
+          ...(maxPerDay !== null && { maxPerDay }),
+          // A fraction of an hour is the schema's to refuse.
+          ...(minHours !== null && { minMinutes: minHours * 60 }),
+        }
+      : scheduleType === "interval"
+        ? {
+            type: "interval",
+            // None typed is NaN, so the schema asks for the hours.
+            everyMinutes: everyHours === null ? Number.NaN : everyHours * 60,
+            // Anything but due or given is the schema's to refuse.
+            from: formString(form, FIELD.intervalFrom) as IntervalAnchor,
+            startsAt: formString(form, FIELD.startsAt),
+            ...(current?.type === "interval" && current.amount && { amount: current.amount }),
+          }
+        : { type: "scheduled", slots };
+
+  const newPrescriber = formString(form, FIELD.newPrescriber).trim();
+  const newPharmacy = formString(form, FIELD.newPharmacy).trim();
+  const newProviders: NewMedicationProviders = {
+    ...(newPrescriber && { prescriber: newPrescriber }),
+    ...(newPharmacy && { pharmacy: newPharmacy }),
+  };
+  const rawForm = formString(form, FIELD.form);
+  const rawType = formString(form, FIELD.type);
+
+  return {
+    input: {
+      name: formString(form, FIELD.name),
+      type: isType(rawType) ? rawType : null,
+      strength: formString(form, FIELD.strength),
+      form: isForm(rawForm) ? rawForm : null,
+      dose: formString(form, FIELD.dose),
+      directions: formString(form, FIELD.directions),
+      reason: formString(form, FIELD.reason),
+      schedule,
+      startedOn: formString(form, FIELD.startedOn) || null,
+      prescriberId: newPrescriber ? null : formString(form, FIELD.prescriberId) || null,
+      pharmacyId: newPharmacy ? null : formString(form, FIELD.pharmacyId) || null,
+      lastFilledOn: formString(form, FIELD.lastFilledOn) || null,
+      quantity: formString(form, FIELD.quantity),
+      refillsLeft: number(form, FIELD.refillsLeft),
+      rxNumber: formString(form, FIELD.rxNumber),
+    },
+    newProviders,
+    slotRows,
+    conditionIds: [
+      ...new Set(form.getAll(FIELD.conditionId).flatMap((v) => (typeof v === "string" && v ? [v] : []))),
+    ],
+  };
+};
+
+const MINUTE = 60_000;
+
+/** What the Next dose at default reads of a medication's doses (`intervalAnchors`) or a Med time's (`passIntervalAnchors`). */
+export type IntervalAnchors = {
+  /** Its latest due time at or before now (ISO 8601), any schedule's. */
+  lastDueAt: string | null;
+  /** Its latest answered dose's time (given, skipped or refused); a Med time's, its latest answered round's earliest. */
+  lastAnswerAt: string | null;
+  /** The next open interval dose or round (the one due, overdue or upcoming). */
+  nextAt: string | null;
+};
+
+/** The latest of `times` (ISO 8601) at or before `now`, or null. */
+const latestBy = (times: readonly string[], now: Date) =>
+  times
+    .filter((t) => Date.parse(t) <= now.getTime())
+    .reduce<string | null>((best, t) => (!best || Date.parse(t) > Date.parse(best) ? t : best), null);
+
+/**
+ * A medication's last due time, last answer and next open interval dose, as
+ * `dueDoses` reads them (`matched`: each slot, its dose and its extra ones),
+ * with its last answer from before yesterday (`lastAnswers`) when nothing
+ * since answered it, and an as-needed one's doses given today.
+ */
+export const intervalAnchors = ({
+  due,
+  lastAnswers,
+  medicationId,
+  now,
+}: {
+  due: DueDoses;
+  lastAnswers: readonly DueDose[];
+  medicationId: string;
+  now: Date;
+}): IntervalAnchors => {
+  const own = due.matched.filter((s) => s.medication.id === medicationId);
+  const answers = [
+    ...own.flatMap((s) => [...(s.dose ? [s.dose] : []), ...s.extra]),
+    ...lastAnswers.filter((d) => d.details.medicationId === medicationId),
+  ].map((d) => d.occurredAt);
+  // An as-needed one's doses answer no slot: today's given ones count.
+  const asNeeded = due.asNeeded.find((a) => a.medication.id === medicationId)?.givenAt ?? [];
+  const interval = own.filter((s) => s.medication.schedule.type === "interval");
+  return {
+    lastDueAt: latestBy(
+      own.map((s) => s.at),
+      now,
+    ),
+    lastAnswerAt: latestBy([...answers, ...asNeeded], now),
+    nextAt: interval.find((s) => !s.dose && s.state !== "missed")?.at ?? null,
+  };
+};
+
+const earliest = (times: readonly string[]) =>
+  times.reduce<string | null>((best, t) => (!best || Date.parse(t) < Date.parse(best) ? t : best), null);
+
+/**
+ * Of `answers`, the doses of one Med time's round with `dose`: those sharing
+ * its `passLogId`; without one, those naming the same pass and time within the
+ * interval's window of it, or for any other Med time (a clock or an as-needed
+ * one) the same day's.
+ */
+const sameRound = (
+  dose: DueDose,
+  answers: readonly DueDose[],
+  timing: PassLike["timing"],
+  timeZone: string,
+): DueDose[] => {
+  const { passLogId, passId, scheduledFor } = dose.details;
+  if (passLogId) return answers.filter((d) => d.details.passLogId === passLogId);
+  const dayOf = ({ occurredAt }: DueDose) =>
+    scheduledFor
+      ? doseSlotDay({ occurredAt, time: scheduledFor, timeZone })
+      : dayInZone(new Date(occurredAt), timeZone);
+  const near = (d: DueDose) =>
+    isIntervalTiming(timing)
+      ? Math.abs(Date.parse(d.occurredAt) - Date.parse(dose.occurredAt)) <=
+        intervalWindowMinutes(timing.everyMinutes) * MINUTE
+      : dayOf(d) === dayOf(dose);
+  return answers.filter(
+    (d) =>
+      (d.details.passId ?? null) === (passId ?? null) &&
+      (d.details.scheduledFor ?? null) === (scheduledFor ?? null) &&
+      near(d),
+  );
+};
+
+/**
+ * A Med time's last due time, last answered round and next open interval
+ * round, over every medication in it, as `dueDoses` reads them. A round
+ * counts from its earliest dose, as a from-given chain does, so a late dose of
+ * an earlier round never wins. With no round answered since yesterday, the
+ * latest of its medications' last answers from before (`lastAnswers`) tells
+ * the round.
+ */
+export const passIntervalAnchors = ({
+  due,
+  lastAnswers,
+  passId,
+  medicationIds,
+  passes,
+  now,
+}: {
+  due: DueDoses;
+  lastAnswers: readonly DueDose[];
+  passId: string;
+  /** The medications in the Med time. */
+  medicationIds: readonly string[];
+  passes: readonly Pick<PassLike, "id" | "name" | "timing">[];
+  now: Date;
+}): IntervalAnchors => {
+  const own = due.matched.filter((s) => s.passId === passId);
+  const rounds = new Map<string, string[]>();
+  for (const slot of own) {
+    if (!slot.dose) continue;
+    const key = `${passKeyOf(slot)} ${slot.day}`;
+    rounds.set(key, [...(rounds.get(key) ?? []), slot.dose.occurredAt]);
+  }
+  const answered = latestBy(
+    [...rounds.values()].flatMap((times) => earliest(times) ?? []),
+    now,
+  );
+  const lastRound = () => {
+    const answers = lastAnswers.filter((d) => medicationIds.includes(d.details.medicationId));
+    const at = latestBy(
+      answers.map((d) => d.occurredAt),
+      now,
+    );
+    const last = answers.find((d) => d.occurredAt === at);
+    const timing = passes.find((p) => p.id === passId)?.timing;
+    return last && earliest(sameRound(last, answers, timing, due.timeZone).map((d) => d.occurredAt));
+  };
+  const round = currentRound(due, passes, passId);
+  const next = round?.open.find(isIntervalPassSlot);
+  return {
+    lastDueAt: latestBy(
+      own.map((s) => s.at),
+      now,
+    ),
+    lastAnswerAt: answered ?? lastRound() ?? null,
+    nextAt: next?.at ?? null,
+  };
+};
+
+/**
+ * Next dose at's default after a change of interval (or a first one): from
+ * due, the last due time plus the new interval; from given, the last answer
+ * plus it; with neither (or no interval yet), now, to the minute. ISO 8601.
+ */
+export const nextDoseDefault = ({
+  from,
+  everyMinutes,
+  anchors,
+  now,
+}: {
+  from: IntervalAnchor;
+  /** The interval as chosen; null while it isn't a valid one. */
+  everyMinutes: number | null;
+  anchors: IntervalAnchors | null;
+  now: Date;
+}): string => {
+  const base = from === "due" ? anchors?.lastDueAt : anchors?.lastAnswerAt;
+  if (base && everyMinutes) return new Date(Date.parse(base) + everyMinutes * MINUTE).toISOString();
+  return new Date(Math.floor(now.getTime() / MINUTE) * MINUTE).toISOString();
+};
+
+/** A moment as a `datetime-local` field shows it in `timeZone` ("2027-06-09T14:00"). */
+export const zonedInputValue = (iso: string, timeZone: string) => {
+  const at = new Date(iso);
+  return Number.isNaN(at.getTime()) ? "" : `${dayInZone(at, timeZone)}T${timeInZone(at, timeZone)}`;
+};
+
+/** A `datetime-local` field's value read in `timeZone`, as ISO 8601; "" when it isn't one. */
+export const instantFromInput = (value: string, timeZone: string) => {
+  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(value.trim());
+  return match ? zonedInstant(match[1]!, match[2]!, timeZone).toISOString() : "";
+};
+
+/**
+ * Issues on sent slots moved to the form's fields, so they show in the right
+ * place: a time row's `schedule.slots.1.time` (or `schedule.slots.1`) is
+ * `schedule.times.<row>` and its amount `schedule.times.<row>.amount`; a
+ * pass's amount is `schedule.passes.<passId>.amount`, anything else about a
+ * pass `schedule.passes`; and the whole list's (`schedule.slots`: none, too
+ * many, one twice) is `schedule.times`. Others are left as they are.
+ */
+export const issuesForSlotRows = (issues: FieldIssue[], slotRows: SlotRow[]): FieldIssue[] =>
+  issues.map((issue) => {
+    if (issue.path === "schedule.slots") return { ...issue, path: "schedule.times" };
+    const match = /^schedule\.slots\.(\d+)(?:\.(time|amount|passId))?$/.exec(issue.path);
+    const row = match ? slotRows[Number(match[1])] : undefined;
+    if (!match || !row) return issue;
+    const amount = match[2] === "amount";
+    if ("pass" in row)
+      return { ...issue, path: amount ? `schedule.passes.${row.pass}.amount` : "schedule.passes" };
+    return { ...issue, path: `schedule.times.${row.time}${amount ? ".amount" : ""}` };
+  });
+
+/** The fields the form shows issues on; an issue on anything else is shown above the buttons. */
+const SHOWN = new Set([
+  "name",
+  "type",
+  "strength",
+  "form",
+  "dose",
+  "directions",
+  "reason",
+  "schedule",
+  "schedule.times",
+  "schedule.passes",
+  "schedule.maxPerDay",
+  "schedule.minMinutes",
+  "schedule.everyMinutes",
+  "schedule.from",
+  "schedule.startsAt",
+  "startedOn",
+  "prescriberId",
+  "pharmacyId",
+  "lastFilledOn",
+  "quantity",
+  "refillsLeft",
+  "rxNumber",
+  "conditionIds",
+]);
+
+/** Whether the form shows this issue on a field (a time row's or a pass's own issue included). */
+export const isFieldIssue = (path: string) =>
+  SHOWN.has(path) || /^schedule\.(times\.\d+|passes\.[^.]+)(\.amount)?$/.test(path);

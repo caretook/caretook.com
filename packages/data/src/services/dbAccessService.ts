@@ -1,18 +1,19 @@
 import type { Tx } from "../db";
 
+import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { SYSTEM_USER } from "../constants";
 import { dbMayFail, getDb, withTransaction } from "../db";
-import { ident, literal, personalAccessSql, schemaTables, scramVerifier } from "../db/roles";
+import { ident, literal, personalAccessSql, schemaTables } from "../db/roles";
 import { auditChanges, isStaff } from "../db/schema";
 import { isError, newError } from "../errors";
 import { userModel } from "../models";
+import { grantCaseId, grantReason } from "../utils/dbAccessArgs";
 import * as adminAuditService from "./adminAuditService";
 
-export const serviceName = "dbAccess";
 export const schemaName = userModel.schemaName;
 
-// Personal database access (hosting PRD, `pnpm db:access`): a staff member
+// Personal database access (`pnpm db:access`): a staff member
 // gets a named LOGIN role that can only read, never the secrets
 // (`PERSONAL_ACCESS_EXCLUDED`: the auth tables, rate limits, invite tokens,
 // access codes and email bodies), and that stops working at its
@@ -26,18 +27,32 @@ export const PERSONAL_ROLE_PREFIX = "staff_";
 /** Written on each personal role, so `list` finds only ours. */
 const ROLE_COMMENT = "caretook personal access";
 
-export const GRANT_REASON = "Granted with pnpm db:access";
+/** A personal role's idle connections end after this. */
+export const IDLE_SESSION_TIMEOUT = "15min";
+
 export const REVOKE_REASON = "Revoked with pnpm db:access";
 
-/** `staff_<email as a lower-case identifier>`, within Postgres's 63 characters. */
-export const personalRoleName = (email: string) =>
-  (
-    PERSONAL_ROLE_PREFIX +
-    userModel
-      .normalizeEmail(email)
-      .replace(/[^a-z0-9]+/g, "_")
-      .replace(/^_+|_+$/g, "")
-  ).slice(0, 63);
+/** Postgres's limit on a role name. */
+const MAX_ROLE_NAME = 63;
+const HASH_LENGTH = 8;
+
+/**
+ * `staff_<email as a lower-case identifier>_<first 8 hex of its SHA-256>`,
+ * the identifier cut so the whole name fits Postgres's 63 characters. The
+ * hash keeps apart emails that make the same identifier (`a.b@`, `a_b@`)
+ * or differ only past the cut.
+ */
+export const personalRoleName = (email: string) => {
+  const normalized = userModel.normalizeEmail(email);
+  const hash = createHash("sha256").update(normalized).digest("hex").slice(0, HASH_LENGTH);
+  const room = MAX_ROLE_NAME - PERSONAL_ROLE_PREFIX.length - 1 - HASH_LENGTH;
+  const slug = normalized
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, room)
+    .replace(/_+$/, "");
+  return `${PERSONAL_ROLE_PREFIX}${slug}_${hash}`;
+};
 
 const findStaff = async (tx: Tx, email: string) => {
   const user = await userModel.getWhole({
@@ -74,24 +89,31 @@ export type GrantResult = {
 /**
  * Give the staff account at `email` a read-only LOGIN role valid for `hours`
  * (1–24) with `password`. A second grant resets the password and the expiry.
- * Non-staff, disabled and unknown accounts are refused.
+ * Non-staff, disabled and unknown accounts are refused, and so is a grant
+ * with no reason or case id: both are recorded.
  */
 export const grant = ({
   email,
   hours,
   password,
-  reason = GRANT_REASON,
+  reason,
+  caseId,
   now = new Date(),
 }: {
   email: string;
   hours: number;
   password: string;
-  reason?: string;
+  reason: string;
+  caseId: string;
   now?: Date;
 }) =>
   withTransaction(async (tx): Promise<GrantResult | ReturnType<typeof newError>> => {
     if (!Number.isInteger(hours) || hours < 1 || hours > MAX_ACCESS_HOURS)
       return newError({ code: "dbAccess:invalidHours" });
+    const checkedReason = grantReason(reason);
+    if (checkedReason === null) return newError({ code: "dbAccess:invalidReason" });
+    const checkedCaseId = grantCaseId(caseId);
+    if (checkedCaseId === null) return newError({ code: "dbAccess:invalidCaseId" });
     const user = await findStaff(tx, email);
     if (isError(user)) return user;
 
@@ -101,12 +123,15 @@ export const grant = ({
     const exists = await roleExists(tx, role);
     if (isError(exists)) return exists;
 
-    // The verifier, not the password, so a server that logs DDL never logs it.
-    const login = `LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOINHERIT PASSWORD ${literal(scramVerifier(password))} VALID UNTIL ${literal(validUntil)}`;
+    // The password itself, over TLS: Neon refuses a SCRAM verifier and
+    // takes only plain text (it checks its strength). It lives at most 24 hours.
+    const login = `LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOINHERIT PASSWORD ${literal(password)} VALID UNTIL ${literal(validUntil)}`;
     const statements = [
       exists ? `ALTER ROLE ${r} ${login}` : `CREATE ROLE ${r} ${login}`,
       `COMMENT ON ROLE ${r} IS ${literal(`${ROLE_COMMENT}: ${user.id}`)}`,
       `ALTER ROLE ${r} SET default_transaction_read_only = on`,
+      // VALID UNTIL never ends an open connection; this drops an idle one.
+      `ALTER ROLE ${r} SET idle_session_timeout = ${literal(IDLE_SESSION_TIMEOUT)}`,
       `DO $$ BEGIN EXECUTE format('GRANT CONNECT ON DATABASE %I TO ${r.replace(/'/g, "''")}', current_database()); END $$`,
       `GRANT USAGE ON SCHEMA public TO ${r}`,
       ...personalAccessSql(role, schemaTables()).grant,
@@ -120,8 +145,13 @@ export const grant = ({
       actorId: null,
       action: "db.accessGranted",
       targetUserId: user.id,
-      reason,
-      changes: auditChanges(null, { role, hours, validUntil }, ["role", "hours", "validUntil"]),
+      reason: checkedReason,
+      changes: auditChanges(null, { role, hours, validUntil, caseId: checkedCaseId }, [
+        "role",
+        "hours",
+        "validUntil",
+        "caseId",
+      ]),
     });
     if (isError(recorded)) return recorded;
     return { userId: user.id, email: user.email, role, validUntil, password };

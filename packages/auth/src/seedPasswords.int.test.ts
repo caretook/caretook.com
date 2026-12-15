@@ -7,7 +7,7 @@ import { rotateStagingPasswords } from "../../data/src/db/seeds/accounts";
 import { createUser } from "../../data/test/fixtures";
 import { getAuth } from ".";
 
-// Staging's seed password rotation (hosting slice 9, B-160): with
+// Staging's seed password rotation (B-160): with
 // APP_ENV=staging the seed moves seeded (`@example.com`) password accounts
 // to the current SEED_USER_PASSWORD, and they sign in with it through Better
 // Auth; dev leaves existing accounts alone. Narrowed to this test's accounts

@@ -1,3 +1,5 @@
+import { ENGLISH, wordsOf } from "@caretook/data/i18n";
+import { serverText } from "@caretook/data/i18n/server";
 import { describe, expect, it } from "vitest";
 import {
   allActions,
@@ -5,7 +7,10 @@ import {
   contactDetails,
   mailtoHref,
   mapsHref,
+  PHONE_LABELS,
+  phoneLabelText,
   quickActions,
+  rowContact,
   smsHref,
   telHref,
   textAction,
@@ -179,5 +184,57 @@ describe("contactDetails", () => {
         address: null,
       }).map((d) => [d.action.kind, d.caption]),
     ).toEqual([["call", null]]);
+  });
+});
+
+describe("rowContact", () => {
+  it("is the first number and the address as text, and the email", () => {
+    const { call, map, email } = rowContact(alvarez);
+    expect([call?.action.href, call?.text, call?.caption]).toEqual([
+      "tel:5550102200,214",
+      "(555) 010-2200 x214",
+      "Office",
+    ]);
+    expect(map?.text).toBe("1200 Westside Ave, Springfield, CA 90000");
+    expect([email?.href, email?.label]).toEqual([
+      "mailto:e.alvarez@westsidefamily.example",
+      "Email Dr. Elena Alvarez",
+    ]);
+  });
+
+  it("is all null when there's nothing to reach (or the first number can't be dialled)", () => {
+    expect(rowContact({ name: "Aide", phones: [], email: null, address: null })).toEqual({
+      call: null,
+      map: null,
+      email: null,
+    });
+    expect(
+      rowContact({ name: "Aide", phones: [{ label: "", number: "ask" }], email: " ", address: "\n" }).call,
+    ).toBeNull();
+  });
+});
+
+describe("in another language", () => {
+  const SPANISH = wordsOf(serverText("es", { throwOnMissing: true }), "es");
+
+  it("names each action in the words given", () => {
+    expect(allActions(alvarez, SPANISH).map((a) => a.label)).toEqual([
+      "Llamar a Dr. Elena Alvarez, consultorio",
+      "Llamar a Dr. Elena Alvarez, fuera de horario",
+      "Enviar un correo a Dr. Elena Alvarez",
+      "Abrir la dirección de Dr. Elena Alvarez en mapas",
+      "Abrir el sitio web de Dr. Elena Alvarez",
+    ]);
+    expect(textAction("Sam", { label: "", number: "555" }, SPANISH)?.label).toBe(
+      "Enviar un mensaje de texto a Sam",
+    );
+    expect(allActions(alvarez, ENGLISH)).toEqual(allActions(alvarez));
+  });
+
+  it("translates the form's phone labels and leaves a typed one", () => {
+    expect(PHONE_LABELS.map((label) => phoneLabelText(label, ENGLISH))).toEqual(PHONE_LABELS);
+    expect(rowContact(alvarez, SPANISH).call?.caption).toBe("Consultorio");
+    expect(phoneLabelText(" Sam's desk ", SPANISH)).toBe("Sam's desk");
+    expect(phoneLabelText("toString", SPANISH)).toBe("toString");
   });
 });

@@ -10,7 +10,6 @@ import { ComboBoxSection } from "./sections/ComboBoxSection";
 import { ConfirmDialogSection } from "./sections/ConfirmDialogSection";
 import { DateTimeFieldSection } from "./sections/DateTimeFieldSection";
 import { FieldSection } from "./sections/FieldSection";
-import { FilterMenuSection } from "./sections/FilterMenuSection";
 import { FormFooterSection } from "./sections/FormFooterSection";
 import { HighlightSection } from "./sections/HighlightSection";
 import { IconButtonSection } from "./sections/IconButtonSection";
@@ -36,6 +35,15 @@ import { CheckFieldSection } from "./sections/CheckFieldSection";
 import { ToggleFieldSection } from "./sections/ToggleFieldSection";
 import { DetailHeaderSection } from "./sections/DetailHeaderSection";
 import { SectionBandsSection } from "./sections/SectionBandsSection";
+import { TypeSection } from "./sections/TypeSection";
+import { ChoiceDialogSection } from "./sections/ChoiceDialogSection";
+import { MotionSection } from "./sections/MotionSection";
+import { IconChipSection } from "./sections/IconChipSection";
+import { TimeSelectSection } from "./sections/TimeSelectSection";
+import { PageLoadingSection } from "./sections/PageLoadingSection";
+import { FormTabsSection } from "./sections/FormTabsSection";
+import { SwatchSection } from "./sections/SwatchSection";
+import { ScrollFadeSection } from "./sections/ScrollFadeSection";
 
 /** One gallery section: a primitive's variants, with fictional data. */
 export type GallerySection = { id: string; title: string; Section: ComponentType };
@@ -45,7 +53,6 @@ export type GallerySection = { id: string; title: string; Section: ComponentType
 // end, and never reorders the rest.
 export const GALLERY: readonly GallerySection[] = [
   { id: "menu", title: "Menu", Section: MenuSection },
-  { id: "filter-menu", title: "FilterMenu", Section: FilterMenuSection },
   { id: "sheet", title: "Sheet", Section: SheetSection },
   { id: "popover", title: "Popover", Section: PopoverSection },
   { id: "confirm-dialog", title: "ConfirmDialog", Section: ConfirmDialogSection },
@@ -81,4 +88,20 @@ export const GALLERY: readonly GallerySection[] = [
   { id: "toggle-field", title: "ToggleField", Section: ToggleFieldSection },
   { id: "detail-header", title: "DetailHeader", Section: DetailHeaderSection },
   { id: "section", title: "Section (a banded Page)", Section: SectionBandsSection },
+  { id: "type", title: "Type", Section: TypeSection },
+  { id: "choice-dialog", title: "ChoiceDialog", Section: ChoiceDialogSection },
+  // Motion.
+  { id: "motion", title: "Motion", Section: MotionSection },
+  // The accents and the icon chip.
+  { id: "icon-chip", title: "IconChip and the accents", Section: IconChipSection },
+  // The hour-first time picker.
+  { id: "time-select", title: "TimeSelect", Section: TimeSelectSection },
+  // The full-page loader inside the /app frame.
+  { id: "page-loading", title: "PageLoading", Section: PageLoadingSection },
+  // Form tabs, in the page tabs' look (B-694).
+  { id: "form-tabs", title: "FormTabs", Section: FormTabsSection },
+  // The round swatch choice, moved out of the avatar card.
+  { id: "swatch", title: "Swatch and SwatchGroup", Section: SwatchSection },
+  // A region that shows it scrolls (B-1404).
+  { id: "scroll-fade", title: "ScrollFade", Section: ScrollFadeSection },
 ];

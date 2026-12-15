@@ -2,34 +2,110 @@ import type { SyncDb } from "~/lib/sync";
 import type { Fixture } from "./fixtures";
 
 import { DrizzleAppSchema, wrapPowerSyncWithDrizzle } from "@powersync/drizzle-driver";
-import { PowerSyncDatabase } from "@powersync/web";
-import { drizzleSchema } from "~/lib/sync/schema";
+import { createConsoleLogger, PowerSyncDatabase, type PowerSyncLogger, WASQLiteVFS } from "@powersync/web";
+import { probeResultFlushes } from "~/lib/sync";
+import { drizzleSchema, powerSyncSchema } from "~/lib/sync/schema";
+import { WAIT_TIMEOUT } from "./found";
 
 // The test device's database: a real PowerSync database with the device
 // schema, in this Chromium tab, that never connects (no connector, so
 // nothing downloads and nothing uploads). Local writes still go through
 // PowerSync's views and queue in `ps_crud`, as on a phone that's offline.
 
-const AppSchema = new DrizzleAppSchema(drizzleSchema);
+const AppSchema = new DrizzleAppSchema(powerSyncSchema);
 
-/** A fresh, empty local-only database for `userId`. Close it with `db.powersync.close()`. */
-export const openTestDatabase = async (userId: string): Promise<SyncDb> => {
+/**
+ * PowerSync's own console logger, less its two notices that multiple tabs
+ * are off: the test device turns them off on purpose (below), and PowerSync
+ * would print them on every database it opens. Every other message, warning
+ * and error still prints.
+ */
+const MULTI_TABS_OFF = /^Multiple tab(s| support) (are|is) not enabled\b/;
+const consoleLogger = createConsoleLogger();
+const testLogger: PowerSyncLogger = {
+  log: (record) => {
+    if (!MULTI_TABS_OFF.test(record.message)) consoleLogger.log(record);
+  },
+};
+
+/** Where this file's databases live: in memory unless `storedDatabases()` said IndexedDB. */
+let vfs = WASQLiteVFS.InMemoryVfs;
+
+/**
+ * This file's test devices keep their databases in IndexedDB (PowerSync's
+ * default VFS), as before the harness moved them into memory. Call it at the
+ * top of a file whose screens depend on a read or write taking IndexedDB's
+ * time; say why beside the call, and file the app's race it covers.
+ */
+export const storedDatabases = () => {
+  vfs = WASQLiteVFS.IDBBatchAtomicVFS;
+};
+
+/** A new, empty PowerSync database with its watches tracked, opened and ready. */
+const openPowerSync = async (): Promise<PowerSyncDatabase> => {
   const powersync = new PowerSyncDatabase({
     schema: AppSchema,
+    logger: testLogger,
     database: {
-      // Its own file per test: nothing carries over between tests.
+      // Its own database per test: nothing carries over between tests.
       dbFilename: `test-device-${crypto.randomUUID()}.sqlite`,
       // In the page itself: no shared worker to outlive the test, no tab locks.
       enableMultiTabs: false,
       useWebWorker: false,
+      // In memory, not IndexedDB (PowerSync's default here): the device never
+      // reopens a database, so nothing needs to persist, and each read and
+      // write skips IndexedDB's round trips (a fifth to a third of a screen
+      // file's time). Queries still run through the same SQLite, schema,
+      // views, triggers and `ps_crud`. A file can ask for IndexedDB (`storedDatabases`).
+      vfs,
     },
   });
   const watches = trackWatches(powersync);
   await powersync.init();
   watches.listen();
-  const db = { userId, powersync, drizzle: wrapPowerSyncWithDrizzle(powersync, { schema: drizzleSchema }) };
-  trackers.set(db.powersync, watches);
-  return db;
+  trackers.set(powersync, watches);
+  return powersync;
+};
+
+/**
+ * The next test's database, opened ahead (`openSpareDatabase`) while this test
+ * runs: opening one (the device schema's tables, views and triggers) takes
+ * some milliseconds, which every test would otherwise wait for. It is as new and
+ * empty as one opened on the spot; `ready` once it has opened.
+ */
+type Spare = { opened: Promise<PowerSyncDatabase>; ready: boolean };
+let spare: Spare | null = null;
+
+/**
+ * Start opening the next test's database in the background. The test device
+ * calls it once its first screen has settled, when the test is mostly waiting
+ * on the browser; a spare already waiting is kept.
+ */
+export const openSpareDatabase = () => {
+  if (spare) return;
+  const next: Spare = { opened: openPowerSync(), ready: false };
+  void next.opened.then(
+    () => (next.ready = true),
+    () => {
+      if (spare === next) spare = null;
+    },
+  );
+  spare = next;
+};
+
+/** A fresh, empty local-only database for `userId`. Close it with `db.powersync.close()`. */
+export const openTestDatabase = async (userId: string): Promise<SyncDb> => {
+  const taken = spare;
+  spare = null;
+  let powersync: PowerSyncDatabase;
+  if (taken?.ready) powersync = await taken.opened;
+  else {
+    // Still opening (a short test, or a fake clock holding it): open another
+    // rather than wait on it, and close it once it's open.
+    void taken?.opened.then((late) => late.close()).catch(() => undefined);
+    powersync = await openPowerSync();
+  }
+  return { userId, powersync, drizzle: wrapPowerSyncWithDrizzle(powersync, { schema: drizzleSchema }) };
 };
 
 // ---- Live queries in flight (for `settle`) -----------------------------------
@@ -131,16 +207,55 @@ const trackWatches = (powersync: PowerSyncDatabase): Tracker => {
   };
 };
 
+/** React commits on a test device's screen, counted by its root `Profiler` (`noteCommit`). */
+let commits = 0;
+
+/**
+ * Count a commit on the screen. `settle` waits one out as it does a DOM change:
+ * a commit that changes no DOM (a hook's state the screen doesn't show) still
+ * has effects to run, and they'd otherwise run at the test's next event, after
+ * it moved the clock on, say.
+ */
+export const noteCommit = () => {
+  commits += 1;
+};
+
+/**
+ * Flushes of watch results to the screen (`lib/sync` hands a frame's results
+ * over together), counted as commits are: results a flush hands over can
+ * change no DOM yet still run a hook's effects. `resultsQueued` says whether
+ * results still wait for their flush (a frame on, or held while a new
+ * watch's first result is owed), which `settle` waits out.
+ */
+let flushes = 0;
+const { queued: resultsQueued, held } = probeResultFlushes(() => (flushes += 1));
+
+/** Whether watch results wait past their frame for the first result of the watch of `key` (`lib/sync`'s hold). */
+export const resultsHeld = held;
+
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
 /**
+ * One task later: behind a React render the frame's callbacks scheduled (its
+ * scheduler posts tasks through a MessageChannel too). Not `setTimeout`, which a
+ * test's fake timers hold.
+ */
+const nextTask = () =>
+  new Promise<void>((resolve) => {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => (channel.port1.close(), resolve());
+    channel.port2.postMessage(null);
+  });
+
+/**
  * Wait until the screen has caught up with the database: every live query
- * whose tables changed has rerun and reported, and the DOM then stays
+ * whose tables changed has rerun and reported, its result has been handed to
+ * the screen (none queued for the next flush), and the DOM then stays
  * unchanged for a whole frame. Use it after a stored write, `sync()` or
  * `unsync()`, before reading the screen. Throws after `timeout` ms, saying
  * what was still moving.
  */
-export const settle = async (db: SyncDb, { timeout = 5_000 }: { timeout?: number } = {}) => {
+export const settle = async (db: SyncDb, { timeout = WAIT_TIMEOUT }: { timeout?: number } = {}) => {
   const tracker = trackers.get(db.powersync);
   if (!tracker) throw new Error("settle: this database isn't a test device's (openTestDatabase).");
   const start = performance.now();
@@ -151,22 +266,31 @@ export const settle = async (db: SyncDb, { timeout = 5_000 }: { timeout?: number
   const observer = new MutationObserver(() => (mutated = true));
   observer.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
   try {
-    // Quiet frames in a row: no pending query, no DOM change, no watch activity.
-    let quiet = 0;
+    // One quiet frame and the task after it: no pending query, no DOM change,
+    // no React commit, no flush, no watch activity, no result queued. A
+    // result's render commits in a task of its own, so a frame that saw it
+    // isn't quiet; waiting for a second quiet frame cost a frame per settle
+    // and caught nothing more.
     for (;;) {
       const before = tracker.lastActivity();
+      const committed = commits;
+      const flushed = flushes;
       mutated = false;
       await nextFrame();
+      await nextTask();
       const still = tracker.pending();
-      quiet = still.length === 0 && !mutated && tracker.lastActivity() === before ? quiet + 1 : 0;
-      // Two: one frame for React to commit what the last result set, one unchanged.
-      if (quiet >= 2) return;
+      const queued = resultsQueued();
+      const quiet =
+        !mutated && commits === committed && flushes === flushed && tracker.lastActivity() === before;
+      if (still.length === 0 && !queued && quiet) return;
       if (performance.now() - start > timeout) {
         const why = still.length
           ? `${still.length} live ${still.length === 1 ? "query" : "queries"} still owed a result (${still
               .map((w) => w.sql.replace(/\s+/g, " ").slice(0, 80))
               .join("; ")})`
-          : "the screen kept changing (the DOM changed in every frame)";
+          : queued
+            ? "watch results still queued for the screen"
+            : "the screen kept changing (the DOM changed in every frame)";
         throw new Error(`settle: the screen didn't settle within ${timeout} ms: ${why}.`);
       }
     }
@@ -210,11 +334,13 @@ export const queuedWrites = async (db: SyncDb) => {
         type: string;
         id: string;
         data?: Record<string, unknown>;
+        /** The op's `_metadata`, on a table that tracks it. */
+        metadata?: string;
       },
   );
 };
 
-// ---- Added by check-migration slice 10 (profiles) ----------------------------
+// ---- Connection status -------------------------------------------------------
 
 /** PowerSync's status snapshot, as far as `setConnected` touches it (shared-internals 1.6). */
 type StatusSnapshot = { core: Record<string, unknown> | null; jsState: unknown; constructor: unknown };
@@ -237,6 +363,29 @@ export const setConnected = (db: SyncDb, connected: boolean) => {
     { connecting: false, downloading: null, streams: [], priority_status: [], ...now.core, connected },
     now.jsState,
   );
+  powersync.currentStatus = status;
+  powersync.iterateListeners((listener) => listener.statusChanged?.(status));
+};
+
+// ---- Upload errors -----------------------------------------------------------
+
+/**
+ * Stand in for a failed upload (PowerSync's `uploadError`, which the header
+ * shows as "Can't sync, retrying"): a new status snapshot with the error set,
+ * or cleared, told to the status listeners as `setConnected` does.
+ */
+export const setUploadFailed = (db: SyncDb, failed: boolean) => {
+  const powersync = db.powersync as unknown as {
+    currentStatus: StatusSnapshot;
+    iterateListeners: (cb: (listener: { statusChanged?: (status: unknown) => void }) => void) => void;
+  };
+  const now = powersync.currentStatus;
+  const Snapshot = now.constructor as new (core: unknown, jsState: unknown) => StatusSnapshot;
+  const jsState = {
+    ...(now.jsState as Record<string, unknown>),
+    uploadError: failed ? new Error("Sync: the server couldn't save a change; retrying") : undefined,
+  };
+  const status = new Snapshot(now.core, jsState);
   powersync.currentStatus = status;
   powersync.iterateListeners((listener) => listener.statusChanged?.(status));
 };

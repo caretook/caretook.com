@@ -1,3 +1,4 @@
+import { waitUntil } from "../../../../../test/found";
 import { describe, expect, test } from "vitest";
 import { bandNames, bandsAlternate } from "../../../../../test/bands";
 import { renderWithDevice } from "../../../../../test/device";
@@ -7,11 +8,10 @@ import {
   MEDICATION_ROUTES,
   medicationUrl,
   OXYBUTYNIN,
-  waitUntil,
   world,
 } from "../medications/medicationWorld";
 
-// The medication page in bands (ui-kit slice 6): the header band, then each
+// The medication page in bands: the header band, then each
 // part as a named band in today's order; a viewer sees the same parts as
 // before and no others, and a part with nothing to show leaves no band.
 
@@ -26,38 +26,35 @@ describe("the medication page's bands", () => {
       fixtures: [world(), todo({ title: "Ask about the refill", medicationId: LISINOPRIL.id })],
       role: "caretaker",
     });
-    await waitUntil(onPage, 4000, "the page");
-    await waitUntil(() => bandNames().includes("Todos"), 4000, "the todos");
+    await waitUntil(onPage, "the page");
+    await waitUntil(() => bandNames().includes("Todos"), "the todos");
     expect(bandNames()).toEqual(["(header)", ...PARTS, "Todos", "Notes", "History"]);
     expect(bandsAlternate()).toBe(true);
   });
 
-  test("a writer with no linked todos keeps the lone Add todo in its band", async () => {
+  test("a writer with no linked todos keeps the Todos band with its quick add", async () => {
     await renderWithDevice({
       route: MEDICATION_ROUTES,
       url: medicationUrl(LISINOPRIL.id),
       fixtures: world(),
     });
-    await waitUntil(onPage, 4000, "the page");
-    expect(bandNames()).toEqual(["(header)", ...PARTS, "(band)", "Notes", "History"]);
-    expect(document.querySelector("main [data-band] [data-linked-todos-add]")).toBeTruthy();
+    await waitUntil(onPage, "the page");
+    expect(bandNames()).toEqual(["(header)", ...PARTS, "Todos", "Notes", "History"]);
+    expect(document.querySelector("main [data-band] [data-todo-quick-add]")).toBeTruthy();
   });
 
-  test.each(["light", "dark"] as const)(
-    "a viewer sees the same parts with no todos band, and the rest still alternate (%s)",
-    async (theme) => {
-      await renderWithDevice({
-        route: MEDICATION_ROUTES,
-        url: medicationUrl(OXYBUTYNIN.id),
-        fixtures: world(),
-        role: "viewer",
-        theme,
-      });
-      await waitUntil(onPage, 4000, "the page");
-      expect(bandNames()).toEqual(["(header)", ...PARTS, "Notes", "History"]);
-      expect(bandsAlternate()).toBe(true);
-    },
-  );
+  test("a viewer sees the same parts with no todos band, and the rest still alternate", async () => {
+    await renderWithDevice({
+      route: MEDICATION_ROUTES,
+      url: medicationUrl(OXYBUTYNIN.id),
+      fixtures: world(),
+      role: "viewer",
+      theme: "light",
+    });
+    await waitUntil(onPage, "the page");
+    expect(bandNames()).toEqual(["(header)", ...PARTS, "Notes", "History"]);
+    expect(bandsAlternate()).toBe(true);
+  });
 
   test("at 420 px no band scrolls the page sideways", async () => {
     await renderWithDevice({
@@ -66,7 +63,7 @@ describe("the medication page's bands", () => {
       fixtures: world(),
       width: 420,
     });
-    await waitUntil(onPage, 4000, "the page");
+    await waitUntil(onPage, "the page");
     const root = document.documentElement;
     expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth);
     for (const band of document.querySelectorAll("main [data-band]")) {

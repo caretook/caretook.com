@@ -5,14 +5,21 @@ import type { GroupRow } from "~/lib/timeline/timeline.sync";
 
 import type { ProvidersOutlet } from "./providerSheet";
 
-import { Import, Plus } from "lucide-react";
+import { importText, providers as providersText } from "@caretook/data/i18n";
+import { activeTag } from "@caretook/data/schema";
+import { Import } from "lucide-react";
 import { useMemo, useState } from "react";
-import { Link, Outlet, useLocation } from "react-router";
-import { Page, PageHeader } from "~/components/ui";
+import { Outlet, useLocation } from "react-router";
+import { LayoutMenu } from "~/components/settings";
+import { useGroupRecordTags, useGroupTags } from "~/components/tags";
+import { Button, Page, PageHeader } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
-import { directoryList, parseDirectoryFilters } from "~/lib/providers/providerDirectory";
-import { IMPORT_ACTION } from "~/lib/providers/importWording";
+import { pageTitle } from "~/lib/app-shell/pageTitle";
+import { sectionAccent } from "~/lib/app-shell/sectionAccents";
+import { directoryChoices, directoryList, parseDirectoryFilters } from "~/lib/providers/providerDirectory";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
 import { PROVIDER_SHEET_STATE } from "~/lib/providers/providerSheetLink";
 import { sessionContext } from "~/lib/auth/session";
 import { useLiveQuery } from "~/lib/sync";
@@ -21,14 +28,15 @@ import { myGroupsQuery, readRows } from "~/lib/timeline/timeline.sync";
 import { DirectoryFilterRow } from "./DirectoryFilters";
 import { DirectoryResults } from "./DirectoryResults";
 import { onlyProviderSheetChanged } from "./providerSheetGuard";
+import { useProvidersView } from "./useProvidersView";
 
 // Shared by web + native. The group's provider directory, read from the
 // device's local copy (live, so it works offline and follows other members'
-// changes). Search (`?q=`), the type (`?type=`) and past providers (`?past=1`)
-// live in the URL; the list is filtered and ordered on the device
-// (`lib/providers/providerDirectory.ts`).
+// changes). Search (`?q=`), the types (`?type=`, repeated) and the tags (`?tag=`, repeated) live in
+// the URL (the search box, then the filter sheet for the rest); the list is filtered and ordered
+// on the device (`lib/providers/providerDirectory.ts`).
 
-export const meta = () => [{ title: "Providers · Caretook" }];
+export const meta = () => [{ title: pageTitle(textOf(providersText)("title")) }];
 
 /**
  * Every provider in the group (not deleted), and the user's groups (for
@@ -66,6 +74,8 @@ export function shouldRevalidate({
 
 export default function Providers({ loaderData, params }: Route.ComponentProps) {
   const { groupId } = params;
+  const t = useText(providersText);
+  const importing = useText(importText);
   const group = useGroup();
   const { search } = useLocation();
   const filters = parseDirectoryFilters(search);
@@ -77,60 +87,73 @@ export default function Providers({ loaderData, params }: Route.ComponentProps) 
   const mine = myGroupsQuery(group.userId);
   const groups = useLiveQuery<GroupRow>(mine.sql, mine.params, loaderData.groups);
   const canImport = group.canWrite && groups.some((g) => g.id !== groupId);
+  // Tags: the rows' chips, and the filter (an unknown or deleted tag is none).
+  const tags = useGroupTags(groupId);
+  const recordTags = useGroupRecordTags(groupId, "provider");
+  const chosenTags = filters.tags.flatMap((id) => activeTag(id, tags)?.id ?? []);
+  // Condensed rows or the fuller items: the viewer's own setting (B-909).
+  const [view, setView] = useProvidersView(group.userId);
 
-  // The box filters as you type; the URL follows (see `ProviderSearch`).
+  // The box filters as you type; the URL follows (see `SearchFilterBar`).
   const [text, setText] = useState(filters.q);
-  const list = useMemo(
-    () => directoryList(providers, { q: text, type: filters.type }),
-    [providers, text, filters.type],
-  );
+  const shown = { q: text, types: filters.types, tags: chosenTags };
+  const list = directoryList(providers, shown, recordTags);
 
   return (
     <Page>
       <PageHeader
-        title="Providers"
+        title={t("title")}
+        {...sectionAccent("providers", { easy: group.easyRole })}
         actions={
-          group.canWrite && (
-            <div className="flex shrink-0 flex-wrap justify-end gap-2">
-              {canImport && (
-                <Link
-                  to={appUrls.importProviders(groupId, search)}
-                  state={PROVIDER_SHEET_STATE}
-                  prefetch="render"
-                  preventScrollReset
-                  className="btn btn-ghost btn-sm"
-                  data-import-providers
-                >
-                  <Import className="size-4" aria-hidden="true" />
-                  {IMPORT_ACTION}
-                </Link>
-              )}
-              <Link
-                to={appUrls.newProvider(groupId, { search })}
+          <>
+            <LayoutMenu view={view} onChange={setView} />
+            {canImport && (
+              <Button
+                size="sm"
+                icon={Import}
+                label={importing("action")}
+                to={appUrls.importProviders(groupId, search)}
                 state={PROVIDER_SHEET_STATE}
-                // Loaded ahead, so the sheet opens offline too.
                 prefetch="render"
                 preventScrollReset
-                className="btn btn-primary btn-sm"
-                data-add-provider
-              >
-                <Plus className="size-4" aria-hidden="true" />
-                Add provider
-              </Link>
-            </div>
-          )
+                data-import-providers=""
+              />
+            )}
+          </>
+        }
+        add={
+          group.canWrite && {
+            label: t("directory.add"),
+            to: appUrls.newProvider(groupId, { search }),
+            state: PROVIDER_SHEET_STATE,
+            // Loaded ahead, so the sheet opens offline too.
+            prefetch: "render",
+            preventScrollReset: true,
+            "data-add-provider": "",
+          }
         }
       />
 
-      <DirectoryFilterRow value={text} urlQuery={filters.q} onChange={setText} type={filters.type} />
+      <DirectoryFilterRow
+        value={text}
+        urlQuery={filters.q}
+        onChange={setText}
+        types={filters.types}
+        tags={chosenTags}
+        groupTags={tags}
+        count={list.current.length + list.past.length}
+        available={() => directoryChoices(providers, shown, recordTags)}
+      />
 
       <DirectoryResults
         total={providers.length}
         list={list}
         practiceNames={practiceNames}
         text={text}
-        type={filters.type}
-        past={filters.past}
+        types={filters.types}
+        tagged={chosenTags.length > 0}
+        recordTags={recordTags}
+        view={view}
       />
 
       <Outlet context={{ providers } satisfies ProvidersOutlet} />

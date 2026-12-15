@@ -1,19 +1,30 @@
-import { localDate } from "@caretook/data/schema";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { fx, medicationPass, TEST_GROUP, TEST_TIME_ZONE, todo } from "../../../../../test/fixtures";
+import {
+  fx,
+  medicationPass,
+  recordTag,
+  tag,
+  TEST_GROUP,
+  TEST_TIME_ZONE,
+  todo,
+} from "../../../../../test/fixtures";
+import { fixClock } from "../../../../../test/found";
+import { getByCss } from "../../../../../test/locators";
 import { pageHeader } from "../../../../../test/pageHeader";
+import { sheetFits } from "../../../../../test/sheet";
 import {
   BLOOD_DRAW,
   CARDIOLOGY,
   DENTIST,
   EYES_NEW,
   EYES_OLD,
-  fixClock,
   HEARING,
   HOSPICE,
+  itemEl,
   laTime,
   listed,
+  NOW,
   NURSE,
   openPlanner,
   PAST_NOTE,
@@ -30,10 +41,16 @@ import {
 import * as todosRoute from "../todos/route";
 import * as pastRoute from "./past/route";
 import * as plannerRoute from "./route";
+import { pastEndText } from "./upcomingFilters";
+import { UPCOMING_TICK_MS } from "./useUpcomingData";
+import { localDate } from "@caretook/data/domain";
+import { common } from "@caretook/data/i18n";
+import { todoWho } from "@caretook/data/labels/filters";
+import { textOf } from "~/lib/i18n/text";
 
-// The Planner on the test device (from upcoming.mjs): the section in the
-// tab bar and the header, the shared header on its two tabs (the heading,
-// the tabs, the Add menu), Upcoming | Past, the Filter menu, the Planner tab's list (order, days, Now, all
+// The Planner on the test device (from upcoming.mjs; the section current in
+// the tab bar and the header is frame.browser.test.tsx's): the shared header on its four tabs (the heading,
+// Upcoming, Past, Todos and Tags, the Add menu), the Filter menu, the Upcoming tab's list (order, days, Now, all
 // day, ranges, cancelled and rescheduled, call and map),
 // the kind and author filters in the URL, the Past tab (newest first,
 // cancelled ones, paging), items leaving as their time passes, no due doses
@@ -43,35 +60,40 @@ import * as plannerRoute from "./route";
 // tests; this is what's on the screen.
 
 const MINUTE = 60_000;
-const TAB_BAR = 'nav[data-tab-bar][aria-label="Group sections"]';
-const HEADER_NAV = '[data-region="sections"] nav[aria-label="Group sections"]';
-const sectionLinks = (nav: string) =>
-  [...document.querySelectorAll<HTMLAnchorElement>(`${nav} a`)].map((a) => [
-    // The bar's links are icons, named by `aria-label`; the header's by their text.
-    a.getAttribute("aria-label") ?? a.textContent?.trim(),
-    a.getAttribute("aria-current"),
-  ]);
-/** The Filter button, by its exact name: the menu ("Filter the Planner") and the chips ("Filters on") are named alike. */
-const filterButton = () => page.getByRole("button", { name: /^Filter(, \d+ on)?$/ });
-/** The labels of the "Filters on" chips. */
-const filterChips = () =>
-  [...document.querySelectorAll<HTMLAnchorElement>('main nav[aria-label="Filters on"] a')].map((a) =>
-    a.textContent?.trim().replace(/^[A-Z]{1,2}(?=By )/, ""),
+/**
+ * "10:45 AM" for `laTime(days, hour, minute)` on the device's clock. The world is set in
+ * Los Angeles wall-clock time and the Planner shows each time in the viewer's zone, so a
+ * New York device sees the 10:45 AM visit end at 1:45 PM.
+ */
+const shownAt = (days: number, hour: number, minute = 0) =>
+  new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" }).format(
+    new Date(Date.UTC(2026, 10, 18 + days, hour + 8, minute)),
   );
-/** Opens the Filter menu and chooses an option (the menu closes). */
-const choose = async (option: string) => {
+/** The Filter button, by its exact name: the sheet ("Filter the Planner") and the chips ("Filters on") are named alike. */
+const filterButton = () => page.getByRole("button", { name: /^Filter(, \d+ on)?$/ });
+const CLEAR = ": clear this filter";
+/** The labels of the chips of the filters on (their names without ": clear this filter"). */
+const filterChips = () =>
+  [...document.querySelectorAll("main [data-active-filter]")].map((c) =>
+    c.getAttribute("aria-label")?.replace(CLEAR, ""),
+  );
+/** Upcoming's filter sheet. */
+const sheet = () => page.getByRole("dialog", { name: "Filter the Planner" });
+/** Opens the filter sheet, taps each option in turn and closes it. */
+const choose = async (...options: string[]) => {
   await expect.element(filterButton()).toBeVisible();
   await userEvent.click(filterButton());
-  await userEvent.click(page.getByRole("menuitemradio", { name: option, exact: true }));
-  await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+  await expect.element(sheet()).toBeVisible();
+  await sheetFits();
+  for (const option of options)
+    await userEvent.click(sheet().getByRole("button", { name: option, exact: true }));
+  await userEvent.keyboard("{Escape}");
+  await expect.element(sheet()).not.toBeInTheDocument();
 };
-const TABS = 'main nav[aria-label="Planner or todos"]';
-const VIEWS = 'main nav[aria-label="Upcoming or past"]';
-/** The Upcoming | Past chip, by its label. */
-const view = (label: string) =>
-  [...document.querySelectorAll<HTMLAnchorElement>(`${VIEWS} a`)].find(
-    (a) => a.textContent?.trim() === label,
-  )!;
+/** The result line under the chips. */
+const resultLine = () => getByCss("main [data-filter-result]");
+const result = (count: number) => textOf(common)("kit.activeFilters.result.items", { count });
+const TABS = 'main nav[aria-label="Upcoming, past, todos or tags"]';
 const tab = (label: string) =>
   [...document.querySelectorAll<HTMLAnchorElement>(`${TABS} a`)].find(
     (a) => a.textContent?.trim() === label,
@@ -85,59 +107,45 @@ const tabs = () =>
   ]);
 const addButton = () => page.getByRole("button", { name: "Add", exact: true });
 
-beforeEach(() => fixClock());
+beforeEach(() => fixClock(NOW));
 afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("the section", () => {
-  const plannerLink = (nav: string) => sectionLinks(nav).find(([name]) => name === "Planner");
-  test("at 420 the tab bar lists Planner after Medications, current on its page; at 1280 the header's link is current; on Past and Todos the section is still Planner", async () => {
-    await openPlanner({ frame: true });
-    await expect
-      .poll(() => sectionLinks(TAB_BAR))
-      .toEqual([
-        ["Timeline", null],
-        ["Providers", null],
-        ["Medications", null],
-        ["Planner", "page"],
-      ]);
-    await page.viewport(1280, 900);
-    await expect.poll(() => plannerLink(HEADER_NAV)).toEqual(["Planner", "page"]);
-    await page.viewport(420, 900);
-
-    await userEvent.click(view("Past"));
-    await expect.element(page.getByText("Hearing test")).toBeInTheDocument();
-    expect(plannerLink(TAB_BAR)).toEqual(["Planner", "true"]);
-    await userEvent.click(tab("Todos"));
-    await expect.poll(() => tab("Todos").getAttribute("aria-current")).toBe("page");
-    expect(plannerLink(TAB_BAR)).toEqual(["Planner", "true"]);
-  });
-});
-
 describe("the header", () => {
   const G = `/app/groups/${TEST_GROUP.id}`;
-  test("two tabs, Planner and Todos: each current on its own page, and Planner stays current on Past", async () => {
+  test("four tabs, Upcoming, Past, Todos and Tags: each current on its own page, and the old chips are gone", async () => {
     const device = await openPlanner();
     const expected = (current: string) =>
       [
-        ["Planner", `${G}/planner`],
+        ["Upcoming", `${G}/planner`],
+        ["Past", `${G}/planner/past`],
         ["Todos", `${G}/todos`],
+        ["Tags", `${G}/planner/tags`],
       ].map(([name, href]) => [name, href, name === current ? "page" : null]);
     expect(pageHeader()).toEqual({ h1: "Planner", namesRecipient: false, viewerNote: false });
-    expect(tabs()).toEqual(expected("Planner"));
+    expect(tabs()).toEqual(expected("Upcoming"));
+    expect(page.getByRole("navigation", { name: "Upcoming or past" }).query()).toBeNull();
+
+    await userEvent.click(tab("Past"));
+    await expect.poll(() => device.location()).toBe(PAST_URL);
+    await expect.poll(() => tabs()).toEqual(expected("Past"));
+    expect(page.getByRole("navigation", { name: "Upcoming or past" }).query()).toBeNull();
+    expect(pageHeader()).toEqual({ h1: "Planner", namesRecipient: false, viewerNote: false });
 
     await userEvent.click(tab("Todos"));
     await expect.poll(() => device.location()).toBe(TODOS_URL);
     await expect.poll(() => tabs()).toEqual(expected("Todos"));
     expect(pageHeader()).toEqual({ h1: "Planner", namesRecipient: false, viewerNote: false });
 
-    await userEvent.click(tab("Planner"));
-    await expect.poll(() => device.location()).toBe(PLANNER_URL);
-    await userEvent.click(view("Past"));
+    // From Todos, Past is where Past was.
+    await userEvent.click(tab("Past"));
     await expect.poll(() => device.location()).toBe(PAST_URL);
-    await expect.poll(() => tabs()).toEqual(expected("Planner"));
-    expect(pageHeader()).toEqual({ h1: "Planner", namesRecipient: false, viewerNote: false });
+    await expect.poll(() => tabs()).toEqual(expected("Past"));
+
+    await userEvent.click(tab("Upcoming"));
+    await expect.poll(() => device.location()).toBe(PLANNER_URL);
+    await expect.poll(() => tabs()).toEqual(expected("Upcoming"));
   });
 
   test("the page titles: Planner, Todos and Past", () => {
@@ -149,20 +157,29 @@ describe("the header", () => {
     ]);
   });
 
-  test("the tabs carry what each reads: Planner what it shows and the author, Todos its chip; Upcoming | Past carry the author", async () => {
-    await openPlanner({ url: `${PLANNER_URL}?kind=event&author=${SAM.id}` });
-    expect(tab("Planner").getAttribute("href")).toBe(`${PLANNER_URL}?kind=event&author=${SAM.id}`);
-    expect(view("Past").getAttribute("href")).toBe(`${PAST_URL}?author=${SAM.id}`);
+  test("the tabs carry what each reads: Upcoming what it shows, the author and who, Past the author, Todos its who", async () => {
+    const device = await openPlanner({ url: `${PLANNER_URL}?kind=event&author=${SAM.id}` });
+    expect(tab("Upcoming").getAttribute("href")).toBe(`${PLANNER_URL}?kind=event&author=${SAM.id}`);
+    expect(tab("Past").getAttribute("href")).toBe(`${PAST_URL}?author=${SAM.id}`);
     expect(tab("Todos").getAttribute("href")).toBe(TODOS_URL);
     await userEvent.click(tab("Todos"));
-    await userEvent.click(page.getByRole("button", { name: /^Filter(, \d+ on)?$/ }));
-    await userEvent.click(page.getByRole("menuitemradio", { name: "Mine", exact: true }));
+    // Upcoming stays on screen, its own "Filter, 1 on" button with it, until the Todos
+    // clientLoader answers: wait for the Todos page before opening its filter sheet (B-776).
+    await expect.poll(() => device.location()).toBe(TODOS_URL);
+    await expect.poll(() => tab("Todos").getAttribute("aria-current")).toBe("page");
+    await userEvent.click(filterButton());
+    const sheet = page.getByRole("dialog", { name: "Filter todos" });
+    await expect.element(sheet).toBeVisible();
+    await sheetFits();
+    await userEvent.click(sheet.getByRole("button", { name: todoWho.mine, exact: true }));
+    await userEvent.keyboard("{Escape}");
+    await expect.element(sheet).not.toBeInTheDocument();
     await expect.poll(() => tab("Todos").getAttribute("href")).toBe(`${TODOS_URL}?who=mine`);
-    expect(tab("Planner").getAttribute("href")).toBe(PLANNER_URL);
+    expect(tab("Upcoming").getAttribute("href")).toBe(`${PLANNER_URL}?who=mine`);
   });
 });
 describe("the list", () => {
-  test("soonest first, a section per day: Now (in progress, until its end), Today, Tomorrow, then dates; all day first in its day; a range with an end", async () => {
+  test("soonest first, a section per day, all day first, a range with an end; cancelled and rescheduled ones; call and map; the contact footer", async () => {
     await openPlanner();
     const rows = listed();
     expect(rows.map((r) => r.id)).toEqual([
@@ -184,14 +201,12 @@ describe("the list", () => {
       "Monday, Nov 23",
       "Tuesday, Nov 24",
     ]);
-    expect(rowOf(NURSE.id)!.when).toBe("Now · until 10:45 AM");
-    expect(rowOf(THERAPY.id)!.when).toBe("2:00 PM");
-    expect(rowOf(CARDIOLOGY.id)!.when).toBe("10:30 AM–11:15 AM");
-    expect(rowOf(HOSPICE.id)!.when).toBe("All day");
-  });
+    expect(rowOf(NURSE.id)?.when).toBe(`Now · until ${shownAt(0, 10, 45)}`);
+    expect(rowOf(THERAPY.id)?.when).toBe(shownAt(0, 14));
+    expect(rowOf(CARDIOLOGY.id)?.when).toBe(`${shownAt(1, 10, 30)}–${shownAt(1, 11, 15)}`);
+    expect(rowOf(HOSPICE.id)?.when).toBe("All day");
 
-  test("cancelled items are struck through and labelled; a rescheduled one names its new day and links to it", async () => {
-    await openPlanner();
+    // Cancelled items are struck through and labelled; a rescheduled one names its new day and links to it.
     const dentist = rowOf(DENTIST.id)!;
     expect(dentist).toMatchObject({ cancelled: true, struck: true });
     expect(dentist.text).toContain("Cancelled");
@@ -200,43 +215,87 @@ describe("the list", () => {
     const moved = document.querySelector(`[data-upcoming-item="${EYES_OLD.id}"] [data-rescheduled-to]`)!;
     expect(moved.textContent).toBe("Rescheduled to Tue, Nov 24");
     expect(moved.getAttribute("href")).toBe(`/app/groups/${TEST_GROUP.id}/entries/${EYES_NEW.id}`);
-    expect(rowOf(EYES_NEW.id)!.cancelled).toBe(false);
+    expect(rowOf(EYES_NEW.id)?.cancelled).toBe(false);
     expect(
       listed()
         .filter((r) => !r.cancelled)
         .map((r) => r.id),
     ).toEqual(UPCOMING_LIVE.map((e) => e.id));
-  });
 
-  test("call and map on a row with a provider and a place; a call alone with only a phone; nothing on a row with neither", async () => {
-    await openPlanner();
-    const cardiology = rowOf(CARDIOLOGY.id)!.actions;
+    // Call and map on a row with a provider and a place; a call alone with only a phone; nothing on a row with neither.
+    const cardiology = rowOf(CARDIOLOGY.id)?.actions ?? [];
     expect(cardiology.map((a) => a.kind)).toEqual(["call", "map"]);
-    expect(cardiology[0]!.href).toBe("tel:5550103300");
-    expect(cardiology[0]!.label).toMatch(/^Call Dr\. Ana Tran/);
-    expect(cardiology[1]!.href).toMatch(
+    expect(cardiology[0]?.href).toBe("tel:5550103300");
+    expect(cardiology[0]?.label).toMatch(/^Call Dr\. Ana Tran/);
+    expect(cardiology[1]?.href).toMatch(
       /^https:\/\/www\.google\.com\/maps\/search\/\?api=1&query=48%20Harbor/,
     );
-    expect(rowOf(THERAPY.id)!.actions).toEqual([
+    expect(rowOf(THERAPY.id)?.actions).toEqual([
       expect.objectContaining({ kind: "call", href: "tel:+15550105500" }),
     ]);
-    expect(rowOf(RIDE.id)!.actions).toEqual([]);
+    expect(rowOf(RIDE.id)?.actions).toEqual([]);
+
+    // A card with a contact has labelled Call and Directions in a footer, the initials on its right.
+    const footer = itemEl(CARDIOLOGY.id)?.querySelector<HTMLElement>("[data-row-footer]");
+    const call = footer?.querySelector<HTMLElement>('[data-action="call"]');
+    const map = footer?.querySelector<HTMLElement>('[data-action="map"]');
+    expect(call?.textContent).toBe("Call");
+    expect(map?.textContent).toBe("Directions");
+    expect(map?.getAttribute("aria-label")).toMatch(/^Directions to 48 Harbor/);
+    const pill = footer?.querySelector<HTMLElement>("[data-author]");
+    const box = pill?.getBoundingClientRect();
+    expect(box?.left).toBeGreaterThan(map?.getBoundingClientRect().right ?? Infinity);
+    expect(box?.right).toBeCloseTo(footer?.getBoundingClientRect().right ?? 0, 0);
+    // On top at their centres: a tap reaches the action or the filter, not the row's link.
+    const callBox = call?.getBoundingClientRect();
+    expect(call?.contains(document.elementFromPoint((callBox?.x ?? 0) + 8, (callBox?.y ?? 0) + 8))).toBe(
+      true,
+    );
+    const hit = document.elementFromPoint((box?.left ?? 0) + 12, (box?.top ?? 0) + 12);
+    expect(hit?.closest("[data-author]")).toBe(pill);
+  });
+
+  test("an easy role's card keeps its footer, with plain initials: a tap there opens the row", async () => {
+    await openPlanner({ role: "easy_viewer" });
+    const row = itemEl(CARDIOLOGY.id);
+    const pill = row?.querySelector<HTMLElement>("[data-row-footer] [data-author]");
+    expect(pill?.tagName).toBe("SPAN");
+    expect(row?.querySelector('a[aria-label^="Show only"]')).toBeNull();
+    const box = pill?.getBoundingClientRect();
+    const hit = document.elementFromPoint((box?.left ?? 0) + 12, (box?.top ?? 0) + 12);
+    expect(hit?.getAttribute("href")).toBe(`/app/groups/${TEST_GROUP.id}/entries/${CARDIOLOGY.id}`);
+    expect(itemEl(RIDE.id)?.querySelector("[data-author]")?.tagName).toBe("SPAN");
+  });
+
+  test("the whole card still opens the entry, and its kind icon still filters", async () => {
+    const device = await openPlanner();
+    expect(rowOf(CARDIOLOGY.id)?.open).toBe(`/app/groups/${TEST_GROUP.id}/entries/${CARDIOLOGY.id}`);
+    expect(rowOf(CARDIOLOGY.id)?.kindLink).toBe("Show only events");
+    await userEvent.click(
+      getByCss(`[data-upcoming-item="${CARDIOLOGY.id}"] a[aria-label="Show only events"]`),
+    );
+    await expect.poll(device.location).toContain("kind=event");
   });
 
   test("an item leaves the Planner tab once its end (in progress) or its start passes, without a reload", async () => {
     const device = await openPlanner();
     const mounted = document.querySelector("main[data-planner]");
-    expect(rowOf(NURSE.id)!.heading).toBe("Now");
+    expect(rowOf(NURSE.id)?.heading).toBe("Now");
+    // The list rereads the clock on its tick (`UPCOMING_TICK_MS`) and splits the rows it has (its query
+    // changes only once a day). Jump the clock (pending timers move with it), then one tick.
+    const jumpTo = async (at: number) => {
+      vi.setSystemTime(at);
+      await vi.advanceTimersByTimeAsync(UPCOMING_TICK_MS);
+      await device.settle();
+    };
     // 10:46: the visit has ended.
-    await vi.advanceTimersByTimeAsync(46 * MINUTE);
-    await device.settle();
+    await jumpTo(NOW.getTime() + 46 * MINUTE);
     await expect.poll(() => rowOf(NURSE.id)).toBeUndefined();
-    expect(rowOf(THERAPY.id)!.heading).toBe("Today");
+    expect(rowOf(THERAPY.id)?.heading).toBe("Today");
     // 2:01 PM: therapy has started (no end: it's past).
-    await vi.advanceTimersByTimeAsync(4 * 60 * MINUTE - 45 * MINUTE);
-    await device.settle();
+    await jumpTo(NOW.getTime() + (4 * 60 + 1) * MINUTE);
     await expect.poll(() => rowOf(THERAPY.id)).toBeUndefined();
-    expect(listed()[0]!.id).toBe(CARDIOLOGY.id);
+    expect(listed()[0]?.id).toBe(CARDIOLOGY.id);
     expect(document.querySelector("main[data-planner]")).toBe(mounted);
   });
 });
@@ -245,18 +304,23 @@ describe("adding", () => {
   const items = () =>
     [...document.querySelectorAll("[role=menu] [role=menuitem]")].map((m) => m.textContent?.trim());
 
-  test("a writer's Add menu has Appointment and Todo; Appointment is a draft that picks the time first", async () => {
+  test("a writer's + is the header's Add menu, with Event and Todo, and no Appointment; Event is a draft that picks the time first", async () => {
     const device = await openPlanner({ role: "caretaker" });
+    // The header's +: its last control, icon only, "Add" its name and tooltip.
+    await expect.element(addButton()).toHaveAttribute("title", "Add");
+    expect(addButton().element().textContent.trim()).toBe("");
+    expect([...document.querySelectorAll("main header a, main header button")].at(-1)).toBe(
+      addButton().element(),
+    );
     await userEvent.click(addButton());
-    await expect.poll(items).toEqual(["Appointment", "Todo"]);
+    await expect.poll(items).toEqual(["Event", "Todo"]);
     const base = `/app/groups/${TEST_GROUP.id}/entries/new`;
-    await userEvent.click(page.getByRole("menuitem", { name: "Appointment" }));
+    await userEvent.click(page.getByRole("menuitem", { name: "Event" }));
     await expect.poll(() => device.location()).toBe(`${base}?kind=event&when=pick`);
   });
 
   for (const [name, tabName, url] of [
-    ["Planner", "Planner", () => PLANNER_URL],
-    ["Past", "Planner", () => PAST_URL],
+    ["Upcoming", "Upcoming", () => PLANNER_URL],
     ["Todos", "Todos", () => TODOS_URL],
   ] as const)
     test(`on ${name}: Todo opens the add sheet, and Cancel comes back to ${name}`, async () => {
@@ -280,9 +344,7 @@ describe("adding", () => {
     await userEvent.click(tab("Todos"));
     await expect.poll(() => device.location()).toBe(TODOS_URL);
     expect(addButton().query()).toBeNull();
-    await userEvent.click(tab("Planner"));
-    await expect.poll(() => view("Past")).toBeTruthy();
-    await userEvent.click(view("Past"));
+    await userEvent.click(tab("Past"));
     await expect.poll(() => device.location()).toBe(PAST_URL);
     expect(addButton().query()).toBeNull();
     expect(device.location()).toBe(PAST_URL);
@@ -297,23 +359,7 @@ describe("filters", () => {
     });
   const todoRows = () => document.querySelectorAll("main [data-planner-todo]").length;
 
-  test("Upcoming | Past at the left of the row (Upcoming current), the Filter button at its right end, no chip row while All", async () => {
-    await openPlanner();
-    expect(
-      [...document.querySelectorAll(`${VIEWS} a`)].map((a) => [
-        a.textContent?.trim(),
-        a.getAttribute("aria-current"),
-      ]),
-    ).toEqual([
-      ["Upcoming", "true"],
-      ["Past", null],
-    ]);
-    await expect.element(filterButton()).toHaveAccessibleName("Filter");
-    expect(document.querySelector('main nav[aria-label="Filters on"]')).toBeNull();
-    expect(document.querySelector('main nav[aria-label="Show items"]')).toBeNull();
-  });
-
-  test("Events shows only events, in the URL, with its chip, Filter, 1 on, and survives a reload; its ✕ returns to All", async () => {
+  test("Events, then Todos, show only their kind, in the URL, with a chip, Filter, 1 on and a count; Events survives a reload; each x returns to All", async () => {
     const device = await openPlanner({ extra: [TODAY_TODO()] });
     await expect.poll(todoRows).toBe(1);
     await choose("Events");
@@ -322,84 +368,140 @@ describe("filters", () => {
     expect(todoRows()).toBe(0);
     expect(filterChips()).toEqual(["Events"]);
     await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
+    // The result line counts what is listed.
+    await expect.element(resultLine()).toHaveTextContent(result(listed().length));
     // A reload: the screen opened at that URL.
     await device.screen.unmount();
     const again = await openPlanner({ url: device.location(), extra: [TODAY_TODO()] });
     expect(filterChips()).toEqual(["Events"]);
     expect(listed().length).toBeGreaterThan(0);
     expect(todoRows()).toBe(0);
-    await userEvent.click(page.getByRole("link", { name: "Events: clear this filter" }));
+    await userEvent.click(page.getByRole("button", { name: `Events${CLEAR}` }));
     await expect.poll(() => again.location()).toBe(PLANNER_URL);
     await expect.poll(todoRows).toBe(1);
     expect(listed().length).toBe(8);
     await expect.element(filterButton()).toHaveAccessibleName("Filter");
-  });
 
-  test("Todos shows only todos (no events), with its chip and Filter, 1 on; its ✕ returns to All", async () => {
-    const device = await openPlanner({ extra: [TODAY_TODO()] });
+    // Todos shows only todos, with its chip and count; its x returns to All.
     await choose("Todos");
-    await expect.poll(() => device.location()).toBe(`${PLANNER_URL}?show=todos`);
+    await expect.poll(() => again.location()).toBe(`${PLANNER_URL}?show=todos`);
     await expect.poll(() => listed().length).toBe(0);
     expect(todoRows()).toBe(1);
     expect(filterChips()).toEqual(["Todos"]);
     await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
-    await userEvent.click(page.getByRole("link", { name: "Todos: clear this filter" }));
-    await expect.poll(() => device.location()).toBe(PLANNER_URL);
+    await expect.element(resultLine()).toHaveTextContent(result(1));
+    await userEvent.click(page.getByRole("button", { name: `Todos${CLEAR}` }));
+    await expect.poll(() => again.location()).toBe(PLANNER_URL);
     await expect.poll(() => listed().length).toBe(8);
     expect(todoRows()).toBe(1);
   });
 
-  test("an empty Todos list says what is on", async () => {
-    await openPlanner({ url: `${PLANNER_URL}?show=todos` });
-    await expect.element(page.getByText("No upcoming todos.")).toBeVisible();
+  test("Show is pick one: Todos takes Events' place, and a second tap clears it", async () => {
+    const device = await openPlanner({ extra: [TODAY_TODO()] });
+    await choose("Events", "Todos");
+    await expect.poll(() => device.location()).toBe(`${PLANNER_URL}?show=todos`);
+    expect(filterChips()).toEqual(["Todos"]);
+    await choose("Todos");
+    await expect.poll(() => device.location()).toBe(PLANNER_URL);
+    await expect.poll(() => listed().length).toBe(8);
+    expect(todoRows()).toBe(1);
+    expect(filterChips()).toEqual([]);
   });
 
-  test("an author's initials show only their items, with a chip naming them that clears only the author and isn't counted; it shows on Past too", async () => {
+  test("two tags list the events and todos with either, counted", async () => {
+    const URGENT = tag("Urgent");
+    const MOVE = tag("Care home move");
+    const TAGGED = todo({ title: "Sign the move-in forms", dueOn: localDate(new Date(), TEST_TIME_ZONE) });
+    const device = await openPlanner({
+      extra: [
+        TODAY_TODO(),
+        TAGGED,
+        URGENT,
+        MOVE,
+        recordTag(URGENT.id, CARDIOLOGY.id),
+        recordTag(MOVE.id, THERAPY.id),
+        recordTag(MOVE.id, TAGGED.id, "todoId"),
+      ],
+    });
+    await expect.poll(todoRows).toBe(2);
+    await choose("Urgent", "Care home move");
+    await expect
+      .poll(() => new URL(device.location(), "https://x.test").searchParams.getAll("tag"))
+      .toEqual([URGENT.id, MOVE.id]);
+    await expect.poll(() => listed().map((r) => r.id)).toEqual([THERAPY.id, CARDIOLOGY.id]);
+    expect(
+      [...document.querySelectorAll<HTMLElement>("main [data-planner-todo]")].map(
+        (r) => r.dataset.plannerTodo,
+      ),
+    ).toEqual([TAGGED.id]);
+    // The chips in the section's order (A to Z).
+    expect(filterChips()).toEqual(["Care home move", "Urgent"]);
+    await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
+    await expect.element(resultLine()).toHaveTextContent(result(3));
+  });
+
+  test("an empty Todos list says what is on", async () => {
+    await openPlanner({ url: `${PLANNER_URL}?show=todos` });
+    await expect.element(getByCss("main [data-empty]")).toBeVisible();
+  });
+
+  test("an author's avatar shows only their items, with one person chip that isn't counted; its x clears the author, Undo puts it back; it shows on Past too", async () => {
     const device = await openPlanner();
-    await userEvent.click(
-      document.querySelector(`[data-upcoming-item="${THERAPY.id}"] [data-author="${SAM.id}"]`)!,
-    );
+    await userEvent.click(getByCss(`[data-upcoming-item="${THERAPY.id}"] [data-author="${SAM.id}"]`));
     await expect.poll(() => device.location()).toBe(`${PLANNER_URL}?author=${SAM.id}`);
     await expect.poll(() => listed().map((r) => r.id)).toEqual([THERAPY.id, HOSPICE.id, RIDE.id]);
-    const by = page.getByRole("link", { name: "By Sam Okafor: clear this filter" });
-    await expect.element(by).toHaveAttribute("aria-current", "true");
+    await expect.poll(filterChips).toEqual(["By: Sam Okafor"]);
+    // The chip's people are the shared avatar stack.
+    expect(document.querySelector(`main [data-active-filter] [data-person="${SAM.id}"]`)).not.toBeNull();
     await expect.element(filterButton()).toHaveAccessibleName("Filter");
 
     await choose("Events");
-    await expect.poll(() => device.location()).toBe(`${PLANNER_URL}?kind=event&author=${SAM.id}`);
+    await expect.poll(() => device.location()).toBe(`${PLANNER_URL}?author=${SAM.id}&kind=event`);
     await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
-    expect(filterChips()).toEqual(["Events", "By Sam Okafor"]);
+    expect(filterChips()).toEqual(["Events", "By: Sam Okafor"]);
 
-    // Past keeps the author, drops the rest: no Filter button, only the author chip.
-    await userEvent.click(view("Past"));
+    // Past keeps the author, drops the rest: its own filter sheet, By, with the author on.
+    await userEvent.click(tab("Past"));
     await expect.poll(() => device.location()).toBe(`${PAST_URL}?author=${SAM.id}`);
-    await expect.element(by).toBeVisible();
-    expect(filterChips()).toEqual(["By Sam Okafor"]);
-    expect(filterButton().query()).toBeNull();
+    await expect.poll(filterChips).toEqual(["By: Sam Okafor"]);
+    await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
     // Back to Upcoming: the author stays, the show choice is reset.
-    await userEvent.click(view("Upcoming"));
+    await userEvent.click(tab("Upcoming"));
     await expect.poll(() => device.location()).toBe(`${PLANNER_URL}?author=${SAM.id}`);
 
-    await userEvent.click(page.getByRole("link", { name: "By Sam Okafor: clear this filter" }));
+    await userEvent.click(page.getByRole("button", { name: `By: Sam Okafor${CLEAR}` }));
     await expect.poll(() => device.location()).toBe(PLANNER_URL);
     await expect.poll(() => listed().length).toBe(8);
+    const toast = page.getByRole("alertdialog", {
+      name: textOf(common)("kit.activeFilters.removed", { label: "By: Sam Okafor" }),
+    });
+    await userEvent.click(toast.getByRole("button", { name: "Undo" }));
+    await expect.poll(() => device.location()).toBe(`${PLANNER_URL}?author=${SAM.id}`);
+    await expect.poll(() => listed().map((r) => r.id)).toEqual([THERAPY.id, HOSPICE.id, RIDE.id]);
+  });
+
+  test("an old ?kind=event&author= link lists as before", async () => {
+    await openPlanner({ url: `${PLANNER_URL}?kind=event&author=${SAM.id}`, extra: [TODAY_TODO()] });
+    await expect.poll(() => listed().map((r) => r.id)).toEqual([THERAPY.id, HOSPICE.id, RIDE.id]);
+    expect(todoRows()).toBe(0);
+    expect(filterChips()).toEqual(["Events", "By: Sam Okafor"]);
+    await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
   });
 });
 
 describe("the Past tab", () => {
-  test("from the Planner tab: past events only, newest first, cancelled ones included, no notes; the Past tab current", async () => {
+  test("from the Upcoming tab: past events only, newest first, cancelled ones included, no notes; the Past tab current", async () => {
     const device = await openPlanner();
-    await userEvent.click(view("Past"));
+    await userEvent.click(tab("Past"));
     await expect.poll(() => device.location()).toBe(PAST_URL);
     await expect.element(page.getByText("Hearing test")).toBeInTheDocument();
-    expect(view("Past").getAttribute("aria-current")).toBe("true");
-    expect(view("Upcoming").getAttribute("aria-current")).toBeNull();
-    expect(tab("Planner").getAttribute("aria-current")).toBe("page");
-    expect(filterButton().query()).toBeNull();
+    expect(tab("Past").getAttribute("aria-current")).toBe("page");
+    expect(tab("Upcoming").getAttribute("aria-current")).toBeNull();
+    await expect.element(filterButton()).toHaveAccessibleName("Filter");
     const rows = listed();
     expect(rows.slice(0, 3).map((r) => r.id)).toEqual([BLOOD_DRAW.id, HEARING.id, PODIATRY.id]);
     expect(rowOf(HEARING.id)).toMatchObject({ cancelled: true, struck: true });
-    expect(rowOf(PODIATRY.id)!.cancelled).toBe(true);
+    expect(rowOf(PODIATRY.id)?.cancelled).toBe(true);
     expect(rows.find((r) => r.id === PAST_NOTE.id)).toBeUndefined();
     expect(new Set(rows.map((r) => r.kindLink))).toEqual(new Set(["Show only events"]));
     const days = [...new Set(rows.map((r) => r.day))];
@@ -410,15 +512,17 @@ describe("the Past tab", () => {
     await openPlanner({ url: PAST_URL });
     const first = listed().length;
     expect(first).toBeLessThan(33);
-    for (let i = 0; i < 20 && listed().length < 33; i++) {
-      document.querySelector("[data-older-entries]")?.scrollIntoView({ block: "end" });
-      await new Promise((r) => setTimeout(r, 100));
-    }
-    expect(listed()).toHaveLength(33);
-    expect(listed().at(-1)!.text).toContain("Older visit 29");
+    // Scrolled to the end on each read until the last page is in.
+    await expect
+      .poll(() => {
+        document.querySelector("[data-older-entries]")?.scrollIntoView({ block: "end" });
+        return listed().length;
+      })
+      .toBe(33);
+    expect(listed().at(-1)?.text).toContain("Older visit 29");
     await expect
       .poll(() => document.querySelector("[data-older-entries]")?.textContent)
-      .toContain("That's the first event");
+      .toContain(pastEndText());
   });
 });
 
@@ -462,13 +566,5 @@ describe("a stored future note", () => {
     expect(listed().map((r) => r.id)).not.toContain(FUTURE_NOTE.id);
     expect(listed().map((r) => r.id)).toContain(NURSE.id);
     expect(document.body.textContent).not.toContain("Call the pharmacy");
-  });
-});
-
-describe("the page title", () => {
-  test("is one h1, Planner, on both tabs", async () => {
-    await openPlanner();
-    await expect.poll(() => document.querySelector("main h1")?.textContent).toBe("Planner");
-    expect(document.querySelectorAll("h1")).toHaveLength(1);
   });
 });

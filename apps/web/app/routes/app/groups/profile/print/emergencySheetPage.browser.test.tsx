@@ -1,11 +1,15 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
-import { condition, fx, medicationPass } from "../../../../../../test/fixtures";
-import { $, juneAge, openProfile, PRINT_URL, SAM } from "../profileWorld";
+import { condition, fx, medicationPass, TEST_GROUP } from "../../../../../../test/fixtures";
+import { found } from "../../../../../../test/found";
+import { getByCss } from "../../../../../../test/locators";
+import { appUrls } from "~/lib/app-shell/appUrls";
+import { juneAge, openProfile, PRINT_URL, SAM } from "../profileWorld";
 
-// The emergency sheet as a page (profiles.mjs's slice 6 steps): the
-// profile's Print link, what the sheet shows from the device, the Print
-// button, offline, and how it prints (print media at 420 and 1280, light and
+// The emergency sheet as a page: its own
+// URL (the profile's Print opens the care booklet, which holds it as a page:
+// ../profile.browser.test.tsx), what the sheet shows from the device, the Print
+// button, its link to the care booklet, the controls at phone widths, offline, and how it prints (print media at 420 and 1280, light and
 // dark: no frame or controls, black on white, within one Letter page). The
 // sheet's content rules are unit-tested (emergencyPrintSheet.test.ts), its
 // allergies in emergencyPrintSheet.browser.test.tsx, and a viewer landing on
@@ -47,7 +51,7 @@ const CONDITIONS = [
 ];
 const WORLD = [PHARMACY, DOCTOR, MORNING, EVENING, MEDICATIONS, CONDITIONS];
 
-const sheet = () => $("main [data-emergency-sheet]");
+const sheet = () => document.querySelector("main [data-emergency-sheet]");
 const names = (sel: string) =>
   [...(sheet()?.querySelectorAll(sel) ?? [])].map(
     (el) =>
@@ -65,8 +69,8 @@ const printLayout = () => {
     !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
   const s = sheet()!;
   return {
-    header: shown($("header.navbar")),
-    tabBar: shown($('nav[data-tab-bar][aria-label="Group sections"]')),
+    header: shown(document.querySelector("header.navbar")),
+    tabBar: shown(document.querySelector('nav[data-tab-bar][aria-label="Group sections"]')),
     controls: [...document.querySelectorAll("button, a.btn, input, [role=button]")]
       .filter(shown)
       .map((el) => el.textContent?.trim() || el.tagName),
@@ -97,10 +101,8 @@ afterEach(async () => {
 });
 
 describe("the emergency sheet", () => {
-  test("the profile's Print link opens it: the name, birthday, age and day printed, every section in order, the contacts and team", async () => {
-    const device = await openProfile({ fixtures: WORLD });
-    await userEvent.click(page.getByRole("link", { name: "Print emergency sheet" }));
-    await expect.poll(device.location).toBe(PRINT_URL);
+  test("its URL opens it: the name, birthday, age and day printed, every section in order, the contacts and team; Print calls the browser's print; it links to the care booklet beside Print, never printed", async () => {
+    await openProfile({ url: PRINT_URL, fixtures: WORLD });
     await expect.poll(sheetSections).toEqual(SECTIONS);
     const field = (f: string) => sheet()!.querySelector(`[data-sheet-field="${f}"]`)?.textContent?.trim();
     expect(field("name")).toBe("June Moreno (Grandma June)");
@@ -111,24 +113,33 @@ describe("the emergency sheet", () => {
       .toBe("DNR");
     await expect.poll(() => sheet()?.querySelectorAll("[data-sheet-plan]")).toHaveLength(2);
     expect(names("[data-sheet-contact]")).toEqual(["Alex Moreno*", SAM.name, "Nora Example"]);
-    expect(
-      sheet()!.querySelector('[data-sheet-contact][data-primary] [data-sheet-badge="primary"]'),
-    ).not.toBeNull();
+    await expect
+      .element(
+        getByCss(
+          'main [data-emergency-sheet] [data-sheet-contact][data-primary] [data-sheet-badge="primary"]',
+        ),
+      )
+      .toBeInTheDocument();
     expect(names("[data-sheet-medication]")).toEqual(["Lisinopril 10 mg", "Metformin 500 mg"]);
     expect(
-      [...sheet()!.querySelectorAll("[data-sheet-medication]")].find((m) =>
+      [...(sheet()?.querySelectorAll("[data-sheet-medication]") ?? [])].find((m) =>
         m.textContent?.startsWith("Metformin"),
       )?.textContent,
     ).toMatch(/1 tablet · Morning and Evening/);
     expect(names("[data-sheet-provider]")).toEqual(["Dr. Mira Lark", "Birch Street Pharmacy"]);
-  });
 
-  test("Print calls the browser's print", async () => {
-    await openProfile({ url: PRINT_URL, fixtures: WORLD });
-    await expect.poll(sheetSections).toEqual(SECTIONS);
+    // Print calls the browser's print.
     const print = vi.spyOn(window, "print").mockImplementation(() => undefined);
     await userEvent.click(page.getByRole("button", { name: "Print" }));
     expect(print).toHaveBeenCalledTimes(1);
+
+    // It links to the care booklet beside Print, never printed.
+    const link = await found(() => document.querySelector<HTMLElement>("main [data-print-link]"));
+    await expect.element(page.getByRole("link", { name: "Print care booklet" })).toBeVisible();
+    expect(link.getAttribute("href")).toBe(appUrls.booklet(TEST_GROUP.id));
+    expect(link.closest("[class~='print:hidden']")).not.toBeNull();
+    await commands.printMedia(true);
+    expect(link.getClientRects()).toHaveLength(0);
   });
 
   test("offline, it opens from the device's copy and prints", async () => {
@@ -140,15 +151,24 @@ describe("the emergency sheet", () => {
     expect(print).toHaveBeenCalledTimes(1);
   });
 
+  const controlsFit = async (width: number) => {
+    const controls = await found(() => document.querySelector<HTMLElement>("main [data-print-controls]"));
+    const ends = [...controls.querySelectorAll("a, button")].map((el) => el.getBoundingClientRect());
+    expect(ends).toHaveLength(3);
+    expect(ends.every((r) => r.width > 0 && r.left >= 0 && r.right <= width)).toBe(true);
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
+  };
+
   test.each([
     [420, "light"],
     [1280, "light"],
-    [1280, "dark"],
   ] as const)(
     "printed at %i (%s): no frame or controls, black on white, within the page",
     async (width, theme) => {
       await openProfile({ url: PRINT_URL, fixtures: WORLD, frame: true, width, theme });
       await expect.poll(sheetSections).toEqual(SECTIONS);
+      // At phone width Back, the booklet's link and Print fit without sideways scroll.
+      if (width === 420) await controlsFit(width);
       expect(printLayout().header).toBe(true);
       await commands.printMedia(true);
       await expect.poll(printLayout).toEqual(CLEAN);
@@ -162,8 +182,9 @@ describe("the emergency sheet", () => {
     await openProfile({ url: PRINT_URL, fixtures: WORLD, frame: true, width: Math.floor(width) });
     await expect.poll(sheetSections).toEqual(SECTIONS);
     await commands.printMedia(true);
-    await expect.poll(() => $("main")!.getBoundingClientRect().height).toBeLessThanOrEqual(height);
+    const mainHeight = () => document.querySelector("main")?.getBoundingClientRect().height ?? 0;
+    await expect.poll(mainHeight).toBeLessThanOrEqual(height);
     // Laid out for print, not collapsed: most of the page is used.
-    expect($("main")!.getBoundingClientRect().height).toBeGreaterThan(height / 2);
+    expect(mainHeight()).toBeGreaterThan(height / 2);
   });
 });

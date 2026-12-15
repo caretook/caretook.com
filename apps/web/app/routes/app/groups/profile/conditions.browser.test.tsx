@@ -3,19 +3,30 @@ import type { GroupRole } from "../../../../../test/fixtures";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { found } from "../../../../../test/found";
-import { at, condition, fx, TEST_RECIPIENT } from "../../../../../test/fixtures";
-import { $, JUNE, openProfile, PROFILE_URL } from "./profileWorld";
+import {
+  at,
+  condition,
+  conditionChangeEntry,
+  fx,
+  hoursAgo,
+  TEST_RECIPIENT,
+} from "../../../../../test/fixtures";
+import { getByCss } from "../../../../../test/locators";
+import { requiredLabels, saysOptional } from "../../../../../test/required";
+import { conditionSuggestions } from "~/lib/profiles/conditionSuggestions";
+import { JUNE, openProfile, PROFILE_URL } from "./profileWorld";
 
-// The recipient's conditions on the profile (conditions slice 1): the card
+// The recipient's conditions on the profile: the card
 // for each role and state (active and Past, No known conditions, not
 // recorded), the add sheet with a suggestion and with free text, the since
-// rules, Resolve and Reactivate, Delete behind a confirm, an edit made
+// rules, Resolve and Reactivate, Delete behind a confirm with its warning
+// and its Undo (with the kept history in the PATCH's metadata), an edit made
 // offline and then synced, and a viewer with no actions. Every write is
 // local (the device is offline unless a test connects it). What the server
 // decides is recipientCondition.int.test.ts's and syncConditions.int.test.ts's;
 // a condition reaching another device is roundtrip's sync matrix (6b).
 
-const CARD = () => $("main [data-section=conditions]");
+const CARD = () => document.querySelector("main [data-section=conditions]");
 const card = () => {
   const el = CARD();
   const names = (list: string) =>
@@ -35,21 +46,23 @@ const card = () => {
   };
 };
 const conditionUrl = (id: string) => `${PROFILE_URL}/conditions/${id}`;
-const SHEET = () => $("[role=dialog]");
+const SHEET = () => document.querySelector("[role=dialog]");
 const FORM = () => SHEET()?.querySelector<HTMLFormElement>("form[data-condition-form]") ?? null;
 const nameInput = () =>
   FORM()?.querySelector<HTMLInputElement>('[data-condition-name-field] input[role="combobox"]');
 const field = (name: string) =>
   FORM()?.querySelector<HTMLInputElement | HTMLSelectElement>(`[name="${name}"]`);
+/** The first button in an open dialog whose text is `text`. */
 const dialogButton = (text: string) =>
-  [...document.querySelectorAll<HTMLButtonElement>("dialog[open] button")].find(
-    (b) => b.textContent?.trim() === text,
-  );
+  getByCss("dialog[open] button")
+    .filter({ hasText: new RegExp(`^${text}$`) })
+    .first();
 const ROWS_SQL =
   "SELECT name, status, since_year, since_month, note, deleted_at FROM recipient_condition ORDER BY created_at";
 const NO_KNOWN_SQL = "SELECT no_known_conditions_at AS at FROM care_recipient WHERE id = ?";
 
-const HBP = condition({ name: "High blood pressure", sinceYear: 2012 });
+const HBP_NAME = "High blood pressure";
+const HBP = condition({ name: HBP_NAME, sinceYear: 2012 });
 const DIABETES = condition({
   name: "Type 2 diabetes",
   sinceYear: 2016,
@@ -141,8 +154,38 @@ describe("adding", () => {
     expect((await device.query<{ at: string | null }>(NO_KNOWN_SQL, [TEST_RECIPIENT.id]))[0]?.at).toBeNull();
   });
 
-  test("with free text, as past, and the group's own names suggested first", async () => {
-    const device = await open("caretaker", { fixtures: [HBP], url: `${PROFILE_URL}/conditions/new` });
+  test("the name suggests only once typed (nothing on focus, the first letter filters, clearing closes it), a provider picker still opens on focus, free text saves as past with the group's own names first", async () => {
+    const lee = fx.provider({ name: "Dr. Mei Lee", specialty: "Cardiology" });
+    const device = await open("caretaker", { fixtures: [HBP, lee], url: `${PROFILE_URL}/conditions/new` });
+    const listed = () =>
+      [...document.querySelectorAll('[role="listbox"] [role="option"]')].map((o) => o.textContent?.trim());
+    await userEvent.click(await found(nameInput));
+    await expect.poll(() => nameInput()?.getAttribute("aria-expanded")).toBe("false");
+    expect(document.querySelector('[role="listbox"]')).toBeNull();
+
+    await userEvent.keyboard("d");
+    const expected = conditionSuggestions("d", [HBP_NAME]);
+    expect(expected.length).toBeGreaterThan(0);
+    expect(expected).not.toEqual(conditionSuggestions("", [HBP_NAME]));
+    await expect.poll(listed).toEqual(expected);
+
+    await userEvent.keyboard("{Backspace}");
+    await expect.poll(() => document.querySelector('[role="listbox"]')).toBeNull();
+    expect(nameInput()?.getAttribute("aria-expanded")).toBe("false");
+
+    await userEvent.click(
+      await found(() =>
+        FORM()?.querySelector<HTMLInputElement>('[data-provider-picker=diagnosedBy] input[role="combobox"]'),
+      ),
+    );
+    await expect
+      .poll(() =>
+        [...document.querySelectorAll('[role="listbox"] [role="option"]')].map(
+          (o) => o.firstElementChild?.textContent,
+        ),
+      )
+      .toContain("Dr. Mei Lee");
+
     await userEvent.click(await found(nameInput));
     await userEvent.keyboard("high");
     await expect
@@ -151,11 +194,10 @@ describe("adding", () => {
       )
       .toEqual(["High blood pressure", "High cholesterol"]);
 
-    await userEvent.fill(nameInput()!, "Long COVID");
-    await expect
-      .element(page.getByText("No suggestions: keep typing to use your own words"))
-      .toBeInTheDocument();
-    await userEvent.click(FORM()!.querySelector<HTMLInputElement>('input[name="status"][value="resolved"]')!);
+    await userEvent.fill(await found(nameInput), "Long COVID");
+    await userEvent.click(
+      getByCss('[role=dialog] form[data-condition-form] input[name="status"][value="resolved"]'),
+    );
     await userEvent.click(page.getByRole("button", { name: "Add condition" }));
     await expect.poll(() => card().past).toEqual(["Long COVID"]);
     expect((await device.query<{ name: string; status: string }>(ROWS_SQL)).at(-1)).toMatchObject({
@@ -163,21 +205,41 @@ describe("adding", () => {
       status: "resolved",
     });
   });
+});
 
-  test("refuses a month without a year and an empty name, on their fields", async () => {
+describe("required fields (B-801)", () => {
+  test("the add form marks the name, and the year only while a month is chosen; no label says optional; a month without a year and an empty name are refused on their fields", async () => {
     const device = await open("owner", { url: `${PROFILE_URL}/conditions/new` });
+    await found(FORM);
+    expect(requiredLabels(FORM())).toEqual(["Condition"]);
+    expect(saysOptional(FORM())).toBe(false);
+    await expect.poll(() => nameInput()?.getAttribute("aria-required")).toBe("true");
+    await expect.poll(() => field("sinceYear")?.hasAttribute("aria-required")).toBe(false);
+
     await userEvent.selectOptions(await found(() => field("sinceMonth") as HTMLSelectElement), "June");
+    await expect.poll(() => requiredLabels(FORM())).toEqual(["Condition", "Since: year"]);
+    await expect.poll(() => field("sinceYear")?.getAttribute("aria-required")).toBe("true");
+
+    await userEvent.selectOptions(field("sinceMonth") as HTMLSelectElement, "No month");
+    await expect.poll(() => requiredLabels(FORM())).toEqual(["Condition"]);
+
+    await userEvent.selectOptions(field("sinceMonth") as HTMLSelectElement, "June");
     await userEvent.click(page.getByRole("button", { name: "Add condition" }));
-    await expect.element(page.getByText("Enter the condition")).toBeInTheDocument();
+    await expect.poll(() => nameInput()?.getAttribute("aria-invalid")).toBe("true");
     await expect.poll(() => document.activeElement).toBe(nameInput());
 
-    await userEvent.fill(nameInput()!, "Asthma");
+    await userEvent.fill(await found(nameInput), "Asthma");
     // Leaving the field closes its list.
     await userEvent.keyboard("{Tab}");
     await userEvent.click(page.getByRole("button", { name: "Add condition" }));
     await expect.poll(() => field("sinceYear")?.getAttribute("aria-invalid")).toBe("true");
-    await expect.element(page.getByText("Enter the year too")).toBeInTheDocument();
     expect(await device.query(ROWS_SQL)).toEqual([]);
+  });
+
+  test("editing one with a month starts with the year marked", async () => {
+    await open("owner", { url: `${PROFILE_URL}/conditions/${PNEUMONIA.id}/edit`, fixtures: recorded });
+    await found(FORM);
+    await expect.poll(() => requiredLabels(FORM())).toEqual(["Condition", "Since: year"]);
   });
 });
 
@@ -204,27 +266,128 @@ describe("a condition's sheet", () => {
     await expect.poll(() => !SHEET() && device.location()).toBe(PROFILE_URL);
   });
 
-  test("deletes only after the confirm: the sheet closes and it's gone (a soft delete)", async () => {
+  test("deletes only after the confirm and its warning: the sheet closes and it's gone, scrubbed (a soft delete)", async () => {
     const device = await open("owner", { fixtures: recorded, url: conditionUrl(HBP.id) });
     await userEvent.click(
       await found(() => SHEET()?.querySelector<HTMLButtonElement>("[data-delete-condition]")),
     );
-    await expect.poll(() => dialogButton("Delete")?.disabled).toBe(false);
-    await userEvent.click(dialogButton("Cancel")!);
+    await expect.element(dialogButton("Delete")).toBeEnabled();
+    const dialog = document.querySelector("dialog[open]");
+    // The one-line consequence describes the dialog; the big warning sits under it.
+    const described = document.getElementById(dialog?.getAttribute("aria-describedby") ?? "");
+    expect(described?.textContent).toContain("If it's over, mark it resolved instead.");
+    const warning = dialog?.querySelector("[data-condition-delete-warning]");
+    expect(warning?.textContent).toContain("Its history's wording is erased for everyone.");
+    expect(warning?.textContent).toContain("only on this device, and only until the app reloads");
+    await userEvent.click(dialogButton("Cancel"));
     await expect.poll(() => document.querySelector("dialog[open]")).toBeNull();
     expect(card().active).toContain("High blood pressure · Since 2012");
 
-    await userEvent.click(SHEET()!.querySelector<HTMLButtonElement>("[data-delete-condition]")!);
-    await expect.poll(() => dialogButton("Delete")?.disabled).toBe(false);
-    await userEvent.click(dialogButton("Delete")!);
+    await userEvent.click(getByCss("[role=dialog] [data-delete-condition]"));
+    await expect.element(dialogButton("Delete")).toBeEnabled();
+    await userEvent.click(dialogButton("Delete"));
     await expect.poll(() => !SHEET() && device.location()).toBe(PROFILE_URL);
     // The card's live query can rerun after the sheet has closed.
     await expect.poll(() => card().active).toEqual(["Type 2 diabetes · Since March 2016"]);
-    const [row] = await device.query<{ deleted_at: string | null }>(
-      "SELECT deleted_at FROM recipient_condition WHERE id = ?",
+    const [row] = await device.query<{ name: string; since_year: number | null; deleted_at: string | null }>(
+      "SELECT name, since_year, deleted_at FROM recipient_condition WHERE id = ?",
       [HBP.id],
     );
+    // Scrubbed here as the server scrubs it.
+    expect(row).toMatchObject({ name: "", since_year: null });
     expect(row?.deleted_at).toBeTruthy();
+  });
+
+  test("a resolved one's confirm keeps the warning without the resolve hint", async () => {
+    await open("owner", { fixtures: recorded, url: conditionUrl(PNEUMONIA.id) });
+    await userEvent.click(
+      await found(() => SHEET()?.querySelector<HTMLButtonElement>("[data-delete-condition]")),
+    );
+    await expect.element(dialogButton("Delete")).toBeEnabled();
+    const dialog = document.querySelector("dialog[open]");
+    expect(dialog?.textContent).not.toContain("mark it resolved");
+    expect(dialog?.querySelector("[data-condition-delete-warning]")).not.toBeNull();
+  });
+
+  test("the toast's Undo brings it back with its note and status; the PATCH carries the kept history, newest first", async () => {
+    const added = conditionChangeEntry({
+      conditionId: DIABETES.id,
+      conditionName: "Type 2 diabetes",
+      occurredAt: hoursAgo(48),
+    });
+    const resolved = conditionChangeEntry({
+      conditionId: DIABETES.id,
+      conditionName: "Type 2 diabetes",
+      change: "resolved",
+      occurredAt: hoursAgo(24),
+    });
+    const reactivated = conditionChangeEntry({
+      conditionId: DIABETES.id,
+      conditionName: "Type 2 diabetes",
+      change: "reactivated",
+      occurredAt: hoursAgo(12),
+    });
+    const other = conditionChangeEntry({ conditionId: HBP.id, occurredAt: hoursAgo(6) });
+    const gone = conditionChangeEntry({
+      conditionId: DIABETES.id,
+      conditionName: "Type 2 diabetes",
+      change: "resolved",
+      occurredAt: hoursAgo(3),
+      deletedAt: hoursAgo(2),
+    });
+    const device = await open("caretaker", {
+      fixtures: [...recorded, added, resolved, reactivated, other, gone],
+      url: conditionUrl(DIABETES.id),
+    });
+    await userEvent.click(
+      await found(() => SHEET()?.querySelector<HTMLButtonElement>("[data-delete-condition]")),
+    );
+    await userEvent.click(dialogButton("Delete"));
+    await expect.poll(() => !SHEET() && device.location()).toBe(PROFILE_URL);
+    await expect.poll(() => card().active).toEqual(["High blood pressure · Since 2012"]);
+
+    await userEvent.click(
+      page
+        .getByRole("alertdialog", { name: "Deleted: Type 2 diabetes" })
+        .getByRole("button", { name: "Undo" }),
+    );
+    await expect
+      .poll(() => card().active)
+      .toEqual(["Type 2 diabetes · Since March 2016", "High blood pressure · Since 2012"]);
+    expect(
+      await device.query(
+        "SELECT name, status, since_year, since_month, note, deleted_at FROM recipient_condition WHERE id = ?",
+        [DIABETES.id],
+      ),
+    ).toEqual([
+      {
+        name: "Type 2 diabetes",
+        status: "active",
+        since_year: 2016,
+        since_month: 3,
+        note: "Diet-controlled",
+        deleted_at: null,
+      },
+    ]);
+
+    const writes = (await device.queued()).filter((w) => w.type === "recipient_condition");
+    expect(writes.map((w) => [w.op, w.id])).toEqual([
+      ["PATCH", DIABETES.id],
+      ["PATCH", DIABETES.id],
+    ]);
+    expect(writes[0]?.metadata).toBeUndefined();
+    expect(writes[1]?.data).toMatchObject({
+      deleted_at: null,
+      name: "Type 2 diabetes",
+      note: "Diet-controlled",
+    });
+    const kept = JSON.parse(writes[1]?.metadata ?? "null") as { entries: { id: string; details: unknown }[] };
+    expect(kept.entries.map((e) => e.id)).toEqual([reactivated.id, resolved.id, added.id]);
+    expect(kept.entries[2]?.details).toEqual({
+      conditionId: DIABETES.id,
+      conditionName: "Type 2 diabetes",
+      change: "added",
+    });
   });
 
   test("an edit made offline queues only what changed, and stays once the server's copy syncs", async () => {
@@ -246,7 +409,7 @@ describe("a condition's sheet", () => {
       .poll(() => SHEET()?.querySelector("[data-condition-line=note] dd")?.textContent?.trim())
       .toBe("Metformin and diet");
     const writes = await device.queued();
-    // The condition's columns that changed, then its change entry (conditions slice 2).
+    // The condition's columns that changed, then its change entry.
     expect(writes.map((w) => [w.op, w.type])).toEqual([
       ["PATCH", "recipient_condition"],
       ["PUT", "timeline_entry"],

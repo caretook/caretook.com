@@ -2,13 +2,27 @@ import type { ProviderType } from "@caretook/data/schema";
 import type { LocalProvider, ProviderRow } from "~/lib/providers/providers.sync";
 import type { ImportResult } from "~/lib/providers/providerImport";
 
+import { common, importText, labelWords, providers, providerShell } from "@caretook/data/i18n";
+import { providerType, providerTypes } from "@caretook/data/labels/providers";
 import { PROVIDER_TYPES } from "@caretook/data/schema";
 import { useMemo, useState } from "react";
 import { useFetcher } from "react-router";
 import { ProviderTypeIcon } from "~/components/providers";
-import { ChipGroup, Field } from "~/components/ui";
-import { ALREADY_HERE, importButtonLabel, importSummary, notesStayIn } from "~/lib/providers/importWording";
-import { directoryList, PROVIDER_TYPE_META } from "~/lib/providers/providerDirectory";
+import {
+  Badge,
+  Button,
+  CheckField,
+  ChipGroup,
+  EmptyState,
+  Field,
+  List,
+  Message,
+  STATUS_TONE,
+} from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
+import { importButtonLabel, importSummary, notesStayIn } from "~/lib/providers/importWording";
+import { directoryList } from "~/lib/providers/providerDirectory";
 import { alreadyHereIds } from "~/lib/providers/providerImport";
 import { providersQuery, toProviders } from "~/lib/providers/providers.sync";
 import { useLiveQuery } from "~/lib/sync";
@@ -34,6 +48,11 @@ export function ImportList({
   target: LocalProvider[];
   onDone: () => void;
 }) {
+  const t = useText(providers);
+  const shared = useText(common);
+  const shell = useText(providerShell);
+  const importing = useText(importText);
+  const words = useWords();
   const query = providersQuery(group.id, { includeDeleted: true });
   const rows = useLiveQuery<ProviderRow>(query.sql, query.params, group.rows);
   const live = useMemo(() => toProviders(rows).filter((p) => !p.deletedAt), [rows]);
@@ -43,7 +62,10 @@ export function ImportList({
   const [text, setText] = useState("");
   const [type, setType] = useState<ProviderType | null>(null);
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
-  const list = useMemo(() => directoryList(live, { q: text, type }), [live, text, type]);
+  const list = useMemo(
+    () => directoryList(live, { q: text, types: type ? [type] : [], tags: [] }),
+    [live, text, type],
+  );
   const shown = [...list.current, ...list.past];
   const ticked = [...chosen].filter((id) => !here.has(id));
 
@@ -69,17 +91,16 @@ export function ImportList({
 
   return (
     <>
-      <p className="text-base-content/70 text-sm" data-notes-rule>
-        {notesStayIn(group.name)}
+      <p className="text-muted text-sm" data-notes-rule>
+        {notesStayIn(group.name, words)}
       </p>
 
-      <Field label={`Search providers in ${group.name}`} labelHidden>
+      <Field label={t("import.search", { group: group.name })} labelHidden kind="input">
         {(control) => (
           <input
             {...control}
             type="search"
-            className="input w-full"
-            placeholder="Search by name, specialty or practice"
+            placeholder={t("import.searchHint")}
             autoComplete="off"
             value={text}
             onChange={(e) => setText(e.currentTarget.value)}
@@ -87,83 +108,82 @@ export function ImportList({
         )}
       </Field>
       <ChipGroup
-        label="Provider types"
+        label={t("import.types")}
         actions={[
-          { id: "all", label: "All", pressed: !type, onPress: () => setType(null) },
-          ...PROVIDER_TYPES.map((t) => ({
-            id: t,
-            label: PROVIDER_TYPE_META[t].plural,
-            pressed: type === t,
-            onPress: () => setType(t),
+          { id: "all", label: t("import.allTypes"), pressed: !type, onPress: () => setType(null) },
+          ...PROVIDER_TYPES.map((value) => ({
+            id: value,
+            label: labelWords({ providerTypes }, value, words),
+            pressed: type === value,
+            onPress: () => setType(value),
           })),
         ]}
       />
 
       {live.length === 0 ? (
-        <p className="text-base-content/70">No providers in {group.name} yet.</p>
+        <EmptyState>{t("import.empty", { group: group.name })}</EmptyState>
       ) : shown.length === 0 ? (
-        <p className="text-base-content/70">No providers match “{text.trim()}”.</p>
+        <EmptyState>{t("import.noMatch", { text: text.trim() })}</EmptyState>
       ) : (
-        <ul
-          aria-label={`Providers in ${group.name}`}
-          className="rounded-box border-base-300 bg-base-100 divide-base-200 divide-y border"
-        >
+        <List label={t("import.list", { group: group.name })}>
           {shown.map((p) => {
             const isHere = here.has(p.id);
             const practice = p.practiceId ? practiceNames.get(p.practiceId) : null;
-            const details = [PROVIDER_TYPE_META[p.type].label, p.specialty, practice].filter(Boolean);
+            const details = [labelWords({ providerType }, p.type, words), p.specialty, practice].filter(
+              Boolean,
+            );
             return (
               <li key={p.id} data-import-row={p.id}>
-                <label
-                  className={`flex items-center gap-3 px-3 py-2 ${isHere ? "text-base-content/50" : "cursor-pointer"}`}
-                >
-                  <input
-                    type="checkbox"
-                    className="checkbox checkbox-sm"
-                    checked={!isHere && chosen.has(p.id)}
-                    disabled={isHere}
-                    onChange={(e) => toggle(p.id, e.currentTarget.checked)}
-                  />
-                  <ProviderTypeIcon type={p.type} past={p.status === "past"} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium" data-import-name>
-                      {p.name}
+                <CheckField
+                  className="px-3 py-2"
+                  checked={!isHere && chosen.has(p.id)}
+                  disabled={isHere}
+                  onChange={(e) => toggle(p.id, e.currentTarget.checked)}
+                  label={
+                    <span className="flex items-center gap-3">
+                      <ProviderTypeIcon type={p.type} past={p.status === "past"} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-medium" data-import-name>
+                          {p.name}
+                        </span>
+                        <span className="text-muted block truncate text-sm">
+                          {details.join(" · ")}
+                          {p.status === "past" && ` · ${shell("past")}`}
+                        </span>
+                      </span>
+                      {isHere && (
+                        <Badge tone={STATUS_TONE.past} className="shrink-0">
+                          {importing("alreadyHere")}
+                        </Badge>
+                      )}
                     </span>
-                    <span className="text-base-content/70 block truncate text-sm">
-                      {details.join(" · ")}
-                      {p.status === "past" && " · Past"}
-                    </span>
-                  </span>
-                  {isHere && <span className="badge badge-ghost badge-sm shrink-0">{ALREADY_HERE}</span>}
-                </label>
+                  }
+                />
               </li>
             );
           })}
-        </ul>
+        </List>
       )}
 
-      <p role="status" className="text-sm" data-import-status>
-        {result?.ok ? importSummary(result.results) : ""}
-      </p>
-      {result && !result.ok && (
-        <p role="alert" className="text-error text-sm">
-          {result.error}
-        </p>
-      )}
+      <Message data-import-status="">{result?.ok ? importSummary(result.results, words) : ""}</Message>
+      {result && !result.ok && <Message tone="error">{result.error}</Message>}
 
-      <div className="flex justify-end gap-2">
-        <button type="button" className="btn btn-ghost" onClick={onDone}>
-          Done
-        </button>
-        <button
-          type="button"
-          className="btn btn-primary"
+      <div className="flex justify-end gap-2" data-import-picks>
+        {/* What the sheet's guard watches: a tick stays here while a search hides its row. */}
+        {ticked.map((id) => (
+          <input key={id} type="hidden" name="picked" value={id} />
+        ))}
+        <Button data-form-cancel="" onClick={onDone}>
+          {shared("actions.done")}
+        </Button>
+        <Button
+          variant="primary"
           disabled={ticked.length === 0 || busy}
           onClick={submit}
-          data-import-submit
+          data-import-submit=""
         >
-          {importButtonLabel(ticked.length)}
-        </button>
+          {importButtonLabel(ticked.length, words)}
+        </Button>
       </div>
     </>
   );

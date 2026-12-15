@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { pageText } from "~/lib/i18n/language";
+import { deviceText } from "~/lib/i18n/text";
 
 import { FORM_MESSAGES, fieldErrors, formFailure, waitlistSource } from "./forms";
 
@@ -67,5 +69,25 @@ describe("waitlistSource", () => {
     const long = "x".repeat(300);
     const source = waitlistSource("/", `?utm_campaign=${long}`);
     expect(source.utmCampaign).toHaveLength(200);
+  });
+});
+
+describe("formFailure in the page's language", () => {
+  // Last in the file: the page's text, once loaded, stays for the tests after it.
+  it("is the page's on an English device once its text is here, a field's message too", async () => {
+    expect(deviceText.hasResourceBundle("es", "publicForms")).toBe(false);
+    const invalid = {
+      code: "BAD_REQUEST",
+      data: { issues: [{ path: ["email"], message: "Enter an email address" }] },
+    };
+    await pageText("es");
+    expect(deviceText.language).toBe("en");
+    const spanish = formFailure(invalid, "es");
+    expect(spanish.message).not.toBe(FORM_MESSAGES.invalid);
+    expect(spanish.fields.email).not.toBe("Enter an email address");
+    expect(formFailure(invalid, "en")).toEqual({
+      message: FORM_MESSAGES.invalid,
+      fields: { email: "Enter an email address" },
+    });
   });
 });

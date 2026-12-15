@@ -1,22 +1,36 @@
-import type { ParsedSearch, SearchDocument, SearchItemType } from "@caretook/data/schema";
+import type { ParsedSearch } from "@caretook/data/domain";
+import type { SearchDocument, SearchItemType } from "@caretook/data/schema";
 import type { SyncDb } from "../sync/index";
+import type { Computed } from "../sync/deviceRow";
+import type {
+  DeviceRow,
+  medications,
+  noteDocuments,
+  providers,
+  recipientConditions,
+  timelineEntries,
+  todos,
+  users,
+} from "../sync/schema";
 import type { SqlRunner } from "./searchTables.sync";
 
 import {
   conditionSearchDocument,
   entrySearchDocument,
   medicationSearchDocument,
-  parseSearch,
+  parseProviderPhones,
   providerSearchDocument,
   SEARCH_ITEM_TYPES,
+  TAG_TARGET_COLUMNS,
+  TAG_TARGETS,
   todoSearchDocument,
-  toFtsMatch,
 } from "@caretook/data/schema";
+import { toFtsMatch } from "@caretook/data/domain";
 import { previewText } from "../live-notes/notes.sync";
 import { createSearchTables, dropSearchTables, SEARCH_SOURCE_TABLES } from "./searchTables.sync";
 import { toLocalTimestamp } from "../timeline/timeline.sync";
 
-export { parseSearch };
+export { matchingTagIds } from "./tagMatch";
 
 // The device's search index: SQLite FTS5 over every entry, provider,
 // medication, todo and condition of every group on the device, kept current as rows change
@@ -30,7 +44,7 @@ export { parseSearch };
  * search document holds change: devices then rebuild their index on the
  * next open.
  */
-export const SEARCH_INDEX_VERSION = 5;
+export const SEARCH_INDEX_VERSION = 6;
 
 /** bm25 weights for (title, body): a match in a title-like field ranks above one in the text. */
 const WEIGHTS = "4.0, 1.0";
@@ -59,12 +73,12 @@ const documentColumns = (owner: string) => `
   d.snapshot AS doc_snapshot, d.text AS doc_text, d.id AS doc_id,
   (SELECT json_group_array(nu.data) FROM note_update nu WHERE nu.document_id = ${owner}) AS doc_updates`;
 
-type DocumentColumns = {
-  doc_id: string | null;
-  doc_snapshot: string | null;
-  doc_text: string | null;
+type DocumentColumns = Computed<{
+  doc_id: DeviceRow<typeof noteDocuments>["id"] | null;
+  doc_snapshot: DeviceRow<typeof noteDocuments>["snapshot"];
+  doc_text: DeviceRow<typeof noteDocuments>["text"];
   doc_updates: string | null;
-};
+}>;
 
 /** A live document's text, with edits not compacted (or not uploaded) yet. */
 const documentText = (row: DocumentColumns) =>
@@ -86,20 +100,16 @@ const parseJson = <T>(value: string | null): T | null => {
   }
 };
 
-type EntrySourceRow = DocumentColumns & {
-  id: string;
-  group_id: string | null;
-  kind: string | null;
-  title: string | null;
-  body: string | null;
-  details: string | null;
-  place: string | null;
-  deleted_at: string | null;
-  author_name: string | null;
-  provider_names: string | null;
-  medication_name: string | null;
-  medication_strength: string | null;
-};
+type EntrySourceRow = DeviceRow<
+  typeof timelineEntries,
+  "id" | "group_id" | "kind" | "title" | "body" | "details" | "place" | "deleted_at"
+> &
+  DocumentColumns & {
+    author_name: DeviceRow<typeof users>["name"] | null;
+    provider_names: string | null;
+    medication_name: DeviceRow<typeof medications>["name"] | null;
+    medication_strength: DeviceRow<typeof medications>["strength"] | null;
+  };
 
 const readEntries = async (db: SqlRunner, ids: string[] | null): Promise<SearchDocument[]> => {
   const filter = idFilter("e.id", ids);
@@ -138,19 +148,16 @@ const readEntries = async (db: SqlRunner, ids: string[] | null): Promise<SearchD
   });
 };
 
-type ProviderSourceRow = DocumentColumns & {
-  id: string;
-  group_id: string | null;
-  name: string | null;
-  specialty: string | null;
-  practice_name: string | null;
-  deleted_at: string | null;
-};
+type ProviderSourceRow = DeviceRow<
+  typeof providers,
+  "id" | "group_id" | "name" | "specialty" | "phones" | "deleted_at"
+> &
+  DocumentColumns & { practice_name: DeviceRow<typeof providers>["name"] | null };
 
 const readProviders = async (db: SqlRunner, ids: string[] | null): Promise<SearchDocument[]> => {
   const filter = idFilter("p.id", ids);
   const rows = await db.getAll<ProviderSourceRow>(
-    `SELECT p.id, p.group_id, p.name, p.specialty, p.deleted_at, pr.name AS practice_name,
+    `SELECT p.id, p.group_id, p.name, p.specialty, p.phones, p.deleted_at, pr.name AS practice_name,
             ${documentColumns("p.id")}
      FROM provider p
      LEFT JOIN provider pr ON pr.id = p.practice_id AND pr.group_id = p.group_id
@@ -166,6 +173,7 @@ const readProviders = async (db: SqlRunner, ids: string[] | null): Promise<Searc
       name: row.name,
       specialty: row.specialty,
       practiceName: row.practice_name,
+      phones: parseProviderPhones(row.phones).map((phone) => phone.number),
       deletedAt: row.deleted_at,
       documentText: row.deleted_at ? null : documentText(row),
     });
@@ -173,22 +181,20 @@ const readProviders = async (db: SqlRunner, ids: string[] | null): Promise<Searc
   });
 };
 
-type MedicationSourceRow = DocumentColumns & {
-  id: string;
-  group_id: string | null;
-  name: string | null;
-  strength: string | null;
-  type: string | null;
-  reason: string | null;
-  directions: string | null;
-  deleted_at: string | null;
-};
+type MedicationSourceRow = DeviceRow<
+  typeof medications,
+  "id" | "group_id" | "name" | "strength" | "type" | "reason" | "directions" | "deleted_at"
+> &
+  DocumentColumns & { condition_names: string | null };
 
 const readMedications = async (db: SqlRunner, ids: string[] | null): Promise<SearchDocument[]> => {
   const filter = idFilter("m.id", ids);
   const rows = await db.getAll<MedicationSourceRow>(
     `SELECT m.id, m.group_id, m.name, m.strength, m.type, m.reason, m.directions,
             m.deleted_at,
+            (SELECT json_group_array(c.name) FROM medication_condition l
+               JOIN recipient_condition c ON c.id = l.condition_id AND c.group_id = l.group_id AND c.deleted_at IS NULL
+               WHERE l.medication_id = m.id) AS condition_names,
             ${documentColumns("m.id")}
      FROM medication m
      LEFT JOIN note_document d ON d.id = m.id
@@ -205,6 +211,7 @@ const readMedications = async (db: SqlRunner, ids: string[] | null): Promise<Sea
       type: row.type,
       reason: row.reason,
       directions: row.directions,
+      conditionNames: parseJson<(string | null)[]>(row.condition_names) ?? [],
       deletedAt: row.deleted_at,
       documentText: row.deleted_at ? null : documentText(row),
     });
@@ -212,12 +219,7 @@ const readMedications = async (db: SqlRunner, ids: string[] | null): Promise<Sea
   });
 };
 
-type TodoSourceRow = DocumentColumns & {
-  id: string;
-  group_id: string | null;
-  title: string | null;
-  deleted_at: string | null;
-};
+type TodoSourceRow = DeviceRow<typeof todos, "id" | "group_id" | "title" | "deleted_at"> & DocumentColumns;
 
 const readTodos = async (db: SqlRunner, ids: string[] | null): Promise<SearchDocument[]> => {
   const filter = idFilter("t.id", ids);
@@ -241,13 +243,10 @@ const readTodos = async (db: SqlRunner, ids: string[] | null): Promise<SearchDoc
   });
 };
 
-type ConditionSourceRow = {
-  id: string;
-  group_id: string | null;
-  name: string | null;
-  note: string | null;
-  deleted_at: string | null;
-};
+type ConditionSourceRow = DeviceRow<
+  typeof recipientConditions,
+  "id" | "group_id" | "name" | "note" | "deleted_at"
+>;
 
 const readConditions = async (db: SqlRunner, ids: string[] | null): Promise<SearchDocument[]> => {
   const filter = idFilter("c.id", ids);
@@ -320,7 +319,7 @@ const dirtyItems = async (tx: Tx): Promise<Record<SearchItemType, string[]>> => 
   const ids = (rows: { id: string | null }[]) => [...new Set(rows.flatMap((r) => (r.id ? [r.id] : [])))];
   const dirty = (sources: string) => `SELECT id FROM search_dirty WHERE source IN (${sources})`;
   const [entry, provider, medication, todo, condition] = await Promise.all([
-    tx.getAll<{ id: string | null }>(
+    tx.getAll<Computed<{ id: string | null }>>(
       `${dirty("'timeline_entry', 'note_document', 'note_update', 'timeline_entry_provider'")}
        UNION SELECT l.entry_id FROM timeline_entry_provider l WHERE l.provider_id IN (${dirty("'provider'")})
        UNION SELECT e.id FROM timeline_entry e
@@ -328,13 +327,16 @@ const dirtyItems = async (tx: Tx): Promise<Record<SearchItemType, string[]>> => 
            AND json_extract(e.details, '$.medicationId') IN (${dirty("'medication'")})
        UNION SELECT e.id FROM timeline_entry e WHERE e.created_by IN (${dirty("'user'")})`,
     ),
-    tx.getAll<{ id: string | null }>(
+    tx.getAll<Computed<{ id: string | null }>>(
       `${dirty("'provider', 'note_document', 'note_update'")}
        UNION SELECT p.id FROM provider p WHERE p.practice_id IN (${dirty("'provider'")})`,
     ),
-    tx.getAll<{ id: string | null }>(dirty("'medication', 'note_document', 'note_update'")),
-    tx.getAll<{ id: string | null }>(dirty("'todo', 'note_document', 'note_update'")),
-    tx.getAll<{ id: string | null }>(dirty("'recipient_condition'")),
+    tx.getAll<Computed<{ id: string | null }>>(
+      `${dirty("'medication', 'medication_condition', 'note_document', 'note_update'")}
+       UNION SELECT l.medication_id FROM medication_condition l WHERE l.condition_id IN (${dirty("'recipient_condition'")})`,
+    ),
+    tx.getAll<Computed<{ id: string | null }>>(dirty("'todo', 'note_document', 'note_update'")),
+    tx.getAll<Computed<{ id: string | null }>>(dirty("'recipient_condition'")),
   ]);
   return {
     entry: ids(entry),
@@ -375,11 +377,13 @@ const rebuildIn = async (tx: Tx) => {
 };
 
 const readVersion = async (db: SqlRunner) => {
-  const exists = await db.getAll<{ n: number }>(
+  const exists = await db.getAll<Computed<{ n: number }>>(
     `SELECT count(*) AS n FROM sqlite_master WHERE name IN ('search_meta', 'search_fts', 'search_item', 'search_dirty')`,
   );
   if ((exists[0]?.n ?? 0) < 4) return null;
-  const rows = await db.getAll<{ value: string }>(`SELECT value FROM search_meta WHERE key = 'version'`);
+  const rows = await db.getAll<Computed<{ value: string }>>(
+    `SELECT value FROM search_meta WHERE key = 'version'`,
+  );
   return rows[0] ? Number(rows[0].value) : null;
 };
 
@@ -599,7 +603,7 @@ export const entryRangeCondition = (column: string, range: SearchRange) => ({
 export const searchEntryIds = async (db: SyncDb, groupId: string, parsed: ParsedSearch) => {
   const condition = entryMatchCondition("i.item_id", groupId, parsed);
   if (!condition) return [];
-  const rows = await db.powersync.getAll<{ id: string }>(
+  const rows = await db.powersync.getAll<Computed<{ id: string }>>(
     `SELECT i.item_id AS id FROM search_item i WHERE ${condition.sql}`,
     condition.params,
   );
@@ -625,50 +629,105 @@ export type SearchLimits = Partial<Record<SearchItemType, number>>;
 const DEFAULT_LIMIT = 5;
 
 /**
+ * A condition on a search item (`i`) for the items carrying one tag (tags
+ * PRD), each taggable type by its `record_tag` column. Conditions can't carry
+ * a tag, so none pass. The tags stay out of the index: this joins the links.
+ */
+const taggedItemCondition = (tagId: string) => ({
+  sql: `(${TAG_TARGETS.map(
+    (t) =>
+      `(i.item_type = '${t}' AND i.item_id IN (SELECT l.${TAG_TARGET_COLUMNS[t]} FROM record_tag l WHERE l.tag_id = ? AND l.group_id = i.group_id))`,
+  ).join(" OR ")})`,
+  params: TAG_TARGETS.map(() => tagId),
+});
+
+/** `i.rowid` isn't one of the items an exclusion names: null when the search excludes nothing. */
+const notExcludedCondition = (parsed: ParsedSearch) => {
+  const terms = parsed.exclude.flatMap(
+    (t) => toFtsMatch({ include: [{ ...t, prefix: false }], exclude: [] }) ?? [],
+  );
+  if (!terms.length) return null;
+  return {
+    sql: `i.rowid NOT IN (SELECT rowid FROM search_fts WHERE search_fts MATCH ?)`,
+    params: [terms.join(" OR ")],
+  };
+};
+
+/** The columns of `record_tag` naming a link's target, and its item type. */
+const LINK_TARGET = `coalesce(${TAG_TARGETS.map((t) => `l.${TAG_TARGET_COLUMNS[t]}`).join(", ")})`;
+const LINK_TYPE = `CASE ${TAG_TARGETS.map((t) => `WHEN l.${TAG_TARGET_COLUMNS[t]} IS NOT NULL THEN '${t}'`).join(" ")} END`;
+
+/**
  * The search page's query: every matching item of the group, best first
  * (title matches, rank, newest). With a `range` (a care period's dates),
  * only entries within it: providers, medications, todos and conditions aren't dated by it, so none.
+ * With a `tag`, only the items carrying it (no conditions). With
+ * `namedTags` (the tags the text names, `matchingTagIds`), the indexed items
+ * carrying one join in as title matches, whatever their text says, unless an
+ * exclusion names them; the tags stay out of the index, so this joins the links.
  */
-export const searchGroupQuery = (groupId: string, parsed: ParsedSearch, range?: SearchRange | null) => {
+export const searchGroupQuery = (
+  groupId: string,
+  parsed: ParsedSearch,
+  range?: SearchRange | null,
+  tag?: string | null,
+  namedTags: readonly string[] = [],
+) => {
   const match = toFtsMatch(parsed);
   const titleMatch = toFtsMatch(parsed, { columns: ["title"] });
   if (!match || !titleMatch) return null;
   const within = range ? entryRangeCondition("e.occurred_at", range) : null;
-  return {
-    sql: `SELECT i.item_id AS id, i.item_type AS type, bm25(search_fts, ${WEIGHTS}) AS rank,
+  const tagged = tag ? taggedItemCondition(tag) : null;
+  const narrow = `${within ? ` AND i.item_type = 'entry' AND ${within.sql}` : ""}${tagged ? ` AND ${tagged.sql}` : ""}`;
+  const narrowParams = [...(within?.params ?? []), ...(tagged?.params ?? [])];
+  const hits = `SELECT i.item_id AS id, i.item_type AS type, bm25(search_fts, ${WEIGHTS}) AS rank,
                  i.rowid IN (SELECT rowid FROM search_fts WHERE search_fts MATCH ?) AS title_match,
                  e.occurred_at
           FROM search_fts JOIN search_item i ON i.rowid = search_fts.rowid
           LEFT JOIN timeline_entry e ON i.item_type = 'entry' AND e.id = i.item_id
-          WHERE search_fts MATCH ? AND i.group_id = ?${within ? ` AND i.item_type = 'entry' AND ${within.sql}` : ""}
-          ORDER BY title_match DESC, rank, e.occurred_at DESC`,
-    params: [titleMatch, match, groupId, ...(within?.params ?? [])],
+          WHERE search_fts MATCH ? AND i.group_id = ?${narrow}`;
+  const hitParams = [titleMatch, match, groupId, ...narrowParams];
+  if (!namedTags.length)
+    return {
+      sql: `${hits}\n          ORDER BY title_match DESC, rank, e.occurred_at DESC`,
+      params: hitParams,
+    };
+  // The items carrying a named tag (one row per link: grouped below), from the
+  // links, so a group's other items aren't scanned.
+  const kept = notExcludedCondition(parsed);
+  const carried = `SELECT i.item_id AS id, i.item_type AS type, 0 AS rank, 1 AS title_match, e.occurred_at
+          FROM record_tag l
+          JOIN search_item i ON i.item_id = ${LINK_TARGET} AND i.item_type = ${LINK_TYPE} AND i.group_id = l.group_id
+          LEFT JOIN timeline_entry e ON i.item_type = 'entry' AND e.id = i.item_id
+          WHERE l.group_id = ? AND l.tag_id IN (SELECT value FROM json_each(?))${narrow}${kept ? ` AND ${kept.sql}` : ""}`;
+  return {
+    sql: `SELECT id, type, MIN(rank) AS rank, MAX(title_match) AS title_match, occurred_at
+          FROM (${hits} UNION ALL ${carried})
+          GROUP BY id, type
+          ORDER BY title_match DESC, rank, occurred_at DESC`,
+    params: [...hitParams, groupId, JSON.stringify(namedTags), ...narrowParams, ...(kept?.params ?? [])],
   };
 };
 
-type HitRow = { id: string; type: string; rank: number; title_match: number; occurred_at: string | null };
+type HitRow = Computed<{
+  id: string;
+  type: string;
+  rank: number;
+  title_match: number;
+  occurred_at: DeviceRow<typeof timelineEntries>["occurred_at"];
+}>;
 
-/**
- * The group's matches by type, the first few of each (`limits`, default 5)
- * with each type's total; with a `range`, only the entries within it.
- */
-export const searchGroup = async (
-  db: SyncDb,
-  groupId: string,
-  parsed: ParsedSearch,
-  limits: SearchLimits = {},
-  range: SearchRange | null = null,
-): Promise<SearchResults> => {
-  const results: SearchResults = {
-    entry: { hits: [], total: 0 },
-    provider: { hits: [], total: 0 },
-    medication: { hits: [], total: 0 },
-    todo: { hits: [], total: 0 },
-    condition: { hits: [], total: 0 },
-  };
-  const query = searchGroupQuery(groupId, parsed, range);
-  if (!query) return results;
-  const rows = await db.powersync.getAll<HitRow>(query.sql, query.params);
+const noResults = (): SearchResults => ({
+  entry: { hits: [], total: 0 },
+  provider: { hits: [], total: 0 },
+  medication: { hits: [], total: 0 },
+  todo: { hits: [], total: 0 },
+  condition: { hits: [], total: 0 },
+});
+
+/** Hit rows into sections: each type's total, and its first few (`limits`). */
+const toResults = (rows: readonly HitRow[], limits: SearchLimits): SearchResults => {
+  const results = noResults();
   for (const row of rows) {
     const section = results[row.type as SearchItemType] as SearchSection | undefined;
     if (!section) continue;
@@ -683,4 +742,60 @@ export const searchGroup = async (
     });
   }
   return results;
+};
+
+/**
+ * The group's matches by type, the first few of each (`limits`, default 5)
+ * with each type's total; with a `range`, only the entries within it; with
+ * a `tag`, only the items carrying it; with `namedTags` (`matchingTagIds`),
+ * the items carrying one of them too, as title matches.
+ */
+export const searchGroup = async (
+  db: SyncDb,
+  groupId: string,
+  parsed: ParsedSearch,
+  limits: SearchLimits = {},
+  range: SearchRange | null = null,
+  tag: string | null = null,
+  namedTags: readonly string[] = [],
+): Promise<SearchResults> => {
+  const query = searchGroupQuery(groupId, parsed, range, tag, namedTags);
+  if (!query) return noResults();
+  return toResults(await db.powersync.getAll<HitRow>(query.sql, query.params), limits);
+};
+
+/** The table of each taggable type, and what its list sorts by (entries newest first, the rest by name). */
+export const TAGGED_SOURCES = {
+  entry: { table: "timeline_entry", name: "NULL", at: "r.occurred_at" },
+  provider: { table: "provider", name: "r.name", at: "NULL" },
+  medication: { table: "medication", name: "r.name", at: "NULL" },
+  todo: { table: "todo", name: "r.title", at: "NULL" },
+} as const;
+
+/**
+ * The search page with a tag and no text: every live item of the group
+ * carrying `tagId`, by type (no conditions: they can't carry one). Entries
+ * newest first, the rest A to Z; the index isn't read, so this works while
+ * it's still being prepared.
+ */
+export const taggedItemsQuery = (groupId: string, tagId: string) => ({
+  sql: `SELECT id, type, 0 AS rank, 0 AS title_match, occurred_at FROM (${TAG_TARGETS.map((t) => {
+    const source = TAGGED_SOURCES[t];
+    return `SELECT r.id, '${t}' AS type, ${source.at} AS occurred_at, ${source.name} AS sort_name
+            FROM record_tag l JOIN ${source.table} r ON r.id = l.${TAG_TARGET_COLUMNS[t]} AND r.group_id = l.group_id
+            WHERE l.tag_id = ? AND l.group_id = ? AND r.deleted_at IS NULL`;
+  }).join(" UNION ALL ")})
+        ORDER BY type, occurred_at DESC, sort_name COLLATE NOCASE, id`,
+  params: TAG_TARGETS.flatMap(() => [tagId, groupId]),
+});
+
+/** `taggedItemsQuery`'s items, the first few of each type (`limits`) with each type's total, in its order. */
+export const taggedItems = async (db: SyncDb, groupId: string, tagId: string, limits: SearchLimits = {}) => {
+  const q = taggedItemsQuery(groupId, tagId);
+  const rows = await db.powersync.getAll<HitRow>(q.sql, q.params);
+  // Each type's place in its list is its rank, so the page's order (rank, then newest) keeps it.
+  return toResults(
+    rows.map((row, i) => ({ ...row, rank: i })),
+    limits,
+  );
 };

@@ -15,6 +15,9 @@ export const appointmentUrls = {
   /** The Planner's Past tab (past events, newest first), with its filters carried through. */
   plannerPast: (groupId: string, search?: Search) =>
     `${groupHome(groupId)}/planner/past${searchString(search)}`,
+  /** The Planner's Tags tab (every tag A to Z, with its items), with its own filters only. */
+  plannerTags: (groupId: string, search?: Search) =>
+    `${groupHome(groupId)}/planner/tags${searchString(search)}`,
   /**
    * A new appointment (an event) that opens the time picker first
    * (`?when=pick`): a draft like `newEntry`. Only events are dated ahead, so

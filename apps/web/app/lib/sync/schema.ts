@@ -1,3 +1,7 @@
+import type { InferSelectModel } from "drizzle-orm";
+import type { SQLiteTable } from "drizzle-orm/sqlite-core";
+
+import { getTableName } from "drizzle-orm";
 import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 // The device's local copy of the synced tables, as SQLite holds them. These
@@ -8,15 +12,39 @@ import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 // PowerSync's ISO text ("2026-11-17T10:00:00.000000Z", see `toLocalTimestamp`),
 // and JSON is text. Every table needs a text `id` primary key.
 
+type ColumnsOf<T extends SQLiteTable> = T["_"]["columns"];
+
+/** A table's column names as SQLite holds them (snake_case): what a raw query selects. */
+export type DeviceColumn<T extends SQLiteTable> = ColumnsOf<T>[keyof ColumnsOf<T>]["_"]["name"];
+
+/**
+ * The row a raw query (`readRows`, `useLiveQuery`) returns from a table:
+ * snake_case keys, each typed and nullable as the table declares it. Name
+ * the columns the query selects, or none for `SELECT *`. A computed column
+ * (`… AS place_name`) is added with `&`.
+ */
+export type DeviceRow<T extends SQLiteTable, C extends DeviceColumn<T> = DeviceColumn<T>> = {
+  [
+    K in keyof ColumnsOf<T> & keyof InferSelectModel<T> as ColumnsOf<T>[K]["_"]["name"] extends C
+      ? ColumnsOf<T>[K]["_"]["name"]
+      : never
+  ]: InferSelectModel<T>[K];
+};
+
 export const careGroups = sqliteTable("care_group", {
   id: text("id").primaryKey(),
   name: text("name"),
-  // How simple mode picks its tiles (JSON text: `SimpleTiles`; null: learned).
-  simpleTiles: text("simple_tiles"),
+  // How easy mode picks its tiles (JSON text: `EasyTiles`; null: learned).
+  easyTiles: text("easy_tiles"),
   // The owners' Assistants switch (connectors; 1 or 0): whether members may connect their own AI assistant.
   connectorsEnabled: integer("connectors_enabled"),
-  // The owners' "Details outside Caretook" switch (appointments-2; 1 or 0): whether members may opt in to details.
+  // The owners' "Details outside Caretook" switch (1 or 0): whether members may opt in to details.
   detailsOutsideAllowed: integer("details_outside_allowed"),
+  // The owners' read-only choice for assistants (1 or 0). Synced, never uploaded.
+  connectorsReadOnly: integer("connectors_read_only"),
+  // The audiences a new profile document and a new file on a note or event start at (FILE_AUDIENCES).
+  documentAudience: text("document_audience"),
+  entryFileAudience: text("entry_file_audience"),
 });
 
 export const careGroupMembers = sqliteTable(
@@ -37,9 +65,6 @@ export const careGroupMembers = sqliteTable(
     isPrimaryContact: integer("is_primary_contact"),
     // When they fell off the list by no longer sharing a phone (the managers' note).
     emergencyDroppedAt: text("emergency_dropped_at"),
-    // Simple mode: the managers' default for this member and their lock (1 or 0).
-    simpleMode: integer("simple_mode"),
-    simpleModeLocked: integer("simple_mode_locked"),
   },
   (t) => [index("care_group_member_group").on(t.groupId), index("care_group_member_user").on(t.userId)],
 );
@@ -64,6 +89,12 @@ export const careRecipients = sqliteTable(
     noKnownAllergiesAt: text("no_known_allergies_at"),
     // When "No known conditions" was recorded (cleared when a condition is added).
     noKnownConditionsAt: text("no_known_conditions_at"),
+    // The daily routine (meals, mobility, sleep) and likes and dislikes (profiles).
+    routineMeals: text("routine_meals"),
+    routineMobility: text("routine_mobility"),
+    routineSleep: text("routine_sleep"),
+    likes: text("likes"),
+    dislikes: text("dislikes"),
   },
   (t) => [index("care_recipient_group").on(t.groupId)],
 );
@@ -95,15 +126,20 @@ export const timelineEntries = sqliteTable(
     rescheduledTo: text("rescheduled_to"),
     // Written through a member's AI assistant ("via Claude"; connectors). Only the server sets it.
     via: text("via"),
-    // A repeating series' visit (appointments-2): its series, the local day the
+    // A repeating series' visit: its series, the local day the
     // rule made it for ("YYYY-MM-DD"), and whether it was changed on its own (1 or 0).
     seriesId: text("series_id"),
     seriesDay: text("series_day"),
     seriesDetached: integer("series_detached"),
+    // A symptom's catalog row: symptomTypeId(group, name),
+    // written locally with the entry; the server derives its own copy.
+    symptomTypeId: text("symptom_type_id"),
   },
   (t) => [
     index("timeline_entry_group_occurred").on(t.groupId, t.occurredAt),
     index("timeline_entry_series").on(t.seriesId),
+    // The symptom-type filter, and the types a group has entries of.
+    index("timeline_entry_group_symptom_type").on(t.groupId, t.symptomTypeId),
   ],
 );
 
@@ -155,6 +191,8 @@ export const users = sqliteTable("user", {
   id: text("id").primaryKey(),
   name: text("name"),
   image: text("image"),
+  avatarColor: text("avatar_color"),
+  avatarIcon: text("avatar_icon"),
 });
 
 /** The group's provider directory. `phones` is JSON text; `is_primary` is 1 or 0. Deletes are soft. */
@@ -234,7 +272,7 @@ export const medications = sqliteTable(
     updatedAt: text("updated_at"),
     createdBy: text("created_by"),
     updatedBy: text("updated_by"),
-    // Prescription, otc, supplement or other; null when not set (medications-3).
+    // Prescription, otc, supplement or other; null when not set.
     type: text("type"),
   },
   (t) => [index("medication_group").on(t.groupId)],
@@ -291,6 +329,8 @@ export const medicationPasses = sqliteTable(
     recipientId: text("recipient_id"),
     name: text("name"),
     time: text("time"),
+    // JSON text; null: at its clock `time`.
+    timing: text("timing"),
     sortOrder: integer("sort_order"),
     deletedAt: text("deleted_at"),
     createdAt: text("created_at"),
@@ -346,7 +386,7 @@ export const carePeriods = sqliteTable(
 );
 
 /**
- * The group's todos (todos PRD). `due_on` is "YYYY-MM-DD" and `due_time`
+ * The group's todos. `due_on` is "YYYY-MM-DD" and `due_time`
  * "HH:MM", wall-clock in the recipient's zone. Done ⇔ `done_at` and
  * `done_by` are set. Deletes are soft.
  */
@@ -365,7 +405,6 @@ export const todos = sqliteTable(
     doneBy: text("done_by"),
     providerId: text("provider_id"),
     medicationId: text("medication_id"),
-    eventId: text("event_id"),
     deletedAt: text("deleted_at"),
     createdAt: text("created_at"),
     updatedAt: text("updated_at"),
@@ -373,16 +412,20 @@ export const todos = sqliteTable(
     updatedBy: text("updated_by"),
     // Added through a member's AI assistant (connectors). Only the server sets it.
     via: text("via"),
-    // Repeating (planner-2): RRULE text, the anchor day and the chain's id; all or none.
+    // Repeating: RRULE text, the anchor day and the chain's id; all or none.
     repeatRule: text("repeat_rule"),
     repeatStartsOn: text("repeat_starts_on"),
     repeatId: text("repeat_id"),
+    // A subtask's parent todo; set on create only.
+    parentId: text("parent_id"),
+    // 1: the assignee took it themselves.
+    claimed: integer("claimed"),
   },
-  (t) => [index("todo_group").on(t.groupId)],
+  (t) => [index("todo_group").on(t.groupId), index("todo_parent").on(t.parentId)],
 );
 
 /**
- * The recipient's conditions (conditions PRD). `status` is active or
+ * The recipient's conditions. `status` is active or
  * resolved; `since_year` and `since_month` are integers. Deletes are soft.
  */
 export const recipientConditions = sqliteTable(
@@ -407,7 +450,7 @@ export const recipientConditions = sqliteTable(
 );
 
 /**
- * What a medication is for (conditions slice 4): medication ↔ condition
+ * What a medication is for: medication ↔ condition
  * links. The id comes from the pair (`medicationConditionId`); unlinking
  * deletes the row.
  */
@@ -430,7 +473,7 @@ export const medicationConditions = sqliteTable(
 );
 
 /**
- * Who manages a condition (conditions slice 3): condition ↔ provider links.
+ * Who manages a condition: condition ↔ provider links.
  * The id comes from the pair (`conditionManagerId`); unlinking deletes the
  * row (after a PATCH of its `updated_at`: see `conditions.sync.ts`).
  */
@@ -453,7 +496,7 @@ export const conditionManagers = sqliteTable(
 );
 
 /**
- * Repeating appointments and reminders (appointments-2). `rule` is RRULE
+ * Repeating appointments and reminders. `rule` is RRULE
  * text; `starts_on` and `topped_up_through` are "YYYY-MM-DD" and
  * `start_time` "HH:MM" (null when all day), wall-clock in `time_zone`;
  * `provider_ids` is JSON text; `all_day` is 1 or 0. Deletes are soft.
@@ -484,6 +527,266 @@ export const appointmentSeries = sqliteTable(
   (t) => [index("appointment_series_group").on(t.groupId)],
 );
 
+/**
+ * The group's symptom catalog: the names the symptom
+ * sheet suggests. `name_key` folds case and spaces (`symptomKey`), and the
+ * id comes from the group and the key (`symptomTypeId`). Rows are added,
+ * never changed or removed.
+ */
+export const symptomTypes = sqliteTable(
+  "symptom_type",
+  {
+    id: text("id").primaryKey(),
+    groupId: text("group_id"),
+    name: text("name"),
+    nameKey: text("name_key"),
+    createdAt: text("created_at"),
+    updatedAt: text("updated_at"),
+    createdBy: text("created_by"),
+    updatedBy: text("updated_by"),
+    // Server-set: when a writer archived it, and a merged row's replacement.
+    archivedAt: text("archived_at"),
+    replacedById: text("replaced_by_id"),
+  },
+  (t) => [index("symptom_type_group").on(t.groupId)],
+);
+
+/**
+ * Which todos a note or event links: entry ↔ todo links, many
+ * to many. The id comes from the pair (`entryTodoId`); unlinking deletes the
+ * row. Readers join live entries and todos.
+ */
+export const timelineEntryTodos = sqliteTable(
+  "timeline_entry_todo",
+  {
+    id: text("id").primaryKey(),
+    groupId: text("group_id"),
+    entryId: text("entry_id"),
+    todoId: text("todo_id"),
+    createdAt: text("created_at"),
+    updatedAt: text("updated_at"),
+    createdBy: text("created_by"),
+    updatedBy: text("updated_by"),
+  },
+  (t) => [index("timeline_entry_todo_entry").on(t.entryId), index("timeline_entry_todo_todo").on(t.todoId)],
+);
+
+/**
+ * A care group's shared tags (tags). The id comes from the group, the folded
+ * name and a counter (`tagId`); `name_key` is the folded name. Hard deletes.
+ */
+export const tags = sqliteTable(
+  "tag",
+  {
+    id: text("id").primaryKey(),
+    groupId: text("group_id"),
+    name: text("name"),
+    nameKey: text("name_key"),
+    createdAt: text("created_at"),
+    updatedAt: text("updated_at"),
+    createdBy: text("created_by"),
+    updatedBy: text("updated_by"),
+    // A palette id (`TAG_COLORS`); null or unknown is the neutral chip.
+    color: text("color"),
+  },
+  (t) => [index("tag_group").on(t.groupId)],
+);
+
+/**
+ * Which records carry which tags (tags): exactly one of the target columns
+ * is set. The id comes from the tag and the record (`recordTagId`);
+ * untagging deletes the row. Readers join live records.
+ */
+export const recordTags = sqliteTable(
+  "record_tag",
+  {
+    id: text("id").primaryKey(),
+    groupId: text("group_id"),
+    tagId: text("tag_id"),
+    entryId: text("entry_id"),
+    todoId: text("todo_id"),
+    providerId: text("provider_id"),
+    medicationId: text("medication_id"),
+    createdAt: text("created_at"),
+    updatedAt: text("updated_at"),
+    createdBy: text("created_by"),
+    updatedBy: text("updated_by"),
+  },
+  (t) => [
+    index("record_tag_tag").on(t.tagId),
+    index("record_tag_entry").on(t.entryId),
+    index("record_tag_todo").on(t.todoId),
+    index("record_tag_provider").on(t.providerId),
+    index("record_tag_medication").on(t.medicationId),
+  ],
+);
+
+/**
+ * Who an entry was with, and as what: a member (`user_id`) or a typed name,
+ * never both. A member's id comes from the entry, role and user
+ * (`entryMemberId`), a typed name's is random; removing someone deletes the
+ * row. A deleted entry's typed names are ''. Readers join live entries.
+ */
+export const timelineEntryMembers = sqliteTable(
+  "timeline_entry_member",
+  {
+    id: text("id").primaryKey(),
+    groupId: text("group_id"),
+    entryId: text("entry_id"),
+    role: text("role"),
+    userId: text("user_id"),
+    name: text("name"),
+    createdAt: text("created_at"),
+    updatedAt: text("updated_at"),
+    createdBy: text("created_by"),
+    updatedBy: text("updated_by"),
+    // 1: the member took the role themselves.
+    claimed: integer("claimed"),
+  },
+  (t) => [index("timeline_entry_member_entry").on(t.entryId)],
+);
+
+/**
+ * The roles an event needs someone in. The id comes from the entry and role
+ * (`entryNeedId`); unmarking deletes the row. Whether one is still open is
+ * worked out (`openRoles`). Readers join live entries.
+ */
+export const timelineEntryNeeds = sqliteTable(
+  "timeline_entry_need",
+  {
+    id: text("id").primaryKey(),
+    groupId: text("group_id"),
+    entryId: text("entry_id"),
+    role: text("role"),
+    createdAt: text("created_at"),
+    updatedAt: text("updated_at"),
+    createdBy: text("created_by"),
+    updatedBy: text("updated_by"),
+  },
+  (t) => [index("timeline_entry_need_entry").on(t.entryId)],
+);
+
+/**
+ * A care group's own roles, beside the built-in ones. The id comes from the
+ * group and the folded name (`groupRoleId`); a person or need in one stores
+ * `customRole(id)`. A row with `builtin` set stands for that built-in and
+ * only carries whether it's hidden (`builtInRoleRowId`). A row with
+ * `entry_id` set is a role for that entry alone (`hereOnlyRoleId`), its name
+ * blanked while the entry is deleted. Rows are never removed (but a
+ * here-only one with its entry).
+ */
+export const groupRoles = sqliteTable(
+  "group_role",
+  {
+    id: text("id").primaryKey(),
+    groupId: text("group_id"),
+    name: text("name"),
+    hidden: integer("hidden"),
+    builtin: text("builtin"),
+    entryId: text("entry_id"),
+    createdAt: text("created_at"),
+    updatedAt: text("updated_at"),
+    createdBy: text("created_by"),
+    updatedBy: text("updated_by"),
+  },
+  (t) => [index("group_role_group").on(t.groupId)],
+);
+
+/**
+ * A repeating event's roles on every visit, which new visits copy: a need
+ * (no `user_id`) or a member's standing claim (`from_series_id`: the series
+ * a split copied it from). The id comes from the series, role and member
+ * (`seriesRoleId`); removing one deletes the row. Never read as a visit's own
+ * needs or people.
+ */
+export const appointmentSeriesRoles = sqliteTable(
+  "appointment_series_role",
+  {
+    id: text("id").primaryKey(),
+    groupId: text("group_id"),
+    seriesId: text("series_id"),
+    role: text("role"),
+    userId: text("user_id"),
+    fromSeriesId: text("from_series_id"),
+    createdAt: text("created_at"),
+    updatedAt: text("updated_at"),
+    createdBy: text("created_by"),
+    updatedBy: text("updated_by"),
+  },
+  (t) => [index("appointment_series_role_series").on(t.seriesId)],
+);
+
+/**
+ * The recipient's documents (an ID, an insurance card, a DNR or advance
+ * directive, another paper), once stored: a directive or "other" on every
+ * member's device, an ID or insurance card on writers' only. Down only: the
+ * services add and remove them. `file_key` and `preview_key` are the store's
+ * random ids; `wrapped_key` is the file's key wrapped by the group's key,
+ * which never reaches the local database. Deletes are soft.
+ */
+export const recipientDocuments = sqliteTable(
+  "recipient_document",
+  {
+    id: text("id").primaryKey(),
+    groupId: text("group_id"),
+    recipientId: text("recipient_id"),
+    kind: text("kind"),
+    entryId: text("entry_id"),
+    name: text("name"),
+    mime: text("mime"),
+    fileBytes: integer("file_bytes"),
+    previewBytes: integer("preview_bytes"),
+    fileKey: text("file_key"),
+    previewKey: text("preview_key"),
+    wrappedKey: text("wrapped_key"),
+    state: text("state"),
+    disturbingReason: text("disturbing_reason"),
+    // Who among the members sees the file, beyond its kind's rule (FILE_AUDIENCES).
+    audience: text("audience"),
+    deletedAt: text("deleted_at"),
+    createdAt: text("created_at"),
+    updatedAt: text("updated_at"),
+    createdBy: text("created_by"),
+    updatedBy: text("updated_by"),
+  },
+  (t) => [index("recipient_document_group").on(t.groupId)],
+);
+
+/**
+ * Local only (never synced, never uploaded; cleared with the local copy): one
+ * row per change the server didn't save (B-285). `outcome` is
+ * `refused` (a 4xx: the server's `code` and `issues`, JSON text) or
+ * `set_aside` (tried too often). `data` is the op's data (JSON
+ * text), `label` the row's title or name when the device knew it, and
+ * `line_key` what the "Changes not saved" page groups by (a note's document
+ * and its updates share one; so do a multi-op write's ops, B-294), and
+ * `write_id` the write it was sent in (its local transaction id), null when it
+ * went without one; `write_seq` its place among the records written with it
+ * (one recording shares one `recorded_at`, so this keeps a write's op order
+ * for the page's first op and Try again); `metadata` the flag the op was sent
+ * with, so Try again sends it too. Written by `lib/sync/uploader.ts`.
+ */
+export const unsavedChanges = sqliteTable(
+  "unsaved_change",
+  {
+    id: text("id").primaryKey(),
+    recordedAt: text("recorded_at"),
+    tableName: text("table_name"),
+    rowId: text("row_id"),
+    op: text("op"),
+    data: text("data"),
+    code: text("code"),
+    issues: text("issues"),
+    outcome: text("outcome"),
+    label: text("label"),
+    lineKey: text("line_key"),
+    writeId: integer("write_id"),
+    writeSeq: integer("write_seq"),
+    metadata: text("metadata"),
+  },
+  (t) => [index("unsaved_change_line").on(t.lineKey)],
+);
+
 export const drizzleSchema = {
   careGroups,
   careGroupMembers,
@@ -505,4 +808,42 @@ export const drizzleSchema = {
   medicationConditions,
   conditionManagers,
   appointmentSeries,
+  symptomTypes,
+  timelineEntryTodos,
+  tags,
+  recordTags,
+  timelineEntryMembers,
+  timelineEntryNeeds,
+  groupRoles,
+  appointmentSeriesRoles,
+  recipientDocuments,
+  unsavedChanges,
 };
+
+/**
+ * The tables as PowerSync gets them (`DrizzleAppSchema`): `drizzleSchema`,
+ * with per-table options. `todo` tracks metadata, so a write can flag itself
+ * for the upload through its `_metadata` column (an Undo's delete of the
+ * next occurrence, B-382); so does `medication` (a pass delete's schedule
+ * rewrite, B-1006) and `timeline_entry_member` (the people a reschedule
+ * copies, and a claim), `recipient_condition` (an Undo's kept change
+ * history, `keptSummaries`) and `medication_pass` (an Undo's kept schedules). Drizzle queries keep `drizzleSchema`.
+ * `unsaved_change` is local only: no stream, no upload, no sync-matrix row
+ * (`LOCAL_ONLY_TABLES`, which the agreement tests skip).
+ */
+export const powerSyncSchema = {
+  ...drizzleSchema,
+  todos: { tableDefinition: todos, options: { trackMetadata: true } },
+  medications: { tableDefinition: medications, options: { trackMetadata: true } },
+  timelineEntryMembers: { tableDefinition: timelineEntryMembers, options: { trackMetadata: true } },
+  recipientConditions: { tableDefinition: recipientConditions, options: { trackMetadata: true } },
+  medicationPasses: { tableDefinition: medicationPasses, options: { trackMetadata: true } },
+  unsavedChanges: { tableDefinition: unsavedChanges, options: { localOnly: true } },
+};
+
+/** The device tables that never sync (`localOnly`): tests of the synced tables skip them. */
+export const LOCAL_ONLY_TABLES: readonly string[] = Object.values(powerSyncSchema).flatMap((entry) =>
+  "tableDefinition" in entry && entry.options && "localOnly" in entry.options && entry.options.localOnly
+    ? [getTableName(entry.tableDefinition)]
+    : [],
+);

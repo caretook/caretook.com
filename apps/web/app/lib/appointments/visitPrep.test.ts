@@ -1,4 +1,3 @@
-import type { PeriodSpan } from "@caretook/data/schema";
 import type {
   PrepEntry,
   PrepMedication,
@@ -8,9 +7,10 @@ import type {
   VisitWindow,
 } from "./visitPrep";
 
-import { resolveUnits } from "@caretook/data/schema";
+import { dueDoses, resolveUnits } from "@caretook/data/schema";
 import { describe, expect, it } from "vitest";
 import { hasVisitPrep, visitPrepHeading, visitPrepSection, visitWindow } from "./visitPrep";
+import type { PeriodSpan } from "@caretook/data/domain";
 
 // Times are fixed in the recipient's zone, Los Angeles. Daylight saving
 // ended on Sunday, Nov 1, 2026, inside most windows here.
@@ -225,6 +225,166 @@ describe("visitPrepSection", () => {
     );
   });
 
+  it("counts missed doses against each day's schedule: a schedule change, a pass move and a pause", () => {
+    const window: VisitWindow = { from: "2026-11-15T08:00:00Z", to: "2026-11-19T08:00:00Z", lastVisit: null };
+    const taken = (id: string, day: string, utc: string, scheduledFor: string, passId?: string) => ({
+      id: `${id}-${day}`,
+      occurredAt: `${day}T${utc}:00.000Z`,
+      details: { medicationId: id, status: "given" as const, scheduledFor, ...(passId ? { passId } : {}) },
+    });
+    const DAYS = ["2026-11-15", "2026-11-16", "2026-11-17", "2026-11-18"];
+    // An evening slot added on Nov 18 at 10:00: only that day's evening is a miss.
+    const added: PrepMedication = {
+      ...LISINOPRIL,
+      id: "m-add",
+      name: "Added",
+      strength: null,
+      schedule: { type: "scheduled", slots: [{ time: "08:00" }, { time: "20:00" }] },
+    };
+    // Morning moved from 08:00 to 11:00 on Nov 17: every dose still counts.
+    const moved: PrepMedication = { ...LISINOPRIL, id: "m-move", name: "Moved", strength: null };
+    // Paused Nov 16 to Nov 18: the two days between aren't missed.
+    const paused: PrepMedication = {
+      ...LISINOPRIL,
+      id: "m-pause",
+      name: "Paused",
+      strength: null,
+      schedule: { type: "scheduled", slots: [{ time: "09:00" }] },
+    };
+    const lines = texts(
+      visitPrepSection(
+        data({
+          medications: [added, moved, paused],
+          passes: [{ id: "pass-am", name: "Morning", time: "11:00", sortOrder: 0 }],
+          doses: [
+            ...DAYS.map((d) => taken("m-add", d, "16:00", "08:00")),
+            ...DAYS.slice(0, 2).map((d) => taken("m-move", d, "16:00", "08:00", "pass-am")),
+            ...DAYS.slice(2).map((d) => taken("m-move", d, "19:00", "11:00", "pass-am")),
+            taken("m-pause", "2026-11-15", "17:00", "09:00"),
+            taken("m-pause", "2026-11-18", "17:00", "09:00"),
+          ],
+          changes: [
+            {
+              id: "c-add",
+              occurredAt: "2026-11-18T18:00:00.000Z",
+              details: {
+                medicationId: "m-add",
+                change: "changed",
+                fields: ["schedule"],
+                before: { schedule: { type: "scheduled", slots: [{ time: "08:00" }] } },
+                after: { schedule: added.schedule },
+              },
+            },
+            {
+              id: "c-move",
+              occurredAt: "2026-11-17T16:30:00.000Z",
+              details: {
+                change: "passMoved",
+                passId: "pass-am",
+                passName: "Morning",
+                beforeTime: "08:00",
+                afterTime: "11:00",
+                medicationIds: ["m-move"],
+              },
+            },
+            {
+              id: "c-stop",
+              occurredAt: "2026-11-16T16:00:00.000Z",
+              details: { medicationId: "m-pause", change: "stopped", stopStatus: "discontinued" },
+            },
+            {
+              id: "c-resume",
+              occurredAt: "2026-11-18T16:00:00.000Z",
+              details: { medicationId: "m-pause", change: "resumed" },
+            },
+          ],
+        }),
+        window,
+      ),
+    );
+    const from = lines.indexOf("Missed doses");
+    expect(lines.slice(from, from + 2)).toEqual(["Missed doses", "Added: 1 missed (of 5)"]);
+    expect(lines.filter((l) => l.startsWith("Moved:") || l.startsWith("Paused:"))).toEqual([]);
+  });
+
+  it("counts an every-8-hours from-given Med time on from its last answer before the window, as Today did", () => {
+    const window: VisitWindow = { from: "2026-11-15T17:00:00Z", to: NOW.toISOString(), lastVisit: null };
+    const COMFORT = "pass-comfort";
+    // On a grid from 08:00 on Nov 1, but given from 05:30, so its rounds run off the grid.
+    const passes = [
+      ...PASSES,
+      {
+        id: COMFORT,
+        name: "Comfort",
+        time: "08:00",
+        sortOrder: 1,
+        timing: {
+          type: "interval" as const,
+          everyMinutes: 480,
+          from: "given" as const,
+          startsAt: "2026-11-01T16:00:00.000Z",
+        },
+      },
+    ];
+    const inComfort = (id: string, name: string): PrepMedication => ({
+      ...LISINOPRIL,
+      id,
+      name,
+      strength: null,
+      schedule: { type: "scheduled", slots: [{ passId: COMFORT }] },
+      createdAt: "2026-11-01T00:00:00.000Z",
+    });
+    const morphine = inComfort("m-mor", "Morphine");
+    const haloperidol = inComfort("m-hal", "Haloperidol");
+    const given = (medicationId: string) => (utc: string) => ({
+      id: `${medicationId}-${utc}`,
+      occurredAt: `${utc}:00.000Z`,
+      details: { medicationId, status: "given" as const, passId: COMFORT },
+    });
+    // Every 8 hours from 05:30 on Nov 14 (13:30 UTC), Morphine each round; Haloperidol some.
+    const rounds = Array.from({ length: 16 }, (_, i) =>
+      new Date(Date.parse("2026-11-14T13:30:00Z") + i * 8 * 3_600_000).toISOString().slice(0, 16),
+    );
+    const record = [
+      ...rounds.map(given(morphine.id)),
+      ...rounds.filter((_, i) => ![7, 10, 12].includes(i)).map(given(haloperidol.id)),
+    ].sort((a, b) => a.occurredAt.localeCompare(b.occurredAt));
+    // As the device reads them: the doses from 3 hours before the window, the answers before that.
+    const split = Date.parse(window.from) - 3 * 3_600_000;
+    const doses = record.filter((d) => Date.parse(d.occurredAt) >= split);
+    const before = record.filter((d) => Date.parse(d.occurredAt) < split);
+    const missedLines = (lastAnswers?: typeof before) => {
+      const lines = texts(
+        visitPrepSection(data({ medications: [morphine, haloperidol], passes, doses, lastAnswers }), window),
+      );
+      return lines.slice(lines.indexOf("Missed doses") + 1);
+    };
+    // Rounds at 21:30, 05:30 and 13:30 UTC, from Nov 15 21:30 to Nov 19 13:30.
+    expect(missedLines(before)).toEqual(["Haloperidol: 3 missed (of 12)"]);
+
+    // What Today showed each day, from the whole record as it was then.
+    const todayMissed = new Set(
+      ["2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20"].flatMap((day) => {
+        const now = new Date(Math.min(Date.parse(`${day}T07:59:00Z`), NOW.getTime()));
+        const yesterday = Date.parse(`${day}T08:00:00Z`) - 2 * 86_400_000;
+        const known = record.filter((d) => Date.parse(d.occurredAt) <= now.getTime());
+        return dueDoses({
+          medications: [morphine, haloperidol],
+          passes,
+          doses: known.filter((d) => Date.parse(d.occurredAt) >= yesterday),
+          lastAnswers: known.filter((d) => Date.parse(d.occurredAt) < yesterday),
+          now,
+          timeZone: ZONE,
+        })
+          .matched.filter((s) => s.state === "missed" && Date.parse(s.at) >= Date.parse(window.from))
+          .map((s) => `${s.medication.id} ${s.at}`);
+      }),
+    );
+    expect([...todayMissed].sort()).toEqual([7, 10, 12].map((i) => `${haloperidol.id} ${rounds[i]}:00.000Z`));
+    // Without the answers before it, the chain starts from the window's first dose instead.
+    expect(missedLines()).not.toEqual(missedLines(before));
+  });
+
   it("lists medication changes in the window and the current medications", () => {
     const lines = texts(
       visitPrepSection(
@@ -276,6 +436,30 @@ describe("visitPrepSection", () => {
       "Current medications",
       "Lisinopril 10 mg · 1 tablet · Morning",
     ]);
+  });
+
+  it("names a deleted medication's change Removed medication changed, its summary gone", () => {
+    const gone: PrepMedication = {
+      ...OXY,
+      name: "",
+      strength: null,
+      dose: null,
+      deletedAt: "2026-11-12T18:00:00Z",
+    };
+    const lines = texts(
+      visitPrepSection(
+        data({
+          medications: [gone, LISINOPRIL],
+          entries: [
+            entry("medicationChange", "2026-11-03T18:00:00Z", {
+              details: { medicationId: OXY.id, change: "changed" },
+            }),
+          ],
+        }),
+        WINDOW,
+      ),
+    );
+    expect(lines.slice(1, 3)).toEqual(["Medication changes", "Removed medication changed (Nov 3)"]);
   });
 
   it("gives each vital's range, average and direction against the time before", () => {
@@ -352,6 +536,23 @@ describe("visitPrepSection", () => {
       "Dizziness: 3 times, worst 6/10, new",
       "Headache: 2 times, worst 5/10",
       "Cough: once, new",
+    ]);
+  });
+
+  it('counts "Knee pain", "knee pain" and "Knee  Pain" as one symptom, for worst and new', () => {
+    const entries = [
+      symptom("2026-11-02T16:00:00Z", "Knee pain", 7),
+      symptom("2026-11-04T16:00:00Z", "knee pain", 3),
+      symptom("2026-11-06T16:00:00Z", "Knee  Pain"),
+    ];
+    expect(texts(visitPrepSection(data({ entries }), WINDOW)).slice(1)).toEqual([
+      "Symptoms",
+      "Knee  Pain: 3 times, worst 7/10, new",
+    ]);
+    const before = symptom("2026-10-05T16:00:00Z", "knee   PAIN", 2);
+    expect(texts(visitPrepSection(data({ entries: [before, ...entries] }), WINDOW)).slice(1)).toEqual([
+      "Symptoms",
+      "Knee  Pain: 3 times, worst 7/10",
     ]);
   });
 

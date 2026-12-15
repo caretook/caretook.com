@@ -1,15 +1,11 @@
 import type { UnitChoices } from "@caretook/data/schema";
 import type { SummaryEntry } from "./daySummary";
 
+import { wordsOf } from "@caretook/data/i18n";
+import { serverText } from "@caretook/data/i18n/server";
 import { describe, expect, it } from "vitest";
-import {
-  baselineStart,
-  daySummary,
-  shiftDayKey,
-  summariesByDay,
-  summaryLabel,
-  summaryText,
-} from "./daySummary";
+import { daySummary, summariesByDay, summaryLabel, summaryText } from "./daySummary";
+import { baselineStart, shiftDayKey } from "../../../../lib/timeline/timelineDays";
 
 const LA = "America/Los_Angeles";
 const UNITS: UnitChoices = { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL" };
@@ -30,6 +26,8 @@ const event = (at: string, title: string | null, cancelledAt: string | null = nu
 const note = (at: string, by = "ann") => base("note", at, by);
 const dose = (at: string, by = "sam") =>
   base("dose", at, by, { details: { medicationId: "m", status: "given" } });
+
+const SPANISH = wordsOf(serverText("es", { throwOnMissing: true }), "es");
 
 const DAY = "2026-11-18T18:00:00Z";
 const BEFORE = "2026-11-15T18:00:00Z";
@@ -116,6 +114,15 @@ describe("daySummary", () => {
     expect(summaryText(summary.parts)).toBe("Pain 7 (new) · Nausea 3 · Ann");
   });
 
+  it('treats "Knee pain" and "knee pain" as one symptom, for highest severity and (new)', () => {
+    const day = [symptom(DAY, "Knee pain", 6), symptom("2026-11-18T19:00:00Z", "knee  pain", 3)];
+    // One part, its highest severity, named as last written; not new against "KNEE PAIN".
+    expect(summaryText(daySummary(day, [symptom(BEFORE, "KNEE PAIN")], context).parts)).toBe(
+      "knee pain 6 · Ann",
+    );
+    expect(summaryText(daySummary(day, [], context).parts)).toBe("knee pain 6 (new) · Ann");
+  });
+
   it("shows a symptom with no severity by name", () => {
     expect(summaryText(daySummary([symptom(DAY, "Dizzy")], [], context).parts)).toBe("Dizzy (new) · Ann");
   });
@@ -175,6 +182,36 @@ describe("daySummary", () => {
       i === 0 ? { ...e, createdBy: "a" } : e,
     );
     expect(daySummary(day, [], ctx).lines.at(-1)!.parts[0]!.text).toBe("Sam Lee, Sam Okafor, Ann");
+  });
+});
+
+describe("symptom rating", () => {
+  const rated = (entries: SummaryEntry[], baseline: SummaryEntry[] = [], words?: typeof SPANISH) => {
+    const part = daySummary(entries, baseline, { ...context, words }).parts.find(
+      (p) => p.kind === "symptom",
+    )!;
+    return { part, at: part.rating ? part.text.slice(part.rating.start) : undefined };
+  };
+
+  it("points at the score in the text, in English and Spanish", () => {
+    for (const words of [undefined, SPANISH]) {
+      const { part, at } = rated([symptom(DAY, "Cough", 6)], [], words);
+      expect(part.rating?.value).toBe(6);
+      expect(at?.startsWith("6")).toBe(true);
+    }
+  });
+
+  it("points at the last 7 for a symptom named Pain 7 rated 7", () => {
+    const { part } = rated([symptom(DAY, "Pain 7", 7)], [symptom(BEFORE, "Pain 7")]);
+    expect(part.text).toBe("Pain 7 7");
+    expect(part.rating).toEqual({ value: 7, start: 7 });
+  });
+
+  it("has a rating for 0, none when unrated, and the highest when logged twice", () => {
+    expect(rated([symptom(DAY, "Cough", 0)]).part.rating?.value).toBe(0);
+    expect(rated([symptom(DAY, "Cough")]).part.rating).toBeUndefined();
+    const twice = [symptom(DAY, "Cough", 3), symptom("2026-11-18T19:00:00Z", "Cough", 8)];
+    expect(rated(twice).part.rating?.value).toBe(8);
   });
 });
 

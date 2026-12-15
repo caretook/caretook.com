@@ -7,7 +7,7 @@ import { userSchema } from "../schema";
 import { isError } from "../../errors";
 import { DEV_SEED_PASSWORD } from "./guard";
 
-// The seed guard (hosting slice 1), through seed() itself against the test
+// The seed guard, through seed() itself against the test
 // database: each refusal returns before anything is written.
 
 const seededAdmin = () => getDb().select().from(userSchema).where(eq(userSchema.email, "admin@example.com"));
@@ -34,6 +34,15 @@ describe("seed", () => {
     vi.stubEnv("SEED_USER_PASSWORD", "");
     res = await seed();
     expect(isError(res) && res.code).toBe("db:seed:password");
+    expect(await seededAdmin()).toEqual([]);
+  });
+
+  it("refuses staging without INVITE_LINK_KEY (B-830)", async () => {
+    vi.stubEnv("APP_ENV", "staging");
+    vi.stubEnv("SEED_USER_PASSWORD", "a-long-fictional-staging-password");
+    vi.stubEnv("INVITE_LINK_KEY", "");
+    const res = await seed();
+    expect(isError(res) && res.code).toBe("db:seed:linkKey");
     expect(await seededAdmin()).toEqual([]);
   });
 });

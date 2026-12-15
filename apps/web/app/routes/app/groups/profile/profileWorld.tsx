@@ -1,18 +1,31 @@
+import type { GroupFileAudiences } from "@caretook/data/domain";
 import type { Device, DeviceOptions, DeviceRoute } from "../../../../../test/device";
 import type { Fixtures, GroupRole } from "../../../../../test/fixtures";
 
+import { isWriterRole } from "@caretook/data/permissions";
 import * as timeline from "~/routes/app/groups/timeline/route";
+import * as allergies from "./allergies/route";
 import * as basics from "./basics/route";
 import * as editCondition from "./conditions/edit/route";
 import * as newCondition from "./conditions/new/route";
 import * as viewCondition from "./conditions/view/route";
 import * as contact from "./contact/route";
+import * as newDocument from "./documents/new/route";
+import * as viewDocument from "./documents/view/route";
 import * as emergency from "./emergency/route";
 import * as insurance from "./insurance/route";
 import * as print from "./print/route";
 import * as profile from "./route";
 import { apiCalls } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
+import {
+  documentHandlers,
+  documentRows,
+  newDocumentStore,
+  sealDocument,
+  type DocumentStore,
+  type SeededDocument,
+} from "./documentsWorld";
 import {
   contactShare,
   fx,
@@ -23,7 +36,7 @@ import {
 } from "../../../../../test/fixtures";
 
 // The profile's component tests share one fictional recipient, like the
-// seeds' Grandma Pat (profiles.mjs used her): Grandma June's basics and note,
+// seeds' Grandma Edie (profiles.mjs used her): Grandma June's basics and note,
 // her writers-only details (a home phone, email, address, two plans), and an
 // emergency list across members who share a phone and an outside contact.
 // The server is a small in-memory stand-in: each save updates it and syncs
@@ -48,9 +61,12 @@ export const PROFILE_ROUTES: DeviceRoute[] = [
       { path: `${P}/contact`, module: contact },
       { path: `${P}/insurance`, module: insurance },
       { path: `${P}/emergency`, module: emergency },
+      { path: `${P}/allergies`, module: allergies },
       { path: `${P}/conditions/new`, module: newCondition },
       { path: `${P}/conditions/:conditionId`, module: viewCondition },
       { path: `${P}/conditions/:conditionId/edit`, module: editCondition },
+      { path: `${P}/documents/new`, module: newDocument },
+      { path: `${P}/documents/:documentId`, module: viewDocument },
     ],
   },
   { path: `${P}/print`, module: print },
@@ -137,11 +153,14 @@ export type ProfileServer = {
   recipient: typeof JUNE & Record<string, unknown>;
   details: typeof DETAILS & Record<string, unknown>;
   members: MemberState[];
+  /** The documents and their sealed files. */
+  documents: DocumentStore;
 };
 
 const startingServer = (role: GroupRole): ProfileServer => ({
   recipient: { ...JUNE },
   details: structuredClone(DETAILS),
+  documents: newDocumentStore(),
   members: [
     {
       membershipId: MEMBERSHIP.me,
@@ -179,11 +198,9 @@ const startingServer = (role: GroupRole): ProfileServer => ({
   ],
 });
 
-const isWriter = (role: GroupRole) => role !== "viewer";
-
 /** The device's rows for what the server holds (a viewer's device has no details row). */
 export const rowsFor = (server: ProfileServer, role: GroupRole): Fixtures => [
-  fx.group(),
+  fx.group(server.documents.audiences),
   fx.recipient(server.recipient),
   server.members.map((m) => [
     m.userId !== TEST_USER.id && fx.user({ id: m.userId, name: m.name }),
@@ -203,7 +220,8 @@ export const rowsFor = (server: ProfileServer, role: GroupRole): Fixtures => [
         phones: [{ label: "Mobile", number: m.phone }],
       }),
   ]),
-  isWriter(role) && recipientDetails(server.details),
+  isWriterRole(role) && recipientDetails(server.details),
+  documentRows(server.documents, role),
 ];
 
 type Input = Record<string, unknown> & { groupId: string };
@@ -212,6 +230,8 @@ export type ProfileDevice = Device & {
   server: ProfileServer;
   /** Every call the screen made, by procedure. */
   calls: ReturnType<typeof apiCalls>;
+  /** Seal a document into the server and sync it down. */
+  seedDocument: (seed?: SeededDocument) => Promise<string>;
 };
 
 /**
@@ -223,13 +243,21 @@ export const openProfile = async ({
   url = PROFILE_URL,
   connected = true,
   routes = [],
+  documents = [],
+  audiences,
   ...options
 }: Omit<DeviceOptions, "route" | "role" | "bareDevice"> & {
   role?: GroupRole;
+  /** Documents the server already holds, sealed with the real envelope. */
+  documents?: SeededDocument[];
+  /** The group's starting audiences for new files (unset, the server's defaults). */
+  audiences?: Partial<GroupFileAudiences>;
   /** More routes beside the profile's (the Members page). */
   routes?: DeviceRoute[];
 } = {}) => {
   const server = startingServer(role);
+  if (audiences) server.documents.audiences = { ...server.documents.audiences, ...audiences };
+  for (const seed of documents) server.documents.documents.push(await sealDocument(server.documents, seed));
   const calls = apiCalls();
   let device: Device | null = null;
   const push = () => device!.sync(rowsFor(server, role));
@@ -277,6 +305,7 @@ export const openProfile = async ({
       await push();
       return null;
     },
+    ...documentHandlers(server.documents, role, push),
     ...options.api,
   });
 
@@ -290,12 +319,16 @@ export const openProfile = async ({
     api,
     fixtures: [rowsFor(server, role), options.fixtures],
   });
-  return { ...device, server, calls } satisfies ProfileDevice;
+  const seedDocument = async (seed?: SeededDocument) => {
+    const stored = await sealDocument(server.documents, seed);
+    server.documents.documents.push(stored);
+    await push();
+    return stored.id;
+  };
+  return { ...device, server, calls, seedDocument } satisfies ProfileDevice;
 };
 
 // --- DOM helpers (profiles.mjs's selectors) ----------------------------------
-
-export const $ = <T extends Element = HTMLElement>(sel: string) => document.querySelector<T>(sel);
 
 /** The page's sections, in order. */
 export const sections = () =>

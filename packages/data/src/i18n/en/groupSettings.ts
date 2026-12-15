@@ -1,0 +1,142 @@
+import { defineNamespace } from "../namespace";
+
+// A group's settings pages.
+export const groupSettings = defineNamespace("groupSettings", {
+  title: "Group settings",
+  // The list's rows, in list order. Members, Assistants, Calendar & reminders, Tags and Symptoms list here too.
+  pages: {
+    details: { label: "Details", description: "The care group's name and the recipient's time zone" },
+    members: { label: "Members", description: "Who's in the care group, and their roles" },
+    assistants: {
+      label: "Assistants",
+      description: "Whether members may connect their own AI assistant",
+    },
+    calendar: {
+      label: "Calendar & reminders",
+      description: "Your reminder emails, calendar feed and what they say",
+    },
+    tags: {
+      label: "Tags",
+      description: "The group's tags: their names, colors and how many items carry each",
+    },
+    symptoms: {
+      label: "Symptoms",
+      description:
+        "The symptoms the group logs: how many entries each has, and archiving ones no longer needed",
+    },
+    roles: {
+      label: "Roles",
+      description: "What people can do on an event: the built-in roles and the group's own",
+    },
+    recent: {
+      label: "Recent actions",
+      description: "What you did on this device in the last half hour, with Undo",
+    },
+  },
+  details: {
+    title: "Details",
+    group: { title: "Care group", name: "Name" },
+    recipient: {
+      title: "Care recipient",
+      none: "This care group has no care recipient yet.",
+      timeZone: "Time zone",
+      timeZoneHelp: "Medication times follow this zone.",
+      notSet: "Not set",
+      useDevice: "Use this device's ({{zone}})",
+      // The link goes to the recipient's profile, with an icon before its words.
+      profileNote: "{{name}}'s name, birthday and details are on <profile>{{name}}'s profile</profile>.",
+    },
+    easy: {
+      title: "Easy mode tiles",
+      about: "Easy mode shows four big buttons that each open one short form.",
+      tiles: "Tiles",
+      picked: "Picked",
+      shown: "Shown",
+      tile: "Tile {{number}}",
+      mode: {
+        learned: "Learned from use",
+        fixed: "A fixed set",
+        custom: "Pick four",
+      },
+      help: {
+        learned: "The four things logged most in the last 30 days.",
+        // The fixed set follows: its four tiles, comma-separated.
+        fixed: "The same four for everyone. {{tiles}}.",
+        custom: "The four you choose.",
+      },
+    },
+    files: {
+      title: "Who sees new files",
+      about:
+        "The starting choice for who can see a file when it's added. Whoever adds it can pick another level, and it can be changed on the file later.",
+      documents: "New profile documents",
+      entries: "New files on notes, events and symptoms",
+    },
+    outside: {
+      title: "Details outside Caretook",
+      explained:
+        "Members can choose to include titles, places and providers in their own reminder emails, calendar feeds and Google Calendar. Turn this off to keep what leaves Caretook generic for everyone.",
+      // Where this server has no Google set up.
+      explainedGoogleSoon:
+        "Members can choose to include titles, places and providers in their own reminder emails, calendar feeds and Google Calendar (coming soon). Turn this off to keep what leaves Caretook generic for everyone.",
+      label: "Let members include details",
+      on: "Members may include details.",
+      off: "Details stay private for everyone.",
+    },
+    delete: {
+      title: "Delete care group",
+      explained:
+        "Deleting the care group removes everything in it for every member: the timeline, medications, providers, todos and settings. Members' assistants stop, and Caretook's calendars, anything typed into them included, are removed from the Google accounts still connected. This can't be undone.",
+      deleting: "Deleting…",
+      confirmTitle: "Delete {{name}}?",
+      typeName: "Type {{name}} to confirm",
+    },
+    errors: {
+      tooLong: "Use {{max}} characters or fewer.",
+      enterName: "Enter a name.",
+      chooseZone: "Choose a time zone from the list.",
+      checkName: "Check the care group's name.",
+      checkZone: "Check the care recipient's time zone.",
+      chooseTileMode: "Choose how the tiles are picked.",
+      pickFour: "Pick four tiles.",
+      pickDifferent: "Pick four different tiles.",
+    },
+  },
+  calendar: {
+    // Beside `settings.saved.pendingPage` once a change is kept: the same promise, in other words.
+    offline:
+      "Needs a connection to load these settings. A change you make offline waits here until the page loads again with you online and signed in.",
+  },
+  roles: {
+    title: "Roles",
+    section: "Group settings",
+    about: "What people can do on an event.",
+    list: "Roles",
+    builtIn: "Built in",
+    addedBy: "Added by {{name}}",
+    // A group's own role whose creator's name isn't on this device.
+    addedByMember: "Added by a member",
+    hidden: "Hidden",
+    used_one: "used {{count}} time",
+    used_other: "used {{count}} times",
+    hide: "Hide {{name}}",
+    show: "Show {{name}}",
+    rename: "Rename {{name}}",
+    // The toast after a hide, with Undo.
+    hiddenToast: "Hidden: {{name}}",
+    renameTitle: "Rename role",
+    save: "Save",
+    // A new role named like a built-in one.
+    builtInName: "That's the name of a built-in role.",
+  },
+  recent: {
+    title: "Recent actions",
+    section: "Group settings",
+    about: "What you did on this device in the last 30 minutes. Undo takes one back.",
+    list: "Recent actions",
+    empty: "Nothing to undo here. Only what you did on this device in the last 30 minutes shows.",
+    justNow: "Just now",
+    minutesAgo: "{{minutes}} min ago",
+    undoNamed: "Undo: {{action}}",
+  },
+});

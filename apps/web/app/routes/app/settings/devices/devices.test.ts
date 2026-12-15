@@ -30,9 +30,9 @@ describe("deviceRows", () => {
 
   it("names each device and marks only this one", () => {
     expect(deviceRows(sessions, "b")).toEqual([
-      { id: "b", label: "Safari on iPhone", lastActive: "2026-11-15T10:00:00.000Z", current: true },
-      { id: "c", label: "Unknown device", lastActive: "2026-11-18T10:00:00.000Z", current: false },
-      { id: "a", label: "Chrome on macOS", lastActive: "2026-11-10T10:00:00.000Z", current: false },
+      { id: "b", userAgent: IPHONE, lastActive: "2026-11-15T10:00:00.000Z", current: true },
+      { id: "c", userAgent: null, lastActive: "2026-11-18T10:00:00.000Z", current: false },
+      { id: "a", userAgent: MAC, lastActive: "2026-11-10T10:00:00.000Z", current: false },
     ]);
   });
 
@@ -56,11 +56,16 @@ describe("devicesIntent", () => {
     return f;
   };
   it("reads one device or every other one", () => {
-    expect(devicesIntent(form({ intent: "signOut", id: "x" }))).toEqual({ intent: "signOut", id: "x" });
-    expect(devicesIntent(form({ intent: "signOutOthers" }))).toEqual({ intent: "signOutOthers" });
+    const posts: Record<string, string>[] = [
+      { intent: "signOut", userId: "u", id: "x" },
+      { intent: "signOutOthers", userId: "u" },
+    ];
+    for (const post of posts) expect(devicesIntent(form(post))).toEqual(post);
   });
   it("refuses anything else", () => {
-    expect(devicesIntent(form({ intent: "signOut" }))).toBeNull();
+    expect(devicesIntent(form({ intent: "signOut", userId: "u" }))).toBeNull();
+    expect(devicesIntent(form({ intent: "signOut", id: "x" }))).toBeNull();
+    expect(devicesIntent(form({ intent: "signOutOthers" }))).toBeNull();
     expect(devicesIntent(form({ intent: "bogus", id: "x" }))).toBeNull();
   });
 });

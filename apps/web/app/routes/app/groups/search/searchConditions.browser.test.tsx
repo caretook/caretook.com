@@ -3,12 +3,14 @@ import type { DeviceRoute } from "../../../../../test/device";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import * as searchRoute from "./route";
+import { conditionStatus } from "@caretook/data/labels/conditions";
 import * as profile from "../profile/route";
 import * as viewCondition from "../profile/conditions/view/route";
 import { renderWithDevice } from "../../../../../test/device";
+import { found } from "../../../../../test/found";
 import { at, condition, conditionChangeEntry, fx, TEST_GROUP } from "../../../../../test/fixtures";
 
-// The recipient's conditions on the search page (conditions slice 2): a
+// The recipient's conditions on the search page: a
 // condition is found by its name and its note, sits after medications and
 // before todos and entries, is marked when resolved, opens its sheet over
 // the profile (closing it comes back here), and drops out once deleted; its
@@ -57,9 +59,21 @@ const results = (type: string) =>
   [...document.querySelectorAll<HTMLElement>(`[data-result="${type}"]`)].map((r) => r.dataset.resultId);
 const result = (id: string) => document.querySelector<HTMLElement>(`[data-result-id="${id}"]`);
 
+/** Type `text` into the page's field and wait for its results. */
+const searchFor = async (text: string) => {
+  const field = await found(() => document.querySelector<HTMLInputElement>("[data-search-field]"));
+  await userEvent.fill(field, text);
+  await expect
+    .poll(() => {
+      const status = document.querySelector<HTMLElement>("[data-search-status]");
+      return status?.dataset.for === text && !status.textContent.startsWith("Preparing");
+    })
+    .toBe(true);
+};
+
 describe("search: conditions", () => {
-  test('"diabetes" finds the conditions, after medications, and the change entry', async () => {
-    await open(searchUrl("diabetes"));
+  test('"diabetes" finds the conditions after medications and the change entry; a condition matches by its note and a resolved one is marked; one opens its sheet over the profile and closing it comes back to the search', async () => {
+    const device = await open(searchUrl("diabetes"));
     await expect.poll(sectionOrder).toEqual(["medication", "condition", "entry"]);
     // Prediabetes is a different word; the deleted one has no document.
     expect(results("condition")).toEqual([DIABETES.id]);
@@ -72,21 +86,17 @@ describe("search: conditions", () => {
     expect(document.querySelector("[data-search-status]")?.textContent).toBe(
       "1 medication, 1 condition and 1 entry",
     );
-  });
 
-  test("a condition matches by its note, and a resolved one is marked", async () => {
-    const device = await open(searchUrl("diet"));
-    await expect.poll(() => results("condition")).toEqual([DIABETES.id]);
-    await device.screen.unmount();
-    await open(searchUrl("prediabetes"));
-    await expect.poll(() => results("condition")).toEqual([PREDIABETES.id]);
+    await searchFor("diet");
+    expect(results("condition")).toEqual([DIABETES.id]);
+    await searchFor("prediabetes");
+    expect(results("condition")).toEqual([PREDIABETES.id]);
     expect(result(PREDIABETES.id)?.hasAttribute("data-resolved")).toBe(true);
-    expect(result(PREDIABETES.id)?.querySelector("[data-marker]")?.textContent).toBe("Resolved");
-  });
+    expect(result(PREDIABETES.id)?.querySelector("[data-marker]")?.textContent).toBe(
+      conditionStatus.resolved,
+    );
 
-  test("a condition opens its sheet over the profile, and closing it comes back to the search", async () => {
-    const device = await open(searchUrl("diabetes"));
-    await expect.poll(() => results("condition")).toEqual([DIABETES.id]);
+    await searchFor("diabetes");
     await userEvent.click(page.getByRole("link", { name: "Type 2 diabetes" }));
     await expect
       .poll(() => device.location())

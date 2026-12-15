@@ -1,3 +1,4 @@
+import type { careGroups, careRecipients, DeviceRow } from "../sync/schema";
 import type { LocalQuery } from "../timeline/timeline.sync";
 import type { OtherGroupProviders } from "./fromGroups";
 import type { ProviderRow } from "./providers.sync";
@@ -11,9 +12,9 @@ import { toProvider } from "./providers.sync";
 // another group shows at once.
 
 type OtherGroupRow = ProviderRow & {
-  group_name: string | null;
-  recipient_name: string | null;
-  recipient_preferred_name: string | null;
+  group_name: DeviceRow<typeof careGroups>["name"];
+  recipient_name: DeviceRow<typeof careRecipients>["name"];
+  recipient_preferred_name: DeviceRow<typeof careRecipients>["preferred_name"];
 };
 
 /**

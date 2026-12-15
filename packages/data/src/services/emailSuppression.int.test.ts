@@ -7,7 +7,7 @@ import { isError } from "../errors";
 import { createUser, ok } from "../../test/fixtures";
 import * as emailSuppressionService from "./emailSuppressionService";
 
-// Suppressed addresses (hosting slice 4): suppressing is idempotent on the
+// Suppressed addresses: suppressing is idempotent on the
 // webhook event, one active row per address, and staff list and clear them.
 // The webhook and the outbox's skip are tested in @caretook/notifications.
 
@@ -115,6 +115,49 @@ describe("emailSuppressionService.clear", () => {
     // Cleared, it can be suppressed again by a new event.
     expect(ok(await emailSuppressionService.suppress(addr, "complaint", eventId()))).toEqual({
       suppressed: true,
+    });
+  });
+
+  it("drops the address and the reason when no account has the address, and a replay adds nothing", async () => {
+    const support = await createUser("sup-support", "support");
+    const addr = address();
+    const event = eventId();
+    ok(await emailSuppressionService.suppress(addr, "complaint", event));
+    const [before] = await rowsFor(addr);
+
+    const res = ok(await emailSuppressionService.clear(support.ctx, { address: addr, reason: "They asked" }));
+    expect(res).toEqual({ address: addr, cleared: true });
+
+    const ofEvent = () =>
+      getDb().select().from(emailSuppressionSchema).where(eq(emailSuppressionSchema.eventId, event));
+    const [row] = await ofEvent();
+    expect(row).toEqual({
+      ...before,
+      address: "",
+      clearReason: null,
+      clearedAt: expect.any(String) as string,
+      clearedBy: support.user.id,
+      updatedBy: support.user.id,
+      updatedAt: expect.any(String) as string,
+    });
+    expect(ok(await emailSuppressionService.isSuppressed(addr))).toBe(false);
+
+    expect(ok(await emailSuppressionService.suppress(addr, "complaint", event))).toEqual({
+      suppressed: false,
+    });
+    expect(await ofEvent()).toEqual([row]);
+    expect(await rowsFor(addr)).toEqual([]);
+
+    const audit = await getDb()
+      .select()
+      .from(adminAuditLogSchema)
+      .where(eq(adminAuditLogSchema.actorId, support.user.id));
+    expect(audit).toHaveLength(1);
+    expect(audit[0]).toMatchObject({
+      action: "mail.suppressionCleared",
+      targetUserId: null,
+      reason: "They asked",
+      changes: { address: [addr, addr], suppressed: ["complaint", null] },
     });
   });
 

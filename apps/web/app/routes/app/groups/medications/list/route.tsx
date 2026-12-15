@@ -2,13 +2,16 @@ import type { Route } from "./+types/route";
 import type { ShouldRevalidateFunctionArgs } from "react-router";
 import type { MedicationRow } from "~/lib/medications/medications.sync";
 
+import { activeTag } from "@caretook/data/schema";
 import { useMemo, useState } from "react";
 import { Outlet, useLocation } from "react-router";
 import { AllergiesRegion } from "~/components/medications";
+import { useGroupRecordTags, useGroupTags } from "~/components/tags";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
 import { loadAllergies, useAllergies } from "~/lib/medications/allergies.sync";
-import { medicationList, parseMedicationFilters } from "~/lib/medications/medicationList";
+import { useDueDoses } from "~/lib/medications/dueDoses.sync";
+import { medicationChoices, medicationList, parseMedicationFilters } from "~/lib/medications/medicationList";
 import { loadSchedulePasses, useSchedulePasses } from "~/lib/medications/medicationPasses.sync";
 import { onlyMedicationSheetChanged } from "~/lib/medications/medicationSheets";
 import { medicationsQuery, toMedications } from "~/lib/medications/medications.sync";
@@ -20,8 +23,8 @@ import { MedicationList } from "../MedicationList";
 // Shared by web + native. The Medications page's list tab: the recipient's
 // allergies, then the group's medications, read from the device's local copy
 // (live, so it works offline and follows other members' changes). Search
-// (`?q=`), the status (`?status=`) and the type (`?type=`) live in the URL
-// (the search box, then one Filter menu for status and type);
+// (`?q=`), the status (`?status=`), the types (`?type=`, repeated) and the tags (`?tag=`,
+// repeated) live in the URL (the search box, then the filter sheet for the rest);
 // the list is filtered and ordered on the device
 // (`lib/medications/medicationList.ts`). The header above it is the layout's.
 
@@ -66,13 +69,17 @@ export default function MedicationListTab({ loaderData, params }: Route.Componen
   const medications = useMemo(() => toMedications(rows), [rows]);
   const passes = useSchedulePasses(params.groupId, loaderData.passRows);
   const { state: allergies } = useAllergies(params.groupId, loaderData.allergies);
+  // Today's doses, for an as-needed Log's "Log anyway?" (read as Schedule does).
+  const { due, ready: dueReady } = useDueDoses(params.groupId);
+  // Tags: the rows' chips, and the filter (an unknown or deleted tag is none).
+  const tags = useGroupTags(params.groupId);
+  const recordTags = useGroupRecordTags(params.groupId, "medication");
+  const chosenTags = (filters.tags ?? []).flatMap((id) => activeTag(id, tags)?.id ?? []);
 
-  // The box filters as you type; the URL follows (see `MedicationSearch`).
+  // The box filters as you type; the URL follows (see `SearchFilterBar`).
   const [text, setText] = useState(filters.q);
-  const list = useMemo(
-    () => medicationList(medications, { q: text, status: filters.status, type: filters.type }),
-    [medications, text, filters.status, filters.type],
-  );
+  const listFilters = { q: text, status: filters.status, types: filters.types, tags: chosenTags };
+  const list = medicationList(medications, listFilters, recordTags);
 
   return (
     <>
@@ -83,7 +90,11 @@ export default function MedicationListTab({ loaderData, params }: Route.Componen
         urlQuery={filters.q}
         onChange={setText}
         status={filters.status}
-        type={filters.type}
+        types={filters.types}
+        tags={chosenTags}
+        groupTags={tags}
+        count={list.current.length + list.stopped.length}
+        available={() => medicationChoices(medications, listFilters, recordTags)}
       />
 
       <MedicationList
@@ -92,7 +103,11 @@ export default function MedicationListTab({ loaderData, params }: Route.Componen
         passes={passes}
         text={text}
         status={filters.status}
-        type={filters.type}
+        types={filters.types}
+        due={due}
+        dueReady={dueReady}
+        tagged={chosenTags.length > 0}
+        recordTags={recordTags}
       />
 
       {/* The add, edit and allergies sheets render here, over the list. */}

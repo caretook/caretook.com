@@ -7,16 +7,21 @@
 // doesn't cut PowerSync's stream), a weekly series made offline and its "this
 // and later" split reaching the other member, a read-only viewer, a reschedule's one
 // transaction uploading and reaching the other member, the sync matrix (every
-// synced table's row on both devices: sync-matrix.mjs), an upload refused by
-// permissions (a member demoted while offline), a viewer's todo ticked
+// synced table's row on both devices, every streamed column as written:
+// sync-matrix.mjs), a removed member's device left with none of the group's
+// rows, an upload refused by
+// permissions (a member demoted while offline) and listed under Settings →
+// Changes not saved, a viewer's todo ticked
 // offline and their refused title change, a repeating todo ticked offline
-// bringing one next todo everywhere, and sign-out wiping the
+// bringing one next todo everywhere, a viewer's last subtask ticked offline
+// leaving its parent open (the rollup never completes), and sign-out wiping the
 // device. Every row it writes has this run's tag, so it passes run after run
 // without a reset.
 //
 // One test, in the old script's order (each step names the old PASS line it
 // carries): the devices and their rows are the state each step builds on.
 import { execSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import {
   BASE,
   DEV_FAMILY,
@@ -25,12 +30,30 @@ import {
   addToTimeline,
   expect,
   psql,
+  randomIp,
   signIn as fixtureSignIn,
   signOut,
   test,
   waitFor,
 } from "./fixtures.mjs";
-import { RECIPIENT_PATCH, SYNC_MATRIX, cleanupSql, localTimestamp, matrixContext } from "./sync-matrix.mjs";
+import {
+  RECIPIENT_PATCH,
+  SERVER_SET_COLUMNS,
+  SYNC_MATRIX,
+  cleanupSql,
+  columnMismatches,
+  localTimestamp,
+  matrixContext,
+  streamColumns,
+} from "./sync-matrix.mjs";
+import {
+  SYNC_WRITERS,
+  matrixIds,
+  writerCall,
+  writerCleanupSql,
+  writerContext,
+  writtenId,
+} from "./sync-writers.mjs";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** An assertion that is its own reported step (one old PASS line). */
@@ -79,13 +102,30 @@ const NAME = `document.querySelector('[role=dialog] input[name="symptomName"]')`
 const SUBMIT = `document.querySelector('[role=dialog] button[type="submit"]')`;
 const SHEET = `document.querySelector("[role=dialog]")`;
 
-/** Add a symptom through the sheet. */
-async function addSymptom(page, name) {
+const GATE_ADD = `document.querySelector('[role=dialog] [data-symptom-gate] [data-add-symptom]')`;
+
+/**
+ * Add a symptom through the sheet. With `shown` (an expression), returns the ms
+ * from pressing submit until it holds, whether or not the sheet has closed yet.
+ * A run's names are new: when the catalog has a similar one (the seeds'
+ * "Pain", an earlier run's), the sheet asks first, and this adds it as new.
+ */
+async function addSymptom(page, name, shown) {
   await addToTimeline(page, "Symptom");
   await wf(page, NAME);
   await page.locator('[role=dialog] input[name="symptomName"]').fill(name);
+  let submitted = Date.now();
   await press(page, SUBMIT);
-  await wf(page, `!${SHEET}`);
+  await wf(page, `!${SHEET} || !!${GATE_ADD}${shown ? ` || !!(${shown})` : ""}`);
+  if (await page.evaluate(`!!${GATE_ADD}`)) {
+    submitted = Date.now();
+    await press(page, GATE_ADD);
+  }
+  const [shownMs] = await Promise.all([
+    shown ? wf(page, shown).then(() => Date.now() - submitted) : undefined,
+    wf(page, `!${SHEET}`),
+  ]);
+  return shownMs;
 }
 async function timeUntil(page, expr, ms = 20_000) {
   const t0 = Date.now();
@@ -159,6 +199,7 @@ const localCopyHolds = (text) => `(async () => {
 // and can fail its first connect after a reset (a 401 while it refetches the
 // JWKS), a full page load closes the previous page's database, and a refused
 // upload is logged on purpose.
+const SYSTEM_USER = "00000000-0000-0000-0000-000000000000";
 const NOISE =
   /the server refused a change|401|Failed to load resource|ERR_INTERNET_DISCONNECTED|Failed to fetch|\[vite\] failed to connect|Failed to send error to Vite|\[PowerSync\]: Sync error|\[PowerSync\]: Initial connect attempt|error closing database connection|\[PowerSync\]: Sync aborted|Error loading route module/;
 
@@ -183,7 +224,18 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
   const reopenViewerTodoSql = `UPDATE todo SET done_at = NULL, done_by = NULL, title = '${VIEWER_TODO_TITLE}' WHERE id = '${viewerTodo}' AND (done_at IS NOT NULL OR title <> '${VIEWER_TODO_TITLE}')`;
   // A run that died mid-step left it done: open again before anyone loads.
   if (viewerTodo) psql(reopenViewerTodoSql);
+  // The viewer's seeded last open subtask and its parent: the step ticked offline in 6f
+  // (the parent too, by an older run).
+  const viewerStep = psql(
+    `SELECT id FROM todo WHERE group_id = '${DEV_FAMILY}' AND title = 'Charge the phone and tablet' AND assignee_id = '${viewerId}' AND deleted_at IS NULL`,
+  );
+  const stepParent = viewerStep ? psql(`SELECT parent_id FROM todo WHERE id = '${viewerStep}'`) : "";
+  const reopenStepSql = `UPDATE todo SET done_at = NULL, done_by = NULL WHERE id IN ('${viewerStep}', '${stepParent}') AND done_at IS NOT NULL`;
+  if (viewerStep) psql(reopenStepSql);
   const tag = `RT-${Date.now().toString(36)}`;
+  // 6b'': a fictional member this run adds and removes.
+  const removedEmail = `${tag.toLowerCase()}-removed@example.com`;
+  const removedErrors = [];
   const matrix = matrixContext({
     tag,
     groupId: DEV_FAMILY,
@@ -202,11 +254,10 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
 
     // 1. Add on A, appears on B, stored as A.
     const name = `${tag} knee pain`;
-    const t0 = Date.now();
-    await addSymptom(A, name);
-    await wf(A, rowWith(name));
-    const localMs = Date.now() - t0;
+    const localMs = await addSymptom(A, name, rowWith(name));
     const remoteMs = await timeUntil(B, rowWith(name));
+    // Printed on a pass too (the full log), to see how near the budget it runs.
+    console.log(`add: shown on this device in ${localMs} ms (budget 2000 ms)`);
     await check("add: shows on this device at once", localMs < 2000, `${localMs} ms`);
     await check("add: reaches the other member", true, `${remoteMs + localMs} ms after submit`);
     const author = await waitForSql(
@@ -220,6 +271,9 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
     await wf(B, `${SHEET}?.textContent.includes("Edit symptom") && ${NAME}`);
     await B.locator('[role=dialog] input[name="symptomName"]').fill(`${name}, edited`);
     await press(B, SUBMIT);
+    // Like the name it had, so the sheet asks first: a new name.
+    await wf(B, `!${SHEET} || !!${GATE_ADD}`);
+    if (await B.evaluate(`!!${GATE_ADD}`)) await press(B, GATE_ADD);
     const editMs = await timeUntil(A, `${rowWith(name)}?.textContent.includes("edited")`);
     await check("edit: reaches the other member", true, `${editMs} ms`);
     await check(
@@ -230,21 +284,157 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
       )) === "caretaker@example.com",
     );
 
-    // 3. Delete on A, disappears on B, soft-deleted.
+    // 3. Delete on A, disappears on B, soft-deleted (by id: the delete scrubs its name).
+    const symptomId = psql(
+      `SELECT id FROM timeline_entry WHERE details->>'name' LIKE '${tag}%' AND deleted_at IS NULL LIMIT 1`,
+    );
     await press(A, `${rowWith(name)}.querySelector('button[aria-label^="Actions"]')`);
     await wf(A, menuItem("Delete"));
     await press(A, menuItem("Delete"));
-    await wf(A, `document.querySelector("dialog[open] .btn-error")`);
-    await press(A, `document.querySelector("dialog[open] .btn-error")`);
     await wf(A, `!${rowWith(name)}`);
     const delMs = await timeUntil(B, `!${rowWith(name)}`);
     await check("delete: disappears for the other member", true, `${delMs} ms`);
     await check(
       "delete: soft-deleted in Postgres",
       (await waitForSql(
-        `SELECT (deleted_at IS NOT NULL)::text FROM timeline_entry WHERE details->>'name' LIKE '${tag}%'`,
+        `SELECT (deleted_at IS NOT NULL)::text FROM timeline_entry WHERE id = '${symptomId}'`,
         (r) => r === "true",
       )) === "true",
+    );
+
+    // 3z. A writer deletes a note: after sync the other device's
+    // copy has no title or body, and its document no text.
+    const deletedNoteTitle = `${tag} private note`;
+    const noteId = psql(
+      `WITH e AS (INSERT INTO timeline_entry (group_id, recipient_id, kind, occurred_at, time_zone, title, created_by, updated_by)
+         VALUES ('${DEV_FAMILY}', '${matrix.recipientId}', 'note', now(), 'America/Los_Angeles', '${deletedNoteTitle}', '${memberId}', '${memberId}')
+         RETURNING id)
+       INSERT INTO note_document (id, group_id, subject, entry_id, text, created_by, updated_by)
+         SELECT id, '${DEV_FAMILY}', 'entry', id, 'Words to forget', '${memberId}', '${memberId}' FROM e
+       RETURNING id`,
+    );
+    await wf(A, rowWith(deletedNoteTitle), 15_000);
+    const noteOnB = async (holds) =>
+      until(async () => {
+        const [row] = await localRows(
+          B,
+          `SELECT e.title, e.body, e.deleted_at, d.text FROM timeline_entry e
+             LEFT JOIN note_document d ON d.id = e.id WHERE e.id = ?`,
+          [noteId],
+        );
+        return row && holds(row) ? row : null;
+      });
+    await check("note: the other device has it", !!(await noteOnB((r) => r.title === deletedNoteTitle)));
+    await press(A, `${rowWith(deletedNoteTitle)}.querySelector('button[aria-label^="Actions"]')`);
+    await wf(A, menuItem("Delete"));
+    await press(A, menuItem("Delete"));
+    const scrubbed = await noteOnB((r) => !!r.deleted_at && r.title === null && r.body === null && !r.text);
+    await check(
+      "note delete: the other device's copy has no title, body or text",
+      !!scrubbed,
+      JSON.stringify(scrubbed),
+    );
+
+    // 3a. The same new symptom from both members, each offline:
+    // each device adds the catalog row with its entry, under the id derived
+    // from the group and the name; on reconnect they converge on one row.
+    const sameName = `${tag} hiccup spell`;
+    const sameKey = sameName.toLowerCase();
+    dA.offline(true);
+    dB.offline(true);
+    await addSymptom(A, sameName);
+    await addSymptom(B, sameName.toUpperCase());
+    dA.offline(false);
+    dB.offline(false);
+    const typesOn = (page) =>
+      localRows(page, "SELECT id, name FROM symptom_type WHERE group_id = ? AND name_key = ?", [
+        DEV_FAMILY,
+        sameKey,
+      ]);
+    const onServer = await waitForSql(
+      `SELECT (SELECT count(*) FROM symptom_type WHERE group_id = '${DEV_FAMILY}' AND name_key = '${sameKey}')
+        || ':' || (SELECT count(*) || '/' || count(DISTINCT symptom_type_id) FROM timeline_entry
+          WHERE group_id = '${DEV_FAMILY}' AND lower(details->>'name') = '${sameKey}' AND deleted_at IS NULL)`,
+      (r) => r === "1:2/1",
+      30_000,
+    );
+    const converged = await until(async () => {
+      const [a, b] = [await typesOn(A), await typesOn(B)];
+      return a.length === 1 && b.length === 1 && a[0].id === b[0].id && a[0].name === b[0].name ? a[0] : null;
+    }, 30_000);
+    await check(
+      "symptom catalog: two members adding the same new name offline converge on one row",
+      onServer === "1:2/1" && !!converged,
+      `server ${onServer} (rows:entries/types); A ${JSON.stringify(await typesOn(A))}; B ${JSON.stringify(await typesOn(B))}`,
+    );
+
+    // 3a'. The same new tag on one record from both members, each offline (tags):
+    // the tag's id comes from the group, the folded name and the next free
+    // counter, the link's from the tag and the record, so on reconnect they
+    // converge on one tag and one link.
+    const tagName = `${tag} same tag`;
+    const tagNameKey = tagName.toLowerCase();
+    const taggedEntry = psql(
+      `SELECT id FROM timeline_entry WHERE group_id = '${DEV_FAMILY}' AND lower(details->>'name') = '${sameKey}' AND created_by = '${memberId}' AND deleted_at IS NULL`,
+    );
+    const entryOn = (page) => localRows(page, "SELECT id FROM timeline_entry WHERE id = ?", [taggedEntry]);
+    await until(async () => (await entryOn(A)).length === 1 && (await entryOn(B)).length === 1);
+    const tagBoth = (name) => `(async () => {
+      const m = await window.caretookModules();
+      const db = window.caretookSync;
+      const made = await m.tags.createTag(db, ${JSON.stringify(DEV_FAMILY)}, ${JSON.stringify(name)});
+      if (!made.ok) return made;
+      return { ...(await m.tags.tagRecord(db, made.id, "entry", ${JSON.stringify(taggedEntry)})), id: made.id };
+    })()`;
+    dA.offline(true);
+    dB.offline(true);
+    const tagA = await A.evaluate(tagBoth(tagName));
+    const tagB = await B.evaluate(tagBoth(tagName.toUpperCase()));
+    dA.offline(false);
+    dB.offline(false);
+    const tagsOn = (page) =>
+      localRows(
+        page,
+        `SELECT t.id, t.name, (SELECT count(*) FROM record_tag l WHERE l.tag_id = t.id AND l.entry_id = ?) AS links
+         FROM tag t WHERE t.group_id = ? AND t.name_key = ?`,
+        [taggedEntry, DEV_FAMILY, tagNameKey],
+      );
+    const tagsOnServer = await waitForSql(
+      `SELECT (SELECT count(*) FROM tag WHERE group_id = '${DEV_FAMILY}' AND name_key = '${tagNameKey}')
+        || ':' || (SELECT count(*) FROM record_tag l JOIN tag t ON t.id = l.tag_id
+          WHERE t.group_id = '${DEV_FAMILY}' AND t.name_key = '${tagNameKey}' AND l.entry_id = '${taggedEntry}')`,
+      (r) => r === "1:1",
+      30_000,
+    );
+    const tagsConverged = await until(async () => {
+      const [a, b] = [await tagsOn(A), await tagsOn(B)];
+      return (
+        a.length === 1 &&
+        b.length === 1 &&
+        a[0].id === b[0].id &&
+        a[0].name === b[0].name &&
+        a[0].links === 1 &&
+        b[0].links === 1
+      );
+    }, 30_000);
+    // On a miss, where each device's tag upload stands (B-951: a stack missing
+    // a migration fails every tag insert, so it waits in the queue, retried).
+    const uploadsOf = async (page) =>
+      JSON.stringify({
+        waiting: (await localRows(page, "SELECT count(*) AS n FROM ps_crud"))[0]?.n,
+        notSaved: await localRows(
+          page,
+          "SELECT table_name, op, code, outcome FROM unsaved_change WHERE table_name IN ('tag', 'record_tag')",
+        ),
+      });
+    const tagsOk =
+      !!tagA?.ok && !!tagB?.ok && tagA.id === tagB.id && tagsOnServer === "1:1" && !!tagsConverged;
+    await check(
+      "tags: two members adding the same new tag to one record offline converge on one tag and one link",
+      tagsOk,
+      tagsOk
+        ? ""
+        : `A ${JSON.stringify(tagA)}, B ${JSON.stringify(tagB)}; server ${tagsOnServer} (tags:links); A ${JSON.stringify(await tagsOn(A))} uploads ${await uploadsOf(A)}; B ${JSON.stringify(await tagsOn(B))} uploads ${await uploadsOf(B)}`,
     );
 
     // 3b. A connector's write through /mcp reaches this device with its "via" tag.
@@ -267,6 +457,8 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
         "content-type": "application/json",
         accept: "application/json, text/event-stream",
         authorization: `Bearer ${token}`,
+        // The check build runs as production, where /mcp refuses a request without a client IP.
+        "x-forwarded-for": randomIp(),
       },
       body: JSON.stringify({
         jsonrpc: "2.0",
@@ -298,7 +490,7 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
     await addSymptom(A, offName);
     await wf(A, rowWith(offName));
     await check("offline: the entry shows on this device", true);
-    // 5a. A weekly series made offline (appointments-2): the device writes it
+    // 5a. A weekly series made offline: the device writes it
     // and its 90 days of visits in one transaction (series.sync.ts). Its
     // sheet and RepeatField are component tests (upcoming/upcomingSeries…).
     const seriesTitle = `${tag} series PT`;
@@ -311,9 +503,10 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
       const startsOn = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" })
         .format(new Date(Date.now() + 86400000));
       const byDay = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"][new Date(startsOn + "T12:00:00Z").getUTCDay()];
-      return series.createSeries(window.caretookSync, { groupId: ${JSON.stringify(DEV_FAMILY)}, kind: "event",
+      const r = await series.createSeries(window.caretookSync, { groupId: ${JSON.stringify(DEV_FAMILY)}, kind: "event",
         rule: "FREQ=WEEKLY;INTERVAL=1;BYDAY=" + byDay, startsOn, startTime: "10:00", allDay: false, timeZone: tz,
         title: ${JSON.stringify(seriesTitle)}, durationMinutes: 60, place: null, providerIds: [] });
+      return { ...r, startsOn };
     })()`);
     const visitIds = made.ok
       ? (
@@ -356,13 +549,19 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
     await signIn(C, "viewer@example.com");
     await wf(C, rowWith(offName), 20_000);
     await check("viewer: sees the timeline, including the offline entry", true);
+    // A viewer's ⋯ holds no writer items: a symptom's is Copy link alone (every kind's items: component tests).
+    await press(C, `${rowWith(offName)}.querySelector('button[aria-label^="Actions"]')`);
+    await wf(C, menuItem("Copy link"), 10_000);
+    const viewerItems = await C.evaluate(
+      `[...document.querySelectorAll("[role=menuitem]")].map((m) => m.textContent.trim()).join(",")`,
+    );
+    await C.keyboard.press("Escape");
     await check(
-      // A viewer's ⋯ is Print alone, on notes and events only (its items: component tests).
-      "viewer: no + button, no ⋯ menus but notes' and events' Print, no edit targets",
+      "viewer: no + button, no edit targets, and a symptom's ⋯ is Copy link alone",
       (await addButton(C).count()) === 0 &&
-        (await C.evaluate(
-          `!document.querySelector('main ol button[aria-label^="Actions"]:not([aria-label^="Actions for note"]):not([aria-label^="Actions for event"])') && !document.querySelector('main ol [aria-label^="Edit "]')`,
-        )),
+        (await C.evaluate(`!document.querySelector('main ol [aria-label^="Edit "]')`)) &&
+        viewerItems === "Copy link",
+      viewerItems,
     );
 
     // 6-series. The series 5a made offline, checked once the viewer is in
@@ -511,9 +710,39 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
       const s = await splitOn(B);
       return splitDone(s) ? s : null;
     }, 30_000);
+    // The series is Los Angeles's 14:30; B's row shows that instant in B's own
+    // zone (5:30 PM in New York), so the label is computed, not assumed.
+    const splitDay = new Date(Date.parse(`${made.startsOn}T00:00:00Z`) + 14 * 86400000)
+      .toISOString()
+      .slice(0, 10);
+    const retimedLabel = await B.evaluate(
+      ([day]) => {
+        const wall = (t) => {
+          const p = Object.fromEntries(
+            new Intl.DateTimeFormat("en-US", {
+              timeZone: "America/Los_Angeles",
+              hourCycle: "h23",
+              year: "numeric",
+              month: "2-digit",
+              day: "2-digit",
+              hour: "2-digit",
+              minute: "2-digit",
+            })
+              .formatToParts(t)
+              .map((x) => [x.type, x.value]),
+          );
+          return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute);
+        };
+        const target = Date.parse(`${day}T14:30:00Z`);
+        let t = target;
+        for (let i = 0; i < 3; i++) t -= wall(t) - target;
+        return new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(t);
+      },
+      [splitDay],
+    );
     const retimed = await waits(
       B,
-      `${upcomingRow(splitId)}?.querySelector("[data-when]")?.textContent.includes("2:30")`,
+      `${upcomingRow(splitId)}?.querySelector("[data-when]")?.textContent.includes(${JSON.stringify(retimedLabel)})`,
     );
     const serverRows = psql(
       `SELECT json_agg(r) FROM (SELECT 'old' AS id, rule, NULL AS start_time, NULL::uuid AS series_id FROM appointment_series WHERE id = '${made.seriesId}'
@@ -524,35 +753,74 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
     await check(
       `series: "this and later" reaches the other member as the split (old series ended, ${moved.length} later visits moved, ids kept)`,
       !!split.ok && !!splitB && retimed && splitDone(splitServer),
-      splitB
+      splitB && retimed && splitDone(splitServer)
         ? `${Date.now() - tSplit} ms after the edit`
-        : `${JSON.stringify(split)}; B ${JSON.stringify(await splitOn(B))}; server ${JSON.stringify(splitServer)}; retimed ${retimed}`,
+        : `${JSON.stringify(split)}; B ${JSON.stringify(await splitOn(B))}; server ${JSON.stringify(splitServer)}; retimed ${retimed} (${retimedLabel})`,
     );
     seriesMs += Date.now() - tSeries;
     console.log(`  series: its steps added ${seriesMs} ms to the run`);
 
-    // 6b. The sync matrix: every synced table's row reaches the other device.
+    // 6b. The sync matrix: every synced table's row reaches the other device,
+    // each uploadable one written by the app's own writer (sync-writers.mjs).
     // care_recipient first (its one uploadable column), before the matrix's
-    // allergy clears "No known allergies" on the server.
+    // allergy clears "No known allergies".
     const recorded = recordedAt !== "";
-    await localWrite(A, [RECIPIENT_PATCH.write(matrix, recorded)]);
+    // The row as PowerSync stored it (`ps_data__<table>`'s JSON): every
+    // column the stream sent (or, for a local write, the device schema's).
+    const rowOn = async (page, table, id) => {
+      const [row] = await localRows(page, `SELECT data FROM "ps_data__${table}" WHERE id = ?`, [id]);
+      return row ? { id, ...JSON.parse(row.data) } : undefined;
+    };
+    const wctx = writerContext({ ...matrix, recorded });
+    const recipientWrite = await A.evaluate(writerCall("care_recipient", wctx));
     const patched = await until(async () => {
       const [row] = await localRows(B, RECIPIENT_PATCH.read(matrix).sql, RECIPIENT_PATCH.read(matrix).params);
       return row && !!row.recorded !== recorded;
     });
     await check(
-      "matrix: care_recipient (device patch) reaches the other member",
-      !!patched,
-      recorded ? "cleared No known allergies" : "recorded No known allergies",
+      `matrix: care_recipient (${SYNC_WRITERS.care_recipient.writer}) reaches the other member`,
+      !!recipientWrite.ok && !!patched,
+      `${recorded ? "cleared" : "recorded"} No known allergies: ${JSON.stringify(recipientWrite)}`,
     );
+    // The rest, with device A's uploads held (its web port's requests wait,
+    // PowerSync's stream stays up), so each row is read back as its writer
+    // left it before the server's copy replaces it.
+    await A.evaluate(() => window.caretookModules().then(() => true));
+    dA.proxy.hold(new URL(BASE).port);
     const t1 = Date.now();
-    await localWrite(
-      A,
-      SYNC_MATRIX.filter((r) => r.by === "device").map((r) => r.write(matrix)),
+    const writerRefusals = [];
+    const expectedRows = {};
+    let queuedAtRead = 0;
+    try {
+      // Each id goes into matrix.ids as its writer returns (a link with its
+      // producer), so a run that dies mid-loop still cleans up what it wrote (B-862).
+      for (const [table, w] of Object.entries(SYNC_WRITERS)) {
+        if (table === "care_recipient") continue;
+        if (w.by) {
+          if (wctx.ids[w.by]) wctx.ids[table] = writtenId(table, wctx.ids);
+        } else {
+          const result = await A.evaluate(writerCall(table, wctx));
+          if (!result?.ok) writerRefusals.push(`${table} (${w.writer}): ${JSON.stringify(result)}`);
+          wctx.ids[table] = writtenId(table, wctx.ids, result);
+        }
+        for (const [key, id] of Object.entries(matrixIds(wctx.ids))) if (id) matrix.ids[key] = id;
+      }
+      for (const table of Object.keys(SYNC_WRITERS))
+        if (table !== "care_recipient" && wctx.ids[table])
+          expectedRows[table] = await rowOn(A, table, wctx.ids[table]);
+      // Still queued: the rows read back are the writers', not the server's.
+      queuedAtRead = await queued(A);
+    } finally {
+      dA.proxy.release();
+    }
+    await check(
+      "matrix: every uploadable table's app writer accepts its row, read back before it uploads",
+      writerRefusals.length === 0 && queuedAtRead > 0,
+      `${queuedAtRead} queued when read; ${writerRefusals.join("; ")}`.slice(0, 800),
     );
     const rows = SYNC_MATRIX.filter((r) => r.by !== "patch").map((r) => ({
       ...r,
-      rowId: r.by === "device" ? r.id(matrix) : psql(r.idSql(matrix)),
+      rowId: r.by === "device" ? wctx.ids[r.table] : psql(r.idSql(matrix)),
     }));
     const holds = async (page, r) =>
       !!r.rowId &&
@@ -568,7 +836,7 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
     const missingA = await missingOn(A);
     for (const r of rows)
       await check(
-        `matrix: ${r.table} (${r.by === "device" ? "written on a device" : "server-written"}) is on both devices`,
+        `matrix: ${r.table} (${r.by === "device" ? `written by ${SYNC_WRITERS[r.table].writer}` : "server-written"}) is on both devices`,
         !missingB.includes(r.table) && !missingA.includes(r.table),
         [
           missingB.includes(r.table) && "not on the other member's device",
@@ -581,6 +849,109 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
     console.log(
       `  matrix: ${rows.length - missingB.length}/${rows.length} tables on the other device ${matrixMs} ms after the write`,
     );
+
+    // 6b'. Every column each table's stream sends matches on the other device
+    // (B-371): a device-written row as its app writer left it on device A (but
+    // the columns the server sets by design, SERVER_SET_COLUMNS), and a
+    // server-written row, and care_recipient's patch, as device A holds it.
+    const STREAMS = streamColumns(
+      readFileSync(new URL("../../powersync/sync-config.yaml", import.meta.url), "utf8"),
+    );
+    const t1c = Date.now();
+    const compared = [
+      ...rows.map((r) => ({ table: r.table, id: r.rowId, written: r.by === "device" ? r : null })),
+      { table: "care_recipient", id: matrix.recipientId, written: null },
+    ];
+    for (const r of compared) {
+      const columns = STREAMS.get(r.table) ?? [];
+      const skip = r.written ? { ...SERVER_SET_COLUMNS["*"], ...SERVER_SET_COLUMNS[r.table] } : {};
+      const expected = async () => (r.written ? expectedRows[r.table] : await rowOn(A, r.table, r.id));
+      let mismatches = ["not compared"];
+      await until(async () => {
+        mismatches = columnMismatches((await expected()) ?? {}, await rowOn(B, r.table, r.id), columns, skip);
+        return mismatches.length === 0;
+      }, 5_000);
+      const named = Object.keys(skip);
+      await check(
+        `columns: ${r.table}'s ${columns.length - named.length} streamed columns match on the other device${named.length ? ` (server-set: ${named.join(", ")})` : ""}`,
+        columns.length > 0 && mismatches.length === 0,
+        mismatches.join("; ").slice(0, 800),
+      );
+    }
+    console.log(`  columns: ${compared.length} rows compared in ${Date.now() - t1c} ms`);
+
+    // 6b''. A removed member's device (B-373): a fictional
+    // caretaker joins, syncs the group (the matrix's rows included), and the
+    // owner removes them through careGroup.removeMember; every row of the
+    // group, and the co-members' profiles, must leave their device. Their
+    // welcome is already opened, so signing in lands on the timeline.
+    const tRemoved = Date.now();
+    psql(`
+      WITH u AS (
+        INSERT INTO "user" (email, name, email_verified, preferences, created_by, updated_by)
+        VALUES ('${removedEmail}', 'RT Removed Tester', true,
+          '${JSON.stringify({ groupSetup: { [DEV_FAMILY]: { opened: true } } })}',
+          '${SYSTEM_USER}', '${SYSTEM_USER}')
+        RETURNING id
+      ), a AS (
+        INSERT INTO account (user_id, provider_id, account_id, password)
+        SELECT u.id, 'credential', u.id::text,
+          (SELECT a.password FROM account a JOIN "user" s ON s.id = a.user_id
+            WHERE s.email = 'member@example.com' AND a.provider_id = 'credential')
+        FROM u
+      )
+      INSERT INTO care_group_member (group_id, user_id, role, created_by, updated_by)
+      SELECT '${DEV_FAMILY}', u.id, 'caretaker', '${memberId}', '${memberId}' FROM u;`);
+    const removedId = userId(removedEmail);
+    const dD = await device("removed");
+    const D = dD.page;
+    await signIn(D, removedEmail);
+    // The group's rows on the device, per synced table, as PowerSync stores
+    // them (`ps_data__<table>`), and the co-members' profiles.
+    const groupRowsOn = async (page) => {
+      const counts = {};
+      for (const table of STREAMS.keys()) {
+        const where =
+          table === "care_group"
+            ? `json_extract(data, '$.id') = ?`
+            : table === "user"
+              ? `id <> ?`
+              : `json_extract(data, '$.group_id') = ?`;
+        const [row] = await localRows(page, `SELECT count(*) AS n FROM "ps_data__${table}" WHERE ${where}`, [
+          table === "user" ? removedId : DEV_FAMILY,
+        ]);
+        if (row.n > 0) counts[table] = row.n;
+      }
+      return counts;
+    };
+    const held = await until(async () => {
+      const counts = await groupRowsOn(D);
+      return (await localRows(D, `SELECT id FROM "ps_data__timeline_entry" WHERE id = ?`, [matrix.ids.entry]))
+        .length === 1 && counts.care_recipient_details
+        ? counts
+        : null;
+    }, 30_000);
+    await check(
+      "removed: a new caretaker's device holds the group's rows (the matrix's and the writers' details)",
+      !!held,
+      JSON.stringify(held ?? (await groupRowsOn(D))),
+    );
+    const removedStatus = await rpc(A, "careGroup/removeMember", { groupId: DEV_FAMILY, userId: removedId });
+    let stillHeld = {};
+    const gone = await until(async () => {
+      stillHeld = await groupRowsOn(D);
+      return Object.keys(stillHeld).length === 0;
+    }, 30_000);
+    await check(
+      "removed: after the owner removes them, their device holds none of the group's rows",
+      removedStatus === 200 && !!gone,
+      `removeMember ${removedStatus}; still on the device: ${JSON.stringify(stillHeld)}`,
+    );
+    console.log(
+      `  removed: ${Object.values(held ?? {}).reduce((a, b) => a + b, 0)} rows in ${Object.keys(held ?? {}).length} tables before, none left ${Date.now() - tRemoved} ms into the step`,
+    );
+    removedErrors.push(...dD.errors);
+    await dD.close();
 
     // 6c and 6d share one offline window (the caretaker's and the viewer's
     // devices), so their reconnects overlap: one PowerSync retry, not two.
@@ -607,7 +978,7 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
     // title back. Client-side navigation through the tab bar's Planner and
     // its Todos tab: no new page loads or sign-ins.
     const plannerTab = `document.querySelector('nav[data-tab-bar] a[href="/app/groups/${DEV_FAMILY}/planner"]')`;
-    const todosTab = `document.querySelector('main nav[aria-label="Planner or todos"] a[href="/app/groups/${DEV_FAMILY}/todos"]')`;
+    const todosTab = `document.querySelector('main nav[aria-label="Upcoming, past, todos or tags"] a[href="/app/groups/${DEV_FAMILY}/todos"]')`;
     const openTodos = async (page) => {
       await press(page, plannerTab);
       await wf(page, todosTab, 20_000);
@@ -697,6 +1068,19 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
       refusals.length > 0,
       `${refusals.length} logged`,
     );
+    // The refusal is kept and shown (B-285): the header's "N not
+    // saved" opens Settings → Changes not saved, which names the change and why.
+    const notSavedLink = `document.querySelector("header [data-not-saved-link]")`;
+    const refusedLine = `[...document.querySelectorAll("main [data-not-saved] [data-not-saved-text]")].find((p) => p.textContent.includes(${JSON.stringify(refusedTitle)}))`;
+    const linked = await waits(B, notSavedLink, 20_000);
+    if (linked) await press(B, notSavedLink);
+    const listed = linked && (await waits(B, refusedLine, 20_000));
+    const listedText = listed ? await B.evaluate(`${refusedLine}.textContent.trim()`) : "";
+    await check(
+      "refused: the header's “not saved” opens the list, which names the refused change and why",
+      listed && /wasn't saved: \S/.test(listedText),
+      linked ? listedText || "not listed" : "no “not saved” link in the header",
+    );
     const restored = await rpc(A, "careGroup/changeRole", {
       groupId: DEV_FAMILY,
       userId: caretakerId,
@@ -715,7 +1099,7 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
       60_000,
     );
     await check("todo: on reconnect the tick uploads, done by the viewer", doneBy === viewerId, doneBy);
-    const shown = await waits(A, `${doneLine}?.startsWith("Done by Dev Viewer")`, 20_000);
+    const shown = await waits(A, `${doneLine}?.startsWith("Done by Leo Martins")`, 20_000);
     await check(
       "todo: the member's list shows it done, with the done-by line",
       shown && (await A.evaluate(`${todoRow}?.dataset.todoState`)) === "done",
@@ -734,7 +1118,7 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
         : `device ${(await todoOn(C))?.title}, server ${serverTodoTitle}`,
     );
 
-    // 6e. A repeating todo (planner-2): viewer@ ticks this run's weekly todo
+    // 6e. A repeating todo: viewer@ ticks this run's weekly todo
     // offline; the device shows it done and its next one at once (the twin,
     // two uploads). On reconnect the server has it done and exactly one next,
     // with the device's id, and member@'s list shows both.
@@ -791,13 +1175,70 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
       `${Date.now() - t3} ms after reconnecting; viewer chain ${JSON.stringify(await chainOn(C))}`,
     );
 
+    // 6f. The rollup offline: viewer@ ticks their seeded
+    // last open subtask; the device shows it done and its parent still open
+    // (the rollup never completes one: one upload). On reconnect the server
+    // has the step done by the viewer and the parent still open.
+    const stepRow = `document.querySelector('main [data-todo="${viewerStep}"]')`;
+    const doneOn = async (page, id) =>
+      (await localRows(page, "SELECT done_at, done_by FROM todo WHERE id = ?", [id]))[0];
+    await wf(C, `${stepRow}?.querySelector("[data-todo-tick]")`, 20_000);
+    dC.offline(true);
+    await wf(C, `!window.caretookSync.powersync.currentStatus.connected`, 20_000);
+    await press(C, `${stepRow}.querySelector("[data-todo-tick]")`);
+    await wf(C, `${stepRow}?.querySelector("[data-todo-tick]")?.checked`);
+    const offStep = await doneOn(C, viewerStep);
+    const offParent = await doneOn(C, stepParent);
+    const stepQueued = await queued(C);
+    await check(
+      "subtasks: offline, the viewer ticks their last open subtask; it's done on the device, the parent stays open",
+      !!offStep?.done_at && offStep.done_by === viewerId && !offParent?.done_at && stepQueued === 1,
+      `step ${JSON.stringify(offStep)}, parent ${JSON.stringify(offParent)}, ${stepQueued} queued`,
+    );
+    dC.offline(false);
+    const t4 = Date.now();
+    const stepDoneBy = await waitForSql(
+      `SELECT coalesce(done_by::text, '') FROM todo WHERE id = '${viewerStep}'`,
+      (r) => r !== "",
+      60_000,
+    );
+    const stepSettled = await until(async () => (await queued(C)) === 0);
+    const parentServer = psql(`SELECT count(*) FROM todo WHERE id = '${stepParent}' AND done_at IS NOT NULL`);
+    await check(
+      "subtasks: on reconnect the server has the step done by the viewer and the parent still open; the queue empties",
+      stepDoneBy === viewerId && parentServer === "0" && !!stepSettled,
+      `${stepDoneBy}, parent done on the server: ${parentServer}, ${Date.now() - t4} ms after reconnecting`,
+    );
+
     // 7. Tidy up, then sign-out wipes the device.
     psql(`UPDATE timeline_entry SET deleted_at = now() WHERE details->>'name' = '${offName}'`);
     await wf(A, `!${rowWith(offName)}`, 15_000);
+
+    // 6z. One member chooses an avatar; the other's device receives the two ids.
+    await A.goto("/app/settings/account");
+    const avatarCard = A.getByRole("region", { name: "Avatar" });
+    await avatarCard
+      .getByRole("radiogroup", { name: "Color" })
+      .getByRole("radio", { name: "Jade" })
+      .check({ force: true });
+    await avatarCard
+      .getByRole("radiogroup", { name: "Icon" })
+      .getByRole("radio", { name: "Bird" })
+      .check({ force: true });
+    await avatarCard.getByRole("button", { name: "Save" }).click();
+    await avatarCard.getByText("Saved.").waitFor();
+    const look = await until(async () => {
+      const [row] = await localRows(B, `SELECT avatar_color, avatar_icon FROM "user" WHERE id = ?`, [
+        memberId,
+      ]);
+      return row?.avatar_color === "jade" && row?.avatar_icon === "bird" ? row : null;
+    });
+    await check("avatar: the other member's device receives the choice", !!look, JSON.stringify(look));
+
     await signOut(A);
     await wf(A, `location.pathname === "/sign-in"`, 15_000);
     // The file stays, vacuumed: none of the care data is left in its bytes.
-    const left = await A.evaluate(localCopyHolds("Grandma Pat"));
+    const left = await A.evaluate(localCopyHolds("Grandma Edie"));
     await check(
       "sign-out: lands on sign-in, and the local database is wiped",
       left === "clean" || left === "no file",
@@ -807,33 +1248,104 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
     await wf(A, `location.pathname === "/sign-in"`, 15_000);
     await check("sign-out: /app needs signing in again", true);
 
-    const errors = [dA, dB, dC].flatMap((d) => d.errors).filter((e) => !NOISE.test(e));
+    // 8. Nothing else went unsaved (B-288): every replay and
+    // follow-up of the run was applied, so each device's "not saved" list
+    // holds only the change the test forced the server to refuse.
+    const unsaved = async (page) =>
+      (await localRows(page, "SELECT table_name, row_id, op FROM unsaved_change ORDER BY recorded_at")).map(
+        (r) => `${r.table_name}:${r.row_id}:${r.op}`,
+      );
+    const lists = { B: await unsaved(B), C: await unsaved(C) };
+    await check(
+      "not saved: each device lists only the change it was forced to have refused",
+      JSON.stringify(lists) ===
+        JSON.stringify({ B: [`timeline_entry:${matrix.ids.entry}:PATCH`], C: [`todo:${viewerTodo}:PATCH`] }),
+      JSON.stringify(lists),
+    );
+
+    const errors = [...[dA, dB, dC].flatMap((d) => d.errors), ...removedErrors].filter((e) => !NOISE.test(e));
     await check(
       "no console errors or warnings",
       errors.length === 0,
       errors.slice(0, 5).join(" | ").slice(0, 800),
     );
   } finally {
+    // A refused statement (psql prints its error) mustn't skip the ones after it.
+    const tidy = (sql) => {
+      try {
+        psql(sql);
+      } catch {
+        // Best effort.
+      }
+    };
     try {
-      if (viewerTodo) psql(reopenViewerTodoSql);
-      psql(
+      if (viewerTodo) tidy(reopenViewerTodoSql);
+      if (viewerStep) tidy(reopenStepSql);
+      tidy(`UPDATE "user" SET avatar_color = NULL, avatar_icon = NULL WHERE id = '${memberId}'`);
+      tidy(
         `UPDATE timeline_entry SET deleted_at = now() WHERE details->>'name' LIKE '${tag}%' AND deleted_at IS NULL`,
       );
-      psql(
+      tidy(
         `UPDATE timeline_entry SET deleted_at = now() WHERE title LIKE '${tag} via%' AND deleted_at IS NULL`,
       );
-      psql(`DELETE FROM oauth_client WHERE name = 'Claude ${tag}'`);
-      psql(cleanupSql(matrix, recordedAt));
-      psql(
+      tidy(`DELETE FROM oauth_client WHERE name = 'Claude ${tag}'`);
+      tidy(`DELETE FROM "user" WHERE email = '${removedEmail}'`);
+      // A run that died with device A's uploads queued: let them land first,
+      // so no matrix row reaches the server after its cleanup (B-862).
+      // (A page with no database open has nothing to wait for.)
+      await until(
+        () =>
+          queued(A).then(
+            (n) => n === 0,
+            () => true,
+          ),
+        10_000,
+      );
+      tidy(cleanupSql(matrix, recordedAt));
+      // And by the run's tag, for a row whose writer died before giving its id.
+      tidy(
+        [
+          ["provider", "name"],
+          ["medication", "name"],
+          ["medication_pass", "name"],
+          ["recipient_allergy", "substance"],
+          ["care_period", "label"],
+          ["recipient_condition", "name"],
+          ["timeline_entry", "title"],
+        ]
+          .map(
+            ([t, c]) =>
+              `UPDATE ${t} SET deleted_at = now() WHERE group_id = '${DEV_FAMILY}' AND ${c} LIKE '${tag} matrix%' AND deleted_at IS NULL`,
+          )
+          .concat(
+            `DELETE FROM record_tag WHERE tag_id IN (SELECT id FROM tag WHERE group_id = '${DEV_FAMILY}' AND name LIKE '${tag} matrix%')`,
+            `DELETE FROM tag WHERE group_id = '${DEV_FAMILY}' AND name LIKE '${tag} matrix%'`,
+          )
+          .join(";\n"),
+      );
+      // The run's symptom names in the catalog (rows are never soft-deleted), any case. Entries are
+      // found by the type too: a deleted one keeps its type but has lost its name (details are scrubbed).
+      const tagTypes = `symptom_type WHERE group_id = '${DEV_FAMILY}' AND name ILIKE '${tag}%'`;
+      tidy(
+        `UPDATE timeline_entry SET deleted_at = coalesce(deleted_at, now()), symptom_type_id = NULL WHERE group_id = '${DEV_FAMILY}' AND (details->>'name' ILIKE '${tag}%' OR symptom_type_id IN (SELECT id FROM ${tagTypes}));
+         DELETE FROM ${tagTypes}`,
+      );
+      // 3a''s tag and its link (tags are never soft-deleted).
+      tidy(
+        `DELETE FROM record_tag WHERE tag_id IN (SELECT id FROM tag WHERE group_id = '${DEV_FAMILY}' AND name ILIKE '${tag} same tag');
+         DELETE FROM tag WHERE group_id = '${DEV_FAMILY}' AND name ILIKE '${tag} same tag'`,
+      );
+      tidy(writerCleanupSql({ timeline_entry: matrix.ids.entry }));
+      tidy(
         `UPDATE timeline_entry SET deleted_at = now() WHERE title LIKE '${tag} resched%' AND deleted_at IS NULL`,
       );
       // The series and its visits (both halves of the split).
-      psql(
+      tidy(
         `UPDATE timeline_entry SET deleted_at = now() WHERE title LIKE '${tag} series%' AND deleted_at IS NULL;
          UPDATE appointment_series SET deleted_at = now() WHERE title LIKE '${tag} series%' AND deleted_at IS NULL`,
       );
-      psql(`UPDATE todo SET deleted_at = now() WHERE title LIKE '${tag}%' AND deleted_at IS NULL`);
-      psql(
+      tidy(`UPDATE todo SET deleted_at = now() WHERE title LIKE '${tag}%' AND deleted_at IS NULL`);
+      tidy(
         `UPDATE care_group_member SET role = 'caretaker' WHERE group_id = '${DEV_FAMILY}' AND user_id = '${caretakerId}' AND role <> 'caretaker'`,
       );
     } catch {

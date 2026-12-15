@@ -1,8 +1,8 @@
-import type { AppError, AuthUser, ConnectorScope, GroupRoleName } from "@caretook/data";
+import type { AppError, AuthUser, ConnectorScope, GroupRoleName, VerifiedGroup } from "@caretook/data";
 
 import { z } from "zod";
 
-// The connector tools (connectors PRD): each one a name, a description the
+// The connector tools: each one a name, a description the
 // model reads, the scope it needs, its input as a Zod schema (sent to the
 // client as JSON Schema), MCP's annotations, and a handler over the
 // services. `groupId` always comes from the grant (the context), never from
@@ -14,11 +14,15 @@ export type ToolContext = {
   groupId: string;
   role: GroupRoleName;
   scope: ConnectorScope;
+  /** The group's read-only setting is what stops this connection writing (never a read grant). */
+  readOnlyByOwner?: boolean;
   clientName: string;
   /** The server's clock, for defaults such as "the last 90 days". */
   now: Date;
   /** Our public origin ("https://caretook.com"), for links to what a write made. */
   origin?: string;
+  /** Every group the connection reaches, as verified for this call (for `list_groups`). */
+  connectionGroups?: readonly VerifiedGroup[];
 };
 
 /** A tool's answer: a short text rendering for the model, and the same as data. */
@@ -41,6 +45,12 @@ export type Tool<I extends z.ZodType = z.ZodType> = {
   scope: ConnectorScope;
   input: I;
   annotations: ToolAnnotations;
+  /**
+   * Answers for the whole connection, not one group: it takes no `group`
+   * (left out of its schema, ignored if sent), and a call stamps no grant's
+   * last use, so no group's owner learns of it.
+   */
+  acrossGroups?: true;
   handler: (input: z.output<I>, ctx: ToolContext) => Promise<ToolOutput | AppError>;
 };
 

@@ -1,16 +1,13 @@
-import type { AuthUser } from "@caretook/data";
-
 import { userModel, isError, SYSTEM_USER } from "@caretook/data";
 import { setBackgroundRunner, sharedMemorySender } from "@caretook/notifications";
-import { createRouterClient, ORPCError } from "@orpc/server";
+import { ORPCError } from "@orpc/server";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createGroup, createUser } from "../../../data/test/fixtures";
-import { router } from "..";
+import { clientFor, codesOf } from "../testing";
 
-// Invite links and join requests (invites slice 4) through the router, with the memory sender.
+// Invite links and join requests through the router, with the memory sender.
 
-const clientFor = (authUser: AuthUser | null) => createRouterClient(router, { context: { authUser } });
 const anonymous = clientFor(null);
 
 const pending: Promise<unknown>[] = [];
@@ -20,17 +17,6 @@ afterAll(() => setBackgroundRunner(null));
 const mailTo = async (to: string) => {
   while (pending.length) await Promise.allSettled(pending.splice(0));
   return sharedMemorySender().sent.filter((m) => m.to === to);
-};
-
-const codeOf = async (call: Promise<unknown>) => {
-  try {
-    await call;
-    return "ok";
-  } catch (e) {
-    if (e instanceof ORPCError)
-      return `${e.code}:${String((e.data as { code?: string } | undefined)?.code ?? "")}`;
-    throw e;
-  }
 };
 
 /** Refused, or answered with nothing: either way, no group data. */
@@ -79,13 +65,13 @@ describe("invite links", () => {
 
     for (const role of ["owner", "admin"]) {
       expect(
-        await codeOf(s.owner.api.invite.createLink({ groupId: s.groupId, role: role as "viewer" })),
+        await codesOf(s.owner.api.invite.createLink({ groupId: s.groupId, role: role as "viewer" })),
       ).toMatch(/^BAD_REQUEST/);
     }
     expect(
-      await codeOf(s.owner.api.invite.createLink({ groupId: s.groupId, role: "viewer", expiresInDays: 91 })),
+      await codesOf(s.owner.api.invite.createLink({ groupId: s.groupId, role: "viewer", expiresInDays: 91 })),
     ).toMatch(/^BAD_REQUEST/);
-    expect(await codeOf(s.viewer.api.invite.createLink({ groupId: s.groupId, role: "viewer" }))).toBe(
+    expect(await codesOf(s.viewer.api.invite.createLink({ groupId: s.groupId, role: "viewer" }))).toBe(
       "FORBIDDEN:",
     );
 
@@ -102,9 +88,9 @@ describe("invite links", () => {
     const s = await setup();
     const made = await s.owner.api.invite.createLink({ groupId: s.groupId, role: "viewer" });
     expect((await s.admin.api.invite.copyLink({ id: made.invite.id })).token).toBe(made.token);
-    expect(await codeOf(s.viewer.api.invite.copyLink({ id: made.invite.id }))).toMatch(/^NOT_FOUND/);
+    expect(await codesOf(s.viewer.api.invite.copyLink({ id: made.invite.id }))).toMatch(/^NOT_FOUND/);
     await s.admin.api.invite.revoke({ id: made.invite.id });
-    expect(await codeOf(s.owner.api.invite.copyLink({ id: made.invite.id }))).toBe(
+    expect(await codesOf(s.owner.api.invite.copyLink({ id: made.invite.id }))).toBe(
       "CONFLICT:careGroupInviteService:linkInactive",
     );
     expect(await s.owner.api.invite.listLinks({ groupId: s.groupId })).toEqual([]);
@@ -118,7 +104,7 @@ describe("invite links", () => {
       kind: "link",
       email: null,
       role: "viewer",
-      groupName: "Pat Example",
+      groupName: "Edith Example",
     });
   });
 });
@@ -133,6 +119,7 @@ describe("signing up through a link", () => {
       name: "Robin",
       email,
       password: "a long enough passphrase",
+      legal: true,
     });
     expect(res).toEqual({ email, verified: false });
     const user = await userModel.getWhole({
@@ -147,8 +134,46 @@ describe("signing up through a link", () => {
       name: "Someone else",
       email: s.viewer.user.email,
       password: "a long enough passphrase",
+      legal: true,
     });
     expect(again).toEqual({ email: s.viewer.user.email, verified: false });
+  });
+
+  it("a sign-up that used up the link still reaches the consent form, for that person only", async () => {
+    const s = await setup();
+    const made = await s.owner.api.invite.createLink({ groupId: s.groupId, role: "viewer", maxUses: 1 });
+    const email = `jr-last-${randomUUID().slice(0, 8)}@example.com`;
+    await anonymous.invite.signUp({
+      token: made.token,
+      name: "Robin",
+      email,
+      password: "a long enough passphrase",
+      legal: true,
+    });
+    const user = await userModel.getWhole({
+      authUser: SYSTEM_USER,
+      filter: { email: { type: "eq", value: email } },
+    });
+    if (isError(user) || !user) throw new Error("no user");
+    // Verified and signed in, they load the invite page again.
+    const robin = clientFor({ id: user.id, roleNames: user.roleNames });
+    expect(await robin.invite.preview({ token: made.token })).toMatchObject({
+      state: "usable",
+      kind: "link",
+      role: "viewer",
+    });
+    // Everyone else sees a used-up link and nothing of the group.
+    const other = await joinerClient("jr-other");
+    expect(await anonymous.invite.preview({ token: made.token })).toEqual({ state: "usedUp" });
+    expect(await other.api.invite.preview({ token: made.token })).toEqual({ state: "usedUp" });
+
+    expect(await robin.invite.accept({ token: made.token, consent: true })).toMatchObject({
+      status: "requested",
+      groupId: s.groupId,
+    });
+    expect(await codesOf(other.api.invite.accept({ token: made.token, consent: true, legal: true }))).toBe(
+      "CONFLICT:careGroupInviteService:unusable",
+    );
   });
 });
 
@@ -157,7 +182,7 @@ describe("join requests", () => {
     const s = await setup();
     const made = await s.owner.api.invite.createLink({ groupId: s.groupId, role: "viewer" });
     const joiner = await joinerClient("jr-joiner");
-    const res = await joiner.api.invite.accept({ token: made.token, consent: true });
+    const res = await joiner.api.invite.accept({ token: made.token, consent: true, legal: true });
     return { ...s, joiner, res, link: made };
   };
 
@@ -167,7 +192,7 @@ describe("join requests", () => {
     for (const manager of [s.owner, s.admin]) {
       const mail = (await mailTo(manager.user.email)).filter((m) => m.name === "joinRequested");
       expect(mail).toHaveLength(1);
-      expect(mail[0]?.subject).toBe("jr-joiner asked to join Pat Example's care group");
+      expect(mail[0]?.subject).toBe("jr-joiner asked to join Edith Example's care group");
       expect(mail[0]?.text).toContain(`/app/groups/${s.groupId}/settings/members`);
     }
     expect((await mailTo(s.viewer.user.email)).filter((m) => m.name === "joinRequested")).toHaveLength(0);
@@ -177,21 +202,21 @@ describe("join requests", () => {
     expect(await nothingOr(s.joiner.api.careGroup.members({ groupId: s.groupId }))).toBe(true);
 
     // Asking twice: one request, one email each.
-    await s.joiner.api.invite.accept({ token: s.link.token, consent: true });
+    await s.joiner.api.invite.accept({ token: s.link.token, consent: true, legal: true });
     expect((await mailTo(s.owner.user.email)).filter((m) => m.name === "joinRequested")).toHaveLength(1);
 
     const mine = await s.joiner.api.joinRequest.mine();
-    expect(mine).toMatchObject([{ groupId: s.groupId, status: "pending", groupName: "Pat Example" }]);
+    expect(mine).toMatchObject([{ groupId: s.groupId, status: "pending", groupName: "Edith Example" }]);
     const list = await s.admin.api.joinRequest.list({ groupId: s.groupId });
     expect(list).toMatchObject([{ name: "jr-joiner", email: s.joiner.user.email, role: "viewer" }]);
-    expect(await codeOf(s.viewer.api.joinRequest.list({ groupId: s.groupId }))).toBe("FORBIDDEN:");
+    expect(await codesOf(s.viewer.api.joinRequest.list({ groupId: s.groupId }))).toBe("FORBIDDEN:");
   });
 
   it("approving makes them a member and emails them; declining emails them", async () => {
     const s = await asked();
     const [request] = await s.owner.api.joinRequest.list({ groupId: s.groupId });
     if (!request) throw new Error("no request");
-    expect(await codeOf(s.viewer.api.joinRequest.approve({ id: request.id }))).toBe(
+    expect(await codesOf(s.viewer.api.joinRequest.approve({ id: request.id }))).toBe(
       "FORBIDDEN:joinRequestService:notAllowed",
     );
     expect(await s.admin.api.joinRequest.approve({ id: request.id })).toEqual({

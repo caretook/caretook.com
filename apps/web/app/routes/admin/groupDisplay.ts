@@ -1,23 +1,19 @@
-import type { StaffSettableGroupRole } from "@caretook/data/schema";
+import type { StaffSettableGroupRole } from "@caretook/data/domain";
+import { STAFF_SETTABLE_GROUP_ROLES } from "@caretook/data/domain";
 
-import { STAFF_SETTABLE_GROUP_ROLES } from "@caretook/data/schema";
-
-// How care groups read in /admin (admin slice 4): the Groups list and a
+// How care groups read in /admin: the Groups list and a
 // group's page. Pure, tested.
 
 type GroupRoleName = "owner" | StaffSettableGroupRole;
 
-export const GROUP_ROLE_LABELS: Record<GroupRoleName, string> = {
-  owner: "Owner",
-  admin: "Admin",
-  caretaker: "Caretaker",
-  viewer: "Viewer",
-};
-
-const ROLE_ORDER: readonly GroupRoleName[] = ["owner", "admin", "caretaker", "viewer"];
-
-/** A role's label; an unknown role reads as it is. */
-export const groupRoleLabel = (role: string) => GROUP_ROLE_LABELS[role as GroupRoleName] ?? role;
+const ROLE_ORDER: readonly GroupRoleName[] = [
+  "owner",
+  "admin",
+  "caretaker",
+  "viewer",
+  "easy_helper",
+  "easy_viewer",
+];
 
 type Person = { name: string | null; email: string };
 

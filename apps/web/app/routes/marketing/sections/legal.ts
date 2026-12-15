@@ -1,3 +1,5 @@
+import type { Language } from "@caretook/data/language";
+
 import type { PageMeta } from "./types";
 
 /**
@@ -21,6 +23,8 @@ export type LegalSection = {
   summary: string;
   /** The formal text below the summary. */
   formal: LegalBlock[];
+  /** A section to act on: the page sets it on a tinted card. */
+  callout?: boolean;
 };
 
 export type LegalPageContent = {
@@ -29,7 +33,7 @@ export type LegalPageContent = {
   heading: string;
   /** ISO date (`YYYY-MM-DD`) of the last change to the text. */
   lastUpdated: string;
-  /** True until legal review: the page shows the DRAFT banner. */
+  /** True while the text isn't final: the page shows the DRAFT banner. */
   draft: boolean;
   /** Paragraphs before the sections. */
   intro: string[];
@@ -38,6 +42,10 @@ export type LegalPageContent = {
 
 /** Pages with at least this many sections get a table of contents. */
 export const TOC_MIN_SECTIONS = 4;
+
+/** A words string with its `{name}` slots filled in. */
+export const fillWords = (words: string, values: Record<string, string>): string =>
+  words.replace(/\{(\w+)\}/g, (slot, name: string) => values[name] ?? slot);
 
 export type InlinePart = string | { text: string; href: string };
 
@@ -57,9 +65,9 @@ export function inlineParts(text: string): InlinePart[] {
   return parts;
 }
 
-/** "2026-11-18" → "November 18, 2026" (UTC, so prerender and the browser agree). */
-export function formatLegalDate(iso: string): string {
-  return new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", {
+/** "2026-11-18" → "November 18, 2026" or "18 de noviembre de 2026" (UTC, so prerender and the browser agree). */
+export function formatLegalDate(iso: string, language: Language = "en"): string {
+  return new Date(`${iso}T00:00:00Z`).toLocaleDateString(language === "en" ? "en-US" : language, {
     year: "numeric",
     month: "long",
     day: "numeric",

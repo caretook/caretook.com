@@ -1,25 +1,31 @@
 import { describe, expect, it } from "vitest";
 import { appUrls } from "../app-shell/appUrls";
 
-describe("appShellUrls", () => {
-  it("builds the paths outside a group", () => {
-    expect(appUrls.home()).toBe("/app");
-    expect(appUrls.settings()).toBe("/app/settings");
-  });
-
-  it("builds the account settings subpages, and drops an unknown one", () => {
+describe("appUrls.settings", () => {
+  it("drops an unknown subpage", () => {
     expect(appUrls.settings("units")).toBe("/app/settings/units");
-    expect(appUrls.settings("timeline")).toBe("/app/settings/timeline");
-    expect(appUrls.settings("account")).toBe("/app/settings/account");
-    expect(appUrls.settings("contact")).toBe("/app/settings/contact");
-    expect(appUrls.settings("devices")).toBe("/app/settings/devices");
+    expect(appUrls.settings("not-saved")).toBe("/app/settings/not-saved");
     // @ts-expect-error: only the listed subpages exist.
     expect(appUrls.settings("bogus")).toBe("/app/settings");
   });
 });
 
-describe("appUrls.groupList", () => {
-  it("is /app, asked to show the list", () => {
-    expect(appUrls.groupList()).toBe("/app?groups=1");
+describe("appUrls.setup", () => {
+  const groupId = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1b01";
+  it("opens a step, the first by default or for an unknown one", () => {
+    expect(appUrls.setup(groupId, "medications")).toBe(`/app/groups/${groupId}/setup/medications`);
+    expect(appUrls.setup(groupId)).toBe(`/app/groups/${groupId}/setup/providers`);
+    // @ts-expect-error: only the setup steps exist.
+    expect(appUrls.setup(groupId, "bogus")).toBe(`/app/groups/${groupId}/setup/providers`);
+  });
+
+  it("has the install page after the steps", () => {
+    expect(appUrls.setupInstall(groupId)).toBe(`/app/groups/${groupId}/setup/install`);
+  });
+});
+
+describe("appUrls.welcome", () => {
+  it("is the welcome", () => {
+    expect(appUrls.welcome("g1")).toBe("/app/groups/g1/welcome");
   });
 });

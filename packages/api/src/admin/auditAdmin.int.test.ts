@@ -1,19 +1,14 @@
-import type { AuthUser } from "@caretook/data";
-
 import { adminAuditService, isError } from "@caretook/data";
-import { createRouterClient } from "@orpc/server";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { createUser } from "../../../data/test/fixtures";
-import { router } from "..";
+import { createGroup, createUser } from "../../../data/test/fixtures";
 import { AUDIT_PAGE_SIZE } from "./auditAdmin";
+import { clientFor } from "../testing";
 
 // `admin.audit.list` as /admin/audit's loader and the account and group
 // pages call it (admin.mjs steps 2 and 5, moved): a target by id or by part
 // of an email, pages of 50 newest first, and the actor filter's choices.
 // The filters by actor, action and day are in staffAdmin.int.test.ts.
-
-const clientFor = (authUser: AuthUser) => createRouterClient(router, { context: { authUser } });
 
 const record = async (entry: Parameters<typeof adminAuditService.record>[1]) => {
   const res = await adminAuditService.record(undefined, entry);
@@ -67,5 +62,28 @@ describe("admin.audit.list for the pages", () => {
     expect(second.entries).toHaveLength(3);
     const ids = new Set(first.entries.map((e) => e.id));
     expect(second.entries.some((e) => ids.has(e.id))).toBe(false);
+  });
+});
+
+describe("staff views on the log", () => {
+  it("lists a page view and a search as soon as the call returns, the search with its text", async () => {
+    const support = await createUser("audit-views-support", "support");
+    const tag = randomUUID().slice(0, 8);
+    const owner = await createUser(`audit-viewed-${tag}`);
+    const { group } = await createGroup(owner, []);
+    const api = clientFor(support.ctx.authUser);
+
+    await api.admin.users.get({ userId: owner.user.id });
+    await api.admin.groups.get({ id: group.id });
+    await api.admin.users.search({ q: `viewed-${tag}` });
+
+    const listed = await api.admin.audit.list({ actorId: support.user.id });
+    expect(listed.entries.map((e) => e.action).sort()).toEqual(["group.view", "user.search", "user.view"]);
+    expect(listed.entries.find((e) => e.action === "user.view")?.targetUser?.id).toBe(owner.user.id);
+    expect(listed.entries.find((e) => e.action === "group.view")?.targetGroup?.id).toBe(group.id);
+    expect(listed.entries.find((e) => e.action === "user.search")?.changes).toEqual({
+      query: [`viewed-${tag}`, `viewed-${tag}`],
+    });
+    expect((await api.admin.audit.list({ action: "user.search", actorId: support.user.id })).count).toBe(1);
   });
 });

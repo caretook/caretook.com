@@ -4,48 +4,83 @@ import type { ActionResult } from "~/lib/core/api";
 import type { StatusIntent } from "~/lib/medications/medicationStatusForm";
 import type { LocalMedication } from "~/lib/medications/medications.sync";
 
-import { Ban, CircleCheck, Ellipsis, RotateCcw, Trash2 } from "lucide-react";
+import { Ban, CircleCheck, Ellipsis, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useFetcher } from "react-router";
-import { MEDICATION_LIMITS, MEDICATION_STOP_REASONS } from "@caretook/data/schema";
-import { ChoiceGroup, ConfirmDialog, Field, Menu, SEPARATOR } from "~/components/ui";
-import { medicationTitle, STOP_REASON_LABELS, stoppedText } from "~/lib/medications/medicationDisplay";
+import { common, labelWords, medicationPages, medications } from "@caretook/data/i18n";
+import { stopReason } from "@caretook/data/labels/medications";
+import {
+  MEDICATION_LIMITS,
+  MEDICATION_STOP_REASONS,
+  medicationTitle,
+  stoppedText,
+} from "@caretook/data/schema";
+import {
+  Button,
+  ChoiceGroup,
+  ConfirmDialog,
+  Field,
+  Menu,
+  Message,
+  Notice,
+  SEPARATOR,
+  TITLE_SECTION,
+} from "~/components/ui";
+import { useManageTags } from "~/components/tags";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { STATUS_FIELD } from "~/lib/medications/medicationStatusForm";
-import { dayInZone } from "~/lib/medications/medications.sync";
+import { dayInZone } from "@caretook/data/domain";
 
 type Dialog = Exclude<StatusIntent, "restart">;
-
-const REASON_OPTIONS = MEDICATION_STOP_REASONS.map((r) => ({ value: r, label: STOP_REASON_LABELS[r] }));
 
 const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 /**
  * A medication's status actions, for writers: Mark completed and Discontinue
  * (a current one), Restart (a stopped one), and Delete. Completing and
- * deleting ask first; Discontinue asks why (required), with an optional note
+ * deleting ask first (Delete with a big warning: it erases its history's
+ * wording for everyone, and its Undo is this device's only, until a reload);
+ * Discontinue asks why (required), with an optional note
  * and the day it stopped (today in the recipient's zone unless changed);
  * Restart goes ahead. Each posts to the route it's on (its clientAction
  * makes the device write, `statusRequestFromForm`), `onSubmit` hears of
- * each one as it's sent, and `onDone` of each write that went through.
+ * each one as it's sent, `onDone` of each write that went through and
+ * `onRefused` of each that didn't.
  * (`onDone` can miss a Delete: the live row may show it deleted, and its
  * caller hide these actions, before the write's result arrives.)
  *
  * `layout` "menu" is a ⋯ menu (the medication page's header); "buttons" is a
- * row of buttons under the current status (the edit sheet).
+ * row of buttons under the current status (the edit sheet). The menu leads
+ * with `editHref` (Edit, a link with `editState` as its history state) and
+ * `manageTags` (Manage tags, for whoever may tag it, with its picker sheet),
+ * each only when given.
  */
 export function MedicationStatusActions({
   medication,
   recipientTimeZone,
   layout,
+  editHref,
+  editState,
+  manageTags = false,
   onSubmit,
   onDone,
+  onRefused,
 }: {
   medication: LocalMedication;
   recipientTimeZone: string | null;
   layout: "menu" | "buttons";
+  editHref?: string;
+  editState?: unknown;
+  manageTags?: boolean;
   onSubmit?: (intent: StatusIntent) => void;
   onDone?: (intent: StatusIntent) => void;
+  onRefused?: (intent: StatusIntent) => void;
 }) {
+  const t = useText(medications);
+  const pages = useText(medicationPages);
+  const commonText = useText(common);
+  const words = useWords();
   const fetcher = useFetcher<ActionResult>();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [reason, setReason] = useState<MedicationStopReason | "">("");
@@ -76,12 +111,12 @@ export function MedicationStatusActions({
     void fetcher.submit({ [STATUS_FIELD.intent]: intent, ...fields }, { method: "post" });
   };
 
-  // A write that went through is reported once; a refusal stays in its dialog, with its message.
+  // Each answer is reported once; a refusal also stays in its dialog, with its message.
   useEffect(() => {
-    if (fetcher.state !== "idle" || !fetcher.data?.ok || handled.current === fetcher.data) return;
+    if (fetcher.state !== "idle" || !fetcher.data || handled.current === fetcher.data) return;
     handled.current = fetcher.data;
-    if (sent.current) onDone?.(sent.current);
-  }, [fetcher.state, fetcher.data, onDone]);
+    if (sent.current) (fetcher.data.ok ? onDone : onRefused)?.(sent.current);
+  }, [fetcher.state, fetcher.data, onDone, onRefused]);
 
   const result = fetcher.state === "idle" ? fetcher.data : undefined;
   // The dialog closes once its write goes through (opening one clears the last result).
@@ -92,27 +127,46 @@ export function MedicationStatusActions({
   const otherError = refusal && !reasonError ? (refusal.issues[0]?.message ?? refusal.error) : null;
   const busy = fetcher.state !== "idle";
 
+  const manage = useManageTags({
+    target: "medication",
+    recordId: medication.id,
+    label: title,
+    createdBy: medication.createdBy,
+  });
   const items: MenuEntry[] = [
+    layout === "menu" &&
+      !!editHref && {
+        id: "edit",
+        label: commonText("actions.edit"),
+        icon: Pencil,
+        href: editHref,
+        state: editState,
+      },
+    layout === "menu" && manageTags && manage.item,
     current && {
       id: "complete",
-      label: "Mark completed",
+      label: t("status.complete"),
       icon: CircleCheck,
       onAction: () => open("complete"),
     },
-    current && { id: "discontinue", label: "Discontinue…", icon: Ban, onAction: () => open("discontinue") },
-    !current && { id: "restart", label: "Restart", icon: RotateCcw, onAction: restart },
+    current && {
+      id: "discontinue",
+      label: t("status.discontinueMenu"),
+      icon: Ban,
+      onAction: () => open("discontinue"),
+    },
+    !current && { id: "restart", label: t("status.restart"), icon: RotateCcw, onAction: restart },
     SEPARATOR,
-    { id: "remove", label: "Delete", icon: Trash2, tone: "danger", onAction: () => open("remove") },
+    { id: "remove", label: t("status.delete"), icon: Trash2, tone: "danger", onAction: () => open("remove") },
   ];
 
-  const stopDay = (
-    <Field label="Stopped on">
+  const stopDay = (label: string) => (
+    <Field label={label} kind="input" required>
       {(control) => (
         <input
           {...control}
           type="date"
           name={STATUS_FIELD.stoppedOn}
-          className="input w-full"
           value={stoppedOn}
           onChange={(e) => setStoppedOn(e.target.value)}
         />
@@ -124,78 +178,73 @@ export function MedicationStatusActions({
     <>
       {layout === "menu" ? (
         <Menu
-          label={`Actions for ${title}`}
+          label={t("status.actions", { medication: title })}
           items={items}
-          className="btn btn-ghost btn-sm btn-square shrink-0"
+          variant="ghost"
+          size="sm"
+          shape="square"
+          className="shrink-0"
         >
           <Ellipsis className="size-4" aria-hidden="true" />
         </Menu>
       ) : (
         <section aria-labelledby="medication-status-heading" className="space-y-2" data-status-actions>
-          <h3 id="medication-status-heading" className="font-semibold">
-            Status
+          <h3 id="medication-status-heading" className={TITLE_SECTION}>
+            {t("status.title")}
           </h3>
-          <p className="text-base-content/70 text-sm" data-status-now>
-            {stoppedText(medication) ?? "Current: taken now"}
+          <p className="text-muted text-sm" data-status-now>
+            {stoppedText(medication, undefined, words) ?? t("status.now")}
           </p>
           <div className="flex flex-wrap gap-2">
             {current ? (
               <>
-                <button type="button" className="btn btn-sm" onClick={() => open("complete")}>
-                  <CircleCheck className="size-4" aria-hidden="true" />
-                  Mark completed
-                </button>
-                <button type="button" className="btn btn-sm" onClick={() => open("discontinue")}>
-                  <Ban className="size-4" aria-hidden="true" />
-                  Discontinue…
-                </button>
+                <Button size="sm" icon={CircleCheck} onClick={() => open("complete")}>
+                  {t("status.complete")}
+                </Button>
+                <Button size="sm" icon={Ban} onClick={() => open("discontinue")}>
+                  {t("status.discontinueMenu")}
+                </Button>
               </>
             ) : (
-              <button type="button" className="btn btn-sm" disabled={busy} onClick={restart}>
-                <RotateCcw className="size-4" aria-hidden="true" />
-                Restart
-              </button>
+              <Button size="sm" icon={RotateCcw} disabled={busy} onClick={restart}>
+                {t("status.restart")}
+              </Button>
             )}
-            <button
-              type="button"
-              className="btn btn-sm btn-ghost text-error ml-auto"
+            <Button
+              variant="dangerQuiet"
+              size="sm"
+              icon={Trash2}
+              className="ml-auto"
               onClick={() => open("remove")}
             >
-              <Trash2 className="size-4" aria-hidden="true" />
-              Delete medication
-            </button>
+              {t("status.deleteLong")}
+            </Button>
           </div>
         </section>
       )}
 
-      {!shown && otherError && (
-        <p role="alert" className="text-error text-sm">
-          {otherError}
-        </p>
-      )}
+      {layout === "menu" && manageTags && manage.sheet}
+
+      {!shown && otherError && <Message tone="error">{otherError}</Message>}
 
       <ConfirmDialog
         open={shown === "complete"}
-        title={`Mark ${title} completed?`}
-        message="It moves below the current medications. Restart it if it was a mistake."
-        confirmLabel="Mark completed"
+        title={t("status.completeTitle", { medication: title })}
+        message={t("status.completeMessage")}
+        confirmLabel={t("status.complete")}
         confirmDisabled={busy}
         onConfirm={() => submit("complete", { [STATUS_FIELD.stoppedOn]: stoppedOn })}
         onClose={() => setDialog(null)}
       >
-        {stopDay}
-        {otherError && (
-          <p role="alert" className="text-error text-sm">
-            {otherError}
-          </p>
-        )}
+        {stopDay(t("status.completedOn"))}
+        {otherError && <Message tone="error">{otherError}</Message>}
       </ConfirmDialog>
 
       <ConfirmDialog
         open={shown === "discontinue"}
-        title={`Discontinue ${title}?`}
-        message="Say why it was stopped early. It moves below the current medications."
-        confirmLabel="Discontinue"
+        title={t("status.discontinueTitle", { medication: title })}
+        message={t("status.discontinueMessage")}
+        confirmLabel={t("status.discontinue")}
         confirmDisabled={busy}
         onConfirm={() =>
           submit("discontinue", {
@@ -209,18 +258,21 @@ export function MedicationStatusActions({
         <div data-discontinue-form>
           <ChoiceGroup
             name={STATUS_FIELD.stopReason}
-            label="Why was it stopped?"
-            options={REASON_OPTIONS}
+            label={t("status.why")}
+            options={MEDICATION_STOP_REASONS.map((value) => ({
+              value,
+              label: labelWords({ stopReason }, value, words),
+            }))}
             value={reason}
             onChange={setReason}
             error={reasonError}
+            required
           />
-          <Field label="Note (optional)">
+          <Field label={t("status.note")} kind="textarea">
             {(control) => (
               <textarea
                 {...control}
                 name={STATUS_FIELD.stopNote}
-                className="textarea w-full"
                 rows={2}
                 maxLength={MEDICATION_LIMITS.stopNote}
                 value={note}
@@ -228,29 +280,25 @@ export function MedicationStatusActions({
               />
             )}
           </Field>
-          {stopDay}
-          {otherError && (
-            <p role="alert" className="text-error text-sm">
-              {otherError}
-            </p>
-          )}
+          {stopDay(t("status.stoppedOn"))}
+          {otherError && <Message tone="error">{otherError}</Message>}
         </div>
       </ConfirmDialog>
 
       <ConfirmDialog
         open={shown === "remove"}
-        title={`Delete ${title}?`}
-        message="Only for a medication added by mistake: it leaves the list. Its doses and changes stay on the timeline. To record that it was stopped, discontinue it instead."
-        confirmLabel="Delete"
+        title={t("status.deleteTitle", { medication: title })}
+        message={pages(current ? "deleteWarning.current" : "deleteWarning.stopped")}
+        confirmLabel={t("status.delete")}
         confirmDisabled={busy}
         onConfirm={() => submit("remove")}
         onClose={() => setDialog(null)}
       >
-        {otherError && (
-          <p role="alert" className="text-error text-sm">
-            {otherError}
-          </p>
-        )}
+        <Notice tone="warning" data-medication-delete-warning="">
+          <p className="font-semibold">{pages("deleteWarning.erased")}</p>
+          <p className="mt-1">{pages("deleteWarning.details")}</p>
+        </Notice>
+        {otherError && <Message tone="error">{otherError}</Message>}
       </ConfirmDialog>
     </>
   );

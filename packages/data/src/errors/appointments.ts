@@ -35,4 +35,76 @@ export const APPOINTMENTS_ERRORS = {
     message: "This series already has a visit that day",
     statusCode: 409,
   },
+  "seriesEditService:notFound": {
+    message: "That visit is gone. It may have been deleted.",
+    statusCode: 404,
+  },
+  "seriesEditService:notSeriesVisit": {
+    message: "Only a visit of a repeating event can change its series",
+    statusCode: 400,
+  },
+  "seriesEditService:unsupported": {
+    message: "Only a cancel can change a series here",
+    statusCode: 400,
+  },
+  "seriesEditService:pastVisit": {
+    message: "A past visit can't change the visits after it",
+    statusCode: 409,
+  },
+  "seriesEditService:conflict": {
+    message: "This series changed while it was being edited. Try again.",
+    statusCode: 409,
+  },
+  "seriesRoleService:invalid": {
+    message: "The role on every visit is invalid",
+    statusCode: 400,
+  },
+  "seriesRoleService:notFound": {
+    message: "That repeating event is gone. It may have been deleted.",
+    statusCode: 404,
+  },
+  "seriesRoleService:immutable": {
+    message: "A role on every visit must be in its series' care group",
+    statusCode: 400,
+  },
+  "seriesRoleService:wrongRole": {
+    message: "That role can't be needed on every visit",
+    statusCode: 400,
+  },
+  "seriesRoleService:notNeeded": {
+    message: "Nobody is needed for this on every visit anymore",
+    statusCode: 409,
+  },
+  "seriesRoleService:taken": {
+    message: "Someone else already has this on every visit",
+    statusCode: 409,
+  },
+  "seriesRoleService:notCopied": {
+    message: "That person doesn't have this on the repeating event it was copied from",
+    statusCode: 409,
+  },
+  "seriesRoleService:copyTooLate": {
+    message: "It's too late to copy this onto the repeating event it was split into",
+    statusCode: 409,
+  },
+  "appointmentSeriesRoleModel:lockSeries": {
+    message: "Couldn't lock the repeating event",
+    statusCode: 500,
+  },
+  "appointmentSeriesRoleModel:writtenInTx": {
+    message: "Couldn't read the repeating event",
+    statusCode: 500,
+  },
+  "appointmentSeriesRoleModel:shareSeries": {
+    message: "Couldn't lock the repeating event",
+    statusCode: 500,
+  },
+  "appointmentSeriesRoleModel:holderRow": {
+    message: "Couldn't save who has the role on every visit",
+    statusCode: 500,
+  },
+  "appointmentSeriesRoleModel:removeOwn": {
+    message: "Couldn't stop taking the role on every visit",
+    statusCode: 500,
+  },
 } as const;

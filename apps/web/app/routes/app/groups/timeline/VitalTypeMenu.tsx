@@ -1,35 +1,48 @@
 import type { VitalType } from "@caretook/data/schema";
 import type { ReactNode } from "react";
+import type { ButtonSize, ButtonVariant } from "~/components/ui";
 
-import { VITAL_TYPES, VITALS } from "@caretook/data/schema";
+import { labelWords, timelineForms } from "@caretook/data/i18n";
+import { vital } from "@caretook/data/labels/vitals";
+import { VITAL_TYPES } from "@caretook/data/schema";
 import { Menu } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 
 /**
- * A button that opens the list of vital types. Used by the entry kind
- * picker and "Add a reading". Types in `exclude` (already on the entry)
- * aren't offered.
+ * A button that opens the list of vital types, for "Add another reading".
+ * Types in `exclude` (already on the entry) aren't offered.
  */
 export function VitalTypeMenu({
   children,
-  className,
+  variant,
+  size,
   exclude = [],
   onSelect,
 }: {
   children: ReactNode;
-  className: string;
+  variant: ButtonVariant;
+  size: ButtonSize;
   exclude?: VitalType[];
   onSelect: (type: VitalType) => void;
 }) {
+  const t = useText(timelineForms);
+  const words = useWords();
   const types = VITAL_TYPES.filter((t) => !exclude.includes(t));
   return (
     <Menu
-      menuLabel="Vital type"
-      className={className}
+      menuLabel={t("vital.menu")}
+      variant={variant}
+      size={size}
       isDisabled={types.length === 0}
       placement="bottom start"
       width="md"
       scrollable
-      items={types.map((type) => ({ id: type, label: VITALS[type].label, onAction: () => onSelect(type) }))}
+      items={types.map((type) => ({
+        id: type,
+        label: labelWords({ vital }, type, words),
+        onAction: () => onSelect(type),
+      }))}
     >
       {children}
     </Menu>

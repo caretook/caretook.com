@@ -1,15 +1,19 @@
 import type { TimedEntry } from "./upcoming";
 
 import { CalendarDateTime, toZoned } from "@internationalized/date";
+import { events } from "@caretook/data/i18n";
+import { dayWords, localTimeZone } from "../core/format";
+import { localeFor } from "../i18n/locale";
+import { activeLanguage, textOf } from "../i18n/text";
+import { timeRange } from "./upcomingLabels";
 import {
   DEVICE_FUTURE_SKEW_MS,
   dayStart,
   FUTURE_DATE_MESSAGE,
   isTooFarAhead,
   localDate,
-} from "@caretook/data/schema";
-import { dayLabel, localTimeZone } from "../core/format";
-import { timeRange } from "./upcomingLabels";
+  dayLabel,
+} from "@caretook/data/domain";
 
 // When a note or event is: its start, an optional end (events) and all day.
 // The entry page's time chip edits one of these and saves it when it
@@ -50,13 +54,18 @@ export const atTimeOfDay = (
 
 /**
  * Turn all day on or off. On: the start moves to the start of its day in
- * the entry's zone and the end goes. Off: it starts at 9:00 that day.
+ * the entry's zone and the end goes. Off: it starts at `start` that day (9:00 by default).
  */
-export const withAllDay = (schedule: Schedule, allDay: boolean, timeZone: string): Schedule => {
+export const withAllDay = (
+  schedule: Schedule,
+  allDay: boolean,
+  timeZone: string,
+  start: { hour: number; minute: number } = DEFAULT_START,
+): Schedule => {
   if (allDay === schedule.allDay) return schedule;
   return allDay
     ? { occurredAt: startOfDay(schedule.occurredAt, timeZone), endsAt: null, allDay: true }
-    : { occurredAt: atTimeOfDay(schedule.occurredAt, timeZone, DEFAULT_START), endsAt: null, allDay: false };
+    : { occurredAt: atTimeOfDay(schedule.occurredAt, timeZone, start), endsAt: null, allDay: false };
 };
 
 /** A new start (from the field). An all-day item keeps to the start of the day picked. */
@@ -100,8 +109,16 @@ type Where = { locale?: string; timeZone?: string };
  * 16, 2:15 PM", or "Friday, Nov 20 · All day" (an all-day item's day is its
  * own zone's).
  */
-export const scheduleText = (entry: TimedEntry, now: Date, where: Where = {}) => {
-  if (entry.allDay) return `${dayLabel(entry.occurredAt, entry.timeZone, now, where.locale)} · All day`;
-  const day = dayLabel(entry.occurredAt, where.timeZone ?? localTimeZone(), now, where.locale);
-  return `${day}, ${timeRange(entry, where)}`;
+export const scheduleText = (
+  entry: TimedEntry,
+  now: Date,
+  where: Where = {},
+  language = activeLanguage(),
+) => {
+  // An all-day item's day is its own zone's.
+  const zone = entry.allDay ? entry.timeZone : (where.timeZone ?? localTimeZone());
+  const locale = where.locale ?? localeFor(language);
+  const day = dayLabel(entry.occurredAt, zone, now, locale, dayWords(language));
+  const time = timeRange(entry, where, language);
+  return entry.allDay ? `${day} · ${time}` : textOf(events)("at", { day, time, lng: language });
 };

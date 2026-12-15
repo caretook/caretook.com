@@ -5,6 +5,7 @@ import type { ServiceContext } from "../src/services";
 import { randomBytes } from "node:crypto";
 import { createInterface } from "node:readline/promises";
 import { and, eq, isNull } from "drizzle-orm";
+import { isWriterRole } from "../src/constants";
 import { endClient, getDb } from "../src/db/client";
 import {
   careGroupMemberSchema,
@@ -30,8 +31,9 @@ import {
 } from "../src/services";
 import { loadEnv } from "../src/utils/loadEnv";
 import { openGoogleToken } from "../src/utils/googleToken";
+import { guardUncaught } from "./run";
 
-// pnpm calendar:google-smoke (appointments-2, slice 9): a manual check of
+// pnpm calendar:google-smoke: a manual check of
 // Google Calendar against a real Google account, never part of `pnpm check`.
 // It connects a member (or reuses their connection), adds two made-up
 // appointments and pushes the group, then plays the member in Google
@@ -82,6 +84,7 @@ if ("error" in parsed) {
   process.exit(1);
 }
 
+guardUncaught("Google smoke");
 loadEnv();
 const missing = ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "DATABASE_URL"].filter(
   (name) => !process.env[name]?.trim(),
@@ -144,7 +147,7 @@ if (!membership)
       : `${parsed.email} is in ${memberships.length} groups: pass --group (one of ${memberships.map((m) => m.groupId).join(", ")})`,
   );
 const { groupId, role } = membership!;
-if (role === "viewer")
+if (!isWriterRole(role))
   await fail("Use a writer (owner, admin or caretaker): a viewer's changes are put back");
 const ctx: ServiceContext = {
   authUser: { id: user!.id, roleNames: ["member"], groupRoles: { [groupId]: role } },

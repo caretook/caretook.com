@@ -25,6 +25,8 @@ export type AuthUser = {
    * layer never trusts it: SQL checks membership itself.
    */
   groupRoles?: Readonly<Record<string, GroupRoleName>>;
+  /** Whether the account has two-factor sign-in on. Optional: absent reads as off. */
+  twoFactorEnabled?: boolean;
 };
 
 /**
@@ -47,6 +49,13 @@ export type PermissionEntry<K extends DbSchemaName> = Readonly<
    * (global admins included, but only through their own memberships).
    */
   group?: readonly GroupRoleName[];
+  /**
+   * Care group roles that grant this permission only on the rows the actor
+   * created (`created_by` is the actor), in groups they belong to with one
+   * of these roles (an Easy helper edits their own entries).
+   * Requires `groupField`. Enforced in SQL like `group`.
+   */
+  groupOwn?: readonly GroupRoleName[];
   /**
    * With `group`, on reads: the only columns a group-granted read returns.
    * A row the actor reaches only through `group` comes back with just these
@@ -82,6 +91,17 @@ export type ScopeRule =
       groupRoles: readonly GroupRoleName[];
       /** Rows matched only by this rule show just these fields (`groupFields`). */
       fields?: readonly string[];
+    }
+  /**
+   * `field` is a group the actor belongs to with one of `groupRoles`, and
+   * `ownerField` (`created_by`) is the actor.
+   */
+  | {
+      type: "groupOwn";
+      field: string;
+      ownerField: string;
+      userId: string;
+      groupRoles: readonly GroupRoleName[];
     }
   /** `field` is a user who shares a group the actor belongs to with one of `groupRoles`. */
   | {

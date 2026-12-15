@@ -1,3 +1,5 @@
+import type { FileAudience } from "@caretook/data/domain";
+
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import {
@@ -8,13 +10,21 @@ import {
   careRecipientService,
   GROUP_ROLE_NAMES,
   isError,
-  simpleTilesZSchema,
+  easyTilesZSchema,
+  exportService,
   userService,
 } from "@caretook/data";
+import { FILE_AUDIENCES } from "@caretook/data/domain";
 import { unwrap } from "../errors";
-import { authedProcedure } from "../procedures";
+import { authedProcedure, ensureTwoFactor, limitedProcedure, managerProcedure } from "../procedures";
 import { profileCareGroup } from "../profiles/profiles";
 import { createCareGroup } from "./groups";
+
+/** The group's two starting audiences for new files. */
+const audiencesOf = (group: { documentAudience: FileAudience; entryFileAudience: FileAudience }) => ({
+  documentAudience: group.documentAudience,
+  entryFileAudience: group.entryFileAudience,
+});
 
 const id = z.uuid();
 const ids = (values: string[]) => ({ type: "inArray" as const, value: values });
@@ -111,35 +121,62 @@ export const careGroup = {
   }),
 
   /**
-   * Rename a group, or choose how simple mode picks its tiles (`simpleTiles`;
-   * null: learned from use). Owners and admins; fields left out keep their
+   * Owners and admins: whether each member has confirmed their email, and
+   * when they last signed in (their latest remaining session; null when
+   * none is left). Never the email; not synced. Other members get a 403,
+   * non-members a 404.
+   */
+  memberStatuses: authedProcedure.input(z.object({ groupId: id })).handler(async ({ context, input }) => {
+    const rows = unwrap(await careGroupMemberService.accountStatuses(context, input.groupId));
+    return rows.map((row) => ({
+      userId: row.userId,
+      emailVerified: row.emailVerified,
+      lastSignInAt: row.lastSignInAt ? row.lastSignInAt.toISOString() : null,
+    }));
+  }),
+
+  /**
+   * Rename a group, choose how easy mode picks its tiles (`easyTiles`;
+   * null: learned from use), or set the audiences a new profile document
+   * and a new file on a note or event start at (`documentAudience`,
+   * `entryFileAudience`). Owners and admins; fields left out keep their
    * value. Other members get a 403, non-members a 404. The Assistants switch
    * (`connectorsEnabled`, connectors) is owners' only (an admin gets a 403);
    * turning it off disconnects every member's assistant, and turning it on
-   * reconnects none.
+   * reconnects none. Read only (`connectorsReadOnly`) is owners' only too
+   * and disconnects no one.
    */
-  update: authedProcedure
+  update: managerProcedure
     .input(
-      careGroupInsertZSchema.pick({ name: true }).partial().extend({
-        groupId: id,
-        simpleTiles: simpleTilesZSchema.nullable().optional(),
-        connectorsEnabled: z.boolean().optional(),
-      }),
+      careGroupInsertZSchema
+        .pick({ name: true })
+        .partial()
+        .extend({
+          groupId: id,
+          easyTiles: easyTilesZSchema.nullable().optional(),
+          documentAudience: z.enum(FILE_AUDIENCES).optional(),
+          entryFileAudience: z.enum(FILE_AUDIENCES).optional(),
+          connectorsEnabled: z.boolean().optional(),
+          connectorsReadOnly: z.boolean().optional(),
+        }),
     )
     .handler(async ({ context, input }) => {
       const group = unwrap(await careGroupService.getById(context, input.groupId));
       if (!group) throw new ORPCError("NOT_FOUND");
       const data = {
         ...(input.name !== undefined && { name: input.name }),
-        ...(input.simpleTiles !== undefined && { simpleTiles: input.simpleTiles }),
+        ...(input.easyTiles !== undefined && { easyTiles: input.easyTiles }),
+        ...(input.documentAudience !== undefined && { documentAudience: input.documentAudience }),
+        ...(input.entryFileAudience !== undefined && { entryFileAudience: input.entryFileAudience }),
         ...(input.connectorsEnabled !== undefined && { connectorsEnabled: input.connectorsEnabled }),
+        ...(input.connectorsReadOnly !== undefined && { connectorsReadOnly: input.connectorsReadOnly }),
       };
       if (Object.keys(data).length === 0)
-        return { id: group.id, name: group.name, simpleTiles: group.simpleTiles };
+        return { id: group.id, name: group.name, easyTiles: group.easyTiles, ...audiencesOf(group) };
       const [saved = group] = updated(
         await careGroupService.update(context, { filter: { id: eq(group.id) }, data }),
       );
-      return { id: saved.id, name: saved.name, simpleTiles: saved.simpleTiles };
+      return { id: saved.id, name: saved.name, easyTiles: saved.easyTiles, ...audiencesOf(saved) };
     }),
 
   /**
@@ -173,7 +210,7 @@ export const careGroup = {
    * get a 403, non-members and unknown members a 404. Returns the member as
    * a public profile, like `members`.
    */
-  changeRole: authedProcedure
+  changeRole: managerProcedure
     .input(z.object({ groupId: id, userId: id, role: z.enum(GROUP_ROLE_NAMES) }))
     .handler(async ({ context, input }) => {
       const membership = unwrap(
@@ -190,43 +227,10 @@ export const careGroup = {
     }),
 
   /**
-   * Simple mode for a member: the default the managers choose for them
-   * (`simpleMode`) and the lock (`locked`; locking turns the default on, and
-   * turning the default off unlocks). Owners and admins; only owners change
-   * an owner's (403), and nobody locks or unlocks themselves (403). Other
-   * members get a 403, non-members and unknown members a 404. Fields left out
-   * keep their value. Reaches the member's devices by sync.
-   */
-  setMemberMode: authedProcedure
-    .input(
-      z.object({
-        groupId: id,
-        userId: id,
-        simpleMode: z.boolean().optional(),
-        locked: z.boolean().optional(),
-      }),
-    )
-    .handler(async ({ context, input }) => {
-      const membership = unwrap(
-        await careGroupMemberService.get(context, {
-          filter: { groupId: eq(input.groupId), userId: eq(input.userId) },
-        }),
-      );
-      if (!membership) throw new ORPCError("NOT_FOUND");
-      const saved = updated(
-        await careGroupMemberService.setMode(context, {
-          id: membership.id,
-          simpleMode: input.simpleMode,
-          locked: input.locked,
-        }),
-      );
-      return { userId: saved.userId, simpleMode: saved.simpleMode, locked: saved.simpleModeLocked };
-    }),
-
-  /**
    * Remove a member (owners and admins; only owners remove owners). Removing
    * yourself is leaving, which any member may do, except the last owner (a
-   * 409). Other members get a 403, non-members and unknown members a 404.
+   * 409) and never waits for two-factor sign-in, as removing someone else does.
+   * Other members get a 403, non-members and unknown members a 404.
    */
   removeMember: authedProcedure
     .input(z.object({ groupId: id, userId: id }))
@@ -237,9 +241,28 @@ export const careGroup = {
         }),
       );
       if (!membership) throw new ORPCError("NOT_FOUND");
+      if (membership.userId !== context.authUser.id) await ensureTwoFactor(context.authUser);
       removed(await careGroupMemberService.remove(context, membership.id));
       return { groupId: input.groupId, userId: input.userId };
     }),
+
+  /**
+   * Delete the group and everything in it (owners only), the
+   * owner typing its name to confirm. A wrong name is a 400, any other
+   * member a 403, a non-member a 404. Devices lose it on their next sync.
+   */
+  delete: managerProcedure
+    .input(z.object({ groupId: id, confirmName: z.string().max(200) }))
+    .handler(async ({ context, input }) => unwrap(await careGroupService.remove(context, input))),
+
+  /**
+   * Everything the caller can read in one group, as one file's content: that
+   * group's part of `account.export`, whose hourly limit it shares. Any
+   * member; a non-member gets a 404.
+   */
+  export: limitedProcedure("export")
+    .input(z.object({ groupId: id }))
+    .handler(async ({ context, input }) => unwrap(await exportService.forGroup(context, input.groupId))),
 
   /** Start a care group with its recipient; the creator is its owner (groups.ts). */
   create: createCareGroup,

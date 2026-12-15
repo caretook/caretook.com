@@ -1,18 +1,19 @@
-import type { SpamVerdict, WaitlistFilter, WaitlistJoinInput } from "../db/schema";
+import type { WaitlistFilter, WaitlistJoinInput } from "../db/schema";
 import type { WaitlistEntryModel } from "../models";
 import type { ServiceContext, ServiceSelectArgs } from "./types";
 
 import { DEFAULT_PAGE_SIZE } from "../constants";
-import { spamVerdict, waitlistJoinZSchema } from "../db/schema";
+import { waitlistJoinZSchema } from "../db/schema";
 import { isError, newError } from "../errors";
 import { waitlistEntryModel } from "../models";
+import type { SpamVerdict } from "../domain/marketing/publicFormRules";
+import { spamVerdict } from "../domain/marketing/publicFormRules";
 
-export const serviceName = "waitlist";
 export const schemaName = waitlistEntryModel.schemaName;
 
 type K = typeof schemaName;
 
-// The waitlist (marketing slice 4). Anyone may join from the public form;
+// The waitlist. Anyone may join from the public form;
 // staff (global admin) read the list. Joining again with the same address
 // (any case) updates the entry, and the answer is the same either way, so the
 // form never says who's already on the list.

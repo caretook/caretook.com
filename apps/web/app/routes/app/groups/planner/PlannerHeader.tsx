@@ -1,149 +1,94 @@
-import type { MenuEntry } from "~/components/ui";
-import type { FilterMenuProps } from "~/components/ui";
-import type { UpcomingShow } from "./upcomingFilters";
+import type { ReactNode } from "react";
+import type { MenuEntry, SearchFilterBarProps } from "~/components/ui";
 
-import { CalendarPlus, ListTodo, Plus } from "lucide-react";
-import { useMemo } from "react";
+import { planner } from "@caretook/data/i18n";
+import { CalendarPlus, ListTodo } from "lucide-react";
 import { useLocation } from "react-router";
-import {
-  ChipGroup,
-  FilterMenu,
-  FilterMenuChips,
-  Menu,
-  PageHeader,
-  TabNav,
-  UserAvatar,
-} from "~/components/ui";
+import { PageHeader, SearchFilterBar, TabNav } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
-import { clearAuthor } from "~/lib/timeline/timelineFilters";
-import { listSearch, TODO_SHEET_STATE } from "~/lib/todos/todoSheets";
-import { setShow, tabSearch, UPCOMING_SHOW_LABELS, UPCOMING_SHOWS } from "./upcomingFilters";
+import { useText } from "~/lib/i18n/useText";
+import { sectionAccent } from "~/lib/app-shell/sectionAccents";
+import { listSearch, PLANNER_TODO_STATE, TODO_SHEET_STATE } from "~/lib/todos/todoSheets";
+import { plannerReturnState } from "~/lib/appointments/plannerReturn";
+import { tabSearch } from "./upcomingFilters";
+import { usePlannerOpener } from "./usePlannerOpener";
+
+type PlannerView = "upcoming" | "past" | "tags";
 
 /**
- * The Planner section's header, the same on its tabs: the "Planner"
- * heading; for writers one "Add" menu (Appointment, a draft
- * that picks the time first, `?when=pick`; Todo, the add sheet, which closes
- * back to the tab it was opened from); then the two tabs, Planner and Todos
- * (`TabNav`; Planner stays current on Past), links that carry the filters
- * each reads (Planner: what it shows and the author; Todos: its `?who=` chip).
+ * The Planner section's header, the same on its tabs: the "Planner" heading;
+ * for writers the header's `+`, a menu named "Add" (Appointment, a draft that
+ * picks the time first, `?when=pick`; Todo, the add sheet, which closes back
+ * to the tab it was opened from); then the tabs, Upcoming, Past, Todos and
+ * Tags (`TabNav`), links that carry the filters each reads (Upcoming: what it
+ * shows, the author, who (`?who=`), the tag and the todo view, `?subtasks=`;
+ * Past: the author, who, the tag and the view, kept for the way back; Todos:
+ * its `?who=`, the tag and the view). Tags carries none of theirs, and from Tags
+ * the others start bare: its own filters mean nothing to them.
+ *
+ * `view` is the Planner list on screen (none on Todos). `bar` is the open
+ * tab's search and filter bar (`plannerFilters`, `todos/TodoFilters`): it
+ * sits under the tabs and acts on that tab only. `actions` sit in the
+ * header beside the `+` (a tab's own view menu).
  */
-export function PlannerHeader() {
-  const { id: groupId, canWrite } = useGroup();
-  const { search } = useLocation();
+export function PlannerHeader({
+  view,
+  bar,
+  actions,
+}: {
+  view?: PlannerView;
+  bar?: SearchFilterBarProps;
+  actions?: ReactNode;
+}) {
+  const { id: groupId, canWrite, easyRole } = useGroup();
+  const t = useText(planner);
+  const location = useLocation();
+  const search = view === "tags" ? "" : location.search;
+  const section = sectionAccent("planner", { easy: easyRole });
+  const eventOpener = usePlannerOpener(true);
+  const upcoming = appUrls.planner(groupId);
   const tabs = [
-    { label: "Planner", to: appUrls.planner(groupId, tabSearch(search, "planner")) },
-    { label: "Todos", to: appUrls.todos(groupId, listSearch(search)) },
+    {
+      label: t("tabs.upcoming"),
+      to: appUrls.planner(groupId, tabSearch(search, view === "past" ? "past" : "planner")),
+      // Past's path is under this one, so only the exact path counts.
+      match: (pathname: string) => pathname.replace(/\/+$/, "") === upcoming,
+    },
+    { label: t("tabs.past"), to: appUrls.plannerPast(groupId, tabSearch(search, "past")) },
+    { label: t("tabs.todos"), to: appUrls.todos(groupId, listSearch(search)) },
+    { label: t("tabs.tags"), to: appUrls.plannerTags(groupId) },
   ];
   const add: MenuEntry[] = [
     {
       id: "appointment",
-      label: "Appointment",
+      label: t("add.event"),
       icon: CalendarPlus,
       href: appUrls.newPlannerEntry(groupId, "event"),
+      // Its back link returns to the Planner: Upcoming or Past by its time once saved (B-690).
+      state: plannerReturnState(eventOpener),
     },
     {
       id: "todo",
-      label: "Todo",
+      label: t("add.todo"),
       icon: ListTodo,
-      // On the Todos tab its chip is kept for the list under the sheet.
+      // On the Todos tab its chip is kept for the list under the sheet. From
+      // Upcoming or Past a save lands on Todos; Cancel goes back to the tab.
       href: appUrls.newTodo(groupId, {}, listSearch(search)),
-      state: TODO_SHEET_STATE,
+      state: view ? PLANNER_TODO_STATE : TODO_SHEET_STATE,
     },
   ];
 
   return (
     <div className="space-y-3">
       <PageHeader
-        title="Planner"
-        actions={
-          canWrite && (
-            <Menu label="Add" items={add} className="btn btn-primary btn-sm" width="sm">
-              <Plus className="size-4" aria-hidden="true" />
-              Add
-            </Menu>
-          )
-        }
+        title={t("title")}
+        actions={actions}
+        add={canWrite && { label: t("add.label"), items: add }}
+        {...section}
       />
-      <TabNav label="Planner or todos" tabs={tabs} />
-    </div>
-  );
-}
-
-/**
- * The Planner and Past views' filter row. At its left, two link chips,
- * Upcoming and Past (a nav named "Upcoming or past"; the current one
- * marked), each carrying the author filter. On Upcoming, the Filter menu at
- * the row's right end (one section, "Show": All, Events, Todos) with its
- * chips beneath; on Past, no menu. With an author filter on, a last chip
- * ("By <name>") clears only the author; it isn't counted.
- */
-export function PlannerFilterRow({
-  view,
-  show = "all",
-  author,
-}: {
-  view: "upcoming" | "past";
-  show?: UpcomingShow;
-  author: { name: string; image: string | null } | null;
-}) {
-  const { id: groupId } = useGroup();
-  const { search } = useLocation();
-  const filters = useMemo<FilterMenuProps>(
-    () => ({
-      label: "Filter the Planner",
-      clear: setShow(search, "all"),
-      sections:
-        view === "past"
-          ? []
-          : [
-              {
-                id: "show",
-                title: "Show",
-                current: show,
-                defaultId: "all",
-                options: UPCOMING_SHOWS.map((s) => ({
-                  id: s,
-                  label: UPCOMING_SHOW_LABELS[s],
-                  search: setShow(search, s),
-                })),
-              },
-            ],
-      chips: author
-        ? [
-            {
-              id: "author",
-              label: `By ${author.name}`,
-              name: `By ${author.name}: clear this filter`,
-              search: clearAuthor(search),
-              leading: <UserAvatar name={author.name} image={author.image} size="xs" className="-ml-1.5" />,
-            },
-          ]
-        : [],
-    }),
-    [search, view, show, author],
-  );
-  const views = [
-    {
-      id: "upcoming",
-      label: "Upcoming",
-      to: appUrls.planner(groupId, tabSearch(search, view === "past" ? "past" : "planner")),
-      current: view === "upcoming",
-    },
-    {
-      id: "past",
-      label: "Past",
-      to: appUrls.plannerPast(groupId, tabSearch(search, "past")),
-      current: view === "past",
-    },
-  ];
-  return (
-    <div className="space-y-1.5">
-      <div className="flex items-center justify-between gap-2">
-        <ChipGroup label="Upcoming or past" links={views} />
-        {view === "upcoming" && <FilterMenu {...filters} />}
-      </div>
-      <FilterMenuChips {...filters} />
+      <TabNav label={t("tabs.label")} tabs={tabs} accent={section?.accent} />
+      {bar && <SearchFilterBar {...bar} />}
     </div>
   );
 }

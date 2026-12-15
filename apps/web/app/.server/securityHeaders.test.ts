@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { THEME_SCRIPT } from "../lib/app-shell/theme";
+import { SCREENSHOT_ORIGIN } from "../routes/marketing/site/screenshotManifest";
 import {
   HOST_HEADERS,
   THEME_SCRIPT_HASH,
@@ -32,7 +33,7 @@ describe("contentSecurityPolicy", () => {
       "default-src": ["'self'"],
       "script-src": ["'self'", THEME_SCRIPT_HASH, "'nonce-abc'", "'wasm-unsafe-eval'"],
       "style-src": ["'self'", "'unsafe-inline'"],
-      "img-src": ["'self'", "data:", "blob:"],
+      "img-src": ["'self'", "data:", "blob:", ...(SCREENSHOT_ORIGIN ? [SCREENSHOT_ORIGIN] : [])],
       "font-src": ["'self'", "data:"],
       "connect-src": ["'self'", "https://sync.example.com"],
       "worker-src": ["'self'", "blob:"],
@@ -56,6 +57,15 @@ describe("contentSecurityPolicy", () => {
       "https://caretook.com",
     ]);
     expect(connect({ apiOrigin: "", powerSyncUrl: "not a url" })).toEqual(["'self'"]);
+  });
+
+  it("lets the device reach the file store's links only when the store is set", () => {
+    const connect = (env: NodeJS.ProcessEnv) =>
+      directives(contentSecurityPolicy(envOptions(env)))["connect-src"];
+    expect(connect({ BLOB_READ_WRITE_TOKEN: "vercel_blob_rw_AbC123xyz_fictionalsecret" })).toEqual(
+      expect.arrayContaining(["https://vercel.com", "https://abc123xyz.private.blob.vercel-storage.com"]),
+    );
+    expect(connect({})).not.toContainEqual(expect.stringContaining("vercel"));
   });
 
   it("has no nonce without one, and the HMR socket only in dev", () => {
@@ -144,6 +154,7 @@ describe("HOST_HEADERS", () => {
     expect(config.crons).toEqual([
       { path: "/api/cron/outbox", schedule: "* * * * *" },
       { path: "/api/cron/calendar", schedule: "* * * * *" },
+      { path: "/api/cron/files", schedule: "17 4 * * *" },
     ]);
   });
 

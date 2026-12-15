@@ -6,11 +6,13 @@ import { createGroup, createUser, ok } from "../../test/fixtures";
 import { timelineEntryService, todoService } from "../services";
 import { MIGRATIONS_FOLDER } from "./migrate";
 
-// Migration 0032_todos (tasks-2): tasks become todos in one step. The test
+// Migration 0032_todos: tasks become todos in one step. The test
 // database is already migrated, so inside one transaction (rolled back) this
-// puts it back the way 0031 left it, writes rows in that shape, runs 0032's
-// statements, and checks what they left. DDL is transactional in Postgres,
-// and integration files run one at a time, so nothing else sees the detour.
+// puts it back the way 0031 left it (with `todo.event_id` and its foreign
+// key, whether or not the table still has them), writes rows in that shape,
+// runs 0032's statements, and checks what they left. DDL is transactional in
+// Postgres, and integration files run one at a time, so nothing else sees the
+// detour.
 
 const statements = readFileSync(join(MIGRATIONS_FOLDER, "0032_todos.sql"), "utf8")
   .split("--> statement-breakpoint")
@@ -32,6 +34,14 @@ BEGIN
     EXECUTE format('ALTER TABLE "todo" RENAME CONSTRAINT %I TO %I', c.conname, 'task' || substr(c.conname, 5));
   END LOOP;
 END $$;`;
+
+/** `todo.event_id` and its foreign key, as 0032 expects them: 0032 renames the constraint. */
+const EVENT_COLUMN_BACK = [
+  "ALTER TABLE todo DROP COLUMN IF EXISTS event_id",
+  "ALTER TABLE todo ADD COLUMN event_id uuid",
+  `ALTER TABLE todo ADD CONSTRAINT todo_event_fk FOREIGN KEY (group_id, event_id)
+     REFERENCES timeline_entry (group_id, id) ON DELETE SET NULL (event_id)`,
+];
 
 /**
  * 0032 backwards: its checks dropped, its other renames undone (last first,
@@ -86,13 +96,7 @@ describe("migration 0032_todos", () => {
         timeZone: "America/Los_Angeles",
       }),
     )!;
-    const todo = ok(
-      await todoService.create(owner.ctx, {
-        groupId: group.id,
-        title: "Bring the BP log",
-        eventId: event.id,
-      }),
-    )!;
+    const todo = ok(await todoService.create(owner.ctx, { groupId: group.id, title: "Bring the BP log" }))!;
     const userId = owner.user.id;
     const reminderKey = (uid: string) => `reminder:${userId}:${group.id}:${uid}:60:${AT}`;
     const entryKey = reminderKey(`entry:${event.id}`);
@@ -103,6 +107,9 @@ describe("migration 0032_todos", () => {
 
     await client.query("BEGIN");
     try {
+      for (const s of EVENT_COLUMN_BACK) await client.query(s);
+      // An old client's link: the column, written through SQL.
+      await client.query("UPDATE todo SET event_id = $1 WHERE id = $2", [event.id, todo.id]);
       for (const s of undo) await client.query(s);
       // Rows as they stood before 0032.
       expect(await one("SELECT title FROM task WHERE id = $1", [todo.id])).toEqual({
@@ -115,7 +122,7 @@ describe("migration 0032_todos", () => {
       );
       const { id: connectionId } = await one<{ id: string }>(
         `INSERT INTO google_calendar_connection (user_id, group_id, calendar_id, calendar_name, created_by, updated_by)
-         VALUES ($1, $2, 'cal-1', 'Caretook: Pat Example', $1, $1) RETURNING id`,
+         VALUES ($1, $2, 'cal-1', 'Caretook: Edith Example', $1, $1) RETURNING id`,
         [userId, group.id],
       );
       await client.query(
@@ -129,8 +136,8 @@ describe("migration 0032_todos", () => {
       );
       await client.query(
         `INSERT INTO notification_outbox (name, recipient, subject, html, text, idempotency_key, created_by, updated_by)
-         VALUES ('taskDue', 'owner@example.com', 'Task for Pat', '', '', $1, $3, $3),
-                ('appointmentReminder', 'owner@example.com', 'Appointment for Pat', '', '', $2, $3, $3)`,
+         VALUES ('taskDue', 'owner@example.com', 'Task for Edie', '', '', $1, $3, $3),
+                ('appointmentReminder', 'owner@example.com', 'Appointment for Edie', '', '', $2, $3, $3)`,
         [reminderKey(`task:${todo.id}`), entryKey, userId],
       );
 
@@ -190,18 +197,20 @@ describe("migration 0032_todos", () => {
         "SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conname = 'todo_event_fk'",
       );
       expect(def).toContain("ON DELETE SET NULL (event_id)");
-      expect(
-        (
-          await client.query("SELECT indexname FROM pg_indexes WHERE tablename = 'todo' ORDER BY indexname")
-        ).rows.map((r: { indexname: string }) => r.indexname),
-        // `todo_group_repeat_idx` is 0033_todo_repeats' (planner-2), run after this one.
-      ).toEqual([
-        "todo_group_assignee_idx",
-        "todo_group_due_idx",
-        "todo_group_id_id_unique",
-        "todo_group_repeat_idx",
-        "todo_pkey",
-      ]);
+      // Every index is todo's by name; later migrations add more (0033's
+      // `todo_group_repeat_idx`, the subtasks migration's `todo_group_parent_idx`).
+      const indexes = (
+        await client.query("SELECT indexname FROM pg_indexes WHERE tablename = 'todo' ORDER BY indexname")
+      ).rows.map((r: { indexname: string }) => r.indexname);
+      expect(indexes.every((name) => name.startsWith("todo_"))).toBe(true);
+      expect(indexes).toEqual(
+        expect.arrayContaining([
+          "todo_group_assignee_idx",
+          "todo_group_due_idx",
+          "todo_group_id_id_unique",
+          "todo_pkey",
+        ]),
+      );
       expect(
         await one(
           "SELECT count(*)::int AS n FROM pg_publication_tables WHERE pubname = 'powersync' AND tablename = 'todo'",

@@ -2,7 +2,7 @@ import type { TimelineEntryCreateInput, TimelineEntryUpsertInput } from "../db";
 
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { createGroup, createUser, ok } from "../../test/fixtures";
+import { createGroup, createWorld, ok } from "../../test/fixtures";
 import { getDb } from "../db";
 import { timelineEntrySchema } from "../db/schema";
 import { isError } from "../errors";
@@ -25,18 +25,7 @@ const HOUR = 3_600_000;
 const fromNow = (ms: number) => new Date(Date.now() + ms).toISOString();
 
 const setup = async () => {
-  const u = {
-    owner: await createUser("owner"),
-    admin: await createUser("admin"),
-    caretaker: await createUser("caretaker"),
-    viewer: await createUser("viewer"),
-    outsider: await createUser("outsider"),
-  };
-  const { group } = await createGroup(u.owner, [
-    { user: u.admin.user, role: "admin" },
-    { user: u.caretaker.user, role: "caretaker" },
-    { user: u.viewer.user, role: "viewer" },
-  ]);
+  const { u, group } = await createWorld({ extras: ["outsider"] });
   const input = (overrides: Record<string, unknown> = {}) =>
     ({
       groupId: group.id,
@@ -195,7 +184,7 @@ describe("appointment fields", () => {
       });
     }
     expect(codeOf(await timelineEntryService.update(u.viewer.ctx, entry.id, set))).toBe(
-      "baseModel:update:nothingUpdated",
+      "permissions:unauthorized",
     );
     expect(codeOf(await timelineEntryService.update(u.outsider.ctx, entry.id, set))).toBe(
       "timelineEntryService:notFound",
@@ -292,15 +281,16 @@ describe("rescheduled to", () => {
 });
 
 describe("upsert (the upload path)", () => {
-  it("round-trips the fields, keeps ones a replay leaves out, and refuses a future vital", async () => {
+  it("round-trips the fields, changes nothing on a replay, and refuses a future vital", async () => {
     const { u, input } = await setup();
     const id = randomUUID();
     const put = { ...input({ place: "Clinic", allDay: false }), id };
-    ok(await timelineEntryService.upsert(u.caretaker.ctx, put));
-    const edited = ok(
+    const made = ok(await timelineEntryService.upsert(u.caretaker.ctx, put));
+    expect(made.row).toMatchObject({ place: "Clinic", allDay: false });
+    const replayed = ok(
       await timelineEntryService.upsert(u.caretaker.ctx, { ...input(), id, title: "Renamed" }),
     );
-    expect(edited).toMatchObject({ title: "Renamed", place: "Clinic" });
+    expect(replayed).toMatchObject({ created: false, row: { title: made.row?.title, place: "Clinic" } });
 
     const refused = await timelineEntryService.upsert(u.caretaker.ctx, {
       ...input({ kind: "vital", title: null, occurredAt: fromNow(3 * HOUR) }),

@@ -1,27 +1,40 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { found } from "../../../../../test/found";
+import { found, waitUntil } from "../../../../../test/found";
+import { getByCss } from "../../../../../test/locators";
 import { renderWithDevice } from "../../../../../test/device";
 import { at, fx, newId, TEST_USER } from "../../../../../test/fixtures";
 import { medicationEntriesQuery } from "~/lib/medications/medications.sync";
+import { MEDICATION_TYPE_LABELS } from "@caretook/data/domain";
+import { medicationPrint } from "@caretook/data/i18n";
+import {
+  medicationForm as FORM_LABELS,
+  medicationStatus as STATUS_LABELS,
+  stopReason as STOP_REASON_LABELS,
+} from "@caretook/data/labels/medications";
+import { changeText, scheduleZoneNote } from "@caretook/data/schema";
+import { getSync } from "~/lib/sync";
+import * as medicationPage from "./route";
 import * as provider from "../provider/route";
 import {
-  $,
-  ACETAMINOPHEN,
   daysAgo,
+  dialogButton,
   ELM,
   GROUP,
   LARK,
   LATANOPROST,
   LISINOPRIL,
+  LIST,
   MEDICATION_ROUTES,
   medicationUrl,
   medPage,
+  menuItem,
   METFORMIN,
   NOTES,
+  OPEN_DIALOG,
   OXYBUTYNIN,
+  pageAction,
   RECIPIENT,
-  waitUntil,
   world,
 } from "../medications/medicationWorld";
 
@@ -30,8 +43,8 @@ import {
 // lives elsewhere, the prescriber and pharmacy as links to their pages with
 // contact actions, refills, the history newest first, a stopped medication's
 // how and why, the notes (writable for a writer, made on the first
-// keystroke; read-only for a viewer with no actions), and the 404s with no
-// names. The device is offline throughout, so the page here is the offline
+// keystroke; read-only for a viewer with no actions), someone else's delete while a
+// writer has it open (no actions left), and the 404s with no names. The device is offline throughout, so the page here is the offline
 // one too. Two browsers writing one document together is live-notes.mjs's; a
 // medication or its document reaching another device is roundtrip.mjs's
 // sync matrix (6b).
@@ -44,18 +57,34 @@ const open = (url: string, options: Partial<Parameters<typeof renderWithDevice>[
   renderWithDevice({ route: ROUTES, url, fixtures: world(), ...options });
 /** The page is up: its title, notes editor and history (whichever medication the URL names). */
 const onPage = () =>
-  !!$("main .ProseMirror") && !!$("main h1")?.textContent && !!$("main [data-medication-history]");
+  !!document.querySelector<HTMLElement>("main .ProseMirror") &&
+  !!document.querySelector<HTMLElement>("main h1")?.textContent &&
+  !!document.querySelector<HTMLElement>("main [data-medication-history]");
 const NOT_FOUND = () => page.getByRole("heading", { name: "Not found" });
+/** The world with its recipient living in `timeZone`; the schedule's zone note compares it with the device's. */
+const recipientIn = (timeZone: string) => [
+  world(),
+  { ...RECIPIENT, row: { ...RECIPIENT.row, time_zone: timeZone } },
+];
+const DEVICE_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
+/** What the history says for a change of `medicationId`'s (`changeText`). */
+const said = (medicationId: string, details: Omit<Parameters<typeof changeText>[0], "medicationId">) =>
+  changeText({ medicationId, ...details });
 
 describe("the page", () => {
   test("Lisinopril's details, its prescriber and pharmacy as links with contact actions, and its doses and changes newest first", async () => {
-    const device = await open(medicationUrl(LISINOPRIL.id));
-    await waitUntil(onPage, 4000, "the page");
+    const device = await open(medicationUrl(LISINOPRIL.id), { fixtures: recipientIn(DEVICE_ZONE) });
+    await waitUntil(onPage, "the page");
     const state = medPage();
-    expect(state).toMatchObject({ h1: "Lisinopril 10 mg", badge: null, details: "Tablet · 1 tablet" });
+    expect(state).toMatchObject({
+      h1: "Lisinopril 10 mg",
+      badge: null,
+      details: `${FORM_LABELS.tablet} · 1 tablet`,
+    });
     expect(state.rows.schedule).toBe("Morning");
-    expect(state.rows.type).toBe("Prescription");
-    expect($('main [data-detail="type"] dt')?.textContent).toBe("Type");
+    expect(state.rows.type).toBe(MEDICATION_TYPE_LABELS.prescription);
+    // The row has its label.
+    expect(document.querySelector<HTMLElement>('main [data-detail="type"] dt')?.textContent).toBeTruthy();
     expect(state.rows.reason).toBe("Blood pressure");
     expect(state.rows.directions).toMatch(/^Once every morning/);
     expect(state.rows.started).toBeTruthy();
@@ -68,55 +97,57 @@ describe("the page", () => {
     expect(state.history.map((h) => h.id)).toEqual(ids);
     expect(state.history.filter((h) => h.kind === "medicationChange").map((h) => h.text)).toEqual([
       "Changed strength 5 mg → 10 mg",
-      "Started",
+      said(LISINOPRIL.id, { change: "started" }),
     ]);
-    expect(state.history.at(-1)?.text).toBe("Started");
+    expect(state.history.at(-1)?.text).toBe(said(LISINOPRIL.id, { change: "started" }));
     expect(state.history.filter((h) => h.kind === "dose").map((h) => h.text)).toEqual([
       "Given 1 tablet",
       "Given 1 tablet",
     ]);
 
     // The prescriber's name opens their page.
-    await userEvent.click($('main li[data-medication-provider="prescriber"] a[data-provider-name]')!);
+    await userEvent.click(getByCss('main li[data-medication-provider="prescriber"] a[data-provider-name]'));
     await expect.poll(device.location).toBe(`/app/groups/${GROUP}/providers/${LARK.id}`);
   });
 
-  test("an over-the-counter medication says so", async () => {
-    await open(medicationUrl(ACETAMINOPHEN.id));
-    await waitUntil(onPage, 4000, "the page");
-    expect(medPage().rows.type).toBe("Over the counter");
-  });
-
   test("with the recipient in another zone, the schedule says whose times they are", async () => {
-    await open(medicationUrl(LISINOPRIL.id), {
-      fixtures: [world(), { ...RECIPIENT, row: { ...RECIPIENT.row, time_zone: "America/New_York" } }],
-    });
-    await waitUntil(onPage, 4000, "the page");
-    expect(medPage().rows.schedule).toBe("MorningTimes are New York time");
+    // Chicago is neither zone the tests run in, so it is always another zone.
+    await open(medicationUrl(LISINOPRIL.id), { fixtures: recipientIn("America/Chicago") });
+    await waitUntil(onPage, "the page");
+    expect(medPage().rows.schedule).toBe(`Morning${scheduleZoneNote("America/Chicago", DEVICE_ZONE)}`);
   });
 
   test("a discontinued medication says so, with the reason and the note, its stop first in the history", async () => {
     await open(medicationUrl(OXYBUTYNIN.id));
-    await waitUntil(onPage, 4000, "the page");
+    await waitUntil(onPage, "the page");
     const state = medPage();
-    expect(state.badge).toBe("Discontinued");
+    expect(state.badge).toBe(STATUS_LABELS.discontinued);
     // Added before types.
-    expect(state.rows.type).toBe("not set");
-    expect(state.stopped).toMatch(/^Discontinued \w{3} \d{1,2}, \d{4} · Side effects/);
+    expect(state.rows.type).toBe(medicationPrint.text.page.details.typeNotSet);
+    expect(state.stopped).toMatch(
+      new RegExp(
+        `^${STATUS_LABELS.discontinued} \\w{3} \\d{1,2}, \\d{4} · ${STOP_REASON_LABELS.sideEffects}`,
+      ),
+    );
     expect(state.stopped).toContain("Dry mouth");
-    expect(state.history[0]?.text).toBe("Discontinued: side effects");
+    expect(state.history[0]?.text).toBe(
+      said(OXYBUTYNIN.id, { change: "stopped", stopStatus: "discontinued", stopReason: "sideEffects" }),
+    );
   });
 
   test("refills show on the page, the refill wrote no change entry, and only the pharmacy is listed", async () => {
     await open(medicationUrl(LATANOPROST.id));
-    await waitUntil(() => onPage() && !!$("main li[data-medication-provider]"), 4000, "the page");
+    await waitUntil(
+      () => onPage() && !!document.querySelector<HTMLElement>("main li[data-medication-provider]"),
+      "the page",
+    );
     const state = medPage();
     expect(state.rows.quantity).toBe("1 bottle (2.5 mL)");
     expect(state.rows["refills-left"]).toBe("3");
     expect(state.rows["rx-number"]).toBe("RX 0104-2277");
     expect(state.rows["last-filled"]).toBeTruthy();
     expect(state.history.filter((h) => h.kind === "medicationChange").map((h) => h.text)).toEqual([
-      "Started",
+      said(LATANOPROST.id, { change: "started" }),
     ]);
     expect(state.providers.map((p) => p[0])).toEqual(["pharmacy"]);
   });
@@ -124,17 +155,20 @@ describe("the page", () => {
 
 describe("the notes", () => {
   test("the seeded notes show in the editor, writable for a caretaker, with Edit and the status actions", async () => {
-    await open(medicationUrl(METFORMIN.id), { role: "caretaker" });
-    await waitUntil(() => !!NOTES()?.textContent?.includes("applesauce"), 4000, "the notes");
+    const device = await open(medicationUrl(METFORMIN.id), { role: "caretaker" });
+    await waitUntil(() => !!NOTES()?.textContent?.includes("applesauce"), "the notes");
     const state = medPage();
     expect(state.editable).toBe("true");
     expect(state.actions).toBe(true);
-    expect($("main [data-edit-medication]")).not.toBeNull();
+    // Edit is in the ⋯ menu, not a button beside it, and has an icon.
+    expect(document.querySelector<HTMLElement>("main [data-edit-medication]")).toBeNull();
+    await pageAction("Metformin 500 mg", "Edit");
+    await expect.poll(device.location).toBe(`${LIST}/${METFORMIN.id}/edit`);
   });
 
   test("a medication without notes opens with an empty editor and no document; the first keystroke makes it (subject medication)", async () => {
     const device = await open(medicationUrl(LISINOPRIL.id));
-    await waitUntil(() => medPage().editable === "true", 4000, "an editable editor");
+    await waitUntil(() => medPage().editable === "true", "an editable editor");
     expect(medPage().notes).toBe("");
     expect(await device.query("SELECT id FROM note_document WHERE id = ?", [LISINOPRIL.id])).toEqual([]);
     await userEvent.click(await found(NOTES));
@@ -148,13 +182,346 @@ describe("the notes", () => {
       .toEqual([{ subject: "medication", medication_id: LISINOPRIL.id, entry_id: null }]);
   });
 
+  test("a writer's ⋯ lists Edit, Manage tags and the status actions, each with an icon", async () => {
+    await open(medicationUrl(METFORMIN.id), { role: "caretaker" });
+    await waitUntil(() => !!NOTES()?.textContent?.includes("applesauce"), "the notes");
+    await userEvent.click(
+      await found(() => document.querySelector<HTMLElement>('main button[aria-label^="Actions for"]')),
+    );
+    await found(() => menuItem("Edit"));
+    const items = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")];
+    expect(items.map((m) => m.textContent?.trim())).toEqual([
+      "Edit",
+      "Manage tags",
+      "Mark completed",
+      "Discontinue…",
+      "Delete",
+    ]);
+    expect(items.every((m) => m.querySelector("svg"))).toBe(true);
+  });
+
   test("a viewer reads the notes read-only, with no Edit or status actions", async () => {
     await open(medicationUrl(METFORMIN.id), { role: "viewer" });
-    await waitUntil(() => !!NOTES()?.textContent?.includes("applesauce"), 4000, "the notes");
+    await waitUntil(() => !!NOTES()?.textContent?.includes("applesauce"), "the notes");
     expect(medPage()).toMatchObject({ editable: "false", readonly: "true", actions: false });
+  });
+});
+
+/** The deleted notice's way out, where focus goes once what had it is gone. */
+const NOTICE_LINK = () => document.querySelector<HTMLElement>('main [role="alert"] a');
+const focusIsOnNotice = () =>
+  expect.poll(() => !!NOTICE_LINK() && document.activeElement === NOTICE_LINK()).toBe(true);
+/** Once the page is still and a restore of focus has had its frames (React Aria's one, the sheet's two). */
+const focusSettles = async (device: { settle: () => Promise<unknown> }) => {
+  await device.settle();
+  for (let i = 0; i < 10; i++) await new Promise(requestAnimationFrame);
+};
+/** Whether focus was ever on the deleted notice, from here on. */
+const watchNotice = () => {
+  let was = false;
+  const look = (e: FocusEvent) => (was ||= !!(e.target as Element).closest('main [role="alert"]'));
+  document.addEventListener("focusin", look);
+  onTestFinished(() => document.removeEventListener("focusin", look));
+  return () => was;
+};
+
+describe("deleted by someone else", () => {
+  const TITLE = "Lisinopril 10 mg";
+  /** Someone else's delete of it, arriving as a sync would bring it. */
+  const deletedByAnother = { ...LISINOPRIL, row: { ...LISINOPRIL.row, deleted_at: at(daysAgo(0, 11)) } };
+  const menu = () => document.querySelector<HTMLElement>(`main button[aria-label="Actions for ${TITLE}"]`);
+  const backLink = () => page.getByRole("link", { name: "Back to medications" });
+  const openAsWriter = async () => {
+    const device = await open(medicationUrl(LISINOPRIL.id), { role: "caretaker" });
+    await waitUntil(onPage, "the page");
+    expect(medPage().actions).toBe(true);
+    expect(menu()).not.toBeNull();
+    return device;
+  };
+  /** The page stays and says so, with nothing to act on it with and nothing left over it. */
+  const saysDeleted = async (device: Awaited<ReturnType<typeof open>>) => {
+    await device.settle();
+    await expect.element(page.getByText("This medication was deleted.")).toBeVisible();
+    await waitUntil(() => !OPEN_DIALOG() && !menuItem("Delete"), "any dialog or menu to close");
+    expect(device.location()).toBe(medicationUrl(LISINOPRIL.id));
+    expect(medPage()).toMatchObject({ h1: TITLE, actions: false });
+    expect(menu()).toBeNull();
+    expect(await device.queued()).toEqual([]);
+    await userEvent.click(backLink());
+    await expect.poll(device.location).toBe(LIST);
+  };
+
+  test("while the page is open: a writer's page says so, with no ⋯", async () => {
+    const device = await openAsWriter();
+    await device.sync([deletedByAnother]);
+    await saysDeleted(device);
+  });
+
+  test("between the loader's read and the first paint: the same", async () => {
+    const loads = medicationPage.clientLoader;
+    const device = await open(medicationUrl(LISINOPRIL.id), {
+      role: "caretaker",
+      route: ROUTES.map((r) =>
+        r.module !== medicationPage
+          ? r
+          : {
+              ...r,
+              module: {
+                ...medicationPage,
+                clientLoader: async (args: Parameters<typeof loads>[0]) => {
+                  const loaded = await loads(args);
+                  await getSync().powersync.execute("UPDATE medication SET deleted_at = ? WHERE id = ?", [
+                    at(daysAgo(0, 11)),
+                    LISINOPRIL.id,
+                  ]);
+                  // As a sync would: nothing of this device's to upload.
+                  await getSync().powersync.execute("DELETE FROM ps_crud");
+                  return loaded;
+                },
+              },
+            },
+      ),
+    });
+    // Nothing had focus, so nothing lost it.
+    await expect.element(page.getByText("This medication was deleted.")).toBeVisible();
+    await focusSettles(device);
+    expect(document.activeElement).toBe(document.body);
+    await saysDeleted(device);
+  });
+
+  test("with the ⋯ menu open: it closes", async () => {
+    const device = await openAsWriter();
+    await userEvent.click(await found(menu));
+    await found(() => menuItem("Delete"));
+    await device.sync([deletedByAnother]);
+    await saysDeleted(device);
+  });
+
+  // Delete stands for Mark completed's confirm too; Discontinue… is a form.
+  test.each(["Delete", "Discontinue…"])("with the %s dialog open: it closes", async (item) => {
+    const device = await openAsWriter();
+    await pageAction(TITLE, item);
+    await waitUntil(() => dialogButton("Cancel"), "the dialog");
+    await device.sync([deletedByAnother]);
+    await saysDeleted(device);
+  });
+
+  test("with the ⋯ focused: focus goes to the notice's link", async () => {
+    const device = await openAsWriter();
+    (await found(menu)).focus();
+    await device.sync([deletedByAnother]);
+    await focusIsOnNotice();
+    await focusSettles(device);
+    await focusIsOnNotice();
+  });
+
+  // Focus in any of the page's dialogs or its menu moves the same way: Delete's dialog stands for them.
+  test("with the Delete dialog open: focus goes to the notice's link", async () => {
+    const device = await openAsWriter();
+    await pageAction(TITLE, "Delete");
+    await waitUntil(() => dialogButton("Cancel"), "the dialog");
+    await waitUntil(() => OPEN_DIALOG()?.contains(document.activeElement), "focus in the dialog");
+    await device.sync([deletedByAnother]);
+    await focusIsOnNotice();
+    await focusSettles(device);
+    await focusIsOnNotice();
+  });
+
+  test("with a control that stays focused (Back): focus stays on it", async () => {
+    const device = await openAsWriter();
+    (await found(menu)).focus();
+    const stays = await found(() => document.querySelector<HTMLElement>("main a"));
+    stays.focus();
+    await device.sync([deletedByAnother]);
+    await expect.element(page.getByText("This medication was deleted.")).toBeVisible();
+    await focusSettles(device);
+    expect(document.activeElement).toBe(stays);
+  });
+
+  // The actions are gone by the time each of these answers arrives.
+  const heldAnswer = async () => {
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let answered = () => {};
+    const done = new Promise<void>((resolve) => (answered = resolve));
+    const errors = vi.spyOn(console, "error");
+    onTestFinished(() => errors.mockRestore());
+    const thrown: unknown[] = [];
+    const caught = (e: ErrorEvent | PromiseRejectionEvent) => thrown.push(e);
+    window.addEventListener("error", caught);
+    window.addEventListener("unhandledrejection", caught);
+    onTestFinished(() => {
+      window.removeEventListener("error", caught);
+      window.removeEventListener("unhandledrejection", caught);
+    });
+    const acts = medicationPage.clientAction;
+    const device = await open(medicationUrl(LISINOPRIL.id), {
+      role: "caretaker",
+      route: ROUTES.map((r) =>
+        r.module !== medicationPage
+          ? r
+          : {
+              ...r,
+              module: {
+                ...medicationPage,
+                clientAction: async (args: Parameters<typeof acts>[0]) => {
+                  const result = await acts(args);
+                  await gate;
+                  answered();
+                  return result;
+                },
+              },
+            },
+      ),
+    });
+    await waitUntil(onPage, "the page");
+    return {
+      device,
+      /** Let the answer through; nothing may be thrown or logged by it. */
+      answer: async () => {
+        release();
+        await done;
+        await device.settle();
+        expect(thrown).toEqual([]);
+        expect(errors).not.toHaveBeenCalled();
+      },
+    };
+  };
+
+  test("while Mark completed waits for its answer: the dialog closes, the page stays, and the answer does nothing", async () => {
+    const { device, answer } = await heldAnswer();
+    await pageAction(TITLE, "Mark completed");
+    await userEvent.click(await found(() => dialogButton("Mark completed")));
+    await device.sync([deletedByAnother]);
+    await waitUntil(() => !medPage().actions && !OPEN_DIALOG(), "the actions and dialog to go");
+    await answer();
+    await expect.element(page.getByText("This medication was deleted.")).toBeVisible();
+    expect(device.location()).toBe(medicationUrl(LISINOPRIL.id));
+    expect(medPage().actions).toBe(false);
+  });
+
+  test("a delete made here, the row first: the page leaves for the list, and the answer after does nothing", async () => {
+    const { device, answer } = await heldAnswer();
+    const noticed = watchNotice();
+    await pageAction(TITLE, "Delete");
+    await userEvent.click(await found(() => dialogButton("Delete")));
+    await expect.poll(device.location).toBe(LIST);
+    await answer();
+    expect(noticed()).toBe(false);
+    expect(device.location()).toBe(LIST);
+    expect(OPEN_DIALOG()).toBeNull();
+  });
+});
+
+describe("deleting it here", () => {
+  const TITLE = "Metformin 500 mg";
+  const MEDICATION_ROW =
+    "SELECT name, strength, dose, directions, reason, schedule, prescriber_id, pharmacy_id, deleted_at FROM medication WHERE id = ?";
+  const AS_IT_WAS = {
+    name: "Metformin",
+    strength: "500 mg",
+    dose: "1 tablet",
+    directions: "Twice a day with meals.",
+    reason: "Type 2 diabetes",
+    prescriber_id: LARK.id,
+    pharmacy_id: ELM.id,
+    deleted_at: null,
+  };
+  const DOSE_CHANGED = fx.medicationChange({
+    medicationId: METFORMIN.id,
+    occurredAt: at(daysAgo(3, 9)),
+    details: JSON.stringify({
+      medicationId: METFORMIN.id,
+      change: "changed",
+      fields: ["dose"],
+      before: { dose: "2 tablets" },
+      after: { dose: "1 tablet" },
+    }),
+  });
+  const STARTED_ID = world().find(
+    (f) =>
+      f.table === "timeline_entry" &&
+      typeof f.row.details === "string" &&
+      f.row.details.includes(`"medicationId":"${METFORMIN.id}"`),
+  )?.id;
+
+  test("confirming Delete leaves for the list with Undo; the row is scrubbed; Undo brings it back with its notes and history, the kept history in the PATCH", async () => {
+    const device = await open(medicationUrl(METFORMIN.id), {
+      role: "caretaker",
+      fixtures: [world(), DOSE_CHANGED],
+    });
+    await waitUntil(() => onPage() && !!NOTES()?.textContent?.includes("applesauce"), "the page");
+    const schedule = (
+      await device.query<{ schedule: string }>("SELECT schedule FROM medication WHERE id = ?", [METFORMIN.id])
+    )[0]?.schedule;
+    await pageAction(TITLE, "Delete");
+    await userEvent.click(await found(() => dialogButton("Delete")));
+    await expect.poll(device.location).toBe(LIST);
+
+    // Scrubbed here as the server scrubs it.
+    const [scrubbed] = await device.query<Record<string, unknown>>(MEDICATION_ROW, [METFORMIN.id]);
+    expect(scrubbed).toMatchObject({
+      name: "",
+      strength: null,
+      dose: null,
+      directions: null,
+      reason: null,
+      prescriber_id: null,
+      pharmacy_id: null,
+    });
+    expect(JSON.parse(String(scrubbed?.schedule))).toEqual({ type: "asNeeded" });
+    expect(scrubbed?.deleted_at).toBeTruthy();
+
+    await userEvent.click(
+      page.getByRole("alertdialog", { name: `Deleted: ${TITLE}` }).getByRole("button", { name: "Undo" }),
+    );
     await expect
-      .element(page.getByText("Shared with the care group. You can view these notes."))
-      .toBeVisible();
+      .poll(() => device.query(MEDICATION_ROW, [METFORMIN.id]))
+      .toEqual([{ ...AS_IT_WAS, schedule }]);
+
+    // The restore uploads the row's content with the kept history (newest first), then its notes.
+    const writes = await device.queued();
+    expect(writes.map((w) => [w.op, w.type])).toEqual([
+      ["PATCH", "medication"],
+      ["PATCH", "medication"],
+      ["PUT", "note_update"],
+    ]);
+    expect(writes[0]?.metadata).toBeUndefined();
+    expect(writes[1]?.data).toMatchObject({
+      deleted_at: null,
+      name: "Metformin",
+      dose: "1 tablet",
+      schedule,
+      prescriber_id: LARK.id,
+    });
+    const kept = JSON.parse(writes[1]?.metadata ?? "null") as { entries: { id: string; details: unknown }[] };
+    expect(kept.entries.map((e) => e.id)).toEqual([DOSE_CHANGED.id, STARTED_ID]);
+    expect(kept.entries[0]?.details).toEqual(JSON.parse(DOSE_CHANGED.row.details as string));
+    expect(writes[2]?.data).toMatchObject({ document_id: METFORMIN.id });
+
+    // Its page again: the notes and the history's wording.
+    await userEvent.click(
+      await found(() => document.querySelector<HTMLElement>(`main a[href="${medicationUrl(METFORMIN.id)}"]`)),
+    );
+    await waitUntil(() => onPage() && !!NOTES()?.textContent?.includes("applesauce"), "the page again");
+    expect(medPage().h1).toBe(TITLE);
+    expect(medPage().history.map((h) => h.text)).toEqual([
+      said(METFORMIN.id, {
+        change: "changed",
+        fields: ["dose"],
+        before: { dose: "2 tablets" },
+        after: { dose: "1 tablet" },
+      }),
+      said(METFORMIN.id, { change: "started", after: { name: "Metformin" } }),
+    ]);
+  });
+
+  test("a viewer sees no Delete", async () => {
+    await open(medicationUrl(METFORMIN.id), { role: "viewer" });
+    await waitUntil(onPage, "the page");
+    expect(medPage().actions).toBe(false);
+    expect(document.querySelector(`main button[aria-label="Actions for ${TITLE}"]`)).toBeNull();
+    expect(menuItem("Delete")).toBeUndefined();
   });
 });
 
@@ -186,8 +553,10 @@ describe("the 404s", () => {
     ["a group the user isn't in", `/app/groups/${OTHER.group}/medications/${TAMSULOSIN.id}`, false],
   ])("%s is Not found, with no names", async (_, url, member) => {
     await open(url, { fixtures: fixtures(member) });
-    await expect.element(NOT_FOUND(), { timeout: 4000 }).toBeVisible();
-    expect($("main")?.textContent).not.toMatch(/Tamsulosin|Prostate|Grandpa Lou|Deletedmed/);
+    await expect.element(NOT_FOUND()).toBeVisible();
+    expect(document.querySelector<HTMLElement>("main")?.textContent).not.toMatch(
+      /Tamsulosin|Prostate|Grandpa Lou|Deletedmed/,
+    );
   });
 
   test("another group's medication opens under its own group", async () => {

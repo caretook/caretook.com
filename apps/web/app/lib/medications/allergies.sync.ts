@@ -1,7 +1,8 @@
 import type { AllergySeverity, RecipientAllergyContentInput } from "@caretook/data/schema";
-import type { ActionResult } from "../core/api";
+import type { ActionResult, Refusal } from "../core/api";
 import type { AllergyLike, AllergyState } from "./allergies";
 import type { SyncDb } from "../sync/index";
+import type { DeviceRow } from "../sync/schema";
 import type { LocalQuery } from "../timeline/timeline.sync";
 
 import {
@@ -9,12 +10,14 @@ import {
   recipientAllergyContentZSchema,
   recipientAllergyUpdateZSchema,
 } from "@caretook/data/schema";
-import { and, eq, isNotNull } from "drizzle-orm";
+import { scrubbedColumns } from "@caretook/data/domain";
+import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { useMemo } from "react";
 import { allergyState } from "./allergies";
 import { useLiveQuery } from "../sync/index";
 import { careRecipients, recipientAllergies } from "../sync/schema";
-import { forbidden, groupFor, nowTimestamp, readRows, WRITER_ROLES } from "../timeline/timeline.sync";
+import { refuse, invalid } from "../core/api";
+import { canWrite, forbidden, nowTimestamp, readRows } from "../timeline/timeline.sync";
 
 // The recipient's allergies on this device: local queries for `useLiveQuery`
 // and loaders, and local writes that validate with the shared Zod schemas and
@@ -23,22 +26,15 @@ import { forbidden, groupFor, nowTimestamp, readRows, WRITER_ROLES } from "../ti
 //
 // "No known allergies" is the recipient's `no_known_allergies_at`: the one
 // care_recipient column a device writes. Adding an allergy clears it in the
-// same local transaction (the server does the same).
+// same local transaction (the server does the same), as does bringing a
+// removed one back (`restoreAllergy`, its Undo).
 
-export type AllergyRow = {
-  id: string;
-  group_id: string | null;
-  recipient_id: string | null;
-  substance: string | null;
-  reaction: string | null;
-  severity: string | null;
-  deleted_at: string | null;
-};
+export type AllergyRow = DeviceRow<typeof recipientAllergies>;
 
 export type LocalAllergy = AllergyLike & { groupId: string; recipientId: string };
 
 /** The recipient's id and "No known allergies". */
-export type AllergyStatusRow = { id: string; no_known_allergies_at: string | null };
+export type AllergyStatusRow = DeviceRow<typeof careRecipients, "id" | "no_known_allergies_at">;
 
 /** A local row as an allergy, or null for a half-synced or deleted one. */
 export const toAllergy = (row: AllergyRow): LocalAllergy | null => {
@@ -110,29 +106,18 @@ export function useAllergies(
 // Writes
 // ---------------------------------------------------------------------------
 
-type Refusal = Extract<ActionResult, { ok: false }>;
 export type AllergyWriteResult = { ok: true; id: string } | Refusal;
 
-const refuse = (error: string, issues: Refusal["issues"] = []): Refusal => ({ ok: false, error, issues });
-const invalid = (error: { issues: { path: PropertyKey[]; message: string }[] }): Refusal =>
-  refuse(
-    "The allergy is invalid",
-    error.issues.map(({ path, message }) => ({ path: path.map(String).join("."), message })),
-  );
 const allergyMissing = refuse("That allergy is gone. It may have been deleted.");
 export const HAS_ALLERGIES_MESSAGE = "Remove the allergies on file before recording No known allergies.";
-
-const canWrite = async (db: SyncDb, groupId: string) => {
-  const group = await groupFor(db, groupId);
-  return !!group?.role && WRITER_ROLES.includes(group.role);
-};
 
 const recipientOf = async (db: SyncDb, groupId: string) => {
   const [row] = await readRows<AllergyStatusRow>(db, allergyStatusQuery(groupId));
   return row ?? null;
 };
 
-const liveAllergy = async (db: SyncDb, id: string) => {
+/** One live allergy on this device, or null when it's missing or deleted. */
+export const liveAllergy = async (db: SyncDb, id: string) => {
   const [row] = await readRows<AllergyRow>(db, {
     sql: "SELECT * FROM recipient_allergy WHERE id = ?",
     params: [id],
@@ -150,7 +135,7 @@ export const addAllergy = async (
   const recipient = await recipientOf(db, groupId);
   if (!recipient) return refuse("This care group has no care recipient yet");
   const parsed = recipientAllergyContentZSchema.safeParse(input);
-  if (!parsed.success) return invalid(parsed.error);
+  if (!parsed.success) return invalid("The allergy is invalid", parsed.error);
 
   const id = crypto.randomUUID();
   const now = nowTimestamp();
@@ -185,10 +170,10 @@ export const updateAllergy = async (
   if (!existing) return allergyMissing;
   if (!(await canWrite(db, existing.groupId))) return forbidden as Refusal;
   const checked = recipientAllergyUpdateZSchema.safeParse(patch);
-  if (!checked.success) return invalid(checked.error);
+  if (!checked.success) return invalid("The allergy is invalid", checked.error);
   const defined = Object.fromEntries(Object.entries(checked.data).filter(([, v]) => v !== undefined));
   const merged = recipientAllergyContentZSchema.safeParse({ ...existing, ...defined });
-  if (!merged.success) return invalid(merged.error);
+  if (!merged.success) return invalid("The allergy is invalid", merged.error);
   await db.drizzle
     .update(recipientAllergies)
     .set({ ...merged.data, updatedAt: nowTimestamp(), updatedBy: db.userId })
@@ -196,16 +181,78 @@ export const updateAllergy = async (
   return { ok: true, id };
 };
 
-/** Soft delete (writers). An allergy already gone is fine. */
-export const removeAllergy = async (db: SyncDb, id: string): Promise<ActionResult> => {
-  const existing = await liveAllergy(db, id);
-  if (!existing) return { ok: true };
-  if (!(await canWrite(db, existing.groupId))) return forbidden;
+/** The columns a delete clears (`SCRUB_SPECS.recipient_allergy`), as the server's trigger leaves them. */
+const SCRUBBED_ALLERGY_COLUMNS = Object.entries(scrubbedColumns("recipient_allergy"));
+const camel = (column: string) => column.replace(/_(\w)/g, (_, c: string) => c.toUpperCase());
+const SCRUBBED_ALLERGY = Object.fromEntries(
+  SCRUBBED_ALLERGY_COLUMNS.map(([column, value]) => [camel(column), value]),
+) as Partial<typeof recipientAllergies.$inferInsert>;
+
+/**
+ * What an allergy's delete took away (`removeAllergy`), as it was on this
+ * device, for its Undo (`restoreAllergy`): the columns the delete scrubbed.
+ * Memory only, like the Undo that holds it.
+ */
+export type KeptAllergy = {
+  id: string;
+  groupId: string;
+  substance: string;
+  content: Partial<typeof recipientAllergies.$inferInsert>;
+};
+
+export type AllergyRemoval = { ok: true; kept: KeptAllergy | null } | Refusal;
+
+/**
+ * Soft delete (writers). This device's copy is scrubbed as the server's
+ * trigger scrubs it, and what that clears is returned (`kept`) for
+ * `restoreAllergy`. An allergy already gone is fine (`kept` null).
+ */
+export const removeAllergy = async (db: SyncDb, id: string): Promise<AllergyRemoval> => {
+  const [row] = await readRows<AllergyRow>(db, {
+    sql: "SELECT * FROM recipient_allergy WHERE id = ?",
+    params: [id],
+  });
+  const existing = row ? toAllergy(row) : null;
+  if (!row || !existing) return { ok: true, kept: null };
+  if (!(await canWrite(db, existing.groupId))) return forbidden as Refusal;
+  const content = Object.fromEntries(
+    SCRUBBED_ALLERGY_COLUMNS.map(([column]) => [camel(column), row[column as keyof AllergyRow] ?? null]),
+  ) as Partial<typeof recipientAllergies.$inferInsert>;
   const now = nowTimestamp();
   await db.drizzle
     .update(recipientAllergies)
-    .set({ deletedAt: now, updatedAt: now, updatedBy: db.userId })
-    .where(eq(recipientAllergies.id, id));
+    .set({ ...SCRUBBED_ALLERGY, deletedAt: now, updatedAt: now, updatedBy: db.userId })
+    .where(and(eq(recipientAllergies.id, id), isNull(recipientAllergies.deletedAt)));
+  return { ok: true, kept: { id, groupId: existing.groupId, substance: existing.substance, content } };
+};
+
+/**
+ * Undo a delete (`removeAllergy`'s `kept`; writers): the allergy comes back
+ * with the columns the delete scrubbed, and clears "No known allergies"
+ * (recorded since), in one local transaction, as adding one does. Nothing
+ * happens unless it is still deleted, by this member; the server's
+ * `restoreOwn` decides again, and an allergy it keeps deleted comes back
+ * deleted by sync.
+ */
+export const restoreAllergy = async (db: SyncDb, kept: KeptAllergy): Promise<ActionResult> => {
+  const [row] = await readRows<AllergyRow>(db, {
+    sql: "SELECT * FROM recipient_allergy WHERE id = ?",
+    params: [kept.id],
+  });
+  if (!row?.deleted_at || row.updated_by !== db.userId) return { ok: true };
+  if (!(await canWrite(db, kept.groupId))) return forbidden;
+  const now = nowTimestamp();
+  await db.drizzle.transaction(async (tx) => {
+    await tx
+      .update(recipientAllergies)
+      .set({ ...kept.content, deletedAt: null, updatedAt: now, updatedBy: db.userId })
+      .where(and(eq(recipientAllergies.id, kept.id), isNotNull(recipientAllergies.deletedAt)));
+    if (row.recipient_id)
+      await tx
+        .update(careRecipients)
+        .set({ noKnownAllergiesAt: null })
+        .where(and(eq(careRecipients.id, row.recipient_id), isNotNull(careRecipients.noKnownAllergiesAt)));
+  });
   return { ok: true };
 };
 

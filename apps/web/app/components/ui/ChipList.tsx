@@ -1,24 +1,30 @@
+import type { ReactNode } from "react";
 import type { To } from "react-router";
 
 import { X } from "lucide-react";
 import { Link } from "react-router";
 import { buttonClass } from "./buttonClass";
+import { common } from "@caretook/data/i18n";
+import { useText } from "~/lib/i18n/useText";
 
 /**
  * A chip that stands for something (a linked provider): a link to it, or
- * plain text when `to` is null; `muted` greys it. With `onRemove`, an ×
- * button named `removeLabel` sits at its end.
+ * plain text when `to` is null; `muted` greys it. `leading` is a decorative
+ * node before the label (an avatar). A label too long for a line wraps. With `onRemove`, an × button named
+ * `removeLabel` sits at its end.
  */
 export type ListChip = {
   id: string;
   label: string;
   to: To | null;
   muted?: boolean;
+  leading?: ReactNode;
   removeLabel?: string;
   onRemove?: () => void;
 };
 
-const CHIP = "border-base-300 bg-base-100 inline-flex h-8 items-center rounded-full border text-sm";
+const CHIP =
+  "border-base-300 bg-base-100 inline-flex min-h-8 max-w-full items-center rounded-full border text-sm";
 
 /**
  * A wrapping list of chips, named `label` (a `ul`). Unlike `ChipGroup`
@@ -34,20 +40,18 @@ export function ChipList({
   chips: readonly ListChip[];
   className?: string;
 }) {
+  const t = useText(common);
   return (
-    <ul aria-label={label} className={`flex flex-wrap items-center gap-1.5 ${className}`}>
+    <ul aria-label={label} className={`flex max-w-full min-w-0 flex-wrap items-center gap-1.5 ${className}`}>
       {chips.map((chip) => (
-        <li
-          key={chip.id}
-          className={`${CHIP} ${chip.muted ? "text-base-content/50" : ""}`}
-          data-chip={chip.id}
-        >
+        <li key={chip.id} className={`${CHIP} ${chip.muted ? "text-faint" : ""}`} data-chip={chip.id}>
+          {chip.leading && <span className="-mr-1.5 ml-1.5 inline-flex">{chip.leading}</span>}
           {chip.to === null ? (
-            <span className={`px-3 ${chip.onRemove ? "pr-1" : ""}`}>{chip.label}</span>
+            <span className={`min-w-0 px-3 break-words ${chip.onRemove ? "pr-1" : ""}`}>{chip.label}</span>
           ) : (
             <Link
               to={chip.to}
-              className={`rounded-full px-3 py-1 hover:underline ${chip.onRemove ? "pr-1" : ""}`}
+              className={`min-w-0 rounded-full px-3 py-1 break-words hover:underline ${chip.onRemove ? "pr-1" : ""}`}
             >
               {chip.label}
             </Link>
@@ -55,10 +59,10 @@ export function ChipList({
           {chip.onRemove && (
             <button
               type="button"
-              aria-label={chip.removeLabel ?? `Remove ${chip.label}`}
-              title={chip.removeLabel ?? `Remove ${chip.label}`}
+              aria-label={chip.removeLabel ?? t("kit.remove", { label: chip.label })}
+              title={chip.removeLabel ?? t("kit.remove", { label: chip.label })}
               onClick={chip.onRemove}
-              className={`${buttonClass({ variant: "ghost", size: "xs", shape: "circle" })} mr-1`}
+              className={`${buttonClass({ variant: "ghost", size: "xs", shape: "round" })} mr-1 shrink-0`}
             >
               <X className="size-3.5" aria-hidden="true" />
             </button>

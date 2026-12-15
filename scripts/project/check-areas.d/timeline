@@ -1,0 +1,72 @@
+# check-areas: the timeline, its rows, filters, vitals and sheets. The screen
+# is component tests (timeline/timeline*.browser.test.tsx): its care periods,
+# doses and the medication strip, the Next strip and Upcoming block, search,
+# quick entry, easy mode and todos. phase2.mjs keeps sync arriving, server
+# links and offline, through the device queries.
+apps/web/app/routes/app/groups/timeline/  -
+apps/web/app/lib/timeline/*.sync.ts     phase2 roundtrip
+apps/web/app/lib/core/form.ts            roundtrip
+apps/web/app/lib/core/useSaveOnce.ts     roundtrip
+apps/web/app/lib/core/useHold.ts         -
+apps/web/app/components/entry/           roundtrip
+# The timeline row and its parts (moved from the timeline, B-950): component
+# tests, as they were there.
+apps/web/app/components/entry/TimelineEntryRow.tsx -
+apps/web/app/components/entry/UpcomingEntryCard.tsx -
+apps/web/app/components/entry/RowEnd.tsx -
+apps/web/app/components/entry/useOpenTodoCounts.ts -
+apps/web/app/components/entry/OpenTodosMark.tsx -
+apps/web/app/components/entry/FilesMark.tsx -
+apps/web/app/components/entry/CopyLinkButton.tsx -
+apps/web/app/components/entry/EntryOpenTarget.tsx -
+apps/web/app/components/entry/LiveDot.tsx -
+apps/web/app/components/entry/layout.ts -
+# The add and edit sheets: roundtrip.mjs (not yet component tests).
+apps/web/app/routes/app/groups/timeline/new/  roundtrip
+apps/web/app/routes/app/groups/timeline/edit/  roundtrip
+apps/web/app/routes/app/groups/timeline/EntryForm.tsx roundtrip
+apps/web/app/routes/app/groups/timeline/SymptomFields.tsx roundtrip
+apps/web/app/routes/app/groups/timeline/Vital* roundtrip
+apps/web/app/routes/app/groups/timeline/useEntryFormSave.ts roundtrip
+apps/web/app/components/entry/useEntryRemoval.ts roundtrip live-notes
+apps/web/app/routes/app/groups/timeline/sheet.ts roundtrip
+apps/web/app/routes/app/groups/timeline/sheetGuard.ts roundtrip
+apps/web/app/routes/app/groups/timeline/route.tsx roundtrip
+# Each day heading's + menu: every add flow starts there.
+apps/web/app/routes/app/groups/timeline/QuickAddMenu.tsx roundtrip
+# The sheet-link state Upcoming's due doses open the Dose sheet with.
+apps/web/app/lib/timeline/timelineSheet.ts roundtrip
+packages/data/src/db/schema/timeline/timelineEntry.ts phase2 roundtrip live-notes
+packages/data/src/db/schema/timeline/vitals.ts    phase2 roundtrip
+packages/data/src/db/seeds/timelineEntries.ts phase2 roundtrip live-notes
+# The date and time formatting helpers.
+apps/web/app/lib/core/format.ts -
+# The Symptoms page in group settings (symptom-catalog-2): its query and screen
+# are component tests (groups/settings/symptomCatalog.browser.test.tsx); no browser check reads them.
+apps/web/app/lib/timeline/symptomCatalogPage.sync.ts -
+# The Roles page in group settings: its query is a component test
+# (lib/timeline/rolesPage.sync.browser.test.tsx); no browser check reads it.
+apps/web/app/lib/timeline/rolesPage.sync.ts -
+# A member mentioned in a note's text added to the entry: component tests
+# (groups/entry/entryMemberMentions.browser.test.tsx); no browser check reads it.
+apps/web/app/lib/timeline/mentionMembers.sync.ts -
+apps/web/app/routes/app/groups/settings/symptoms/  -
+# The Roles page's screen: groups/settings/roleSettings.browser.test.tsx.
+apps/web/app/routes/app/groups/settings/roles/  -
+# Directory defaults: a new file here needs no rule.
+apps/web/app/lib/timeline/               -
+# The services and models the upload switch writes these tables through
+# (packages/api/src/syncRegistry.ts): roundtrip's sync matrix (6b) uploads each.
+packages/data/src/services/timelineEntryService.ts roundtrip
+packages/data/src/services/symptomTypeService.ts roundtrip
+packages/data/src/models/timelineEntry/  roundtrip
+packages/data/src/models/symptomType/    roundtrip
+packages/data/src/services/entryMemberService.ts roundtrip
+packages/data/src/models/timelineEntryMember/ roundtrip
+packages/data/src/services/entryNeedService.ts roundtrip
+packages/data/src/models/timelineEntryNeed/ roundtrip
+packages/data/src/services/entryRole.ts roundtrip
+packages/data/src/services/groupRoleService.ts roundtrip
+packages/data/src/models/groupRole/      roundtrip
+# Who the seeded entries were with: seeds/entryMembers.test.ts checks them.
+packages/data/src/db/seeds/entryMembers.ts -

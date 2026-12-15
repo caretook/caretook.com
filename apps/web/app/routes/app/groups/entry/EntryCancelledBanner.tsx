@@ -1,17 +1,21 @@
+import type { RescheduledTargetRow } from "~/lib/timeline/entryPage.sync";
 import type { MemberRow } from "~/lib/timeline/timeline.sync";
 
+import { entryPage } from "@caretook/data/i18n";
 import { CalendarX2 } from "lucide-react";
 import { Link } from "react-router";
+import { Notice, TITLE_SUB } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { cancelledByLine } from "~/lib/appointments/eventCancel";
+import { useLanguage, useText } from "~/lib/i18n/useText";
 import { useLiveQuery } from "~/lib/sync";
+import { rescheduledTargetQuery } from "~/lib/timeline/entryPage.sync";
 import { fromLocalTimestamp, membersQuery } from "~/lib/timeline/timeline.sync";
 import { useNow } from "~/lib/live-notes/editors.sync";
 import { rescheduledLabel } from "~/lib/appointments/upcomingLabels";
 
 const NO_MEMBERS: MemberRow[] = [];
-const NO_TARGET: { id: string; occurred_at: string | null }[] = [];
-const TARGET_SQL = "SELECT id, occurred_at FROM timeline_entry WHERE id = ? AND deleted_at IS NULL";
+const NO_TARGET: RescheduledTargetRow[] = [];
 
 /**
  * A cancelled event's banner on its page, for everyone: "Cancelled", the
@@ -38,28 +42,26 @@ export function EntryCancelledBanner({
   /** Writers only. */
   onUndo?: () => void;
 }) {
+  const t = useText(entryPage);
+  const language = useLanguage();
   const query = membersQuery(groupId);
   const members = useLiveQuery<MemberRow>(query.sql, query.params, NO_MEMBERS);
   const now = useNow(60_000);
-  const targets = useLiveQuery<{ id: string; occurred_at: string | null }>(
-    TARGET_SQL,
-    [rescheduledTo ?? ""],
-    NO_TARGET,
-  );
+  const targetQuery = rescheduledTargetQuery(rescheduledTo ?? "");
+  const targets = useLiveQuery<RescheduledTargetRow>(targetQuery.sql, targetQuery.params, NO_TARGET);
   const target = rescheduledTo ? targets.find((t) => t.id === rescheduledTo && t.occurred_at) : undefined;
   if (!cancelledAt) return null;
   const byName = members.find((m) => m.user_id === cancelledBy)?.name || null;
 
   return (
-    <section
-      aria-labelledby="cancelled-heading"
-      className="alert alert-warning alert-soft items-start"
-      data-cancelled-banner
-    >
-      <CalendarX2 className="mt-0.5 size-5" aria-hidden="true" />
-      <div className="min-w-0">
-        <h2 id="cancelled-heading" className="font-semibold">
-          Cancelled
+    <section aria-labelledby="cancelled-heading" data-cancelled-banner>
+      <Notice
+        tone="warning"
+        icon={CalendarX2}
+        action={onUndo && { label: t("cancelled.undo"), onAction: onUndo }}
+      >
+        <h2 id="cancelled-heading" className={TITLE_SUB}>
+          {t("cancelled.title")}
         </h2>
         {cancelReason && (
           <p className="break-words" data-cancel-reason>
@@ -69,19 +71,14 @@ export function EntryCancelledBanner({
         {target?.occurred_at && (
           <p data-rescheduled-to={target.id}>
             <Link to={appUrls.entry(groupId, target.id)} className="link font-medium">
-              {rescheduledLabel({ occurredAt: fromLocalTimestamp(target.occurred_at) })}
+              {rescheduledLabel({ occurredAt: fromLocalTimestamp(target.occurred_at) }, {}, language)}
             </Link>
           </p>
         )}
-        <p className="text-sm opacity-80" data-cancelled-by>
-          {cancelledByLine({ cancelledAt, byName }, new Date(now))}
+        <p className="text-muted" data-cancelled-by>
+          {cancelledByLine({ cancelledAt, byName }, new Date(now), {}, language)}
         </p>
-      </div>
-      {onUndo && (
-        <button type="button" className="btn btn-sm" onClick={onUndo}>
-          Undo cancel
-        </button>
-      )}
+      </Notice>
     </section>
   );
 }

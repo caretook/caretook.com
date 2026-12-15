@@ -1,18 +1,21 @@
+import type { Words } from "@caretook/data/i18n";
+import type { Language } from "@caretook/data/language";
 import type { MailHeaders } from "../define";
 import type { LinkBuilder } from "../links";
 
 import { calendarSettingService } from "@caretook/data";
-import { readReminderKey } from "@caretook/data/schema";
+import { calendar, emails } from "@caretook/data/i18n/server";
 import { Link } from "react-email";
 import { z } from "zod";
 import { defineNotification } from "../define";
 import { appPathZ } from "./appPath";
 import { ButtonLink, EmailLayout, Muted, Paragraph } from "./layout";
+import { readReminderKey } from "@caretook/data/domain";
 
-// Reminder emails (appointments-2 slice 6): an appointment or reminder
+// Reminder emails: an appointment or reminder
 // coming up (`appointmentReminder`) and a todo due (`todoDue`), sent by the
-// calendar cron's reminder sweep. The wording comes from `calendarText`:
-// generic by default ("Appointment for Pat", the time and a link back), with
+// calendar cron's reminder sweep, in the member's language. The wording comes from `calendarText`:
+// generic by default ("Event for Edie", the time and a link back), with
 // the title, place and providers only when the member consented and the
 // owners allow it. No note content ever. Each carries a one-click
 // unsubscribe link and `List-Unsubscribe` (RFC 8058), which turn reminders
@@ -44,15 +47,15 @@ const unsubscribeHeaders = (
 const textZ = (max: number) => z.string().trim().min(1).max(max);
 
 const reminderDataZ = z.object({
-  /** calendarText's summary: "Appointment for Pat", or with details "Appointment for Pat: Dialysis". */
+  /** calendarText's summary: "Event for Edie", or with details "Event for Edie: Dialysis". */
   summary: textZ(300),
-  /** When, in the member's zone: "Thu 19 Nov · 9:00–10:00". */
+  /** When, in the member's zone: "Thu, Nov 19 · 9:00–10:00 AM PST". */
   when: textZ(120),
   /** Details only. */
   location: z.string().trim().max(300).nullish(),
   /** Details only: linked providers' names. */
   providers: z.array(textZ(200)).max(20).default([]),
-  /** The care recipient's name, for "Pat's care group". */
+  /** The care recipient's name, for "Edie's care group". */
   recipientName: textZ(200),
   itemPath: appPathZ,
   unsubscribePath: appPathZ,
@@ -64,34 +67,45 @@ const ReminderEmail = ({
   data,
   link,
   button,
+  language,
+  words,
 }: {
   data: z.output<typeof reminderDataZ>;
   link: LinkBuilder;
-  button: string;
-}) => (
-  <EmailLayout preview={data.when}>
-    <Paragraph>
-      <strong>{data.summary}</strong>
-    </Paragraph>
-    <Paragraph>{data.when}</Paragraph>
-    {data.location ? <Paragraph>At {data.location}</Paragraph> : null}
-    {data.providers.length ? <Paragraph>With {data.providers.join(", ")}</Paragraph> : null}
-    <ButtonLink href={link(data.itemPath)}>{button}</ButtonLink>
-    <Muted>
-      You get these because you turned on reminder emails for {data.recipientName}'s care group on Caretook.{" "}
-      <Link href={link(data.unsubscribePath)} style={{ color: "#656d76", textDecoration: "underline" }}>
-        Turn off reminder emails
-      </Link>
-    </Muted>
-  </EmailLayout>
-);
+  button: "openEvent" | "openTodo";
+  language: Language;
+  words: Words;
+}) => {
+  const t = words.of(emails);
+  return (
+    <EmailLayout language={language} preview={data.when}>
+      <Paragraph>
+        <strong>{data.summary}</strong>
+      </Paragraph>
+      <Paragraph>{data.when}</Paragraph>
+      {data.location ? <Paragraph>{t("reminder.place", { place: data.location })}</Paragraph> : null}
+      {data.providers.length ? (
+        <Paragraph>
+          {words.of(calendar)("description.providers", { names: data.providers.join(", ") })}
+        </Paragraph>
+      ) : null}
+      <ButtonLink href={link(data.itemPath)}>{t(`reminder.${button}`)}</ButtonLink>
+      <Muted>
+        {t("reminder.why", { name: data.recipientName })}{" "}
+        <Link href={link(data.unsubscribePath)} style={{ color: "#656d76", textDecoration: "underline" }}>
+          {t("reminder.turnOff")}
+        </Link>
+      </Muted>
+    </EmailLayout>
+  );
+};
 
 export const appointmentReminder = defineNotification({
   name: "appointmentReminder",
   data: reminderDataZ,
-  email: (data, { link }) => ({
-    subject: `${data.summary} · ${data.when}`,
-    react: <ReminderEmail data={data} link={link} button="Open in Caretook" />,
+  email: (data, { link, language, words }) => ({
+    subject: words.of(emails)("reminder.subject", { summary: data.summary, when: data.when }),
+    react: <ReminderEmail data={data} link={link} button="openEvent" language={language} words={words} />,
   }),
   headers: unsubscribeHeaders,
 });
@@ -99,9 +113,9 @@ export const appointmentReminder = defineNotification({
 export const todoDue = defineNotification({
   name: "todoDue",
   data: reminderDataZ,
-  email: (data, { link }) => ({
-    subject: `${data.summary} · ${data.when}`,
-    react: <ReminderEmail data={data} link={link} button="Open the todo" />,
+  email: (data, { link, language, words }) => ({
+    subject: words.of(emails)("reminder.subject", { summary: data.summary, when: data.when }),
+    react: <ReminderEmail data={data} link={link} button="openTodo" language={language} words={words} />,
   }),
   headers: unsubscribeHeaders,
 });

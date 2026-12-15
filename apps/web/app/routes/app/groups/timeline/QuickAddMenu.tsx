@@ -2,19 +2,24 @@ import type { TimelineEntryKind, VitalType } from "@caretook/data/schema";
 import type { MenuEntry } from "~/components/ui";
 import type { SheetKind } from "~/lib/timeline/urls";
 
-import { VITAL_TYPES, VITALS } from "@caretook/data/schema";
+import { labelWords, timelineForms } from "@caretook/data/i18n";
+import { entryKind } from "@caretook/data/labels/timeline";
+import { vital } from "@caretook/data/labels/vitals";
+import { VITAL_TYPES } from "@caretook/data/schema";
 import { Plus } from "lucide-react";
 import { PrefetchPageLinks, useLocation, useNavigate } from "react-router";
-import { Menu } from "~/components/ui";
+import { ICON, Menu } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { KIND_META } from "~/lib/timeline/entryDisplay";
 import { localTimeZone } from "~/lib/core/format";
 import { SHEET_LINK_STATE } from "./sheet";
-import { dayKeyIn, dayStartAt } from "./timelineDays";
+import { dayKeyIn, dayStartAt } from "~/lib/timeline/timelineDays";
 
 /**
  * A day heading's + button ("Add to Today", "Add to Monday, Nov 16"; writers
- * only: `DayHeader` leaves it out for viewers and in simple mode), opening
+ * only: `DayHeader` leaves it out for viewers and in easy mode), opening
  * one menu of what can be added: Note, Event, Dose, Symptom, then "Vitals",
  * a group that expands in place to each vital type. Notes and events open their page; doses, symptoms and
  * vitals their add sheet over the timeline (which keeps the scroll position
@@ -23,6 +28,8 @@ import { dayKeyIn, dayStartAt } from "./timelineDays";
  */
 export function QuickAddMenu({ groupId, dayKey, label }: { groupId: string; dayKey: string; label: string }) {
   const navigate = useNavigate();
+  const t = useText(timelineForms);
+  const words = useWords();
   const { search } = useLocation();
   // Worked out when an item is chosen, so today's stays "now" however long the page is open.
   const startAt = () => {
@@ -35,7 +42,7 @@ export function QuickAddMenu({ groupId, dayKey, label }: { groupId: string; dayK
     toSheet(appUrls.newSheet(groupId, kind, { type, search, at: startAt() }));
   const kind = (k: TimelineEntryKind, onAction: () => void) => ({
     id: k,
-    label: KIND_META[k].label,
+    label: labelWords({ entryKind }, k, words),
     icon: KIND_META[k].Icon,
     onAction,
   });
@@ -47,24 +54,27 @@ export function QuickAddMenu({ groupId, dayKey, label }: { groupId: string; dayK
     {
       type: "group",
       id: "vitals",
-      label: "Vitals",
+      label: labelWords({ entryKind }, "vital", words),
       icon: KIND_META.vital.Icon,
       items: VITAL_TYPES.map((type) => ({
         id: `vital-${type}`,
-        label: VITALS[type].label,
+        label: labelWords({ vital }, type, words),
         onAction: () => sheet("vital", type),
       })),
     },
   ];
   return (
     <Menu
-      label={`Add to ${label}`}
-      className="btn btn-sm btn-square btn-primary -my-1"
+      label={t("quickAdd.to", { day: label })}
+      variant="primary"
+      size="sm"
+      shape="square"
+      className="-my-1"
       items={items}
       width="md"
       scrollable
     >
-      <Plus className="size-4" aria-hidden="true" />
+      <Plus className={ICON} aria-hidden="true" />
     </Menu>
   );
 }

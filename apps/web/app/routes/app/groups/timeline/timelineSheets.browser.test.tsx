@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest";
-import { userEvent } from "vitest/browser";
-import { found } from "../../../../../test/found";
+import { page, userEvent } from "vitest/browser";
+import { fixClock, found, waitUntil } from "../../../../../test/found";
 import { fx, TEST_USER } from "../../../../../test/fixtures";
+import { requiredLabels } from "../../../../../test/required";
 import { rows, rowWith, TIMELINE_URL as T, openTimeline } from "./timelineWorld";
 
 // The add and edit sheets' own behaviour (roundtrip.mjs's validation,
@@ -15,6 +16,7 @@ import { rows, rowWith, TIMELINE_URL as T, openTimeline } from "./timelineWorld"
 
 const SHEET = () => document.querySelector<HTMLElement>("[role=dialog]");
 const NAME = () => document.querySelector<HTMLInputElement>('[role=dialog] input[name="symptomName"]');
+const NOTES = () => document.querySelector<HTMLTextAreaElement>('[role=dialog] textarea[name="body"]');
 const SUBMIT = () => SHEET()!.querySelector<HTMLButtonElement>('button[type="submit"]')!;
 const PICK = () => SHEET()?.querySelector<HTMLElement>('[aria-label="Pick a date"]') ?? null;
 const GRID = () => document.querySelector("[role=grid]");
@@ -58,65 +60,77 @@ const openAdd = async (fixtures: ReturnType<typeof fx.symptom>[] = []) => {
 };
 
 describe("the add sheet", () => {
-  test("a symptom with no name shows a field error and writes nothing; Cancel closes it", async () => {
+  test("marks exactly its required fields; a log's time defaults to the current minute; no name shows a field error and writes nothing; the footer is Cancel then submit, and Cancel closes without asking or saving", async () => {
+    fixClock(new Date(2027, 5, 9, 12, 7));
     const device = await openAdd();
+    expect(requiredLabels(SHEET())).toEqual(["Symptom", "When"]);
+    expect(NAME()?.getAttribute("aria-required")).toBe("true");
+    const notes = SHEET()?.querySelector("textarea[name=body]");
+    expect(notes?.hasAttribute("aria-required")).toBe(false);
+    expect(segments().minute).toBe("07");
+
     await userEvent.click(await found(SUBMIT));
     await expect.poll(() => NAME()?.getAttribute("aria-invalid")).toBe("true");
     expect(SHEET()).not.toBeNull();
     expect(await entriesNamed(device, "")).toHaveLength(0);
     expect(await device.queued()).toHaveLength(0);
-    await userEvent.click(
-      [...SHEET()!.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Cancel")!,
-    );
+
+    await userEvent.fill(await found(NAME), "Unsaved knee");
+    const cancel = await found(() => SHEET()?.querySelector<HTMLButtonElement>("[data-form-cancel]"));
+    expect(cancel.type).toBe("button");
+    expect(cancel.compareDocumentPosition(SUBMIT()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await userEvent.click(cancel);
     await expect.poll(SHEET).toBeNull();
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    expect(await entriesNamed(device, "Unsaved knee")).toHaveLength(0);
   });
 
-  test("a save shows on the device at once, stored and queued as the signed-in user", async () => {
-    const device = await openAdd();
+  test.each([
+    ["bloodPressure", ["Systolic (top)", "Diastolic (bottom)", "When"]],
+    ["urineOutput", ["When"]],
+  ])("a %s reading marks %j", async (type, labels) => {
+    await openTimeline({ url: `${T}/new/vital?type=${type}`, role: "caretaker" });
+    await waitUntil(() => !!SHEET()?.querySelector("[data-required-mark]"), "the vital sheet");
+    expect(requiredLabels(SHEET())).toEqual(labels);
+  });
+
+  test("an add, an edit and a delete each show on the device at once, stored and queued as the signed-in user (the delete soft-deletes)", async () => {
+    const KNEE = fx.symptom({ name: "Sore knee", severity: 2 });
+    const GONE = fx.symptom({ name: "Delete me", severity: 2 });
+    const device = await openAdd([KNEE, GONE]);
+
     await userEvent.fill(await found(NAME), "Knee pain");
     await userEvent.click(await found(SUBMIT));
     await expect.poll(SHEET).toBeNull();
     await expect.poll(() => rowWith("Knee pain")).toBeTruthy();
-    const [saved] = await entriesNamed(device, "Knee pain");
-    expect(saved).toBeTruthy();
-    expect(saved!.created_by).toBe(TEST_USER.id);
-    expect((await device.queued()).some((w) => w.id === saved!.id)).toBe(true);
-  });
-});
+    const [added] = await entriesNamed(device, "Knee pain");
+    expect(added).toBeTruthy();
+    expect(added?.created_by).toBe(TEST_USER.id);
+    expect((await device.queued()).some((w) => w.id === added!.id)).toBe(true);
 
-describe("the edit sheet", () => {
-  const KNEE = fx.symptom({ name: "Sore knee", severity: 2 });
-
-  test("a change shows in the row, stored and queued as the signed-in user", async () => {
-    const device = await openTimeline({ role: "caretaker", fixtures: [KNEE] });
-    await expect.poll(() => rowWith("Sore knee")).toBeTruthy();
-    await userEvent.click(rowWith("Sore knee")!.querySelector('a[aria-label^="Edit "]')!, { force: true });
+    await userEvent.click(await found(() => rowWith("Sore knee")?.querySelector('a[aria-label^="Edit "]')), {
+      force: true,
+    });
     await expect.poll(() => SHEET()?.textContent?.includes("Edit symptom")).toBe(true);
     await userEvent.fill(await found(NAME), "Sore knee, edited");
     await userEvent.click(await found(SUBMIT));
     await expect.poll(SHEET).toBeNull();
     await expect.poll(() => rowWith("Sore knee, edited")).toBeTruthy();
-    const [saved] = await entriesNamed(device, "Sore knee, edited");
-    expect(saved!.id).toBe(KNEE.id);
-    expect(saved!.updated_by).toBe(TEST_USER.id);
+    const [edited] = await entriesNamed(device, "Sore knee, edited");
+    expect(edited?.id).toBe(KNEE.id);
+    expect(edited?.updated_by).toBe(TEST_USER.id);
     expect((await device.queued()).some((w) => w.id === KNEE.id)).toBe(true);
-  });
-});
 
-describe("delete", () => {
-  test("⋯ → Delete asks, then the row goes and the entry is soft-deleted and queued", async () => {
-    const knee = fx.symptom({ name: "Delete me", severity: 2 });
-    const device = await openTimeline({ role: "caretaker", fixtures: [knee] });
-    await expect.poll(() => rowWith("Delete me")).toBeTruthy();
-    await userEvent.click(rowWith("Delete me")!.querySelector('button[aria-label^="Actions"]')!);
+    await userEvent.click(
+      await found(() => rowWith("Delete me")?.querySelector('button[aria-label^="Actions"]')),
+    );
     await expect.poll(() => menuItem("Delete")).toBeTruthy();
-    await userEvent.click(menuItem("Delete")!);
-    await expect.poll(() => document.querySelector("dialog[open] .btn-error")).toBeTruthy();
-    await userEvent.click(await found(() => document.querySelector("dialog[open] .btn-error")));
+    await userEvent.click(await found(() => menuItem("Delete")));
     await expect.poll(() => rowWith("Delete me")).toBeUndefined();
+    expect(document.querySelector("dialog[open]")).toBeNull();
     const [gone] = await entriesNamed(device, "Delete me");
-    expect(gone!.deleted_at).not.toBeNull();
-    expect((await device.queued()).some((w) => w.id === knee.id)).toBe(true);
+    expect(gone?.deleted_at).not.toBeNull();
+    expect((await device.queued()).some((w) => w.id === GONE.id)).toBe(true);
     expect(rows().some((li) => li.textContent?.includes("Delete me"))).toBe(false);
   });
 });
@@ -189,7 +203,10 @@ describe("When's date picker", () => {
     await expect.poll(() => rowWith("Picked date")).toBeTruthy();
     expect(dayOf("Picked date")).toBe("Yesterday");
 
-    await userEvent.click(rowWith("Picked date")!.querySelector('a[aria-label^="Edit "]')!, { force: true });
+    await userEvent.click(
+      await found(() => rowWith("Picked date")?.querySelector('a[aria-label^="Edit "]')),
+      { force: true },
+    );
     await expect.poll(() => SHEET()?.textContent?.includes("Edit symptom") && PICK()).toBeTruthy();
     await userEvent.click(await found(PICK), { force: true });
     await expect.poll(SELECTED_DAY).toBe(yesterday.day);
@@ -197,4 +214,45 @@ describe("When's date picker", () => {
     await userEvent.keyboard("{Escape}");
     await expect.poll(GRID).toBeNull();
   });
+});
+
+describe("a refused save", () => {
+  const focused = (el: Element) => document.activeElement === el;
+  const inView = (el: Element) => {
+    const { top, bottom } = el.getBoundingClientRect();
+    return top >= 0 && bottom <= window.innerHeight;
+  };
+
+  test("a symptom with no name puts focus on the name, in view, every time", async () => {
+    // Short, as with a phone's keyboard up: the form is taller than the screen.
+    await openTimeline({ url: `${T}/new/symptom?kind=symptom`, role: "caretaker", height: 360 });
+    const name = await found(NAME);
+    const notes = await found(NOTES);
+    await userEvent.click(await found(SUBMIT));
+    await expect.poll(() => focused(name) && inView(name)).toBe(true);
+
+    await userEvent.click(notes);
+    expect(focused(notes)).toBe(true);
+    await userEvent.click(await found(SUBMIT));
+    await expect.poll(() => focused(name) && inView(name)).toBe(true);
+  });
+
+  test("vitals with the second reading empty put focus on it", async () => {
+    await openTimeline({ url: `${T}/new/vital?type=heartRate`, role: "caretaker" });
+    const sheet = page.getByRole("dialog", { name: "Add vitals" });
+    await userEvent.fill(sheet.getByRole("spinbutton", { name: /Heart rate/ }), "72");
+    await userEvent.click(sheet.getByRole("button", { name: "Add another reading" }));
+    await userEvent.click(page.getByRole("menuitem", { name: "Temperature", exact: true }));
+    const temperature = sheet.getByRole("spinbutton", { name: /Temperature/ });
+    await expect.element(temperature).toBeVisible();
+    await userEvent.click(await found(SUBMIT));
+    await expect.element(temperature).toHaveFocus();
+  });
+});
+
+test("When comes before Notes in the form", async () => {
+  await openAdd();
+  const notes = await found(NOTES);
+  const when = await found(() => SHEET()?.querySelector("[data-type]"));
+  expect(when.compareDocumentPosition(notes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });

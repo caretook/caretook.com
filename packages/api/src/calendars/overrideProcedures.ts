@@ -3,8 +3,8 @@ import { z } from "zod";
 import { unwrap } from "../errors";
 import { authedProcedure } from "../procedures";
 
-// A member's "Remind me" choice for one appointment or reminder
-// (appointments-2, slice 8): own only, any role. `default` clears it.
+// A member's "Remind me" choice for one appointment or reminder:
+// own only, any role. `default` clears it.
 
 const target = z.object({ groupId: z.uuid(), entryId: z.uuid() });
 

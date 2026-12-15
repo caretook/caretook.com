@@ -8,7 +8,8 @@ import { z } from "zod";
 import { GROUP_ROLE_NAMES } from "../../../constants/roles";
 import { careGroupSchema } from "./careGroup";
 import { audits, enumCheck, id, timestamps } from "../core/columns";
-import { INVITE_KINDS } from "./inviteRules";
+import { INVITE_KINDS, LINK_ROLES } from "./inviteRules";
+import { LANGUAGES } from "../app-shell/language";
 import { userSchema } from "../auth/user";
 
 export const INVITE_STATUSES = ["pending", "accepted", "declined", "revoked"] as const;
@@ -20,7 +21,7 @@ export type InviteStatus = (typeof INVITE_STATUSES)[number];
 // can still read as "pending" (`inviteState` in inviteRules.ts says which).
 //
 // `kind` is `email` (sent to one address, which must match the account that
-// accepts it) or `link` (shared by hand; invites slice 4). An email invite
+// accepts it) or `link` (shared by hand). An email invite
 // records who confirmed the care recipient agreed to share with this person
 // (`consent_attested_by`/`_at`, with the consent version they saw).
 export const careGroupInviteSchema = pgTable(
@@ -49,6 +50,10 @@ export const careGroupInviteSchema = pgTable(
     consentAttestedBy: uuid("consent_attested_by").references(() => userSchema.id, { onDelete: "set null" }),
     consentAttestedAt: timestamp("consent_attested_at", { precision: 3, mode: "string", withTimezone: true }),
     consentVersion: text("consent_version"),
+    // Email invites: the language the inviter chose for the invitee, which
+    // writes the email (when the address has no saved language) and starts a
+    // new account in it. Null: as before, the account's own or English.
+    language: text("language", { enum: LANGUAGES }),
     ...timestamps,
     ...audits,
   },
@@ -61,11 +66,12 @@ export const careGroupInviteSchema = pgTable(
     enumCheck("care_group_invite_role_check", t.role, GROUP_ROLE_NAMES),
     enumCheck("care_group_invite_status_check", t.status, INVITE_STATUSES),
     enumCheck("care_group_invite_kind_check", t.kind, INVITE_KINDS),
+    enumCheck("care_group_invite_language_check", t.language, LANGUAGES),
     // An email invite names its address and records the inviter's attestation.
     // A link never makes an owner or admin.
     check(
       "care_group_invite_link_role_check",
-      sql`${t.kind} <> 'link' OR ${t.role} IN ('caretaker', 'viewer')`,
+      sql`${t.kind} <> 'link' OR ${t.role} IN (${sql.raw(LINK_ROLES.map((r) => `'${r}'`).join(", "))})`,
     ),
     check(
       "care_group_invite_email_check",
@@ -80,9 +86,14 @@ export type CareGroupInviteInsert = Omit<InferInsertModel<CareGroupInviteSchema>
 export type CareGroupInviteUpdate = Partial<CareGroupInviteInsert>;
 export type CareGroupInvite = CareGroupInviteSelect;
 
-export const careGroupInviteSelectZSchema = createSelectSchema(careGroupInviteSchema).omit({
+export const careGroupInviteSelectZSchema = /* @__PURE__ */ createSelectSchema(careGroupInviteSchema).omit({
   tokenHash: true,
   tokenCiphertext: true,
 });
-export const careGroupInviteInsertZSchema = createInsertSchema(careGroupInviteSchema, { email: z.email() });
-export const careGroupInviteUpdateZSchema = createUpdateSchema(careGroupInviteSchema, { email: z.email() });
+const email = z.email();
+export const careGroupInviteInsertZSchema = /* @__PURE__ */ createInsertSchema(careGroupInviteSchema, {
+  email,
+});
+export const careGroupInviteUpdateZSchema = /* @__PURE__ */ createUpdateSchema(careGroupInviteSchema, {
+  email,
+});

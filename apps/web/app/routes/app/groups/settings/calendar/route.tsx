@@ -1,22 +1,27 @@
 import type { Route } from "./+types/route";
-import type { ActionResult } from "~/lib/core/api";
+import type { Answered } from "~/lib/auth/refusedFor";
 
+import { connections, groupSettings } from "@caretook/data/i18n";
 import { SettingsPage } from "~/components/settings";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
 import { loadCalendarSettings, useCalendarSettings } from "~/lib/calendars/calendarSettings";
 import { loadDetailsAllowed, useDetailsAllowed } from "~/lib/calendars/detailsAllowed.sync";
+import { googleComingSoon, useGoogleStatus } from "~/lib/calendars/useGoogleStatus";
+import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { formString } from "~/lib/core/form";
-import { failedSave } from "../api";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
+import { failedSaveFor } from "../api";
+import { FOR_USER_FIELD } from "../members/forUser";
 import { CARD_ACTIONS } from "./cardActions";
-import { OFFLINE_CALENDAR } from "./calendarPage";
 import { DetailsCard } from "./DetailsCard";
 import { FeedCard } from "./FeedCard";
 import { GoogleCard } from "./GoogleCard";
 import { showsGoogleCard } from "./googleCardView";
 import { RemindersCard } from "./RemindersCard";
 
-// `…/settings/calendar`: Calendar & reminders (calendars, appointments-2).
+// `…/settings/calendar`: Calendar & reminders (calendars).
 // Shared by web + native; every member, viewers included, sees their own.
 // The settings are server-only (`calendars.settings.*`), so the page needs a
 // connection; offline it shows this device's copy, and a change made then
@@ -27,7 +32,10 @@ import { RemindersCard } from "./RemindersCard";
 // feed, Google Calendar (web only) and Details outside Caretook. A card
 // that posts adds its handler to CARD_ACTIONS.
 
-export const meta = () => [{ title: "Calendar & reminders · Group settings · Caretook" }];
+export const meta = () => {
+  const t = textOf(connections);
+  return [{ title: pageTitle(t("meta.calendar"), t("meta.section")) }];
+};
 
 export { shouldRevalidate } from "../api";
 
@@ -43,33 +51,39 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
   return { userId: user.id, allowedRows, online, settings };
 }
 
-export async function clientAction({ request, params }: Route.ClientActionArgs): Promise<ActionResult> {
+export async function clientAction({ request, params }: Route.ClientActionArgs): Promise<Answered> {
   const form = await request.formData();
   const action = CARD_ACTIONS[formString(form, "intent")];
-  if (!action) return { ok: false, error: "Unknown action.", issues: [] };
+  if (!action) return { ok: false, error: textOf(connections)("unknownAction"), issues: [] };
   try {
     return await action({ groupId: params.groupId, form });
   } catch (e) {
-    return failedSave(e);
+    return failedSaveFor(e, formString(form, FOR_USER_FIELD));
   }
 }
 
 export default function CalendarSettingsPage({ loaderData }: Route.ComponentProps) {
   const { userId, allowedRows, online } = loaderData;
+  const t = useText(groupSettings);
+  const own = useText(connections);
   const group = useGroup();
   const settings = useCalendarSettings(userId, group.id, loaderData.settings);
   const allowed = useDetailsAllowed(group.id, allowedRows);
+  // Read once, for the Google and Details cards (Details follows it on native too).
+  const google = useGoogleStatus(userId, group.id, online);
   const card = { groupId: group.id, userId, settings, online };
 
   return (
-    <SettingsPage title="Calendar & reminders" offlineNotice={online ? undefined : OFFLINE_CALENDAR}>
+    <SettingsPage title={own("calendar.title")} offlineNotice={online ? undefined : t("calendar.offline")}>
       <RemindersCard {...card} />
-      <FeedCard {...card} />
-      {SHOWS_GOOGLE && <GoogleCard {...card} />}
+      {/* Keyed by user: one's new feed link is never shown to another. */}
+      <FeedCard key={`feed-${userId}`} {...card} />
+      {SHOWS_GOOGLE && <GoogleCard key={`google-${userId}`} {...card} google={google} />}
       <DetailsCard
         {...card}
         allowed={allowed}
         recipient={group.recipient?.displayName ?? group.displayName}
+        googleSoon={googleComingSoon(google.status)}
       />
     </SettingsPage>
   );

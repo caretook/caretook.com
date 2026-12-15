@@ -2,12 +2,11 @@ import type { TodoCreateInput } from "../db";
 
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { createGroup, createUser, ok } from "../../test/fixtures";
-import { SYSTEM_USER } from "../constants";
+import { createWorld, ok } from "../../test/fixtures";
 import { isError } from "../errors";
-import { timelineEntryModel } from "../models";
 import {
   careGroupMemberService,
+  entryTodoService,
   medicationService,
   noteDocumentService,
   providerService,
@@ -26,19 +25,7 @@ const issuesOf = (res: unknown) =>
     : [];
 
 const setup = async () => {
-  const u = {
-    owner: await createUser("owner"),
-    admin: await createUser("admin"),
-    caretaker: await createUser("caretaker"),
-    viewer: await createUser("viewer"),
-    outsider: await createUser("outsider"),
-    staff: await createUser("staff", "admin"),
-  };
-  const { group, recipient } = await createGroup(u.owner, [
-    { user: u.admin.user, role: "admin" },
-    { user: u.caretaker.user, role: "caretaker" },
-    { user: u.viewer.user, role: "viewer" },
-  ]);
+  const { u, group, recipient } = await createWorld({ extras: ["outsider", "staff"] });
   const input = (overrides: Partial<TodoCreateInput> = {}): TodoCreateInput => ({
     groupId: group.id,
     title: "Call the pharmacy",
@@ -124,18 +111,14 @@ describe("todoService: viewers complete only their own todos", () => {
     const own = await addTodo({ assigneeId: u.viewer.user.id });
 
     for (const todo of [others, unassigned, typed]) {
-      expect(codeOf(await todoService.complete(u.viewer.ctx, todo.id))).toBe(
-        "todoService:viewerCompletionOnly",
-      );
-      expect(codeOf(await todoService.reopen(u.viewer.ctx, todo.id))).toBe(
-        "todoService:viewerCompletionOnly",
-      );
+      expect(codeOf(await todoService.complete(u.viewer.ctx, todo.id))).toBe("todoService:completionOnly");
+      expect(codeOf(await todoService.reopen(u.viewer.ctx, todo.id))).toBe("todoService:completionOnly");
     }
     expect(codeOf(await todoService.update(u.viewer.ctx, own.id, { title: "Mine now" }))).toBe(
-      "todoService:viewerCompletionOnly",
+      "todoService:completionOnly",
     );
     expect(codeOf(await todoService.update(u.viewer.ctx, own.id, { assigneeId: null }))).toBe(
-      "todoService:viewerCompletionOnly",
+      "todoService:completionOnly",
     );
     expect(ok(await todoService.getById(u.owner.ctx, own.id))).toMatchObject({
       title: "Call the pharmacy",
@@ -221,7 +204,7 @@ describe("todoService: content", () => {
     expect(codeOf(await todoService.remove(u.caretaker.ctx, todo.id))).toBe("todoService:notFound");
   });
 
-  it("checks links: live, in the group, and the event an event", async () => {
+  it("checks links: live and in the group", async () => {
     const { u, group, input, addTodo } = await setup();
     const provider = ok(
       await providerService.create(u.caretaker.ctx, {
@@ -230,30 +213,9 @@ describe("todoService: content", () => {
         name: "Corner Pharmacy",
       }),
     )!;
-    const event = ok(
-      await timelineEntryService.create(u.caretaker.ctx, {
-        groupId: group.id,
-        kind: "event",
-        title: "Neurology",
-        occurredAt: new Date(Date.now() + 86_400_000).toISOString(),
-        timeZone: "America/Los_Angeles",
-      }),
-    )!;
-    const note = ok(
-      await timelineEntryService.create(u.caretaker.ctx, {
-        groupId: group.id,
-        kind: "symptom",
-        details: { name: "Headache" },
-        occurredAt: new Date().toISOString(),
-        timeZone: "America/Los_Angeles",
-      }),
-    )!;
-    const linked = await addTodo({ providerId: provider.id, eventId: event.id });
-    expect(linked).toMatchObject({ providerId: provider.id, eventId: event.id });
+    const linked = await addTodo({ providerId: provider.id });
+    expect(linked).toMatchObject({ providerId: provider.id });
 
-    expect(issuesOf(await todoService.create(u.caretaker.ctx, input({ eventId: note.id })))).toEqual([
-      "eventId",
-    ]);
     expect(
       issuesOf(await todoService.create(u.caretaker.ctx, input({ medicationId: randomUUID() }))),
     ).toEqual(["medicationId"]);
@@ -294,8 +256,8 @@ describe("todoService: links over time (todos slice 3)", () => {
       }),
     )!;
 
-  it("keeps a deleted provider's and medication's link readable, and refuses a new link to a deleted event", async () => {
-    const { u, group, input, addTodo } = await setup();
+  it("keeps a deleted provider's and medication's link readable", async () => {
+    const { u, group, addTodo } = await setup();
     const provider = ok(
       await providerService.create(u.caretaker.ctx, {
         groupId: group.id,
@@ -327,49 +289,88 @@ describe("todoService: links over time (todos slice 3)", () => {
       providerId: null,
       medicationId: medication.id,
     });
-
-    const event = await eventIn(u.caretaker.ctx, group.id);
-    ok(await timelineEntryService.remove(u.caretaker.ctx, event.id));
-    expect(issuesOf(await todoService.create(u.caretaker.ctx, input({ eventId: event.id })))).toEqual([
-      "eventId",
-    ]);
   });
 
-  it("drops the link when its event is deleted, open and done todos alike, and leaves other events' todos", async () => {
+  it("leaves a deleted event's linked todos as they were, open and done alike", async () => {
     const { u, group, addTodo } = await setup();
     const event = await eventIn(u.caretaker.ctx, group.id);
-    const other = await eventIn(u.caretaker.ctx, group.id);
-    const open = await addTodo({ title: "Bring the insurance card", eventId: event.id });
-    const done = await addTodo({ title: "Print the BP log", eventId: event.id });
+    const open = await addTodo({ title: "Bring the insurance card" });
+    const done = await addTodo({ title: "Print the BP log" });
+    for (const todo of [open, done])
+      ok(
+        await entryTodoService.link(u.caretaker.ctx, {
+          groupId: group.id,
+          entryId: event.id,
+          todoId: todo.id,
+        }),
+      );
     ok(await todoService.complete(u.caretaker.ctx, done.id));
-    const elsewhere = await addTodo({ title: "Ask about the stress test", eventId: other.id });
 
     // A viewer can't delete the event, so nothing changes.
     expect(codeOf(await timelineEntryService.remove(u.viewer.ctx, event.id))).not.toBe("ok");
-    expect(ok(await todoService.getById(u.owner.ctx, open.id))).toMatchObject({ eventId: event.id });
 
     ok(await timelineEntryService.remove(u.caretaker.ctx, event.id));
     expect(ok(await todoService.getById(u.owner.ctx, open.id))).toMatchObject({
-      eventId: null,
       title: "Bring the insurance card",
       doneAt: null,
     });
     const after = ok(await todoService.getById(u.owner.ctx, done.id));
-    expect(after).toMatchObject({ eventId: null, doneBy: u.caretaker.user.id });
-    expect(ok(await todoService.getById(u.owner.ctx, elsewhere.id))).toMatchObject({ eventId: other.id });
+    expect(after).toMatchObject({ doneBy: u.caretaker.user.id });
+  });
+});
+
+describe("todoService: an old client's eventId", () => {
+  const entryIn = async (
+    ctx: Parameters<typeof timelineEntryService.create>[0],
+    groupId: string,
+    kind: "event" | "note",
+  ) =>
+    ok(
+      await timelineEntryService.create(ctx, {
+        groupId,
+        kind,
+        title: kind === "event" ? "Dermatology check" : "Pharmacy call",
+        // A note can't be in the future.
+        occurredAt: new Date(Date.now() + (kind === "event" ? 86_400_000 : -3_600_000)).toISOString(),
+        timeZone: "America/Los_Angeles",
+      }),
+    )!;
+  const linksOf = async (ctx: Parameters<typeof entryTodoService.listForTodo>[0], todoId: string) =>
+    ok(await entryTodoService.listForTodo(ctx, todoId)).data.map((l) => l.entryId);
+
+  it("is ignored on create: no link row", async () => {
+    const { u, group, addTodo } = await setup();
+    const event = await entryIn(u.caretaker.ctx, group.id, "event");
+    const note = await entryIn(u.caretaker.ctx, group.id, "note");
+    // An event, a note and an id that names nothing are all accepted and ignored.
+    for (const eventId of [event.id, note.id, randomUUID()]) {
+      const todo = await addTodo({ eventId });
+      expect(await linksOf(u.owner.ctx, todo.id)).toEqual([]);
+    }
   });
 
-  it("drops the link when the event row itself goes (the FK's ON DELETE SET NULL)", async () => {
+  it("is ignored on update: no link row", async () => {
     const { u, group, addTodo } = await setup();
-    const event = await eventIn(u.caretaker.ctx, group.id);
-    const todo = await addTodo({ eventId: event.id });
-    ok(
-      await timelineEntryModel.purge({
-        authUser: SYSTEM_USER,
-        filter: { id: { type: "eq", value: event.id } },
-      }),
-    );
-    expect(ok(await todoService.getById(u.owner.ctx, todo.id))).toMatchObject({ eventId: null });
+    const [first, second] = [
+      await entryIn(u.caretaker.ctx, group.id, "event"),
+      await entryIn(u.caretaker.ctx, group.id, "event"),
+    ];
+    const fresh = await addTodo();
+    expect(
+      ok(await todoService.update(u.caretaker.ctx, fresh.id, { title: "Book it", eventId: first.id })),
+    ).toMatchObject({ title: "Book it" });
+    expect(await linksOf(u.owner.ctx, fresh.id)).toEqual([]);
+
+    const legacy = await addTodo();
+    for (const eventId of [second.id, null]) {
+      ok(await todoService.update(u.caretaker.ctx, legacy.id, { eventId }));
+    }
+    expect(await linksOf(u.owner.ctx, legacy.id)).toEqual([]);
+
+    // A viewer's tick from an old build carrying an eventId is still only a tick.
+    const own = await addTodo({ assigneeId: u.viewer.user.id });
+    ok(await todoService.update(u.viewer.ctx, own.id, { eventId: second.id }));
+    expect(await linksOf(u.owner.ctx, own.id)).toEqual([]);
   });
 });
 

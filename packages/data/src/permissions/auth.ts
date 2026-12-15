@@ -4,9 +4,11 @@ import {
   ADMIN_ONLY_PERMISSION_ENTRY,
   ANY_GROUP_ROLE,
   DEFAULT_PERMISSION_ENTRY,
+  NO_ACCESS,
   PUBLIC_PROFILE_FIELDS,
   STAFF_ONLY,
   SYSTEM_ONLY,
+  SYSTEM_ONLY_ENTRY,
   SYSTEM_ONLY_SCHEMA,
 } from "./blocks";
 
@@ -14,7 +16,7 @@ export const AUTH_PERMISSIONS = {
   userSchema: {
     ownerField: "id",
     // Co-members of a care group can read each other's public profile only:
-    // id, name and image. Email, role and preferences stay with the user and
+    // id, name, image and avatar. Email, role and preferences stay with the user and
     // staff; services that must email a co-member read the row as the system.
     groupUserField: "id",
     // Accounts are created by the auth flow (running as SYSTEM_USER) or by staff.
@@ -44,10 +46,25 @@ export const AUTH_PERMISSIONS = {
         disabledAt: SYSTEM_ONLY,
         disabledBy: SYSTEM_ONLY,
         disabledReason: SYSTEM_ONLY,
+        // The account's own group limit: staff set it as the system.
+        groupLimit: SYSTEM_ONLY,
+        // Two-factor is turned on and off through Better Auth, as the system.
+        twoFactorEnabled: SYSTEM_ONLY,
       },
     },
     // Members can delete their own account (a consumer-health-data requirement).
     delete: DEFAULT_PERMISSION_ENTRY,
+  },
+
+  // Who agreed to which legal versions. Only the person reads their rows
+  // (staff get no wider view); only the system writes them.
+  legalAcceptanceSchema: {
+    ownerField: "userId",
+    read: { ...NO_ACCESS, admin: ["owned"], support: ["owned"], member: ["owned"], system: ["all"] },
+    list: { ...NO_ACCESS, admin: ["owned"], support: ["owned"], member: ["owned"], system: ["all"] },
+    create: SYSTEM_ONLY_ENTRY,
+    update: SYSTEM_ONLY_ENTRY,
+    delete: SYSTEM_ONLY_ENTRY,
   },
 
   // Better Auth's tables: it uses them through its own adapter, never our
@@ -60,7 +77,9 @@ export const AUTH_PERMISSIONS = {
 
   jwksSchema: SYSTEM_ONLY_SCHEMA,
 
-  // The OAuth provider plugin's tables (connectors PRD), likewise.
+  twoFactorSchema: SYSTEM_ONLY_SCHEMA,
+
+  // The OAuth provider plugin's tables, likewise.
   oauthClientSchema: SYSTEM_ONLY_SCHEMA,
 
   oauthResourceSchema: SYSTEM_ONLY_SCHEMA,

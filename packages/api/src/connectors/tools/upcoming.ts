@@ -1,13 +1,4 @@
-import {
-  assigneeOf,
-  dayInZone,
-  endOfDay,
-  isError,
-  startOfDay,
-  todoRepeatText,
-  todoService,
-  todoState,
-} from "@caretook/data";
+import { isError, todoService } from "@caretook/data";
 import { z } from "zod";
 import { defineTool, READ_ANNOTATIONS } from "../registry";
 import { zonedIso, zonedIsoOrNull } from "../time";
@@ -19,6 +10,17 @@ import {
   UPCOMING_MAX_DAYS,
 } from "./readSupport";
 import { asMember, loadGroup, loadMembers } from "./shared";
+import { tagsByRecord, tagsOf, tagsSuffix } from "./tagSupport";
+import { idSuffix, peopleLines } from "./textIds";
+import {
+  assigneeOf,
+  dayInZone,
+  endOfDay,
+  startOfDay,
+  todoRepeatText,
+  todoState,
+  upcomingListsSubtask,
+} from "@caretook/data/domain";
 
 const input = z.object({
   days: z
@@ -30,14 +32,16 @@ const input = z.object({
 });
 
 /**
- * Appointments (events) and open todos from now on. Overdue todos come
+ * Events (appointments) and open todos from now on. Overdue todos come
  * first, then everything by day, an all-day or untimed item before a timed
- * one. Notes are past-only, so a note is never listed.
+ * one. Notes are past-only, so a note is never listed. A subtask lists only
+ * when it's assigned or due before its parent (`upcomingListsSubtask`), with
+ * its parent's title; one on its parent's day goes with the parent.
  */
 export const upcoming = defineTool({
   name: "upcoming",
-  title: "Upcoming appointments and todos",
-  description: `Upcoming appointments (events) and open todos with a due day, overdue todos first, then by day and time; each item says whether it is an appointment or a todo. An appointment has place, end time, text and whether it is cancelled; a todo has its due day and time, assignee and, if it repeats, how. Includes what is happening now and today's all-day items. The next ${UPCOMING_DEFAULT_DAYS} days by default, at most ${UPCOMING_MAX_DAYS}; at most ${LIST_PAGE_MAX} items. Doses are not here: use todays_doses.`,
+  title: "Upcoming events and todos",
+  description: `Upcoming events (appointments) and open todos with a due day, overdue todos first, then by day and time; each item says whether it is an event or a todo. An event has place, end time, text and whether it is cancelled; a todo has its due day and time, assignee, if it repeats, how, and, for a step of another todo, the todo it is part of (partOf); a step is listed only when it is assigned or due before that todo. Each item has its tags. Includes what is happening now and today's all-day items. The next ${UPCOMING_DEFAULT_DAYS} days by default, at most ${UPCOMING_MAX_DAYS}; at most ${LIST_PAGE_MAX} items. Doses are not here: use todays_doses for today and dose_schedule for the days ahead.`,
   scope: "read",
   input,
   annotations: READ_ANNOTATIONS,
@@ -59,6 +63,8 @@ export const upcoming = defineTool({
     if (isError(found)) return found;
     const todos = await todoService.list(asMember(ctx), { groupId: ctx.groupId });
     if (isError(todos)) return todos;
+    const byRecord = await tagsByRecord(ctx);
+    if (isError(byRecord)) return byRecord;
     const lastDay = dayInZone(end, timeZone);
 
     const live = found.filter((e) => {
@@ -69,7 +75,7 @@ export const upcoming = defineTool({
 
     type Item =
       | {
-          kind: "appointment";
+          kind: "event";
           id: string;
           title: string | null;
           text: string | null;
@@ -80,6 +86,7 @@ export const upcoming = defineTool({
           place: string | null;
           cancelled: { at: string; reason: string | null } | null;
           author: string | null;
+          tags: string[];
         }
       | {
           kind: "todo";
@@ -90,11 +97,13 @@ export const upcoming = defineTool({
           overdue: boolean;
           assignee: { id: string | null; name: string | null } | null;
           repeats: string | null;
+          partOf: { id: string; title: string } | null;
+          tags: string[];
         };
 
-    const appointments: Item[] = live.map((e) => ({
+    const events: Item[] = live.map((e) => ({
       id: e.id,
-      kind: "appointment",
+      kind: "event",
       title: e.title,
       text: e.body,
       startsAt: zonedIso(e.occurredAt, timeZone),
@@ -104,11 +113,18 @@ export const upcoming = defineTool({
       place: e.place,
       cancelled: e.cancelledAt ? { at: zonedIso(e.cancelledAt, timeZone), reason: e.cancelReason } : null,
       author: e.createdBy ? (who.get(e.createdBy) ?? null) : null,
+      tags: tagsOf(byRecord, e.id),
     }));
+    const byId = new Map(todos.data.map((t) => [t.id, t]));
+    const parentOf = (t: (typeof todos.data)[number]) => (t.parentId ? byId.get(t.parentId) : undefined);
     const todoItems: Item[] = todos.data
-      .filter((t) => !t.doneAt && t.dueOn && t.dueOn <= lastDay)
+      .filter(
+        (t) =>
+          !t.doneAt && t.dueOn && t.dueOn <= lastDay && upcomingListsSubtask(t, parentOf(t)?.dueOn ?? null),
+      )
       .map((t) => {
         const assignee = assigneeOf(t);
+        const parent = parentOf(t);
         return {
           id: t.id,
           kind: "todo",
@@ -123,6 +139,8 @@ export const upcoming = defineTool({
                 ? { id: null, name: assignee.name }
                 : null,
           repeats: todoRepeatText(t),
+          partOf: parent ? { id: parent.id, title: parent.title } : null,
+          tags: tagsOf(byRecord, t.id),
         };
       });
 
@@ -130,7 +148,7 @@ export const upcoming = defineTool({
     const day = (i: Item) => (i.kind === "todo" ? i.dueOn : i.startsAt.slice(0, 10));
     const clock = (i: Item) =>
       i.kind === "todo" ? (i.dueTime ?? "") : i.allDay ? "" : i.startsAt.slice(11, 16);
-    const sorted = [...appointments, ...todoItems].sort(
+    const sorted = [...events, ...todoItems].sort(
       (a, b) =>
         Number(b.kind === "todo" && b.overdue) - Number(a.kind === "todo" && a.overdue) ||
         day(a).localeCompare(day(b)) ||
@@ -140,13 +158,19 @@ export const upcoming = defineTool({
     const items = sorted.slice(0, LIST_PAGE_MAX);
 
     const line = (i: Item) =>
-      i.kind === "todo"
-        ? `- ${i.overdue ? "overdue " : ""}${i.dueOn}${i.dueTime ? ` ${i.dueTime}` : ""} todo: ${i.title}${i.assignee?.name ? ` (${i.assignee.name})` : ""}${i.repeats ? ` (repeats: ${i.repeats})` : ""}`
-        : `- ${i.allDay ? `${i.startsAt.slice(0, 10)} all day` : i.startsAt} ${i.kind}${i.title ? `: ${i.title}` : ""}${i.place ? ` at ${i.place}` : ""}${i.cancelled ? " (cancelled)" : ""}`;
+      (i.kind === "todo"
+        ? `- ${i.overdue ? "overdue " : ""}${i.dueOn}${i.dueTime ? ` ${i.dueTime}` : ""} todo: ${i.title}${i.partOf ? idSuffix(i.partOf.id, `part of ${i.partOf.title},`) : ""}${i.assignee?.name ? ` (${i.assignee.name})` : ""}${i.repeats ? ` (repeats: ${i.repeats})` : ""}`
+        : `- ${i.allDay ? `${i.startsAt.slice(0, 10)} all day` : i.startsAt} ${i.kind}${i.title ? `: ${i.title}` : ""}${i.place ? ` at ${i.place}` : ""}${i.cancelled ? " (cancelled)" : ""}`) +
+      idSuffix(i.id) +
+      tagsSuffix(i.tags);
     const text = items.length
       ? [
           `${items.length} upcoming in the next ${days} days (${timeZone}):`,
           ...items.map(line),
+          ...peopleLines(
+            "Assigned to",
+            items.map((i) => (i.kind === "todo" ? i.assignee : null)),
+          ),
           ...(sorted.length > items.length
             ? [`Showing the first ${items.length}; narrow \`days\` for the rest.`]
             : []),

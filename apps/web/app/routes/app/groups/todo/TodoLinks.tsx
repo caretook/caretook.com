@@ -1,191 +1,238 @@
 import type { MedicationRow } from "~/lib/medications/medications.sync";
 import type { ProviderRow } from "~/lib/providers/providers.sync";
-import type { EntryRow } from "~/lib/timeline/timeline.sync";
+import type { GroupTagRow } from "~/lib/tags/tags.sync";
+import type { MemberRow } from "~/lib/timeline/timeline.sync";
 import type { LocalTodo } from "~/lib/todos/todos.sync";
 import type { loadTodo } from "./loadTodo";
 
-import { CalendarClock, Pill } from "lucide-react";
+import { groupPages, todoPages } from "@caretook/data/i18n";
 import { useMemo } from "react";
-import { Link } from "react-router";
-import { ContactActions, ProviderTypeIcon } from "~/components/providers";
-import { Section } from "~/components/ui";
-import { appUrls } from "~/lib/app-shell/appUrls";
+import { MedicationCard } from "~/components/medications";
+import { ContactActions, ProviderCard } from "~/components/providers";
+import { QuickTags, useGroupRecordTags } from "~/components/tags";
+import { LinkToBox } from "~/components/todos";
+import { List, Message, Section } from "~/components/ui";
 import { quickActions } from "~/lib/providers/contactActions";
-import { formatDate, medicationTitle } from "~/lib/medications/medicationDisplay";
+import { useGroup } from "~/lib/app-shell/group";
+import { useFormat } from "~/lib/i18n/useFormat";
+import { useText } from "~/lib/i18n/useText";
 import { useLiveQuery } from "~/lib/sync";
 import { medicationQuery, toMedication } from "~/lib/medications/medications.sync";
 import { providerQuery, toProvider } from "~/lib/providers/providers.sync";
-import { linkedEventQuery } from "~/lib/todos/todos.sync";
-import { toTimelineEntry } from "~/lib/timeline/timeline.sync";
-import { linkLabel } from "~/lib/todos/todoDisplay";
-import { cancelledLabel, timeRange, upcomingTitle } from "~/lib/appointments/upcomingLabels";
+import { ROW_CHIPS } from "~/lib/tags/tagPicker";
+import { membersQuery, toMember } from "~/lib/timeline/timeline.sync";
+import { EntryLinkRow, RemovedLinkRow, RemoveLink } from "./TodoEntryLinks";
+import { useEntryLinking, useTodoEntries } from "./useTodoEntryLinks";
+import { isTodoWriter } from "@caretook/data/domain";
+import { formatDate, medicationTitle } from "@caretook/data/schema";
 
 type Loaded = Awaited<ReturnType<typeof loadTodo>>["linkRows"];
 
 const NO_ROWS: never[] = [];
+const NO_TAGS: GroupTagRow[] = [];
 
 /** The loader's rows when they're for this id (stable), else none. */
 const rowsFor = <R extends { id: string }>(rows: R[], id: string | null): R[] =>
   id && rows[0]?.id === id ? rows : NO_ROWS;
 
-const ROW = "hover:bg-base-200/50 relative isolate flex items-center gap-3 px-3 py-2.5";
-const STRETCHED =
-  "block truncate font-medium outline-none before:absolute before:inset-0 focus-visible:before:outline-2 focus-visible:before:-outline-offset-2";
+/** What a link row gets besides its record: how it opens, its tags and the writer's Remove. */
+type LinkRowProps = {
+  groupId: string;
+  id: string;
+  /** Whether it opens its page (not for the easy roles: a plain name). */
+  linked: boolean;
+  tags?: readonly GroupTagRow[];
+  /** Writers: clear the slot. */
+  onRemove?: () => void;
+};
 
-function IconDot({ children }: { children: React.ReactNode }) {
-  return (
-    <span
-      aria-hidden="true"
-      className="bg-primary/15 text-primary grid size-8 shrink-0 place-items-center rounded-full"
-    >
-      {children}
-    </span>
-  );
-}
-
-/** The provider: its name linking to its page, and its quick contact actions; greyed "(removed)" once deleted. */
-function ProviderLink({ groupId, id, loaded }: { groupId: string; id: string; loaded: ProviderRow[] }) {
+/** The provider as its `ProviderCard` (condensed, with every quick contact action); "Removed item" once deleted. */
+function ProviderLink({
+  groupId,
+  id,
+  loaded,
+  linked,
+  tags,
+  onRemove,
+}: LinkRowProps & { loaded: ProviderRow[] }) {
+  const t = useText(todoPages);
   const q = providerQuery(id);
   const rows = useLiveQuery<ProviderRow>(q.sql, q.params, loaded);
+  // Deleted is read off the row, before `toProvider`: a scrubbed row has no name left, which it drops.
+  if (rows[0]?.deleted_at && rows[0].group_id === groupId)
+    return <RemovedLinkRow kind="provider" label={t("links.provider")} onRemove={onRemove} />;
   const provider = rows[0] ? toProvider(rows[0]) : null;
   if (!provider || provider.groupId !== groupId) return null;
-  const removed = !!provider.deletedAt;
   return (
-    <li className={ROW} data-todo-link="provider">
-      <ProviderTypeIcon type={provider.type} past={removed || provider.status === "past"} />
-      <div className="min-w-0 flex-1">
-        <p className="text-base-content/70 text-sm">Provider</p>
-        {removed ? (
-          <p className="text-base-content/50 truncate" data-todo-link-name>
-            {linkLabel(provider.name, true)}
-          </p>
-        ) : (
-          <Link to={appUrls.provider(groupId, provider.id)} className={STRETCHED} data-todo-link-name>
-            {provider.name}
-          </Link>
-        )}
-      </div>
-      {!removed && <ContactActions actions={quickActions(provider)} />}
-    </li>
+    <ProviderCard
+      provider={provider}
+      look="condensed"
+      label={t("links.provider")}
+      open={linked ? undefined : null}
+      actions={<ContactActions actions={quickActions(provider)} />}
+      trailing={onRemove && <RemoveLink name={provider.name} onRemove={onRemove} />}
+      tags={tags}
+      data-todo-link="provider"
+    />
   );
 }
 
-/**
- * The appointment: its title linking to its page, and when it is; struck
- * through and labelled when cancelled. A deleted one isn't shown (its link
- * is cleared with it).
- */
-function EventLink({ groupId, id, loaded }: { groupId: string; id: string; loaded: EntryRow[] }) {
-  const q = linkedEventQuery(id);
-  const rows = useLiveQuery<EntryRow>(q.sql, q.params, loaded);
-  const event = rows[0] ? toTimelineEntry(rows[0]) : null;
-  if (!event || event.groupId !== groupId) return null;
-  const cancelled = cancelledLabel(event);
-  // Its day where it happens (an all-day one's own zone), with the time.
-  const zone = event.allDay ? event.timeZone : Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const day = new Intl.DateTimeFormat(undefined, {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    timeZone: zone,
-  }).format(new Date(event.occurredAt));
-  return (
-    <li className={ROW} data-todo-link="event" data-cancelled={cancelled ? "" : undefined}>
-      <IconDot>
-        <CalendarClock className="size-4" />
-      </IconDot>
-      <div className="min-w-0 flex-1">
-        <p className="text-base-content/70 text-sm">Appointment</p>
-        <Link
-          to={appUrls.entry(groupId, event.id)}
-          className={`${STRETCHED} ${cancelled ? "text-base-content/60 line-through" : ""}`}
-          data-todo-link-name
-        >
-          {upcomingTitle(event)}
-        </Link>
-        <p className="text-base-content/70 text-sm" data-todo-link-when>
-          <span className={cancelled ? "line-through" : ""}>{`${day} · ${timeRange(event)}`}</span>
-          {cancelled && <span className="badge badge-sm badge-ghost ms-2 no-underline">{cancelled}</span>}
-        </p>
-      </div>
-    </li>
-  );
-}
-
-/** The medication: its name linking to its page; greyed "(removed)" once deleted. */
-function MedicationLink({ groupId, id, loaded }: { groupId: string; id: string; loaded: MedicationRow[] }) {
+/** The medication as its `MedicationCard`, with its tags; "Removed item" once deleted. */
+function MedicationLink({
+  groupId,
+  id,
+  loaded,
+  linked,
+  tags,
+  onRemove,
+}: LinkRowProps & { loaded: MedicationRow[] }) {
+  const t = useText(todoPages);
+  const format = useFormat();
   const q = medicationQuery(id);
   const rows = useLiveQuery<MedicationRow>(q.sql, q.params, loaded);
+  // As for a provider: deleted before `toMedication`, which drops a scrubbed row.
+  if (rows[0]?.deleted_at && rows[0].group_id === groupId)
+    return <RemovedLinkRow kind="medication" label={t("links.medication")} onRemove={onRemove} />;
   const medication = rows[0] ? toMedication(rows[0]) : null;
   if (!medication || medication.groupId !== groupId) return null;
-  const removed = !!medication.deletedAt;
+  const stopped = medication.status !== "current";
   const title = medicationTitle(medication);
   return (
-    <li className={ROW} data-todo-link="medication">
-      <IconDot>
-        <Pill className="size-4" />
-      </IconDot>
-      <div className="min-w-0 flex-1">
-        <p className="text-base-content/70 text-sm">Medication</p>
-        {removed ? (
-          <p className="text-base-content/50 truncate" data-todo-link-name>
-            {linkLabel(title, true)}
-          </p>
-        ) : (
-          <Link to={appUrls.medication(groupId, medication.id)} className={STRETCHED} data-todo-link-name>
-            {title}
-          </Link>
-        )}
-        {medication.status !== "current" && medication.stoppedOn && !removed && (
-          <p className="text-base-content/70 text-sm">Stopped {formatDate(medication.stoppedOn)}</p>
-        )}
-      </div>
-    </li>
+    <MedicationCard
+      medication={medication}
+      groupId={groupId}
+      stopped={stopped}
+      open={linked ? undefined : null}
+      label={t("links.medication")}
+      trailing={onRemove && <RemoveLink name={title} onRemove={onRemove} />}
+      data-todo-link="medication"
+      data-medication-id={medication.id}
+    >
+      {stopped && medication.stoppedOn && (
+        <p className="text-muted text-sm">
+          {t("links.stopped", { date: formatDate(medication.stoppedOn, format.locale) })}
+        </p>
+      )}
+      <QuickTags
+        target="medication"
+        recordId={medication.id}
+        label={title}
+        createdBy={medication.createdBy}
+        max={ROW_CHIPS}
+        tags={tags ?? NO_TAGS}
+        readOnly
+        className="mt-1"
+      />
+    </MedicationCard>
   );
 }
 
 /**
- * What the todo is about: its provider (with call and map actions), its
- * appointment and its medication, each opening its page. Nothing when it
- * has no links. Live: a provider deleted or an appointment cancelled on
- * another device shows at once.
+ * What the todo is about, each as its kind's shared display with its tags
+ * (one query per kind, and the members once, for the whole list): its
+ * provider (`ProviderCard`, with call and map actions), every note and
+ * event that links it (the timeline's row), newest first, and
+ * its medication (`MedicationCard`), each opening its page (the provider
+ * and medication as plain names without `linkPages`: the easy roles can't
+ * open their pages, and see tags as chips only).
+ * Writers link more here through the shared "Link to" box (a note or
+ * event adds a link row; a provider or medication fills its slot, replacing
+ * the one there) and remove links (neither side is deleted). Nothing for a reader when it has no links. Live: a provider
+ * deleted, an entry deleted or an appointment cancelled on another device
+ * shows at once.
  */
 export function TodoLinks({
   groupId,
   todo,
   loaded,
+  linkPages = true,
 }: {
   groupId: string;
-  todo: Pick<LocalTodo, "providerId" | "eventId" | "medicationId">;
+  todo: Pick<LocalTodo, "id" | "providerId" | "medicationId">;
   /** The loader's rows for the links (stable). */
   loaded: Loaded;
+  /** Whether the provider and medication link to their pages. */
+  linkPages?: boolean;
 }) {
-  const { providerId, eventId, medicationId } = todo;
+  const { providerId, medicationId } = todo;
+  const t = useText(todoPages);
+  const names = useText(groupPages);
+  const group = useGroup();
+  const writer = isTodoWriter(group.role);
   const initial = useMemo(
     () => ({
       provider: rowsFor(loaded.provider, providerId),
-      event: rowsFor(loaded.event, eventId),
       medication: rowsFor(loaded.medication, medicationId),
     }),
-    [loaded, providerId, eventId, medicationId],
+    [loaded, providerId, medicationId],
   );
-  if (!providerId && !eventId && !medicationId) return null;
+  // Its notes and events are link rows: one live query for them all.
+  const { entries, textOf } = useTodoEntries(groupId, todo.id, loaded);
+  const linking = useEntryLinking(todo.id);
+  const providerTags = useGroupRecordTags(groupId, "provider");
+  const medicationTags = useGroupRecordTags(groupId, "medication");
+  const entryTags = useGroupRecordTags(groupId, "entry");
+  const mq = membersQuery(groupId);
+  const memberRows = useLiveQuery<MemberRow>(mq.sql, mq.params, loaded.members);
+  const members = useMemo(() => new Map(memberRows.map((row) => [row.user_id, toMember(row)])), [memberRows]);
+  const any = !!providerId || entries.length > 0 || !!medicationId;
+  const linkedIds = useMemo(
+    () => [providerId, medicationId, ...entries.map((e) => e.id)].filter((id): id is string => !!id),
+    [providerId, medicationId, entries],
+  );
+  if (!any && !writer) return null;
   return (
-    <Section title="Linked to" id="links" data-todo-links="">
-      <ul className="rounded-box border-base-300 bg-base-100 divide-base-200 divide-y overflow-hidden border">
-        {providerId && (
-          <ProviderLink key={providerId} groupId={groupId} id={providerId} loaded={initial.provider} />
-        )}
-        {eventId && <EventLink key={eventId} groupId={groupId} id={eventId} loaded={initial.event} />}
-        {medicationId && (
-          <MedicationLink
-            key={medicationId}
-            groupId={groupId}
-            id={medicationId}
-            loaded={initial.medication}
-          />
-        )}
-      </ul>
+    <Section title={t("links.title")} id="links" data-todo-links="">
+      {any && (
+        <List>
+          {providerId && (
+            <ProviderLink
+              key={providerId}
+              groupId={groupId}
+              id={providerId}
+              loaded={initial.provider}
+              linked={linkPages}
+              tags={providerTags.get(providerId)}
+              onRemove={writer ? () => void linking.setSlot("providerId", null) : undefined}
+            />
+          )}
+          {entries.map((entry) => (
+            <EntryLinkRow
+              key={entry.id}
+              groupId={groupId}
+              entry={entry}
+              text={textOf(entry.id)}
+              authorName={members.get(entry.createdBy)?.name ?? names("members.former")}
+              authorImage={members.get(entry.createdBy)?.image ?? null}
+              tags={entryTags.get(entry.id)}
+              onRemove={writer ? () => void linking.unlink(entry.id) : undefined}
+            />
+          ))}
+          {medicationId && (
+            <MedicationLink
+              key={medicationId}
+              groupId={groupId}
+              id={medicationId}
+              loaded={initial.medication}
+              linked={linkPages}
+              tags={medicationTags.get(medicationId)}
+              onRemove={writer ? () => void linking.setSlot("medicationId", null) : undefined}
+            />
+          )}
+        </List>
+      )}
+      {linking.error && <Message tone="error">{linking.error}</Message>}
+      {writer && (
+        <LinkToBox
+          groupId={groupId}
+          linked={linkedIds}
+          onPick={({ type, id }) => {
+            if (type === "provider") void linking.setSlot("providerId", id);
+            else if (type === "medication") void linking.setSlot("medicationId", id);
+            else void linking.link(id);
+          }}
+        />
+      )}
     </Section>
   );
 }

@@ -5,11 +5,19 @@ import {
   fieldUnitLabel,
   isKnownReading,
   isUnusual,
+  symptomKey,
+  symptomName,
   toDisplay,
   VITAL_TYPES,
   VITALS,
 } from "@caretook/data/schema";
-import { dayKeyIn } from "./timelineDays";
+import type { Words } from "@caretook/data/i18n";
+
+import { ENGLISH, entryMembers, labelWords, timeline } from "@caretook/data/i18n";
+import { entryKind } from "@caretook/data/labels/timeline";
+import { vitalShort } from "@caretook/data/labels/vitals";
+import { formatNumber } from "../../../../lib/core/format";
+import { BASELINE_DAYS, dayKeyIn, shiftDayKey } from "../../../../lib/timeline/timelineDays";
 
 // The one line under each day's heading on the timeline: how the day went,
 // from its entries and the 7 days before it. Pure, so web:unit tests it; the
@@ -26,6 +34,8 @@ export type DaySummaryContext = {
   units: UnitChoices;
   /** A member's name ("Former member" for someone who left). */
   nameOf: (userId: string) => string;
+  /** The words the line is written in; English when left out (the tests'). */
+  words?: Words;
 };
 
 export type SummaryDirection = "up" | "down";
@@ -41,9 +51,11 @@ export type SummaryPart = {
   directionLabel?: string;
   /** Stands out, so the highlights line shows it: a vital with an arrow, a new or severe symptom, an event. */
   highlight?: true;
+  /** A symptom's score and where it starts in `text` (the badge's place); none when it's unrated. */
+  rating?: { value: number; start: number };
 };
 
-/** One line of the expanded summary: "Vitals: BP …, HR …". */
+/** One line of the expanded summary: "Vitals: BP …, HR …" (`label` is its heading). */
 export type SummaryLine = { label: string; parts: SummaryPart[] };
 
 /**
@@ -54,11 +66,6 @@ export type DaySummary = { parts: SummaryPart[]; highlights: SummaryPart[]; line
 
 export const ARROW: Record<SummaryDirection, string> = { up: "↑", down: "↓" };
 
-const DIRECTION_LABEL = {
-  week: { up: "higher than last week", down: "lower than last week" },
-  unusual: { up: "unusually high", down: "unusually low" },
-} as const;
-
 /** Types summarised by a count rather than a trend (no typical range, values often blank). */
 const COUNTED: readonly VitalType[] = ["bowelMovement", "urineOutput"];
 
@@ -66,8 +73,6 @@ const EMPTY: DaySummary = { parts: [], highlights: [], lines: [] };
 
 /** A symptom this severe (0–10) or worse is a highlight even when it isn't new. */
 export const SEVERE_SYMPTOM = 5;
-
-const fold = (name: string) => name.trim().replace(/\s+/g, " ").toLocaleLowerCase("en-US");
 
 const readingsOf = (entry: SummaryEntry): VitalReading[] => {
   if (entry.kind !== "vital") return [];
@@ -82,7 +87,7 @@ const symptomOf = (entry: SummaryEntry) => {
   const details = entry.details as { name?: unknown; severity?: unknown } | null;
   if (typeof details?.name !== "string" || !details.name.trim()) return null;
   return {
-    name: details.name.trim().replace(/\s+/g, " "),
+    name: symptomName(details.name),
     severity: typeof details.severity === "number" ? details.severity : null,
   };
 };
@@ -108,12 +113,13 @@ const spansOf = (type: VitalType, readings: VitalReading[]) => {
   return spans;
 };
 
-const shown = (field: VitalFieldSpec, value: number, units: UnitChoices) =>
-  toDisplay(field, value, units).toLocaleString("en-US", { maximumFractionDigits: 1 });
+const shown = (field: VitalFieldSpec, value: number, units: UnitChoices, words: Words) =>
+  formatNumber(toDisplay(field, value, units), 1, words.language);
 
-const rangeText = (field: VitalFieldSpec, span: Span, units: UnitChoices) => {
-  const min = shown(field, span.min, units);
-  const max = shown(field, span.max, units);
+// The en dash between two numbers is a machine format: the same in every language.
+const rangeText = (field: VitalFieldSpec, span: Span, units: UnitChoices, words: Words) => {
+  const min = shown(field, span.min, units, words);
+  const max = shown(field, span.max, units, words);
   return min === max ? min : `${min}–${max}`;
 };
 
@@ -129,7 +135,9 @@ const directionOf = (
   type: VitalType,
   day: Map<VitalFieldSpec["key"], Span>,
   baseline: Map<VitalFieldSpec["key"], Span>,
+  words: Words,
 ): Pick<SummaryPart, "direction" | "directionLabel"> => {
+  const t = words.of(timeline);
   if (COUNTED.includes(type)) return {};
   const fields = VITALS[type].fields;
   const high = fields.some((f) => {
@@ -142,7 +150,7 @@ const directionOf = (
   });
   if (high !== low) {
     const direction = high ? "up" : "down";
-    return { direction, directionLabel: DIRECTION_LABEL.unusual[direction] };
+    return { direction, directionLabel: t(`summary.unusual.${direction}`) };
   }
   if (!baseline.size) return {};
   let above = false;
@@ -156,7 +164,7 @@ const directionOf = (
   }
   if (above === below) return {};
   const direction = above ? "up" : "down";
-  return { direction, directionLabel: DIRECTION_LABEL.week[direction] };
+  return { direction, directionLabel: t(`summary.week.${direction}`) };
 };
 
 const vitalPart = (
@@ -164,28 +172,39 @@ const vitalPart = (
   readings: VitalReading[],
   baseline: VitalReading[],
   units: UnitChoices,
+  words: Words,
 ): SummaryPart => {
+  const t = words.of(timeline);
   const spec = VITALS[type];
   const day = spansOf(type, readings);
-  const count = readings.length > 1 ? ` ×${readings.length}` : "";
+  const short = labelWords({ vitalShort }, type, words);
+  const head = readings.length > 1 ? t("summary.times", { vital: short, count: readings.length }) : short;
   let text: string;
   if (type === "bloodPressure") {
     const [sys, dia] = spec.fields as [VitalFieldSpec, VitalFieldSpec];
-    text = `${spec.short} ${rangeText(sys, day.get("systolic")!, units)}/${rangeText(dia, day.get("diastolic")!, units)}`;
+    text = t("summary.withValue", {
+      head: short,
+      value: `${rangeText(sys, day.get("systolic")!, units, words)}/${rangeText(dia, day.get("diastolic")!, units, words)}`,
+    });
   } else if (COUNTED.includes(type)) {
     const field = spec.fields[0]!;
     const span = day.get(field.key);
-    const measured = !span
-      ? ""
+    text = !span
+      ? head
       : type === "bowelMovement"
-        ? ` type ${rangeText(field, span, units)}`
-        : ` ${withUnit(rangeText(field, span, units), fieldUnitLabel(field, units))}`;
-    text = `${spec.short}${count}${measured}`;
+        ? t("summary.withType", { head, type: rangeText(field, span, units, words) })
+        : t("summary.withValue", {
+            head,
+            value: withUnit(rangeText(field, span, units, words), fieldUnitLabel(field, units)),
+          });
   } else {
     const field = spec.fields[0]!;
-    text = `${spec.short} ${withUnit(rangeText(field, day.get(field.key)!, units), fieldUnitLabel(field, units))}`;
+    text = t("summary.withValue", {
+      head: short,
+      value: withUnit(rangeText(field, day.get(field.key)!, units, words), fieldUnitLabel(field, units)),
+    });
   }
-  const direction = directionOf(type, day, spansOf(type, baseline));
+  const direction = directionOf(type, day, spansOf(type, baseline), words);
   return { kind: "vital", text, ...direction, ...(direction.direction && { highlight: true as const }) };
 };
 
@@ -198,8 +217,8 @@ const byType = (entries: SummaryEntry[]) => {
 };
 
 /** First names, unless two authors share one (then their full names). */
-const shortNames = (names: string[]) => {
-  const first = names.map((n) => (n === "Former member" ? n : (n.trim().split(/\s+/)[0] ?? n)));
+const shortNames = (names: string[], former: string) => {
+  const first = names.map((n) => (n === former ? n : (n.trim().split(/\s+/)[0] ?? n)));
   return first.map((f, i) => (first.indexOf(f) !== first.lastIndexOf(f) ? names[i]! : f));
 };
 
@@ -223,19 +242,21 @@ export const daySummary = (
   baselineEntries: SummaryEntry[],
   context: DaySummaryContext,
 ): DaySummary => {
+  const words = context.words ?? ENGLISH;
+  const t = words.of(timeline);
   const entries = oldestFirst(dayEntries);
 
   const readings = byType(entries);
   const before = byType(baselineEntries);
-  const vitals = VITAL_TYPES.filter((t) => readings.has(t)).map((t) =>
-    vitalPart(t, readings.get(t)!, before.get(t) ?? [], context.units),
+  const vitals = VITAL_TYPES.filter((type) => readings.has(type)).map((type) =>
+    vitalPart(type, readings.get(type)!, before.get(type) ?? [], context.units, words),
   );
 
-  const seenBefore = new Set(baselineEntries.map(symptomOf).flatMap((s) => (s ? [fold(s.name)] : [])));
+  const seenBefore = new Set(baselineEntries.map(symptomOf).flatMap((s) => (s ? [symptomKey(s.name)] : [])));
   const symptoms = new Map<string, { name: string; severity: number | null }>();
   for (const s of entries.map(symptomOf)) {
     if (!s) continue;
-    const key = fold(s.name);
+    const key = symptomKey(s.name);
     const was = symptoms.get(key);
     const severity =
       was?.severity == null
@@ -250,49 +271,47 @@ export const daySummary = (
     .sort(([, a], [, b]) => (b.severity ?? -1) - (a.severity ?? -1))
     .map(([key, s]): SummaryPart => {
       const isNew = !seenBefore.has(key);
+      const what = `${s.name}${s.severity == null ? "" : ` ${s.severity}`}`;
+      const text = isNew ? t("summary.newSymptom", { what }) : what;
       return {
         kind: "symptom",
-        text: `${s.name}${s.severity == null ? "" : ` ${s.severity}`}${isNew ? " (new)" : ""}`,
+        text,
+        ...(s.severity != null && {
+          rating: { value: s.severity, start: text.indexOf(what) + s.name.length + 1 },
+        }),
         ...((isNew || (s.severity ?? 0) >= SEVERE_SYMPTOM) && { highlight: true as const }),
       };
     });
 
   const events: SummaryPart[] = entries
     .filter((e) => e.kind === "event" && !e.cancelledAt)
-    .map((e) => ({ kind: "event", text: e.title?.trim() || "Event", highlight: true as const }));
+    .map((e) => ({
+      kind: "event",
+      text: e.title?.trim() || labelWords({ entryKind }, "event", words),
+      highlight: true as const,
+    }));
 
   if (!vitals.length && !symptomParts.length && !events.length) return EMPTY;
 
   const authorIds = [...new Set(entries.map((e) => e.createdBy).filter(Boolean))];
   const authors: SummaryPart[] = authorIds.length
-    ? [{ kind: "authors", text: shortNames(authorIds.map(context.nameOf)).join(", ") }]
+    ? [
+        {
+          kind: "authors",
+          text: shortNames(authorIds.map(context.nameOf), words.of(entryMembers)("person.former")).join(", "),
+        },
+      ]
     : [];
 
   const lines: SummaryLine[] = [
-    { label: "Vitals", parts: vitals },
-    { label: "Symptoms", parts: symptomParts },
-    { label: "Events", parts: events },
-    { label: "Logged by", parts: authors },
+    { label: t("summary.lines.vitals"), parts: vitals },
+    { label: t("summary.lines.symptoms"), parts: symptomParts },
+    { label: t("summary.lines.events"), parts: events },
+    { label: t("summary.lines.loggedBy"), parts: authors },
   ].filter((line) => line.parts.length);
   const parts = lines.flatMap((l) => l.parts);
   return { parts, highlights: parts.filter((p) => p.highlight), lines };
 };
-
-const DAY_MS = 86_400_000;
-
-/** A day key ("2026-11-17") moved by whole calendar days; DST can't shift it. */
-export const shiftDayKey = (key: string, days: number) =>
-  new Date(Date.parse(`${key}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
-
-/** How many days before a day its baseline covers. */
-export const BASELINE_DAYS = 7;
-
-/**
- * An instant no later than the start of the baseline of the day `key` in any
- * time zone: midnight UTC a day earlier than the baseline's first day (zones
- * are at most 14 hours ahead). What the summaries' query reads from.
- */
-export const baselineStart = (key: string) => `${shiftDayKey(key, -(BASELINE_DAYS + 1))}T00:00:00.000Z`;
 
 /**
  * Each day's summary (by its key in `timeZone`, the timeline's sections),

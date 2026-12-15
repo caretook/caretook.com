@@ -9,6 +9,7 @@ import {
   userContactService,
   userContactUpdateZSchema,
 } from "@caretook/data";
+import { hasContactDetails } from "@caretook/data/domain";
 import { z } from "zod";
 import { unwrap } from "../errors";
 import { authedProcedure } from "../procedures";
@@ -91,8 +92,12 @@ export const profileMe = {
   /** The caller's own contact details (phones, contact email, address). Never shared by this. */
   contact: authedProcedure.handler(async ({ context }) => unwrap(await userContactService.get(context))),
 
-  /** Save the caller's contact details. Each group sees only what the caller shares with it. */
-  updateContact: authedProcedure
-    .input(userContactUpdateZSchema)
-    .handler(async ({ context, input }) => unwrap(await userContactService.update(context, input))),
+  /**
+   * Save the caller's contact details, and say whether they hold anything now
+   * (as `me.get` does). Each group sees only what the caller shares with it.
+   */
+  updateContact: authedProcedure.input(userContactUpdateZSchema).handler(async ({ context, input }) => {
+    const contact = unwrap(await userContactService.update(context, input));
+    return { ...contact, hasContactDetails: hasContactDetails(contact) };
+  }),
 };

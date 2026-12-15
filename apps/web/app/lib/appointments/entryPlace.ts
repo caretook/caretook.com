@@ -1,5 +1,7 @@
 import type { ContactAction } from "../providers/contactActions";
 
+import { events } from "@caretook/data/i18n";
+import { activeLanguage, textOf } from "../i18n/text";
 import { mapsHref } from "../providers/contactActions";
 
 // Where an appointment (an event) is: the place typed on it, else the first
@@ -38,7 +40,12 @@ export const shownPlace = (place: string | null | undefined, providers: readonly
 };
 
 /** The map action for a shown place: "Open <place> in maps", or null when it can't be mapped. */
-export const placeMapAction = (shown: ShownPlace | null): ContactAction | null => {
+export const placeMapAction = (
+  shown: ShownPlace | null,
+  language = activeLanguage(),
+): ContactAction | null => {
   const href = shown ? mapsHref(shown.text) : null;
-  return shown && href ? { kind: "map", href, label: `Open ${shown.text} in maps`, value: shown.text } : null;
+  if (!shown || !href) return null;
+  const label = textOf(events)("openInMaps", { place: shown.text, lng: language });
+  return { kind: "map", href, label, value: shown.text };
 };

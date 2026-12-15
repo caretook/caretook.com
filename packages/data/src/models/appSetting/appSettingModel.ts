@@ -9,7 +9,7 @@ export const schemaName = "appSettingSchema";
 
 export const dbToModel = (row: AppSetting) => row;
 
-// The app settings' stored rows (admin PRD). Unscoped: only
+// The app settings' stored rows. Unscoped: only
 // appSettingService calls it, after its capability check (reads of the
 // effective values need no actor: consumers such as sign-up run signed out).
 

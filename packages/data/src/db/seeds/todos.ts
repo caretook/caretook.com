@@ -1,23 +1,28 @@
 import { inArray } from "drizzle-orm";
 import { getDb } from "../client";
-import { addDays, localDate, todoSchema, userSchema } from "../schema";
-import { nextTodoId } from "../schema/appointments/todoRepeat";
+import { entryTodoId, timelineEntryTodoSchema, todoSchema, userSchema } from "../schema";
+import { nextTodoId } from "../../domain/appointments/todoRepeat";
 import { appointmentIdIn } from "./appointments";
 import { DEV_GROUP_ID, DEV_RECIPIENT_ID } from "./careGroups";
 import { SEED_GROUPS as MEDICATION_GROUPS } from "./medications";
 import { SEED_GROUPS as PROVIDER_GROUPS } from "./providers";
 import { SECOND_GROUP_ID, SECOND_RECIPIENT_ID } from "./secondGroup";
+import { addDays, localDate } from "../../domain/core/entryTiming";
 
-// Fictional todos: about eight for Dev Family (assigned to member@,
+// Fictional todos: about eight for Edie's Family (assigned to member@,
 // caretaker@ and viewer@, one to a typed-in "Aunt May", some unassigned;
-// overdue, today, later and undated; two done) and one for Dev Family 2.
+// today, later and undated; two done; one overdue and gentle, as the marketing
+// pictures show Edie's Family) and two for Lou's Family (one overdue).
 // Placed by days from today in the recipients' zone (both Los Angeles).
 // The last three link to a seeded provider, appointment and medication
-// (todos slice 3), by their seeds' keys. Then (planner-2) the todo that
+// by their seeds' keys. Then the todo that
 // replaced the pharmacy reminder, and a weekly repeating todo: last week's,
 // done, and the open one it made (its id is `nextTodoId` of the chain).
+// Then a todo with three subtasks: one done; one done by its
+// own done subtask; and viewer@'s, the only open one, so ticking it finishes
+// the parent (the `roundtrip` check).
 //
-// Their own ids (…3f1d2be0… Dev Family's, …3f1d2be1… Dev Family 2's),
+// Their own ids (…3f1d2be0… Edie's Family's, …3f1d2be1… Lou's Family's),
 // following list order: append only.
 
 const TIME_ZONE = "America/Los_Angeles";
@@ -43,21 +48,23 @@ export type SeedTodo = {
   event?: string;
   medication?: string;
   /**
-   * Repeats weekly on the chain's first due day's weekday (planner-2). The
+   * Repeats weekly on the chain's first due day's weekday. The
    * chain's first todo says `true`; a later one names the first's title, and
    * takes its id from the chain (`nextTodoId`), not the list.
    */
   repeatsWeekly?: true | { after: string };
+  /** A subtask: its parent's title, an earlier todo in the same group. */
+  parent?: string;
 };
 
 export const DEV_FAMILY_TODOS: SeedTodo[] = [
   {
     title: "Call the pharmacy about the refill",
-    dueIn: -2,
+    dueIn: 1,
     assignee: "caretaker@example.com",
     author: "member@example.com",
   },
-  { title: "Fax the insurance form", dueIn: -1, author: "member@example.com" },
+  { title: "Fax the insurance form", dueIn: 4, author: "member@example.com" },
   {
     title: "Pick up the walker",
     dueIn: 0,
@@ -67,7 +74,7 @@ export const DEV_FAMILY_TODOS: SeedTodo[] = [
   },
   { title: "Pick up groceries", dueIn: 0, assignee: "viewer@example.com", author: "member@example.com" },
   {
-    title: "Drive Pat to physio",
+    title: "Drive Edie to physio",
     dueIn: 3,
     dueTime: "10:30",
     assigneeName: "Aunt May",
@@ -95,7 +102,7 @@ export const DEV_FAMILY_TODOS: SeedTodo[] = [
     doneDaysAgo: 1,
     doneBy: "viewer@example.com",
   },
-  // Linked todos (todos slice 3).
+  // Linked todos.
   {
     title: "Ask Dr. Patel's office about the stress test",
     dueIn: 1,
@@ -118,7 +125,7 @@ export const DEV_FAMILY_TODOS: SeedTodo[] = [
     author: "caretaker@example.com",
     medication: "latanoprost",
   },
-  // The pharmacy reminder, as a todo (planner-2).
+  // The pharmacy reminder, as a todo.
   {
     title: "Call Cornerstone about the Latanoprost refill",
     dueIn: 3,
@@ -127,7 +134,7 @@ export const DEV_FAMILY_TODOS: SeedTodo[] = [
     author: "caretaker@example.com",
     provider: "cornerstone",
   },
-  // A weekly repeating todo (planner-2): last week's done, this week's open.
+  // A weekly repeating todo: last week's done, this week's open.
   {
     title: "Put the bins out",
     dueIn: -4,
@@ -146,10 +153,53 @@ export const DEV_FAMILY_TODOS: SeedTodo[] = [
     author: "member@example.com",
     repeatsWeekly: { after: "Put the bins out" },
   },
+  // A todo with subtasks, the parent open while one is.
+  {
+    title: "Get ready for the knee follow-up",
+    dueIn: 5,
+    assignee: "member@example.com",
+    author: "member@example.com",
+  },
+  {
+    title: "Write down how the knee feels each day",
+    assignee: "caretaker@example.com",
+    author: "member@example.com",
+    doneDaysAgo: 1,
+    doneBy: "caretaker@example.com",
+    parent: "Get ready for the knee follow-up",
+  },
+  {
+    title: "Sort out the rehab paperwork",
+    author: "member@example.com",
+    doneDaysAgo: 2,
+    doneBy: "member@example.com",
+    parent: "Get ready for the knee follow-up",
+  },
+  {
+    title: "Copy the insurance card",
+    author: "member@example.com",
+    doneDaysAgo: 2,
+    doneBy: "member@example.com",
+    parent: "Sort out the rehab paperwork",
+  },
+  {
+    title: "Charge the phone and tablet",
+    assignee: "viewer@example.com",
+    author: "member@example.com",
+    parent: "Get ready for the knee follow-up",
+  },
+  // The one gentle overdue todo (last, so the others' ids stay).
+  {
+    title: "Book the flu shot",
+    dueIn: -1,
+    assignee: "caretaker@example.com",
+    author: "member@example.com",
+  },
 ];
 
 export const SECOND_GROUP_TODOS: SeedTodo[] = [
   { title: "Renew Lou's bus pass", dueIn: 2, assignee: "member@example.com", author: "member@example.com" },
+  { title: "Return the library books", dueIn: -1, author: "member@example.com" },
 ];
 
 const devTodoId = (index: number) =>
@@ -179,7 +229,7 @@ const medicationIdIn = (groupId: string, key: string) => {
 const RRULE_DAYS = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
 
 /** Every seeded todo as a row, with people as emails (resolved when seeding). */
-export const seedRows = (now = Date.now()) => {
+export const seedRows = (now: number) => {
   const today = localDate(now, TIME_ZONE);
   const dueOf = (todo: SeedTodo) => (todo.dueIn === undefined ? null : addDays(today, todo.dueIn));
   return GROUPS.flatMap(({ groupId, recipientId, todos, id }) => {
@@ -201,6 +251,14 @@ export const seedRows = (now = Date.now()) => {
         repeatRule: `FREQ=WEEKLY;INTERVAL=1;BYDAY=${weekday}`,
       };
     };
+    /** A subtask's parent: the id of the earlier todo with its title. */
+    const parentOf = (todo: SeedTodo, index: number) => {
+      if (!todo.parent) return null;
+      const parentIndex = todos.findIndex((t) => t.title === todo.parent);
+      if (parentIndex < 0 || parentIndex >= index)
+        throw new Error(`Seed subtask has no earlier parent: ${todo.title}`);
+      return id(parentIndex);
+    };
     return todos.map((todo, index) => {
       const chain = chainOf(todo, index);
       const dueOn = dueOf(todo);
@@ -217,17 +275,18 @@ export const seedRows = (now = Date.now()) => {
         doneBy: todo.doneBy ?? null,
         providerId: todo.provider ? providerIdIn(groupId, todo.provider) : null,
         medicationId: todo.medication ? medicationIdIn(groupId, todo.medication) : null,
-        eventId: todo.event ? appointmentIdIn(groupId, todo.event) : null,
+        linkedEventId: todo.event ? appointmentIdIn(groupId, todo.event) : null,
         repeatRule: chain?.repeatRule ?? null,
         repeatStartsOn: chain?.repeatStartsOn ?? null,
         repeatId: chain?.repeatId ?? null,
+        parentId: parentOf(todo, index),
         author: todo.author,
       };
     });
   });
 };
 
-export const seed = async () => {
+export const seed = async (now: number) => {
   const db = getDb();
   const emails = ["member@example.com", "caretaker@example.com", "viewer@example.com"];
   const users = await db
@@ -237,10 +296,11 @@ export const seed = async () => {
   const idOf = (email: string | null) => (email ? (users.find((u) => u.email === email)?.id ?? null) : null);
   if (users.length < emails.length) return;
 
+  const rows = seedRows(now);
   await db
     .insert(todoSchema)
     .values(
-      seedRows().map(({ assignee, author, doneBy, ...row }) => ({
+      rows.map(({ assignee, author, doneBy, linkedEventId: _linkedEventId, ...row }) => ({
         ...row,
         assigneeId: idOf(assignee),
         doneBy: idOf(doneBy),
@@ -249,4 +309,22 @@ export const seed = async () => {
       })),
     )
     .onConflictDoNothing({ target: todoSchema.id });
+
+  // Each seeded todo's event is also a link row, as the migration's
+  // backfill makes for stored todos: the device reads links from rows.
+  const links = rows
+    .filter((row) => row.linkedEventId)
+    .map((row) => ({
+      id: entryTodoId(row.linkedEventId!, row.id),
+      groupId: row.groupId,
+      entryId: row.linkedEventId!,
+      todoId: row.id,
+      createdBy: idOf(row.author)!,
+      updatedBy: idOf(row.author)!,
+    }));
+  if (links.length)
+    await db
+      .insert(timelineEntryTodoSchema)
+      .values(links)
+      .onConflictDoNothing({ target: timelineEntryTodoSchema.id });
 };

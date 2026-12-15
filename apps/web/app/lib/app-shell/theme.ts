@@ -1,5 +1,5 @@
 /**
- * The theme choice (app-shell slice 2): per device, never sent to the server.
+ * The theme choice: per device, never sent to the server.
  *
  * Light and Dark set `data-theme` on `<html>`, which daisyUI reads; System
  * removes it, so daisyUI follows `prefers-color-scheme`. `THEME_SCRIPT` runs

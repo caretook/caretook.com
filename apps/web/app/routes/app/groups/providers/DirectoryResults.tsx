@@ -1,50 +1,58 @@
-import type { ProviderType } from "@caretook/data/schema";
-import type { DirectoryList } from "~/lib/providers/providerDirectory";
+import type { ProvidersView, ProviderType } from "@caretook/data/schema";
+import type { DirectoryList, TagsByRecord } from "~/lib/providers/providerDirectory";
 import type { LocalProvider } from "~/lib/providers/providers.sync";
 
-import { Link, useLocation } from "react-router";
-import { PROVIDER_TYPE_META, setPast } from "~/lib/providers/providerDirectory";
-import { ProviderListItem } from "./ProviderListItem";
-
-const countLabel = (n: number) => `${n} ${n === 1 ? "provider" : "providers"}`;
+import { labelWords, providers } from "@caretook/data/i18n";
+import { providerTypes } from "@caretook/data/labels/providers";
+import { EmptyState, List, TITLE_SUB } from "~/components/ui";
+import { useGroup } from "~/lib/app-shell/group";
+import { sectionAccent } from "~/lib/app-shell/sectionAccents";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
+import { ProviderListItem } from "~/components/providers";
 
 function ProviderList({
-  providers,
+  providers: listed,
   practiceNames,
   label,
+  recordTags,
+  view,
 }: {
   providers: LocalProvider[];
   practiceNames: Map<string, string>;
   label: string;
+  recordTags?: TagsByRecord;
+  view: ProvidersView;
 }) {
   return (
-    <ul
-      aria-label={label}
-      className="rounded-box border-base-300 bg-base-100 divide-base-200 divide-y overflow-hidden border"
-    >
-      {providers.map((p) => (
+    <List label={label} data-view={view}>
+      {listed.map((p) => (
         <ProviderListItem
           key={p.id}
           provider={p}
           practiceName={p.practiceId ? (practiceNames.get(p.practiceId) ?? null) : null}
+          tags={recordTags?.get(p.id)}
+          condensed={view === "rows"}
         />
       ))}
-    </ul>
+    </List>
   );
 }
 
 /**
- * The directory's results: current providers, then past ones behind "Show
- * past (N)" (`?past=1`), or why nothing shows. A status line announces how
- * many match after each search or filter.
+ * The directory's results: current providers, then past ones under their own
+ * label, or why nothing shows. A status line announces how many match after
+ * each search or filter.
  */
 export function DirectoryResults({
   total,
   list,
   practiceNames,
   text,
-  type,
-  past,
+  types,
+  tagged = false,
+  recordTags,
+  view = "rows",
 }: {
   /** Every provider in the group, before filtering. */
   total: number;
@@ -52,71 +60,70 @@ export function DirectoryResults({
   practiceNames: Map<string, string>;
   /** What's typed in the search box. */
   text: string;
-  type: ProviderType | null;
-  past: boolean;
+  /** The types chosen: one names the kind in the heading and empty line, none or several read as providers. */
+  types: readonly ProviderType[];
+  /** Whether a tag filters the list. */
+  tagged?: boolean;
+  /** Each provider's tags, for the rows' chips. */
+  recordTags?: TagsByRecord;
+  /** Condensed rows (the default) or the fuller items (`useProvidersView`). */
+  view?: ProvidersView;
 }) {
-  const { search } = useLocation();
-  const shown = list.current.length + (past ? list.past.length : 0);
-  const filtered = !!text.trim() || !!type;
+  const t = useText(providers);
+  const words = useWords();
+  const shown = list.current.length + list.past.length;
+  const type = types.length === 1 ? types[0] : null;
+  const kind = type ?? "all";
+  const filtered = !!text.trim() || types.length > 0 || tagged;
+  const { easyRole } = useGroup();
+  const emptyMark = filtered ? undefined : sectionAccent("providers", { easy: easyRole });
   return (
     <>
       <p role="status" className="sr-only">
-        {total === 0 ? "" : countLabel(shown)}
+        {total === 0 ? "" : t("directory.count", { count: shown })}
       </p>
 
       <section aria-labelledby="providers-heading" className="space-y-4">
         <h2 id="providers-heading" className="sr-only">
-          {type ? PROVIDER_TYPE_META[type].plural : "All providers"}
+          {type ? labelWords({ providerTypes }, type, words) : t("directory.all")}
         </h2>
 
         {total === 0 ? (
-          <p className="text-base-content/70">No providers yet.</p>
+          <EmptyState {...emptyMark}>{t("directory.empty")}</EmptyState>
         ) : (
-          list.current.length === 0 &&
-          !(past && list.past.length > 0) && (
-            <p className="text-base-content/70" data-empty>
+          shown === 0 && (
+            <EmptyState data-empty="">
               {text.trim()
-                ? `No ${type ? PROVIDER_TYPE_META[type].plural.toLowerCase() : "providers"} match “${text.trim()}”.`
-                : filtered
-                  ? `No current ${type ? PROVIDER_TYPE_META[type].plural.toLowerCase() : "providers"}.`
-                  : "No current providers."}
-            </p>
+                ? t(`directory.noMatch.${kind}`, { text: text.trim() })
+                : t(`directory.none.${kind}`)}
+            </EmptyState>
           )
         )}
 
         {list.current.length > 0 && (
-          <ProviderList providers={list.current} practiceNames={practiceNames} label="Current providers" />
+          <ProviderList
+            providers={list.current}
+            practiceNames={practiceNames}
+            label={t("directory.current")}
+            recordTags={recordTags}
+            view={view}
+          />
         )}
 
-        {list.past.length > 0 &&
-          (past ? (
-            <section aria-labelledby="past-heading" className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <h3 id="past-heading" className="text-base-content/70 text-sm font-semibold">
-                  Past providers
-                </h3>
-                <Link
-                  to={{ search: setPast(search, false) }}
-                  replace
-                  preventScrollReset
-                  className="btn btn-ghost btn-sm"
-                >
-                  Hide past
-                </Link>
-              </div>
-              <ProviderList providers={list.past} practiceNames={practiceNames} label="Past providers" />
-            </section>
-          ) : (
-            <Link
-              to={{ search: setPast(search, true) }}
-              replace
-              preventScrollReset
-              className="btn btn-ghost btn-sm"
-              data-show-past
-            >
-              Show past ({list.past.length})
-            </Link>
-          ))}
+        {list.past.length > 0 && (
+          <section aria-labelledby="past-heading" className="space-y-2">
+            <h3 id="past-heading" className={`${TITLE_SUB} text-muted`}>
+              {t("directory.past")}
+            </h3>
+            <ProviderList
+              providers={list.past}
+              practiceNames={practiceNames}
+              label={t("directory.past")}
+              recordTags={recordTags}
+              view={view}
+            />
+          </section>
+        )}
       </section>
     </>
   );

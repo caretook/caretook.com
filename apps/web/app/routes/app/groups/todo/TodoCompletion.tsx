@@ -1,62 +1,77 @@
+import type { TodoTickProgress, TodoTickWho } from "~/components/todos";
+
 import { Check, RotateCcw } from "lucide-react";
-import { TodoUndoStatus } from "~/components/todos";
-import { Section } from "~/components/ui";
+import { todoPages, todos } from "@caretook/data/i18n";
+import { useId } from "react";
+import { waitsOnSubtasks } from "~/components/todos";
+import { Button, Message, Section } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
 
 /**
  * The complete or reopen button, for whoever may complete the todo
  * (`canCompleteTodo`: writers, or a viewer it's assigned to), with the
- * shared Undo status after a tick and the write's error.
+ * write's error (its Undo is the shared toast's). Mark done ticks its open
+ * subtasks too; with one `who` may not tick, it's disabled and reads "n of m"
+ * until they're all done (`waitsOnSubtasks`).
  */
 export function TodoCompletion({
-  groupId,
   title,
   done,
   busy,
   error,
+  progress,
+  who,
   onComplete,
   onReopen,
 }: {
-  groupId: string;
   title: string;
   done: boolean;
   busy: boolean;
   error: string | null;
+  /** Its subtasks' progress, when it has any. */
+  progress?: TodoTickProgress;
+  /** Who is ticking (`useGroup`). */
+  who: TodoTickWho;
   onComplete: () => void;
   onReopen: () => void;
 }) {
+  const t = useText(todoPages);
+  const tt = useText(todos);
+  const waiting = waitsOnSubtasks(done, progress, who);
+  const waitsId = useId();
   return (
-    <Section title="Status" id="completion">
+    <Section title={t("page.status.title")} id="completion">
       {done ? (
-        <button
-          type="button"
-          className="btn btn-outline btn-sm gap-1"
+        <Button
+          size="sm"
+          icon={RotateCcw}
           disabled={busy}
-          aria-label={`Reopen “${title}”`}
+          aria-label={tt("tick.reopen", { title })}
           onClick={onReopen}
-          data-todo-reopen
+          data-todo-reopen=""
         >
-          <RotateCcw className="size-4" aria-hidden="true" />
-          Reopen
-        </button>
+          {tt("menu.reopen")}
+        </Button>
       ) : (
-        <button
-          type="button"
-          className="btn btn-primary btn-sm gap-1"
-          disabled={busy}
-          aria-label={`Mark “${title}” done`}
+        <Button
+          variant="primary"
+          size="sm"
+          icon={Check}
+          disabled={busy || waiting}
+          aria-label={tt("tick.done", { title })}
+          aria-describedby={waiting ? waitsId : undefined}
           onClick={onComplete}
-          data-todo-complete
+          data-todo-complete=""
         >
-          <Check className="size-4" aria-hidden="true" />
-          Mark done
-        </button>
+          {tt("tick.markDone")}
+        </Button>
       )}
-      <TodoUndoStatus groupId={groupId} />
-      {error && (
-        <p role="alert" className="text-error text-sm">
-          {error}
+      {waiting && (
+        <p id={waitsId} className="text-muted text-sm" data-completion-progress="">
+          {t("page.status.waiting", { done: progress?.done ?? 0, count: progress?.total ?? 0 })}
         </p>
       )}
+      {error && <Message tone="error">{error}</Message>}
     </Section>
   );
 }

@@ -2,7 +2,6 @@ import type { GroupRoleName } from "../../constants/roles";
 import type { MedicationContentInput, ProviderPhone, UserInsert } from "../schema";
 import type { SeedEntry } from "./timelineEntries";
 
-import { hashPassword } from "better-auth/crypto";
 import { inArray } from "drizzle-orm";
 import { SYSTEM_USER } from "../../constants";
 import { getDb } from "../client";
@@ -11,25 +10,24 @@ import {
   careGroupMemberSchema,
   careGroupSchema,
   careRecipientSchema,
-  encodeNoteDoc,
   medicationChange,
   medicationChangeId,
   medicationContentZSchema,
   medicationSchema,
-  noteDocFromText,
   noteDocumentSchema,
-  noteText,
   providerSchema,
   timelineEntrySchema,
   userSchema,
 } from "../schema";
+import { seedPasswordHash } from "./accounts";
 import { occurredAtOf, seedContentOf } from "./timelineEntries";
+import { encodeNoteDoc, noteDocFromText, noteText } from "../../domain/live-notes/noteYjs";
 
 // More care groups and a mix of users, for trying roles by hand (B-90).
 // Every name, number and address is made up. The existing seed users'
 // memberships don't change: checks rely on member@ having two groups and
-// caretaker@ and viewer@ one each. None of these users is in Dev Family or
-// Dev Family 2.
+// caretaker@ and viewer@ one each. None of these users is in Edie's Family or
+// Lou's Family.
 //
 //   trio@        owner of Rivera, caretaker in Okafor, viewer in Chen (three groups)
 //   groupadmin@  admin of Rivera, and in no other group
@@ -43,11 +41,11 @@ import { occurredAtOf, seedContentOf } from "./timelineEntries";
 const seedAudits = { createdBy: SYSTEM_USER.id, updatedBy: SYSTEM_USER.id };
 
 export const MORE_USERS = [
-  { email: "trio@example.com", name: "Dev Trio" },
-  { email: "groupadmin@example.com", name: "Dev Group Admin" },
-  { email: "viewer2@example.com", name: "Dev Viewer Two" },
-  { email: "owner2@example.com", name: "Dev Owner Two" },
-  { email: "solo@example.com", name: "Dev Solo" },
+  { email: "trio@example.com", name: "Tess Morgan" },
+  { email: "groupadmin@example.com", name: "Grant Okafor" },
+  { email: "viewer2@example.com", name: "Nina Park" },
+  { email: "owner2@example.com", name: "Omar Haddad" },
+  { email: "solo@example.com", name: "Iris Novak" },
 ] as const satisfies readonly Pick<UserInsert, "email" | "name">[];
 
 type Email = (typeof MORE_USERS)[number]["email"];
@@ -270,7 +268,7 @@ export const MORE_GROUPS: MoreGroup[] = [
 ];
 
 /** Every group as rows, ids resolved; authors still by email. */
-export const seedRows = (now = Date.now()) =>
+export const seedRows = (now: number) =>
   MORE_GROUPS.map((group, g) => {
     const gid = groupId(g);
     const rid = recipientId(g);
@@ -333,7 +331,7 @@ export const seedRows = (now = Date.now()) =>
     return { group, groupId: gid, recipientId: rid, entries, provider, medication, medicationEntry, addedAt };
   });
 
-export const seed = async () => {
+export const seed = async (now: number) => {
   const db = getDb();
   await db
     .insert(userSchema)
@@ -357,14 +355,14 @@ export const seed = async () => {
 
   const password = process.env.SEED_USER_PASSWORD;
   if (password) {
-    const hash = await hashPassword(password);
+    const hash = await seedPasswordHash(password);
     await db
       .insert(accountSchema)
       .values(users.map((u) => ({ userId: u.id, providerId: "credential", accountId: u.id, password: hash })))
       .onConflictDoNothing({ target: [accountSchema.providerId, accountSchema.accountId] });
   }
 
-  for (const rows of seedRows()) {
+  for (const rows of seedRows(now)) {
     const { group } = rows;
     const owner = userId(group.members.find((m) => m.role === "owner")?.email ?? group.medication.author);
     const by = (email: Email) => ({ createdBy: userId(email), updatedBy: userId(email) });
@@ -389,30 +387,44 @@ export const seed = async () => {
       )
       .onConflictDoNothing({ target: [careGroupMemberSchema.groupId, careGroupMemberSchema.userId] });
 
-    for (const { row, author, documentText } of rows.entries) {
+    // One statement per table, not per row: a seed run is mostly round trips (B-466).
+    if (rows.entries.length) {
       await db
         .insert(timelineEntrySchema)
-        .values({ ...row, createdAt: row.occurredAt, updatedAt: row.occurredAt, ...by(author) })
+        .values(
+          rows.entries.map(({ row, author }) => ({
+            ...row,
+            createdAt: row.occurredAt,
+            updatedAt: row.occurredAt,
+            ...by(author),
+          })),
+        )
         .onConflictDoNothing({ target: timelineEntrySchema.id });
-      // Notes and events: their text is their live document, already compacted.
-      if (documentText === null) continue;
+    }
+    // Notes and events: their text is their live document, already compacted.
+    const documents = rows.entries.flatMap(({ row, author, documentText }) => {
+      if (documentText === null) return [];
       const doc = noteDocFromText(documentText);
+      const document = {
+        id: row.id,
+        groupId: rows.groupId,
+        subject: "entry" as const,
+        entryId: row.id,
+        snapshot: encodeNoteDoc(doc),
+        text: noteText(doc),
+        editors: { [userId(author)]: row.occurredAt },
+        createdAt: row.occurredAt,
+        updatedAt: row.occurredAt,
+        ...by(author),
+      };
+      doc.destroy();
+      return [document];
+    });
+    if (documents.length) {
       await db
         .insert(noteDocumentSchema)
-        .values({
-          id: row.id,
-          groupId: rows.groupId,
-          subject: "entry",
-          entryId: row.id,
-          snapshot: encodeNoteDoc(doc),
-          text: noteText(doc),
-          editors: { [userId(author)]: row.occurredAt },
-          createdAt: row.occurredAt,
-          updatedAt: row.occurredAt,
-          ...by(author),
-        })
+        .values(documents)
         .onConflictDoNothing({ target: noteDocumentSchema.id });
-      doc.destroy();
     }
 
     await db

@@ -1,16 +1,18 @@
-import type { FaqGroup, PageIntroContent, PageMeta } from "../sections/types";
+import type { FaqGroup, FaqItem, PageIntroContent, PageMeta } from "../sections/types";
+import { foundersPath, pagePath } from "../site/pages";
+import { PRICE_PROMISE } from "../site/price";
 
 /**
- * FAQ copy (draft: the user edits it). The page and its `FAQPage` JSON-LD are
- * both built from `groups`, so they always match. Keep answers true to what
- * the app does today; anything that changes a privacy promise also changes
- * the privacy policy.
+ * FAQ copy. The words are the user's (2026-12-11): don't reword them. The page
+ * and its `FAQPage` JSON-LD are both built from `groups`, so they always match.
+ * Keep answers true to what the app does today; anything that changes a
+ * privacy promise also changes the privacy policy.
  */
 export const content = {
   meta: {
     title: "FAQ",
     description:
-      "Answers about what Caretook costs, who can see what, security, using it offline, leaving a care group and deleting your data.",
+      "Answers about Caretook, the free shared care journal: what it costs, who can see what, security, using it offline, leaving a care group and deleting your data.",
   } satisfies PageMeta,
 
   intro: {
@@ -18,6 +20,14 @@ export const content = {
     lead: "The things families ask us most. If your question isn't here, write to us from the contact page.",
   } satisfies PageIntroContent,
 
+  tools: {
+    search: "Search questions and answers",
+    help: "Can’t find your answer?",
+    contact: "Contact us",
+    empty: "No matching questions.",
+    clear: "Clear search",
+    matches: "Matches",
+  },
   groups: [
     {
       id: "getting-started",
@@ -25,9 +35,8 @@ export const content = {
       items: [
         {
           question: "What does Caretook cost?",
-          answer: [
-            "Caretook is free while in early access. If that ever changes, you'll hear from us well before anything does, and you'll be able to take your information with you.",
-          ],
+          // The FAQ's own sentence (site/price.ts).
+          answer: [PRICE_PROMISE],
         },
         {
           question: "How do I get in?",
@@ -36,9 +45,45 @@ export const content = {
           ],
         },
         {
+          question: "What does beta testing involve?",
+          answer: [
+            "We’re looking for family caregivers who can try Caretook in their daily routine and tell us what helped, what got in the way and what was missing.",
+          ],
+        },
+        {
           question: "Who is Caretook for?",
           answer: [
             "Families and friends looking after someone together: adult children caring for a parent, spouses, siblings, and anyone else helping out. It's built for the people doing the caring, not for clinics or agencies.",
+          ],
+        },
+        {
+          question: "Who's behind Caretook?",
+          answer: [
+            `Bo and Tedder, partners who built it after caring for their fathers. [Read why we built it](${foundersPath()}).`,
+          ],
+        },
+        {
+          question: "How is this different from a group text?",
+          answer: [
+            "A group text is good at getting news out and bad at finding it again. Caretook keeps medications, readings, symptoms and visit notes in order and searchable, so “when did that start?” is a search, not a scroll. A relative who joins later can read the whole record.",
+          ],
+        },
+        {
+          question: "Do I need to install an app?",
+          answer: [
+            "No. Caretook runs in your phone's browser, and you can add it to your home screen so it opens like an app. We plan to bring it to the app stores after the first beta.",
+          ],
+        },
+        {
+          question: "Can I keep track of more than one person?",
+          answer: [
+            "Yes. Each person gets their own care group, with its own members and its own privacy. You can create up to three, and join any others you're invited to.",
+          ],
+        },
+        {
+          question: "Does Caretook work for someone who doesn't use apps?",
+          answer: [
+            "Yes. Easy mode gives them a simpler screen with big buttons. For anyone who'd rather not use an app at all, print a care booklet with a weekly dose chart to mark by pen.",
           ],
         },
       ],
@@ -51,13 +96,13 @@ export const content = {
           question: "Who can see what we write?",
           answer: [
             "Only the members of your care group. Each care group is its own private space, and nobody outside it can see its timeline, notes or members.",
-            "Caretook staff don't browse your care information. If support ever needs to look at something to help you, it will only be with your permission, and it will be recorded.",
+            "Caretook staff don't browse your care information. We look only when you ask for help that needs it, or to investigate a security problem or a bug that may have exposed or damaged your information. Our rules require us to record it and to tell your group's owners afterwards. Problem reports are different: when someone sends us one, we open it, and it may show care information. We record each time we open one, but we don't tell the group's owners.",
           ],
         },
         {
           question: "What's the difference between a viewer and a caretaker?",
           answer: [
-            "Caretakers can add, edit and delete entries and write notes. Viewers can see everything in the care group but can't change anything, which suits a relative who wants to stay informed.",
+            "Caretakers can add, edit and delete entries and write notes. Viewers can follow the timeline, medications and planner but can't change them, apart from ticking off a todo assigned to them, which suits a relative who wants to stay informed. A viewer doesn't see the phone, address or insurance of the person being cared for.",
             "Owners and admins can also manage the group: rename it, update the profile of the person being cared for, change roles and remove members.",
           ],
         },
@@ -74,10 +119,28 @@ export const content = {
       heading: "Privacy and security",
       items: [
         {
-          question: "Is our information secure?",
+          question: "How is our information protected?",
           answer: [
             "Your information is encrypted when it travels between your phone and our servers, and encrypted where it's stored. Access is checked on our servers for every read and every change, so a person only ever gets what their role allows.",
             "Each phone keeps a copy of its care groups so the app works offline. Signing out removes that copy from the phone.",
+          ],
+        },
+        {
+          question: "Is Caretook covered by HIPAA?",
+          answer: [
+            `No. HIPAA applies to health care providers, insurers and the companies that work for them. Caretook is a tool families use for themselves, so it falls outside it. Other privacy laws do apply to us, and our own commitments are in the [privacy policy](${pagePath("privacy")}) and the [consumer health data notice](${pagePath("health-data-privacy")}).`,
+          ],
+        },
+        {
+          question: "Do you sell our data or show ads?",
+          answer: [
+            "No. We never show ads, we never sell or rent your information, and no advertising or analytics tools can see your care data.",
+          ],
+        },
+        {
+          question: "Does Caretook use AI on our information?",
+          answer: [
+            "Not today. If we add AI features of our own, we'll only use providers that don't keep your data or train on it. Connecting your own assistant is separate and is your choice; see the next question.",
           ],
         },
         {
@@ -85,12 +148,6 @@ export const content = {
           answer: [
             "Yes, if an owner of your care group has turned it on (it's off until they do). When you connect, what you can see in that group goes to the AI vendor you chose, under that vendor's terms. Members' and the care recipient's contact details are never sent, and we keep no record of what the assistant read, only that you connected and when it was last used.",
             "You can disconnect in Settings, then Devices, and an owner can switch it off for the whole group.",
-          ],
-        },
-        {
-          question: "Do you sell our data or show ads?",
-          answer: [
-            "No. We never show ads, we never sell or rent your information, and no advertising or analytics tools can see your care data. Any AI provider we use may not keep your data or train on it.",
           ],
         },
       ],
@@ -102,7 +159,7 @@ export const content = {
         {
           question: "Does it work offline?",
           answer: [
-            "Yes. Once you've opened Caretook, you can keep reading the timeline and adding entries and notes with no signal. Everything you add syncs to the rest of the family as soon as you're back online.",
+            "Yes. Once you've opened Caretook, you can keep reading the timeline and adding entries and notes with no signal. It works offline for up to 3 days at a time. Everything you add syncs to the rest of the family as soon as you're back online.",
           ],
         },
         {
@@ -118,15 +175,21 @@ export const content = {
       heading: "Your data",
       items: [
         {
-          question: "How do I leave a care group?",
+          question: "Can we get our records out?",
           answer: [
-            "Open the group's settings, go to Members, and choose Leave on your own row. The group disappears from your phone. What you added stays in the group's timeline for the rest of the family.",
+            "Yes. You can export a care group's records as a file to keep or take elsewhere, at any time. Photos and documents are listed in it, not included.",
           ],
         },
         {
-          question: "How do I delete my data?",
+          question: "Can I leave a care group?",
           answer: [
-            "You can delete your data whenever you want. While we're in early access, write to us from the contact page and we'll delete your account and what's tied to it, and confirm when it's done.",
+            "Yes, whenever you like. The group disappears from your phone, and what you added stays in the timeline for the rest of the family.",
+          ],
+        },
+        {
+          question: "Can I delete my account and data?",
+          answer: [
+            "Yes, yourself, any time, without asking us. Any care group only you are in is deleted with it, and this can't be undone. In groups you share, what you added stays for the family, shown as added by “Former member.”",
           ],
         },
         {
@@ -141,6 +204,6 @@ export const content = {
 };
 
 /** Every question, in page order (for the JSON-LD and tests). */
-export const faqItems = content.groups.flatMap((g) => g.items);
+export const faqItems: FaqItem[] = content.groups.flatMap((g) => g.items);
 
 export type FaqContent = typeof content;

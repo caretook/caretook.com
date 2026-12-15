@@ -1,9 +1,47 @@
 import type { ChoiceOption } from "./choices";
 
-import { useId } from "react";
-import { buttonClass } from "./buttonClass";
+import { useId, useRef } from "react";
 import { fieldControl } from "./fieldIds";
-import { FIELD_ERROR, FIELD_LABEL } from "./styles";
+import { buttonClass } from "./buttonClass";
+import { RequiredLabel } from "./Required";
+import { CHOICE_BUTTON, FIELD_ERROR, FIELD_LABEL } from "./styles";
+import { useFittingColumns } from "./useFittingColumns";
+import { useMessageText } from "~/lib/i18n/errorText";
+
+/**
+ * One option as a box (`grid`, `scale`): the label is the box, the radio covers
+ * it unseen (so a tap lands on the radio itself), and its text wraps rather
+ * than truncates.
+ */
+const BOX_OPTION =
+  "relative h-auto py-2 leading-snug font-normal whitespace-normal has-checked:btn-primary has-focus-visible:outline-2 has-focus-visible:outline-offset-2";
+const GRID_OPTION = `${BOX_OPTION} justify-start text-start`;
+
+/** An option's classes by `layout` and `size`. */
+const OPTION = {
+  row: { md: CHOICE_BUTTON, lg: `join-item ${buttonClass({ size: "lg" })}` },
+  grid: {
+    md: `${buttonClass({ size: "sm" })} min-h-10 ${GRID_OPTION}`,
+    lg: `${buttonClass({ size: "lg" })} min-h-14 ${GRID_OPTION}`,
+  },
+  scale: {
+    md: `${buttonClass()} min-h-11 px-1 ${BOX_OPTION}`,
+    lg: `${buttonClass({ size: "lg" })} min-h-14 px-1 ${BOX_OPTION}`,
+  },
+};
+
+/** Six columns, four on a screen under 360px. */
+const SCALE = "grid grid-cols-4 gap-2 min-[360px]:grid-cols-6";
+
+const GROUP = {
+  row: { md: "join flex-wrap", lg: "join flex-wrap" },
+  grid: {
+    md: "grid grid-cols-2 gap-2",
+    // A word too long for even the whole width breaks (`useFittingColumns` gives it that width first).
+    lg: "grid grid-cols-2 gap-2 data-[columns='1']:grid-cols-1 data-[columns='1']:wrap-anywhere",
+  },
+  scale: { md: SCALE, lg: SCALE },
+};
 
 type Props<T extends string> = {
   /** The radios' form name. */
@@ -18,8 +56,24 @@ type Props<T extends string> = {
   labelledBy?: string;
   /** The message to show; none while the choice is fine. */
   error?: string;
+  /** A choice must be made: a `*` after the label, `aria-required` on the group. */
+  required?: boolean;
+  /** The options can't be changed (offline, or read only). */
+  disabled?: boolean;
   /** Classes for the wrapper (the outer element). */
   className?: string;
+  /**
+   * `row` (the default): joined buttons in a wrapping row, for a few short
+   * options. `grid`: two equal columns of plain text boxes, for a longer list
+   * (the care period types). `scale`: a run of numbers, each a tappable box
+   * at least 44px high, six to a row (four on a very narrow phone).
+   */
+  layout?: "row" | "grid" | "scale";
+  /**
+   * `lg`: easy mode's big buttons in large type; a `grid` of them is one
+   * column when a label would wrap past two lines in half the width.
+   */
+  size?: "md" | "lg";
 } & (
   | {
       /** Controlled; null is none chosen yet. */ value: T | null;
@@ -34,49 +88,91 @@ type Props<T extends string> = {
 );
 
 /**
- * A row of joined buttons that pick one of a few options: native radios
+ * A row of joined buttons that pick one of a few options (or, with `layout`
+ * `grid`, two equal columns of them, or `scale`, rows of numbers): native radios
  * (`name`, one per option, named by its label) in a `radiogroup`, so the
  * choice posts with its form and arrow keys move it. With an `error` the group
  * is `aria-invalid`, described by the message, and focusable, so a form can
- * move focus to it.
+ * move focus to it. `required` marks the label with a `*` and the group
+ * `aria-required`.
  */
 export function ChoiceGroup<T extends string>(props: Props<T>) {
-  const { name, options, label, labelledBy, error, className = "", value, onChange, defaultValue } = props;
+  const {
+    name,
+    options,
+    label,
+    labelledBy,
+    error,
+    required,
+    disabled,
+    className = "",
+    layout = "row",
+    size = "md",
+    value,
+    onChange,
+    defaultValue,
+  } = props;
+  const said = useMessageText();
   const id = useId();
   const labelId = `${id}-label`;
-  const control = fieldControl(id, { error: !!error });
+  const control = fieldControl(id, { error: !!error, required });
+  const boxed = layout !== "row";
+  const group = useRef<HTMLDivElement>(null);
+  useFittingColumns(
+    group,
+    layout === "grid" && size === "lg",
+    JSON.stringify(options.map((option) => option.label)),
+  );
   return (
     <div className={`fieldset ${className}`}>
       {label && (
         <span id={labelId} className={FIELD_LABEL}>
-          {label}
+          <RequiredLabel required={required}>{label}</RequiredLabel>
         </span>
       )}
       <div
+        ref={group}
         role="radiogroup"
         aria-labelledby={labelledBy ?? (label ? labelId : undefined)}
         aria-invalid={control["aria-invalid"]}
+        aria-required={control["aria-required"]}
         aria-describedby={control["aria-describedby"]}
         tabIndex={error ? -1 : undefined}
-        className="join flex-wrap"
+        className={GROUP[layout][size]}
+        data-layout={layout}
       >
-        {options.map((option) => (
-          <input
-            key={option.value}
-            type="radio"
-            name={name}
-            value={option.value}
-            aria-label={option.label}
-            {...(onChange
-              ? { checked: value === option.value, onChange: () => onChange(option.value) }
-              : { defaultChecked: defaultValue === option.value })}
-            className={`join-item ${buttonClass({ size: "sm" })}`}
-          />
-        ))}
+        {options.map((option) => {
+          const radio = (
+            <input
+              key={option.value}
+              type="radio"
+              name={name}
+              value={option.value}
+              aria-label={option.label}
+              disabled={disabled}
+              {...(onChange
+                ? { checked: value === option.value, onChange: () => onChange(option.value) }
+                : { defaultChecked: defaultValue === option.value })}
+              className={
+                boxed ? "absolute inset-0 cursor-pointer appearance-none opacity-0" : OPTION.row[size]
+              }
+            />
+          );
+          return boxed ? (
+            <label key={option.value} className={OPTION[layout][size]}>
+              {radio}
+              <span aria-hidden="true" data-choice-text="" className="min-w-0">
+                {option.label}
+              </span>
+            </label>
+          ) : (
+            radio
+          );
+        })}
       </div>
       {error && (
         <p id={`${id}-error`} className={FIELD_ERROR}>
-          {error}
+          {said(error)}
         </p>
       )}
     </div>

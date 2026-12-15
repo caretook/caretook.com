@@ -1,4 +1,4 @@
-// Members' own AI assistants (connectors PRD): the MCP endpoint and its tools.
+// Members' own AI assistants: the MCP endpoint and its tools.
 export * from "./connect";
 export * from "./discovery";
 export * from "./http";

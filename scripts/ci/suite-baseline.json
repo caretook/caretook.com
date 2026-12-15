@@ -1,0 +1,133 @@
+{
+  "version": 1,
+  "date": "2026-12-02",
+  "about": "The test suite's size and cost before the test budget, each number with its source. Later topics append their own measures.",
+  "census": {
+    "source": "node scripts/ci/shards.mjs census 46533114437 46313791909 46281410292: the last three green runs on dev with every unit and component shard (ci/full/dev, ci/components/dev; the full tier adds no job of its own). Tests are the reporter's run-time counts; seconds are the file lines' seconds (file-seconds).",
+    "runs": [
+      {
+        "run": "46533114437",
+        "ref": "ci/full/dev",
+        "created": "2026-11-30T23:03:54Z",
+        "componentShards": 6,
+        "projects": [
+          { "project": "data:unit", "files": 128, "tests": 3496, "skipped": 0, "seconds": 11.2 },
+          { "project": "notifications:unit", "files": 4, "tests": 88, "skipped": 0, "seconds": 0.5 },
+          { "project": "project:tooling", "files": 12, "tests": 121, "skipped": 11, "seconds": 33.6 },
+          { "project": "project:unit", "files": 24, "tests": 582, "skipped": 1, "seconds": 13.8 },
+          { "project": "server:unit", "files": 17, "tests": 134, "skipped": 0, "seconds": 0.5 },
+          { "project": "web:components", "files": 320, "tests": 3326, "skipped": 0, "seconds": 2542.2 },
+          { "project": "web:components:ny", "files": 6, "tests": 102, "skipped": 0, "seconds": 120.3 },
+          { "project": "web:unit", "files": 297, "tests": 3006, "skipped": 0, "seconds": 13.2 }
+        ],
+        "componentStepSeconds": { "mean": 259, "max": 345 }
+      },
+      {
+        "run": "46313791909",
+        "ref": "ci/components/dev",
+        "created": "2026-11-29T21:44:07Z",
+        "componentShards": 5,
+        "projects": [
+          { "project": "data:unit", "files": 109, "tests": 2702, "skipped": 0, "seconds": 7.1 },
+          { "project": "notifications:unit", "files": 4, "tests": 72, "skipped": 0, "seconds": 0.4 },
+          { "project": "project:tooling", "files": 12, "tests": 115, "skipped": 0, "seconds": 24.3 },
+          { "project": "project:unit", "files": 24, "tests": 543, "skipped": 1, "seconds": 10.9 },
+          { "project": "server:unit", "files": 16, "tests": 124, "skipped": 0, "seconds": 0.4 },
+          { "project": "web:components", "files": 284, "tests": 2679, "skipped": 1, "seconds": 2214.3 },
+          { "project": "web:components:ny", "files": 6, "tests": 101, "skipped": 0, "seconds": 117.8 },
+          { "project": "web:unit", "files": 266, "tests": 2527, "skipped": 0, "seconds": 7.8 }
+        ],
+        "componentStepSeconds": { "mean": 272, "max": 306 }
+      },
+      {
+        "run": "46281410292",
+        "ref": "ci/components/dev",
+        "created": "2026-11-29T15:59:02Z",
+        "componentShards": 5,
+        "projects": [
+          { "project": "data:unit", "files": 109, "tests": 2590, "skipped": 0, "seconds": 5.4 },
+          { "project": "notifications:unit", "files": 4, "tests": 72, "skipped": 0, "seconds": 0.5 },
+          { "project": "project:tooling", "files": 12, "tests": 115, "skipped": 0, "seconds": 23.8 },
+          { "project": "project:unit", "files": 24, "tests": 543, "skipped": 1, "seconds": 12 },
+          { "project": "server:unit", "files": 16, "tests": 108, "skipped": 0, "seconds": 0.3 },
+          { "project": "web:components", "files": 272, "tests": 2602, "skipped": 0, "seconds": 1607.2 },
+          { "project": "web:components:ny", "files": 6, "tests": 102, "skipped": 0, "seconds": 100 },
+          { "project": "web:unit", "files": 265, "tests": 2508, "skipped": 0, "seconds": 9.2 }
+        ],
+        "componentStepSeconds": { "mean": 202, "max": 253 }
+      }
+    ],
+    "componentStepSource": "Each run's components-N jobs' sharded test step (started to completed), from gh api repos/{owner}/{repo}/actions/runs/<run>/jobs, 2026-12-02."
+  },
+  "emptyTestCost": {
+    "local": {
+      "source": "A scratch web:components file (never committed) of six identical tests, each one renderWithDevice({ element, url: \"/app\" }) with no fixtures and one expect.element; run three times with --reporter=verbose under a check lease, 2026-12-02. The machine was not quiet: load averages 27 to 33 (17 sessions); no quieter window came.",
+      "firstTestInFileSeconds": [0.23, 0.34, 0.41],
+      "warmTestSeconds": { "min": 0.08, "median": 0.1, "max": 0.13 },
+      "fileWallSeconds": [3.2, 6.5, 6.0]
+    },
+    "census": {
+      "source": "Run 46533114437's web:components file lines: the files that call renderWithDevice (201 of 320), seconds per test, 2026-12-02.",
+      "smallestSecondsPerTest": [
+        { "file": "app/routes/app/layout/appLoading.browser.test.tsx", "tests": 9, "seconds": 0.8 },
+        { "file": "app/lib/i18n/language.browser.test.tsx", "tests": 10, "seconds": 0.99 },
+        { "file": "app/components/shell/FirstSyncPending.browser.test.tsx", "tests": 3, "seconds": 0.36 }
+      ],
+      "medianSecondsPerTest": 0.73,
+      "allFilesMedianSecondsPerTest": 0.7
+    },
+    "reading": "An empty device test costs about 0.1 s (0.3 to 0.4 s for a file's first), matching CI's smallest device files (0.09 to 0.12 s per test). The median component test costs about 0.7 s, so most of a test's cost is its fixtures, writes and waits, not the harness."
+  },
+  "queue": {
+    "source": "queueWait over each census run's jobs (gh api repos/{owner}/{repo}/actions/runs/<run>/jobs): a job's created to started time, skipped jobs left out; the peak is the most jobs running at once in the run.",
+    "runs": [
+      {
+        "run": "46533114437",
+        "jobs": 13,
+        "medianWaitSeconds": 2,
+        "maxWaitSeconds": 7,
+        "peakConcurrentJobs": 11
+      },
+      {
+        "run": "46313791909",
+        "jobs": 11,
+        "medianWaitSeconds": 1,
+        "maxWaitSeconds": 2,
+        "peakConcurrentJobs": 9
+      },
+      {
+        "run": "46281410292",
+        "jobs": 11,
+        "medianWaitSeconds": 2,
+        "maxWaitSeconds": 2,
+        "peakConcurrentJobs": 9
+      }
+    ],
+    "concurrentJobLimit": 20,
+    "limitSource": "gh api orgs/caretook: plan \"free\", 2026-12-02; GitHub Actions' limit for the Free plan is 20 concurrent standard-runner jobs (GitHub docs, Actions limits).",
+    "reading": "One run peaks at 9 to 11 jobs, well under 20, and waits seconds. tiers.json now plans nine component shards, so a components run's peak is about 14 jobs: two at once pass 20 and the later one queues."
+  },
+  "backlog": {
+    "source": "risa backlog list --all (1,483 items) and the items' dated notes in the backlog store (caretook/backlog.md, backlog-archive.md), 2026-12-02. An item's filing date is its first dated note. Two weeks: 2026-11-18 to 2026-12-01.",
+    "bugsFiledAfterLanding": {
+      "method": "Bugs filed in the week, leaving out tooling and CI items (prd fixes-tooling, test-gates, ci-flakes, orchestration, check-migration, hosting, and titles starting \"CI:\"). dev took 933 merges from 2026-11-17, landings every day, so every such bug was filed within a week of a landing; preExisting counts those whose notes call the fault existing or pre-existing (not the newest landing's).",
+      "weeks": [
+        { "from": "2026-11-18", "to": "2026-11-24", "bugs": 205, "preExisting": 14 },
+        { "from": "2026-11-25", "to": "2026-12-01", "bugs": 238, "preExisting": 11 }
+      ]
+    },
+    "brittleTestFixes": {
+      "method": "Items filed in the week whose title names a failing or flaky test (\"CI:\" or \"CI flake:\" and a test file, or flaky, brittle, stale test, timeout or race with a test), leaving out CI setup (Install Chromium, apt mirrors, lint heap); fixed means landed, staging or live.",
+      "weeks": [
+        { "from": "2026-11-18", "to": "2026-11-24", "filed": 75, "fixed": 69, "dropped": 6 },
+        { "from": "2026-11-25", "to": "2026-12-01", "filed": 45, "fixed": 41, "dropped": 4 }
+      ]
+    }
+  },
+  "target": {
+    "verdict": "confirmed at five shards, made exact: web:components at most about 1,780 file-seconds (1,900 with web:components:ny's ~120 s, which runs on the same shards)",
+    "model": "A component shard's test step is about (file-seconds of both component projects / shards) / 2 + 35 s. On the three census runs it gives 257, 268 and 206 s against measured means of 259, 272 and 202 s.",
+    "check": "Five shards at pace 1.33: (1,900 / 5 / 2 + 35) x 1.33 = 299 s, under 300 s. The plan's 1,800 s for the tier alone, plus ny's 120 s, gives 302 s: just over.",
+    "now": "Run 46533114437: web:components 2,542 s (+ny 120 s), 43% over; it grew from 1,607 s in 31 hours (272 to 320 files). Five shards at pace 1.33 would take 401 s a step; today's nine take 243 s."
+  }
+}

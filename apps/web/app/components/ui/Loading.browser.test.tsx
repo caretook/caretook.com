@@ -4,26 +4,20 @@ import { renderInRouter } from "../../../test/device";
 import { Loading, Skeleton } from "./index";
 
 describe("Loading", () => {
-  test("is a status named by its label, shown beside a spinner", async () => {
-    const { screen } = await renderInRouter(<Loading label="Loading…" />);
-    const status = screen.getByRole("status", { name: "Loading…" });
-    await expect.element(status).toBeVisible();
-    await expect.element(status).toHaveTextContent("Loading…");
-  });
-
-  test("with lines, a skeleton stands in and the label is for screen readers", async () => {
-    const { screen } = await renderInRouter(<Loading label="Loading members…" lines={2} />);
+  test("is a status named by its label; with lines a skeleton stands in, hidden from assistive tech", async () => {
+    const { screen } = await renderInRouter(
+      <>
+        <Loading label="Loading…" />
+        <Loading label="Loading members…" lines={2} />
+        <Skeleton lines={4} />
+      </>,
+    );
+    const plain = screen.getByRole("status", { name: "Loading…" });
+    await expect.element(plain).toBeVisible();
+    await expect.element(plain).toHaveTextContent("Loading…");
     await expect.element(screen.getByRole("status", { name: "Loading members…" })).toBeInTheDocument();
-    expect(document.querySelectorAll("[data-skeleton] > *")).toHaveLength(2);
-  });
-});
-
-describe("Skeleton", () => {
-  test("is hidden from assistive tech and draws its lines", async () => {
-    await renderInRouter(<Skeleton lines={4} />);
-    const skeleton = document.querySelector<HTMLElement>("[data-skeleton]")!;
-    expect(skeleton.getAttribute("aria-hidden")).toBe("true");
-    expect(skeleton.children).toHaveLength(4);
-    expect(skeleton.getBoundingClientRect().height).toBeGreaterThan(0);
+    const skeletons = [...document.querySelectorAll<HTMLElement>("[data-skeleton]")];
+    expect(skeletons.map((s) => s.children.length)).toEqual([2, 4]);
+    expect(skeletons.map((s) => s.getAttribute("aria-hidden"))).toEqual(["true", "true"]);
   });
 });

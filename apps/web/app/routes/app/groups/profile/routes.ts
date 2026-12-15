@@ -7,10 +7,15 @@ export const profileRoutes: RouteConfigEntry[] = [
     route("contact", "routes/app/groups/profile/contact/route.tsx"),
     route("insurance", "routes/app/groups/profile/insurance/route.tsx"),
     route("emergency", "routes/app/groups/profile/emergency/route.tsx"),
+    // The recipient's allergies (they were a medications sheet).
+    route("allergies", "routes/app/groups/profile/allergies/route.tsx"),
     // The recipient's conditions (conditions).
     route("conditions/new", "routes/app/groups/profile/conditions/new/route.tsx"),
     route("conditions/:conditionId", "routes/app/groups/profile/conditions/view/route.tsx"),
     route("conditions/:conditionId/edit", "routes/app/groups/profile/conditions/edit/route.tsx"),
+    // The recipient's documents (writers add them online).
+    route("documents/new", "routes/app/groups/profile/documents/new/route.tsx"),
+    route("documents/:documentId", "routes/app/groups/profile/documents/view/route.tsx"),
   ]),
   // The printable emergency sheet: a page of its own, not a sheet over the profile.
   route("profile/print", "routes/app/groups/profile/print/route.tsx"),

@@ -1,23 +1,23 @@
 import type { DeviceRoute } from "../../../../../test/device";
 import type { Fixture } from "../../../../../test/fixtures";
 
-import { addDays, localDate } from "@caretook/data/schema";
 import { Link } from "react-router";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
-import { found } from "../../../../../test/found";
+import { fixClock, found, waitUntil } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
 import { at, fx, medicationPass, todo, TEST_TIME_ZONE, TEST_USER } from "../../../../../test/fixtures";
-import { clockAt, fixClock } from "../medications/medicationWorld";
+import { CLOCK, clockAt } from "../medications/medicationWorld";
 import * as timeline from "./route";
-import { TIMELINE_URL, waitUntil } from "./timelineWorld";
+import { chooseEasyMode, TIMELINE_URL } from "./timelineWorld";
+import { addDays, localDate } from "@caretook/data/domain";
 
-// The tile cache (timeline-ux slice 2, B-166): the header tiles never pop
+// The tile cache (B-166): the header tiles never pop
 // in. Mounted again in the same session (Back from another page), a Today
 // card row paints what it showed before at once, dimmed with `data-stale`,
 // and the live answer replaces it, whatever it says. A first mount shows a
 // skeleton of the row's own height, so what's below doesn't move; an empty
-// answer collapses it. The same for simple mode's todos and tiles. The store's
+// answer collapses it. The same for easy mode's todos and tiles. The store's
 // keys and clearing are remembered.test.ts's and index.test.ts's.
 
 /** Stands in for any other page: a link back to the timeline. */
@@ -50,7 +50,7 @@ type Seen = "none" | "skeleton" | { stale: boolean; text: string };
 const seen = (selector: string, skeleton: string, words?: string): Seen => {
   if (
     document.querySelector(
-      `main [data-today-skeleton="${skeleton}"], main [data-simple-skeleton="${skeleton}"]`,
+      `main [data-today-skeleton="${skeleton}"], main [data-easy-skeleton="${skeleton}"]`,
     )
   )
     return "skeleton";
@@ -78,17 +78,17 @@ const watchPage = <T,>(read: () => T) => {
 const TODOS = '[data-today-row="todos"]';
 const MEDS = '[data-today-row="medications"]';
 const todoStrip = () => seen(TODOS, "todos", "[data-todo]");
-// What sits right below the card (the quick-entry box, then the list): its
-// top is where the card ends. The list itself moves later for quick entry's
-// own reason (its "gave Late" chip under the box), which isn't a tile.
+// The entry list's top, below the card (and the search and chips row): it
+// moves only when the card's height does.
 const listTop = () =>
   document.querySelector("main ol") &&
-  (document.querySelector("main [data-quick-entry]")?.getBoundingClientRect().top ?? null);
+  (document.querySelector('main section[aria-labelledby="timeline-heading"]')?.getBoundingClientRect().top ??
+    null);
 
 describe("the header tiles remember", () => {
   // A pass overdue at 10:00 on the fixed clock.
   beforeEach(() => {
-    fixClock();
+    fixClock(CLOCK);
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -100,7 +100,7 @@ describe("the header tiles remember", () => {
       url: TIMELINE_URL,
       fixtures: [fx.note({ text: "A day" }), todo({ title: "Call the pharmacy", dueOn: day(-2) })],
     });
-    await waitUntil(() => typeof todoStrip() === "object", 4000, "the todo strip");
+    await waitUntil(() => typeof todoStrip() === "object", "the todo strip");
     expect(todoStrip()).toEqual({ stale: false, text: "Overdue: Call the pharmacy" });
 
     // Away to another page, where the answer changes (another device's todo arrives).
@@ -114,15 +114,13 @@ describe("the header tiles remember", () => {
 
     const page = watchPage(todoStrip);
     await userEvent.click(await found(() => document.querySelector<HTMLElement>("main a")));
-    await waitUntil(
-      () => {
-        const s = todoStrip();
-        return typeof s === "object" && !s.stale && s.text.includes("Refill");
-      },
-      4000,
-      "the live answer",
-    );
+    await waitUntil(() => {
+      const s = todoStrip();
+      return typeof s === "object" && !s.stale && s.text.includes("Refill");
+    }, "the live answer");
     page.stop();
+    // Opened before, the card is collapsed again on this mount.
+    expect(document.querySelector("main [data-today-toggle]")?.getAttribute("aria-expanded")).toBe("false");
 
     const shown = page.states.filter((s) => s !== "none");
     // Never a skeleton: the remembered answer, dimmed, came first.
@@ -141,7 +139,6 @@ describe("the header tiles remember", () => {
     });
     await waitUntil(
       () => typeof seen(MEDS, "medications") === "object" && typeof todoStrip() === "object",
-      4000,
       "both strips",
     );
     page.stop();
@@ -163,7 +160,6 @@ describe("the header tiles remember", () => {
     });
     await waitUntil(
       () => listTop() !== null && seen(MEDS, "medications") === "none" && todoStrip() === "none",
-      4000,
       "the skeletons to go",
     );
     page.stop();
@@ -174,21 +170,21 @@ describe("the header tiles remember", () => {
   });
 });
 
-describe("simple mode's tiles remember", () => {
-  const SIMPLE: Fixture[] = [
-    fx.member({ userId: TEST_USER.id, role: "owner", simpleMode: 1 }),
+describe("easy mode's tiles remember", () => {
+  const EASY: Fixture[] = [
+    fx.member({ userId: TEST_USER.id, role: "owner" }),
     fx.note({ occurredAt: at(new Date(Date.now() - 10 * 60_000)), text: "Slept well after lunch" }),
     todo({ title: "Water the plants", dueOn: day(-1), assigneeId: TEST_USER.id }),
   ];
-  const todos = () => seen("[data-simple-todos]", "todos");
-  const tiles = () => seen("[data-simple-tiles]", "tiles");
+  const todos = () => seen("[data-easy-todos]", "todos");
+  const tiles = () => seen("[data-easy-tiles]", "tiles");
+  beforeEach(chooseEasyMode);
 
   test("skeletons on a first mount; mounted again, the todos card and tiles paint dimmed, then fresh", async () => {
     const first = watchPage(() => ({ todos: todos(), tiles: tiles() }));
-    const device = await renderWithDevice({ route: ROUTES, url: TIMELINE_URL, role: null, fixtures: SIMPLE });
+    const device = await renderWithDevice({ route: ROUTES, url: TIMELINE_URL, role: null, fixtures: EASY });
     await waitUntil(
       () => typeof todos() === "object" && typeof tiles() === "object",
-      4000,
       "the todos card and tiles",
     );
     first.stop();
@@ -197,18 +193,14 @@ describe("simple mode's tiles remember", () => {
     expect(todos()).toMatchObject({ stale: false });
     expect(tiles()).toMatchObject({ stale: false });
 
-    await userEvent.click(await found(() => document.querySelector<HTMLElement>("[data-simple-todos-all]")));
+    await userEvent.click(await found(() => document.querySelector<HTMLElement>("[data-easy-todos-all]")));
     await waitUntil(() => !!document.querySelector("h1")?.textContent?.includes("Elsewhere"));
     const again = watchPage(() => ({ todos: todos(), tiles: tiles() }));
     await userEvent.click(await found(() => document.querySelector<HTMLElement>("main a")));
-    await waitUntil(
-      () => {
-        const [t, l] = [todos(), tiles()];
-        return typeof t === "object" && !t.stale && typeof l === "object" && !l.stale;
-      },
-      4000,
-      "the live answers",
-    );
+    await waitUntil(() => {
+      const [t, l] = [todos(), tiles()];
+      return typeof t === "object" && !t.stale && typeof l === "object" && !l.stale;
+    }, "the live answers");
     await device.settle();
     again.stop();
 

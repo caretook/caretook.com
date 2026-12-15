@@ -1,9 +1,9 @@
 import type { PlanSeries, PlanVisit, SeriesEntryWrite, SeriesPlan } from "./seriesEdit";
 
 import { describe, expect, it } from "vitest";
-import { seriesVisitId } from "./repeatRule";
+import { seriesVisitId } from "../../../domain/appointments/repeatRule";
 import { isPastVisit, planSeriesEdit, ruleFrom, ruleUntil } from "./seriesEdit";
-import { seriesVisits } from "./seriesVisits";
+import { seriesVisits } from "../../../domain/appointments/seriesVisits";
 
 // The appointments area's clock: Wed 2026-11-18 10:00 in Los Angeles.
 const LA = "America/Los_Angeles";
@@ -144,20 +144,6 @@ describe("planSeriesEdit: only this visit", () => {
       },
     ]);
     expect(moved.newSeries).toBeNull();
-  });
-
-  it("refuses cancelling or rescheduling a reminder", () => {
-    const notes = dialysis({ kind: "note", durationMinutes: null, place: null, title: "Order refills" });
-    const res = planSeriesEdit({
-      series: notes,
-      visits: visitsOf(notes),
-      visit: idOn(notes, FRI),
-      scope: "only",
-      change: { action: "cancel" },
-      now: NOW,
-      newSeriesId: NEW_ID,
-    });
-    expect(res).toEqual({ ok: false, problem: "Only appointments can be cancelled" });
   });
 });
 

@@ -1,16 +1,17 @@
 import type { SyncDb } from "../sync/index";
+import type { DeviceRow, careGroups } from "../sync/schema";
 import type { LocalQuery } from "../timeline/timeline.sync";
 
 import { useLiveQuery } from "../sync/index";
 import { readRows } from "../timeline/timeline.sync";
 
-// The owners' "Details outside Caretook" switch on the device
-// (appointments-2): `care_group.details_outside_allowed`, synced, so the
+// The owners' "Details outside Caretook" switch on the device:
+// `care_group.details_outside_allowed`, synced, so the
 // Calendar & reminders page and group settings → Details show it offline and
 // follow another owner's change. Only owners change it, online, through
 // `calendars.group.setDetailsAllowed`.
 
-export type DetailsAllowedRow = { details_outside_allowed: number | null };
+export type DetailsAllowedRow = DeviceRow<typeof careGroups, "details_outside_allowed">;
 
 export const detailsAllowedQuery = (groupId: string): LocalQuery => ({
   sql: `SELECT details_outside_allowed FROM care_group WHERE id = ? LIMIT 1`,

@@ -1,4 +1,4 @@
-// Invites PRD: accounts by invitation and sign-in by email. The account emails
+// Invites: accounts by invitation and sign-in by email. The account emails
 // are read from the dev mailbox (/dev/mail.json: the dev server, or a check
 // build on a localhost APP_URL). Smoke mode runs tests 1, 5 and 10. One test
 // per old step:
@@ -12,10 +12,10 @@
 //   4. An unverified account is held at /verify-email, can resend, and the
 //      emailed link confirms it.
 //   Every send button can't be pressed twice (B-1): one press, one email.
-//   Email invites, from Dev Family's Members page (member@, owner):
+//   Email invites, from Edie's Family's Members page (member@, owner):
 //   5. A new address: the mail names the group and inviter (no health
 //      details); sign up with the email locked, consent, join as the role, and
-//      the timeline syncs; Members shows who invited them; the used link says so.
+//      pass the welcome to the timeline, which syncs; Members shows who invited them; the used link says so.
 //   6-7. An existing account signs in from the link and joins; signed in as
 //      someone else, the link offers Sign out; decline (signed out): declined
 //      for the inviter too.
@@ -32,11 +32,11 @@
 //      and expiry close a link; Decline emails them and home says so; the API
 //      refuses owner and admin links, and never gives back an email invite's token.
 //  12. A requester withdraws a waiting request from home (after a confirm):
-//      the row goes, it's withdrawn in Postgres and gone from Members;
-//      offline the button is disabled.
+//      the row goes, it's withdrawn in Postgres and gone from Members. (The
+//      button offline and the confirm are home/pendingRequests.browser.test.tsx's.)
 //  13. An access code's /join: one call makes the account, its group (as
 //      owner) and the redemption; the emailed confirmation opens the new
-//      group's timeline with the Invite someone card. A revoked code says so
+//      group on its setup pages, and Later reaches its timeline. A revoked code says so
 //      with no form, and signed out, staff pages ask to sign in.
 //
 // The invite page's views, the wrong-account view, the sign-in tabs, the
@@ -48,8 +48,10 @@
 // Order-independent and self-cleaning: it makes its own fictional accounts
 // (inv<run>-…@example.com, with the seed password) and deletes them, their
 // mail and their outbox rows at the end (their invites, consent rows,
-// memberships, and test 13's group and code too).
-import { BASE, DEV_FAMILY, PASSWORD, expect, psql, signIn, test } from "./fixtures.mjs";
+// memberships, and test 13's group and code too), and example.com's
+// per-domain sign-up hits, so a check build's limits don't refuse its
+// sign-ups after a few runs in an hour.
+import { BASE, DEV_FAMILY, PASSWORD, expect, psql, randomIp, signIn, test } from "./fixtures.mjs";
 
 const SYSTEM = "00000000-0000-0000-0000-000000000000";
 const RUN = `inv${Date.now().toString(36)}`;
@@ -80,6 +82,12 @@ const createAccount = (who, { verified = true } = {}) => {
 const accountCount = (address) =>
   Number(psql(`SELECT count(*) FROM "user" WHERE lower(email) = lower('${address}')`));
 
+/** How many legal acceptances this address has from `source`. */
+const legalRows = (address, source) =>
+  psql(
+    `SELECT count(*) FROM legal_acceptance a JOIN "user" u ON u.id = a.user_id WHERE lower(u.email) = lower('${address}') AND a.source = '${source}'`,
+  );
+
 /** Link invites this run made (they carry no address to clean up by). */
 const linkIds = [];
 
@@ -96,7 +104,8 @@ const cleanUp = () => {
     DELETE FROM "user" WHERE email LIKE ${like};
     DELETE FROM verification WHERE identifier LIKE '%${RUN}-%' OR value LIKE '%${RUN}-%';
     DELETE FROM dev_mail WHERE recipient LIKE ${like};
-    DELETE FROM notification_outbox WHERE recipient LIKE ${like};`);
+    DELETE FROM notification_outbox WHERE recipient LIKE ${like};
+    DELETE FROM rate_limit_hit WHERE key = 'auth.signUpDomain:example.com';`);
 };
 
 test.afterAll(() => {
@@ -217,12 +226,16 @@ const rpcCall = (page, path, json) =>
     { path, json },
   );
 
-/** What the server says an invite link is (public): its state, never the group's name. The page's views are component tests. */
+/**
+ * What the server says an invite link is (public): its state, never the group's name. The page's views are component
+ * tests. A raw Node fetch, so it sends its own client IP the way the devices do: a check build refuses an /rpc call
+ * without one (400), and per-IP limits count it.
+ */
 const previewOf = async (link) => {
   const token = link.split("/").pop();
   const res = await fetch(`${BASE}/rpc/invite/preview`, {
     method: "POST",
-    headers: { "content-type": "application/json", "x-csrf-token": "orpc" },
+    headers: { "content-type": "application/json", "x-csrf-token": "orpc", "x-forwarded-for": randomIp() },
     body: JSON.stringify({ json: { token } }),
   });
   const text = await res.text();
@@ -241,7 +254,7 @@ const openMembers = async (page) => {
   await expect(page.locator("main li[data-member]").first()).toBeVisible({ timeout: 30_000 });
 };
 
-/** member@ (Dev Family's owner), signed in and on the Members page. */
+/** member@ (Edie's Family's owner), signed in and on the Members page. */
 const ownerOnMembers = async (device, label = "inv-owner") => {
   const d = await device(label);
   await signIn(d.page, "member@example.com");
@@ -468,7 +481,9 @@ test("3. reset a password by email", async ({ device }) => {
 
   await test.step("the new password signs in", async () => {
     await signIn(p, resetUser, newPassword, { home: true });
-    expect(await isOnApp(p)).toBe(true);
+    // signIn returns once the URL reaches /app, which the router pushes before /app renders
+    // (a transition), so the sign-in form can still be up: wait for it to go, never read once (B-802).
+    await expectOnApp(p);
   });
 
   const { page: again } = await device("reset-again");
@@ -554,7 +569,7 @@ test("5. a new person is invited, signs up, consents and joins", { tag: "@smoke"
   const mail = await waitForMail(newbie, "groupInvite");
   await test.step("the invite email names the inviter and the group, with no health details", () => {
     expect(mail.subject, mail.subject).toContain(inviterName());
-    expect(mail.subject).toContain("Grandma Pat");
+    expect(mail.subject).toContain("Grandma Edie");
     expect(`${mail.subject} ${mail.text}`).not.toMatch(/vital|symptom|medication|blood|pain|note/i);
   });
   const link = inviteLink(mail);
@@ -574,16 +589,23 @@ test("5. a new person is invited, signs up, consents and joins", { tag: "@smoke"
   await signUp.locator('input[name="name"]').fill(`Inv Newbie ${RUN}`);
   await signUp.locator('input[name="password"]').fill(PASSWORD);
   await signUp.locator('input[name="confirm"]').fill(PASSWORD);
+  await signUp.locator('input[name="legal"]').check();
   await doublePress(button(p, "Create account"));
   await expect(p.locator('[data-invite-form="accept"]')).toBeVisible({ timeout: 30_000 });
   await test.step("a double press creates one account, and the new account is verified", () => {
     expect(accountCount(newbie)).toBe(1);
     expect(psql(`SELECT email_verified FROM "user" WHERE email = '${newbie}'`)).toBe("t");
   });
+  await test.step("the new account agreed at sign-up, so the consent step doesn't ask again", async () => {
+    await expect(p.locator('[data-invite-form="accept"] input[name="legal"]')).toHaveCount(0);
+    expect(legalRows(newbie, "invite_signup")).toBe("1");
+  });
   await p.locator('[data-invite-form="accept"] input[name="consent"]').click();
   await button(p, "Join the care group").click();
-  await test.step("joining opens the group, and its timeline syncs", async () => {
-    await p.waitForURL((u) => u.pathname.startsWith(`/app/groups/${DEV_FAMILY}`), { timeout: 60_000 });
+  await test.step("joining opens the group on its welcome, and its timeline syncs", async () => {
+    await p.waitForURL((u) => u.pathname === `/app/groups/${DEV_FAMILY}/welcome`, { timeout: 60_000 });
+    await p.locator("[data-welcome-page] [data-welcome-next]").click();
+    await p.waitForURL((u) => u.pathname === `/app/groups/${DEV_FAMILY}/timeline`);
     await expect(p.locator('main ol > li a[href*="/entries/"]').first()).toBeVisible({ timeout: 60_000 });
   });
   const newbieId = psql(`SELECT id FROM "user" WHERE email = '${newbie}'`);
@@ -636,10 +658,12 @@ test("6-7. an existing account joins; another account is refused; decline", asyn
     await p.waitForURL((u) => u.pathname === pathOf(link), { timeout: 30_000 });
     await expect(p.locator('[data-invite-form="accept"]')).toBeVisible({ timeout: 30_000 });
   });
-  await test.step("and joins as a viewer", async () => {
+  await test.step("and joins as a viewer, agreeing once because the account hadn't", async () => {
+    await p.locator('[data-invite-form="accept"] input[name="legal"]').check();
     await p.locator('[data-invite-form="accept"] input[name="consent"]').click();
     await button(p, "Join the care group").click();
     await p.waitForURL((u) => u.pathname.startsWith(`/app/groups/${DEV_FAMILY}`), { timeout: 60_000 });
+    expect(legalRows(existing, "invite_accept")).toBe("1");
     expect(
       psql(
         `SELECT m.role FROM care_group_member m JOIN "user" u ON u.id = m.user_id WHERE u.email = '${existing}' AND m.group_id = '${DEV_FAMILY}'`,
@@ -759,6 +783,9 @@ const apiLink = async (owner, input) => {
 const askToJoin = async (page, path) => {
   await page.goto(path);
   await expect(page.locator('[data-invite-form="accept"]')).toBeVisible({ timeout: 30_000 });
+  // Asked only of an account that hasn't agreed to the current versions.
+  const legal = page.locator('[data-invite-form="accept"] input[name="legal"]');
+  if (await legal.count()) await legal.check();
   await page.locator('[data-invite-form="accept"] input[name="consent"]').click();
   await button(page, "Ask to join").click();
   await page.waitForURL((u) => u.pathname === "/app", { timeout: 30_000 });
@@ -786,13 +813,13 @@ test("10. a link: sign up through it, ask to join, approved", { tag: "@smoke" },
   const before = await idsNow();
 
   let linkId;
-  await test.step("a link offers caretaker and viewer only", async () => {
+  await test.step("a link offers caretaker, viewer and the easy roles only", async () => {
     await createButton.click();
     await expect(sheet.locator('select[name="role"]')).toBeVisible({ timeout: 10_000 });
     const roles = await sheet
       .locator('select[name="role"] option')
       .evaluateAll((os) => os.map((o) => o.value));
-    expect(roles.join()).toBe("caretaker,viewer");
+    expect(roles.join()).toBe("caretaker,viewer,easy_helper,easy_viewer");
   });
   await test.step("the new link is listed with its role, uses and expiry; it's stored sealed", async () => {
     await sheet.locator('input[name="maxUses"]').fill("5");
@@ -851,6 +878,7 @@ test("10. a link: sign up through it, ask to join, approved", { tag: "@smoke" },
     await signUp.locator('input[name="name"]').fill(`Inv Joiner ${RUN}`);
     await signUp.locator('input[name="password"]').fill(PASSWORD);
     await signUp.locator('input[name="confirm"]').fill(PASSWORD);
+    await signUp.locator('input[name="legal"]').check();
     await doublePress(button(p, "Create account"));
     await p.waitForURL((u) => u.pathname === "/verify-email", { timeout: 30_000 });
     expect(accountCount(joiner)).toBe(1);
@@ -868,10 +896,12 @@ test("10. a link: sign up through it, ask to join, approved", { tag: "@smoke" },
 
   const joinerId = () => psql(`SELECT id FROM "user" WHERE email = '${joiner}'`);
   await test.step("home says it's waiting for approval, and the device holds no group data; consent is recorded", async () => {
+    await expect(p.locator('[data-invite-form="accept"] input[name="legal"]')).toHaveCount(0);
+    expect(legalRows(joiner, "invite_signup")).toBe("1");
     await p.locator('[data-invite-form="accept"] input[name="consent"]').click();
     await button(p, "Ask to join").click();
     await p.waitForURL((u) => u.pathname === "/app", { timeout: 30_000 });
-    await expect(myRequest(p)).toContainText("Waiting for approval: Grandma Pat", { timeout: 30_000 });
+    await expect(myRequest(p)).toContainText("Waiting for approval: Grandma Edie", { timeout: 30_000 });
     expect({
       groups: await localCount(p, "care_group"),
       entries: await localCount(p, "timeline_entry"),
@@ -913,7 +943,7 @@ test("10. a link: sign up through it, ask to join, approved", { tag: "@smoke" },
         `SELECT role FROM care_group_member WHERE group_id = '${DEV_FAMILY}' AND user_id = '${joinerId()}'`,
       ),
     ).toBe("viewer");
-    expect((await waitForMail(joiner, "joinApproved")).subject).toContain("Grandma Pat");
+    expect((await waitForMail(joiner, "joinApproved")).subject).toContain("Grandma Edie");
   });
 });
 
@@ -946,10 +976,10 @@ test("11. one request each; uses, revoke and expiry; decline; API refusals", asy
     await rowButton(requestRow(owner, asker), "Decline").click();
     await confirmDialog(owner, "Decline");
     await expect(requestRow(owner, asker)).toHaveCount(0, { timeout: 15_000 });
-    expect((await waitForMail(asker, "joinDeclined")).subject).toContain("Grandma Pat");
+    expect((await waitForMail(asker, "joinDeclined")).subject).toContain("Grandma Edie");
     await p.goto("/app");
     await expect(myRequest(p)).toHaveAttribute("data-request-status", "declined", { timeout: 20_000 });
-    expect(await myRequest(p).textContent()).toMatch(/^Not approved: Grandma Pat/);
+    expect(await myRequest(p).textContent()).toMatch(/^Not approved: Grandma Edie/);
     await expect(myRequest(p).locator("[data-withdraw-request]")).toHaveCount(0);
     expect(psql(`SELECT count(*) FROM care_group_member WHERE user_id = '${askerId()}'`)).toBe("0");
   });
@@ -995,7 +1025,7 @@ test("12. a requester withdraws a waiting request", async ({ device }) => {
   const owner = await ownerOnMembers(device);
   const link = await apiLink(owner, { role: "viewer" });
   const withdrawer = createAccount("withdrawer");
-  const d = await device("inv-withdrawer", { offlineable: true });
+  const d = await device("inv-withdrawer");
   const p = d.page;
   await signIn(p, withdrawer, PASSWORD, { home: true });
   await askToJoin(p, link.path);
@@ -1006,23 +1036,7 @@ test("12. a requester withdraws a waiting request", async ({ device }) => {
   const withdraw = myRequest(p).locator("[data-withdraw-request]");
   await expect(withdraw).toBeEnabled({ timeout: 15_000 });
 
-  await test.step("offline, Withdraw is disabled and says it needs a connection", async () => {
-    // The page reads navigator.onLine (CDP's emulation set it false; the proxy alone doesn't).
-    d.offline(true);
-    await d.context.setOffline(true);
-    await expect(withdraw).toBeDisabled({ timeout: 10_000 });
-    expect(await myRequest(p).textContent()).toContain("Needs a connection");
-    await d.context.setOffline(false);
-    d.offline(false);
-    await expect(withdraw).toBeEnabled({ timeout: 10_000 });
-  });
-
-  await test.step("Withdraw asks first, naming the group", async () => {
-    await withdraw.click();
-    await expect(p.locator("dialog[open] h2")).toHaveText("Withdraw your request to join Grandma Pat?", {
-      timeout: 5000,
-    });
-  });
+  await withdraw.click();
   await test.step("after confirming, the row goes, and the request is withdrawn in Postgres", async () => {
     await confirmDialog(p, "Withdraw");
     await expect(myRequest(p)).toHaveCount(0, { timeout: 15_000 });
@@ -1050,25 +1064,28 @@ test("13. /join: sign up with a code, confirm, the new group opens; a closed cod
   await button(p, "Continue").click();
   await expect(p.locator('[data-join-form="recipient"]')).toBeVisible();
   await p.locator('[name="recipientName"]').fill(`${RUN} Rose Example`);
+  await p.locator('[name="legal"]').check();
   await submit(p, "Create care group").click();
   await p.waitForURL((u) => u.pathname === "/verify-email", { timeout: 20_000 });
 
-  await test.step("one call makes the account, its group as owner, and the redemption", () => {
+  await test.step("one call makes the account, its group as owner, the redemption and the acceptance", () => {
     expect(
       psql(`
       SELECT m.role || '|' || (SELECT count(*) FROM access_code_redemption r WHERE r.user_id = u.id AND r.group_id = m.group_id)
+        || '|' || (SELECT count(*) FROM legal_acceptance a WHERE a.user_id = u.id AND a.source = 'access_code')
       FROM "user" u JOIN care_group_member m ON m.user_id = u.id WHERE u.email = '${joiner}'`),
-    ).toBe("owner|1");
+    ).toBe("owner|1|1");
   });
 
-  await test.step("the confirmed link opens the new group's timeline, with the Invite someone card", async () => {
+  await test.step("the confirmed link opens the new group on its setup pages; Later reaches its timeline", async () => {
     const mail = await waitForMail(joiner, "verifyEmail");
     const link = mail.links.find((l) => l.includes("/verify-email?token="));
     await p.goto(pathAndSearch(link));
     await expect(heading(p)).toHaveText("Email confirmed", { timeout: 20_000 });
     await mainLink(p, "Continue to Caretook").click();
+    await p.waitForURL((u) => /\/setup\/providers$/.test(u.pathname), { timeout: 45_000 });
+    await p.locator("[data-setup-later]").click();
     await p.waitForURL((u) => /\/timeline$/.test(u.pathname), { timeout: 45_000 });
-    await expect(p.locator("[data-invite-card]")).toBeVisible({ timeout: 45_000 });
   });
 
   await test.step("a revoked code says so, with no form", async () => {

@@ -1,56 +1,107 @@
+import { planner } from "@caretook/data/i18n";
 import { Page } from "~/components/ui";
 import type { Route } from "./+types/route";
 import type { ShouldRevalidateFunctionArgs } from "react-router";
 
-import { OlderEntries } from "~/components/entry";
+import { useState } from "react";
+import { useLocation } from "react-router";
+import { OlderEntries, ShowOnlyContext } from "~/components/entry";
 import { getGroup } from "~/lib/app-shell/group";
+import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { sessionContext } from "~/lib/auth/session";
+import { formatOrList } from "~/lib/core/format";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
+import { AUTHOR_PARAM } from "~/lib/timeline/timelineFilters";
 import { loadPast } from "../loadUpcoming";
-import { PlannerFilterRow, PlannerHeader } from "../PlannerHeader";
-import { emptyPastText, PAST_END_TEXT, parsePastFilters } from "../upcomingFilters";
+import { PlannerHeader } from "../PlannerHeader";
+import { pastFilterBar } from "../plannerFilters";
+import {
+  emptyPastText,
+  onlyQueryChanged,
+  parsePastFilters,
+  pastEndText,
+  pastShowOnly,
+  plannerQueryOf,
+} from "../upcomingFilters";
 import { UpcomingList } from "../UpcomingList";
 import { usePastEvents } from "../useUpcomingData";
 
 // Shared by web + native. The Planner's Past tab: past events, newest first,
-// cancelled ones included, paged like the timeline. `?author=` filters it.
+// cancelled ones included, paged like the timeline. `?author=` (the filter
+// sheet's By, or a card's initials) and `?tag=` (a chip carried from
+// Upcoming), each any of several, and the search box's `?q=` filter it.
 
-export const meta = () => [{ title: "Past · Caretook" }];
+export const meta = () => [{ title: pageTitle(textOf(planner)("tabs.past")) }];
 
 export async function clientLoader({ request, params, context }: Route.ClientLoaderArgs) {
   getGroup(context);
   const { db } = context.get(sessionContext);
-  const filters = parsePastFilters(new URL(request.url).search);
-  return { ...filters, ...(await loadPast(db, params.groupId, filters)) };
+  const { search } = new URL(request.url);
+  const filters = parsePastFilters(search);
+  return { ...filters, ...(await loadPast(db, params.groupId, filters, plannerQueryOf(search))) };
 }
 
-/** The live queries follow every change; only a new filter or another page reruns the loader. */
-export function shouldRevalidate({ formMethod, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
+/** The live queries follow every change and the text; only a new filter or another page reruns the loader. */
+export function shouldRevalidate({
+  formMethod,
+  currentUrl,
+  nextUrl,
+  defaultShouldRevalidate,
+}: ShouldRevalidateFunctionArgs) {
   if (formMethod) return false;
+  if (onlyQueryChanged(currentUrl, nextUrl)) return false;
   return defaultShouldRevalidate;
 }
 
 export default function PastEvents({ loaderData, params }: Route.ComponentProps) {
-  const { author } = loaderData;
+  const { authors, tags } = loaderData;
   const { groupId } = params;
-  const data = usePastEvents({ groupId, filters: { kind: null, author }, initial: loaderData });
-  const authorName = author ? data.nameOf(author) : null;
+  const t = useText(planner);
+  const words = useWords();
+  // The box filters as you type; the URL follows (see `SearchFilterBar`).
+  const urlQuery = plannerQueryOf(useLocation().search);
+  const [text, setText] = useState(urlQuery);
+  const data = usePastEvents({ groupId, authors, tags, q: text, initial: loaderData });
+  const person = (userId: string) => ({ userId, name: data.nameOf(userId), image: data.imageOf(userId) });
+  const chosen = authors.map(person);
+  const names = (named: readonly { name: string }[]) =>
+    named.length
+      ? formatOrList(
+          named.map((n) => n.name),
+          words.language,
+        )
+      : null;
+  const bar = pastFilterBar(
+    { value: text, urlQuery, onChange: setText },
+    data.members.map((m) => person(m.userId)),
+    chosen,
+    data.pastTags,
+    data.count,
+    () => ({ [AUTHOR_PARAM]: data.availableAuthors() }),
+    words,
+  );
 
   return (
     <Page data-past-events>
-      <PlannerHeader />
-      <PlannerFilterRow
-        view="past"
-        author={author && authorName ? { name: authorName, image: data.imageOf(author) } : null}
-      />
-      <UpcomingList data={data} groupId={groupId} label="Past events" empty={emptyPastText(authorName)}>
-        <OlderEntries
-          hasOlder={data.hasOlder}
-          loading={data.loadingOlder}
-          empty={data.sections.length === 0}
-          onLoadOlder={data.loadOlder}
-          endText={PAST_END_TEXT}
-        />
-      </UpcomingList>
+      <PlannerHeader view="past" bar={bar} />
+      <ShowOnlyContext.Provider value={pastShowOnly}>
+        <UpcomingList
+          data={data}
+          groupId={groupId}
+          label={t("list.past")}
+          empty={emptyPastText(names(chosen), text, names(data.pastTags), words)}
+        >
+          <OlderEntries
+            hasOlder={data.hasOlder}
+            loading={data.loadingOlder}
+            empty={data.sections.length === 0}
+            onLoadOlder={data.loadOlder}
+            endText={pastEndText(words)}
+          />
+        </UpcomingList>
+      </ShowOnlyContext.Provider>
     </Page>
   );
 }

@@ -43,6 +43,18 @@ describe("settingFromForm", () => {
     expect(settingFromForm("mail.allowlist", fields({ value: "  " }))).toEqual({ ok: true, value: null });
   });
 
+  it("reads a time as UTC, empty clearing it", () => {
+    const key = "security.twoFactorRequiredFrom";
+    const parsed = settingFromForm(key, fields({ value: "2027-01-15T09:00" }));
+    expect(parsed).toEqual({ ok: true, value: "2027-01-15T09:00:00.000Z" });
+    expect(localInputFromUtc("2027-01-15T09:00:00.000Z")).toBe("2027-01-15T09:00");
+    expect(settingFromForm(key, fields({ value: " " }))).toEqual({ ok: true, value: null });
+    expect(settingFromForm(key, fields({ value: "next year" }))).toMatchObject({
+      ok: false,
+      issues: [{ path: "value" }],
+    });
+  });
+
   it("reads the announcement, empty text clearing it", () => {
     expect(
       settingFromForm(
@@ -71,6 +83,7 @@ describe("times in UTC", () => {
     expect(utcFromLocalInput("")).toBeNull();
     expect(utcFromLocalInput("2026-13-40T99:99")).toBeUndefined();
     expect(localInputFromUtc("2026-11-20T18:30:00.000Z")).toBe("2026-11-20T18:30");
+    expect(localInputFromUtc("2026-11-20T10:30:00-08:00")).toBe("2026-11-20T18:30");
     expect(localInputFromUtc(null)).toBe("");
   });
 });
@@ -82,6 +95,13 @@ describe("wording", () => {
     expect(settingValueText("mail.allowlist", null)).toBe("From MAIL_ALLOWLIST");
     expect(settingValueText("mail.allowlist", ["a@example.com", "@qa.example.com"])).toBe(
       "a@example.com, @qa.example.com",
+    );
+    expect(settingValueText("security.twoFactorRequiredFrom", null)).toBe("Not required");
+    expect(settingValueText("security.twoFactorRequiredFrom", "2027-01-15T09:00:00.000Z")).toBe(
+      "2027-01-15 09:00 UTC",
+    );
+    expect(settingValueText("security.twoFactorRequiredFrom", "2027-01-15T01:00:00-08:00")).toBe(
+      "2027-01-15 09:00 UTC",
     );
     expect(settingValueText("announcement", null)).toBe("None");
     expect(

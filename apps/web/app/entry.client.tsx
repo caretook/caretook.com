@@ -3,27 +3,63 @@
 // never competes with the first paint. The dev server would fight Vite's hot
 // reload, and the native app ships its files: both conditions are constants
 // at build, so dev and native builds drop the registration altogether.
+// A failed chunk after a deploy reloads to where the person was going, once
+// (lib/app-shell/staleChunk.ts, B-735); not on native, whose chunks ship inside.
 import { startTransition, StrictMode } from "react";
 import { hydrateRoot } from "react-dom/client";
+import { I18nextProvider } from "react-i18next";
 import { HydratedRouter } from "react-router/dom";
 
-import { registerServiceWorker } from "./lib/app-shell/serviceWorkerRegister";
+import { watchInstall } from "./lib/app-shell/installWatch";
+import { registerServiceWorker, tellWorkerLanguage } from "./lib/app-shell/serviceWorkerRegister";
+import { watchStaleChunks } from "./lib/app-shell/staleChunk";
+import { startLanguage } from "./lib/i18n/language";
+import { deviceText } from "./lib/i18n/text";
+import { browserPage } from "./routes/marketing/site/browserPage";
 
-startTransition(() => {
-  hydrateRoot(
-    document,
-    <StrictMode>
-      <HydratedRouter />
-    </StrictMode>,
-  );
-});
+// Production only: the dev server reloads for its own reasons (a module that doesn't compile).
+const instrumentations = import.meta.env.PROD ? watchStaleChunks(import.meta.env.BUILD_TARGET, window) : [];
+
+const start = () =>
+  startTransition(() => {
+    hydrateRoot(
+      document,
+      <StrictMode>
+        <I18nextProvider i18n={deviceText}>
+          <HydratedRouter instrumentations={instrumentations} />
+        </I18nextProvider>
+      </StrictMode>,
+    );
+  });
+
+// The browser can offer its install prompt before the page is up, so it is caught from the start.
+if (import.meta.env.BUILD_TARGET === "web") watchInstall(window);
+
+// A public page follows the browser's language (B-1776): the prerendered file is replaced by its
+// other-language address before anything starts. Only the page list is read, no page content.
+const elsewhere =
+  import.meta.env.BUILD_TARGET === "web"
+    ? browserPage(location.pathname, navigator.languages, navigator.userAgent)
+    : null;
+
+if (elsewhere) {
+  location.replace(elsewhere + location.search + location.hash);
+} else {
+  // Another language's text loads first, so the page doesn't flash English; English starts at once.
+  const language = startLanguage();
+  if (language) void language.then(start);
+  else start();
+}
 
 if (import.meta.env.PROD && import.meta.env.BUILD_TARGET === "web" && "serviceWorker" in navigator) {
   const register = () =>
-    registerServiceWorker(navigator.serviceWorker).catch((error: unknown) => {
-      // No worker means no offline reload, nothing worse: say so, don't break the page.
-      console.warn("Service worker registration failed", error);
-    });
+    registerServiceWorker(navigator.serviceWorker)
+      // The worker keeps the language's text for offline, now and after a switch.
+      .then(() => tellWorkerLanguage(navigator.serviceWorker, deviceText))
+      .catch((error: unknown) => {
+        // No worker means no offline reload, nothing worse: say so, don't break the page.
+        console.warn("Service worker registration failed", error);
+      });
   if (document.readyState === "complete") void register();
   else window.addEventListener("load", () => void register(), { once: true });
 }

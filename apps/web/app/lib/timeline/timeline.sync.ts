@@ -5,22 +5,41 @@ import type {
   TimelineEntryUpdateInput,
   VitalReading,
 } from "@caretook/data/schema";
-import type { ActionResult } from "../core/api";
-import type { GroupMember, LatestVital, MyGroup, TimelineEntry } from "../core/rpc";
+import type { ActionResult, Refusal, SchemaFailure } from "../core/api";
+import type { GroupRow } from "../care-groups/myGroups.sync";
+import type { GroupMember, LatestVital, TimelineEntry } from "../core/rpc";
+import type { Filled, Loose } from "../sync/deviceRow";
 import type { SyncDb } from "../sync/index";
+import type { careGroupMembers, DeviceRow, medications, users } from "../sync/schema";
+import type { KeptName } from "./entryMemberNames.sync";
 
+import { WRITERS, isLoggerRole } from "@caretook/data/permissions";
+import {
+  isKnownReading,
+  isSymptomDetails,
+  symptomTypeId,
+  timelineEntryContentZSchema,
+} from "@caretook/data/schema";
+import { and, eq, isNull } from "drizzle-orm";
+import { myGroupsQuery, toMyGroup } from "../care-groups/myGroups.sync";
+import { historyCutoff } from "../appointments/upcoming";
+import { invalid as invalidAs } from "../core/api";
+import { changedColumns } from "../core/changedColumns";
+import { blankNames, restoreNames, typedNames } from "./entryMemberNames.sync";
+import { addSymptomTypeIn } from "./symptomTypes.sync";
+import { isTimelineKind, TIMELINE_KINDS } from "./timelineFilters";
+import { noteUpdates, timelineEntries } from "../sync/schema";
+import { fromLocalTimestamp, toLocalTimestamp } from "./timestamps.sync";
 import {
   DEVICE_FUTURE_SKEW_MS,
   FUTURE_DATE_MESSAGE,
   FUTURE_KINDS,
-  isKnownReading,
+  canChangeEntry,
+  canLogEntry,
   isTooFarAhead,
-  timelineEntryContentZSchema,
-} from "@caretook/data/schema";
-import { and, eq, isNull } from "drizzle-orm";
-import { isEntryKind } from "./entryDisplay";
-import { TIMELINE_KINDS } from "./timelineFilters";
-import { timelineEntries, todos } from "../sync/schema";
+  scrubEntryDetails,
+  scrubbedColumns,
+} from "@caretook/data/domain";
 
 // Local reads and writes for the timeline screens. Reads are plain SQL for
 // `useLiveQuery`; rows map to the same shapes the oRPC API returns, so the
@@ -29,31 +48,13 @@ import { timelineEntries, todos } from "../sync/schema";
 // Writes land in local SQLite at once and queue for upload (sync.upload),
 // where the services validate them again.
 
-export const WRITER_ROLES = ["owner", "admin", "caretaker"];
+// The /app frame, on every page, imports these two files and not this one (budget.json keeps it out).
+export type { GroupRow } from "../care-groups/myGroups.sync";
+export { myGroupQuery, myGroupsQuery, toMyGroup } from "../care-groups/myGroups.sync";
+export { fromLocalTimestamp, toLocalTimestamp } from "./timestamps.sync";
 
-// ---------------------------------------------------------------------------
-// Timestamps. PowerSync stores timestamptz as ISO 8601 text with
-// microseconds: "2026-11-17T21:45:25.229000Z" (observed with service 1.28;
-// its docs show a space instead of the T). Local writes use exactly that
-// text, so rows sort correctly as strings before and after the server's copy
-// arrives.
-// ---------------------------------------------------------------------------
-
-/** ISO 8601 (any precision) → PowerSync's SQLite text, at microsecond precision. */
-export const toLocalTimestamp = (iso: string | Date) => new Date(iso).toISOString().replace(/Z$/, "000Z");
-
-const TIMESTAMP_RE = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:?\d{2})?$/;
-
-/**
- * PowerSync's SQLite text → ISO 8601 in UTC, at millisecond precision. Parsed
- * by hand so engines that reject 6 fractional digits (or a space) still work.
- */
-export const fromLocalTimestamp = (value: string) => {
-  const m = TIMESTAMP_RE.exec(value);
-  if (!m) return new Date(value).toISOString();
-  const ms = (m[3] ?? "").padEnd(3, "0").slice(0, 3);
-  return new Date(`${m[1]}T${m[2]}.${ms}${m[4] ?? "Z"}`).toISOString();
-};
+/** The roles that change setup and anyone's data (the shared `WRITERS`). */
+export const WRITER_ROLES: readonly string[] = WRITERS;
 
 export const nowTimestamp = () => toLocalTimestamp(new Date());
 
@@ -70,50 +71,51 @@ const parseJson = (value: string | null): unknown => {
 // Rows
 // ---------------------------------------------------------------------------
 
-export type EntryRow = {
-  id: string;
-  group_id: string | null;
-  recipient_id: string | null;
-  kind: string | null;
-  occurred_at: string | null;
-  time_zone: string | null;
-  title: string | null;
-  body: string | null;
-  details: string | null;
-  deleted_at: string | null;
-  created_at: string | null;
-  updated_at: string | null;
-  created_by: string | null;
-  updated_by: string | null;
-  // Appointments and reminders (optional: rows from before they synced).
-  ends_at?: string | null;
-  all_day?: number | null;
-  place?: string | null;
-  cancelled_at?: string | null;
-  cancelled_by?: string | null;
-  cancel_reason?: string | null;
-  rescheduled_to?: string | null;
-  // Written through a member's AI assistant (connectors; optional until the device schema has it).
-  via?: string | null;
-  // A repeating series' visit (appointments-2; optional: rows from before they synced).
-  series_id?: string | null;
-  series_day?: string | null;
-  series_detached?: number | null;
-};
+/** A whole timeline entry row. The optional columns are missing in rows from before they synced. */
+export type EntryRow = Loose<
+  DeviceRow<typeof timelineEntries>,
+  // Appointments and reminders.
+  | "ends_at"
+  | "all_day"
+  | "place"
+  | "cancelled_at"
+  | "cancelled_by"
+  | "cancel_reason"
+  | "rescheduled_to"
+  // Written through a member's AI assistant (connectors).
+  | "via"
+  // A repeating series' visit.
+  | "series_id"
+  | "series_day"
+  | "series_detached"
+  // A symptom's catalog row.
+  | "symptom_type_id"
+>;
+
+/** A local row's times as `TimelineEntry` has them (start, zone, end, all day), or null without a start. */
+export const toEntryTimes = (row: Pick<EntryRow, "occurred_at" | "time_zone" | "ends_at" | "all_day">) =>
+  row.occurred_at
+    ? {
+        occurredAt: fromLocalTimestamp(row.occurred_at),
+        timeZone: row.time_zone ?? "UTC",
+        endsAt: row.ends_at ? fromLocalTimestamp(row.ends_at) : null,
+        allDay: row.all_day === 1,
+      }
+    : null;
 
 /**
  * A local row in the API's TimelineEntry shape, or null for a row this
  * build can't show (a kind from a newer app version, a half-synced row).
  */
 export const toTimelineEntry = (row: EntryRow): TimelineEntry | null => {
-  if (!isEntryKind(row.kind) || !row.occurred_at || !row.group_id) return null;
+  const times = toEntryTimes(row);
+  if (!isTimelineKind(row.kind) || !times || !row.group_id) return null;
   return {
     id: row.id,
     groupId: row.group_id,
     recipientId: row.recipient_id ?? "",
     kind: row.kind,
-    occurredAt: fromLocalTimestamp(row.occurred_at),
-    timeZone: row.time_zone ?? "UTC",
+    ...times,
     title: row.title,
     body: row.body,
     details: parseJson(row.details) as TimelineEntryDetails | null,
@@ -122,8 +124,6 @@ export const toTimelineEntry = (row: EntryRow): TimelineEntry | null => {
     updatedAt: row.updated_at ? fromLocalTimestamp(row.updated_at) : "",
     createdBy: row.created_by ?? "",
     updatedBy: row.updated_by ?? "",
-    endsAt: row.ends_at ? fromLocalTimestamp(row.ends_at) : null,
-    allDay: row.all_day === 1,
     place: row.place ?? null,
     cancelledAt: row.cancelled_at ? fromLocalTimestamp(row.cancelled_at) : null,
     cancelledBy: row.cancelled_by ?? null,
@@ -133,6 +133,7 @@ export const toTimelineEntry = (row: EntryRow): TimelineEntry | null => {
     seriesId: row.series_id ?? null,
     seriesDay: row.series_day ?? null,
     seriesDetached: row.series_detached === 1,
+    symptomTypeId: row.symptom_type_id ?? null,
   };
 };
 
@@ -160,7 +161,27 @@ export type EntryFilters = {
   match?: EntryCondition | null;
   /** Only entries with a reading of this vital type (`?vital=`, under the vital kind); none means every entry. */
   vital?: string | null;
+  /**
+   * Only symptoms of any of these catalog rows (`?symptom=`, under the symptom
+   * kind), by the stored `symptom_type_id`; none or empty means every entry.
+   */
+  symptoms?: readonly string[] | null;
+  /**
+   * Only entries carrying this tag (`?tag=`), by a `record_tag`
+   * subquery; ANDed with `match`, never in place of it. None means every entry.
+   */
+  tag?: string | null;
+  /**
+   * Only the entries this condition holds for (the timeline's filter choices,
+   * `choicesCondition` in `./timelineFilterQuery.sync`), ANDed like `match`; none
+   * means every entry.
+   */
+  narrow?: EntryCondition | null;
 };
+
+/** An entry carrying one tag: its `record_tag` link (the tag's group is the entry's). */
+const TAGGED_SQL =
+  "timeline_entry.id IN (SELECT l.entry_id FROM record_tag l WHERE l.tag_id = ? AND l.group_id = timeline_entry.group_id)";
 
 /**
  * The kinds the timeline shows, as SQL (`TIMELINE_KINDS`). The timeline's
@@ -180,7 +201,7 @@ const VITAL_TYPE_SQL =
  */
 export const HISTORY_ENDS_SQL = `kind IN (${[...new Set(["note", ...FUTURE_KINDS])].map((k) => `'${k}'`).join(", ")})`;
 
-/** The conditions every window shares: one group, live entries, the kind, author and vital-type filters, the search. */
+/** The conditions every window shares: one group, live entries, the kind, author, vital-type, symptom-type and tag filters, the search, the filter choices. */
 const filterConditions = (groupId: string, filters: EntryFilters, kinds: readonly string[] | null) => {
   const conditions = ["group_id = ?", "deleted_at IS NULL"];
   const params: unknown[] = [groupId];
@@ -202,9 +223,22 @@ const filterConditions = (groupId: string, filters: EntryFilters, kinds: readonl
     conditions.push(VITAL_TYPE_SQL);
     params.push(filters.vital);
   }
+  if (filters.symptoms?.length) {
+    // The stored pointer only: SQLite can't derive a name's key or id, and a filter after loading would short a page.
+    conditions.push(`symptom_type_id IN (${filters.symptoms.map(() => "?").join(", ")})`);
+    params.push(...filters.symptoms);
+  }
+  if (filters.tag) {
+    conditions.push(TAGGED_SQL);
+    params.push(filters.tag);
+  }
   if (filters.match) {
     conditions.push(`(${filters.match.sql})`);
     params.push(...filters.match.params);
+  }
+  if (filters.narrow) {
+    conditions.push(`(${filters.narrow.sql})`);
+    params.push(...filters.narrow.params);
   }
   return { conditions, params };
 };
@@ -231,19 +265,47 @@ export const entryWindow = (groupId: string, filters: EntryFilters, limit: numbe
  * once they've started (a stored future note waits for its time); other kinds always do (they can't be in the future
  * beyond a few minutes of skew, and a vital saved "now" must show at once).
  * Newest first, one row more than `limit`, so paging counts past items only.
+ * `before` is a jump's exclusive upper bound (`jumpBound`): the window then
+ * starts at the newest entry before it.
  */
 export const historyWindow = (
   groupId: string,
   filters: EntryFilters,
   limit: number,
   cutoff: string,
+  before?: string | null,
 ): LocalQuery => {
   const { conditions, params } = filterConditions(groupId, filters, null);
   conditions.push(`(NOT ${HISTORY_ENDS_SQL} OR occurred_at <= ?)`);
   params.push(toLocalTimestamp(cutoff));
+  if (before) {
+    conditions.push("occurred_at < ?");
+    params.push(toLocalTimestamp(before));
+  }
   return {
     sql: `FROM timeline_entry WHERE ${conditions.join(" AND ")} ORDER BY occurred_at DESC, id DESC LIMIT ?`,
     params: [...params, limit + 1],
+  };
+};
+
+/**
+ * The rows just above a jump's bound, oldest first, under the same filters
+ * and cutoff as `historyWindow`: `occurred_at >= before` is that window's
+ * `< before` turned over, so a row exactly at the bound is in one, never both.
+ */
+export const newerEdgeQuery = (
+  groupId: string,
+  filters: EntryFilters,
+  before: string,
+  cutoff: string,
+  limit: number,
+): LocalQuery => {
+  const { conditions, params } = filterConditions(groupId, filters, null);
+  conditions.push(`(NOT ${HISTORY_ENDS_SQL} OR occurred_at <= ?)`, "occurred_at >= ?");
+  params.push(toLocalTimestamp(cutoff), toLocalTimestamp(before));
+  return {
+    sql: `SELECT occurred_at, kind, details FROM timeline_entry WHERE ${conditions.join(" AND ")} ORDER BY occurred_at ASC, id ASC LIMIT ?`,
+    params: [...params, limit],
   };
 };
 
@@ -251,6 +313,20 @@ export const historyWindow = (
 export const UPCOMING_HORIZON_DAYS = 90;
 
 const DAY_MS = 86_400_000;
+
+/** `upcomingWindow`'s time condition: what may be upcoming or now at `now`, starting within the horizon. */
+const upcomingTimes = (now: Date, horizonDays: number) => {
+  const at = now.getTime();
+  return {
+    sql: "(occurred_at > ? OR ends_at > ? OR (all_day = 1 AND occurred_at > ?)) AND occurred_at < ?",
+    params: [
+      toLocalTimestamp(now),
+      toLocalTimestamp(now),
+      toLocalTimestamp(new Date(at - 25 * 3_600_000)),
+      toLocalTimestamp(new Date(at + horizonDays * DAY_MS)),
+    ],
+  };
+};
 
 /**
  * Upcoming notes and events under the filters, soonest first, starting
@@ -270,11 +346,9 @@ export const upcomingWindow = (
   horizonDays = UPCOMING_HORIZON_DAYS,
 ): LocalQuery => {
   const { conditions, params } = filterConditions(groupId, filters, FUTURE_KINDS);
-  const at = now.getTime();
-  conditions.push("(occurred_at > ? OR ends_at > ? OR (all_day = 1 AND occurred_at > ?))");
-  params.push(toLocalTimestamp(now), toLocalTimestamp(now), toLocalTimestamp(new Date(at - 25 * 3_600_000)));
-  conditions.push("occurred_at < ?");
-  params.push(toLocalTimestamp(new Date(at + horizonDays * DAY_MS)));
+  const times = upcomingTimes(now, horizonDays);
+  conditions.push(times.sql);
+  params.push(...times.params);
   return {
     sql: `FROM timeline_entry WHERE ${conditions.join(" AND ")} ORDER BY occurred_at ASC, id ASC`,
     params,
@@ -292,13 +366,47 @@ export const pastEventsWindow = (
   limit: number,
   cutoff: string,
 ): LocalQuery => {
+  const from = pastEventsFrom(groupId, filters, cutoff);
+  return {
+    sql: `${from.sql} ORDER BY occurred_at DESC, id DESC LIMIT ?`,
+    params: [...from.params, limit + 1],
+  };
+};
+
+/** `pastEventsWindow`'s rows, unordered and uncapped (the Past tab's text filter reads them all). */
+export const pastEventsFrom = (groupId: string, filters: EntryFilters, cutoff: string): LocalQuery => {
   const { conditions, params } = filterConditions(groupId, filters, ["event"]);
   conditions.push("occurred_at <= ?");
   params.push(toLocalTimestamp(cutoff));
-  return {
-    sql: `FROM timeline_entry WHERE ${conditions.join(" AND ")} ORDER BY occurred_at DESC, id DESC LIMIT ?`,
-    params: [...params, limit + 1],
-  };
+  return { sql: `FROM timeline_entry WHERE ${conditions.join(" AND ")}`, params };
+};
+
+/** A count query, with the rows it counts as a `FROM timeline_entry WHERE …` clause (`from`). */
+export type CountQuery = LocalQuery & { from: LocalQuery };
+
+/**
+ * How many entries the timeline lists under the filters: its history
+ * (`historyWindow`, ending at `historyCutoff(now)`). What's ahead shows only
+ * on the Today card, never as list rows, so it isn't counted. Uncapped.
+ * `from` is those entries, for queries over them
+ * (`lib/timeline/filterChoices.sync`). `before` is a jump's bound
+ * (`historyWindow`'s): the list then stops short of it.
+ */
+export const filteredCountQuery = (
+  groupId: string,
+  filters: EntryFilters,
+  now: Date,
+  before?: string | null,
+): CountQuery => {
+  const { conditions, params } = filterConditions(groupId, filters, null);
+  conditions.push(`(NOT ${HISTORY_ENDS_SQL} OR occurred_at <= ?)`);
+  params.push(toLocalTimestamp(historyCutoff(now)));
+  if (before) {
+    conditions.push("occurred_at < ?");
+    params.push(toLocalTimestamp(before));
+  }
+  const from = { sql: `FROM timeline_entry WHERE ${conditions.join(" AND ")}`, params };
+  return { sql: `SELECT count(*) AS count ${from.sql}`, params, from };
 };
 
 /** One group's entries under the filters, newest first (`entryWindow`). */
@@ -313,8 +421,9 @@ export const historyQuery = (
   filters: EntryFilters,
   limit: number,
   cutoff: string,
+  before?: string | null,
 ): LocalQuery => {
-  const window = historyWindow(groupId, filters, limit, cutoff);
+  const window = historyWindow(groupId, filters, limit, cutoff, before);
   return { sql: `SELECT * ${window.sql}`, params: window.params };
 };
 
@@ -324,53 +433,20 @@ export const upcomingQuery = (groupId: string, filters: EntryFilters, now: Date)
   return { sql: `SELECT * ${window.sql}`, params: window.params };
 };
 
-export type GroupRow = {
-  id: string;
-  name: string | null;
-  role: string | null;
-  recipient_id: string | null;
-  recipient_name: string | null;
-  recipient_preferred_name: string | null;
-  recipient_time_zone: string | null;
-  /** Simple mode: the managers' default for you and your lock (1 or 0; null until the columns sync). */
-  simple_mode: number | null;
-  simple_mode_locked: number | null;
-};
-
-/** The groups `userId` belongs to, with their role and the recipient. */
-export const myGroupsQuery = (userId: string): LocalQuery => ({
-  sql: `SELECT g.id, g.name, m.role, r.id AS recipient_id, r.name AS recipient_name,
-               r.preferred_name AS recipient_preferred_name, r.time_zone AS recipient_time_zone,
-               m.simple_mode, m.simple_mode_locked
-        FROM care_group g
-        JOIN care_group_member m ON m.group_id = g.id AND m.user_id = ?
-        LEFT JOIN care_recipient r ON r.group_id = g.id
-        ORDER BY g.name, g.id`,
-  params: [userId],
+/** One entry as the device has it, in any group and deleted or not (an edit sheet's guard decides). */
+export const entryByIdQuery = (id: string): LocalQuery => ({
+  sql: "SELECT * FROM timeline_entry WHERE id = ?",
+  params: [id],
 });
 
-/** One group `userId` belongs to (no row when they aren't a member, or it isn't on the device). */
-export const myGroupQuery = (userId: string, groupId: string): LocalQuery => ({
-  sql: `SELECT g.id, g.name, m.role, r.id AS recipient_id, r.name AS recipient_name,
-               r.preferred_name AS recipient_preferred_name, r.time_zone AS recipient_time_zone,
-               m.simple_mode, m.simple_mode_locked
-        FROM care_group g
-        JOIN care_group_member m ON m.group_id = g.id AND m.user_id = ?
-        LEFT JOIN care_recipient r ON r.group_id = g.id
-        WHERE g.id = ?`,
-  params: [userId, groupId],
+/** One of a group's live entries: no row means deleted (or moved out of reach). */
+export const liveEntryQuery = (id: string, groupId: string): LocalQuery => ({
+  sql: "SELECT * FROM timeline_entry WHERE id = ? AND group_id = ? AND deleted_at IS NULL",
+  params: [id, groupId],
 });
 
-export const toMyGroup = (row: GroupRow): MyGroup => ({
-  id: row.id,
-  name: row.name ?? "",
-  role: (row.role ?? null) as MyGroup["role"],
-  recipient: row.recipient_id
-    ? { id: row.recipient_id, displayName: row.recipient_preferred_name || row.recipient_name || "" }
-    : null,
-});
-
-export type MemberRow = { user_id: string; role: string | null; name: string | null; image: string | null };
+export type MemberRow = Filled<DeviceRow<typeof careGroupMembers, "user_id" | "role">, "user_id"> &
+  DeviceRow<typeof users, "name" | "image">;
 
 export const membersQuery = (groupId: string): LocalQuery => ({
   sql: `SELECT m.user_id, m.role, u.name, u.image
@@ -386,14 +462,28 @@ export const toMember = (row: MemberRow): GroupMember => ({
   image: row.image,
 });
 
-export type ReadingRow = { entry_id: string; occurred_at: string; reading: string };
+export type ReadingRow = Filled<DeviceRow<typeof timelineEntries, "occurred_at">, "occurred_at"> & {
+  entry_id: string;
+  reading: string;
+};
 
-/** Every vital reading in the group, newest first; `toLatestVitals` keeps the newest per type. */
+/**
+ * The group's newest vital reading of each type, newest first (`toLatestVitals`
+ * reads them): one row per type, never every reading in the group (B-313).
+ * A reading's type is the same in every row it ranks against, so which types
+ * `toLatestVitals` keeps doesn't change.
+ */
 export const readingsQuery = (groupId: string): LocalQuery => ({
-  sql: `SELECT e.id AS entry_id, e.occurred_at, r.value AS reading
-        FROM timeline_entry e, json_each(e.details, '$.readings') r
-        WHERE e.group_id = ? AND e.kind = 'vital' AND e.deleted_at IS NULL
-        ORDER BY e.occurred_at DESC, e.id DESC`,
+  sql: `SELECT entry_id, occurred_at, reading FROM (
+          SELECT e.id AS entry_id, e.occurred_at, r.value AS reading,
+                 ROW_NUMBER() OVER (
+                   PARTITION BY json_extract(r.value, '$.type') ORDER BY e.occurred_at DESC, e.id DESC
+                 ) AS newest
+          FROM timeline_entry e, json_each(e.details, '$.readings') r
+          WHERE e.group_id = ? AND e.kind = 'vital' AND e.deleted_at IS NULL
+        )
+        WHERE newest = 1
+        ORDER BY occurred_at DESC, entry_id DESC`,
   params: [groupId],
 });
 
@@ -422,11 +512,9 @@ export const readRows = <T>(db: SyncDb, query: LocalQuery) => db.powersync.getAl
 // Writes
 // ---------------------------------------------------------------------------
 
-export const invalid = (error: { issues: { path: PropertyKey[]; message: string }[] }): ActionResult => ({
-  ok: false,
-  error: "The timeline entry is invalid",
-  issues: error.issues.map(({ path, message }) => ({ path: path.map(String).join("."), message })),
-});
+/** A failed check of a timeline entry, as the core refusal. */
+export const invalid = (error: SchemaFailure): ActionResult =>
+  invalidAs("The timeline entry is invalid", error);
 
 export const forbidden: ActionResult = {
   ok: false,
@@ -446,6 +534,20 @@ export const groupFor = async (db: SyncDb, groupId: string) => {
   return row ? toMyGroup(row) : null;
 };
 
+/** Whether this device's user may change setup and anyone's data in the group (the writer roles). */
+export const canWrite = async (db: SyncDb, groupId: string) => {
+  const group = await groupFor(db, groupId);
+  return !!group?.role && WRITER_ROLES.includes(group.role);
+};
+
+/** Whether this device's user may log in the group (writers, and an Easy helper). */
+export const mayLog = async (db: SyncDb, groupId: string) =>
+  isLoggerRole((await groupFor(db, groupId))?.role);
+
+/** Whether this device's user may edit or delete the entry: writers any, an Easy helper their own. */
+export const mayChangeEntry = async (db: SyncDb, entry: { groupId: string; createdBy: string | null }) =>
+  canChangeEntry({ role: (await groupFor(db, entry.groupId))?.role, userId: db.userId, entry });
+
 export const contentColumns = (content: Omit<TimelineEntryContent, "kind">) => ({
   occurredAt: toLocalTimestamp(content.occurredAt),
   timeZone: content.timeZone,
@@ -463,36 +565,92 @@ export const contentColumns = (content: Omit<TimelineEntryContent, "kind">) => (
   seriesDetached: content.seriesDetached ? 1 : 0,
 });
 
+/**
+ * A symptom's catalog row: `symptom`, the row `addSymptomTypeIn` resolved,
+ * when given; else derived from its name as the server derives it
+ * (`symptomTypeId`), so the local copy points where the server's will. Null
+ * for every other kind. The server ignores the device's value (serverSet).
+ */
+export const symptomTypeColumn = (
+  groupId: string,
+  content: { kind: string; details?: TimelineEntryContent["details"] },
+  symptom?: { id: string } | null,
+) => ({
+  symptomTypeId:
+    content.kind === "symptom" && isSymptomDetails(content.details)
+      ? (symptom?.id ?? symptomTypeId(groupId, content.details.name))
+      : null,
+});
+
+/**
+ * A symptom's content with the name `addSymptomTypeIn` resolved it to (a
+ * deleted name's replacement), as the server stores it;
+ * any other content, or no `symptom`, as it is.
+ */
+export const withSymptomName = <C extends { kind: string; details?: TimelineEntryContent["details"] }>(
+  content: C,
+  symptom: { name: string } | null,
+): C =>
+  symptom &&
+  content.kind === "symptom" &&
+  isSymptomDetails(content.details) &&
+  content.details.name !== symptom.name
+    ? { ...content, details: { ...content.details, name: symptom.name } }
+    : content;
+
 /** The refusal when an entry of this kind is dated past now plus the device's skew (5 minutes). */
 export const futureRefusal = (kind: string, occurredAt: string, now = new Date()): ActionResult | null =>
   isTooFarAhead(kind, occurredAt, now, DEVICE_FUTURE_SKEW_MS)
     ? invalid({ issues: [{ path: ["occurredAt"], message: FUTURE_DATE_MESSAGE }] })
     : null;
 
-/** Add an entry on this device. It syncs when the device is online. */
-export const createEntry = async (db: SyncDb, groupId: string, input: unknown): Promise<ActionResult> => {
+/**
+ * Add an entry on this device. It syncs when the device is online. `id` is the
+ * new row's, for a caller that needs it before the write (files picked with a
+ * new symptom); left out, one is made.
+ */
+export const createEntry = async (
+  db: SyncDb,
+  groupId: string,
+  input: unknown,
+  id: string = crypto.randomUUID(),
+): Promise<ActionResult> => {
   const group = await groupFor(db, groupId);
-  if (!group?.role || !WRITER_ROLES.includes(group.role)) return forbidden;
-  if (!group.recipient) return { ok: false, error: "This care group has no care recipient yet", issues: [] };
+  if (!isLoggerRole(group?.role)) return forbidden;
+  if (!group?.recipient) return { ok: false, error: "This care group has no care recipient yet", issues: [] };
 
   const parsed = timelineEntryContentZSchema.safeParse(input);
   if (!parsed.success) return invalid(parsed.error);
+  // An Easy helper logs notes, events, symptoms, vitals and doses only.
+  if (!canLogEntry(group.role, parsed.data.kind, parsed.data)) return forbidden;
   const future = futureRefusal(parsed.data.kind, parsed.data.occurredAt);
   if (future) return future;
 
   const now = nowTimestamp();
-  await db.drizzle.insert(timelineEntries).values({
-    id: crypto.randomUUID(),
-    groupId,
-    recipientId: group.recipient.id,
-    kind: parsed.data.kind,
-    ...contentColumns(parsed.data),
-    cancelledBy: parsed.data.cancelledAt ? db.userId : null,
-    deletedAt: null,
-    createdAt: now,
-    updatedAt: now,
-    createdBy: db.userId,
-    updatedBy: db.userId,
+  const content = parsed.data;
+  const recipientId = group.recipient.id;
+  // A symptom's name joins the catalog in the same write, when it's new; a
+  // deleted name saves as its replacement.
+  await db.drizzle.transaction(async (tx) => {
+    const symptom =
+      content.kind === "symptom" && isSymptomDetails(content.details)
+        ? await addSymptomTypeIn(tx, { groupId, name: content.details.name, userId: db.userId, now })
+        : null;
+    const stored = withSymptomName(content, symptom);
+    await tx.insert(timelineEntries).values({
+      id,
+      groupId,
+      recipientId,
+      kind: content.kind,
+      ...contentColumns(stored),
+      ...symptomTypeColumn(groupId, stored, symptom),
+      cancelledBy: content.cancelledAt ? db.userId : null,
+      deletedAt: null,
+      createdAt: now,
+      updatedAt: now,
+      createdBy: db.userId,
+      updatedBy: db.userId,
+    });
   });
   return { ok: true };
 };
@@ -520,11 +678,14 @@ export const updateEntry = async (
   const entry = await existingEntry(db, id);
   if (!entry) return missing;
   const group = await groupFor(db, entry.groupId);
-  if (!group?.role || !WRITER_ROLES.includes(group.role)) return forbidden;
-
+  // Writers change any entry; an Easy helper only one they made.
+  if (!canChangeEntry({ role: group?.role, userId: db.userId, entry })) return forbidden;
   const defined = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined));
   if (detach && entry.seriesId) defined.seriesDetached = true;
-  const merged = timelineEntryContentZSchema.safeParse({
+  // Nor may an Easy helper set, or clear, an appointment's setup, or take a
+  // visit off its series: saved undetached, the next series edit would undo it.
+  if (!canLogEntry(group?.role, entry.kind, defined, entry)) return forbidden;
+  const stored = {
     kind: entry.kind,
     title: entry.title,
     body: entry.body,
@@ -540,8 +701,8 @@ export const updateEntry = async (
     seriesId: entry.seriesId,
     seriesDay: entry.seriesDay,
     seriesDetached: entry.seriesDetached,
-    ...defined,
-  });
+  };
+  const merged = timelineEntryContentZSchema.safeParse({ ...stored, ...defined });
   if (!merged.success) return invalid(merged.error);
   if (new Date(merged.data.occurredAt).getTime() !== new Date(entry.occurredAt).getTime()) {
     const future = futureRefusal(entry.kind, merged.data.occurredAt);
@@ -550,48 +711,249 @@ export const updateEntry = async (
   // Who cancelled is shown at once here; the server sets its own copy.
   const cancelledBy = merged.data.cancelledAt ? (entry.cancelledAt ? entry.cancelledBy : db.userId) : null;
 
-  await db.drizzle
-    .update(timelineEntries)
-    .set({ ...contentColumns(merged.data), cancelledBy, updatedAt: nowTimestamp(), updatedBy: db.userId })
-    .where(eq(timelineEntries.id, id));
+  // Only what changed: the details rewritten unchanged would be re-sent and
+  // overwrite a co-member's newer ones on the server.
+  const changedTo = (content: typeof merged.data, symptom: { id: string } | null = null) =>
+    changedColumns(
+      { ...contentColumns(stored), cancelledBy: entry.cancelledBy, symptomTypeId: entry.symptomTypeId },
+      { ...contentColumns(content), cancelledBy, ...symptomTypeColumn(entry.groupId, content, symptom) },
+      ["details"],
+    );
+  const changed = changedTo(merged.data);
+  if (!Object.keys(changed).length) return { ok: true };
+  const now = nowTimestamp();
+  // A symptom renamed to a new name adds it to the catalog in the same
+  // write; to a deleted one, it saves as the replacement (maybe no change).
+  await db.drizzle.transaction(async (tx) => {
+    const symptom =
+      changed.symptomTypeId && isSymptomDetails(merged.data.details)
+        ? await addSymptomTypeIn(tx, {
+            groupId: entry.groupId,
+            name: merged.data.details.name,
+            userId: db.userId,
+            now,
+          })
+        : null;
+    const write = symptom ? changedTo(withSymptomName(merged.data, symptom), symptom) : changed;
+    if (!Object.keys(write).length) return;
+    await tx
+      .update(timelineEntries)
+      .set({ ...write, updatedAt: now, updatedBy: db.userId })
+      .where(eq(timelineEntries.id, id));
+  });
   return { ok: true };
 };
 
 /**
- * Soft delete, so the deletion syncs to everyone's devices. Deleting an
- * event that others were rescheduled to leaves them cancelled, with no
- * link, and its linked todos without their link (in the same local
- * transaction).
+ * What a delete clears, kept on this device (in memory) so its Undo can
+ * bring the same entry back: the row's words as they were, the visits whose
+ * "rescheduled to" link pointed at it, and its live document (snapshot and
+ * pending updates) as one Yjs update, or null when it has none.
  */
-export const removeEntry = async (db: SyncDb, id: string): Promise<ActionResult> => {
-  const entry = await existingEntry(db, id);
-  if (!entry) return { ok: true };
-  const group = await groupFor(db, entry.groupId);
-  if (!group?.role || !WRITER_ROLES.includes(group.role)) return forbidden;
+export type KeptEntry = {
+  id: string;
+  groupId: string;
+  kind: string;
+  createdBy: string | null;
+  /** The scrubbed columns' values before the delete, as stored on this device. */
+  content: Pick<EntryRow, "title" | "body" | "details" | "place" | "cancel_reason">;
+  /** The visits rescheduled to it, whose link the delete cleared. */
+  rescheduled: string[];
+  /** The document's whole state (base64), or null. */
+  document: string | null;
+  /** The typed names of the people on it. */
+  names: KeptName[];
+};
 
-  const now = nowTimestamp();
-  await db.drizzle.transaction(async (tx) => {
+export type RemoveEntryResult = { ok: true; kept: KeptEntry | null } | Refusal;
+
+/** Whether the medication a dose's or change's details name is live here (the scrub's carve-out). */
+const medicationLive = async (db: SyncDb, details: unknown) => {
+  const id = (details as { medicationId?: unknown } | null)?.medicationId;
+  if (typeof id !== "string") return false;
+  const rows = await readRows<DeviceRow<typeof medications, "id">>(db, {
+    sql: "SELECT id FROM medication WHERE id = ? AND deleted_at IS NULL",
+    params: [id],
+  });
+  return rows.length > 0;
+};
+
+/** The columns a delete clears (`SCRUB_SPECS.timeline_entry`), as the server's trigger leaves them. */
+const SCRUBBED_ENTRY = Object.fromEntries(
+  Object.entries(scrubbedColumns("timeline_entry")).map(([column, value]) => [
+    column.replace(/_(\w)/g, (_, c: string) => c.toUpperCase()),
+    value,
+  ]),
+) as Partial<typeof timelineEntries.$inferInsert>;
+
+/** A transaction's writes (`db.drizzle.transaction`'s `tx`). */
+export type DeviceTx = Pick<SyncDb["drizzle"], "update" | "insert">;
+
+/** An entry about to be deleted: what it keeps, and the details its scrub leaves. */
+export type EntryRemoval = { kept: KeptEntry; details: string | null };
+
+/**
+ * The reads before a delete (`removeEntry`, a series' This and later): the
+ * live entry's `KeptEntry` and its scrubbed details, checked as a delete is
+ * checked. Null when it's gone already.
+ */
+export const prepareRemoval = async (
+  db: SyncDb,
+  id: string,
+): Promise<{ ok: true; removal: EntryRemoval | null } | Refusal> => {
+  const [row] = await readRows<EntryRow>(db, {
+    sql: "SELECT * FROM timeline_entry WHERE id = ? AND deleted_at IS NULL",
+    params: [id],
+  });
+  const entry = row ? toTimelineEntry(row) : null;
+  if (!row || !entry) return { ok: true, removal: null };
+  const group = await groupFor(db, entry.groupId);
+  if (!canChangeEntry({ role: group?.role, userId: db.userId, entry })) return forbidden;
+
+  const rescheduled =
+    entry.kind === "event"
+      ? await readRows<DeviceRow<typeof timelineEntries, "id">>(db, {
+          sql: "SELECT id FROM timeline_entry WHERE group_id = ? AND rescheduled_to = ? AND deleted_at IS NULL",
+          params: [entry.groupId, id],
+        })
+      : [];
+  const kept: KeptEntry = {
+    id,
+    groupId: entry.groupId,
+    kind: entry.kind,
+    createdBy: entry.createdBy,
+    content: {
+      title: row.title,
+      body: row.body,
+      details: row.details,
+      place: row.place ?? null,
+      cancel_reason: row.cancel_reason ?? null,
+    },
+    rescheduled: rescheduled.map((r) => r.id),
+    // Loaded here, not with this module: yjs stays out of the /app shell.
+    document: await (await import("../live-notes/notes.sync")).documentState(db, id),
+    names: await typedNames(db, [id]),
+  };
+  const details = scrubEntryDetails(entry.kind, entry.details, {
+    medicationLive: await medicationLive(db, entry.details),
+  });
+  return { ok: true, removal: { kept, details: details ? JSON.stringify(details) : null } };
+};
+
+/**
+ * A delete's writes, inside the caller's transaction: the row scrubbed as
+ * the server's trigger scrubs it, its typed names blanked, and (an event)
+ * the visits rescheduled to it left with no link.
+ */
+export const scrubEntry = async (
+  tx: DeviceTx,
+  userId: string,
+  { kept, details }: EntryRemoval,
+  now: string,
+) => {
+  await tx
+    .update(timelineEntries)
+    .set({ ...SCRUBBED_ENTRY, details, deletedAt: now, updatedAt: now, updatedBy: userId })
+    .where(eq(timelineEntries.id, kept.id));
+  await blankNames(tx, [kept.id]);
+  if (kept.kind === "event") {
     await tx
       .update(timelineEntries)
-      .set({ deletedAt: now, updatedAt: now, updatedBy: db.userId })
-      .where(eq(timelineEntries.id, id));
-    if (entry.kind === "event") {
-      await tx
-        .update(timelineEntries)
-        .set({ rescheduledTo: null, updatedAt: now, updatedBy: db.userId })
-        .where(
-          and(
-            eq(timelineEntries.groupId, entry.groupId),
-            eq(timelineEntries.rescheduledTo, id),
-            isNull(timelineEntries.deletedAt),
-          ),
-        );
-      // Todos linked to it lose the link quietly (todos slice 3; the server does the same).
-      await tx
-        .update(todos)
-        .set({ eventId: null, updatedAt: now, updatedBy: db.userId })
-        .where(and(eq(todos.groupId, entry.groupId), eq(todos.eventId, id), isNull(todos.deletedAt)));
-    }
+      .set({ rescheduledTo: null, updatedAt: now, updatedBy: userId })
+      .where(
+        and(
+          eq(timelineEntries.groupId, kept.groupId),
+          eq(timelineEntries.rescheduledTo, kept.id),
+          isNull(timelineEntries.deletedAt),
+        ),
+      );
+    // Its todos stay, and so do their link rows: readers join
+    // live entries, so the link just stops showing.
+  }
+};
+
+/**
+ * Soft delete, so the deletion syncs to everyone's devices. This device's
+ * copy is scrubbed as the server's trigger scrubs it, and what that clears
+ * is returned (`kept`) for `restoreEntry`. Deleting an event that others
+ * were rescheduled to leaves them cancelled, with no link (in the same local
+ * transaction). Its todos keep their link rows, which readers skip while the
+ * entry is deleted.
+ */
+export const removeEntry = async (db: SyncDb, id: string): Promise<RemoveEntryResult> => {
+  const prepared = await prepareRemoval(db, id);
+  if (!prepared.ok) return prepared;
+  const { removal } = prepared;
+  if (!removal) return { ok: true, kept: null };
+  const now = nowTimestamp();
+  await db.drizzle.transaction((tx) => scrubEntry(tx, db.userId, removal, now));
+  return { ok: true, kept: removal.kept };
+};
+
+/**
+ * An Undo's writes, inside the caller's transaction: the row live again
+ * with the words it had, its typed names, the "rescheduled to" links on
+ * visits still live and unlinked, then the document as an ordinary
+ * `note_update` (after the row, so the server has a live owner for it).
+ */
+export const writeBackEntry = async (tx: DeviceTx, userId: string, kept: KeptEntry, now: string) => {
+  await tx
+    .update(timelineEntries)
+    .set({
+      title: kept.content.title,
+      body: kept.content.body,
+      details: kept.content.details,
+      place: kept.content.place ?? null,
+      cancelReason: kept.content.cancel_reason ?? null,
+      deletedAt: null,
+      updatedAt: now,
+      updatedBy: userId,
+    })
+    .where(eq(timelineEntries.id, kept.id));
+  await restoreNames(tx, kept.names);
+  for (const visit of kept.rescheduled)
+    await tx
+      .update(timelineEntries)
+      .set({ rescheduledTo: kept.id, updatedAt: now, updatedBy: userId })
+      .where(
+        and(
+          eq(timelineEntries.id, visit),
+          eq(timelineEntries.groupId, kept.groupId),
+          isNull(timelineEntries.rescheduledTo),
+          isNull(timelineEntries.deletedAt),
+        ),
+      );
+  if (kept.document)
+    await tx.insert(noteUpdates).values({
+      id: crypto.randomUUID(),
+      groupId: kept.groupId,
+      documentId: kept.id,
+      data: kept.document,
+      createdAt: now,
+      createdBy: userId,
+    });
+};
+
+/**
+ * Undo a delete on this device (`removeEntry`'s `kept`), in one local
+ * transaction (`writeBackEntry`): the same row live again with the words it
+ * had (they upload with it: the server's `restoreOwn` takes them back, for
+ * the member who deleted it), its names, links and document. Refused as
+ * `removeEntry` refuses; an entry live again, or deleted since by someone
+ * else, is left alone.
+ */
+export const restoreEntry = async (db: SyncDb, kept: KeptEntry): Promise<ActionResult> => {
+  const [row] = await readRows<EntryRow>(db, {
+    sql: "SELECT * FROM timeline_entry WHERE id = ?",
+    params: [kept.id],
   });
+  if (!row) return missing;
+  const group = await groupFor(db, kept.groupId);
+  if (!canChangeEntry({ role: group?.role, userId: db.userId, entry: { createdBy: row.created_by } }))
+    return forbidden;
+  if (!row.deleted_at || row.updated_by !== db.userId) return { ok: true };
+
+  const now = nowTimestamp();
+  await db.drizzle.transaction((tx) => writeBackEntry(tx, db.userId, kept, now));
   return { ok: true };
 };

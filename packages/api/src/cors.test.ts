@@ -2,7 +2,7 @@ import { allowedOrigins } from "@caretook/auth";
 import { describe, expect, it } from "vitest";
 import { createRpcHandler } from "./handler";
 
-// /rpc's CORS answer for the native app (hosting slice 8): its origins only
+// /rpc's CORS answer for the native app: its origins only
 // with NATIVE_APP_ORIGINS=1. A preflight never reaches a procedure or the db.
 
 const preflight = (env: Record<string, string | undefined>, origin: string) =>
@@ -34,5 +34,10 @@ describe("/rpc CORS for the native app", () => {
         "access-control-allow-origin",
       ),
     ).toBeNull();
+  });
+
+  it("lets a call name its user", async () => {
+    const response = await preflight({ NATIVE_APP_ORIGINS: "1" }, "capacitor://localhost");
+    expect(response.headers.get("access-control-allow-headers")).toContain("x-caretook-user");
   });
 });

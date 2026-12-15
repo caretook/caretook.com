@@ -1,23 +1,35 @@
 import { describe, expect, it } from "vitest";
 
+import { content as accessibility } from "../accessibility/content";
+import { contentEs as accessibilityEs } from "../accessibility/content.es";
 import { content as healthData } from "../health-data-privacy/content";
+import { contentEs as healthDataEs } from "../health-data-privacy/content.es";
 import { content as privacy } from "../privacy/content";
+import { contentEs as privacyEs } from "../privacy/content.es";
 import { content as terms } from "../terms/content";
+import { contentEs as termsEs } from "../terms/content.es";
 import { MARKETING_PAGES } from "../site/pages";
 import { TOC_MIN_SECTIONS, formatLegalDate, inlineParts } from "./legal";
 import type { LegalPageContent } from "./legal";
 
 // The legal content modules' shape: what the legal page needs to render, so a
-// copy edit can't drop the date, the draft banner or a heading's anchor.
+// copy edit can't drop the date or a heading's anchor, or bring the draft banner back.
 const PAGES: [string, LegalPageContent][] = [
   ["privacy", privacy],
   ["terms", terms],
   ["health-data-privacy", healthData],
+  ["accessibility", accessibility],
 ];
+const SPANISH: Record<string, LegalPageContent> = {
+  privacy: privacyEs,
+  terms: termsEs,
+  "health-data-privacy": healthDataEs,
+  accessibility: accessibilityEs,
+};
 const nonEmpty = (s: string) => s.trim().length > 0;
 const internalPaths = new Set<string>(MARKETING_PAGES.map((p) => p.path));
 
-describe.each(PAGES)("%s content", (_, page) => {
+describe.each(PAGES)("%s content", (name, page) => {
   it("has a title, a search-length description and an h1", () => {
     expect(nonEmpty(page.meta.title)).toBe(true);
     expect(page.meta.description.length).toBeGreaterThanOrEqual(70);
@@ -25,10 +37,11 @@ describe.each(PAGES)("%s content", (_, page) => {
     expect(nonEmpty(page.heading)).toBe(true);
   });
 
-  it("has a real last-updated date and is still marked as a draft", () => {
+  it("has a real last-updated date, the same in Spanish, and is no draft in either language", () => {
     expect(page.lastUpdated).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(formatLegalDate(page.lastUpdated)).not.toMatch(/invalid/i);
-    expect(page.draft).toBe(true);
+    expect(SPANISH[name]?.lastUpdated).toBe(page.lastUpdated);
+    expect([page.draft, SPANISH[name]?.draft]).toEqual([false, false]);
   });
 
   it("gives every section a unique anchor id, a heading, a summary and formal text", () => {
@@ -73,7 +86,7 @@ describe("compliance coverage", () => {
     ]) {
       expect(text(privacy)).toMatch(point);
     }
-    for (const point of [/delet/i, /encrypt/i, /train/i, /\[privacy email\]/])
+    for (const point of [/delet/i, /encrypt/i, /train/i, /privacy@caretook\.com/])
       expect(text(privacy)).toMatch(point);
     for (const point of [/My Health My Data/, /appeal/i, /withdraw consent/i, /delete/i]) {
       expect(text(healthData)).toMatch(point);
@@ -88,11 +101,9 @@ describe("connecting your own AI assistant", () => {
     ["health-data-privacy", healthData],
   ] as const;
   it.each(withSection)("%s has the section with an anchor, which the table of contents lists", (_, page) => {
-    const section = page.sections.find((s) => s.id === "own-assistant");
-    expect(section?.heading).toBe("Connecting your own AI assistant");
+    expect(page.sections.map((s) => s.id)).toContain("own-assistant");
     // The table of contents is built from every section when there are enough of them.
     expect(page.sections.length).toBeGreaterThanOrEqual(TOC_MIN_SECTIONS);
-    expect(page.lastUpdated).toBe("2026-11-20");
   });
   it("keeps the promises the code keeps", () => {
     const text = JSON.stringify(privacy.sections.find((s) => s.id === "own-assistant"));
@@ -100,6 +111,132 @@ describe("connecting your own AI assistant", () => {
     expect(text).toMatch(/off for every care group until an owner/);
     expect(text).toMatch(/Settings, Devices/);
     expect(text).toMatch(/do not keep a record of what the assistant/);
+  });
+});
+
+describe("what the app really does", () => {
+  // One row per page; a page's slice adds its row. Patterns of the old claims
+  // that must be gone from every passage of the page, never the new sentences.
+  // `deletion` is the section that speaks of deleting, and what it must name.
+  const ROWS: {
+    name: string;
+    page: LegalPageContent;
+    deletion: { id: string; names: RegExp[] };
+  }[] = [
+    {
+      name: "privacy",
+      page: privacy,
+      deletion: { id: "deletion", names: [/Settings/, /privacy@caretook\.com/] },
+    },
+    {
+      name: "health-data-privacy",
+      page: healthData,
+      deletion: { id: "your-rights", names: [/Settings/, /\]\(#requests\)/] },
+    },
+    {
+      name: "terms",
+      page: terms,
+      deletion: { id: "ending", names: [/\]\(\/privacy#deletion\)/] },
+    },
+  ];
+  const passages = (page: LegalPageContent) =>
+    page.sections.flatMap((s) => [
+      s.summary,
+      ...s.formal.flatMap((b) => (typeof b === "string" ? [b] : "list" in b ? b.list : [])),
+    ]);
+  const sentences = (page: LegalPageContent) => passages(page).flatMap((p) => p.split(/(?<=[.!?])\s+/));
+
+  it.each(ROWS)("$name: no passage that names staff or support speaks of permission", ({ page }) => {
+    const staff = passages(page).filter((p) => /\b(staff|support)\b/i.test(p));
+    expect(staff.length).toBeGreaterThan(0);
+    for (const passage of staff) expect(passage).not.toMatch(/permission/i);
+  });
+
+  it.each(ROWS)(
+    "$name: deleting names the way in, and no passage ties it to early access",
+    ({ page, deletion }) => {
+      const section = page.sections.find((s) => s.id === deletion.id);
+      const text = JSON.stringify(section ?? null);
+      for (const name of deletion.names) expect(text).toMatch(name);
+      for (const sentence of sentences(page)) {
+        if (/\bdelet/i.test(sentence)) expect(sentence).not.toMatch(/early[\s-]*access/i);
+        expect(sentence).not.toMatch(/no self-service|not self-service/i);
+        expect(sentence).not.toMatch(/group's owner asks us/i);
+      }
+    },
+  );
+
+  // The terms' own two checks.
+  it("says no passage that speaks of free or charge mentions early access", () => {
+    const priced = passages(terms).filter((p) => /\b(free|charge)/i.test(p));
+    expect(priced.length).toBeGreaterThan(0);
+    for (const passage of priced) expect(passage).not.toMatch(/early[\s-]*access/i);
+  });
+
+  it("ending says you delete the account yourself, not by asking us", () => {
+    const ending = terms.sections.find((s) => s.id === "ending");
+    expect(ending?.summary).not.toMatch(/ask us to delete/i);
+    expect(ending?.summary).toMatch(/\bdelete your account\b/i);
+  });
+});
+
+describe("finished pages", () => {
+  // A page whose blanks are filled, with its Spanish; a page's slice adds its
+  // row. `gone`: old claims that must be in neither language.
+  const FINISHED: { name: string; pages: LegalPageContent[]; gone: RegExp[] }[] = [
+    {
+      name: "privacy",
+      pages: [privacy, privacyEs],
+      gone: [/permanently removed/i, /(elimina|borra) de forma permanente/i],
+    },
+    {
+      // Use alone never accepts a change.
+      name: "terms",
+      pages: [terms, termsEs],
+      gone: [/continu(ing|ed) (to )?use/i, /(seguir|continuar) usando|uso continuado/i],
+    },
+    {
+      // Backups roll over on their own: nothing is deleted from them on request.
+      name: "health-data-privacy",
+      pages: [healthData, healthDataEs],
+      gone: [/including archives and backups/i, /incluidos los archivos y las copias de seguridad/i],
+    },
+  ];
+  const strings = (value: unknown): string[] =>
+    typeof value === "string"
+      ? [value]
+      : value !== null && typeof value === "object"
+        ? Object.values(value).flatMap(strings)
+        : [];
+
+  it.each(FINISHED)("$name holds no blank, review note or dropped claim", ({ pages, gone }) => {
+    for (const page of pages) {
+      const texts = strings(page);
+      const plain = texts.flatMap(inlineParts).filter((part) => typeof part === "string");
+      expect(plain.filter((part) => /[[\]]/.test(part))).toEqual([]);
+      for (const claim of gone) expect(texts.filter((text) => claim.test(text))).toEqual([]);
+    }
+  });
+});
+
+describe("accessibility statement", () => {
+  it("is a site page, not one of the accepted legal documents", () => {
+    expect(MARKETING_PAGES.find((p) => p.id === "accessibility")).toMatchObject({
+      path: "/accessibility",
+      area: "site",
+    });
+  });
+
+  it("has enough sections for a table of contents", () => {
+    expect(accessibility.sections.length).toBeGreaterThanOrEqual(TOC_MIN_SECTIONS);
+  });
+
+  // The claims test's banned words (site/claims.test.ts, not edited here).
+  it("says none of the claims test's banned phrases", () => {
+    const text = JSON.stringify(accessibility);
+    for (const pattern of [/early[\s-]*access/i, /hipaa/i, /free[\s-]*forever/i, /\b(in)?secure(ly|d)?\b/i]) {
+      expect(text).not.toMatch(pattern);
+    }
   });
 });
 

@@ -1,9 +1,12 @@
 import type { AppointmentSeriesCreateInput } from "../db";
 
 import { randomUUID } from "node:crypto";
-import { describe, expect, it } from "vitest";
-import { createGroup, createUser, ok, system } from "../../test/fixtures";
-import { entryProviderId, seriesVisitId } from "../db/schema";
+import { and, eq, inArray, isNull } from "drizzle-orm";
+import pg from "pg";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { createGroup, createUser, createWorld, ok, system } from "../../test/fixtures";
+import { appointmentSeriesSchema, getDb, noteDocumentSchema, timelineEntryProviderSchema } from "../db";
+import { entryProviderId } from "../db/schema";
 import { isError } from "../errors";
 import { appointmentSeriesModel, timelineEntryModel } from "../models";
 import {
@@ -13,29 +16,54 @@ import {
   providerService,
   timelineEntryService,
 } from ".";
+import { seriesVisitFallbackId, seriesVisitId } from "../domain/appointments/repeatRule";
 
-// Every test builds its own group and users. The clock is the appointments
-// area's: Wed 2026-11-18 10:00 in Los Angeles.
+// Each describe builds one world before its tests (none changes its members);
+// each test makes its own series. The clock is the appointments area's:
+// Wed 2026-11-18 10:00 in Los Angeles.
 
 const NOW = new Date("2026-11-18T18:00:00.000Z");
 const WRITERS = ["owner", "admin", "caretaker"] as const;
 
 const codeOf = (res: unknown) => (isError(res) ? res.code : "ok");
 
-const setup = async () => {
-  const u = {
-    owner: await createUser("owner"),
-    admin: await createUser("admin"),
-    caretaker: await createUser("caretaker"),
-    viewer: await createUser("viewer"),
-    outsider: await createUser("outsider"),
-    staff: await createUser("staff", "admin"),
-  };
-  const { group, recipient } = await createGroup(u.owner, [
-    { user: u.admin.user, role: "admin" },
-    { user: u.caretaker.user, role: "caretaker" },
-    { user: u.viewer.user, role: "viewer" },
-  ]);
+/** The Postgres constraint that refused a write, found down an error's causes. */
+const constraintOf = (res: unknown) => {
+  for (let at = res; at && typeof at === "object"; at = (at as { cause?: unknown }).cause)
+    if ("constraint" in at && at.constraint) return at.constraint;
+  return undefined;
+};
+
+// Every group this file makes. After each test their live series are
+// soft-deleted: the top-up reads every series in the worker's database, so
+// earlier tests' series would otherwise be topped up again by a later run
+// (a moved clock tops up all of them), and a group's list holds only the
+// running test's series.
+const groups = new Set<string>();
+afterEach(async () => {
+  if (!groups.size) return;
+  await getDb()
+    .update(appointmentSeriesSchema)
+    .set({ deletedAt: new Date().toISOString() })
+    .where(
+      and(inArray(appointmentSeriesSchema.groupId, [...groups]), isNull(appointmentSeriesSchema.deletedAt)),
+    );
+});
+
+/**
+ * Another group, owned by `owner` too. A fresh account starts it and `owner`
+ * joins as an owner, so a shared world's owner never reaches the free plan's
+ * cap on starting groups.
+ */
+const otherGroup = async (owner: { user: { id: string } }) => {
+  const other = await createGroup(await createUser("other-owner"), [{ user: owner.user, role: "owner" }]);
+  groups.add(other.group.id);
+  return other;
+};
+
+const withInput = <W extends { group: { id: string } }>(world: W) => {
+  const { group } = world;
+  groups.add(group.id);
   const input = (overrides: Partial<AppointmentSeriesCreateInput> = {}): AppointmentSeriesCreateInput => ({
     groupId: group.id,
     kind: "event",
@@ -49,8 +77,21 @@ const setup = async () => {
     toppedUpThrough: "2027-02-16",
     ...overrides,
   });
-  return { u, group, recipient, input };
+  return { ...world, input };
 };
+
+/** A world built once for the describe it's called in, read by its tests. */
+const shared = <T>(make: () => Promise<T>) => {
+  let value: T | undefined;
+  beforeAll(async () => {
+    value = await make();
+  });
+  return () => {
+    if (!value) throw new Error("Fixture failed: the describe's world isn't built");
+    return value;
+  };
+};
+const plainWorld = async () => withInput(await createWorld());
 
 const visitsOf = async (seriesId: string) => {
   const page = ok(
@@ -65,8 +106,10 @@ const visitsOf = async (seriesId: string) => {
 };
 
 describe("appointmentSeriesService: roles", () => {
+  const world = shared(async () => withInput(await createWorld({ extras: ["outsider", "staff"] })));
+
   it("lets writers create, edit and soft-delete; viewers read only; outsiders and staff see nothing", async () => {
-    const { u, group, recipient, input } = await setup();
+    const { u, group, recipient, input } = world();
 
     for (const role of WRITERS) {
       const created = ok(await appointmentSeriesService.create(u[role].ctx, input({ title: `By ${role}` })));
@@ -119,7 +162,7 @@ describe("appointmentSeriesService: roles", () => {
   });
 
   it("validates the merged series on update", async () => {
-    const { u, input } = await setup();
+    const { u, input } = world();
     const series = ok(await appointmentSeriesService.create(u.owner.ctx, input()));
     const res = await appointmentSeriesService.update(u.owner.ctx, series.id, {
       rule: "FREQ=WEEKLY;INTERVAL=1",
@@ -138,9 +181,18 @@ describe("appointmentSeriesService: roles", () => {
   });
 });
 
-describe("appointmentSeriesService: visits", () => {
+// Several visits and top-up tests write 37-39 visits through the services
+// (entries, documents and links, with their checks). One by one that took
+// 1.2-1.7 s at load ~15 and up to 6-7 s at load 65-100 (B-500); written in
+// batches (B-755) it is ~0.1 s. 15 s instead of the default 5 s still
+// covers a loaded machine.
+const VISITS_TIMEOUT = 15_000;
+
+describe("appointmentSeriesService: visits", { timeout: VISITS_TIMEOUT }, () => {
+  const world = shared(plainWorld);
+
   it("writes visits through today + 90 for a series without them: links, documents, ids", async () => {
-    const { u, group, input } = await setup();
+    const { u, group, input } = world();
     const clinic = ok(
       await providerService.create(u.caretaker.ctx, {
         groupId: group.id,
@@ -195,8 +247,179 @@ describe("appointmentSeriesService: visits", () => {
     expect(await visitsOf(series.id)).toHaveLength(39);
   });
 
+  it("writes every visit's entry, document and links in a bounded number of statements (B-755)", async () => {
+    const { u, group, recipient, input } = world();
+    const providerIds = await Promise.all(
+      ["Mercy dialysis", "Dr. Example"].map(
+        async (name) =>
+          ok(await providerService.create(u.owner.ctx, { groupId: group.id, type: "practice", name }))!.id,
+      ),
+    );
+    // Statements sent to Postgres while the series is created (transaction control included).
+    const create = async (rule: string) => {
+      const spy = vi.spyOn(pg.Client.prototype, "query");
+      try {
+        const series = ok(
+          await appointmentSeriesService.create(
+            u.caretaker.ctx,
+            input({ rule, toppedUpThrough: null, providerIds, place: "2nd floor" }),
+            { now: NOW },
+          ),
+        );
+        return { series, statements: spy.mock.calls.length };
+      } finally {
+        spy.mockRestore();
+      }
+    };
+    const few = await create("FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE,FR;COUNT=3");
+    const many = await create("FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE,FR");
+    expect(await visitsOf(few.series.id)).toHaveLength(3);
+
+    // Not one round per visit: 39 visits cost what 3 do.
+    expect(many.statements).toBe(few.statements);
+    expect(many.statements).toBeLessThan(60);
+
+    const { series } = many;
+    const visits = await visitsOf(series.id);
+    expect(visits).toHaveLength(39);
+    for (const visit of visits) {
+      const day = visit.seriesDay!;
+      expect(visit).toMatchObject({
+        id: seriesVisitId(series.id, day),
+        groupId: group.id,
+        recipientId: recipient.id,
+        kind: "event",
+        title: "Dialysis",
+        place: "2nd floor",
+        timeZone: "America/Los_Angeles",
+        allDay: false,
+        details: null,
+        body: null,
+        seriesId: series.id,
+        seriesDetached: false,
+        cancelledAt: null,
+        rescheduledTo: null,
+        deletedAt: null,
+        via: null,
+        createdBy: u.caretaker.user.id,
+        updatedBy: u.caretaker.user.id,
+      });
+      expect(new Date(visit.occurredAt).toISOString()).toBe(`${day}T14:00:00.000Z`);
+      expect(new Date(visit.endsAt!).toISOString()).toBe(`${day}T18:00:00.000Z`);
+    }
+
+    const ids = visits.map((v) => v.id);
+    const documents = await getDb()
+      .select()
+      .from(noteDocumentSchema)
+      .where(inArray(noteDocumentSchema.id, ids));
+    expect(documents.map((d) => d.id).sort()).toEqual([...ids].sort());
+    for (const document of documents)
+      expect(document).toMatchObject({
+        groupId: group.id,
+        subject: "entry",
+        entryId: document.id,
+        providerId: null,
+        createdBy: u.caretaker.user.id,
+      });
+
+    const links = await getDb()
+      .select()
+      .from(timelineEntryProviderSchema)
+      .where(inArray(timelineEntryProviderSchema.entryId, ids));
+    const pairs = ids.flatMap((entryId) => providerIds.map((providerId) => ({ entryId, providerId })));
+    expect(links).toHaveLength(pairs.length);
+    expect(links.map((l) => l.id).sort()).toEqual(
+      pairs.map(({ entryId, providerId }) => entryProviderId(entryId, providerId)).sort(),
+    );
+    for (const link of links)
+      expect(link).toMatchObject({
+        id: entryProviderId(link.entryId, link.providerId),
+        groupId: group.id,
+        createdBy: u.caretaker.user.id,
+      });
+  });
+
+  it("keeps the single writes' refusals in the batch writes (B-755)", async () => {
+    const { u, group, recipient, input } = world();
+    const series = ok(await appointmentSeriesService.create(u.owner.ctx, input()));
+    const visit = (day: string) => ({
+      id: seriesVisitId(series.id, day),
+      groupId: group.id,
+      recipientId: recipient.id,
+      kind: "event" as const,
+      title: "Dialysis",
+      occurredAt: `${day}T14:00:00.000Z`,
+      timeZone: "America/Los_Angeles",
+      seriesId: series.id,
+      seriesDay: day,
+    });
+
+    // A viewer is refused as create refuses them; nothing is written.
+    expect(
+      codeOf(await timelineEntryService.createMany(u.viewer.ctx, [visit("2026-11-18"), visit("2026-11-20")])),
+    ).toBe(codeOf(await timelineEntryService.create(u.viewer.ctx, visit("2026-11-18"))));
+    expect(await visitsOf(series.id)).toEqual([]);
+
+    // Two visits on one day, in the batch or against a stored one.
+    expect(
+      codeOf(
+        await timelineEntryService.createMany(u.owner.ctx, [
+          visit("2026-11-18"),
+          { ...visit("2026-11-18"), id: randomUUID() },
+        ]),
+      ),
+    ).toBe("timelineEntryService:seriesDayTaken");
+    const [monday] = ok(await timelineEntryService.createMany(u.owner.ctx, [visit("2026-11-23")]));
+    expect(
+      codeOf(
+        await timelineEntryService.createMany(u.owner.ctx, [{ ...visit("2026-11-23"), id: randomUUID() }]),
+      ),
+    ).toBe("timelineEntryService:seriesDayTaken");
+
+    // Documents: a viewer may not add them; a second call returns the same one.
+    expect(
+      codeOf(
+        await noteDocumentService.createForEntries(u.viewer.ctx, { groupId: group.id, ids: [monday!.id] }),
+      ),
+    ).toBe(codeOf(await noteDocumentService.create(u.viewer.ctx, { id: monday!.id, groupId: group.id })));
+    const [document] = ok(
+      await noteDocumentService.createForEntries(u.owner.ctx, { groupId: group.id, ids: [monday!.id] }),
+    );
+    expect(
+      ok(await noteDocumentService.createForEntries(u.owner.ctx, { groupId: group.id, ids: [monday!.id] })),
+    ).toEqual([document]);
+
+    // Links: another group's provider is refused, a replay keeps the link.
+    const other = await otherGroup(u.owner);
+    const elsewhere = ok(
+      await providerService.create(u.owner.ctx, {
+        groupId: other.group.id,
+        type: "practice",
+        name: "Elsewhere",
+      }),
+    )!;
+    const link = { groupId: group.id, entryIds: [monday!.id], providerIds: [elsewhere.id] };
+    expect(codeOf(await entryProviderService.linkMany(u.owner.ctx, link))).toBe(
+      codeOf(
+        await entryProviderService.link(u.owner.ctx, {
+          groupId: group.id,
+          entryId: monday!.id,
+          providerId: elsewhere.id,
+        }),
+      ),
+    );
+    const clinic = ok(
+      await providerService.create(u.owner.ctx, { groupId: group.id, type: "practice", name: "Clinic" }),
+    )!;
+    const mine = { ...link, providerIds: [clinic.id] };
+    const [linked] = ok(await entryProviderService.linkMany(u.owner.ctx, mine));
+    expect(linked).toMatchObject({ id: entryProviderId(monday!.id, clinic.id) });
+    expect(ok(await entryProviderService.linkMany(u.owner.ctx, mine))).toEqual([linked]);
+  });
+
   it("writes no visits for a device's series, and accepts the device's own visits, replayed without duplicates", async () => {
-    const { u, group, recipient, input } = await setup();
+    const { u, group, recipient, input } = world();
     const id = randomUUID();
     ok(await appointmentSeriesService.upsert(u.caretaker.ctx, { ...input(), id }, { now: NOW }));
     ok(await appointmentSeriesService.upsert(u.caretaker.ctx, { ...input(), id }, { now: NOW }));
@@ -240,8 +463,8 @@ describe("appointmentSeriesService: visits", () => {
   });
 
   it("refuses a provider or recipient from another group, and a visit of another group's series", async () => {
-    const { u, group, input } = await setup();
-    const other = await createGroup(u.owner);
+    const { u, group, input } = world();
+    const other = await otherGroup(u.owner);
     const elsewhere = ok(
       await providerService.create(u.owner.ctx, {
         groupId: other.group.id,
@@ -282,8 +505,8 @@ describe("appointmentSeriesService: visits", () => {
   });
 
   it("keeps a series' group, recipient and kind, and a deleted series deleted", async () => {
-    const { u, input } = await setup();
-    const other = await createGroup(u.owner);
+    const { u, input } = world();
+    const other = await otherGroup(u.owner);
     const id = randomUUID();
     ok(await appointmentSeriesService.upsert(u.owner.ctx, { ...input(), id }));
     expect(
@@ -292,15 +515,18 @@ describe("appointmentSeriesService: visits", () => {
       ),
     ).toBe("appointmentSeriesService:immutable");
     ok(await appointmentSeriesService.remove(u.owner.ctx, id));
-    const replay = ok(
+    const { row: replay } = ok(
       await appointmentSeriesService.upsert(u.owner.ctx, { ...input({ title: "Late edit" }), id }),
-    )!;
-    expect(replay).toMatchObject({ title: "Dialysis" });
+    );
+    // Scrubbed by the delete (`SCRUB_SPECS`), and the late edit isn't written.
+    expect(replay).toMatchObject({ title: null, kind: "event" });
     expect(replay.deletedAt).not.toBeNull();
   });
 });
 
 describe("appointmentSeriesService: events only", () => {
+  const world = shared(plainWorld);
+
   const noteSeries = (input: AppointmentSeriesCreateInput) =>
     ({
       ...input,
@@ -312,7 +538,7 @@ describe("appointmentSeriesService: events only", () => {
     }) as unknown as AppointmentSeriesCreateInput;
 
   it("refuses a new series of kind note, through create and upsert", async () => {
-    const { u, input } = await setup();
+    const { u, input } = world();
     expect(codeOf(await appointmentSeriesService.create(u.owner.ctx, noteSeries(input())))).toBe(
       "appointmentSeriesService:invalid",
     );
@@ -323,37 +549,43 @@ describe("appointmentSeriesService: events only", () => {
     ).toBe("appointmentSeriesService:invalid");
   });
 
-  it("refuses an edit of a stored note series and still edits an event series", async () => {
-    const { u, group, recipient, input } = await setup();
-    const stored = ok(
-      await appointmentSeriesModel.create({
-        ...system,
-        data: {
-          ...noteSeries(input()),
-          groupId: group.id,
-          recipientId: recipient.id,
-          providerIds: [],
-          toppedUpThrough: "2027-02-16",
-        },
-      }),
-    )!;
-    expect(
-      codeOf(await appointmentSeriesService.update(u.owner.ctx, stored.id, { title: "Order more refills" })),
-    ).toBe("appointmentSeriesService:invalid");
-    const event = ok(await appointmentSeriesService.create(u.owner.ctx, input()));
-    expect(
-      ok(await appointmentSeriesService.update(u.owner.ctx, event.id, { title: "Dialysis B" })),
-    ).toMatchObject({
-      title: "Dialysis B",
+  it("refuses a note series written as the system, past the Zod schema, by the kind check", async () => {
+    const { group, recipient, input } = world();
+    const stored = await appointmentSeriesModel.create({
+      ...system,
+      data: {
+        ...noteSeries(input()),
+        groupId: group.id,
+        recipientId: recipient.id,
+        providerIds: [],
+        toppedUpThrough: "2027-02-16",
+      },
     });
+    expect(isError(stored)).toBe(true);
+    expect(constraintOf(stored)).toBe("appointment_series_kind_check");
   });
 });
 
-describe("appointmentSeriesService.topUp", () => {
+describe("appointmentSeriesService.topUp", { timeout: VISITS_TIMEOUT }, () => {
+  const world = shared(plainWorld);
+  // The top-up reads every series in the worker's database, and the files
+  // this worker ran before leave theirs live: one behind NOW's edge (topped up
+  // through its own clock's today + 7, say) was counted in this describe's
+  // totals, and one that fails would be in its `failed`. Those files are done
+  // (a worker runs one file at a time), so their series are soft-deleted.
+  beforeAll(async () => {
+    await getDb()
+      .update(appointmentSeriesSchema)
+      .set({ deletedAt: NOW.toISOString() })
+      .where(isNull(appointmentSeriesSchema.deletedAt));
+  });
+
   // The series' own zone (Los Angeles) is at 2026-11-18 on NOW, so the
-  // target is 2027-02-16. The test database is shared with other tests'
-  // series, so each run loops until nothing is left to do.
+  // target is 2027-02-16. Each run loops until nothing is left to do.
   const TARGET = "2027-02-16";
+  // For tests that need only a few visits, not all 39 of Mon, Wed and Fri.
+  const MONDAYS = "FREQ=WEEKLY;INTERVAL=1;BYDAY=MO";
+  const WEDNESDAYS = "FREQ=WEEKLY;INTERVAL=1;BYDAY=WE";
   const topUpAll = async (now = NOW) => {
     const total = { checked: 0, toppedUp: 0, visits: 0, failed: 0 };
     for (let i = 0; i < 20; i++) {
@@ -389,7 +621,7 @@ describe("appointmentSeriesService.topUp", () => {
   });
 
   it("adds the missing days after topped_up_through, with documents and provider links, and a second run writes nothing", async () => {
-    const { u, group, input } = await setup();
+    const { u, group, input } = world();
     const provider = ok(
       await providerService.create(u.owner.ctx, { groupId: group.id, type: "practice", name: "Clinic" }),
     )!;
@@ -430,8 +662,89 @@ describe("appointmentSeriesService.topUp", () => {
     expect(await days(series.id)).toEqual(got);
   });
 
+  it("writes a day whose visit id another group's row holds under a second id, once (B-289)", async () => {
+    const { u, input } = world();
+    const series = ok(
+      await appointmentSeriesService.create(
+        u.owner.ctx,
+        input({ rule: MONDAYS, startsOn: "2026-11-16", toppedUpThrough: "2026-11-20" }),
+      ),
+    );
+    // Someone in another group takes the id Monday's visit would have.
+    const taken = seriesVisitId(series.id, "2026-11-23");
+    const theirs = await otherGroup(u.owner);
+    ok(
+      await timelineEntryService.create(u.owner.ctx, {
+        id: taken,
+        groupId: theirs.group.id,
+        kind: "note",
+        title: "Not a visit",
+        occurredAt: "2026-11-17T12:00:00.000Z",
+        timeZone: "America/Los_Angeles",
+      }),
+    );
+
+    expect(await topUpAll()).toMatchObject({ failed: 0 });
+    const monday = (await visitsOf(series.id)).filter((v) => v.seriesDay === "2026-11-23");
+    expect(monday.map((v) => v.id)).toEqual([seriesVisitFallbackId(series.id, "2026-11-23")]);
+    expect(ok(await timelineEntryModel.getById(taken, system))).toMatchObject({
+      groupId: theirs.group.id,
+      title: "Not a visit",
+      seriesId: null,
+    });
+
+    // Bring the series back to before Monday: a second top-up finds the day written.
+    ok(
+      await appointmentSeriesModel.update({
+        ...system,
+        filter: { id: { type: "eq", value: series.id } },
+        data: { toppedUpThrough: "2026-11-20" },
+      }),
+    );
+    expect(await topUpAll()).toMatchObject({ failed: 0 });
+    expect((await visitsOf(series.id)).filter((v) => v.seriesDay === "2026-11-23")).toHaveLength(1);
+  });
+
+  it("keeps topping up after one of the series' providers is deleted, linking only the live ones (B-310)", async () => {
+    const { u, group, input } = world();
+    const clinic = ok(
+      await providerService.create(u.owner.ctx, { groupId: group.id, type: "practice", name: "Clinic" }),
+    )!;
+    const nephrologist = ok(
+      await providerService.create(u.owner.ctx, {
+        groupId: group.id,
+        type: "clinician",
+        name: "Dr. Example",
+      }),
+    )!;
+    const series = ok(
+      await appointmentSeriesService.create(
+        u.owner.ctx,
+        input({
+          rule: WEDNESDAYS,
+          toppedUpThrough: "2026-11-20",
+          providerIds: [clinic.id, nephrologist.id],
+        }),
+      ),
+    );
+    ok(await providerService.remove(u.owner.ctx, nephrologist.id));
+
+    const res = await topUpAll();
+    expect(res).toMatchObject({ toppedUp: 1, failed: 0 });
+    const rows = (await visitsOf(series.id)).filter((v) => v.seriesDay! > "2026-11-20");
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of [rows[0]!, rows.at(-1)!]) {
+      expect(
+        ok(await entryProviderService.listForEntry(u.owner.ctx, row.id)).data.map((l) => l.providerId),
+      ).toEqual([clinic.id]);
+    }
+    expect(ok(await appointmentSeriesService.getById(u.owner.ctx, series.id))).toMatchObject({
+      toppedUpThrough: TARGET,
+    });
+  });
+
   it("skips days that already have a live or deleted visit, and converges with a device's ids", async () => {
-    const { u, group, recipient, input } = await setup();
+    const { u, group, recipient, input } = world();
     const series = ok(
       await appointmentSeriesService.create(
         u.owner.ctx,
@@ -458,40 +771,8 @@ describe("appointmentSeriesService.topUp", () => {
     expect(rows).toHaveLength(37);
   });
 
-  it("writes no visits for a stored note series and still tops up an event series", async () => {
-    const { u, group, recipient, input } = await setup();
-    const stored = ok(
-      await appointmentSeriesModel.create({
-        ...system,
-        data: {
-          ...input({ startsOn: "2026-11-16", toppedUpThrough: "2026-11-20" }),
-          kind: "note",
-          title: "Order refills",
-          startTime: null,
-          allDay: true,
-          durationMinutes: null,
-          groupId: group.id,
-          recipientId: recipient.id,
-          providerIds: [],
-        } as never,
-      }),
-    )!;
-    const event = ok(
-      await appointmentSeriesService.create(
-        u.owner.ctx,
-        input({ startsOn: "2026-11-16", toppedUpThrough: "2026-11-20" }),
-      ),
-    );
-    await topUpAll();
-    expect(await days(stored.id)).toEqual([]);
-    expect(ok(await appointmentSeriesService.getById(u.owner.ctx, stored.id))).toMatchObject({
-      toppedUpThrough: "2026-11-20",
-    });
-    expect((await days(event.id)).length).toBeGreaterThan(30);
-  });
-
   it("stops at COUNT and UNTIL, and ignores deleted series", async () => {
-    const { u, input } = await setup();
+    const { u, input } = world();
     const counted = ok(
       await appointmentSeriesService.create(
         u.owner.ctx,
@@ -530,7 +811,7 @@ describe("appointmentSeriesService.topUp", () => {
   });
 
   it("leaves a series that is already 90 days ahead alone, and follows the clock", async () => {
-    const { u, input } = await setup();
+    const { u, input } = world();
     const series = ok(await appointmentSeriesService.create(u.owner.ctx, input({ toppedUpThrough: TARGET })));
     await topUpAll();
     expect(await visitsOf(series.id)).toEqual([]);
@@ -544,12 +825,64 @@ describe("appointmentSeriesService.topUp", () => {
     });
   });
 
+  it("reads and writes no series already 90 days ahead or ended, and still tops up one behind (B-311)", async () => {
+    const { u, input } = world();
+    const ahead = ok(await appointmentSeriesService.create(u.owner.ctx, input({ toppedUpThrough: TARGET })));
+    const until = ok(
+      await appointmentSeriesService.create(
+        u.owner.ctx,
+        input({ rule: `${MONDAYS};UNTIL=20261207`, startsOn: "2026-11-16", toppedUpThrough: "2026-12-07" }),
+      ),
+    );
+    const counted = ok(
+      await appointmentSeriesService.create(
+        u.owner.ctx,
+        input({
+          rule: "FREQ=DAILY;INTERVAL=1;COUNT=3",
+          startsOn: "2026-11-18",
+          toppedUpThrough: "2026-11-20",
+        }),
+      ),
+    );
+    const behind = ok(
+      await appointmentSeriesService.create(
+        u.owner.ctx,
+        input({ rule: WEDNESDAYS, toppedUpThrough: "2026-11-17" }),
+      ),
+    );
+    const rowOf = async (id: string) => ok(await appointmentSeriesModel.getById(id, system))!;
+    const before = await Promise.all([ahead, until, counted].map((s) => rowOf(s.id)));
+
+    // Only the series behind is looked at: the others aren't read for writing.
+    expect(ok(await appointmentSeriesService.topUp(NOW, { limit: 100 }))).toMatchObject({
+      checked: 1,
+      toppedUp: 1,
+      failed: 0,
+    });
+    expect(await rowOf(behind.id)).toMatchObject({ toppedUpThrough: TARGET });
+    expect((await days(behind.id)).length).toBeGreaterThan(0);
+    expect(await Promise.all([ahead, until, counted].map((s) => rowOf(s.id)))).toEqual(before);
+
+    // Days later the ended series still aren't rewritten (they'd re-sync to every device).
+    await topUpAll(new Date("2026-11-21T18:00:00.000Z"));
+    const after = await Promise.all([ahead, until, counted].map((s) => rowOf(s.id)));
+    expect(after[0]).toMatchObject({ toppedUpThrough: "2027-02-19" });
+    for (const i of [1, 2]) {
+      expect(after[i]).toMatchObject({
+        toppedUpThrough: before[i]!.toppedUpThrough,
+        updatedAt: before[i]!.updatedAt,
+      });
+    }
+    expect(await visitsOf(until.id)).toEqual([]);
+    expect(await visitsOf(counted.id)).toEqual([]);
+  });
+
   it("starts no earlier than today after a gap, so no past visits are invented", async () => {
-    const { u, input } = await setup();
+    const { u, input } = world();
     const series = ok(
       await appointmentSeriesService.create(
         u.owner.ctx,
-        input({ startsOn: "2026-10-01", toppedUpThrough: "2026-10-20" }),
+        input({ rule: WEDNESDAYS, startsOn: "2026-10-01", toppedUpThrough: "2026-10-20" }),
       ),
     );
     await topUpAll();
@@ -559,28 +892,27 @@ describe("appointmentSeriesService.topUp", () => {
   });
 
   it("goes past failing series instead of stalling on them", async () => {
-    await topUpAll(); // drain other tests' series first
-    const { u, group, input } = await setup();
+    const { u, input } = world();
     const bad = ok(
       await appointmentSeriesService.create(u.owner.ctx, input({ toppedUpThrough: "2000-01-01" })),
     );
     const good = ok(
-      await appointmentSeriesService.create(u.owner.ctx, input({ toppedUpThrough: "2026-11-17" })),
+      await appointmentSeriesService.create(
+        u.owner.ctx,
+        input({ rule: WEDNESDAYS, toppedUpThrough: "2026-11-17" }),
+      ),
     );
     // An unreadable provider list makes the bad series' visits fail to write.
-    const { getDb, appointmentSeriesSchema } = await import("../db");
-    const { eq } = await import("drizzle-orm");
     await getDb()
       .update(appointmentSeriesSchema)
       .set({ rule: "FREQ=DAILY;INTERVAL=1", providerIds: [randomUUID()] })
       .where(eq(appointmentSeriesSchema.id, bad.id));
-    void group;
     const res = ok(await appointmentSeriesService.topUp(NOW, { limit: 1 }));
     expect(res).toMatchObject({ failed: 1, toppedUp: 1 });
     expect((await days(good.id)).length).toBeGreaterThan(0);
   });
   it("moves today's all-day visit onto a new series, but not a timed visit that started earlier today", async () => {
-    const { u, group, recipient, input } = await setup();
+    const { u, group, recipient, input } = world();
     const old = ok(
       await appointmentSeriesService.create(u.owner.ctx, input({ toppedUpThrough: "2026-11-17" })),
     );

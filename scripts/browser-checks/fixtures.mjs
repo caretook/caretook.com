@@ -20,10 +20,10 @@
 // - `signIn`, `openDevFamily` and `signOut` `waitFor`
 //   (polls an in-page function and awaits what it returns, so a promise counts
 //   by what it resolves to: B-172), and `psql` against the worktree's `PG_CONTAINER`.
-// - Smoke mode (`SMOKE=1`, `pnpm prd browser --smoke`): a test without the
+// - Smoke mode (`SMOKE=1`, `risa browser --smoke`): a test without the
 //   `@smoke` tag is skipped ("SKIP <title> (smoke)").
 //
-// Run specs only through `pnpm prd browser <check>` (browser.sh): it holds the
+// Run specs only through `risa browser <check>` (browser.sh): it holds the
 // lease, runs Playwright Test with one worker and this directory's config, and
 // applies the limits and the retry.
 import { execFileSync } from "node:child_process";
@@ -37,7 +37,7 @@ export const BASE = process.env.BASE ?? "http://localhost:5176";
 export const PASSWORD = process.env.SEED_USER_PASSWORD ?? "caretook-dev-password";
 export const PG_CONTAINER = process.env.PG_CONTAINER ?? "caretook-postgres-1";
 export const SMOKE = process.env.SMOKE === "1";
-/** Dev Family, the seeded group every check works in (member@ is also in another). */
+/** Edie's Family, the seeded group every check works in (member@ is also in another). */
 export const DEV_FAMILY = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c0001";
 export const DEV_FAMILY_TIMELINE = `/app/groups/${DEV_FAMILY}/timeline`;
 
@@ -91,8 +91,8 @@ export async function waitFor(page, fn, { arg, timeout = 10_000, message } = {})
 }
 
 /**
- * On the `/app` group list (member@ is in two seeded groups), open Dev
- * Family's timeline. A user with one group is already on its timeline; one
+ * On the `/app` group list (member@ is in two seeded groups), open
+ * Edie's Family's timeline. A user with one group is already on its timeline; one
  * with none stays on the list.
  */
 export async function openDevFamily(page, { timeout = 45_000 } = {}) {
@@ -103,7 +103,7 @@ export async function openDevFamily(page, { timeout = 45_000 } = {}) {
     { timeout },
   );
   if (new URL(page.url()).pathname !== "/app") return;
-  const link = page.locator('main a[href$="/timeline"]', { hasText: "Grandma Pat" });
+  const link = page.locator('main a[href$="/timeline"]', { hasText: "Grandma Edie" });
   if (!(await link.count())) return;
   await link.click();
   await page.waitForURL(/\/timeline$/, { timeout });
@@ -111,7 +111,7 @@ export async function openDevFamily(page, { timeout = 45_000 } = {}) {
 
 /**
  * Sign in through the form; then, unless `home`, go on from the group list to
- * Dev Family. A 401 from the sync token endpoint leaves the device local-only
+ * Edie's Family. A 401 from the sync token endpoint leaves the device local-only
  * (no first sync), so it retries once, with a log line.
  */
 export async function signIn(page, email, password = PASSWORD, { home = false } = {}) {
@@ -134,7 +134,18 @@ export async function signIn(page, email, password = PASSWORD, { home = false } 
     if (tokenRefused) {
       console.log(`/api/auth/token answered 401 after signing in as ${email}; retrying once`);
       tokenRefused = false;
-      await page.waitForTimeout(1000);
+      // Reload once the token endpoint answers this session (not after a fixed pause).
+      await expect
+        .poll(
+          () =>
+            page.evaluate(() => fetch("/api/auth/token", { credentials: "include" }).then((r) => r.status)),
+          {
+            timeout: 10_000,
+            message: "/api/auth/token answers the new session",
+          },
+        )
+        .toBe(200)
+        .catch(() => console.log(`/api/auth/token still refuses ${email}; reloading anyway`));
       await page.reload();
       if (new URL(page.url()).pathname === "/sign-in") await submit();
       else await page.waitForURL((url) => url.pathname.startsWith("/app"), { timeout: 45_000 });
@@ -376,7 +387,8 @@ export const test = base.extend({
         ...(proxy && { proxy: { server: proxy.server, bypass: "<-loopback>" } }),
         baseURL: BASE,
         viewport: { width: 420, height: 900 },
-        timezoneId: "America/Los_Angeles",
+        // The one zone setting (scripts/ci/zones.mjs). Read inline: tests copy this file alone.
+        timezoneId: process.env.CARETOOK_TEST_ZONE || "America/Los_Angeles",
         locale: "en-US",
         ...opts,
         extraHTTPHeaders: { "x-forwarded-for": randomIp(), ...opts.extraHTTPHeaders },

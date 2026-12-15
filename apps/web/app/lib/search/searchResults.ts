@@ -1,8 +1,11 @@
 import type { SearchItemType } from "@caretook/data/schema";
 
-import { SEARCH_MAX_LENGTH } from "@caretook/data/schema";
+import { tagFromParams } from "@caretook/data/schema";
 import { isSearchItemType, SEARCH_ALL_PARAM, SEARCH_PERIOD_PARAM, SEARCH_QUERY_PARAM } from "./urls";
 import { isRowId } from "../timeline/timelineFilters";
+import { SEARCH_MAX_LENGTH } from "@caretook/data/domain";
+import { ENGLISH, findText, labelWords, listWords, type Words } from "@caretook/data/i18n";
+import { searchCount } from "@caretook/data/labels/search";
 
 // The search page's results: what its URL asks for, which sections it shows
 // in what order, the order of results inside each, how many each shows, and
@@ -25,8 +28,14 @@ export type RankedHit = {
 /** One type's matches: the first few, and how many there are in all. */
 export type HitSection = { hits: readonly RankedHit[]; total: number };
 
-/** What the page's URL asks for: the text (as typed), the section shown in full, and the care period it's narrowed to. */
-export type SearchPageQuery = { q: string; all: SearchItemType | null; period: string | null };
+/** What the page's URL asks for: the text (as typed), the section shown in full, the care period and the tag it's narrowed to. */
+export type SearchPageQuery = {
+  q: string;
+  all: SearchItemType | null;
+  period: string | null;
+  /** A tag's id (`?tag=`): whether it's one of the group's is the page's to check. */
+  tag: string | null;
+};
 
 /** Sections in page order: the things you'd look up by name first, then todos, then the timeline's entries. */
 export const SECTION_ORDER: readonly SearchItemType[] = [
@@ -43,26 +52,10 @@ export const SECTION_SIZE = 5;
 /** How many a section shows in full (`?all=`); the timeline has the rest of the entries. */
 export const FULL_SECTION_SIZE = 100;
 
-export const SECTION_LABELS: Record<SearchItemType, string> = {
-  provider: "Providers",
-  medication: "Medications",
-  todo: "Todos",
-  entry: "Timeline entries",
-  condition: "Conditions",
-};
-
-const NOUNS: Record<SearchItemType, [one: string, many: string]> = {
-  provider: ["provider", "providers"],
-  medication: ["medication", "medications"],
-  todo: ["todo", "todos"],
-  entry: ["entry", "entries"],
-  condition: ["condition", "conditions"],
-};
-
 /**
- * `?q=` (capped at the parser's length), `?all=` (only a known type) and
- * `?period=` (a row id; whether it's a period of the group is the page's
- * to check), the last two only with a search.
+ * `?q=` (capped at the parser's length), `?all=` (only a known type, with a
+ * search or a tag), `?period=` (a row id, only with a search; whether it's a
+ * period of the group is the page's to check) and `?tag=` (`tagFromParams`).
  */
 export const parseSearchPage = (search: string): SearchPageQuery => {
   const params = new URLSearchParams(search);
@@ -70,10 +63,12 @@ export const parseSearchPage = (search: string): SearchPageQuery => {
   const all = params.get(SEARCH_ALL_PARAM);
   const period = params.get(SEARCH_PERIOD_PARAM);
   const searching = !!q.trim();
+  const tag = tagFromParams(params);
   return {
     q,
-    all: searching && isSearchItemType(all) ? all : null,
+    all: (searching || !!tag) && isSearchItemType(all) ? all : null,
     period: searching && isRowId(period) ? period.toLowerCase() : null,
+    tag,
   };
 };
 
@@ -103,7 +98,6 @@ export const compareHits = (a: RankedHit, b: RankedHit) =>
 
 export type ResultSection = {
   type: SearchItemType;
-  label: string;
   /** The results shown, best first. */
   hits: RankedHit[];
   /** How many match in all. */
@@ -131,7 +125,6 @@ export const searchSections = (
     return [
       {
         type,
-        label: SECTION_LABELS[type],
         hits,
         total: section.total,
         hidden: section.total - hits.length,
@@ -141,15 +134,29 @@ export const searchSections = (
   });
 
 /** "3 providers", "1 entry". */
-export const countText = (type: SearchItemType, n: number) => `${n} ${NOUNS[type][n === 1 ? 0 : 1]}`;
+export const countText = (type: SearchItemType, n: number, words: Words = ENGLISH) =>
+  labelWords({ searchCount }, { value: type, count: n }, words);
 
 /**
  * The polite announcement of a search's results: "2 medications and 14
- * entries", or "No matches for "knee"".
+ * entries", or "No matches for "knee"". With a tag's name: "No matches for
+ * "knee" tagged "Urgent"", or with no text "Nothing is tagged "Urgent"".
  */
-export const resultCountText = (sections: readonly ResultSection[], q: string) => {
-  const parts = sections.map((s) => countText(s.type, s.total));
-  if (!parts.length) return `No matches for “${q.trim()}”`;
-  if (parts.length === 1) return parts[0];
-  return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+export const resultCountText = (
+  sections: readonly ResultSection[],
+  q: string,
+  tagName?: string | null,
+  words: Words = ENGLISH,
+) => {
+  if (sections.length)
+    return listWords(
+      sections.map((s) => countText(s.type, s.total, words)),
+      words,
+    );
+  const t = words.of(findText);
+  const text = q.trim();
+  if (!tagName) return t("search.none", { q: text });
+  return text
+    ? t("search.noneTagged", { q: text, tag: tagName })
+    : t("search.nothingTagged", { tag: tagName });
 };

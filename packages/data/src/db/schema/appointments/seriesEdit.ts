@@ -1,4 +1,4 @@
-// Editing a series (appointments-2, B-60): what a change to one visit writes,
+// Editing a series (B-60): what a change to one visit writes,
 // for "Only this visit" and "This and later visits". Pure and client-safe,
 // over `seriesVisits` (so rrule), and part of the `@caretook/data/series`
 // entry: the web app loads it only when a series edit runs.
@@ -19,11 +19,16 @@
 
 import type { SeriesKind } from "./appointmentSeries";
 
-import { addDays, localDate } from "../core/entryTiming";
-import { dayInZone, startOfDay, timeInZone } from "../core/zonedDay";
+import { addDays } from "../../../domain/core/entryTiming";
+import { dayInZone, isPastVisit, timeInZone } from "../../../domain/core/zonedDay";
 import { seriesCrossFieldIssues } from "./appointmentSeries";
-import { parseRule, ruleText, SERIES_AHEAD_DAYS, seriesVisitId } from "./repeatRule";
-import { seriesDays, visitOn } from "./seriesVisits";
+import {
+  parseRule,
+  ruleText,
+  SERIES_AHEAD_DAYS,
+  seriesVisitId,
+} from "../../../domain/appointments/repeatRule";
+import { seriesDays, visitOn } from "../../../domain/appointments/seriesVisits";
 
 export const SERIES_SCOPES = ["only", "later"] as const;
 export type SeriesScope = (typeof SERIES_SCOPES)[number];
@@ -58,7 +63,7 @@ export type PlanVisit = {
   cancelledAt: string | null;
   detached: boolean;
   deleted: boolean;
-  /** It has notes (text in its document) or linked todos. */
+  /** It has notes (text in its document), linked todos or people. */
   touched: boolean;
 };
 
@@ -130,12 +135,9 @@ export type SeriesPlanResult = { ok: true; plan: SeriesPlan } | { ok: false; pro
 const fail = (problem: string): SeriesPlanResult => ({ ok: false, problem });
 const EMPTY: Omit<SeriesPlan, "entries"> = { newSeries: null, seriesPatch: null, deleteSeries: null };
 
-/** Whether a visit has started (an all-day one lasts to the end of its day). Past visits are never rewritten. */
-export const isPastVisit = (visit: Pick<PlanVisit, "occurredAt" | "allDay">, timeZone: string, now: Date) => {
-  if (!visit.allDay) return new Date(visit.occurredAt).getTime() < now.getTime();
-  const day = localDate(visit.occurredAt, timeZone);
-  return startOfDay(addDays(day, 1), timeZone).getTime() <= now.getTime();
-};
+// Whether a visit has started: client-safe in the domain (a device reads it
+// without rrule), and part of this entry as before.
+export { isPastVisit };
 
 /** The rule, ending on `until` (inclusive) instead of how it ended. */
 export const ruleUntil = (rule: string, until: string) => {
@@ -171,10 +173,10 @@ const onlyThis = (
     case "delete":
       return { ok: true, plan: { ...EMPTY, entries: [{ op: "delete", id: visit.id }] } };
     case "cancel":
-      if (!event) return fail("Only appointments can be cancelled");
+      if (!event) return fail("Only events can be cancelled");
       return write({ cancelledAt: now.toISOString(), cancelReason: change.reason?.trim() || null });
     case "reschedule":
-      if (!event) return fail("Only appointments can be rescheduled");
+      if (!event) return fail("Only events can be rescheduled");
       return {
         ok: true,
         plan: {
@@ -266,8 +268,7 @@ export const planSeriesEdit = ({
   if (scope === "only") return onlyThis(series, visit, change, now);
   const tz = series.timeZone;
   if (isPastVisit(visit, tz, now)) return fail("A past visit can't change the visits after it");
-  if (change.action === "cancel" && series.kind !== "event")
-    return fail("Only appointments can be cancelled");
+  if (change.action === "cancel" && series.kind !== "event") return fail("Only events can be cancelled");
 
   const splitDay = visit.seriesDay;
   const end = ending(series, splitDay);

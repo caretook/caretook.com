@@ -14,7 +14,7 @@ import {
   oauthResourceSchema,
 } from "@caretook/data/schema";
 
-// Connecting a member's own AI assistant (connectors PRD): Better Auth's
+// Connecting a member's own AI assistant: Better Auth's
 // OAuth 2.1 provider plugin issues the tokens, and a grant in
 // connector_grant (connectorGrantService) says which one group they reach.
 //

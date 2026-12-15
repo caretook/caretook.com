@@ -1,4 +1,6 @@
 // Account and group settings: the frame (the list of subpages and the open
-// one) and the parts each subpage is made of.
+// one), the parts each subpage is made of, and the lists' layout choice.
 export { isWideSettings, SettingsFrame } from "./SettingsFrame";
 export { Detail, Details, SaveRow, SettingsCard, SettingsPage } from "./SettingsPage";
+export { SaveStatusLine, useSavedChoice } from "./SavedChoice";
+export { LayoutMenu, layoutSection } from "./LayoutChoice";

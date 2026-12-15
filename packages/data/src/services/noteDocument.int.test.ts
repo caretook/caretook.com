@@ -1,23 +1,17 @@
-import type { TimelineEntryCreateInput } from "../db";
+import type { TimelineEntryCreateInput, Tx } from "../db";
 
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import { eq, sql } from "drizzle-orm";
+import { describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
-import { createGroup, createUser, ok, system, typeParagraph } from "../../test/fixtures";
-import { getDb } from "../db";
-import {
-  buildNoteDoc,
-  MENTION_NODE,
-  NOTE_FRAGMENT,
-  noteText,
-  noteUpdateSchema,
-  toBase64,
-} from "../db/schema";
+import { createWorld, ok, system, typeParagraph } from "../../test/fixtures";
+import { getDb, withTransaction } from "../db";
+import { noteDocumentSchema, noteUpdateSchema } from "../db/schema";
 import { isError } from "../errors";
 import { noteDocumentModel, noteUpdateModel, timelineEntryModel } from "../models";
 import { COMPACT_AFTER_UPDATES } from "./noteDocumentService";
-import { noteDocumentService, timelineEntryService } from ".";
+import { noteDocumentService, providerService, timelineEntryService } from ".";
+import { buildNoteDoc, MENTION_NODE, NOTE_FRAGMENT, noteText, toBase64 } from "../domain/live-notes/noteYjs";
 
 // Every test builds its own group and users, so tests never depend on each other.
 
@@ -27,19 +21,7 @@ const WRITERS = ["owner", "admin", "caretaker"] as const;
 const codeOf = (res: unknown) => (isError(res) ? res.code : "ok");
 
 const setup = async () => {
-  const u = {
-    owner: await createUser("owner"),
-    admin: await createUser("admin"),
-    caretaker: await createUser("caretaker"),
-    viewer: await createUser("viewer"),
-    outsider: await createUser("outsider"),
-    staff: await createUser("staff", "admin"),
-  };
-  const { group } = await createGroup(u.owner, [
-    { user: u.admin.user, role: "admin" },
-    { user: u.caretaker.user, role: "caretaker" },
-    { user: u.viewer.user, role: "viewer" },
-  ]);
+  const { u, group } = await createWorld({ extras: ["outsider", "staff"] });
   const addEntry = async (overrides: Partial<TimelineEntryCreateInput> = {}) => {
     const entry = ok(
       await timelineEntryService.create(u.caretaker.ctx, {
@@ -144,6 +126,40 @@ describe("creating a document", () => {
     // A real one starts with nobody.
     const doc = ok(await noteDocumentService.create(u.caretaker.ctx, { id: entry.id, groupId: group.id }));
     expect(doc?.editors).toEqual({});
+  });
+});
+
+describe("a document id taken in another group (B-289)", () => {
+  it("is refused with a 4xx, never a primary-key failure, and the other group's document is untouched", async () => {
+    const { u, group, addEntry } = await setup();
+    const theirs = await createWorld();
+    // Another group's provider, and its document, under the id the entry will have.
+    const id = randomUUID();
+    ok(
+      await providerService.create(theirs.u.caretaker.ctx, {
+        id,
+        groupId: theirs.group.id,
+        type: "clinician",
+        name: "Dr. Squat",
+      }),
+    );
+    ok(
+      await noteDocumentService.create(theirs.u.caretaker.ctx, {
+        id,
+        groupId: theirs.group.id,
+        subject: "provider",
+      }),
+    );
+    await addEntry({ id });
+
+    const res = await noteDocumentService.create(u.caretaker.ctx, { id, groupId: group.id });
+    expect(isError(res) && res.statusCode).toBeGreaterThanOrEqual(400);
+    expect(isError(res) && res.statusCode).toBeLessThan(500);
+    expect(ok(await noteDocumentModel.getById(id, system))).toMatchObject({
+      groupId: theirs.group.id,
+      subject: "provider",
+      providerId: id,
+    });
   });
 });
 
@@ -365,5 +381,90 @@ describe("deletion", () => {
       ok(await noteUpdateModel.list({ ...system, filter: { documentId: { type: "eq", value: doc.id } } }))
         .count,
     ).toBe(0);
+  });
+});
+
+/** Sessions in this test database waiting on a lock (a row another transaction holds). */
+const lockWaiters = async () => {
+  const res = await getDb().execute<{ n: number }>(
+    sql`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+  );
+  return res.rows[0]?.n ?? 0;
+};
+
+/**
+ * `first` runs in a transaction held open; `second` starts on another
+ * connection then, and once it waits on a lock, the first commits and the
+ * second finishes after it.
+ */
+const racing = async <A, B>(first: (tx: Tx) => Promise<A>, second: () => Promise<B>) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let ran = () => {};
+  const firstRan = new Promise<void>((resolve) => (ran = resolve));
+  const committed = withTransaction(async (tx) => {
+    const res = await first(tx);
+    ran();
+    if (!isError(res)) await held;
+    return res;
+  });
+  try {
+    await firstRan;
+    const later = second();
+    await vi.waitFor(async () => expect(await lockWaiters()).toBeGreaterThan(0), {
+      timeout: 10_000,
+      interval: 10,
+    });
+    release();
+    return { first: await committed, second: await later };
+  } finally {
+    release();
+  }
+};
+
+describe("an append racing its owner's delete (B-1053)", () => {
+  const stored = async (documentId: string) => {
+    const [doc] = await getDb()
+      .select({ text: noteDocumentSchema.text, snapshot: noteDocumentSchema.snapshot })
+      .from(noteDocumentSchema)
+      .where(eq(noteDocumentSchema.id, documentId));
+    const updates = await getDb()
+      .select({ id: noteUpdateSchema.id })
+      .from(noteUpdateSchema)
+      .where(eq(noteUpdateSchema.documentId, documentId));
+    return { doc, updates: updates.length };
+  };
+
+  it("is refused when the delete commits first, leaving the document scrubbed", async () => {
+    const { u, addDocument, append } = await setup();
+    const { entry, doc } = await addDocument();
+    ok(await append(u.caretaker.ctx, doc.id, typeParagraph(new Y.Doc(), "Before")));
+    ok(await noteDocumentService.compact(doc.id));
+
+    const { first, second } = await racing(
+      (tx) => timelineEntryService.remove({ ...u.owner.ctx, tx }, entry.id),
+      () => append(u.caretaker.ctx, doc.id, typeParagraph(new Y.Doc(), "Too late")),
+    );
+    ok(first);
+    expect(codeOf(second)).toBe("noteDocumentService:notFound");
+    expect(await stored(doc.id)).toEqual({ doc: { text: "", snapshot: null }, updates: 0 });
+  });
+
+  it("lands first when it holds the lock, and the delete then scrubs it", async () => {
+    const { u, group, addDocument } = await setup();
+    const { entry, doc } = await addDocument();
+    const data = typeParagraph(new Y.Doc(), "Just in time");
+
+    const { first, second } = await racing(
+      (tx) =>
+        noteDocumentService.appendUpdate(
+          { ...u.caretaker.ctx, tx },
+          { id: randomUUID(), groupId: group.id, documentId: doc.id, data },
+        ),
+      () => timelineEntryService.remove(u.owner.ctx, entry.id),
+    );
+    ok(first);
+    ok(second);
+    expect(await stored(doc.id)).toEqual({ doc: { text: "", snapshot: null }, updates: 0 });
   });
 });

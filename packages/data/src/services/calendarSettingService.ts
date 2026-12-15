@@ -1,24 +1,30 @@
 import type { z } from "zod";
 import type { GroupRoleName } from "../constants";
 import type { MemberCalendarSetting, ReminderLead, ShareLevel, Tx } from "../db";
+import type { Language } from "../db/schema";
 import type { ServiceContext } from "./types";
 
-import { SYSTEM_USER } from "../constants";
+import { isOwnerRole, SYSTEM_USER } from "../constants";
 import { withTransaction } from "../db";
 import {
   calendarSettingsChangeZSchema,
   DEFAULT_REMINDER_LEADS,
   DETAILS_CONSENT_VERSION,
+  hasDetailsConsent,
+  DEFAULT_LANGUAGE,
+  savedOrDefault,
   shareLevel,
 } from "../db/schema";
 import { isError, newError } from "../errors";
-import { careGroupMemberModel, careGroupModel, memberCalendarSettingModel } from "../models";
+import { careGroupMemberModel, careGroupModel, memberCalendarSettingModel, userModel } from "../models";
+import { logError } from "../logging";
 import { isSystemUser } from "../permissions";
 import { readReminderUnsubscribeToken, reminderUnsubscribeToken } from "../utils/unsubscribeToken";
 import { enqueue as enqueueCalendarPush } from "./calendarSyncService";
+import { invalid } from "./invalid";
 
-// A member's calendar settings for one care group (appointments-2): reminder
-// emails, the details consent, and (slice 5) their feed. Every member,
+// A member's calendar settings for one care group: reminder
+// emails, the details consent, and their feed. Every member,
 // viewers included, reads and writes only their own, through the model's
 // `owned` scope; this checks they're in the group, records the consent with
 // its version, and refuses details the group's owners forbid. No row reads
@@ -28,7 +34,6 @@ import { enqueue as enqueueCalendarPush } from "./calendarSyncService";
 // only owners change it. Turning it off makes everyone generic at once
 // (shareLevel); members' recorded consent is kept for when it's back on.
 
-export const serviceName = "calendarSetting";
 export const schemaName = memberCalendarSettingModel.schemaName;
 
 /** What the settings page, and later the feed, reminders and Google, read of a member's settings. */
@@ -40,18 +45,14 @@ export type CalendarSettingsView = {
   detailsConsent: boolean;
   detailsConsentAt: string | null;
   detailsConsentVersion: string | null;
+  /** They agreed, but to an older wording: `detailsConsent` is false until they agree again. */
+  detailsConsentStale: boolean;
   /** The owners' switch: whether details may leave Caretook at all. */
   groupAllowsDetails: boolean;
   shareLevel: ShareLevel;
-  /** The member's feed (slice 5): whether one is live, and when its URL was last made. */
+  /** The member's feed: whether one is live, and when its URL was last made. */
   feed: { active: boolean; rotatedAt: string | null };
 };
-
-const invalid = (error: z.ZodError) =>
-  newError({
-    code: "calendarSettingService:invalid",
-    meta: { issues: error.issues.map(({ path, message }) => ({ path: path.join("."), message })) },
-  });
 
 const notMember = () => newError({ code: "calendarSettingService:notMember" });
 
@@ -83,7 +84,10 @@ const toView = (
   row: MemberCalendarSetting | null,
   groupAllowsDetails: boolean,
 ): CalendarSettingsView => {
-  const detailsConsent = !!row?.detailsConsentAt;
+  const detailsConsent = hasDetailsConsent({
+    consentAt: row?.detailsConsentAt,
+    consentVersion: row?.detailsConsentVersion,
+  });
   return {
     groupId,
     role,
@@ -92,6 +96,7 @@ const toView = (
     detailsConsent,
     detailsConsentAt: row?.detailsConsentAt ?? null,
     detailsConsentVersion: row?.detailsConsentVersion ?? null,
+    detailsConsentStale: !!row?.detailsConsentAt && !detailsConsent,
     groupAllowsDetails,
     shareLevel: shareLevel({ memberConsent: detailsConsent, groupAllowsDetails }),
     feed: { active: !!row?.feedTokenHash, rotatedAt: row?.feedRotatedAt ?? null },
@@ -113,9 +118,11 @@ export const get = (ctx: ServiceContext, groupId: string) => read(ctx, groupId);
 
 /**
  * Change the actor's own settings for `groupId`. Fields left out keep their
- * value. Turning details on records the consent (when, and
- * DETAILS_CONSENT_VERSION), unless it's already on; off clears it. Details
- * the owners forbid are refused (`detailsForbidden`).
+ * value. Turning details on needs the version of the wording the member saw:
+ * anything but the current one records nothing (`consentOutdated`). It records
+ * when and that version, unless it's already on for the current wording; off
+ * needs no version and clears it. Details the owners forbid are refused
+ * (`detailsForbidden`).
  */
 export const update = (
   ctx: ServiceContext,
@@ -124,7 +131,7 @@ export const update = (
 ) =>
   withTransaction(async (tx) => {
     const parsed = calendarSettingsChangeZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("calendarSettingService:invalid", parsed.error);
     const change = parsed.data;
     const role = await roleIn(ctx, groupId, tx);
     if (isError(role)) return role;
@@ -133,6 +140,8 @@ export const update = (
     if (isError(allows)) return allows;
     if (change.detailsConsent && !allows)
       return newError({ code: "calendarSettingService:detailsForbidden" });
+    if (change.detailsConsent && change.detailsConsentVersion !== DETAILS_CONSENT_VERSION)
+      return newError({ code: "calendarSettingService:consentOutdated" });
 
     const existing = await ownRow(ctx, groupId, userId, tx);
     if (isError(existing)) return existing;
@@ -140,7 +149,11 @@ export const update = (
     const data: Partial<MemberCalendarSetting> = {};
     if (change.remindersOn !== undefined) data.remindersOn = change.remindersOn;
     if (change.reminderLeads !== undefined) data.reminderLeads = change.reminderLeads;
-    if (change.detailsConsent === true && !existing?.detailsConsentAt) {
+    const agreed = hasDetailsConsent({
+      consentAt: existing?.detailsConsentAt,
+      consentVersion: existing?.detailsConsentVersion,
+    });
+    if (change.detailsConsent === true && !agreed) {
       data.detailsConsentAt = new Date().toISOString();
       data.detailsConsentVersion = DETAILS_CONSENT_VERSION;
     }
@@ -170,7 +183,7 @@ export const update = (
         row = created;
       }
     }
-    // Turning details on or off rewrites what's in their Google calendar (appointments-2).
+    // Turning details on or off rewrites what's in their Google calendar.
     if ("detailsConsentAt" in data) {
       const queued = await enqueueCalendarPush(tx, { memberId: userId, inGroup: groupId }, "consent");
       if (queued) return queued;
@@ -188,7 +201,7 @@ export const setDetailsAllowed = (ctx: ServiceContext, groupId: string, allowed:
     if (!isSystemUser(ctx.authUser)) {
       const role = await roleIn(ctx, groupId, tx);
       if (isError(role)) return role;
-      if (role !== "owner") return newError({ code: "calendarSettingService:detailsOwnerOnly" });
+      if (!isOwnerRole(role)) return newError({ code: "calendarSettingService:detailsOwnerOnly" });
     }
     const updated = await careGroupModel.update({
       ...ctx,
@@ -212,7 +225,7 @@ export const removeForMember = (tx: Tx, groupId: string, userId: string) =>
 
 /**
  * The one-click unsubscribe token in a member's reminder emails for
- * `groupId` (slice 6): signed, never stored. Null where it can't be signed
+ * `groupId`: signed, never stored. Null where it can't be signed
  * (production without INVITE_LINK_KEY).
  */
 export const unsubscribeToken = (userId: string, groupId: string) =>
@@ -220,6 +233,22 @@ export const unsubscribeToken = (userId: string, groupId: string) =>
 
 /** Whether `token` is a reminder unsubscribe token of ours (the page asks before it's used). */
 export const isUnsubscribeToken = (token: string) => readReminderUnsubscribeToken(token) !== null;
+
+/**
+ * The language of the pages an unsubscribe link opens: its member's saved one, else English (a token
+ * that isn't ours, a member gone, or a failed read, which is logged, is English too).
+ */
+export const unsubscribeLanguage = async (token: string): Promise<Language> => {
+  const target = readReminderUnsubscribeToken(token);
+  if (!target) return DEFAULT_LANGUAGE;
+  const user = await userModel.getWholeById(target.userId, { authUser: SYSTEM_USER });
+  if (isError(user)) {
+    // The page still opens, in English; the failed read is logged, not lost.
+    logError("calendars: unsubscribe language read failed", user);
+    return DEFAULT_LANGUAGE;
+  }
+  return savedOrDefault(user?.preferences);
+};
 
 /**
  * A reminder email's unsubscribe link, used: turns reminders off for its

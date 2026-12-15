@@ -32,6 +32,14 @@ export type ProviderType = (typeof PROVIDER_TYPES)[number];
 export const PROVIDER_STATUSES = ["current", "past"] as const;
 export type ProviderStatus = (typeof PROVIDER_STATUSES)[number];
 
+/**
+ * Whether a provider's phones, address and website may reach a connected
+ * assistant or fill an event's place: a clinician's, practice's or pharmacy's
+ * are a business directory's, but an "other" contact (an aide, a neighbor) can
+ * be a private person.
+ */
+export const sharesContactDetails = (type: ProviderType) => type !== "other";
+
 /** Types a clinician (or another contact) can say they work at. */
 export const PRACTICE_TYPES = ["practice", "pharmacy"] as const satisfies readonly ProviderType[];
 export const isPracticeType = (type: string): type is (typeof PRACTICE_TYPES)[number] =>

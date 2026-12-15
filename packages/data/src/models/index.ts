@@ -48,6 +48,10 @@ import * as timelineEntryProviderModel from "./timelineEntryProvider";
 export { timelineEntryProviderModel };
 export type * from "./timelineEntryProvider/types";
 
+import * as legalAcceptanceModel from "./legalAcceptance";
+export { legalAcceptanceModel };
+export type * from "./legalAcceptance/types";
+
 import * as careGroupConsentModel from "./careGroupConsent";
 export { careGroupConsentModel };
 export type * from "./careGroupConsent/types";
@@ -143,3 +147,52 @@ export type * from "./reminderOverride/types";
 import * as assistantRequestModel from "./assistantRequest";
 export { assistantRequestModel };
 export type * from "./assistantRequest/types";
+
+import * as symptomTypeModel from "./symptomType";
+export { symptomTypeModel };
+export type * from "./symptomType/types";
+
+import * as groupRoleModel from "./groupRole";
+export { groupRoleModel };
+export type * from "./groupRole/types";
+
+import * as timelineEntryTodoModel from "./timelineEntryTodo";
+export { timelineEntryTodoModel };
+export type * from "./timelineEntryTodo/types";
+
+import * as tagModel from "./tag";
+export { tagModel };
+export type * from "./tag/types";
+
+import * as recordTagModel from "./recordTag";
+export { recordTagModel };
+export type * from "./recordTag/types";
+
+import * as timelineEntryMemberModel from "./timelineEntryMember";
+export { timelineEntryMemberModel };
+export type * from "./timelineEntryMember/types";
+
+import * as timelineEntryNeedModel from "./timelineEntryNeed";
+export { timelineEntryNeedModel };
+export type * from "./timelineEntryNeed/types";
+
+import * as appointmentSeriesRoleModel from "./appointmentSeriesRole";
+export { appointmentSeriesRoleModel };
+export type * from "./appointmentSeriesRole/types";
+
+import * as recipientDocumentModel from "./recipientDocument";
+export { recipientDocumentModel };
+export type * from "./recipientDocument/types";
+
+import * as jobRunModel from "./jobRun";
+export { jobRunModel };
+export type * from "./jobRun/types";
+
+import * as serverErrorCountModel from "./serverErrorCount";
+export { serverErrorCountModel };
+export type * from "./serverErrorCount/types";
+export { countServerError } from "./serverErrorCount";
+
+import * as healthReadsModel from "./healthReads";
+export { healthReadsModel };
+export type { ReplicationSlot } from "./healthReads";

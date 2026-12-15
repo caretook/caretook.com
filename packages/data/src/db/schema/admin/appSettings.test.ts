@@ -9,7 +9,7 @@ import {
   storedOrDefault,
 } from "./appSettings";
 
-// The settings registry (admin slice 5): each key's schema (valid, invalid,
+// The settings registry: each key's schema (valid, invalid,
 // default).
 
 const valid = (key: Parameters<typeof parseAppSetting>[0], value: unknown) => parseAppSetting(key, value).ok;
@@ -79,6 +79,17 @@ describe("APP_SETTINGS", () => {
     expect(valid("invites.linkMaxUses", 101)).toBe(false);
     expect(valid("publicForms.perMinute", 1000)).toBe(true);
     expect(valid("publicForms.perMinute", "10")).toBe(false);
+  });
+
+  it("checks the date two-factor is required from, refusing one with no offset", () => {
+    const key = "security.twoFactorRequiredFrom";
+    expect(APP_SETTINGS[key].default).toBeNull();
+    expect(valid(key, null)).toBe(true);
+    expect(valid(key, "2027-01-15T09:00:00.000Z")).toBe(true);
+    expect(valid(key, "2027-01-15T09:00:00-08:00")).toBe(true);
+    expect(valid(key, "2027-01-15T09:00:00")).toBe(false);
+    expect(valid(key, "2027-01-15")).toBe(false);
+    expect(valid(key, "")).toBe(false);
   });
 
   it("knows its keys", () => {

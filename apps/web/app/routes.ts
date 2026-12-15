@@ -2,16 +2,20 @@ import { type RouteConfig, index, layout, prefix, route } from "@react-router/de
 
 import { isNative } from "../build-target";
 import { adminRoutes } from "./routes/admin/routes";
+import { bookletRoutes } from "./routes/app/groups/booklet/routes";
 import { entryRoutes } from "./routes/app/groups/entry/routes";
+import { jotRoutes } from "./routes/app/groups/jot/routes";
 import { medicationRoutes } from "./routes/app/groups/medications/routes";
 import { newGroupRoutes } from "./routes/app/groups/new/routes";
 import { periodRoutes } from "./routes/app/groups/periods/routes";
 import { profileRoutes } from "./routes/app/groups/profile/routes";
 import { providerRoutes } from "./routes/app/groups/providers/routes";
 import { searchRoutes } from "./routes/app/groups/search/routes";
+import { setupRoutes } from "./routes/app/groups/setup/routes";
 import { groupSettingsRoutes } from "./routes/app/groups/settings/routes";
 import { todoRoutes } from "./routes/app/groups/todos/routes";
 import { timelineRoutes } from "./routes/app/groups/timeline/routes";
+import { welcomeRoutes } from "./routes/app/groups/welcome/routes";
 import { plannerRoutes } from "./routes/app/groups/planner/routes";
 import { googleCalendarRoutes } from "./routes/api/google/routes";
 import { accountSettingsRoutes } from "./routes/app/settings/routes";
@@ -45,6 +49,10 @@ const appRoutes = [
         ...searchRoutes,
         ...periodRoutes,
         ...todoRoutes,
+        ...setupRoutes,
+        ...bookletRoutes,
+        ...jotRoutes,
+        ...welcomeRoutes,
       ]),
       ...newGroupRoutes,
     ]),
@@ -58,6 +66,8 @@ const appRoutes = [
   route("invite/:token", "routes/account/invite/route.tsx"),
   // A staff access code's link (or QR): an account and a new care group.
   route("join/:code", "routes/account/join/route.tsx"),
+  // The page that asks for the code and opens it.
+  route("join", "routes/account/join/code/route.tsx"),
 ];
 
 // Web-only: marketing, auth callbacks, anything needing server loaders.

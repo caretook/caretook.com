@@ -1,0 +1,26 @@
+{
+  "extends": "./tsconfig.base.json",
+  "include": [
+    "**/*",
+    "apps/web/**/.server/**/*",
+    "apps/web/**/.client/**/*",
+    "apps/web/.react-router/types/**/*",
+    "apps/web/node_modules/vite/client.d.ts"
+  ],
+  "exclude": [
+    "**/node_modules",
+    "**/build",
+    "**/coverage",
+    ".loops",
+    ".claude",
+    ".postgres",
+    "vitest.config.ts"
+  ],
+  "compilerOptions": {
+    "lib": ["DOM", "DOM.Iterable", "ES2022"],
+    "types": ["node"],
+    "jsx": "react-jsx",
+    "rootDirs": ["apps/web", "apps/web/.react-router/types"],
+    "paths": { "~/*": ["./apps/web/app/*"] }
+  }
+}

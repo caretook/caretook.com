@@ -1,5 +1,5 @@
 /**
- * Staging is public but must never be indexed (hosting slice 1). `APP_ENV`
+ * Staging is public but must never be indexed. `APP_ENV`
  * (`staging` | `production`; unset in dev, tests and check builds) is baked in
  * at build time (vite.config.ts's `envPrefix`), since each environment builds
  * separately and prerendered pages are files: what the build saw is what they say.

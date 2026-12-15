@@ -1,4 +1,5 @@
 import type { EntryMedication } from "./medicationEntries";
+import type { DeviceRow, medications } from "../sync/schema";
 import type { EntryFilters, LocalQuery } from "../timeline/timeline.sync";
 
 import { useMemo } from "react";
@@ -9,12 +10,7 @@ import { entryWindow, fromLocalTimestamp, historyWindow } from "../timeline/time
 // changes, and the Dose sheet's choices. Local reads for `useLiveQuery` and
 // loaders; the writes are `medications.ts`'s (`logDose`, `updateDose`).
 
-export type EntryMedicationRow = {
-  id: string;
-  name: string | null;
-  strength: string | null;
-  deleted_at: string | null;
-};
+export type EntryMedicationRow = DeviceRow<typeof medications, "id" | "name" | "strength" | "deleted_at">;
 
 /**
  * The medications the timeline's doses and changes name, deleted ones too (a
@@ -27,9 +23,10 @@ export const timelineMedicationsQuery = (
   filters: EntryFilters,
   limit: number,
   cutoff?: string,
+  before?: string | null,
 ): LocalQuery => {
   const window = cutoff
-    ? historyWindow(groupId, filters, limit, cutoff)
+    ? historyWindow(groupId, filters, limit, cutoff, before)
     : entryWindow(groupId, filters, limit);
   return {
     sql: `SELECT m.id, m.name, m.strength, m.deleted_at FROM medication m
@@ -59,8 +56,9 @@ export function useTimelineMedications(
   limit: number,
   cutoff?: string,
   initial: EntryMedicationRow[] = NO_ROWS,
+  before?: string | null,
 ) {
-  const query = timelineMedicationsQuery(groupId, filters, limit, cutoff);
+  const query = timelineMedicationsQuery(groupId, filters, limit, cutoff, before);
   const rows = useLiveQuery<EntryMedicationRow>(query.sql, query.params, initial);
   const medicationOf = useMemo(() => {
     const byId = new Map(rows.map((row) => [row.id, toEntryMedication(row)]));
@@ -69,11 +67,7 @@ export function useTimelineMedications(
   return { medicationOf, rows };
 }
 
-export type DoseChoiceRow = {
-  id: string;
-  name: string | null;
-  strength: string | null;
-  dose: string | null;
+export type DoseChoiceRow = DeviceRow<typeof medications, "id" | "name" | "strength" | "dose"> & {
   last_given: string | null;
 };
 
@@ -82,18 +76,23 @@ export type DoseChoice = { id: string; name: string; strength: string | null; do
 
 /**
  * The group's current medications (not deleted) for the Dose sheet: the
- * most recently given first, then the ones never given, each by name.
+ * most recently given first, then the ones never given, each by name. Each
+ * medication's last given dose comes from one pass over the group's given
+ * doses, never a pass per medication (B-313).
  */
 export const doseChoicesQuery = (groupId: string): LocalQuery => ({
-  sql: `SELECT m.id, m.name, m.strength, m.dose,
-               (SELECT MAX(e.occurred_at) FROM timeline_entry e
-                 WHERE e.group_id = m.group_id AND e.kind = 'dose' AND e.deleted_at IS NULL
-                   AND json_extract(e.details, '$.status') = 'given'
-                   AND json_extract(e.details, '$.medicationId') = m.id) AS last_given
+  sql: `SELECT m.id, m.name, m.strength, m.dose, g.last_given
         FROM medication m
+        LEFT JOIN (
+          SELECT json_extract(e.details, '$.medicationId') AS medication_id, MAX(e.occurred_at) AS last_given
+          FROM timeline_entry e
+          WHERE e.group_id = ? AND e.kind = 'dose' AND e.deleted_at IS NULL
+            AND json_extract(e.details, '$.status') = 'given'
+          GROUP BY medication_id
+        ) g ON g.medication_id = m.id
         WHERE m.group_id = ? AND m.deleted_at IS NULL AND m.status = 'current' AND m.name IS NOT NULL
-        ORDER BY last_given IS NULL, last_given DESC, m.name COLLATE NOCASE, m.id`,
-  params: [groupId],
+        ORDER BY g.last_given IS NULL, g.last_given DESC, m.name COLLATE NOCASE, m.id`,
+  params: [groupId, groupId],
 });
 
 export const toDoseChoices = (rows: DoseChoiceRow[]): DoseChoice[] =>

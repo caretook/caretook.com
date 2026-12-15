@@ -65,6 +65,17 @@ describe("entryActionItems", () => {
       expect(entryActionItems(kind, { canEdit: true, canPrepare: true })).not.toContain("prepare");
   });
 
+  it("gives notes and events Add people after Edit and before Prepare, and other kinds none", () => {
+    expect(
+      entryActionItems("event", { canEdit: true, canEditSeries: true, canAddPeople: true, canPrepare: true }),
+    ).toEqual(["editSeries", "addPeople", "prepare", "delete"]);
+    expect(entryActionItems("note", { canEdit: false, canAddPeople: true, canDelete: false })).toEqual([
+      "addPeople",
+    ]);
+    for (const kind of ["symptom", "vital", "dose", "medicationChange"] as const)
+      expect(entryActionItems(kind, { canEdit: true, canAddPeople: true })).not.toContain("addPeople");
+  });
+
   it("gives notes and events Print before Delete, and other kinds none", () => {
     expect(entryActionItems("note", { canEdit: true, canPrint: true })).toEqual(["print", "delete"]);
     expect(entryActionItems("event", { canEdit: false, canCancel: true, canPrint: true })).toEqual([
@@ -119,5 +130,33 @@ describe("entryActionItems, Remind me", () => {
   it("is never offered for other kinds or unless asked", () => {
     expect(entryActionItems("symptom", { canEdit: true, canRemind: true })).not.toContain("remind");
     expect(entryActionItems("event", { canEdit: false, canPrint: true })).not.toContain("remind");
+  });
+});
+
+describe("entryActionItems, Copy link", () => {
+  it("comes before Delete for writers, every kind", () => {
+    expect(entryActionItems("symptom", { canEdit: true, canCopyLink: true })).toEqual([
+      "edit",
+      "copyLink",
+      "delete",
+    ]);
+    expect(entryActionItems("note", { canEdit: false, canPrint: true, canCopyLink: true })).toEqual([
+      "print",
+      "copyLink",
+      "delete",
+    ]);
+  });
+
+  it("is a reader's too: after Print, or alone where their menu had nothing", () => {
+    expect(
+      entryActionItems("note", { canEdit: false, canPrint: true, canDelete: false, canCopyLink: true }),
+    ).toEqual(["print", "copyLink"]);
+    expect(entryActionItems("symptom", { canEdit: false, canDelete: false, canCopyLink: true })).toEqual([
+      "copyLink",
+    ]);
+  });
+
+  it("is never offered unless asked (Upcoming and the entry page)", () => {
+    expect(entryActionItems("event", { canEdit: false, canPrint: true })).not.toContain("copyLink");
   });
 });

@@ -1,0 +1,1087 @@
+# CI (test-gates): runs only when asked. `risa ci run <tier>` pushes a commit
+# to a `ci/<tier>/<name>` ref, and this workflow runs that commit's checks. No
+# pull request, no push to dev, staging or main, no schedule.
+#
+# The tier picks the jobs, each tier including the ones before it
+# (scripts/ci/tiers.mjs): static (with the build job: bundle budget, native build), unit,
+# integration, components, full (no job of its own), candidate (the browser suite on the
+# Docker stack), release (two more suite runs, each its own job since one job's limit holds one suite, and the component
+# tests and suite in the second zone, scripts/ci/zones.mjs). The last job writes the verdict and uploads it as the
+# `verdict` artifact, kept 7 days. A test step that fails reruns its failed files
+# once (scripts/ci/test-job.mjs), and a failed browser check likewise
+# (scripts/ci/browser-job.mjs); a quarantine step runs the quarantined tests and
+# can't fail the run. The unit and component test steps are timed (--time-gate):
+# each shows its seconds and verdict in its job summary, and an armed breach fails
+# it. A commit carrying .ci-narrowed.json runs only its files' jobs.
+#
+# Secrets: none. The test env is fictional and generated per job
+# (scripts/ci/env.mjs). The repo is public, so run logs are public.
+name: CI
+
+on:
+  push:
+    branches:
+      - "ci/**"
+
+permissions:
+  contents: read
+
+# A newer request for the same branch and tier cancels the older run.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  RISA_LEASES: "off"
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tier: ${{ steps.tier.outputs.tier }}
+      static: ${{ steps.tier.outputs.static }}
+      unit: ${{ steps.tier.outputs.unit }}
+      integration: ${{ steps.tier.outputs.integration }}
+      components: ${{ steps.tier.outputs.components }}
+      full: ${{ steps.tier.outputs.full }}
+      candidate: ${{ steps.tier.outputs.candidate }}
+      release: ${{ steps.tier.outputs.release }}
+      components2: ${{ steps.tier.outputs.components2 }}
+      unit2: ${{ steps.tier.outputs.unit2 }}
+      pg_password: ${{ steps.password.outputs.pg_password }}
+      chromium_image: ${{ steps.chromium-image.outputs.image }}
+    steps:
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - id: tier
+        name: Read the tier from the ref
+        env:
+          CI_REF: ${{ github.ref_name }}
+        run: node scripts/ci/tiers.mjs "$CI_REF" | tee -a "$GITHUB_OUTPUT"
+      # The throwaway Postgres's password, generated per run and fictional. Real
+      # password auth: the integration tests assert that Postgres refuses a login.
+      - id: password
+        name: Generate the database password
+        run: echo "pg_password=fictional-$(openssl rand -hex 16)" >> "$GITHUB_OUTPUT"
+      # The component jobs run in the Chromium image (.github/chromium-image/, built by
+      # chromium-image.yml) when anyone can pull it, and skip the install; an image not
+      # built yet (a Playwright bump's first run) gives an empty name, and they run on
+      # the runner and install as before. The browser jobs stay on the runner: their
+      # Docker stack's ports are the runner's localhost.
+      - id: chromium-image
+        name: Find the Chromium image
+        run: node scripts/ci/chromium-image.mjs available | tee -a "$GITHUB_OUTPUT"
+
+  static:
+    needs:
+      - plan
+    if: ${{ needs.plan.outputs.static == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      started: ${{ steps.started.outputs.started }}
+    steps:
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: setup
+        uses: ./.github/actions/setup
+      - id: env
+        name: Fictional env
+        run: node scripts/ci/env.mjs >> "$GITHUB_ENV"
+      - id: started
+        name: Setup finished
+        run: echo "started=true" >> "$GITHUB_OUTPUT"
+      - id: format
+        name: Format
+        run: pnpm format:check
+      - id: lint
+        name: Lint
+        if: ${{ !cancelled() }}
+        # Type-aware ESLint outgrew 6 GB (about 6.7 GB at its peak); Node's default is about 4 GB.
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
+        run: pnpm lint
+      - id: typecheck
+        name: Typecheck
+        if: ${{ !cancelled() }}
+        run: pnpm typecheck
+      - id: docs-budget
+        name: Docs budget (a warning)
+        if: ${{ !cancelled() }}
+        run: pnpm docs:budget
+      - id: check-areas
+        name: Check areas
+        if: ${{ !cancelled() }}
+        run: node scripts/project/check-areas.mjs lint
+
+  # Two shards (balanced by scripts/ci/shard-sequencer.mjs), each timed as its own
+  # unit measure; the first runs the quarantined tests, and a narrowed run only it.
+  unit-1:
+    needs:
+      - plan
+    if: ${{ needs.plan.outputs.unit == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      failures: ${{ steps.report.outputs.failures }}
+    steps:
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: setup
+        uses: ./.github/actions/setup
+      - id: env
+        name: Fictional env and a git identity for the tooling tests
+        run: |
+          node scripts/ci/env.mjs >> "$GITHUB_ENV"
+          git config --global user.name "CI"
+          git config --global user.email "ci@example.com"
+          git config --global init.defaultBranch main
+          git switch --create ci-run
+      - id: test
+        name: Unit tests
+        # The lease tests take real leases in their own temp directories.
+        env:
+          RISA_LEASES: ""
+        run: >-
+          node scripts/ci/test-job.mjs --time-gate --project data:unit --project web:unit --project notifications:unit
+          --project server:unit --project project:unit --project project:tooling --shard=1/2
+          --reporter=default --reporter=json --outputFile.json=ci-results/unit-1.json
+      - id: quarantine
+        name: Quarantined tests (can't fail the run)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        env:
+          RISA_LEASES: ""
+        run: >-
+          node scripts/ci/test-job.mjs --quarantine --project data:unit --project web:unit --project notifications:unit
+          --project server:unit --project project:unit --project project:tooling --reporter=default
+          --reporter=json --outputFile.json=ci-results/unit-1.json
+      - id: report
+        name: Report the failures
+        if: ${{ !cancelled() }}
+        run: node scripts/ci/verdict.mjs summarize ci-results/unit-1.json >> "$GITHUB_OUTPUT"
+      - id: jot
+        name: Jot's phrase rates (can't fail the run)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        # Past the job's own limit the job fails, so a hung fetch stops here first.
+        timeout-minutes: 4
+        env:
+          JOT_BASE: ${{ needs.plan.outputs.candidate == 'true' && 'staging' || 'dev' }}
+        run: pnpm test:jot --if-changed "$JOT_BASE"
+
+  unit-2:
+    needs:
+      - plan
+    if: ${{ needs.plan.outputs.unit2 == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      failures: ${{ steps.report.outputs.failures }}
+    steps:
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: setup
+        uses: ./.github/actions/setup
+      - id: env
+        name: Fictional env and a git identity for the tooling tests
+        run: |
+          node scripts/ci/env.mjs >> "$GITHUB_ENV"
+          git config --global user.name "CI"
+          git config --global user.email "ci@example.com"
+          git config --global init.defaultBranch main
+          git switch --create ci-run
+      - id: test
+        name: Unit tests
+        # The lease tests take real leases in their own temp directories.
+        env:
+          RISA_LEASES: ""
+        run: >-
+          node scripts/ci/test-job.mjs --time-gate --project data:unit --project web:unit --project notifications:unit
+          --project server:unit --project project:unit --project project:tooling --shard=2/2
+          --reporter=default --reporter=json --outputFile.json=ci-results/unit-2.json
+      - id: report
+        name: Report the failures
+        if: ${{ !cancelled() }}
+        run: node scripts/ci/verdict.mjs summarize ci-results/unit-2.json >> "$GITHUB_OUTPUT"
+
+  integration:
+    needs:
+      - plan
+    if: ${{ needs.plan.outputs.integration == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      failures: ${{ steps.report.outputs.failures }}
+    services:
+      postgres:
+        image: postgres:18.7-alpine
+        env:
+          POSTGRES_USER: caretook
+          POSTGRES_DB: caretook
+          POSTGRES_PASSWORD: ${{ needs.plan.outputs.pg_password }}
+        ports:
+          - "5435:5432"
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U caretook -d caretook"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    steps:
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: setup
+        uses: ./.github/actions/setup
+      - id: env
+        name: Fictional env and a git identity for the browser tooling test
+        env:
+          CI_PG_PASSWORD: ${{ needs.plan.outputs.pg_password }}
+        run: |
+          node scripts/ci/env.mjs >> "$GITHUB_ENV"
+          git config --global user.name "CI"
+          git config --global user.email "ci@example.com"
+          git config --global init.defaultBranch main
+          git switch --create ci-run
+      - id: test
+        name: Integration tests
+        run: >-
+          node scripts/ci/test-job.mjs --project integration --reporter=default
+          --reporter=json --outputFile.json=ci-results/integration.json
+      # Here, not in the unit job: it launches the real Playwright runner and
+      # shell scripts, and took most of that job's time.
+      - id: browser-tooling
+        name: Browser tooling test
+        if: ${{ !cancelled() }}
+        env:
+          RISA_LEASES: ""
+        run: >-
+          node scripts/ci/test-job.mjs --project tooling:browser
+          --reporter=default --reporter=json --outputFile.json=ci-results/browser-tooling.json
+      - id: quarantine
+        name: Quarantined tests (can't fail the run)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: >-
+          node scripts/ci/test-job.mjs --quarantine --project integration --reporter=default
+          --reporter=json --outputFile.json=ci-results/integration.json
+      - id: quarantine-browser
+        name: Quarantined tests (can't fail the run)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        env:
+          RISA_LEASES: ""
+        run: >-
+          node scripts/ci/test-job.mjs --quarantine --project tooling:browser
+          --reporter=default --reporter=json --outputFile.json=ci-results/browser-tooling.json
+      - id: report
+        name: Report the failures
+        if: ${{ !cancelled() }}
+        run: >-
+          node scripts/ci/verdict.mjs summarize ci-results/integration.json
+          ci-results/browser-tooling.json >> "$GITHUB_OUTPUT"
+
+  # Nine shards: one job took 13 minutes, past the 10-minute limit, and two ran 12–15
+  # once the second zone joined them (B-372); with four, three ran past the 300-second
+  # aim (test-time-gates-2) and the slowest past 330 s at runner pace (B-1037); with
+  # five, then six, the slowest ran past the 360-second cutoff on a slow runner (B-1230);
+  # with eight, three ran 360–377 s with every test passing (B-1446). So nine.
+  # Plain jobs, not a matrix, because a matrix's jobs share one set of outputs.
+  components-1:
+    needs:
+      - plan
+    if: ${{ needs.plan.outputs.components == 'true' }}
+    runs-on: ubuntu-latest
+    container: ${{ needs.plan.outputs.chromium_image }}
+    timeout-minutes: 20
+    outputs:
+      failures: ${{ steps.report.outputs.failures }}
+    steps:
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: setup
+        uses: ./.github/actions/setup
+      - id: env
+        name: Fictional env
+        run: node scripts/ci/env.mjs >> "$GITHUB_ENV"
+      - id: chromium
+        name: Install Chromium
+        if: ${{ needs.plan.outputs.chromium_image == '' }}
+        run: bash scripts/ci/install-chromium.sh
+      - id: test
+        name: Component tests (shard 1 of 9)
+        run: >-
+          node scripts/ci/test-job.mjs --time-gate --project web:components --project web:components:ny --shard=1/9
+          --reporter=default --reporter=json --outputFile.json=ci-results/components-1.json
+      - id: quarantine
+        name: Quarantined tests (can't fail the run)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: >-
+          node scripts/ci/test-job.mjs --quarantine --project web:components --reporter=default
+          --reporter=json --outputFile.json=ci-results/components-1.json
+      - id: report
+        name: Report the failures
+        if: ${{ !cancelled() }}
+        run: node scripts/ci/verdict.mjs summarize ci-results/components-1.json >> "$GITHUB_OUTPUT"
+
+  components-2:
+    needs:
+      - plan
+    if: ${{ needs.plan.outputs.components2 == 'true' }}
+    runs-on: ubuntu-latest
+    container: ${{ needs.plan.outputs.chromium_image }}
+    timeout-minutes: 20
+    outputs:
+      failures: ${{ steps.report.outputs.failures }}
+    steps:
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: setup
+        uses: ./.github/actions/setup
+      - id: env
+        name: Fictional env
+        run: node scripts/ci/env.mjs >> "$GITHUB_ENV"
+      - id: chromium
+        name: Install Chromium
+        if: ${{ needs.plan.outputs.chromium_image == '' }}
+        run: bash scripts/ci/install-chromium.sh
+      - id: test
+        name: Component tests (shard 2 of 9)
+        run: >-
+          node scripts/ci/test-job.mjs --time-gate --project web:components --project web:components:ny --shard=2/9
+          --reporter=default --reporter=json --outputFile.json=ci-results/components-2.json
+      - id: report
+        name: Report the failures
+        if: ${{ !cancelled() }}
+        run: node scripts/ci/verdict.mjs summarize ci-results/components-2.json >> "$GITHUB_OUTPUT"
+
+  components-3:
+    needs:
+      - plan
+    if: ${{ needs.plan.outputs.components2 == 'true' }}
+    runs-on: ubuntu-latest
+    container: ${{ needs.plan.outputs.chromium_image }}
+    timeout-minutes: 20
+    outputs:
+      failures: ${{ steps.report.outputs.failures }}
+    steps:
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: setup
+        uses: ./.github/actions/setup
+      - id: env
+        name: Fictional env
+        run: node scripts/ci/env.mjs >> "$GITHUB_ENV"
+      - id: chromium
+        name: Install Chromium
+        if: ${{ needs.plan.outputs.chromium_image == '' }}
+        run: bash scripts/ci/install-chromium.sh
+      - id: test
+        name: Component tests (shard 3 of 9)
+        run: >-
+          node scripts/ci/test-job.mjs --time-gate --project web:components --project web:components:ny --shard=3/9
+          --reporter=default --reporter=json --outputFile.json=ci-results/components-3.json
+      - id: report
+        name: Report the failures
+        if: ${{ !cancelled() }}
+        run: node scripts/ci/verdict.mjs summarize ci-results/components-3.json >> "$GITHUB_OUTPUT"
+
+  components-4:
+    needs:
+      - plan
+    if: ${{ needs.plan.outputs.components2 == 'true' }}
+    runs-on: ubuntu-latest
+    container: ${{ needs.plan.outputs.chromium_image }}
+    timeout-minutes: 20
+    outputs:
+      failures: ${{ steps.report.outputs.failures }}
+    steps:
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: setup
+        uses: ./.github/actions/setup
+      - id: env
+        name: Fictional env
+        run: node scripts/ci/env.mjs >> "$GITHUB_ENV"
+      - id: chromium
+        name: Install Chromium
+        if: ${{ needs.plan.outputs.chromium_image == '' }}
+        run: bash scripts/ci/install-chromium.sh
+      - id: test
+        name: Component tests (shard 4 of 9)
+        run: >-
+          node scripts/ci/test-job.mjs --time-gate --project web:components --project web:components:ny --shard=4/9
+          --reporter=default --reporter=json --outputFile.json=ci-results/components-4.json
+      - id: report
+        name: Report the failures
+        if: ${{ !cancelled() }}
+        run: node scripts/ci/verdict.mjs summarize ci-results/components-4.json >> "$GITHUB_OUTPUT"
+
+  components-5:
+    needs:
+      - plan
+    if: ${{ needs.plan.outputs.components2 == 'true' }}
+    runs-on: ubuntu-latest
+    container: ${{ needs.plan.outputs.chromium_image }}
+    timeout-minutes: 20
+    outputs:
+      failures: ${{ steps.report.outputs.failures }}
+    steps:
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: setup
+        uses: ./.github/actions/setup
+      - id: env
+        name: Fictional env
+        run: node scripts/ci/env.mjs >> "$GITHUB_ENV"
+      - id: chromium
+        name: Install Chromium
+        if: ${{ needs.plan.outputs.chromium_image == '' }}
+        run: bash scripts/ci/install-chromium.sh
+      - id: test
+        name: Component tests (shard 5 of 9)
+        run: >-
+          node scripts/ci/test-job.mjs --time-gate --project web:components --project web:components:ny --shard=5/9
+          --reporter=default --reporter=json --outputFile.json=ci-results/components-5.json
+      - id: report
+        name: Report the failures
+        if: ${{ !cancelled() }}
+        run: node scripts/ci/verdict.mjs summarize ci-results/components-5.json >> "$GITHUB_OUTPUT"
+
+  components-6:
+    needs:
+      - plan
+    if: ${{ needs.plan.outputs.components2 == 'true' }}
+    runs-on: ubuntu-latest
+    container: ${{ needs.plan.outputs.chromium_image }}
+    timeout-minutes: 20
+    outputs:
+      failures: ${{ steps.report.outputs.failures }}
+    steps:
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: setup
+        uses: ./.github/actions/setup
+      - id: env
+        name: Fictional env
+        run: node scripts/ci/env.mjs >> "$GITHUB_ENV"
+      - id: chromium
+        name: Install Chromium
+        if: ${{ needs.plan.outputs.chromium_image == '' }}
+        run: bash scripts/ci/install-chromium.sh
+      - id: test
+        name: Component tests (shard 6 of 9)
+        run: >-
+          node scripts/ci/test-job.mjs --time-gate --project web:components --project web:components:ny --shard=6/9
+          --reporter=default --reporter=json --outputFile.json=ci-results/components-6.json
+      - id: report
+        name: Report the failures
+        if: ${{ !cancelled() }}
+        run: node scripts/ci/verdict.mjs summarize ci-results/components-6.json >> "$GITHUB_OUTPUT"
+
+  components-7:
+    needs:
+      - plan
+    if: ${{ needs.plan.outputs.components2 == 'true' }}
+    runs-on: ubuntu-latest
+    container: ${{ needs.plan.outputs.chromium_image }}
+    timeout-minutes: 20
+    outputs:
+      failures: ${{ steps.report.outputs.failures }}
+    steps:
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: setup
+        uses: ./.github/actions/setup
+      - id: env
+        name: Fictional env
+        run: node scripts/ci/env.mjs >> "$GITHUB_ENV"
+      - id: chromium
+        name: Install Chromium
+        if: ${{ needs.plan.outputs.chromium_image == '' }}
+        run: bash scripts/ci/install-chromium.sh
+      - id: test
+        name: Component tests (shard 7 of 9)
+        run: >-
+          node scripts/ci/test-job.mjs --time-gate --project web:components --project web:components:ny --shard=7/9
+          --reporter=default --reporter=json --outputFile.json=ci-results/components-7.json
+      - id: report
+        name: Report the failures
+        if: ${{ !cancelled() }}
+        run: node scripts/ci/verdict.mjs summarize ci-results/components-7.json >> "$GITHUB_OUTPUT"
+
+  components-8:
+    needs:
+      - plan
+    if: ${{ needs.plan.outputs.components2 == 'true' }}
+    runs-on: ubuntu-latest
+    container: ${{ needs.plan.outputs.chromium_image }}
+    timeout-minutes: 20
+    outputs:
+      failures: ${{ steps.report.outputs.failures }}
+    steps:
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: setup
+        uses: ./.github/actions/setup
+      - id: env
+        name: Fictional env
+        run: node scripts/ci/env.mjs >> "$GITHUB_ENV"
+      - id: chromium
+        name: Install Chromium
+        if: ${{ needs.plan.outputs.chromium_image == '' }}
+        run: bash scripts/ci/install-chromium.sh
+      - id: test
+        name: Component tests (shard 8 of 9)
+        run: >-
+          node scripts/ci/test-job.mjs --time-gate --project web:components --project web:components:ny --shard=8/9
+          --reporter=default --reporter=json --outputFile.json=ci-results/components-8.json
+      - id: report
+        name: Report the failures
+        if: ${{ !cancelled() }}
+        run: node scripts/ci/verdict.mjs summarize ci-results/components-8.json >> "$GITHUB_OUTPUT"
+
+  components-9:
+    needs:
+      - plan
+    if: ${{ needs.plan.outputs.components2 == 'true' }}
+    runs-on: ubuntu-latest
+    container: ${{ needs.plan.outputs.chromium_image }}
+    timeout-minutes: 20
+    outputs:
+      failures: ${{ steps.report.outputs.failures }}
+    steps:
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: setup
+        uses: ./.github/actions/setup
+      - id: env
+        name: Fictional env
+        run: node scripts/ci/env.mjs >> "$GITHUB_ENV"
+      - id: chromium
+        name: Install Chromium
+        if: ${{ needs.plan.outputs.chromium_image == '' }}
+        run: bash scripts/ci/install-chromium.sh
+      - id: test
+        name: Component tests (shard 9 of 9)
+        run: >-
+          node scripts/ci/test-job.mjs --time-gate --project web:components --project web:components:ny --shard=9/9
+          --reporter=default --reporter=json --outputFile.json=ci-results/components-9.json
+      - id: report
+        name: Report the failures
+        if: ${{ !cancelled() }}
+        run: node scripts/ci/verdict.mjs summarize ci-results/components-9.json >> "$GITHUB_OUTPUT"
+
+  build:
+    needs:
+      - plan
+    # Every whole run; a narrowed run has no static tier.
+    if: ${{ needs.plan.outputs.static == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      started: ${{ steps.started.outputs.started }}
+    steps:
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: setup
+        uses: ./.github/actions/setup
+      - id: env
+        name: Fictional build env
+        run: node scripts/ci/env.mjs build >> "$GITHUB_ENV"
+      - id: started
+        name: Setup finished
+        run: echo "started=true" >> "$GITHUB_OUTPUT"
+      - id: budget
+        name: Web build and bundle budget
+        run: pnpm build:budget
+      - id: native
+        name: Native build
+        if: ${{ !cancelled() }}
+        run: pnpm build:native
+      # A production client must not carry the debug handles (B-341): the
+      # local database and the module hook (lib/sync/index.ts). The web client is
+      # the one `build:budget` built above, in its own directory.
+      - id: grep
+        name: No caretookSync in the built clients
+        if: ${{ !cancelled() }}
+        run: |
+          for dir in apps/web/build/budget/client apps/web/build/native/client; do
+            test -d "$dir" || { echo "no build at $dir"; exit 1; }
+            if grep -rlE "caretookSync|caretookModules" "$dir"; then
+              echo "a debug handle (caretookSync, caretookModules) is in the production client at $dir"
+              exit 1
+            fi
+          done
+
+  # The browser suite on the Docker stack, against a check build this job serves
+  # itself, through the plain runner (scripts/project/browser-run.sh, no lease). The checks' caps
+  # total about 26 minutes, and setup takes the rest of the limit.
+  browser:
+    needs:
+      - plan
+    if: ${{ needs.plan.outputs.candidate == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    outputs:
+      started: ${{ steps.started.outputs.started }}
+      failures: ${{ steps.report.outputs.failures }}
+    steps:
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: setup
+        uses: ./.github/actions/setup
+      - id: env
+        name: Fictional env
+        run: |
+          node scripts/ci/env.mjs browser >> "$GITHUB_ENV"
+          mkdir -p .loops
+      - id: chromium
+        name: Install Chromium
+        run: bash scripts/ci/install-chromium.sh
+      - id: stack
+        name: Start the Docker stack
+        run: pnpm datastore:up
+      - id: migrate
+        name: Migrate
+        run: pnpm datastore:migrate
+      - id: seed
+        name: Seed
+        run: pnpm datastore:seed
+      - id: build
+        name: Check build
+        run: pnpm --filter @caretook/web build
+      - id: serve
+        name: Serve the check build
+        run: |
+          cd apps/web
+          NODE_ENV=production nohup node --import ../../scripts/project/host-headers.mjs \
+            node_modules/@react-router/serve/bin.cjs build/web/server/index.js \
+            > ../../.ci-server.log 2>&1 < /dev/null &
+          for _ in $(seq 1 60); do
+            curl -fsS -o /dev/null "$BASE/sign-in" && exit 0
+            sleep 1
+          done
+          tail -n 50 ../../.ci-server.log
+          exit 1
+      - id: powersync
+        name: Fresh PowerSync start
+        run: pnpm datastore:powersync
+      - id: started
+        name: Setup finished
+        run: echo "started=true" >> "$GITHUB_OUTPUT"
+      - id: suite
+        name: Browser suite
+        # Runs the suite's checks through the plain runner, then reruns each failed check once.
+        run: node scripts/ci/browser-job.mjs
+      - id: report
+        name: Report each check's result
+        if: ${{ !cancelled() && steps.started.outcome == 'success' }}
+        run: node scripts/ci/browser-job.mjs report >> "$GITHUB_OUTPUT"
+      - id: logs
+        name: Server and PowerSync logs
+        if: ${{ failure() }}
+        run: |
+          tail -n 100 .ci-server.log || true
+          docker compose logs --tail 100 powersync || true
+
+  # Suite run 2 of 3 on `release`: the browser job's steps, on its own runner and limit.
+  browser-2:
+    needs:
+      - plan
+    if: ${{ needs.plan.outputs.release == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    outputs:
+      started: ${{ steps.started.outputs.started }}
+      failures: ${{ steps.report.outputs.failures }}
+    steps:
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: setup
+        uses: ./.github/actions/setup
+      - id: env
+        name: Fictional env
+        run: |
+          node scripts/ci/env.mjs browser >> "$GITHUB_ENV"
+          mkdir -p .loops
+      - id: chromium
+        name: Install Chromium
+        run: bash scripts/ci/install-chromium.sh
+      - id: stack
+        name: Start the Docker stack
+        run: pnpm datastore:up
+      - id: migrate
+        name: Migrate
+        run: pnpm datastore:migrate
+      - id: seed
+        name: Seed
+        run: pnpm datastore:seed
+      - id: build
+        name: Check build
+        run: pnpm --filter @caretook/web build
+      - id: serve
+        name: Serve the check build
+        run: |
+          cd apps/web
+          NODE_ENV=production nohup node --import ../../scripts/project/host-headers.mjs \
+            node_modules/@react-router/serve/bin.cjs build/web/server/index.js \
+            > ../../.ci-server.log 2>&1 < /dev/null &
+          for _ in $(seq 1 60); do
+            curl -fsS -o /dev/null "$BASE/sign-in" && exit 0
+            sleep 1
+          done
+          tail -n 50 ../../.ci-server.log
+          exit 1
+      - id: powersync
+        name: Fresh PowerSync start
+        run: pnpm datastore:powersync
+      - id: started
+        name: Setup finished
+        run: echo "started=true" >> "$GITHUB_OUTPUT"
+      - id: suite
+        name: Browser suite
+        # Runs the suite's checks through the plain runner, then reruns each failed check once.
+        run: node scripts/ci/browser-job.mjs
+      - id: report
+        name: Report each check's result
+        if: ${{ !cancelled() && steps.started.outcome == 'success' }}
+        run: node scripts/ci/browser-job.mjs report >> "$GITHUB_OUTPUT"
+      - id: logs
+        name: Server and PowerSync logs
+        if: ${{ failure() }}
+        run: |
+          tail -n 100 .ci-server.log || true
+          docker compose logs --tail 100 powersync || true
+
+  # Suite run 3 of 3 on `release`: the browser job's steps, on its own runner and limit.
+  browser-3:
+    needs:
+      - plan
+    if: ${{ needs.plan.outputs.release == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    outputs:
+      started: ${{ steps.started.outputs.started }}
+      failures: ${{ steps.report.outputs.failures }}
+    steps:
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: setup
+        uses: ./.github/actions/setup
+      - id: env
+        name: Fictional env
+        run: |
+          node scripts/ci/env.mjs browser >> "$GITHUB_ENV"
+          mkdir -p .loops
+      - id: chromium
+        name: Install Chromium
+        run: bash scripts/ci/install-chromium.sh
+      - id: stack
+        name: Start the Docker stack
+        run: pnpm datastore:up
+      - id: migrate
+        name: Migrate
+        run: pnpm datastore:migrate
+      - id: seed
+        name: Seed
+        run: pnpm datastore:seed
+      - id: build
+        name: Check build
+        run: pnpm --filter @caretook/web build
+      - id: serve
+        name: Serve the check build
+        run: |
+          cd apps/web
+          NODE_ENV=production nohup node --import ../../scripts/project/host-headers.mjs \
+            node_modules/@react-router/serve/bin.cjs build/web/server/index.js \
+            > ../../.ci-server.log 2>&1 < /dev/null &
+          for _ in $(seq 1 60); do
+            curl -fsS -o /dev/null "$BASE/sign-in" && exit 0
+            sleep 1
+          done
+          tail -n 50 ../../.ci-server.log
+          exit 1
+      - id: powersync
+        name: Fresh PowerSync start
+        run: pnpm datastore:powersync
+      - id: started
+        name: Setup finished
+        run: echo "started=true" >> "$GITHUB_OUTPUT"
+      - id: suite
+        name: Browser suite
+        # Runs the suite's checks through the plain runner, then reruns each failed check once.
+        run: node scripts/ci/browser-job.mjs
+      - id: report
+        name: Report each check's result
+        if: ${{ !cancelled() && steps.started.outcome == 'success' }}
+        run: node scripts/ci/browser-job.mjs report >> "$GITHUB_OUTPUT"
+      - id: logs
+        name: Server and PowerSync logs
+        if: ${{ failure() }}
+        run: |
+          tail -n 100 .ci-server.log || true
+          docker compose logs --tail 100 powersync || true
+
+  # The second zone. Its setting (scripts/ci/zones.mjs) decides whether a failure counts.
+  zone-browser:
+    needs:
+      - plan
+    if: ${{ needs.plan.outputs.release == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    outputs:
+      started: ${{ steps.started.outputs.started }}
+      failures: ${{ steps.report.outputs.failures }}
+    steps:
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: setup
+        uses: ./.github/actions/setup
+      - id: env
+        name: Fictional env
+        run: |
+          node scripts/ci/env.mjs browser >> "$GITHUB_ENV"
+          node scripts/ci/env.mjs zone >> "$GITHUB_ENV"
+          mkdir -p .loops
+      - id: chromium
+        name: Install Chromium
+        run: bash scripts/ci/install-chromium.sh
+      - id: stack
+        name: Start the Docker stack
+        run: pnpm datastore:up
+      - id: migrate
+        name: Migrate
+        run: pnpm datastore:migrate
+      - id: seed
+        name: Seed
+        run: pnpm datastore:seed
+      - id: build
+        name: Check build
+        run: pnpm --filter @caretook/web build
+      - id: serve
+        name: Serve the check build
+        run: |
+          cd apps/web
+          NODE_ENV=production nohup node --import ../../scripts/project/host-headers.mjs \
+            node_modules/@react-router/serve/bin.cjs build/web/server/index.js \
+            > ../../.ci-server.log 2>&1 < /dev/null &
+          for _ in $(seq 1 60); do
+            curl -fsS -o /dev/null "$BASE/sign-in" && exit 0
+            sleep 1
+          done
+          tail -n 50 ../../.ci-server.log
+          exit 1
+      - id: powersync
+        name: Fresh PowerSync start
+        run: pnpm datastore:powersync
+      - id: started
+        name: Setup finished
+        run: echo "started=true" >> "$GITHUB_OUTPUT"
+      - id: suite
+        name: Browser suite
+        # Runs the suite's checks through the plain runner, then reruns each failed check once.
+        run: node scripts/ci/browser-job.mjs
+      - id: report
+        name: Report each check's result
+        if: ${{ !cancelled() && steps.started.outcome == 'success' }}
+        run: node scripts/ci/browser-job.mjs report >> "$GITHUB_OUTPUT"
+      - id: logs
+        name: Server and PowerSync logs
+        if: ${{ failure() }}
+        run: |
+          tail -n 100 .ci-server.log || true
+          docker compose logs --tail 100 powersync || true
+
+  zone-components-1:
+    needs:
+      - plan
+    if: ${{ needs.plan.outputs.release == 'true' }}
+    runs-on: ubuntu-latest
+    container: ${{ needs.plan.outputs.chromium_image }}
+    timeout-minutes: 20
+    outputs:
+      failures: ${{ steps.report.outputs.failures }}
+    steps:
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: setup
+        uses: ./.github/actions/setup
+      - id: env
+        name: Fictional env
+        run: |
+          node scripts/ci/env.mjs >> "$GITHUB_ENV"
+          node scripts/ci/env.mjs zone >> "$GITHUB_ENV"
+      - id: chromium
+        name: Install Chromium
+        if: ${{ needs.plan.outputs.chromium_image == '' }}
+        run: bash scripts/ci/install-chromium.sh
+      - id: test
+        name: Component tests in the second zone (shard 1 of 2)
+        run: >-
+          node scripts/ci/test-job.mjs --project web:components --shard=1/2 --reporter=default
+          --reporter=json --outputFile.json=ci-results/zone-components-1.json
+      - id: report
+        name: Report the failures
+        if: ${{ !cancelled() }}
+        run: node scripts/ci/verdict.mjs summarize ci-results/zone-components-1.json >> "$GITHUB_OUTPUT"
+
+  zone-components-2:
+    needs:
+      - plan
+    if: ${{ needs.plan.outputs.release == 'true' }}
+    runs-on: ubuntu-latest
+    container: ${{ needs.plan.outputs.chromium_image }}
+    timeout-minutes: 20
+    outputs:
+      failures: ${{ steps.report.outputs.failures }}
+    steps:
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: setup
+        uses: ./.github/actions/setup
+      - id: env
+        name: Fictional env
+        run: |
+          node scripts/ci/env.mjs >> "$GITHUB_ENV"
+          node scripts/ci/env.mjs zone >> "$GITHUB_ENV"
+      - id: chromium
+        name: Install Chromium
+        if: ${{ needs.plan.outputs.chromium_image == '' }}
+        run: bash scripts/ci/install-chromium.sh
+      - id: test
+        name: Component tests in the second zone (shard 2 of 2)
+        run: >-
+          node scripts/ci/test-job.mjs --project web:components --shard=2/2 --reporter=default
+          --reporter=json --outputFile.json=ci-results/zone-components-2.json
+      - id: report
+        name: Report the failures
+        if: ${{ !cancelled() }}
+        run: node scripts/ci/verdict.mjs summarize ci-results/zone-components-2.json >> "$GITHUB_OUTPUT"
+
+  verdict:
+    needs:
+      - plan
+      - static
+      - unit-1
+      - unit-2
+      - integration
+      - components-1
+      - components-2
+      - components-3
+      - components-4
+      - components-5
+      - components-6
+      - components-7
+      - components-8
+      - components-9
+      - build
+      - browser
+      - browser-2
+      - browser-3
+      - zone-components-1
+      - zone-components-2
+      - zone-browser
+    # Not on a cancelled run: no artifact reads as unknown on the Mac.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - id: write
+        name: Write the verdict
+        env:
+          CI_NEEDS: ${{ toJSON(needs) }}
+          CI_TIER: ${{ needs.plan.outputs.tier }}
+          CI_COMMIT: ${{ github.sha }}
+          CI_RUN_ID: ${{ github.run_id }}
+        run: node scripts/ci/verdict.mjs write ci-results/verdict.json
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verdict
+          path: ci-results/verdict.json
+          # A rerun of the failed jobs writes a new verdict over the old one.
+          overwrite: true
+          retention-days: 7
+          if-no-files-found: error

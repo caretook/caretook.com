@@ -1,36 +1,18 @@
-import type { Medication } from "../../db";
-import type { Filter, QuerySelectArgs } from "../base/queryHelpers";
+import type { Medication, Tx } from "../../db";
+import type { QuerySelectArgs } from "../base/queryHelpers";
 
-import { sql } from "drizzle-orm";
-import { SYSTEM_USER } from "../../constants";
-import { dbMayFail, txOrDb } from "../../db";
+import { eq, sql } from "drizzle-orm";
+import { dbMayFail } from "../../db";
 import { medicationSchema } from "../../db/schema";
-import { isError, newError } from "../../errors";
-import * as baseModel from "../base";
-import { generateQueryWhere, isFilterEmpty } from "../base/queryHelpers";
+import { isError } from "../../errors";
+import { softDeleteFunctions } from "../base/softDeleteModel";
+
+export type { IncludeDeleted } from "../base/softDeleteModel";
 
 export const schemaName = "medicationSchema";
 type K = typeof schemaName;
 
 export const dbToModel = (row: Medication) => row;
-
-const base = baseModel.getFunctions({ schemaName, dbToModel });
-
-/** Soft-deleted medications are hidden unless a read asks for them. */
-export type IncludeDeleted = { includeDeleted?: boolean };
-
-const live = (filter: Filter<K> | undefined, opts: IncludeDeleted = {}): Filter<K> | undefined =>
-  opts.includeDeleted ? filter : { ...filter, deletedAt: { type: "isNull" } };
-
-// ---------------------------------------------------------------------------
-// Reads
-// ---------------------------------------------------------------------------
-
-export const get = (args: QuerySelectArgs<K> & IncludeDeleted) =>
-  base.get({ ...args, filter: live(args.filter, args) });
-
-export const getById = (id: string, args: Omit<QuerySelectArgs<K>, "filter"> & IncludeDeleted) =>
-  get({ ...args, filter: { id: { type: "eq", value: id } } });
 
 /** By name. `medicationService.list` puts current ones first. */
 export const NAME_ORDER = [
@@ -38,43 +20,50 @@ export const NAME_ORDER = [
   { field: "id", direction: "asc" },
 ] as const satisfies QuerySelectArgs<K>["orderBy"];
 
-export const list = (args: QuerySelectArgs<K> & IncludeDeleted) =>
-  base.list({ ...args, filter: live(args.filter, args), orderBy: args.orderBy ?? [...NAME_ORDER] });
-
-// ---------------------------------------------------------------------------
-// Writes. Writes go through medicationService, which validates content,
-// checks the prescriber and pharmacy, and writes the timeline's change entry.
-// ---------------------------------------------------------------------------
-
-export const { create } = base;
-
-/** Deleted medications can't be edited. */
-export const update = (args: Parameters<typeof base.update>[0]) =>
-  base.update({ ...args, filter: live(args.filter) });
+// Soft-deleted medications are hidden unless a read asks for them, and can't be
+// edited; `remove` sets `deletedAt`, so the doses and changes already on the
+// timeline can still show the medication's name. Writes go through
+// medicationService, which validates content, checks the prescriber and
+// pharmacy, and writes the timeline's change entry. `restoreOwnDelete` is the
+// Undo of the actor's own delete (`medicationService.restoreOwn`).
+export const { get, getById, list, create, update, remove, restoreOwnDelete, lockForRestore } =
+  softDeleteFunctions({
+    schemaName,
+    dbToModel,
+    defaultOrder: NAME_ORDER,
+  });
 
 /**
- * Soft delete: sets `deletedAt`, checked against the table's **delete**
- * permission. The row stays so the deletion syncs, and the doses and changes
- * already on the timeline can still show the medication's name.
+ * How far back a device's add time may date a medication: a device keeps
+ * unsent changes about 30 days (the web app's `KEPT_COPY_LIMIT_MS`), so an
+ * add time older than that is a wrong clock, not a late upload.
  */
-export const remove = async (args: QuerySelectArgs<K>) => {
-  if (isFilterEmpty(args.filter)) return newError({ code: "baseModel:noFilter" });
+export const ADDED_AT_MAX_AGE_DAYS = 30;
 
-  const where = generateQueryWhere(schemaName, "delete", { ...args, filter: live(args.filter) });
-  if (isError(where)) return where;
-
+/**
+ * Date medication `id` as made at `at` (ISO 8601), when that is earlier than
+ * its `created_at`: the moment a device added it, which an offline add
+ * uploads later. With `maxAgeDays`, never more than that before its
+ * `created_at`, so a device clock set far back can't date it years ago and
+ * make every slot since due. `medicationService.create` is its only caller.
+ */
+export const stampAddedAt = async (id: string, at: string, tx: Tx, maxAgeDays: number | null = null) => {
   const t = medicationSchema;
+  const added = sql`least(${t.createdAt}, ${at}::timestamptz)`;
   const res = await dbMayFail(
     () =>
-      txOrDb(args.tx)
+      tx
         .update(t)
-        .set({ deletedAt: sql`now()`, updatedBy: args.authUser?.id ?? SYSTEM_USER.id })
-        .where(where)
-        .returning({ id: t.id }),
-    "medicationModel:remove",
+        .set({
+          createdAt:
+            maxAgeDays === null
+              ? added
+              : sql`greatest(${added}, ${t.createdAt} - make_interval(days => ${maxAgeDays}))`,
+        })
+        .where(eq(t.id, id))
+        .returning({ createdAt: t.createdAt }),
+    "medicationModel:stampAddedAt",
   );
   if (isError(res)) return res;
-  if (!res.length) return newError({ code: "baseModel:remove:nothingRemoved" });
-
-  return { ids: res.map((r) => r.id) };
+  return res[0]?.createdAt ?? null;
 };

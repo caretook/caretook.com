@@ -1,6 +1,6 @@
 import type { AppError } from "../errors";
 
-// The Google Calendar client (appointments-2, slice 7): the one seam between
+// The Google Calendar client: the one seam between
 // Caretook and Google. `realGoogleCalendar` (real.ts) is over
 // `@googleapis/calendar` and `google-auth-library`; `fakeGoogleCalendar`
 // (fake.ts) is in memory, for tests, and can play a member editing in Google.
@@ -9,10 +9,10 @@ import type { AppError } from "../errors";
 
 /**
  * The narrowest scope that covers what we do: make our own secondary
- * calendar, and create, change, delete and list (with a sync token) events
- * in it. Google's reference lists `calendar.app.created` for
- * calendars.insert and events.insert, update, delete and list (checked
- * 2026-11-20); it never sees the member's other calendars.
+ * calendar, delete it, and create, change, delete and list (with a sync
+ * token) events in it. Google's reference lists `calendar.app.created` for
+ * calendars.insert and delete and events.insert, update, delete and list
+ * (checked 2026-12-01); it never sees the member's other calendars.
  */
 export const GOOGLE_CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.app.created";
 
@@ -36,7 +36,7 @@ export type GoogleEventInput = {
   privateProperties: Record<string, string>;
 };
 
-/** An event as Google holds it (what `listChanges` gives; slice 9 reads these). */
+/** An event as Google holds it (what `listChanges` gives; the pull reads these). */
 export type GoogleEvent = {
   id: string;
   etag: string;
@@ -49,6 +49,8 @@ export type GoogleEvent = {
   end: GoogleEventTime | null;
   privateProperties: Record<string, string>;
   updated: string;
+  /** An instance of an event that repeats in Google (it has a recurring event id). */
+  recurring: boolean;
 };
 
 export type GoogleChanges =
@@ -57,6 +59,8 @@ export type GoogleChanges =
 /** Calls made with one member's access (a refreshed token). */
 export type GoogleCalendarSession = {
   createCalendar: (args: { summary: string; timeZone: string }) => Promise<{ id: string } | AppError>;
+  /** Delete a calendar we made, with its events; one already gone, or not this account's, counts as deleted. */
+  deleteCalendar: (calendarId: string) => Promise<true | AppError>;
   /** Create or replace the event with `event.id` (a deleted one comes back). */
   upsertEvent: (
     calendarId: string,
@@ -66,6 +70,12 @@ export type GoogleCalendarSession = {
   deleteEvent: (calendarId: string, eventId: string) => Promise<true | AppError>;
   /** The events changed since `syncToken` (every event with none), or that a full sync is needed. */
   listChanges: (calendarId: string, syncToken: string | null) => Promise<GoogleChanges | AppError>;
+  /**
+   * The live events between two times, repeats expanded into instances: those
+   * ending after `from` and starting before `to`, as Google's `timeMin` and
+   * `timeMax` bound them. Never reads or gives a sync token.
+   */
+  listWindow: (calendarId: string, from: Date, to: Date) => Promise<GoogleEvent[] | AppError>;
 };
 
 export type GoogleCalendarClient = {

@@ -1,52 +1,74 @@
 import type {
   DoseDetails,
   DoseInput,
+  DueDosesInput,
   MedicationChangeDetails,
   MedicationContent,
   MedicationContentInput,
   MedicationSchedule,
   MedicationStatus,
   MedicationUpdateInput,
+  PassLike,
 } from "@caretook/data/schema";
-import type { ActionResult } from "../core/api";
+import type { KeptSummary } from "@caretook/data/domain";
+import type { ActionResult, Refusal } from "../core/api";
 import type { SyncDb } from "../sync/index";
-import type { ProviderRow } from "../providers/providers.sync";
+import type { Filled } from "../sync/deviceRow";
+import type { careRecipients, DeviceRow, medicationPasses } from "../sync/schema";
 import type { EntryRow, LocalQuery } from "../timeline/timeline.sync";
 
 import {
   BAD_PHARMACY_ISSUE,
   BAD_PRESCRIBER_ISSUE,
   doseDetailsZSchema,
+  doseSlotIdFor,
+  intervalPassMixIssue,
   isPharmacyType,
   isPrescriberType,
   MEDICATION_FORMS,
   MEDICATION_STATUSES,
   MEDICATION_STOP_REASONS,
-  MEDICATION_TYPES,
   medicationChange,
   medicationChangeDetailsZSchema,
   medicationChangeId,
   medicationContentOf,
   medicationContentZSchema,
+  medicationTitle,
   medicationFormContentZSchema,
   medicationUpdateZSchema,
   parseMedicationSchedule,
   schedulePassIds,
+  scheduleWithPasses,
+  slotIdReach,
   timelineEntryContentZSchema,
   withoutPass,
 } from "@caretook/data/schema";
-import { eq } from "drizzle-orm";
-import { dayInZone } from "../core/zonedDay";
-import { newProviderRow } from "../providers/providers.sync";
-import { medications, noteDocuments, providers, timelineEntries } from "../sync/schema";
 import {
+  MEDICATION_TYPES,
+  dayInZone,
+  startedEntryTime,
+  keptSummariesMetadata,
+  scrubEntryDetails,
+  scrubbedColumns,
+} from "@caretook/data/domain";
+import { and, eq, isNull, sql } from "drizzle-orm";
+import { changedColumns } from "../core/changedColumns";
+import { newProviderRow } from "../providers/providers.sync";
+import { medications, noteDocuments, noteUpdates, providers, timelineEntries } from "../sync/schema";
+import { refuse, invalid } from "../core/api";
+import { blankNames } from "../timeline/entryMemberNames.sync";
+import { toPassTiming } from "./passTiming";
+import { loadDueDoses, toDueDosesInput } from "./dueDoses.sync";
+import { namedSlotId } from "../assistant/doseSlotWritten";
+import {
+  canWrite,
   forbidden,
   fromLocalTimestamp,
-  groupFor,
   nowTimestamp,
   readRows,
   toLocalTimestamp,
-  WRITER_ROLES,
+  mayChangeEntry,
+  mayLog,
 } from "../timeline/timeline.sync";
 
 // The medication list, doses and medication changes on this device: local
@@ -64,35 +86,7 @@ import {
 // Rows
 // ---------------------------------------------------------------------------
 
-export type MedicationRow = {
-  id: string;
-  group_id: string | null;
-  recipient_id: string | null;
-  name: string | null;
-  strength: string | null;
-  form: string | null;
-  dose: string | null;
-  directions: string | null;
-  reason: string | null;
-  schedule: string | null;
-  status: string | null;
-  started_on: string | null;
-  stopped_on: string | null;
-  stop_reason: string | null;
-  stop_note: string | null;
-  prescriber_id: string | null;
-  pharmacy_id: string | null;
-  last_filled_on: string | null;
-  quantity: string | null;
-  refills_left: number | null;
-  rx_number: string | null;
-  type: string | null;
-  deleted_at: string | null;
-  created_at: string | null;
-  updated_at: string | null;
-  created_by: string | null;
-  updated_by: string | null;
-};
+export type MedicationRow = DeviceRow<typeof medications>;
 
 export type LocalMedication = MedicationContent & {
   id: string;
@@ -273,7 +267,9 @@ export const groupDosesQuery = (groupId: string, from: string | Date, to: string
   params: [groupId, toLocalTimestamp(from), toLocalTimestamp(to)],
 });
 
-export type MedicationNameRow = { name: string; last_used: string | null };
+export type MedicationNameRow = Filled<DeviceRow<typeof medications, "name">, "name"> & {
+  last_used: string | null;
+};
 
 /**
  * Every name the group has used (any status, deleted ones left out), most
@@ -288,14 +284,10 @@ export const medicationNamesQuery = (groupId: string): LocalQuery => ({
   params: [groupId],
 });
 
-export type RecipientRow = {
-  id: string;
-  group_id: string | null;
-  name: string | null;
-  preferred_name: string | null;
-  time_zone: string | null;
-  date_of_birth: string | null;
-};
+export type RecipientRow = DeviceRow<
+  typeof careRecipients,
+  "id" | "group_id" | "name" | "preferred_name" | "time_zone" | "date_of_birth"
+>;
 
 /** The group's care recipient, with the time zone schedule times are in and the date of birth. */
 export const recipientQuery = (groupId: string): LocalQuery => ({
@@ -307,27 +299,11 @@ export const recipientQuery = (groupId: string): LocalQuery => ({
 // Days in the recipient's zone
 // ---------------------------------------------------------------------------
 
-// The recipient's day (`dayInZone`) and its `[from, to)` moments for
-// `groupDosesQuery` (`dayBounds`), DST-safe: see `lib/core/zonedDay.ts`.
-export { dayBounds, dayInZone } from "../core/zonedDay";
-
 // ---------------------------------------------------------------------------
 // Writes
 // ---------------------------------------------------------------------------
 
-type Refusal = Extract<ActionResult, { ok: false }>;
 export type MedicationWriteResult = { ok: true; id: string } | Refusal;
-
-const refuse = (error: string, issues: Refusal["issues"] = []): Refusal => ({ ok: false, error, issues });
-
-const invalid = (
-  error: { issues: { path: PropertyKey[]; message: string }[] },
-  what = "The medication is invalid",
-): Refusal =>
-  refuse(
-    what,
-    error.issues.map(({ path, message }) => ({ path: path.map(String).join("."), message })),
-  );
 
 const medicationMissing = refuse("That medication is gone. It may have been deleted.");
 const doseMissing = refuse("That entry is gone. It may have been deleted.");
@@ -335,11 +311,6 @@ const badPrescriber = refuse("The prescriber must be a clinician or practice in 
   { ...BAD_PRESCRIBER_ISSUE },
 ]);
 const badPharmacy = refuse("The pharmacy must be a pharmacy in this care group", [{ ...BAD_PHARMACY_ISSUE }]);
-
-const canWrite = async (db: SyncDb, groupId: string) => {
-  const group = await groupFor(db, groupId);
-  return !!group?.role && WRITER_ROLES.includes(group.role);
-};
 
 const localMedication = async (db: SyncDb, id: string) => {
   const [row] = await readRows<MedicationRow>(db, medicationQuery(id));
@@ -358,7 +329,7 @@ const recipientOf = async (db: SyncDb, groupId: string) => {
 
 /** A live provider of an allowed type in the group (see `medicationService`'s `checkProviders`). */
 const providerOk = async (db: SyncDb, groupId: string, id: string, allowed: (type: string) => boolean) => {
-  const [row] = await readRows<Pick<ProviderRow, "group_id" | "type" | "deleted_at">>(db, {
+  const [row] = await readRows<DeviceRow<typeof providers, "group_id" | "type" | "deleted_at">>(db, {
     sql: "SELECT group_id, type, deleted_at FROM provider WHERE id = ?",
     params: [id],
   });
@@ -387,30 +358,43 @@ const checkProviders = async (
   return null;
 };
 
-const badPass = refuse("Choose passes in this care group", [
-  { path: "schedule", message: "Choose passes in this care group" },
+const badPass = refuse("Choose med times in this care group", [
+  { path: "schedule", message: "Choose med times in this care group" },
 ]);
 
 /**
  * The schedule's passes must be the group's (see `medicationService`'s
  * `checkPasses`). One deleted since this form opened becomes a time of its
- * own, as the pass's deletion made every other medication's.
+ * own (an interval one's, the medication's own rule), as the pass's deletion
+ * made every other medication's. A live interval one can't be beside another
+ * slot, unless it already was in `stored`, the schedule being replaced.
  */
 const checkPasses = async (
   db: SyncDb,
   groupId: string,
   schedule: MedicationSchedule,
+  stored: MedicationSchedule | null = null,
 ): Promise<MedicationSchedule | Refusal> => {
-  let checked = schedule;
+  const passes: Omit<PassLike, "sortOrder">[] = [];
   for (const passId of schedulePassIds(schedule)) {
-    const [row] = await readRows<{ group_id: string | null; time: string | null; deleted_at: string | null }>(
-      db,
-      { sql: "SELECT group_id, time, deleted_at FROM medication_pass WHERE id = ?", params: [passId] },
-    );
+    const [row] = await readRows<
+      DeviceRow<typeof medicationPasses, "group_id" | "name" | "time" | "timing" | "deleted_at">
+    >(db, {
+      sql: "SELECT group_id, name, time, timing, deleted_at FROM medication_pass WHERE id = ?",
+      params: [passId],
+    });
     if (!row?.time || row.group_id !== groupId) return badPass;
-    if (row.deleted_at) checked = withoutPass(checked, { id: passId, time: row.time });
+    passes.push({
+      id: passId,
+      name: row.name ?? "",
+      time: row.time,
+      timing: toPassTiming(row.timing),
+      deletedAt: row.deleted_at,
+    });
   }
-  return checked;
+  const mix = intervalPassMixIssue(schedule, passes, stored);
+  if (mix) return refuse(mix.message, [mix]);
+  return passes.filter((p) => p.deletedAt).reduce<MedicationSchedule>(withoutPass, schedule);
 };
 
 /**
@@ -536,7 +520,11 @@ const medicationRows = (content: MedicationContent, ctx: NewMedicationContext) =
     updatedBy: ctx.userId,
   };
   const entry = changeEntryRow(ctx.userId, medication, null, content, ctx.now, ctx.recipient.timeZone);
-  return { medication, entry };
+  // Dated the day it started when that was before today, as the server dates it; its id stays the add's.
+  const occurredAt = toLocalTimestamp(
+    startedEntryTime(content, fromLocalTimestamp(ctx.now), ctx.recipient.timeZone),
+  );
+  return { medication, entry: entry && { ...entry, occurredAt } };
 };
 
 /** A medication's row and its "started" entry, validated: what `createMedication` writes. */
@@ -551,7 +539,7 @@ export const newMedicationRows = async (
   const recipient = await recipientOf(db, groupId);
   if (!recipient) return refuse("This care group has no care recipient yet");
   const parsed = contentSchema(opts).safeParse(input);
-  if (!parsed.success) return invalid(parsed.error);
+  if (!parsed.success) return invalid("The medication is invalid", parsed.error);
   const badProviders = await checkProviders(db, groupId, parsed.data, added);
   if (badProviders) return badProviders;
   const schedule = await checkPasses(db, groupId, parsed.data.schedule);
@@ -597,7 +585,8 @@ export const createMedication = async (
  * group and recipient are fixed; the merged medication must be valid. A stop,
  * a restart or an edit to a tracked field writes its change entry in the
  * same transaction, and a prescriber or pharmacy added with the edit goes in
- * it first.
+ * it first. Only the columns that changed are written (the schedule compared
+ * as JSON), so an edit that changes nothing queues nothing.
  */
 export const updateMedication = async (
   db: SyncDb,
@@ -611,7 +600,7 @@ export const updateMedication = async (
   if (!(await canWrite(db, existing.groupId))) return forbidden as Refusal;
 
   const shape = medicationUpdateZSchema.safeParse(patch);
-  if (!shape.success) return invalid(shape.error);
+  if (!shape.success) return invalid("The medication is invalid", shape.error);
   const added = await newProviderRows(db, existing.groupId, newProviders);
   if ("ok" in added) return added;
   const defined = Object.fromEntries(
@@ -619,7 +608,7 @@ export const updateMedication = async (
   );
   const before = medicationContentOf(existing);
   const merged = contentSchema(opts).safeParse({ ...before, ...defined });
-  if (!merged.success) return invalid(merged.error);
+  if (!merged.success) return invalid("The medication is invalid", merged.error);
   const badProviders = await checkProviders(
     db,
     existing.groupId,
@@ -630,9 +619,14 @@ export const updateMedication = async (
     added.added,
   );
   if (badProviders) return badProviders;
-  const schedule = await checkPasses(db, existing.groupId, merged.data.schedule);
+  const schedule = await checkPasses(db, existing.groupId, merged.data.schedule, before.schedule);
   if ("ok" in schedule) return schedule;
   const after = { ...merged.data, schedule };
+
+  // Only what changed: the schedule rewritten unchanged would be re-sent and
+  // overwrite a co-member's newer one on the server.
+  const changed = changedColumns(contentColumns(before), contentColumns(after), ["schedule"]);
+  if (!Object.keys(changed).length && !added.rows.length) return { ok: true, id };
 
   const recipient = await recipientOf(db, existing.groupId);
   const now = nowTimestamp();
@@ -641,7 +635,7 @@ export const updateMedication = async (
     for (const provider of added.rows) await tx.insert(providers).values(provider);
     await tx
       .update(medications)
-      .set({ ...contentColumns(after), updatedAt: now, updatedBy: db.userId })
+      .set({ ...changed, updatedAt: now, updatedBy: db.userId })
       .where(eq(medications.id, id));
     if (entry) await tx.insert(timelineEntries).values(entry);
   });
@@ -678,19 +672,142 @@ export const changeMedicationStatus = async (
   });
 };
 
+/** The columns a delete clears (`SCRUB_SPECS.medication`), as the server's trigger leaves them. */
+const SCRUBBED_MEDICATION_COLUMNS = Object.entries(scrubbedColumns("medication"));
+const SCRUBBED_MEDICATION = Object.fromEntries(
+  SCRUBBED_MEDICATION_COLUMNS.map(([column, value]) => [
+    column.replace(/_(\w)/g, (_, c: string) => c.toUpperCase()),
+    value && typeof value === "object" ? JSON.stringify(value) : value,
+  ]),
+) as Partial<typeof medications.$inferInsert>;
+
+/**
+ * What a medication's delete took away (`removeMedication`), as it was on
+ * this device, for its Undo (`restoreMedication`): the columns the delete
+ * scrubbed (by column name, the schedule as its JSON), its live change
+ * entries, newest first, whose wording the server strips, and its notes
+ * document's whole state (base64), or null when it has none. Memory only,
+ * like the Undo that holds it.
+ */
+export type KeptMedication = {
+  id: string;
+  groupId: string;
+  name: string;
+  content: Record<string, unknown>;
+  entries: KeptSummary[];
+  document: string | null;
+};
+
+export type MedicationRemoval = { ok: true; kept: KeptMedication | null } | Refusal;
+
+const objectOrNull = (value: unknown): Record<string, unknown> | null => {
+  const parsed = parseJson(typeof value === "string" ? value : null);
+  return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+    ? (parsed as Record<string, unknown>)
+    : null;
+};
+
+/** A medication's live change entries on this device, newest first. */
+const changeEntriesOf = async (db: SyncDb, medicationId: string): Promise<KeptSummary[]> => {
+  const rows = await readRows<DeviceRow<typeof timelineEntries, "id" | "details">>(db, {
+    sql: `SELECT id, details FROM timeline_entry
+          WHERE kind = 'medicationChange' AND deleted_at IS NULL
+            AND json_extract(details, '$.medicationId') = ?
+          ORDER BY occurred_at DESC, id DESC`,
+    params: [medicationId],
+  });
+  return rows.flatMap((r) => {
+    const details = objectOrNull(r.details);
+    return details ? [{ id: r.id, details }] : [];
+  });
+};
+
 /**
  * Soft delete (a medication added by mistake), so the deletion syncs and its
- * doses and changes keep its name. No change entry.
+ * doses keep their link. No change entry. This device's copy is scrubbed as
+ * the server's trigger scrubs it, and what that clears is returned (`kept`)
+ * for `restoreMedication`, with the wording of its change entries (the
+ * server strips them; this device's copies change when that syncs) and its
+ * notes. A medication already gone is fine (`kept` null).
  */
-export const removeMedication = async (db: SyncDb, id: string): Promise<ActionResult> => {
-  const existing = await liveMedication(db, id);
-  if (!existing) return { ok: true };
-  if (!(await canWrite(db, existing.groupId))) return forbidden;
+export const removeMedication = async (db: SyncDb, id: string): Promise<MedicationRemoval> => {
+  const [row] = await readRows<MedicationRow>(db, medicationQuery(id));
+  const existing = row ? toMedication(row) : null;
+  if (!row || !existing || existing.deletedAt) return { ok: true, kept: null };
+  if (!(await canWrite(db, existing.groupId))) return forbidden as Refusal;
+  const content = Object.fromEntries(
+    SCRUBBED_MEDICATION_COLUMNS.map(([column]) => [column, row[column as keyof MedicationRow] ?? null]),
+  );
+  const kept: KeptMedication = {
+    id,
+    groupId: existing.groupId,
+    name: medicationTitle(existing),
+    content,
+    entries: await changeEntriesOf(db, id),
+    // Loaded here, not with this module: yjs stays out of the /app shell.
+    document: await (await import("../live-notes/notes.sync")).documentState(db, id),
+  };
   const now = nowTimestamp();
   await db.drizzle
     .update(medications)
-    .set({ deletedAt: now, updatedAt: now, updatedBy: db.userId })
-    .where(eq(medications.id, id));
+    .set({ ...SCRUBBED_MEDICATION, deletedAt: now, updatedAt: now, updatedBy: db.userId })
+    .where(and(eq(medications.id, id), isNull(medications.deletedAt)));
+  return { ok: true, kept };
+};
+
+/** The kept schedule with any Med time deleted since made a time of its own (as the server does), or as kept. */
+const restoredSchedule = async (db: SyncDb, groupId: string, kept: unknown) => {
+  const schedule = typeof kept === "string" ? parseMedicationSchedule(kept) : null;
+  if (!schedule) return kept;
+  const checked = await checkPasses(db, groupId, schedule, schedule);
+  return "ok" in checked || checked === schedule ? kept : JSON.stringify(checked);
+};
+
+/**
+ * Undo a delete (`removeMedication`'s `kept`; writers), in one local
+ * transaction: the medication comes back with the columns the delete
+ * scrubbed (a prescriber or pharmacy no longer live here dropped, a Med time
+ * deleted since a time of its own, as the server does), then its notes as an
+ * ordinary `note_update` (after the row, so the server has a live owner for
+ * it). The PATCH carries the kept change entries as its `_metadata`
+ * (`keptSummariesMetadata`: newest first, what fits), so the server puts
+ * their wording back; this device writes no entry. Nothing happens unless it
+ * is still deleted, by this member; the server's `restoreOwn` decides again,
+ * and a medication it keeps deleted comes back deleted by sync.
+ */
+export const restoreMedication = async (db: SyncDb, kept: KeptMedication): Promise<ActionResult> => {
+  const [row] = await readRows<MedicationRow>(db, medicationQuery(kept.id));
+  if (!row?.deleted_at || row.updated_by !== db.userId) return { ok: true };
+  if (!(await canWrite(db, kept.groupId))) return forbidden;
+  const linked = async (column: string, allowed: (type: string) => boolean) => {
+    const id = kept.content[column];
+    return typeof id === "string" && (await providerOk(db, kept.groupId, id, allowed)) ? id : null;
+  };
+  const content = {
+    ...kept.content,
+    prescriber_id: await linked("prescriber_id", isPrescriberType),
+    pharmacy_id: await linked("pharmacy_id", isPharmacyType),
+    schedule: await restoredSchedule(db, kept.groupId, kept.content.schedule),
+  };
+  const set = Object.entries(content).map(([column, value]) => sql`${sql.identifier(column)} = ${value}`);
+  const now = nowTimestamp();
+  await db.drizzle.transaction(async (tx) => {
+    // `_metadata` is PowerSync's, outside the Drizzle table (as a condition's Undo).
+    await tx.run(
+      sql`UPDATE ${medications} SET ${sql.join(set, sql`, `)}, deleted_at = NULL,
+            updated_at = ${now}, updated_by = ${db.userId}, _metadata = ${keptSummariesMetadata(kept.entries)}
+          WHERE id = ${kept.id} AND deleted_at IS NOT NULL`,
+    );
+    if (kept.document)
+      await tx.insert(noteUpdates).values({
+        id: crypto.randomUUID(),
+        groupId: kept.groupId,
+        documentId: kept.id,
+        data: kept.document,
+        createdAt: now,
+        createdBy: db.userId,
+      });
+  });
   return { ok: true };
 };
 
@@ -703,7 +820,7 @@ export const createMedicationDocument = async (db: SyncDb, medicationId: string)
   const medication = await liveMedication(db, medicationId);
   if (!medication) return medicationMissing;
   if (!(await canWrite(db, medication.groupId))) return forbidden;
-  const existing = await readRows<{ id: string }>(db, {
+  const existing = await readRows<DeviceRow<typeof noteDocuments, "id">>(db, {
     sql: "SELECT id FROM note_document WHERE id = ?",
     params: [medicationId],
   });
@@ -770,36 +887,117 @@ const doseRow = (
   updatedBy: ctx.userId,
 });
 
+/** A pass as a dose's slot id reads it: a deleted one gives a schedule its interval, never its time. */
+type SlotPass = Pick<PassLike, "id" | "time" | "timing" | "deletedAt">;
+
+/** The group's passes, deleted ones too, for `plannedSlotId`. */
+const slotPasses = async (db: SyncDb, groupId: string): Promise<SlotPass[]> =>
+  (
+    await readRows<DeviceRow<typeof medicationPasses, "id" | "time" | "timing" | "deleted_at">>(db, {
+      sql: "SELECT id, time, timing, deleted_at FROM medication_pass WHERE group_id = ?",
+      params: [groupId],
+    })
+  ).map((p) => ({
+    id: p.id,
+    time: p.time ?? "",
+    timing: toPassTiming(p.timing),
+    deletedAt: p.deleted_at,
+  }));
+
+/**
+ * The slot id a planned dose of `medication` asks for (`doseSlotIdFor`), with
+ * the reach of its schedule as its passes make it read (`slotIdReach`,
+ * `scheduleWithPasses`): an interval dose's, an interval pass's too, is its
+ * instance's, keyed by that moment. With what was due at the dose's moment
+ * (`then`), a slot it has takes its id by the slot's own schedule then
+ * (`namedSlotId`, as the server's quick entry), so a med time's later change
+ * of timing doesn't give one past dose two ids. Null for a dose naming no
+ * slot. Pure.
+ */
+export const plannedSlotId = (
+  { occurredAt, details, slotAt }: { occurredAt: string; details: DoseDetails; slotAt?: string },
+  {
+    timeZone,
+    passes,
+    schedule,
+  }: { timeZone: string; passes: readonly SlotPass[]; schedule: MedicationSchedule },
+  then?: DueDosesInput,
+) => {
+  const names = !!(details.passId || details.scheduledFor);
+  const named = then && names ? namedSlotId(then, { ...details, occurredAt, slotAt }) : undefined;
+  if (named !== undefined) return named;
+  return doseSlotIdFor(
+    { ...details, occurredAt, slotAt },
+    {
+      timeZone,
+      passTime: passes.find((p) => p.id === details.passId && !p.deletedAt)?.time,
+      ...slotIdReach(scheduleWithPasses(schedule, passes)),
+    },
+  );
+};
+
+/**
+ * The id a planned dose takes on this device: its slot's (`plannedSlotId`),
+ * unless a row here has it, live or deleted, or the batch already used it
+ * (`used`); then a random one, so a deliberate extra dose or one logged again
+ * after an Undo is a new row.
+ */
+const plannedDoseId = async (
+  db: SyncDb,
+  dose: { occurredAt: string; details: DoseDetails; slotAt?: string },
+  medication: Parameters<typeof plannedSlotId>[1],
+  used: ReadonlySet<string>,
+  then?: DueDosesInput,
+) => {
+  const slotId = plannedSlotId(dose, medication, then);
+  if (!slotId || used.has(slotId)) return crypto.randomUUID();
+  const [taken] = await readRows<DeviceRow<typeof timelineEntries, "id">>(db, {
+    sql: "SELECT id FROM timeline_entry WHERE id = ?",
+    params: [slotId],
+  });
+  return taken ? crypto.randomUUID() : slotId;
+};
+
+/**
+ * Inside the write's transaction, give any dose whose id a row has taken since
+ * it was planned (a double tap, a row just synced down) a random id. Changes
+ * `rows` in place, so a caller's ids stay right.
+ */
+export const claimDoseIds = async (
+  tx: Pick<SyncDb["drizzle"], "select">,
+  rows: readonly (typeof timelineEntries.$inferInsert)[],
+) => {
+  for (const row of rows) {
+    const [taken] = await tx
+      .select({ id: timelineEntries.id })
+      .from(timelineEntries)
+      .where(eq(timelineEntries.id, row.id));
+    if (taken) row.id = crypto.randomUUID();
+  }
+};
+
+const writeDoseRows = (db: SyncDb, rows: readonly (typeof timelineEntries.$inferInsert)[]) =>
+  db.drizzle.transaction(async (tx) => {
+    await claimDoseIds(tx, rows);
+    for (const row of rows) await tx.insert(timelineEntries).values(row);
+  });
+
 /**
  * Log a dose (given, skipped or refused) of one of the group's medications,
  * as a `dose` entry on the timeline. The medication must be on this device,
- * in the group and not deleted.
+ * in the group and not deleted. A dose naming a slot takes that slot's id
+ * (`plannedDoseId`).
  */
 export const logDose = async (
   db: SyncDb,
   groupId: string,
-  { medicationId, occurredAt, timeZone, ...rest }: DoseInput,
+  dose: DoseInput,
 ): Promise<MedicationWriteResult> => {
-  const group = await groupFor(db, groupId);
-  if (!group?.role || !WRITER_ROLES.includes(group.role)) return forbidden as Refusal;
-  const medication = await liveMedication(db, medicationId);
-  if (!medication || medication.groupId !== groupId) return medicationMissing;
-
-  const parsed = doseContent(
-    { medicationId, ...rest },
-    { occurredAt: occurredAt ?? new Date().toISOString(), timeZone: timeZone ?? deviceTimeZone() },
-  );
-  if (!parsed.success) return invalid(parsed.error, "The dose is invalid");
-
-  const row = doseRow(parsed.data, medication, {
-    id: crypto.randomUUID(),
-    now: nowTimestamp(),
-    groupId,
-    userId: db.userId,
-  });
-  await db.drizzle.insert(timelineEntries).values(row);
-  const { id } = row;
-  return { ok: true, id };
+  if (!(await mayLog(db, groupId))) return forbidden as Refusal;
+  const planned = await doseRows(db, groupId, [dose]);
+  if (!planned.ok) return planned;
+  await writeDoseRows(db, planned.rows);
+  return { ok: true, id: planned.rows[0]!.id };
 };
 
 /**
@@ -813,16 +1011,41 @@ export const doseRows = async (
   doses: readonly DoseInput[],
 ): Promise<{ ok: true; rows: (typeof timelineEntries.$inferInsert)[] } | Refusal> => {
   const now = nowTimestamp();
+  const recipientZone = (await recipientOf(db, groupId))?.time_zone || "UTC";
+  const passes = await slotPasses(db, groupId);
+  const used = new Set<string>();
   const rows: (typeof timelineEntries.$inferInsert)[] = [];
-  for (const { medicationId, occurredAt, timeZone, ...rest } of doses) {
+  // What was due at each moment a dose names a slot at, read once per moment (Given all shares one).
+  const dueThen = new Map<string, Promise<DueDosesInput>>();
+  const dueAt = (iso: string) => {
+    const at = new Date(iso);
+    const key = at.toISOString();
+    if (!dueThen.has(key))
+      dueThen.set(
+        key,
+        loadDueDoses(db, groupId, at).then((r) => toDueDosesInput(r, at)),
+      );
+    return dueThen.get(key)!;
+  };
+  for (const { medicationId, occurredAt, timeZone, slotAt, ...rest } of doses) {
     const medication = await liveMedication(db, medicationId);
     if (!medication || medication.groupId !== groupId) return medicationMissing;
     const parsed = doseContent(
       { medicationId, ...rest },
       { occurredAt: occurredAt ?? new Date().toISOString(), timeZone: timeZone ?? deviceTimeZone() },
     );
-    if (!parsed.success) return invalid(parsed.error, "The dose is invalid");
-    rows.push(doseRow(parsed.data, medication, { id: crypto.randomUUID(), now, groupId, userId: db.userId }));
+    if (!parsed.success) return invalid("The dose is invalid", parsed.error);
+    const details = parsed.data.details as DoseDetails;
+    const then = details.passId || details.scheduledFor ? await dueAt(parsed.data.occurredAt) : undefined;
+    const id = await plannedDoseId(
+      db,
+      { occurredAt: parsed.data.occurredAt, details, slotAt },
+      { timeZone: recipientZone, passes, schedule: medication.schedule },
+      used,
+      then,
+    );
+    used.add(id);
+    rows.push(doseRow(parsed.data, medication, { id, now, groupId, userId: db.userId }));
   }
   return { ok: true, rows };
 };
@@ -837,15 +1060,11 @@ export const logDoses = async (
   groupId: string,
   doses: readonly DoseInput[],
 ): Promise<{ ok: true; ids: string[] } | Refusal> => {
-  const group = await groupFor(db, groupId);
-  if (!group?.role || !WRITER_ROLES.includes(group.role)) return forbidden as Refusal;
+  if (!(await mayLog(db, groupId))) return forbidden as Refusal;
   const planned = await doseRows(db, groupId, doses);
   if (!planned.ok) return planned;
   const { rows } = planned;
-  if (rows.length)
-    await db.drizzle.transaction(async (tx) => {
-      for (const row of rows) await tx.insert(timelineEntries).values(row);
-    });
+  if (rows.length) await writeDoseRows(db, rows);
   return { ok: true, ids: rows.map((r) => r.id) };
 };
 
@@ -884,10 +1103,9 @@ export const quickAddRows = (
   const { occurredAt, timeZone, ...details } = dose;
   const parsedDose = doseContent({ medicationId: ctx.id, ...details }, { occurredAt, timeZone });
   if (!content.success || !parsedDose.success)
-    return invalid(
-      { issues: [...(content.error?.issues ?? []), ...(parsedDose.error?.issues ?? [])] },
-      content.success ? "The dose is invalid" : "The medication is invalid",
-    );
+    return invalid(content.success ? "The dose is invalid" : "The medication is invalid", {
+      issues: [...(content.error?.issues ?? []), ...(parsedDose.error?.issues ?? [])],
+    });
   const rows = medicationRows(content.data, ctx);
   const doseCtx = { id: ctx.doseId, now: ctx.now, groupId: ctx.groupId, userId: ctx.userId };
   return { ok: true as const, ...rows, dose: doseRow(parsedDose.data, rows.medication, doseCtx) };
@@ -934,26 +1152,66 @@ export const logDoseOfNewMedication = async (
   return { ok: true, id: planned.medication.id };
 };
 
-/**
- * Soft delete exactly these doses (Given all's Undo), in one local
- * transaction. Ones already gone, or not doses, are left alone.
- */
-export const removeDoses = async (db: SyncDb, ids: readonly string[]): Promise<ActionResult> => {
+// A soft delete scrubs: this device's copy of a dose it
+// deletes is left as the server's trigger leaves it (`SCRUB_SPECS`,
+// `scrubEntryDetails`), so an Undo that brings it back (`restorePassLog`)
+// uploads the words the server cleared.
+const SCRUBBED_ENTRY = Object.fromEntries(
+  Object.entries(scrubbedColumns("timeline_entry")).map(([column, value]) => [
+    column.replace(/_(\w)/g, (_, c: string) => c.toUpperCase()),
+    value,
+  ]),
+) as Partial<typeof timelineEntries.$inferInsert>;
+
+/** The live doses among these entries, as they are on this device. */
+export const liveDoses = async (db: SyncDb, ids: readonly string[]): Promise<DoseEntry[]> => {
   const live: DoseEntry[] = [];
   for (const id of ids) {
     const entry = await liveMedicationEntry(db, id);
     if (entry && isDoseEntry(entry)) live.push(entry);
   }
-  for (const groupId of new Set(live.map((e) => e.groupId)))
-    if (!(await canWrite(db, groupId))) return forbidden;
+  return live;
+};
+
+/**
+ * Soft delete exactly these doses (Given all's Undo, a round's delete), in
+ * one local transaction, scrubbed as the server scrubs them, with the typed
+ * names of the people on them blanked. Ones already
+ * gone, or not doses, are left alone.
+ */
+export const removeDoses = async (db: SyncDb, ids: readonly string[]): Promise<ActionResult> => {
+  const live = await liveDoses(db, ids);
+  for (const entry of live) if (!(await mayChangeEntry(db, entry))) return forbidden;
   if (!live.length) return { ok: true };
   const now = nowTimestamp();
+  const liveMeds = new Set(
+    (
+      await readRows<DeviceRow<typeof medications, "id">>(db, {
+        sql: `SELECT id FROM medication WHERE deleted_at IS NULL AND id IN (${live.map(() => "?").join(", ")})`,
+        params: live.map((e) => e.details.medicationId),
+      })
+    ).map((r) => r.id),
+  );
   await db.drizzle.transaction(async (tx) => {
-    for (const entry of live)
+    for (const entry of live) {
+      const details = scrubEntryDetails("dose", entry.details, {
+        medicationLive: liveMeds.has(entry.details.medicationId),
+      });
       await tx
         .update(timelineEntries)
-        .set({ deletedAt: now, updatedAt: now, updatedBy: db.userId })
+        .set({
+          ...SCRUBBED_ENTRY,
+          details: JSON.stringify(details),
+          deletedAt: now,
+          updatedAt: now,
+          updatedBy: db.userId,
+        })
         .where(eq(timelineEntries.id, entry.id));
+    }
+    await blankNames(
+      tx,
+      live.map((e) => e.id),
+    );
   });
   return { ok: true };
 };
@@ -968,7 +1226,7 @@ export const updateDose = async (
 ): Promise<MedicationWriteResult> => {
   const entry = await liveMedicationEntry(db, id);
   if (!entry || !isDoseEntry(entry)) return doseMissing;
-  if (!(await canWrite(db, entry.groupId))) return forbidden as Refusal;
+  if (!(await mayChangeEntry(db, entry))) return forbidden as Refusal;
 
   const { occurredAt, ...details } = Object.fromEntries(
     Object.entries(patch).filter(([, v]) => v !== undefined),
@@ -977,16 +1235,18 @@ export const updateDose = async (
     { ...entry.details, ...details },
     { occurredAt: occurredAt ?? entry.occurredAt, timeZone: entry.timeZone },
   );
-  if (!parsed.success) return invalid(parsed.error, "The dose is invalid");
+  if (!parsed.success) return invalid("The dose is invalid", parsed.error);
 
+  // Only what changed (the details as JSON values, as the server compares them).
+  const changed = changedColumns(
+    { occurredAt: toLocalTimestamp(entry.occurredAt), details: JSON.stringify(entry.details) },
+    { occurredAt: toLocalTimestamp(parsed.data.occurredAt), details: JSON.stringify(parsed.data.details) },
+    ["details"],
+  );
+  if (!Object.keys(changed).length) return { ok: true, id };
   await db.drizzle
     .update(timelineEntries)
-    .set({
-      occurredAt: toLocalTimestamp(parsed.data.occurredAt),
-      details: JSON.stringify(parsed.data.details),
-      updatedAt: nowTimestamp(),
-      updatedBy: db.userId,
-    })
+    .set({ ...changed, updatedAt: nowTimestamp(), updatedBy: db.userId })
     .where(eq(timelineEntries.id, id));
   return { ok: true, id };
 };
@@ -998,7 +1258,7 @@ export const updateDose = async (
 export const removeMedicationEntry = async (db: SyncDb, id: string): Promise<ActionResult> => {
   const entry = await liveMedicationEntry(db, id);
   if (!entry) return { ok: true };
-  if (!(await canWrite(db, entry.groupId))) return forbidden;
+  if (!(await mayChangeEntry(db, entry))) return forbidden;
   const now = nowTimestamp();
   await db.drizzle
     .update(timelineEntries)

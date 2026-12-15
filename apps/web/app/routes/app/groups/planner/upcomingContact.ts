@@ -1,42 +1,27 @@
 import type { ContactAction } from "../../../../lib/providers/contactActions";
 import type { ShownPlace } from "../../../../lib/appointments/entryPlace";
 import type { LinkedProviderName } from "../../../../lib/providers/entryProviders";
-import type { LocalQuery } from "../../../../lib/timeline/timeline.sync";
-import type { ProviderPhone } from "@caretook/data/schema";
+import type { ContactRow } from "../../../../lib/appointments/upcomingQueries.sync";
+import type { ProviderPhone, ProviderType } from "@caretook/data/schema";
+import type { Words } from "@caretook/data/i18n";
 
+import { planner } from "@caretook/data/i18n";
 import { parseProviderPhones } from "@caretook/data/schema";
+import { activeWords } from "../../../../lib/i18n/useWords";
 import { callAction, mapsHref } from "../../../../lib/providers/contactActions";
+import { isProviderType } from "../../../../lib/providers/providerDirectory";
 import { shownPlace } from "../../../../lib/appointments/entryPlace";
 
 // What a Planner row says about where and with whom, and its one-tap
-// actions: call the first linked provider, and map the place. Pure (the
-// query is a `{ sql, params }` pair), so web:unit tests it.
+// actions: call the first linked provider, and map the place, from the rows
+// `contactsQuery` reads. Pure, so web:unit tests it.
 
-/** A linked provider as the Planner needs it: the "with …" name, plus how to reach them. */
-export type LinkedContact = LinkedProviderName & { phones: ProviderPhone[]; address: string | null };
-
-export type ContactRow = {
-  entry_id: string;
-  provider_id: string;
-  name: string | null;
-  deleted_at: string | null;
-  phones: string | null;
+/** A linked provider as the Planner needs it: the "with …" name and type icon, plus how to reach them. */
+export type LinkedContact = LinkedProviderName & {
+  type: ProviderType | null;
+  phones: ProviderPhone[];
   address: string | null;
 };
-
-/**
- * The providers linked to the entries in `window` (a `… FROM timeline_entry
- * WHERE …` tail, such as `upcomingWindow`), in link order: one live query
- * for the whole list, never one per row. Deleted providers are included
- * (greyed in the "with …" line, never called).
- */
-export const contactsQuery = (window: LocalQuery): LocalQuery => ({
-  sql: `SELECT l.entry_id, l.provider_id, p.name, p.deleted_at, p.phones, p.address
-        FROM timeline_entry_provider l JOIN provider p ON p.id = l.provider_id
-        WHERE l.entry_id IN (SELECT id ${window.sql})
-        ORDER BY l.entry_id, l.created_at, l.id`,
-  params: window.params,
-});
 
 /** Contact rows grouped by entry, in link order. Rows without a name (half-synced) are skipped. */
 export const contactsByEntry = (
@@ -45,11 +30,13 @@ export const contactsByEntry = (
 ): Map<string, LinkedContact[]> => {
   const byEntry = new Map<string, LinkedContact[]>();
   for (const row of rows) {
-    if (!row.name) continue;
+    // The query's join and `IN` keep both link ends; the schema leaves them nullable.
+    if (!row.name || !row.entry_id || !row.provider_id) continue;
     const list = byEntry.get(row.entry_id) ?? [];
     list.push({
       id: row.provider_id,
       name: row.name,
+      type: isProviderType(row.type) ? row.type : null,
       deletedAt: row.deleted_at ? toTimestamp(row.deleted_at) : null,
       phones: parseProviderPhones(row.phones),
       address: row.address,
@@ -80,16 +67,22 @@ export const placeLine = (text: string) =>
 export const upcomingActions = (
   entry: { place?: string | null },
   contacts: readonly LinkedContact[] = [],
+  words: Words = activeWords(),
 ): ContactAction[] => {
   const actions: ContactAction[] = [];
   const caller = contacts.find((c) => !c.deletedAt && c.phones[0]);
   const phone = caller?.phones[0];
-  const call = caller && phone ? callAction(caller.name, phone) : null;
+  const call = caller && phone ? callAction(caller.name, phone, words) : null;
   if (call) actions.push(call);
   const place = placeOf(entry, contacts);
   const href = place ? mapsHref(place.text) : null;
   if (place && href) {
-    actions.push({ kind: "map", href, label: `Open ${placeLine(place.text)} in maps`, value: place.text });
+    actions.push({
+      kind: "map",
+      href,
+      label: words.of(planner)("row.directionsTo", { place: placeLine(place.text) }),
+      value: place.text,
+    });
   }
   return actions;
 };

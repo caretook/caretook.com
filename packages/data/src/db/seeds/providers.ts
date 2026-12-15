@@ -3,11 +3,8 @@ import type { ProviderPhone, ProviderStatus, ProviderType } from "../schema";
 import { eq } from "drizzle-orm";
 import { getDb } from "../client";
 import {
-  encodeNoteDoc,
   entryProviderId,
-  noteDocFromText,
   noteDocumentSchema,
-  noteText,
   providerSchema,
   timelineEntryProviderSchema,
   userSchema,
@@ -15,12 +12,13 @@ import {
 import { DEV_GROUP_ID } from "./careGroups";
 import { entryId as secondGroupEntryId, SECOND_GROUP_ENTRIES, SECOND_GROUP_ID } from "./secondGroup";
 import { entryId as devFamilyEntryId, SEED_ENTRIES } from "./timelineEntries";
+import { encodeNoteDoc, noteDocFromText, noteText } from "../../domain/live-notes/noteYjs";
 
 // Fictional providers for both seeded groups, with a few shared notes and
 // links to existing seeded events and notes. Everything here is made up:
 // 555-01xx numbers, @example.com emails and .example websites.
 //
-// Their own ids (…3f1d2b8e… for Dev Family, …3f1d2b8f… for Dev Family 2),
+// Their own ids (…3f1d2b8e… for Edie's Family, …3f1d2b8f… for Lou's Family),
 // following list order: append only.
 
 const AUTHOR_EMAIL = "member@example.com";
@@ -49,7 +47,7 @@ const devFamilyProviderId = (index: number) =>
 const secondGroupProviderId = (index: number) =>
   `0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8f${String(1001 + index).padStart(4, "0")}`;
 
-/** Grandma Pat's providers (Dev Family). */
+/** Grandma Edie's providers (Edie's Family). */
 export const DEV_FAMILY_PROVIDERS: SeedProvider[] = [
   {
     key: "westside",
@@ -84,7 +82,7 @@ export const DEV_FAMILY_PROVIDERS: SeedProvider[] = [
     email: "e.alvarez@westsidefamily.example",
     isPrimary: true,
     notes: "Prefers questions sent through the portal two days before a visit.",
-    links: ["Primary care visit: Dr. Alvarez", "Follow-up with Dr. Alvarez"],
+    links: ["Primary care visit: Dr. Alvarez", "Pre-op checkup: Dr. Alvarez"],
   },
   {
     key: "patel",
@@ -131,7 +129,7 @@ export const DEV_FAMILY_PROVIDERS: SeedProvider[] = [
     phones: [{ label: "Office", number: "(555) 010-6600" }],
     status: "past",
   },
-  // Appended for care periods (seeds/carePeriods.ts): where Grandma Pat's hospital stay was.
+  // Appended for care periods (seeds/carePeriods.ts): where Grandma Edie had her planned knee replacement.
   {
     key: "mercy",
     type: "practice",
@@ -139,14 +137,14 @@ export const DEV_FAMILY_PROVIDERS: SeedProvider[] = [
     specialty: "Hospital",
     phones: [
       { label: "Main", number: "(555) 010-8800" },
-      { label: "Cardiac unit (4 West)", number: "(555) 010-8840" },
+      { label: "Orthopedics (3 East)", number: "(555) 010-8840" },
     ],
     address: "2500 Mercy Way\nSpringfield, CA 90000",
     website: "mercygeneral.example",
   },
 ];
 
-/** Grandpa Lou's one provider (Dev Family 2), so the groups' directories stay separate. */
+/** Grandpa Lou's one provider (Lou's Family), so the groups' directories stay separate. */
 export const SECOND_GROUP_PROVIDERS: SeedProvider[] = [
   {
     key: "lindqvist",
@@ -221,7 +219,7 @@ export const seedRows = () =>
     return { rows, links, notes };
   });
 
-export const seed = async () => {
+export const seed = async (now: number) => {
   const db = getDb();
   const [author] = await db
     .select({ id: userSchema.id })
@@ -247,7 +245,7 @@ export const seed = async () => {
     }
     // Shared notes: live documents owned by the provider, already compacted,
     // last edited a few days ago (so nobody shows as typing).
-    const now = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
+    const edited = new Date(now - 3 * 24 * 60 * 60 * 1000).toISOString();
     for (const note of notes) {
       const doc = noteDocFromText(note.text);
       await db
@@ -259,9 +257,9 @@ export const seed = async () => {
           providerId: note.id,
           snapshot: encodeNoteDoc(doc),
           text: noteText(doc),
-          editors: { [author.id]: now },
-          createdAt: now,
-          updatedAt: now,
+          editors: { [author.id]: edited },
+          createdAt: edited,
+          updatedAt: edited,
           ...audits,
         })
         .onConflictDoNothing({ target: noteDocumentSchema.id });

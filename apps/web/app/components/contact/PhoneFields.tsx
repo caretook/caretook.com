@@ -1,10 +1,15 @@
 import type { FieldIssue } from "~/lib/core/api";
 
+import { providerParts, providerShell } from "@caretook/data/i18n";
 import { PROVIDER_LIMITS } from "@caretook/data/schema";
 import { Plus, X } from "lucide-react";
-import { useId, useState } from "react";
-import { IconButton } from "~/components/ui";
+import { useEffect, useId, useRef, useState } from "react";
+import { Button, Field, IconButton } from "~/components/ui";
 import { PHONE_FIELD } from "~/lib/core/contactForm";
+import { useMessageText } from "~/lib/i18n/errorText";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
+import { phoneLabelText } from "~/lib/providers/contactActions";
 
 type PhoneRow = { key: number; label: string; number: string };
 
@@ -14,6 +19,83 @@ const phoneRow = (label = "", number = ""): PhoneRow => ({ key: phoneKeys++, lab
 
 const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.path === path)?.message;
 
+/** The label select's Custom choice; never posted (the text input is). */
+const CUSTOM = "(custom)";
+
+/**
+ * A row's label as a select of `options`, blank first and Custom last. Custom
+ * reveals a text input and moves focus to it. Whichever control is showing
+ * posts the row's one `phoneLabel`, so rows stay in order. A stored label that
+ * isn't an option opens Custom with its text.
+ */
+function LabelSelect({
+  n,
+  options,
+  initial,
+  error,
+}: {
+  n: number;
+  options: readonly string[];
+  initial: string;
+  error: string | undefined;
+}) {
+  const t = useText(providerParts);
+  const words = useWords();
+  const [choice, setChoice] = useState(() => (!initial || options.includes(initial) ? initial : CUSTOM));
+  const custom = choice === CUSTOM;
+  const customRef = useRef<HTMLInputElement>(null);
+  const chosen = useRef(false);
+  useEffect(() => {
+    if (custom && chosen.current) customRef.current?.focus();
+  }, [custom]);
+
+  return (
+    <div className="w-32 shrink-0 space-y-1" data-phone-label>
+      <Field
+        label={t("phones.label", { number: n })}
+        labelHidden
+        kind="select"
+        error={custom ? undefined : error}
+      >
+        {(control) => (
+          <select
+            {...control}
+            name={custom ? undefined : PHONE_FIELD.label}
+            value={choice}
+            onChange={(e) => {
+              chosen.current = true;
+              setChoice(e.target.value);
+            }}
+          >
+            <option value="">{t("phones.noLabel")}</option>
+            {options.map((o) => (
+              <option key={o} value={o}>
+                {phoneLabelText(o, words)}
+              </option>
+            ))}
+            <option value={CUSTOM}>{t("phones.custom")}</option>
+          </select>
+        )}
+      </Field>
+      {custom && (
+        <Field label={t("phones.customLabel", { number: n })} labelHidden kind="input" error={error}>
+          {(control) => (
+            <input
+              {...control}
+              ref={customRef}
+              name={PHONE_FIELD.label}
+              maxLength={PROVIDER_LIMITS.phoneLabel}
+              defaultValue={options.includes(initial) ? "" : initial}
+              placeholder={t("phones.labelHint")}
+              autoComplete="off"
+            />
+          )}
+        </Field>
+      )}
+    </div>
+  );
+}
+
 /**
  * A form's phone numbers (a provider's, your own contact details): up to
  * `PROVIDER_LIMITS.phones` rows of a label and a number (posted as
@@ -21,103 +103,115 @@ const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.pa
  * each removable, plus "Add a phone number". Each input is described by its
  * own message; the group by the message about the list (too many).
  * `labelPlaceholder` is the label's example ("Office", "Mobile").
+ * `labelOptions` makes each label a select of them (`LabelSelect`), with
+ * Custom for typing one.
  */
 export function PhoneFields({
   initial,
   issues,
-  labelPlaceholder = "Office",
+  labelPlaceholder,
+  labelOptions,
 }: {
   initial: readonly { label: string; number: string }[] | undefined;
   issues: FieldIssue[];
   labelPlaceholder?: string;
+  labelOptions?: readonly string[];
 }) {
+  const t = useText(providerParts);
+  const shell = useText(providerShell);
+  const said = useMessageText();
   const id = useId();
   const [phones, setPhones] = useState<PhoneRow[]>(() =>
     initial ? initial.map((p) => phoneRow(p.label, p.number)) : [phoneRow()],
   );
   const full = phones.length >= PROVIDER_LIMITS.phones;
 
-  const field = (path: string) => {
-    const message = issueFor(issues, path);
-    const errorId = `${id}-${path.replace(/\./g, "-")}-error`;
-    return {
-      message,
-      errorId,
-      props: { "aria-invalid": !!message, "aria-describedby": message ? errorId : undefined },
-    };
-  };
-  const count = field("phones");
+  const countError = issueFor(issues, "phones");
+  const countErrorId = `${id}-phones-error`;
 
   return (
-    <fieldset className="fieldset" aria-describedby={count.message ? count.errorId : undefined}>
-      <legend className="fieldset-legend">Phone numbers</legend>
+    <fieldset className="fieldset" aria-describedby={countError ? countErrorId : undefined}>
+      <legend className="fieldset-legend">{t("phones.title")}</legend>
       <ul className="space-y-2" data-phones>
         {phones.map((phone, i) => {
-          const number = field(`phones.${i}.number`);
-          const label = field(`phones.${i}.label`);
           const n = i + 1;
           return (
-            <li key={phone.key} className="space-y-1" data-phone-row>
-              <div className="flex items-center gap-2">
-                <input
-                  name={PHONE_FIELD.label}
-                  aria-label={`Phone ${n} label`}
-                  className="input w-28 shrink-0"
-                  maxLength={PROVIDER_LIMITS.phoneLabel}
-                  defaultValue={phone.label}
-                  placeholder={labelPlaceholder}
-                  autoComplete="off"
-                  {...label.props}
+            <li key={phone.key} className="flex items-start gap-2" data-phone-row>
+              {labelOptions ? (
+                <LabelSelect
+                  n={n}
+                  options={labelOptions}
+                  initial={phone.label}
+                  error={issueFor(issues, `phones.${i}.label`)}
                 />
-                <input
-                  name={PHONE_FIELD.number}
-                  type="tel"
-                  aria-label={`Phone ${n} number`}
-                  className="input min-w-0 flex-1"
-                  maxLength={PROVIDER_LIMITS.phoneNumber}
-                  defaultValue={phone.number}
-                  placeholder="(555) 010-0000"
-                  autoComplete="off"
-                  {...number.props}
-                />
-                <IconButton
-                  label={`Remove phone ${n}`}
-                  icon={X}
-                  className="shrink-0"
-                  onPress={() => setPhones((rows) => rows.filter((r) => r.key !== phone.key))}
-                />
-              </div>
-              <Message id={label.errorId} text={label.message} />
-              <Message id={number.errorId} text={number.message} />
+              ) : (
+                <Field
+                  label={t("phones.label", { number: n })}
+                  labelHidden
+                  kind="input"
+                  error={issueFor(issues, `phones.${i}.label`)}
+                  className="w-28 shrink-0"
+                >
+                  {(control) => (
+                    <input
+                      {...control}
+                      name={PHONE_FIELD.label}
+                      maxLength={PROVIDER_LIMITS.phoneLabel}
+                      defaultValue={phone.label}
+                      placeholder={labelPlaceholder ?? shell("phone.office")}
+                      autoComplete="off"
+                    />
+                  )}
+                </Field>
+              )}
+              <Field
+                label={t("phones.number", { number: n })}
+                labelHidden
+                kind="input"
+                error={issueFor(issues, `phones.${i}.number`)}
+                className="min-w-0 flex-1"
+              >
+                {(control) => (
+                  <input
+                    {...control}
+                    name={PHONE_FIELD.number}
+                    type="tel"
+                    maxLength={PROVIDER_LIMITS.phoneNumber}
+                    defaultValue={phone.number}
+                    placeholder={t("phones.numberHint")}
+                    autoComplete="off"
+                  />
+                )}
+              </Field>
+              <IconButton
+                label={t("phones.remove", { number: n })}
+                icon={X}
+                className="shrink-0"
+                onPress={() => setPhones((rows) => rows.filter((r) => r.key !== phone.key))}
+              />
             </li>
           );
         })}
       </ul>
       <div className="flex items-center gap-2 pt-1">
-        <button
-          type="button"
-          className="btn btn-ghost btn-sm"
+        <Button
+          variant="ghost"
+          size="sm"
+          icon={Plus}
           disabled={full}
           onClick={() => setPhones((rows) => [...rows, phoneRow()])}
         >
-          <Plus className="size-4" aria-hidden="true" />
-          Add a phone number
-        </button>
+          {t("phones.add")}
+        </Button>
         {full && (
-          <span className="text-base-content/70 text-sm">{PROVIDER_LIMITS.phones} numbers is the most</span>
+          <span className="text-muted text-sm">{t("phones.full", { number: PROVIDER_LIMITS.phones })}</span>
         )}
       </div>
-      <Message id={count.errorId} text={count.message} />
+      {countError && (
+        <p id={countErrorId} className="text-error-ink text-sm">
+          {said(countError)}
+        </p>
+      )}
     </fieldset>
-  );
-}
-
-/** A message tied to its input by id. */
-function Message({ id, text }: { id: string; text: string | undefined }) {
-  if (!text) return null;
-  return (
-    <p id={id} className="text-error text-sm">
-      {text}
-    </p>
   );
 }

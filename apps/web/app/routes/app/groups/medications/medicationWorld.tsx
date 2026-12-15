@@ -1,18 +1,23 @@
 import type { MedicationChangeDetails } from "@caretook/data/schema";
 import type { DeviceRoute } from "../../../../../test/device";
 
-import { vi } from "vitest";
 import { userEvent } from "vitest/browser";
-import { at, fx, medicationPass, TEST_GROUP } from "../../../../../test/fixtures";
+import { at, fx, medicationPass, TEST_GROUP, TEST_TIME_ZONE } from "../../../../../test/fixtures";
+import { found, waitUntil } from "../../../../../test/found";
+import { getByCss } from "../../../../../test/locators";
 import * as medicationPage from "../medication/route";
+import * as doseSheet from "../timeline/new-dose/route";
 import * as allergiesSheet from "./allergies/route";
 import * as editSheet from "./edit/route";
 import * as newSheet from "./new/route";
+import * as newPassSheet from "./passes/new/route";
+import * as passesTab from "./passes/route";
 import * as weekSheet from "./print/week/route";
 import * as printSheet from "./print/route";
 import * as listTab from "./list/route";
 import * as medications from "./route";
 import * as scheduleTab from "./schedule/route";
+import { zonedInstant } from "@caretook/data/domain";
 
 // The medications' component tests share one fictional world, like the
 // seeds' (medications.mjs used them): Grandma June's six medications on the
@@ -213,12 +218,14 @@ export const world = () => [
   METFORMIN_NOTES,
 ];
 
-/** The group's medications paths: a medication's page, print and passes sit below it. */
+/** The group's medications paths: the tabs, a medication's page and print sit below it. */
 export const MEDS = `/app/groups/${GROUP}/medications`;
 /** The Schedule tab (Today), where the section opens. */
 export const SCHEDULE = `${MEDS}/schedule`;
 /** The list tab (allergies, search, chips and the list). */
 export const LIST = `${MEDS}/list`;
+/** The Passes tab (the group's rounds). */
+export const PASSES = `${MEDS}/passes`;
 export const medicationUrl = (id: string) => `${MEDS}/${id}`;
 
 const sheetsOver = (tab: "schedule" | "list"): DeviceRoute[] => [
@@ -227,7 +234,7 @@ const sheetsOver = (tab: "schedule" | "list"): DeviceRoute[] => [
   { path: `/app/groups/:groupId/medications/${tab}/allergies`, module: allergiesSheet },
 ];
 
-/** The page with its two tabs and their sheets, a medication's page and the print sheets (as routes.ts nests them). */
+/** The page with its three tabs and their sheets, a medication's page and the print sheets (as routes.ts nests them). */
 export const MEDICATION_ROUTES: DeviceRoute[] = [
   {
     path: "/app/groups/:groupId/medications",
@@ -238,7 +245,20 @@ export const MEDICATION_ROUTES: DeviceRoute[] = [
         module: scheduleTab,
         children: sheetsOver("schedule"),
       },
-      { path: "/app/groups/:groupId/medications/list", module: listTab, children: sheetsOver("list") },
+      {
+        path: "/app/groups/:groupId/medications/list",
+        module: listTab,
+        // The list's Log: the timeline's Dose sheet, over the list.
+        children: [
+          ...sheetsOver("list"),
+          { path: "/app/groups/:groupId/medications/list/dose", module: doseSheet },
+        ],
+      },
+      {
+        path: "/app/groups/:groupId/medications/passes",
+        module: passesTab,
+        children: [{ path: "/app/groups/:groupId/medications/passes/new", module: newPassSheet }],
+      },
     ],
   },
   { path: "/app/groups/:groupId/medications/:medicationId", module: medicationPage },
@@ -248,38 +268,52 @@ export const MEDICATION_ROUTES: DeviceRoute[] = [
 
 // --- DOM helpers (medications.mjs's selectors) -------------------------------
 
-export const $ = <T extends Element = HTMLElement>(sel: string) => document.querySelector<T>(sel);
-export const $$ = <T extends Element = HTMLElement>(sel: string) => [...document.querySelectorAll<T>(sel)];
-
 /** The names in one of the list's lists. */
 export const listNames = (label: string) =>
-  $$(`main ul[aria-label="${label}"] [data-medication-name]`).map((n) => n.textContent?.trim());
+  [...document.querySelectorAll<HTMLElement>(`main ul[aria-label="${label}"] [data-medication-name]`)].map(
+    (n) => n.textContent?.trim(),
+  );
 
 /** One field of a list row (`summary`, `reason`, `stopped`), by the start of its name. */
 export const rowText = (name: string, field: string) =>
-  $$("main li[data-medication-id]")
+  [...document.querySelectorAll<HTMLElement>("main li[data-medication-id]")]
     .find((li) => li.querySelector("[data-medication-name]")?.textContent?.trim().startsWith(name))
     ?.querySelector(`[data-medication-${field}]`)
     ?.textContent?.trim() ?? null;
 
-export const NOTES = () => $("main .ProseMirror");
+export const NOTES = () => document.querySelector<HTMLElement>("main .ProseMirror");
 
+/** The header's details line, without its tags (`QuickTags`: tags' own tests read those). */
+const headerDetails = () => {
+  const details = document.querySelector<HTMLElement>('main header [data-region="details"]');
+  if (!details) return null;
+  const copy = details.cloneNode(true) as HTMLElement;
+  copy.querySelectorAll("[data-quick-tags], [data-tag-chips]").forEach((t) => t.remove());
+  return copy.textContent.trim();
+};
 /** A medication's page as the DOM has it. */
 export const medPage = () => ({
-  h1: $("main h1")?.textContent?.trim(),
-  badge: $('main header [data-region="title"] .badge')?.textContent?.trim() ?? null,
-  details: $('main header [data-region="details"]')?.textContent?.trim() ?? null,
-  stopped: $("main [data-medication-stopped]")?.textContent?.trim() ?? null,
+  h1: document.querySelector<HTMLElement>("main h1")?.textContent?.trim(),
+  badge:
+    document.querySelector<HTMLElement>('main header [data-region="title"] .badge')?.textContent?.trim() ??
+    null,
+  details: headerDetails(),
+  stopped: document.querySelector<HTMLElement>("main [data-medication-stopped]")?.textContent?.trim() ?? null,
   rows: Object.fromEntries(
-    $$("main [data-detail]").map((r) => [r.dataset.detail ?? "", r.querySelector("dd")?.textContent?.trim()]),
+    [...document.querySelectorAll<HTMLElement>("main [data-detail]")].map((r) => [
+      r.dataset.detail ?? "",
+      r.querySelector("dd")?.textContent?.trim(),
+    ]),
   ) as Record<string, string | undefined>,
-  providers: $$("main li[data-medication-provider]").map((li) => [
+  providers: [...document.querySelectorAll<HTMLElement>("main li[data-medication-provider]")].map((li) => [
     li.dataset.medicationProvider,
     li.querySelector("[data-provider-name]")?.textContent?.trim(),
     li.querySelector("a[data-provider-name]")?.getAttribute("href") ?? null,
     !!li.querySelector("[data-contact-actions] a"),
   ]),
-  history: $$("main [data-medication-history] li[data-entry-id]").map((li) => ({
+  history: [
+    ...document.querySelectorAll<HTMLElement>("main [data-medication-history] li[data-entry-id]"),
+  ].map((li) => ({
     id: li.dataset.entryId,
     kind: li.dataset.kind,
     text: li.querySelector("[data-entry-text]")?.textContent?.trim(),
@@ -287,16 +321,53 @@ export const medPage = () => ({
   notes: NOTES()?.textContent ?? null,
   editable: NOTES()?.getAttribute("contenteditable") ?? null,
   readonly: NOTES()?.getAttribute("aria-readonly") ?? null,
-  actions: !!$('main header [data-region="actions"]'),
+  actions: !!document.querySelector<HTMLElement>('main header [data-region="actions"]'),
 });
 export const historyTexts = () =>
-  $$("main [data-medication-history] li[data-entry-id] [data-entry-text]").map((t) => t.textContent?.trim());
+  [
+    ...document.querySelectorAll<HTMLElement>(
+      "main [data-medication-history] li[data-entry-id] [data-entry-text]",
+    ),
+  ].map((t) => t.textContent?.trim());
 
-export const SHEET = () => $("[role=dialog]");
-export const FORM = () => $<HTMLFormElement>("[role=dialog] [data-medication-form]");
+export const SHEET = () => document.querySelector<HTMLElement>("[role=dialog]");
+export const FORM = () => document.querySelector<HTMLFormElement>("[role=dialog] [data-medication-form]");
 export const field = <T extends HTMLElement = HTMLInputElement>(name: string) =>
   FORM()?.querySelector<T>(`[name="${name}"]`) ?? null;
-export const submit = () => FORM()!.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+/** The form's section tabs (Essentials, Details, Refills). */
+export const formTab = (label: "Essentials" | "Details" | "Refills") =>
+  [...(FORM()?.querySelectorAll<HTMLElement>('[role="tablist"] [role="tab"]') ?? [])].find(
+    (t) => t.textContent?.trim() === label,
+  ) ?? null;
+/** The form tab that's open. */
+export const openFormTab = () =>
+  FORM()?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.textContent?.trim() ?? null;
+/** A form tab's marker: "content" (saved values on it), "error", or null. */
+export const formTabMarker = (label: "Essentials" | "Details" | "Refills") =>
+  formTab(label)?.querySelector("[data-tab-marker]")?.getAttribute("data-tab-marker") ?? null;
+/** Open a form tab (its fields are hidden until then). */
+export const showFormTab = async (label: "Essentials" | "Details" | "Refills") => {
+  await userEvent.click(await found(() => formTab(label), { message: `the ${label} tab` }));
+  await waitUntil(() => openFormTab() === label, `the ${label} tab open`);
+};
+/** The sheet's Save, as a locator. */
+export const submit = () => getByCss('[role=dialog] [data-medication-form] button[type="submit"]');
+/** The schedule's At set times overlay (a native `<dialog>` inside the form; its fields are the form's). */
+export const SCHEDULE_OVERLAY = () =>
+  FORM()?.querySelector<HTMLDialogElement>("dialog[data-schedule-overlay]") ?? null;
+/** The form's one-line summary of the set times, under the Schedule choice. */
+export const scheduleSummary = () =>
+  FORM()?.querySelector("[data-schedule-summary-text]")?.textContent?.trim() ?? null;
+/** Close the set times overlay with Done. */
+export const closeSchedule = async () => {
+  await userEvent.click(await found(() => SCHEDULE_OVERLAY()?.querySelector("[data-schedule-done]")));
+  await waitUntil(() => SCHEDULE_OVERLAY()?.open === false, "the set times overlay to close");
+};
+/** Open the set times overlay from the summary's Edit times. */
+export const editSchedule = async () => {
+  await userEvent.click(await found(() => FORM()?.querySelector("[data-edit-schedule]")));
+  await waitUntil(() => SCHEDULE_OVERLAY()?.open === true, "the set times overlay");
+};
 export const times = () => [...(FORM()?.querySelectorAll<HTMLInputElement>('input[name="time"]') ?? [])];
 /** A field's message, through its `aria-describedby`. */
 export const errorOf = (name: string) => {
@@ -311,37 +382,30 @@ export const pickerInput = (kind: "prescriber" | "pharmacy") =>
 export const pickerChip = (kind: "prescriber" | "pharmacy") =>
   FORM()?.querySelector(`[data-provider-picker="${kind}"] li[data-chip]`)?.textContent?.trim() ?? null;
 export const option = (text: string) =>
-  $$('[role="option"]').find((o) => o.firstElementChild?.textContent === text);
-export const menuItem = (text: string) => $$("[role=menuitem]").find((m) => m.textContent?.trim() === text);
-export const OPEN_DIALOG = () => $<HTMLDialogElement>("dialog[open]");
+  [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+    (o) => o.firstElementChild?.textContent === text,
+  );
+export const menuItem = (text: string) =>
+  [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find((m) => m.textContent?.trim() === text);
+export const OPEN_DIALOG = () => document.querySelector<HTMLDialogElement>("dialog[open]");
 export const dialogButton = (text: string) =>
   [...(OPEN_DIALOG()?.querySelectorAll("button") ?? [])].find((b) => b.textContent?.trim() === text);
 
-/** Poll a condition (a DOM read) until it holds, or fail with `what`. */
-export const waitUntil = async (test: () => boolean, ms = 4000, what = "condition") => {
-  const end = Date.now() + ms;
-  while (Date.now() < end) {
-    if (test()) return;
-    await new Promise((r) => setTimeout(r, 25));
-  }
-  throw new Error(`timed out waiting for ${what}`);
-};
-
 /** Type `text` in a provider picker and take `optionText` from its list. */
 export const pickProvider = async (kind: "prescriber" | "pharmacy", text: string, optionText: string) => {
-  await userEvent.click(pickerInput(kind)!);
+  await userEvent.click(await found(() => pickerInput(kind)));
   await userEvent.keyboard(text);
-  await waitUntil(() => !!option(optionText), 4000, `the option ${optionText}`);
-  await userEvent.click(option(optionText)!);
+  await userEvent.click(await found(() => option(optionText), { message: `the option ${optionText}` }));
 };
 
 /** Open a medication page's ⋯ menu and choose `item`. */
 export const pageAction = async (title: string, item: string) => {
-  const button = () => $(`main header [data-region="actions"] button[aria-label="Actions for ${title}"]`);
-  await waitUntil(() => !!button(), 4000, "the page's ⋯");
-  await userEvent.click(button()!);
-  await waitUntil(() => !!menuItem(item), 4000, `the menu item ${item}`);
-  await userEvent.click(menuItem(item)!);
+  const button = () =>
+    document.querySelector<HTMLElement>(
+      `main header [data-region="actions"] button[aria-label="Actions for ${title}"]`,
+    );
+  await userEvent.click(await found(button, { message: "the page's ⋯" }));
+  await userEvent.click(await found(() => menuItem(item), { message: `the menu item ${item}` }));
 };
 
 /** The device's medication row, for what a screen wrote. */
@@ -353,15 +417,12 @@ export const CHANGES_SQL =
 
 // --- A fixed clock (Today, the Dose sheet, the strip, Upcoming's passes) ------
 
-/** Wednesday Nov 18 2026, 10:00 in Los Angeles (the test browser's zone and the recipient's). */
-export const CLOCK = new Date(2026, 10, 18, 10, 0);
-/** Fake `Date` and timers at `now`, still advancing (restore with `vi.useRealTimers()`). */
-export const fixClock = (now = CLOCK) =>
-  vi.useFakeTimers({
-    toFake: ["Date", "setInterval", "clearInterval", "setTimeout", "clearTimeout"],
-    shouldAdvanceTime: true,
-    now,
-  });
+/**
+ * Wednesday Jun 9 2027, 10:00 in Los Angeles, the recipient's zone, where her passes' times are: the
+ * test clock's day (`TEST_NOW`), which the module-level fixtures are relative to. In the recipient's
+ * zone, not the device's, so her day reads the same with the device in New York (13:00 there).
+ */
+export const CLOCK = zonedInstant("2027-06-09", "10:00", TEST_TIME_ZONE);
 /** `HH:MM` on the fixed clock's day, `minutes` from 10:00 (negative is earlier). */
 export const clockAt = (minutes: number) => {
   const m = 10 * 60 + minutes;
@@ -382,4 +443,11 @@ export type DoseRow = {
   passLogId: string | null;
   note: string | null;
   occurredAt: string;
+};
+
+/** The header's `+` (writers), then Medication: the add sheet over the tab, once it's open. */
+export const openAddMedication = async () => {
+  await userEvent.click(getByCss("main header [data-add-medication]"));
+  await userEvent.click(await found(() => menuItem("Medication")));
+  await found(FORM);
 };

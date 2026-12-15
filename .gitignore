@@ -2,6 +2,7 @@ node_modules/
 build/
 !scripts/build/
 dist/
+.astro/
 .react-router/
 .vercel/
 .turbo/
@@ -13,13 +14,21 @@ dist/
 *.log
 .postgres/
 
-# Parallel loop worktrees (scripts/loops/)
+# Parallel loop worktrees (Risa's)
 .loops/
 .claude/worktrees/
-# pnpm prd serve: which server a worktree runs, and when it was last built
+# risa serve: which server a worktree runs, and when it was last built
 .serve-mode
 .serve-built
 
 # Browser check screenshots (debug output)
 scripts/browser-checks/*.png
 to-test/
+
+# CI test steps' reports and progress files (scripts/ci/test-job.mjs, verdict.mjs)
+ci-results/
+
+# Scratch tests: throwaway, never committed (vitest.config.ts, VITEST_SCRATCH=1)
+*.scratch.test.ts
+*.scratch.int.test.ts
+*.scratch.browser.test.tsx

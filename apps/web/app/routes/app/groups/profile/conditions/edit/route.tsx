@@ -1,16 +1,20 @@
 import type { Route } from "./+types/route";
-import type { ShouldRevalidateFunctionArgs } from "react-router";
 import type { ActionResult } from "~/lib/core/api";
 import type { ConditionProviderRows } from "~/lib/profiles/conditionProviders.sync";
 import type { LocalCondition } from "~/lib/profiles/conditions.sync";
 import type { LocalProvider } from "~/lib/providers/providers.sync";
+import type { SyncDb } from "~/lib/sync";
 
+import { profilePages, setup } from "@caretook/data/i18n";
 import { useState } from "react";
 import { redirect } from "react-router";
 import { Sheet } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { recordEdit } from "~/lib/app-shell/editUndo";
 import { getGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
 import {
   loadConditionProviders,
   loadFormProviders,
@@ -18,6 +22,7 @@ import {
   useFormProviders,
 } from "~/lib/profiles/conditionProviders.sync";
 import {
+  conditionManagerIds,
   loadConditionNames,
   loadConditionRows,
   toCondition,
@@ -26,14 +31,15 @@ import {
   useConditionNames,
 } from "~/lib/profiles/conditions.sync";
 import { useCloseProfileSheet } from "../../profileSheet";
-import { conditionActionFromForm } from "../conditionActions";
+import { conditionActionFromForm } from "~/lib/profiles/conditionActions";
 import { ConditionForm } from "../ConditionForm";
 import { ConditionGone } from "../ConditionGone";
 
 // Shared by web + native. `…/profile/conditions/:conditionId/edit`: writers
 // change a condition's name, since, note, who diagnosed it and who manages
 // it (its status is the view's
-// Resolve and Reactivate). A local write, so it works offline. A viewer lands
+// Resolve and Reactivate). A local write, so it works offline; a save offers
+// Undo (`recordEdit`), which writes the old values back. A viewer lands
 // on the condition; a missing or deleted one on the profile.
 
 export async function clientLoader({ params, context }: Route.ClientLoaderArgs) {
@@ -56,36 +62,66 @@ export async function clientAction({
   params,
   context,
 }: Route.ClientActionArgs): Promise<ActionResult> {
-  getGroup(context);
+  const group = getGroup(context);
   const { db } = context.get(sessionContext);
   const action = conditionActionFromForm(await request.formData());
   if (action?.intent !== "update" || action.conditionId !== params.conditionId)
-    return { ok: false, error: "Nothing to do", issues: [] };
-  const { name, sinceYear, sinceMonth, note, diagnosedById, providers } = action;
-  return updateCondition(
+    return { ok: false, error: textOf(profilePages)("errors.nothingToDo"), issues: [] };
+  const { conditionId, name, sinceYear, sinceMonth, note, diagnosedById, providers } = action;
+  const before = await editable(db, group.id, conditionId);
+  const result = await updateCondition(
     db,
-    action.conditionId,
+    conditionId,
     { name, sinceYear, sinceMonth, note, diagnosedById },
     providers,
   );
+  if (!result.ok || !before) return result;
+  // Undo writes the changed fields back through the same save (its own change entry, as any edit).
+  const saved = (await editable(db, group.id, conditionId)) ?? before;
+  recordEdit({
+    groupId: group.id,
+    name: saved.name,
+    key: `recipient_condition:${conditionId}`,
+    before,
+    after: {
+      name: saved.name,
+      sinceYear: saved.sinceYear,
+      sinceMonth: saved.sinceMonth,
+      note: saved.note,
+      diagnosedById: saved.diagnosedById,
+      // Who manages it only when the form had the picker.
+      managerIds: providers.managerIds && saved.managerIds,
+    },
+    write: ({ managerIds, ...prior }) =>
+      updateCondition(db, conditionId, prior, managerIds ? { managerIds } : {}),
+  });
+  return result;
 }
 
-/** Live queries keep the sheet current. */
-export function shouldRevalidate({ formMethod, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
-  if (formMethod) return false;
-  return defaultShouldRevalidate;
-}
+/** A condition as the form edits it, with who manages it (ids in order), or null once it's gone. */
+const editable = async (db: SyncDb, groupId: string, conditionId: string) => {
+  const [row] = await loadConditionRows(db, groupId, conditionId);
+  const condition = row ? toCondition(row) : null;
+  if (!condition) return null;
+  return { ...condition, managerIds: await conditionManagerIds(db, conditionId) };
+};
+
+export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function EditConditionSheet({ loaderData, params }: Route.ComponentProps) {
+  const t = useText(setup);
   const close = useCloseProfileSheet(params.groupId);
   const condition = useCondition(params.groupId, params.conditionId, loaderData.rows);
   const names = useConditionNames(params.groupId, loaderData.nameRows);
   const providers = useFormProviders(params.groupId, loaderData.providerRows);
   return (
     <Sheet
+      guardChanges
       isOpen
       onOpenChange={(open) => !open && close()}
-      title={condition ? `Edit ${condition.name}` : "Edit condition"}
+      title={
+        condition ? t("conditions.sheet.edit", { name: condition.name }) : t("conditions.sheet.editFallback")
+      }
     >
       {condition ? (
         <EditForm

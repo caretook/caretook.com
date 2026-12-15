@@ -5,7 +5,7 @@ import { requireStaff } from "~/.server/admin";
 import { clearSuppressionAction, loadSuppressions } from "./suppressionsData";
 import { SuppressionsPage } from "./SuppressionsPage";
 
-// /admin/suppressions (hosting PRD, slice 4): addresses suppressed after a
+// /admin/suppressions: addresses suppressed after a
 // hard bounce or a complaint (Resend's webhook). Every staff member may list
 // them (`users.read`); clearing one needs `users.help` and a reason, and is
 // audited (`mail.suppressionCleared`).

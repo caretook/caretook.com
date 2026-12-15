@@ -12,6 +12,7 @@ import { z } from "zod";
 import { defineTool, READ_ANNOTATIONS } from "../registry";
 import { zonedIso } from "../time";
 import { asMember, loadGroup } from "./shared";
+import { idSuffix } from "./textIds";
 
 /**
  * The newest reading of each kind of vital, most recent first: blood
@@ -50,7 +51,10 @@ export const latestVitals = defineTool({
       });
 
     const text = vitals.length
-      ? [`Latest vitals (${loaded.timeZone}):`, ...vitals.map((v) => `- ${v.takenAt} ${v.text}`)].join("\n")
+      ? [
+          `Latest vitals (${loaded.timeZone}):`,
+          ...vitals.map((v) => `- ${v.takenAt} ${v.text}${idSuffix(v.entryId, "entry")}`),
+        ].join("\n")
       : "No vitals have been logged.";
     return { text, structured: { timeZone: loaded.timeZone, vitals } };
   },

@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { createGroup, createUser, ok } from "../../test/fixtures";
+import { createGroup, createUser, createWorld, ok } from "../../test/fixtures";
 import { getDb } from "../db";
 import { careRecipientSchema } from "../db/schema";
 import { isError } from "../errors";
 import { recipientConditionService } from ".";
 
-// The recipient's conditions (conditions slice 1): writers add, edit,
+// The recipient's conditions: writers add, edit,
 // resolve, reactivate and delete; viewers and outsiders can't; another
 // group's recipient is refused; "No known conditions" is cleared by an add
 // and refused while conditions are on file. Every test builds its own group
@@ -16,17 +16,10 @@ import { recipientConditionService } from ".";
 const codeOf = (res: unknown) => (isError(res) ? res.code : "ok");
 
 const setup = async () => {
-  const u = {
-    owner: await createUser("owner"),
-    caretaker: await createUser("caretaker"),
-    viewer: await createUser("viewer"),
-    outsider: await createUser("outsider"),
-    staff: await createUser("staff", "admin"),
-  };
-  const { group, recipient } = await createGroup(u.owner, [
-    { user: u.caretaker.user, role: "caretaker" },
-    { user: u.viewer.user, role: "viewer" },
-  ]);
+  const { u, group, recipient } = await createWorld({
+    members: ["caretaker", "viewer"],
+    extras: ["outsider", "staff"],
+  });
   const names = async (includeDeleted = false) =>
     ok(await recipientConditionService.list(u.viewer.ctx, { groupId: group.id, includeDeleted })).data.map(
       (c) => c.name,
@@ -81,7 +74,8 @@ describe("recipientConditionService", () => {
 
     ok(await recipientConditionService.remove(u.caretaker.ctx, condition!.id));
     expect(await names()).toEqual([]);
-    expect(await names(true)).toEqual(["Type 2 diabetes"]);
+    // Still there, its name scrubbed (`SCRUB_SPECS`).
+    expect(await names(true)).toEqual([""]);
     // A deleted condition can't be edited or resolved.
     expect(codeOf(await recipientConditionService.resolve(u.owner.ctx, condition!.id))).toBe(
       "recipientConditionService:notFound",
@@ -165,20 +159,20 @@ describe("recipientConditionService", () => {
     ).not.toBe("ok");
   });
 
-  it("upserts by id: creates, updates, keeps a deleted one deleted, and refuses a group change", async () => {
+  it("upserts by id: creates, changes nothing on a replay, keeps a deleted one deleted, and refuses a group change", async () => {
     const { u, group, recipient, names } = await setup();
     const id = randomUUID();
     const input = { id, groupId: group.id, recipientId: recipient.id, name: "Gout" };
 
-    expect(ok(await recipientConditionService.upsert(u.caretaker.ctx, input))?.id).toBe(id);
+    expect(ok(await recipientConditionService.upsert(u.caretaker.ctx, input)).row?.id).toBe(id);
     expect(
       ok(await recipientConditionService.upsert(u.caretaker.ctx, { ...input, sinceYear: 2020 })),
-    ).toMatchObject({ id, sinceYear: 2020 });
+    ).toMatchObject({ created: false, row: { id, sinceYear: null } });
     expect(
       codeOf(await recipientConditionService.upsert(u.caretaker.ctx, { ...input, groupId: randomUUID() })),
     ).not.toBe("ok");
     ok(await recipientConditionService.remove(u.caretaker.ctx, id));
-    expect(ok(await recipientConditionService.upsert(u.caretaker.ctx, input))?.deletedAt).toBeTruthy();
+    expect(ok(await recipientConditionService.upsert(u.caretaker.ctx, input)).row?.deletedAt).toBeTruthy();
     expect(await names()).toEqual([]);
     expect(
       codeOf(await recipientConditionService.upsert(u.viewer.ctx, { ...input, id: randomUUID() })),

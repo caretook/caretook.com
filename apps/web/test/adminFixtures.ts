@@ -10,11 +10,12 @@ import { APP_SETTINGS, staffCapabilities } from "@caretook/data/schema";
 // Give them to a route's `loaderData` (renderWithDevice). The loaders' own
 // queries are tested through the API in packages/api (*Admin.int.test.ts).
 //
-//   loaderData: { users: [adminFx.userRow({ email: "pat@example.com" })], count: 1, … }
+//   loaderData: { users: [adminFx.userRow({ email: "robin@example.com" })], count: 1, … }
 //
 // All names and addresses are made up.
 
 type UserPage = ApiOutputs["admin"]["users"]["get"];
+type GroupLimit = ApiOutputs["admin"]["users"]["groupLimit"];
 type UserRow = ApiOutputs["admin"]["users"]["search"]["users"][number];
 type GroupRow = ApiOutputs["admin"]["groups"]["search"]["groups"][number];
 type GroupPage = ApiOutputs["admin"]["groups"]["get"];
@@ -47,8 +48,8 @@ export const adminFx = {
   /** One row of /admin/users (`admin.users.search`). */
   userRow: (v: Partial<UserRow> = {}): UserRow => ({
     id: nextId(),
-    name: "Pat Lindqvist",
-    email: "pat.lindqvist@example.com",
+    name: "Robin Lindqvist",
+    email: "robin.lindqvist@example.com",
     emailVerified: true,
     role: "member",
     createdAt: DAY,
@@ -102,8 +103,8 @@ export const adminFx = {
   } = {}): UserPage => ({
     account: {
       id: nextId(),
-      name: "Pat Lindqvist",
-      email: "pat.lindqvist@example.com",
+      name: "Robin Lindqvist",
+      email: "robin.lindqvist@example.com",
       emailVerified: true,
       role: "member",
       createdAt: DAY,
@@ -112,12 +113,15 @@ export const adminFx = {
       disabledReason: null,
       ...account,
     },
-    signIn: { password: true, emailed: true, lastSignInAt: null, ...signIn },
+    signIn: { password: true, emailed: true, twoFactor: false, lastSignInAt: null, ...signIn },
     sessions: [],
     groups: [],
     mail: [],
     ...v,
   }),
+
+  /** An account's care group limit (`admin.users.groupLimit`): 2 started of the default 3. */
+  groupLimit: (v: Partial<GroupLimit> = {}): GroupLimit => ({ started: 2, limit: 3, override: null, ...v }),
 
   /** One audit log entry, by the admin unless `actor` says otherwise. */
   auditEntry: (v: Partial<AuditEntryView> = {}): AuditEntryView => ({
@@ -139,7 +143,7 @@ export const adminFx = {
     recipientName: "June Lindqvist",
     recipientPreferredName: "Grandma June",
     memberCount: 2,
-    owners: [{ id: nextId(), name: "Pat Lindqvist", email: "pat.lindqvist@example.com" }],
+    owners: [{ id: nextId(), name: "Robin Lindqvist", email: "robin.lindqvist@example.com" }],
     createdAt: DAY,
     ...v,
   }),
@@ -147,8 +151,8 @@ export const adminFx = {
   /** A member on a group's staff page. */
   member: (v: Partial<GroupMember> = {}): GroupMember => ({
     userId: nextId(),
-    name: "Pat Lindqvist",
-    email: "pat.lindqvist@example.com",
+    name: "Robin Lindqvist",
+    email: "robin.lindqvist@example.com",
     role: "owner",
     joinedAt: DAY,
     invitedBy: null,

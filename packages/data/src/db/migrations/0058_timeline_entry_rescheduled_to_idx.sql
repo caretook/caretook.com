@@ -1,0 +1,1 @@
+CREATE INDEX "timeline_entry_rescheduled_to_idx" ON "timeline_entry" USING btree ("group_id","rescheduled_to") WHERE "timeline_entry"."rescheduled_to" IS NOT NULL;

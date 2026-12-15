@@ -9,9 +9,11 @@ import type {
 import { newError } from "../errors";
 import { UID_PROPERTY } from "./client";
 
-// An in-memory Google Calendar for tests (appointments-2, slice 7): OAuth
+// An in-memory Google Calendar for tests: OAuth
 // codes, refresh tokens, calendars and events, with a change log behind
-// sync tokens. `user` plays the member editing in Google (slice 9's pull),
+// sync tokens. An account owns its calendars and its one grant: every token
+// of the account sees the calendars, and ending the grant ends every token.
+// `user` plays the member editing in Google (for the pull),
 // and `revokeAccess` plays them removing Caretook's access. Everything is
 // made up; nothing leaves the process.
 
@@ -20,17 +22,25 @@ type StoredCalendar = {
   id: string;
   summary: string;
   timeZone: string;
-  refreshToken: string;
+  account: string;
   events: Map<string, StoredEvent>;
 };
 
+/** The methods that can fail alone. */
+type FailableCall = "listWindow" | "deleteCalendar" | "revoke";
+
 export type FakeGoogleCalendar = GoogleCalendarClient & {
-  /** Make a code the callback can trade (as Google's consent page would). */
-  grant: (opts?: { refreshToken?: string | null; scope?: string }) => string;
-  /** The member removes Caretook's access in their Google account. */
+  /**
+   * Make a code the callback can trade (as Google's consent page would). The
+   * token is of `account`: any name, the same one for tokens of one Google
+   * account. Without it, a token granted before keeps its account, and a new
+   * one gets an account of its own.
+   */
+  grant: (opts?: { refreshToken?: string | null; scope?: string; account?: string }) => string;
+  /** The member removes Caretook's access in their Google account: every token of that account ends. */
   revokeAccess: (refreshToken: string) => void;
-  /** Make the next calls fail as if Google were down (`googleCalendar:failed`), or stop. */
-  failCalls: (on: boolean) => void;
+  /** Make the next calls (or only those of one method) fail as if Google were down (`googleCalendar:failed`), or stop. */
+  failCalls: (on: boolean, only?: FailableCall) => void;
   /** Google forgets the sync tokens it gave (the next `listChanges` with one needs a full sync). */
   expireSyncTokens: () => void;
   calendars: () => { id: string; summary: string; timeZone: string }[];
@@ -40,7 +50,14 @@ export type FakeGoogleCalendar = GoogleCalendarClient & {
   event: (calendarId: string, eventId: string) => GoogleEvent | null;
   /** Calls made, by method. */
   calls: Record<
-    "createCalendar" | "upsertEvent" | "deleteEvent" | "listChanges" | "revoke" | "refresh",
+    | "createCalendar"
+    | "deleteCalendar"
+    | "upsertEvent"
+    | "deleteEvent"
+    | "listChanges"
+    | "listWindow"
+    | "revoke"
+    | "refresh",
     number
   >;
   revoked: () => string[];
@@ -50,7 +67,7 @@ export type FakeGoogleCalendar = GoogleCalendarClient & {
     delete: (calendarId: string, eventId: string) => void;
     create: (
       calendarId: string,
-      event: { summary: string; start: GoogleEventTime; end: GoogleEventTime },
+      event: { summary: string; start: GoogleEventTime; end: GoogleEventTime; recurring?: boolean },
     ) => GoogleEvent;
   };
 };
@@ -71,15 +88,19 @@ export const fakeGoogleCalendar = (): FakeGoogleCalendar => {
   let seq = 0;
   let syncEpoch = 0;
   let failing = false;
+  const failingOnly = new Set<FailableCall>();
   const codes = new Map<string, { refreshToken: string | null; scope: string; verifier?: string }>();
   const live = new Set<string>();
+  const accounts = new Map<string, string>(); // token → account
   const revokedTokens: string[] = [];
   const calendars = new Map<string, StoredCalendar>();
   const calls: FakeGoogleCalendar["calls"] = {
     createCalendar: 0,
+    deleteCalendar: 0,
     upsertEvent: 0,
     deleteEvent: 0,
     listChanges: 0,
+    listWindow: 0,
     revoke: 0,
     refresh: 0,
   };
@@ -101,14 +122,22 @@ export const fakeGoogleCalendar = (): FakeGoogleCalendar => {
     privateProperties: { ...event.privateProperties },
   });
 
-  const calendarFor = (refreshToken: string, calendarId: string) => {
+  const calendarFor = (account: string, calendarId: string) => {
     const calendar = calendars.get(calendarId);
-    return calendar && calendar.refreshToken === refreshToken ? calendar : null;
+    return calendar && calendar.account === account ? calendar : null;
+  };
+
+  /** End the grant `refreshToken` is of: every token of its account. */
+  const endGrant = (refreshToken: string) => {
+    const account = accounts.get(refreshToken);
+    for (const token of [...live]) if (accounts.get(token) === account) live.delete(token);
   };
 
   const session = (refreshToken: string): GoogleCalendarSession => {
-    const guard = () => {
-      if (failing) return down();
+    // Only a token that was granted is ever live, so a session's always has an account.
+    const account = accounts.get(refreshToken)!;
+    const guard = (method?: FailableCall) => {
+      if (failing || (method && failingOnly.has(method))) return down();
       if (!live.has(refreshToken)) return newError({ code: "googleCalendar:revoked", meta: { status: 401 } });
       return null;
     };
@@ -118,14 +147,21 @@ export const fakeGoogleCalendar = (): FakeGoogleCalendar => {
         const refused = guard();
         if (refused) return refused;
         const id = `${next("cal")}@group.calendar.google.com`;
-        calendars.set(id, { id, summary, timeZone, refreshToken, events: new Map() });
+        calendars.set(id, { id, summary, timeZone, account, events: new Map() });
         return { id };
+      }),
+      deleteCalendar: later((calendarId) => {
+        calls.deleteCalendar++;
+        const refused = guard("deleteCalendar");
+        if (refused) return refused;
+        if (calendarFor(account, calendarId)) calendars.delete(calendarId);
+        return true;
       }),
       upsertEvent: later((calendarId, event: GoogleEventInput) => {
         calls.upsertEvent++;
         const refused = guard();
         if (refused) return refused;
-        const calendar = calendarFor(refreshToken, calendarId);
+        const calendar = calendarFor(account, calendarId);
         if (!calendar) return newError({ code: "googleCalendar:notFound", meta: { status: 404 } });
         const stored = store(calendar, {
           id: event.id,
@@ -136,6 +172,8 @@ export const fakeGoogleCalendar = (): FakeGoogleCalendar => {
           start: event.start,
           end: event.end,
           privateProperties: { ...event.privateProperties },
+          // As in Google, writing to an instance of a repeat leaves it one.
+          recurring: calendar.events.get(event.id)?.recurring ?? false,
         });
         return { id: stored.id, etag: stored.etag };
       }),
@@ -143,7 +181,7 @@ export const fakeGoogleCalendar = (): FakeGoogleCalendar => {
         calls.deleteEvent++;
         const refused = guard();
         if (refused) return refused;
-        const calendar = calendarFor(refreshToken, calendarId);
+        const calendar = calendarFor(account, calendarId);
         if (!calendar) return newError({ code: "googleCalendar:notFound", meta: { status: 404 } });
         const existing = calendar.events.get(eventId);
         if (existing && existing.status !== "cancelled")
@@ -154,7 +192,7 @@ export const fakeGoogleCalendar = (): FakeGoogleCalendar => {
         calls.listChanges++;
         const refused = guard();
         if (refused) return refused;
-        const calendar = calendarFor(refreshToken, calendarId);
+        const calendar = calendarFor(account, calendarId);
         if (!calendar) return newError({ code: "googleCalendar:notFound", meta: { status: 404 } });
         let after = 0;
         if (syncToken) {
@@ -167,6 +205,24 @@ export const fakeGoogleCalendar = (): FakeGoogleCalendar => {
           .sort((a, b) => a.seq - b.seq)
           .map(view);
         return { events, syncToken: `sync-${syncEpoch}-${seq}` };
+      }),
+      listWindow: later((calendarId, from, to) => {
+        calls.listWindow++;
+        const refused = guard("listWindow");
+        if (refused) return refused;
+        const calendar = calendarFor(account, calendarId);
+        if (!calendar) return newError({ code: "googleCalendar:notFound", meta: { status: 404 } });
+        // As Google's timeMin and timeMax: exclusive bounds on the end and the start.
+        return [...calendar.events.values()]
+          .filter(
+            (e) =>
+              e.status !== "cancelled" &&
+              !!e.start &&
+              Date.parse(startKey(e.end ?? e.start)) > from.getTime() &&
+              Date.parse(startKey(e.start)) < to.getTime(),
+          )
+          .sort((a, b) => startKey(a.start).localeCompare(startKey(b.start)) || a.id.localeCompare(b.id))
+          .map(view);
       }),
     };
   };
@@ -202,25 +258,27 @@ export const fakeGoogleCalendar = (): FakeGoogleCalendar => {
     }),
     revoke: later((refreshToken) => {
       calls.revoke++;
-      if (failing) return down();
-      live.delete(refreshToken);
+      if (failing || failingOnly.has("revoke")) return down();
+      endGrant(refreshToken);
       revokedTokens.push(refreshToken);
       return true;
     }),
 
-    grant: ({ refreshToken, scope } = {}) => {
+    grant: ({ refreshToken, scope, account } = {}) => {
       const code = next("code-");
+      const token = refreshToken === undefined ? next("1//fake-refresh-") : refreshToken;
+      if (token) accounts.set(token, account ?? accounts.get(token) ?? next("account-"));
       codes.set(code, {
-        refreshToken: refreshToken === undefined ? next("1//fake-refresh-") : refreshToken,
+        refreshToken: token,
         scope: scope ?? "https://www.googleapis.com/auth/calendar.app.created",
       });
       return code;
     },
-    revokeAccess: (refreshToken) => {
-      live.delete(refreshToken);
-    },
-    failCalls: (on) => {
-      failing = on;
+    revokeAccess: endGrant,
+    failCalls: (on, only) => {
+      if (!only) failing = on;
+      else if (on) failingOnly.add(only);
+      else failingOnly.delete(only);
     },
     expireSyncTokens: () => {
       syncEpoch++;
@@ -246,7 +304,7 @@ export const fakeGoogleCalendar = (): FakeGoogleCalendar => {
         const { calendar, event } = userEvent(calendarId, eventId);
         store(calendar, { ...event, status: "cancelled" });
       },
-      create: (calendarId, { summary, start, end }) => {
+      create: (calendarId, { summary, start, end, recurring = false }) => {
         const calendar = userCalendar(calendarId);
         return view(
           store(calendar, {
@@ -258,6 +316,7 @@ export const fakeGoogleCalendar = (): FakeGoogleCalendar => {
             start,
             end,
             privateProperties: {},
+            recurring,
           }),
         );
       },

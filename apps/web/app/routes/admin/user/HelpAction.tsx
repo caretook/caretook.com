@@ -1,18 +1,25 @@
+import type { ComponentProps, ReactNode } from "react";
+import type { ButtonVariant } from "~/components/ui";
 import type { AdminActionResult } from "../adminForms";
 import type { AccountActionIntent } from "./accountActions";
 import type { ActionCopy, HelpIntent } from "./helpActions";
 
 import { STAFF_REASON_MAX } from "@caretook/data/schema";
 import { useState } from "react";
-import { useFetcher } from "react-router";
-import { ConfirmDialog, Field } from "~/components/ui";
+import { Link, useFetcher } from "react-router";
+import { Button, ConfirmDialog, Field, LINK, Message } from "~/components/ui";
+import { TypedConfirmDialog } from "~/components/ui/typed";
 import { issueFor } from "../adminForms";
+import { adminUrls } from "../adminUrls";
 import { HELP_COPY } from "./helpActions";
 
 // One action on an account's page: a button that opens a confirm with a
 // required reason, posting to the page's action. The result is announced
 // beside the button; a refusal stays in the dialog. Help actions bring their
-// own words; the admin actions (slice 3) pass theirs, and any extra fields.
+// own words; the admin actions pass theirs, and any extra values or fields. With
+// `typed`, the confirm also waits for that text, and posts it.
+
+type Typed = ComponentProps<typeof TypedConfirmDialog>["typed"] & { name: string };
 
 type Target = { intent: HelpIntent; copy?: undefined } | { intent: AccountActionIntent; copy: ActionCopy };
 
@@ -23,15 +30,24 @@ export function HelpAction({
   values,
   disabled = false,
   label,
-  className = "btn btn-sm",
+  variant,
+  typed,
+  onOpen,
+  children,
 }: Target & {
   sessionId?: string;
   /** Extra fields to post (the role being given). */
   values?: Record<string, string>;
   disabled?: boolean;
-  /** The button's accessible name, when its text needs more ("Sign out Chrome on Mac"). */
+  /** The button's accessible name, when its text needs more ("Sign out Chrome on macOS"). */
   label?: string;
-  className?: string;
+  variant?: ButtonVariant;
+  /** A text to type before confirming, posted under its name. */
+  typed?: Typed;
+  /** The confirm is opening: the caller's own fields start over. */
+  onOpen?: () => void;
+  /** More in the confirm, above the reason: what it does, or extra fields (posted through `values`). */
+  children?: ReactNode;
 }) {
   const copy = ownCopy ?? HELP_COPY[intent];
   const fetcher = useFetcher<AdminActionResult>();
@@ -44,60 +60,97 @@ export function HelpAction({
   const fresh = opened !== null && result !== opened.before ? result : undefined;
   const open = opened !== null && !(fresh?.ok && !busy);
 
-  const confirm = () =>
+  const confirm = (text?: string) =>
     void fetcher.submit(
-      { ...values, intent, reason, ...(sessionId ? { sessionId } : {}) },
+      {
+        ...values,
+        intent,
+        reason,
+        ...(sessionId ? { sessionId } : {}),
+        ...(typed && text !== undefined ? { [typed.name]: text } : {}),
+      },
       { method: "post" },
     );
 
+  const dialog = {
+    open,
+    title: copy.title,
+    message: copy.message,
+    confirmLabel: busy ? "Working…" : copy.confirm,
+    confirmDisabled: busy || !reason.trim(),
+    busy,
+    onClose: () => setOpened(null),
+  };
+  const fields = (
+    <>
+      {children}
+      <Field
+        kind="textarea"
+        label="Reason"
+        help="Recorded in the audit log."
+        error={issueFor(fresh, "reason")}
+      >
+        {(control) => (
+          <textarea
+            {...control}
+            name="reason"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            maxLength={STAFF_REASON_MAX}
+            rows={2}
+            required
+          />
+        )}
+      </Field>
+      {fresh && !fresh.ok && !issueFor(fresh, "reason") && (
+        <Message tone="error" className="mt-2">
+          {fresh.error}
+        </Message>
+      )}
+      {fresh && !fresh.ok && fresh.groups && <RefusedGroups groups={fresh.groups} />}
+    </>
+  );
+
   return (
-    <span className="inline-flex flex-col items-start gap-1" data-help-action={intent}>
-      <button
-        type="button"
-        className={className}
+    <div className="inline-flex flex-col items-start gap-1" data-help-action={intent}>
+      <Button
+        size="sm"
+        variant={variant}
         aria-label={label}
         disabled={disabled}
         onClick={() => {
           setOpened({ before: result });
           setReason("");
+          onOpen?.();
         }}
       >
         {copy.button}
-      </button>
-      {!open && result?.ok && (
-        <span role="status" className="text-success text-sm">
-          {result.message}
-        </span>
+      </Button>
+      {!open && result?.ok && <Message tone="success">{result.message}</Message>}
+      {typed ? (
+        <TypedConfirmDialog {...dialog} typed={typed} onConfirm={confirm}>
+          {fields}
+        </TypedConfirmDialog>
+      ) : (
+        <ConfirmDialog {...dialog} onConfirm={() => confirm()}>
+          {fields}
+        </ConfirmDialog>
       )}
-      <ConfirmDialog
-        open={open}
-        title={copy.title}
-        message={copy.message}
-        confirmLabel={busy ? "Working…" : copy.confirm}
-        confirmDisabled={busy || !reason.trim()}
-        onConfirm={confirm}
-        onClose={() => setOpened(null)}
-      >
-        <Field label="Reason" help="Recorded in the audit log." error={issueFor(fresh, "reason")}>
-          {(control) => (
-            <textarea
-              {...control}
-              name="reason"
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              maxLength={STAFF_REASON_MAX}
-              rows={2}
-              className="textarea w-full"
-              required
-            />
-          )}
-        </Field>
-        {fresh && !fresh.ok && !issueFor(fresh, "reason") && (
-          <p role="alert" className="text-error mt-2 text-sm">
-            {fresh.error}
-          </p>
-        )}
-      </ConfirmDialog>
-    </span>
+    </div>
+  );
+}
+
+/** The care groups in the way of an action, each linking to its page. */
+function RefusedGroups({ groups }: { groups: readonly { id: string; name: string }[] }) {
+  return (
+    <ul className="mt-1 list-disc ps-5 text-sm" data-refused-groups="">
+      {groups.map(({ id, name }) => (
+        <li key={id}>
+          <Link to={adminUrls.group(id)} className={LINK}>
+            {name}
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }

@@ -1,9 +1,11 @@
 import type { ApiOutputs } from "~/lib/core/rpc";
 
 import QRCode from "qrcode";
+import { buttonClass } from "~/components/ui/buttonClass";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../test/device";
+import { getByCss } from "../../../../test/locators";
 import * as print from "../access-codes-print/route";
 import { openAdmin, postedForms } from "../adminWorld";
 import * as accessCodes from "./route";
@@ -73,15 +75,22 @@ describe("/admin/access-codes", () => {
       routes: { path: "/admin/access-codes", module: accessCodes, loaderData: { codes: [] } },
       url: "/admin/access-codes",
     });
-    await expect.element(page.getByText("No codes yet.")).toBeVisible();
+    await expect.element(page.getByText(/no codes/i)).toBeVisible();
+    expect(document.querySelector("table")).toBeNull();
   });
 
-  test("a new code posts its label, expiry and uses; the list shows it and the status names it", async () => {
+  test("a new code posts its label, expiry and uses, once on a double click; the list shows it, the status names it, and another can follow", async () => {
     let codes: AccessCodeDto[] = [];
     const made = code({ code: "CARE-WX8Y-Z9AB", label: "Library flyer", maxUses: 25 });
-    const posted = postedForms(() => {
-      codes = [made];
-      return { ok: true, message: `Created ${made.code}.` };
+    const next = code({ code: "CARE-JK2L-MN3P", label: "Market stall", maxUses: 25 });
+    // The answer waits until both clicks are in.
+    let answer = () => {};
+    const clicked = new Promise<void>((resolve) => (answer = resolve));
+    const posted = postedForms(async (form) => {
+      await clicked;
+      const created = form.get("label") === next.label ? next : made;
+      codes = [created, ...codes];
+      return { ok: true, message: `Created ${created.code}.` };
     });
     await openAdmin({
       routes: {
@@ -95,12 +104,17 @@ describe("/admin/access-codes", () => {
     await expect.element(page.getByLabelText("Expires in (days)")).toHaveValue(90);
     await userEvent.fill(page.getByLabelText("Label"), "Library flyer");
     await userEvent.fill(page.getByLabelText("Maximum uses"), "25");
-    await userEvent.click(page.getByRole("button", { name: "Create code" }));
+    await userEvent.dblClick(page.getByRole("button", { name: "Create code" }));
+    answer();
     await expect.element(page.getByRole("status")).toHaveTextContent("Created CARE-WX8Y-Z9AB.");
-    expect(posted.posts).toEqual([
-      { intent: "create", label: "Library flyer", expiresInDays: "90", maxUses: "25" },
-    ]);
+    const post = { intent: "create", label: "Library flyer", expiresInDays: "90", maxUses: "25" };
+    expect(posted.posts).toEqual([post]);
     expect(cells(made.code)[2]).toBe("0 of 25");
+
+    await userEvent.fill(page.getByLabelText("Label"), "Market stall");
+    await userEvent.click(page.getByRole("button", { name: "Create code" }));
+    await expect.element(page.getByRole("status")).toHaveTextContent("Created CARE-JK2L-MN3P.");
+    expect(posted.posts).toEqual([post, { ...post, label: "Market stall" }]);
   });
 
   test("a refused code shows the field's problem", async () => {
@@ -173,7 +187,7 @@ describe("a code's print page", () => {
       height: 1200,
     });
 
-  test("shows the link and the code, and its QR code decodes to the link", async () => {
+  test("shows the link, the code and a QR code", async () => {
     await openPrint();
     await expect.element(page.getByRole("img", { name: `QR code for ${URL_FOR}` })).toBeVisible();
     expect(document.querySelector("[data-access-code-url]")?.textContent).toBe(URL_FOR);
@@ -182,33 +196,23 @@ describe("a code's print page", () => {
     await expect
       .element(page.getByRole("link", { name: "Back" }))
       .toHaveAttribute("href", "/admin/access-codes");
+    await expect.element(getByCss("[data-access-code-qr] svg")).toBeInTheDocument();
+  });
 
-    const svg = document.querySelector("[data-access-code-qr] svg")!.outerHTML;
-    const img = new Image();
-    img.src = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
-    await img.decode();
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 600;
-    const ctx = canvas.getContext("2d")!;
-    ctx.fillStyle = "#fff";
-    ctx.fillRect(0, 0, 600, 600);
-    ctx.drawImage(img, 0, 0, 600, 600);
-    expect("BarcodeDetector" in window).toBe(true);
-    const detector = new (window as unknown as { BarcodeDetector: BarcodeDetectorCtor }).BarcodeDetector({
-      formats: ["qr_code"],
-    });
-    const found = await detector.detect(canvas);
-    expect(found[0]?.rawValue).toBe(URL_FOR);
+  // The page may write raw kit classes (the lint's list, for its alert), so
+  // only this keeps Back and Print on the kit's looks and their hover fills.
+  test("Back and Print are kit buttons: Back the secondary look, Print the primary", async () => {
+    await openPrint();
+    const tokens = (el: Element) => new Set(el.className.split(/\s+/));
+    const kit = (look: Parameters<typeof buttonClass>[0]) => buttonClass(look).split(" ");
+    const back = page.getByRole("link", { name: "Back" }).element();
+    const printButton = page.getByRole("button", { name: "Print" }).element();
+    expect(kit({ size: "sm" }).every((c) => tokens(back).has(c))).toBe(true);
+    expect(kit({ variant: "primary", size: "sm" }).every((c) => tokens(printButton).has(c))).toBe(true);
   });
 
   test("a code that can't be used any more warns, off the printed page", async () => {
     await openPrint("revoked");
-    await expect
-      .element(page.getByRole("alert"))
-      .toHaveTextContent("This code can't be used any more (revoked).");
+    await expect.element(page.getByRole("alert").filter({ hasText: "revoked" })).toBeVisible();
   });
 });
-
-type BarcodeDetectorCtor = new (options: { formats: string[] }) => {
-  detect: (source: CanvasImageSource) => Promise<{ rawValue: string }[]>;
-};

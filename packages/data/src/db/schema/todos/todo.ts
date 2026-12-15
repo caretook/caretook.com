@@ -2,15 +2,25 @@ import type { InferInsertModel, InferSelectModel } from "drizzle-orm";
 import type { ProtectedField } from "../core/columns";
 
 import { sql } from "drizzle-orm";
-import { check, date, foreignKey, index, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  check,
+  date,
+  foreignKey,
+  index,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { careGroupSchema } from "../care-groups/careGroup";
 import { careRecipientSchema } from "../profiles/careRecipient";
 import { audits, id, timestamps } from "../core/columns";
-import { parseRule } from "../appointments/repeatRule";
+import { parseRule } from "../../../domain/appointments/repeatRule";
 import { medicationSchema, scheduleTimeZSchema } from "../medications/medication";
 import { providerSchema } from "../providers/provider";
-import { timelineEntrySchema } from "../timeline/timelineEntry";
 import { userSchema } from "../auth/user";
 
 // A care group's todos: a shared todo list ("Call the pharmacy", "Pick up
@@ -41,6 +51,10 @@ export const todoSchema = pgTable(
     // Someone outside the group ("Aunt May"), or a member who left. Never
     // together with `assignee_id`.
     assigneeName: text("assignee_name"),
+    // The assignee took it themselves. Only the server sets it, and any other
+    // change of assignee clears it. Read it only with `assignee_id`
+    // (`isOwnTodoClaim`): deleting the account empties that column alone.
+    claimed: boolean("claimed").notNull().default(false),
     // The due day, and an optional "HH:MM" on it, both wall-clock in the
     // recipient's zone (like medication slots): never an instant.
     dueOn: date("due_on", { mode: "string" }),
@@ -48,18 +62,15 @@ export const todoSchema = pgTable(
     // Done ⇔ both set. `done_by` is audit-style (set by the service, not an FK).
     doneAt: timestampColumn("done_at"),
     doneBy: uuid("done_by"),
-    // Links: a provider, a medication, an event. Providers and medications
-    // are only soft-deleted (NO ACTION; the link greys "(removed)"). The
-    // event FK is ON DELETE SET NULL ("event_id") in the migration, edited by
-    // hand (Drizzle 0.45 can't express a column-list SET NULL).
+    // Links: a provider, a medication. Both are only soft-deleted (NO
+    // ACTION; the link greys "(removed)").
     providerId: uuid("provider_id"),
     medicationId: uuid("medication_id"),
-    eventId: uuid("event_id"),
     deletedAt: timestampColumn("deleted_at"),
     // Added through a member's AI assistant: the client's name at write time
     // (as timeline_entry.via). Only the server's assistant runner sets it.
     via: text("via"),
-    // Repeating (planner-2): the RRULE text (the grammar `appointment_series.rule`
+    // Repeating: the RRULE text (the grammar `appointment_series.rule`
     // takes), the chain's anchor day (its first due day, reset when the rule or
     // due day changes) and the chain's id (its first todo's), shared by every
     // occurrence. All three or none; a rule needs a due day. A repeating todo
@@ -67,6 +78,10 @@ export const todoSchema = pgTable(
     repeatRule: text("repeat_rule"),
     repeatStartsOn: date("repeat_starts_on", { mode: "string" }),
     repeatId: uuid("repeat_id"),
+    // A subtask's parent: a todo in the same group (composite
+    // FK, NO ACTION: todos are only soft-deleted). Null for a top-level todo.
+    // Set on create only; the tree's rules are in todoTree.ts.
+    parentId: uuid("parent_id"),
     ...timestamps,
     ...audits,
   },
@@ -89,12 +104,6 @@ export const todoSchema = pgTable(
       columns: [t.groupId, t.medicationId],
       foreignColumns: [medicationSchema.groupId, medicationSchema.id],
     }),
-    // Hand-edited to ON DELETE SET NULL ("event_id") in the migration.
-    foreignKey({
-      name: "todo_event_fk",
-      columns: [t.groupId, t.eventId],
-      foreignColumns: [timelineEntrySchema.groupId, timelineEntrySchema.id],
-    }),
     index("todo_group_due_idx").on(t.groupId, t.dueOn),
     index("todo_group_assignee_idx").on(t.groupId, t.assigneeId),
     check("todo_assignee_check", sql`${t.assigneeId} IS NULL OR ${t.assigneeName} IS NULL`),
@@ -106,6 +115,12 @@ export const todoSchema = pgTable(
     ),
     check("todo_repeat_due_check", sql`${t.repeatRule} IS NULL OR ${t.dueOn} IS NOT NULL`),
     index("todo_group_repeat_idx").on(t.groupId, t.repeatId),
+    foreignKey({
+      name: "todo_parent_fk",
+      columns: [t.groupId, t.parentId],
+      foreignColumns: [t.groupId, t.id],
+    }),
+    index("todo_group_parent_idx").on(t.groupId, t.parentId),
   ],
 );
 
@@ -135,11 +150,21 @@ export const ASSIGNEE_NOT_MEMBER_ISSUE = {
   path: "assigneeId",
   message: "Choose someone in this care group",
 } as const;
+/** The field issue when a subtask's parent can't take one (gone, elsewhere, repeating or too deep). */
+export const BAD_PARENT_ISSUE = {
+  path: "parentId",
+  message: "Choose a todo in this care group that can have subtasks",
+} as const;
+/** The field issue when a subtask, or a todo with subtasks, is given a repeat. */
+export const REPEAT_WITH_SUBTASKS_ISSUE = {
+  path: "repeatRule",
+  message: "A subtask, or a todo with subtasks, can't repeat",
+} as const;
 /** The field issues when a link isn't live in the group (or the event isn't an event). */
 export const BAD_TODO_LINK_ISSUES = {
   providerId: { path: "providerId", message: "Choose a provider in this care group" },
   medicationId: { path: "medicationId", message: "Choose a medication in this care group" },
-  eventId: { path: "eventId", message: "Choose an appointment in this care group" },
+  eventId: { path: "eventId", message: "Choose an event in this care group" },
 } as const;
 
 /** Optional text: trimmed, and empty means none (null). */
@@ -202,7 +227,6 @@ export const TODO_CONTENT_FIELDS = [
   "dueTime",
   "providerId",
   "medicationId",
-  "eventId",
   "repeatRule",
 ] as const;
 export type TodoContentField = (typeof TODO_CONTENT_FIELDS)[number];
@@ -252,15 +276,31 @@ export const todoContentZSchema = z
 export type TodoContent = z.output<typeof todoContentZSchema>;
 export type TodoContentInput = z.input<typeof todoContentZSchema>;
 
-/** Create input. `id` may come from an offline device; `recipientId` defaults to the group's recipient. */
+/**
+ * Create input. `id` may come from an offline device; `recipientId` defaults
+ * to the group's recipient; `parentId` makes it a subtask (create only: the
+ * parent never changes).
+ */
 export const todoCreateZSchema = z
-  .object({ id: z.uuid().optional(), groupId: z.uuid(), recipientId: z.uuid().optional(), ...todoFields })
+  .object({
+    id: z.uuid().optional(),
+    groupId: z.uuid(),
+    recipientId: z.uuid().optional(),
+    parentId: optionalId,
+    ...todoFields,
+  })
   .superRefine(crossFields);
 export type TodoCreateInput = z.input<typeof todoCreateZSchema>;
 
 /** Upsert input (PowerSync's upload queue): a create whose `id` is required. */
 export const todoUpsertZSchema = z
-  .object({ id: z.uuid(), groupId: z.uuid(), recipientId: z.uuid().optional(), ...todoFields })
+  .object({
+    id: z.uuid(),
+    groupId: z.uuid(),
+    recipientId: z.uuid().optional(),
+    parentId: optionalId,
+    ...todoFields,
+  })
   .superRefine(crossFields);
 export type TodoUpsertInput = z.input<typeof todoUpsertZSchema>;
 
@@ -284,7 +324,10 @@ export const todoOccurrenceZSchema = z
   });
 export type TodoOccurrenceInput = z.input<typeof todoOccurrenceZSchema>;
 
-/** Update input: any content field. The group and recipient never change; done goes through complete and reopen. */
+/**
+ * Update input: any content field. The group, recipient and parent never
+ * change; done goes through complete and reopen.
+ */
 export const todoUpdateZSchema = z.strictObject({
   title: z.string().optional(),
   assigneeId: z.uuid().nullish(),
@@ -308,7 +351,6 @@ export const todoContentOf = (todo: {
   dueTime: string | null;
   providerId: string | null;
   medicationId: string | null;
-  eventId: string | null;
   doneAt: string | null;
   doneBy: string | null;
   repeatRule?: string | null;
@@ -320,7 +362,6 @@ export const todoContentOf = (todo: {
   dueTime: todo.dueTime,
   providerId: todo.providerId,
   medicationId: todo.medicationId,
-  eventId: todo.eventId,
   doneAt: todo.doneAt,
   doneBy: todo.doneBy,
   repeatRule: todo.repeatRule ?? null,

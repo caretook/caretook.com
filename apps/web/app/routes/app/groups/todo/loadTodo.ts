@@ -3,16 +3,19 @@ import type { MedicationRow } from "~/lib/medications/medications.sync";
 import type { ProviderRow } from "~/lib/providers/providers.sync";
 import type { TodoRow } from "~/lib/todos/todos.sync";
 import type { EntryRow, MemberRow } from "~/lib/timeline/timeline.sync";
+import type { NoteDocRow } from "~/lib/live-notes/notes.sync";
 
 import { data } from "react-router";
+import { readNoteStart } from "~/lib/live-notes/notes.sync";
 import { medicationQuery } from "~/lib/medications/medications.sync";
 import { providerQuery } from "~/lib/providers/providers.sync";
-import { linkedEventQuery, todoQuery, toTodo } from "~/lib/todos/todos.sync";
+import { todoDescendantsQuery, todoQuery, toTodo } from "~/lib/todos/todos.sync";
+import { todoEntriesQuery, todoEntryDocumentsQuery } from "~/lib/todos/entryTodos.sync";
 import { membersQuery, readRows } from "~/lib/timeline/timeline.sync";
 
 /**
  * The todo, the group's members (for the assignee and who finished it), its
- * links' rows, and its notes document with pending updates. A todo that isn't on the device,
+ * links' rows, its parent and the live todos under it, and its notes document with pending updates. A todo that isn't on the device,
  * is deleted, or is in another group is a 404 with no names. (The group
  * route has already turned away a non-member.)
  */
@@ -21,29 +24,36 @@ export async function loadTodo(db: SyncDb, groupId: string, todoId: string) {
   const todo = todoRows[0] ? toTodo(todoRows[0]) : null;
   if (!todo || todo.groupId !== groupId || todo.deletedAt) throw data("Not found", { status: 404 });
   const none = Promise.resolve([]);
-  const [memberRows, [doc], provider, medication, event] = await Promise.all([
+  const [
+    memberRows,
+    { hasDocument, initial },
+    provider,
+    medication,
+    entries,
+    documents,
+    parentRows,
+    descendantRows,
+  ] = await Promise.all([
     readRows<MemberRow>(db, membersQuery(groupId)),
-    readRows<{ id: string; snapshot: string | null }>(db, {
-      sql: "SELECT id, snapshot FROM note_document WHERE id = ? AND group_id = ?",
-      params: [todoId, groupId],
-    }),
+    readNoteStart(db, todoId, groupId),
     todo.providerId ? readRows<ProviderRow>(db, providerQuery(todo.providerId)) : none,
     todo.medicationId ? readRows<MedicationRow>(db, medicationQuery(todo.medicationId)) : none,
-    todo.eventId ? readRows<EntryRow>(db, linkedEventQuery(todo.eventId)) : none,
+    readRows<EntryRow>(db, todoEntriesQuery(todoId)),
+    readRows<NoteDocRow>(db, todoEntryDocumentsQuery(todoId)),
+    todo.parentId ? readRows<TodoRow>(db, todoQuery(todo.parentId)) : Promise.resolve<TodoRow[]>([]),
+    readRows<TodoRow>(db, todoDescendantsQuery(groupId, todoId)),
   ]);
-  const updates = doc
-    ? await readRows<{ id: string; data: string | null }>(db, {
-        sql: "SELECT id, data FROM note_update WHERE document_id = ?",
-        params: [todoId],
-      })
-    : [];
   return {
     todo,
     // Starting rows for the live queries (stable, so they don't reset each render).
     todoRows,
     memberRows,
-    linkRows: { provider, medication, event },
-    hasDocument: !!doc,
-    initial: { snapshot: doc?.snapshot ?? null, updates },
+    // Its tree: the parent's row, and every live todo under it.
+    parentRows,
+    descendantRows,
+    // Its links, and the members for its notes' and events' authors.
+    linkRows: { provider, medication, entries, documents, members: memberRows },
+    hasDocument,
+    initial,
   };
 }

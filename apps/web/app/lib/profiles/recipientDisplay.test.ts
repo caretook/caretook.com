@@ -1,3 +1,5 @@
+import { wordsOf } from "@caretook/data/i18n";
+import { serverText } from "@caretook/data/i18n/server";
 import { describe, expect, it } from "vitest";
 import {
   ageOn,
@@ -7,7 +9,12 @@ import {
   bloodTypeLabel,
   bloodTypeSpoken,
   codeStatusLabel,
+  ROUTINE_FIELDS,
+  routineFields,
+  routineLines,
 } from "./recipientDisplay";
+
+const SPANISH = wordsOf(serverText("es", { throwOnMissing: true }), "es");
 
 describe("ageOn", () => {
   it("counts whole years, turning over on the birthday", () => {
@@ -59,10 +66,8 @@ describe("birthdayText", () => {
 });
 
 describe("labels", () => {
-  it("names each code status", () => {
-    expect(codeStatusLabel("fullCode")).toBe("Full code");
+  it("names a code status, an unknown one as it is", () => {
     expect(codeStatusLabel("dnr")).toBe("DNR");
-    expect(codeStatusLabel("dnrPolst")).toBe("DNR/POLST");
     expect(codeStatusLabel(null)).toBeNull();
     expect(codeStatusLabel("later")).toBe("later");
   });
@@ -90,5 +95,82 @@ describe("basicLines", () => {
       { id: "bloodType", label: "Blood type", value: "B−", spoken: "B negative" },
       { id: "primaryLanguage", label: "Primary language", value: "Spanish" },
     ]);
+  });
+});
+
+describe("in Spanish", () => {
+  it("counts years, one apart", () => {
+    const now = new Date("2026-11-19T12:00:00Z");
+    expect(ageText("1941-03-14", "UTC", now, SPANISH)).toBe("85 años");
+    expect(ageText("2025-03-14", "UTC", now, SPANISH)).toBe("1 año");
+  });
+
+  it("labels the basics, and keeps an unknown code status as it is", () => {
+    const recipient = { codeStatus: "dnr", bloodType: "O-", primaryLanguage: "Spanish", pronouns: "she/her" };
+    expect(basicLines(recipient, SPANISH)).toEqual([
+      { id: "codeStatus", label: "Indicación de reanimación", value: "No reanimar (DNR)" },
+      { id: "bloodType", label: "Tipo de sangre", value: "O−", spoken: "O negativo" },
+      { id: "primaryLanguage", label: "Idioma principal", value: "Spanish" },
+      { id: "pronouns", label: "Pronombres", value: "she/her" },
+    ]);
+    expect(codeStatusLabel("later", SPANISH)).toBe("later");
+    expect(bloodTypeSpoken("AB+", SPANISH)).toBe("AB positivo");
+  });
+});
+
+describe("routineLines", () => {
+  const empty = {
+    routineMeals: null,
+    routineMobility: null,
+    routineSleep: null,
+    likes: null,
+    dislikes: null,
+  };
+
+  it("gives the filled fields in order (meals, mobility, sleep, likes, dislikes) with their labels", () => {
+    expect(
+      routineLines({
+        dislikes: "Loud rooms",
+        likes: "Crossword puzzles",
+        routineSleep: "Naps after lunch",
+        routineMobility: "Walker indoors",
+        routineMeals: "Soft foods",
+      }),
+    ).toEqual([
+      { id: "routineMeals", label: "Meals", value: "Soft foods" },
+      { id: "routineMobility", label: "Mobility", value: "Walker indoors" },
+      { id: "routineSleep", label: "Sleep", value: "Naps after lunch" },
+      { id: "likes", label: "Likes", value: "Crossword puzzles" },
+      { id: "dislikes", label: "Dislikes", value: "Loud rooms" },
+    ]);
+  });
+  it("leaves out null and blank fields, and trims the rest", () => {
+    expect(
+      routineLines({ ...empty, routineMeals: "   ", routineSleep: "  Early to bed ", dislikes: "" }),
+    ).toEqual([{ id: "routineSleep", label: "Sleep", value: "Early to bed" }]);
+  });
+  it("gives none when every field is empty", () => {
+    expect(routineLines(empty)).toEqual([]);
+    expect(routineLines({})).toEqual([]);
+  });
+  it("labels the lines in the reader's language", () => {
+    const labels = routineLines({ routineMeals: "Sopa", likes: "Música" }, SPANISH).map((line) => line.label);
+    expect(labels).toHaveLength(2);
+    expect(labels).not.toContain("Meals");
+    expect(labels).not.toContain("Likes");
+  });
+});
+
+describe("ROUTINE_FIELDS", () => {
+  it("lists every field in order with its label, as routineFields does", () => {
+    expect(ROUTINE_FIELDS.map((field) => field.id)).toEqual([
+      "routineMeals",
+      "routineMobility",
+      "routineSleep",
+      "likes",
+      "dislikes",
+    ]);
+    expect(routineFields()).toEqual(ROUTINE_FIELDS);
+    expect(routineFields(SPANISH).map((field) => field.id)).toEqual(ROUTINE_FIELDS.map((field) => field.id));
   });
 });

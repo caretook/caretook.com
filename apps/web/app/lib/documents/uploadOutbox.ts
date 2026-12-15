@@ -1,0 +1,436 @@
+import type { SyncDb } from "../sync/index";
+import type { DocumentTarget } from "./addDocument";
+import type { WaitingFile } from "./deviceFiles";
+
+import { PENDING_HOLD_MINUTES } from "@caretook/data/domain";
+import { useMemo, useSyncExternalStore } from "react";
+import { asksToWait, oneAtATime, refusalCode, refuses } from "../core/outboxRules";
+import { rpc } from "../core/rpc";
+import { syncUserId } from "../sync/index";
+import { beginFields, upload, UploadFailed } from "./addDocument";
+import {
+  clearRefused,
+  markBegun,
+  markConfirmed,
+  markRefused,
+  markStoreForbidden,
+  onWaitingChange,
+  replaceWaiting,
+  restoreWaiting,
+  settle,
+  settleConfirmed,
+  waiting,
+  waitingFile,
+  waitingFileKey,
+} from "./deviceFiles";
+import { FILE_AAD, open, PREVIEW_AAD, seal, wrapFileKey } from "./documentFile";
+import { documentOnDevice, entryOnItsWay } from "./documents.sync";
+import { groupKeyFor } from "./groupKey";
+import { isNetworkError } from "../sync/networkError";
+
+// The outbox: files added offline (`addDocument`'s `whenOffline: "wait"`), or
+// held while their entry is on its way up (`addEntryFile`), stored sealed in `deviceFiles` until they upload. The drain takes the open
+// user's entries oldest first: the group key, the file key wrapped under it
+// (once, kept with the entry, so a repeat `begin` is the same document's),
+// `begin`, the PUTs, `confirm`, then the entry is marked confirmed and stays,
+// still shown, until its ready row is on the device (or a day has passed): the
+// kept-files runner's watch on ready rows settles it as the row arrives
+// (`settleArrived`), a drain does too as a fallback, and never begins a
+// confirmed entry again. An entry
+// answered `exists` past the server's hold asks `confirm` first, so one whose
+// mark failed after its confirm isn't uploaded again as a second document. A file on
+// an entry waits while the entry may still be on its way (`entryOnItsWay`:
+// PowerSync's upload queue isn't empty, or the entry was set aside), so the
+// entry reaches the server first. No connection, a "slow down" (408, 429), a store
+// fault, a store 403 (an expired link; up to `STORE_FORBIDDEN_TRIES`) or a
+// server fault leave the entry for the next drain; any other
+// refusal, the store's 4xx too (`storeRefused`), stays on it (`refused`, its
+// code) until a retry (`retryWaiting`, a press: nothing retries by itself) or
+// a removal. Sign-out, and a session ended elsewhere, close
+// the database under a drain: once it's closing the drain ends there, starting no
+// other entry and saying nothing; the file it was on is neither refused nor
+// settled, so it waits (or stays confirmed) for the next sign-in's drain. Logs name the document id and the error
+// object, never a key or byte.
+
+/** How long the server holds a pending row for its adder's repeat `begin`. */
+export const BEGIN_HOLD_MS = PENDING_HOLD_MINUTES * 60 * 1000;
+
+/** A waiting file as screens show it: no bytes, no key. */
+export type WaitingEntry = {
+  id: string;
+  groupId: string;
+  target: DocumentTarget;
+  name: string;
+  mime: WaitingFile["mime"];
+  addedAt: number;
+  /** The refusal code (`documentService:groupFull`, say, or `storeRefused` from the store), once refused. */
+  refused?: string;
+  /** Uploaded, its row not on the device yet: it shows, but no longer counts as waiting. */
+  confirmed?: true;
+  /** The id it was first stored under: it stays when the file is sealed again under a new id. */
+  firstId: string;
+};
+
+/** Where screens list waiting files: the profile's documents, or one note's or event's Files. */
+export type WaitingTarget = "profile" | { entryId: string };
+
+/**
+ * How many store 403s a waiting file takes before it's refused for good: a
+ * presigned link can expire during a very slow upload, and the next drain's
+ * `begin` hands out fresh ones.
+ */
+export const STORE_FORBIDDEN_TRIES = 3;
+
+/** The entry's file and preview sealed again under a new id, with the file key they already have. */
+const resealed = async (userId: string, entry: WaitingFile) => {
+  const id = crypto.randomUUID();
+  const fileKey = await waitingFileKey(entry);
+  const reseal = async (sealed: Uint8Array<ArrayBuffer>, from: string, to: string) =>
+    seal(fileKey, await open(fileKey, sealed, from), to);
+  const file = await reseal(entry.file, FILE_AAD(entry.id), FILE_AAD(id));
+  const preview = entry.preview && (await reseal(entry.preview, PREVIEW_AAD(entry.id), PREVIEW_AAD(id)));
+  const { target, name, audience, groupId, mime } = entry;
+  const stored = await replaceWaiting(
+    userId,
+    entry.id,
+    { userId, id, groupId, mime, target, name, ...(audience ? { audience } : {}), file, preview, fileKey },
+    { addedAt: entry.addedAt },
+  );
+  return stored ? waitingFile(userId, id) : null;
+};
+
+/** How long a confirmed entry waits for its row before it goes anyway. */
+const CONFIRMED_KEEP_MS = 24 * 60 * 60 * 1000;
+
+/** What a drain runs on: whose files, their open database, and `closing`, aborted as that database closes. */
+type Drain = { db: SyncDb; userId: string; closing: AbortSignal };
+
+/** Settle the entry `id` if its row is on the device; not once the database is closing. Says whether it did. */
+const settleOnDevice = async ({ db, userId, closing }: Drain, id: string) => {
+  if (!(await documentOnDevice(db, id)) || closing.aborted) return false;
+  await settle(userId, id);
+  return true;
+};
+
+/** Settle the confirmed entry `id` once its row is on the device, or `confirmed` is over a day ago. */
+const settleIfArrived = async (drain: Drain, id: string, confirmed: string) => {
+  if (Date.now() - Date.parse(confirmed) > CONFIRMED_KEEP_MS) await settle(drain.userId, id);
+  else await settleOnDevice(drain, id);
+};
+
+/**
+ * Settle `userId`'s confirmed entries whose ready row is now on the device
+ * (`readyIds`, from the device query watching documents), so their sealed
+ * bytes go when the row arrives rather than at the next drain. Reads keys
+ * only, never the waiting files' bytes: it runs on every ready-rows result.
+ */
+export const settleArrived = async (userId: string, readyIds: ReadonlySet<string>) => {
+  await settleConfirmed(userId, readyIds);
+};
+
+/** The server confirmed `id`: it stays, shown, until its row arrives; uploaded, it never begins again. */
+const uploaded = async (drain: Drain, id: string) => {
+  await markConfirmed(drain.userId, id);
+  await settleOnDevice(drain, id);
+};
+
+/**
+ * Whether the server has `id` ready as this user's upload: `confirm` answers
+ * a ready document as is. False when it refuses (not theirs, gone, or a
+ * pending one it drops), null when it can't say now (no connection, a fault).
+ */
+const readyOnServer = async ({ userId, closing }: Drain, id: string): Promise<boolean | null> => {
+  try {
+    await rpc.documents.confirm({ id }, { context: { forUser: userId } });
+    return true;
+  } catch (error) {
+    if (refusalCode(error)) return false;
+    if (!closing.aborted)
+      console.warn(`Outbox: couldn't ask whether document ${id} is uploaded; it waits`, error);
+    return null;
+  }
+};
+
+/**
+ * What became of one entry: `next` goes on to the next entry; `unreachable`
+ * (no connection) and `stop` (no session, a "slow down", the database
+ * closing) end the drain.
+ */
+type Outcome = "unreachable" | "stop" | "next";
+
+const uploadOne = async (drain: Drain, entry: WaitingFile, again = true): Promise<Outcome> => {
+  const { db, userId, closing } = drain;
+  const { id, groupId } = entry;
+  const context = { context: { forUser: userId } };
+  try {
+    const groupKey = await groupKeyFor(groupId);
+    let begun = entry.begun;
+    if (!begun) {
+      begun = { at: Date.now(), wrappedKey: await wrapFileKey(groupKey, await waitingFileKey(entry), id) };
+      await markBegun(userId, id, begun);
+    }
+    const links = await rpc.documents.begin(
+      {
+        ...beginFields(entry),
+        mime: entry.mime,
+        fileBytes: entry.file.byteLength,
+        previewBytes: entry.preview?.byteLength ?? null,
+        wrappedKey: begun.wrappedKey,
+      },
+      context,
+    );
+    await upload(links.fileUploadUrl, links.uploadHeaders, entry.file);
+    if (entry.preview && links.previewUploadUrl)
+      await upload(links.previewUploadUrl, links.uploadHeaders, entry.preview);
+    await rpc.documents.confirm({ id }, context);
+    await uploaded(drain, id);
+    return "next";
+  } catch (error) {
+    // Whatever failed, the file waits as it is; a refusal is answered again next time.
+    if (closing.aborted) return "stop";
+    if (error instanceof UploadFailed) {
+      const forbidden = error.status === 403 ? (entry.storeForbidden ?? 0) + 1 : 0;
+      if (forbidden > 0 && forbidden < STORE_FORBIDDEN_TRIES) {
+        console.warn(`Outbox: the store answered 403 for document ${id}; it waits for fresh links`, error);
+        await markStoreForbidden(userId, id, forbidden);
+        return "next";
+      }
+      if (refuses(error.status)) {
+        console.warn(`Outbox: the store refused document ${id}`, error);
+        await markRefused(userId, id, "storeRefused");
+        return "next";
+      }
+      console.warn(`Outbox: the store answered ${error.status} for document ${id}; it waits`, error);
+      return "next";
+    }
+    const code = refusalCode(error);
+    if (!code) {
+      // No connection, no session or a "slow down": nothing else gets through either.
+      console.warn(`Outbox: document ${id} waits for the next drain`, error);
+      if (isNetworkError(error)) return "unreachable";
+      return asksToWait(error) ? "stop" : "next";
+    }
+    if (code === "documentService:exists") {
+      if (await settleOnDevice(drain, id)) return "next";
+      if (closing.aborted) return "stop";
+      // Past the hold the server's pending row isn't this entry's any more: it goes as a new document,
+      // unless the server already has it ready (a confirm that went through, its mark failing after).
+      if (again && entry.begun && Date.now() - entry.begun.at > BEGIN_HOLD_MS) {
+        const ready = await readyOnServer(drain, id);
+        if (ready === null) return "next";
+        if (ready) {
+          await uploaded(drain, id);
+          return "next";
+        }
+        if (closing.aborted) return "stop";
+        const next = await resealed(userId, entry);
+        return next ? uploadOne(drain, next, false) : "next";
+      }
+      return "next";
+    }
+    // A partial upload the server dropped: the next `begin` starts it afresh.
+    if (code === "documentService:sizeMismatch") return "next";
+    // The entry it's on may still be on its way up.
+    if (
+      code === "documentService:notFound" &&
+      "entryId" in entry.target &&
+      (await entryOnItsWay(db, entry.target.entryId))
+    )
+      return "next";
+    if (closing.aborted) return "stop";
+    console.warn(`Outbox: document ${id} was refused (${code})`);
+    await markRefused(userId, id, code);
+    return "next";
+  }
+};
+
+/** One pass over the drain's waiting files; false when it ended for want of a connection. */
+const drainOnce = async (drain: Drain): Promise<boolean> => {
+  const { db, userId, closing } = drain;
+  for (const entry of await waiting(userId)) {
+    if (closing.aborted || syncUserId() !== userId) return true;
+    if (!navigator.onLine) return false;
+    if (entry.confirmed) {
+      await settleIfArrived(drain, entry.id, entry.confirmed);
+      continue;
+    }
+    if (entry.refused) continue;
+    if ("entryId" in entry.target && (await entryOnItsWay(db, entry.target.entryId))) continue;
+    // Removed meanwhile (its Remove, or another tab's drain).
+    const current = await waitingFile(userId, entry.id);
+    if (!current || current.refused || current.confirmed) continue;
+    if (closing.aborted) return true;
+    const outcome = await uploadOne(drain, current);
+    if (outcome !== "next") return outcome !== "unreachable";
+  }
+  return true;
+};
+
+/** `drainOnce` in its turn, ending quietly if `db` closes; it listens for that only while it runs. */
+const drainWhileOpen = async (db: SyncDb, userId: string): Promise<boolean> => {
+  const controller = new AbortController();
+  const closing = controller.signal;
+  const unlisten = db.powersync.registerListener({ closing: () => controller.abort() });
+  // Asked for before it closed, its turn come after.
+  if (db.powersync.closed) controller.abort();
+  try {
+    return await oneAtATime("caretook-outbox", () => drainOnce({ db, userId, closing }));
+  } catch (error) {
+    if (closing.aborted) return true;
+    throw error;
+  } finally {
+    unlisten();
+  }
+};
+
+let tail: Promise<unknown> = Promise.resolve();
+/** The drain waiting its turn, and the database it's for. */
+let next: { db: SyncDb; drain: Promise<boolean> } | null = null;
+
+/**
+ * Upload `userId`'s waiting files, oldest first. One drain runs at a time;
+ * asked while one runs, one more follows it (asks meanwhile on the same
+ * database share it: one for a closed database uploads nothing). Resolves to
+ * false when it ended because the server or store couldn't be reached.
+ */
+export const drainOutbox = (db: SyncDb, userId: string): Promise<boolean> => {
+  if (next?.db === db) return next.drain;
+  const drain = tail
+    .then(() => {
+      if (next?.db === db) next = null;
+      return drainWhileOpen(db, userId);
+    })
+    .catch((error: unknown) => {
+      console.warn("Outbox: the drain failed", error);
+      return true;
+    });
+  next = { db, drain };
+  tail = drain;
+  return drain;
+};
+
+// The open user's waiting files, for screens: read on first use and after each change.
+type Snapshot = { userId: string | null; entries: readonly WaitingEntry[] };
+const NONE: readonly WaitingEntry[] = [];
+let snapshot: Snapshot = { userId: null, entries: NONE };
+const readers = new Set<() => void>();
+let loads = 0;
+
+const toEntry = ({
+  id,
+  groupId,
+  target,
+  name,
+  mime,
+  addedAt,
+  refused,
+  confirmed,
+  firstId,
+}: WaitingFile): WaitingEntry => ({
+  id,
+  firstId: firstId ?? id,
+  groupId,
+  target,
+  name,
+  mime,
+  addedAt,
+  ...(refused ? { refused } : {}),
+  ...(confirmed ? { confirmed: true as const } : {}),
+});
+
+const refresh = async () => {
+  const userId = syncUserId();
+  const load = ++loads;
+  const entries = userId ? (await waiting(userId)).map(toEntry) : NONE;
+  if (load !== loads) return;
+  snapshot = { userId, entries };
+  for (const reader of readers) reader();
+};
+
+const loadFailed = (error: unknown) => console.warn("Outbox: couldn't read the waiting files", error);
+
+let unwatch: (() => void) | null = null;
+
+const subscribe = (reader: () => void) => {
+  readers.add(reader);
+  unwatch ??= onWaitingChange(() => void refresh().catch(loadFailed));
+  if (snapshot.userId !== syncUserId()) refresh().catch(loadFailed);
+  return () => {
+    readers.delete(reader);
+    if (readers.size === 0) {
+      unwatch?.();
+      unwatch = null;
+      // A read still under way would land after this and stand for the next reader's.
+      loads += 1;
+      snapshot = { userId: null, entries: NONE };
+    }
+  };
+};
+
+const entriesNow = () =>
+  snapshot.userId !== null && snapshot.userId === syncUserId() ? snapshot.entries : NONE;
+
+/** The open user's waiting files, oldest first, live. */
+const useAllWaiting = () => useSyncExternalStore(subscribe, entriesNow, () => NONE);
+
+const atTarget = (entry: WaitingEntry, target: WaitingTarget) =>
+  target === "profile"
+    ? !("entryId" in entry.target)
+    : "entryId" in entry.target && entry.target.entryId === target.entryId;
+
+/** The open user's files waiting to upload to `groupId` at `target` (refused ones too), oldest first, live. */
+export const useWaiting = (groupId: string, target: WaitingTarget) => {
+  const all = useAllWaiting();
+  const entryId = target === "profile" ? null : target.entryId;
+  return useMemo(
+    () =>
+      all.filter((entry) => entry.groupId === groupId && atTarget(entry, entryId ? { entryId } : "profile")),
+    [all, groupId, entryId],
+  );
+};
+
+/**
+ * How many files wait to upload for the open user, live (refused ones too:
+ * sign-out deletes them all the same; not confirmed ones, already uploaded).
+ */
+export const useWaitingCount = () => useAllWaiting().filter((entry) => !entry.confirmed).length;
+
+/**
+ * Remove the open user's waiting file `id` (refused, say): resolves to what
+ * was removed, for `rewait`, or null when it was gone already.
+ */
+export const discardWaiting = async (id: string): Promise<WaitingFile | null> => {
+  const userId = syncUserId();
+  if (!userId) return null;
+  const entry = await waitingFile(userId, id);
+  if (entry) await settle(userId, id);
+  return entry;
+};
+
+/**
+ * Try the refused waiting file `entry` again, as `db`'s user: its refusal
+ * goes, the outbox drains, and it resolves to whether the file still waits
+ * (there, neither uploaded nor refused: no connection, say). It's found by its
+ * first id, since past the server's hold it goes under a new one. Throws,
+ * doing nothing, when `db` isn't the open user's database.
+ */
+export const retryWaiting = async (db: SyncDb, entry: Pick<WaitingEntry, "id" | "firstId">) => {
+  const userId = syncUserId();
+  if (!userId || userId !== db.userId)
+    throw new Error(`Outbox: document ${entry.id} wasn't retried: its database isn't the open user's`);
+  await clearRefused(userId, entry.id);
+  await drainOutbox(db, userId);
+  const now = (await waiting(userId)).find((file) => (file.firstId ?? file.id) === entry.firstId);
+  return !!now && !now.refused && !now.confirmed;
+};
+
+/** The Undo of `discardWaiting`: the file waits again, as it was. False once its user's files were wiped. */
+export const rewait = (entry: WaitingFile) => restoreWaiting(entry);
+
+/** The open user's waiting file `id`'s preview, opened on this device; null when it has none or is gone. */
+export const openWaitingPreview = async (id: string): Promise<Uint8Array<ArrayBuffer> | null> => {
+  const userId = syncUserId();
+  const entry = userId ? await waitingFile(userId, id) : null;
+  if (!entry?.preview) return null;
+  return open(await waitingFileKey(entry), entry.preview, PREVIEW_AAD(id));
+};

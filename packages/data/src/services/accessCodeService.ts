@@ -19,11 +19,11 @@ import * as adminAuditService from "./adminAuditService";
 import { signupRefusal } from "./appSettingService";
 import { auditActorId, staffRefusal } from "./staffAccess";
 import { addDefaults as addDefaultPasses } from "./medicationPassService";
+import { addDefaults as addDefaultSymptoms } from "./symptomTypeService";
 
-export const serviceName = "accessCode";
 export const schemaName = accessCodeModel.schemaName;
 
-// Access codes (invites slice 5): staff make them, print them, and revoke
+// Access codes: staff make them, print them, and revoke
 // them; anyone holding one may ask whether it works and use it to create an
 // account and their own care group (`redeem`, inside signUpWithTicket's
 // transaction). Codes are stored as printed (see db/schema/accessCode.ts).
@@ -178,6 +178,8 @@ export const redeem = async (
   const created = await careGroupModel.create({ ...system(tx), ownerId: userId, data: { name } });
   if (isError(created)) return created;
   if (!created) return newError({ code: "baseModel:create:nothingCreated" });
+  const symptoms = await addDefaultSymptoms(tx, created.id);
+  if (symptoms) return symptoms;
   const recipientRow = await careRecipientModel.create({
     ...system(tx),
     data: { ...recipient, groupId: created.id },

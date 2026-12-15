@@ -1,0 +1,162 @@
+import { defineNamespace } from "../namespace";
+
+// The people on an entry.
+export const entryMembers = defineNamespace("entryMembers", {
+  // A role's name, on its chips and in the role choice. "unknown" is a group's own role whose name isn't here yet.
+  roles: {
+    going: "Going",
+    driver: "Driver",
+    with: "With",
+    phoneSupport: "Phone support",
+    gave: "Gave",
+    assisted: "Assisted",
+    measured: "Measured",
+    unknown: "Role",
+  },
+  // Who someone is, when they aren't simply a member by name.
+  person: {
+    you: "{{name}} (you)",
+    unnamed: "Member",
+    former: "Former member",
+    someone: "Someone",
+  },
+  // The timeline's line, a part per role: "Going Mark · Driver Judy". Gave and Measured read as a sentence.
+  line: {
+    role: "{{role}} {{names}}",
+    gave: "Given by {{names}}",
+    measured: "Measured by {{names}}",
+  },
+  add: {
+    label: "Add a person",
+    roles: "Add as",
+    find: "Find a person: {{role}}",
+    placeholder: "Search members or type a name",
+    noMatch: "No members match",
+    none: "No members to add: type a name",
+    typed: "Add “{{name}}” (not in the group)",
+    notSaved: "Couldn't save this entry, so no one was added.",
+    // A member mentioned in the text, added to the entry: what a failed write says.
+    failed: "Couldn't add them. Try again.",
+  },
+  // A role an event needs someone in: its badge, and what marking one says when it fails.
+  need: {
+    open: "{{role}} needed",
+    notSaved: "Couldn't save this event, so nothing was marked as needed.",
+    // Marking or unmarking a role on a visit of a repeating event asks which visits.
+    scope: {
+      markTitle: "Needed on which visits?",
+      unmarkTitle: "No longer needed on which visits?",
+      message:
+        "Only this visit, or every upcoming visit and the ones still to come? Past visits stay as they were.",
+      only: "Only this visit",
+      every: "Every visit",
+    },
+    // The toast after an every-visit change (with Undo).
+    everyMarked: "{{role}} needed on every visit",
+    everyUnmarked: "{{role}} no longer needed on every visit",
+    // The unmark ended another member's standing claim (Undo doesn't put it back).
+    everyUnmarkedHolder: "{{role}} no longer needed on every visit. {{name}} no longer takes every visit",
+  },
+  // Taking a role an event needs someone in, and giving it back (each with Undo).
+  claim: {
+    button: "I'll take it",
+    label: "I'll take it: {{role}}",
+    claimed: "You've got it: {{role}}",
+    released: "You gave it up: {{role}}",
+    failed: "Couldn't save that. Try again.",
+    // A card's one open role, taken in one tap.
+    one: "{{role}} needed · I'll take it",
+    // Taking a role on a visit of a repeating event asks which visits.
+    scope: "Take it on which visits?",
+    // Taking a role on every visit (a standing claim), and stopping (each with Undo).
+    every: {
+      taken_one: "Taken for {{count}} visit",
+      taken_other: "Taken for {{count}} visits",
+      // Some visits were someone else's already: they stay theirs.
+      takenHeld_one: "Taken for {{count}} visit. {{name}} has {{held}} of them",
+      takenHeld_other: "Taken for {{count}} visits. {{name}} has {{held}} of them",
+      takenHeldOthers_one: "Taken for {{count}} visit. Others have {{held}} of them",
+      takenHeldOthers_other: "Taken for {{count}} visits. Others have {{held}} of them",
+      holder: "{{name}} already has this",
+      stop: "Stop taking every visit",
+      // A standing claim of theirs on a visit they don't hold.
+      yours: "You take {{role}} on every visit",
+      stopped: "You stopped taking every visit: {{role}}",
+    },
+  },
+  // A role that one person holds (Gave, Measured).
+  change: { button: "Change", label: "Change who: {{role}}" },
+  reset: { button: "Reset", label: "Reset who: {{role}}" },
+  remove: {
+    label: "Remove {{name}} ({{role}})",
+    removed: "Removed {{name}}",
+    confirmTitle: "Remove “{{name}}” ({{role}})?",
+    confirmMessage: "This can't be undone.",
+    confirm: "Remove",
+  },
+  // The entry page's sections of who's on a note or event.
+  sections: {
+    providers: "Providers",
+    caretakers: "Caretakers",
+    roles: "Roles",
+    none: "None",
+    needsSomeone: "Needs someone",
+    suggested_one: "{{count}} suggested",
+    suggested_other: "{{count}} suggested",
+  },
+  // Who's on an entry at a glance, by their avatars: the roles filled of those on it, and how many are still needed.
+  stack: {
+    filled: "{{filled}} of {{total}}",
+    needed_one: "{{count}} needed",
+    needed_other: "{{count}} needed",
+  },
+  // The sheet that lists everyone on a note or event.
+  sheet: {
+    list: {
+      title: "People",
+      label: "Who's on it",
+      provider: "Provider",
+      remove: "Remove {{name}}",
+      confirmTitle: "Remove “{{name}}”?",
+    },
+    // The box above the list: anyone who can go on it.
+    search: {
+      label: "Add a member, provider or name",
+      providers: "Providers",
+      newProvider: "New provider",
+      addProvider: "Add “{{name}}” as a provider",
+      noMatch: "No one matches",
+      notSaved: "Couldn't save this entry, so nothing was linked.",
+    },
+    // What one person does there: the button on their row, and the step it opens.
+    roles: {
+      button: "Role",
+      buttonLabel: "Role: {{name}}",
+      addTitle: "Add {{name}}",
+      title: "{{name}}'s roles",
+      pick: "Roles (pick any)",
+      fills: "{{role}} is needed: {{name}} fills it.",
+      add: "Add",
+      save: "Save",
+      back: "Back",
+    },
+    // Naming a role in someone's step: the pill, its form, and what it says when the name can't be added.
+    newRole: {
+      button: "New role",
+      title: "New role",
+      name: "Name",
+      add: "Add role",
+      unfitting: "“{{name}}” doesn't fit here.",
+      tooLong: "Use {{max}} characters or fewer.",
+      keep: "Keep in our common roles",
+    },
+    // The roles an event needs someone in: ticked, and filled on the spot.
+    needs: {
+      title: "Roles needed",
+      fill: "Fill it",
+      fillLabel: "Fill it: {{role}}",
+      // Said once a writer fills a needed role from the entry page (with Undo).
+      filled: "{{name}} fills it: {{role}}",
+    },
+  },
+});

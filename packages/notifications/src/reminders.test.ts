@@ -1,10 +1,9 @@
-import type { ReminderItem } from "@caretook/data/schema";
-
 import { describe, expect, it } from "vitest";
 import { reminderEmailData } from "./reminders";
 import { renderNotification } from "./render";
+import type { ReminderItem } from "@caretook/data/domain";
 
-// The two reminder emails (appointments-2 slice 6), rendered from a send the
+// The two reminder emails, rendered from a send the
 // way the sweep builds them: generic says only the kind, whose it is, the
 // time and a link; details add the title, place and providers. Made up.
 
@@ -25,7 +24,7 @@ const appointment: ReminderItem = {
   end: "2026-11-19T18:00:00.000Z",
   timeZone: LA,
   status: "confirmed",
-  recipientName: "Pat",
+  recipientName: "Edie",
   title: "Kidney dialysis",
   place: "Riverside Clinic",
   providers: ["Dr. Rivera Example"],
@@ -62,9 +61,9 @@ const render = async (
 describe("reminder emails", () => {
   it("say only the kind, the time and a link in the generic form", async () => {
     const visit = await render("appointmentReminder", appointment, "generic");
-    expect(visit.subject).toBe("Appointment for Pat · Thu 19 Nov · 9:00–10:00");
+    expect(visit.subject).toBe("Event for Edie · Thu, Nov 19 · 9:00–10:00 AM PST");
     const due = await render("todoDue", todo, "generic");
-    expect(due.subject).toBe("Todo for Pat · Thu 19 Nov · 9:00");
+    expect(due.subject).toBe("Todo for Edie · Thu, Nov 19 · 9:00 AM PST");
     for (const out of [visit, due]) {
       expect(out.html).toContain("<html");
       for (const part of [out.subject, out.html, out.text]) {
@@ -81,15 +80,15 @@ describe("reminder emails", () => {
 
   it("add the title, place and providers with details", async () => {
     const visit = await render("appointmentReminder", appointment, "details");
-    expect(visit.subject).toBe("Appointment for Pat: Kidney dialysis · Thu 19 Nov · 9:00–10:00");
+    expect(visit.subject).toBe("Event for Edie: Kidney dialysis · Thu, Nov 19 · 9:00–10:00 AM PST");
     expect(visit.text).toContain("At Riverside Clinic");
     expect(visit.text).toContain("With Dr. Rivera Example");
     const due = await render("todoDue", todo, "details");
-    expect(due.subject).toBe("Todo for Pat: Refill the insulin · Thu 19 Nov · 9:00");
+    expect(due.subject).toBe("Todo for Edie: Refill the insulin · Thu, Nov 19 · 9:00 AM PST");
   });
 
   it("put the times in the member's zone", () => {
     const data = reminderEmailData({ item: appointment, timeZone: "Europe/London" }, "generic", UNSUBSCRIBE);
-    expect(data.when).toBe("Thu 19 Nov · 17:00–18:00");
+    expect(data.when).toBe("Thu, Nov 19 · 5:00–6:00 PM GMT");
   });
 });

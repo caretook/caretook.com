@@ -2,25 +2,18 @@ import type { CarePeriodType } from "../schema";
 
 import { inArray } from "drizzle-orm";
 import { getDb } from "../client";
-import {
-  addDays,
-  carePeriodSchema,
-  dayStart,
-  encodeNoteDoc,
-  localDate,
-  noteDocFromText,
-  noteDocumentSchema,
-  noteText,
-  userSchema,
-} from "../schema";
+import { carePeriodSchema, noteDocumentSchema, userSchema } from "../schema";
 import { DEV_GROUP_ID, DEV_RECIPIENT_ID } from "./careGroups";
 import { SEED_GROUPS as PROVIDER_GROUPS } from "./providers";
+import { addDays, dayStart, localDate } from "../../domain/core/entryTiming";
+import { encodeNoteDoc, noteDocFromText, noteText } from "../../domain/live-notes/noteYjs";
 
-// Fictional care periods for Grandma Pat (Dev Family): at home from eight
-// weeks ago, a night in the emergency room, then the hospital (Mercy General,
-// a seeded provider, with a room), ten days of rehab, and home again. Placed
-// relative to the seeding time in her zone. Dev Family 2 gets none, so the
-// writer's "Where is Lou now?" prompt shows on member@'s second group.
+// Fictional care periods for Grandma Edie (Edie's Family): at home from eight
+// weeks ago, a planned knee replacement (two nights at Mercy General, a
+// seeded provider, with a room and notes), five days of rehab at Oak Hills,
+// and home again. Placed relative to the seeding time in her zone. Lou's
+// Family gets none, so the writer's "Where is Lou now?" prompt shows on
+// member@'s second group.
 //
 // Their own ids (…3f1d2bc1…), following list order: append only.
 
@@ -47,31 +40,23 @@ export type SeedCarePeriod = {
 export const DEV_FAMILY_CARE_PERIODS: SeedCarePeriod[] = [
   { type: "home", daysAgo: 56, author: "member@example.com" },
   {
-    type: "emergency",
-    daysAgo: 22,
-    time: "18:40",
-    label: "Mercy General ER",
-    place: "mercy",
-    author: "caretaker@example.com",
-  },
-  {
     type: "hospital",
     daysAgo: 21,
-    time: "02:15",
-    label: "Cardiac unit (4 West)",
+    time: "06:00",
+    label: "Orthopedics (3 East)",
     place: "mercy",
-    placeDetail: "Room 412, bed B",
+    placeDetail: "Room 318, bed A",
     author: "caretaker@example.com",
     notes: [
-      "Visiting hours 11:00–20:00. Two visitors at a time.",
-      "Nurse station: ask for the charge nurse on 4 West.",
-      "Discharge instructions",
-      "• Weigh every morning; call if up more than 2 lb in a day.",
-      "• Low-salt meals; no more than 1.5 L of fluids a day.",
+      "Planned left knee replacement. Visiting hours 11:00–20:00.",
+      "Bring her walker, slip-on shoes and the reading glasses.",
+      "Going-home plan",
+      "• Physical therapy twice a day while she's here.",
+      "• Ice and raise the knee after each session.",
     ].join("\n"),
   },
-  { type: "rehab", daysAgo: 15, label: "Oak Hills Rehab", author: "member@example.com" },
-  { type: "home", daysAgo: 5, time: "14:20", author: "member@example.com" },
+  { type: "rehab", daysAgo: 19, time: "11:30", label: "Oak Hills Rehab", author: "member@example.com" },
+  { type: "home", daysAgo: 14, time: "14:20", author: "member@example.com" },
 ];
 
 export const carePeriodId = (index: number) =>
@@ -111,7 +96,7 @@ export const seedRows = (now: number) =>
     },
   }));
 
-export const seed = async () => {
+export const seed = async (now: number) => {
   const db = getDb();
   const authors = [...new Set(DEV_FAMILY_CARE_PERIODS.map((p) => p.author))];
   const users = await db
@@ -120,7 +105,6 @@ export const seed = async () => {
     .where(inArray(userSchema.email, authors));
   const idByEmail = new Map(users.map((u) => [u.email, u.id]));
 
-  const now = Date.now();
   // Notes written two days ago, so nobody shows as typing.
   const writtenAt = new Date(now - 2 * DAY).toISOString();
   for (const { id, groupId, recipientId, author, notes, content } of seedRows(now)) {

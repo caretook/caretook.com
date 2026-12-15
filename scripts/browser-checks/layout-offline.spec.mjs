@@ -1,34 +1,32 @@
-// A timeline layout change made offline isn't lost (quick-fixes slice 2):
-// it's kept pending on the device, survives a revisit while offline, and
-// reaches the server on the next online load. Online it saves at once, and
-// sign-out clears pending changes. The layout also follows the account: a
-// change made in another browser shows on this one's next load, over its own
-// cached copy (the Settings <-> timeline toggle on one device is
-// settings.browser.test.tsx's).
+// A timeline layout change made offline isn't lost:
+// it's kept pending on the device and reaches the server on the next online
+// load. Online it saves at once, and sign-out clears pending changes. The
+// layout also follows the account: a change made in another browser shows on
+// this one's next load, over its own cached copy.
 //
-// Units save the same way (quick-fixes slice 30): °F → °C chosen offline in
-// Settings is pending, the vitals sheet shows °C at once, and the next online
-// load sends it.
+// Units save the same way: °F → °C chosen offline in
+// Settings is pending, and the next online load sends it.
+//
+// What one device decides is settings.browser.test.tsx's: the Settings <->
+// timeline toggle, and offline the pending change applying at once (still
+// cards when the timeline opens again; "Saved on this device" and the vitals
+// sheet in °C).
 //
 // The device's proxy cuts the whole browser's network (the rpc call is what
-// matters). "Reload while offline" for the pending layout is a revisit inside
-// the app: open a note, then go back, which runs the timeline's clientLoader
-// again. A real reload offline has its own steps: the service worker (B-144)
+// matters). A real reload offline has its own steps: the service worker (B-144)
 // serves the shell, and the timeline and a provider's page open from local data.
 //
-// The sheets open offline too, once a full load has their route modules (the
-// add sheet for °C below, and a row's edit sheet).
-import {
-  addToTimeline,
-  assetsSettled,
-  DEV_FAMILY,
-  expect,
-  psql,
-  signIn,
-  signOut,
-  test,
-  waitFor,
-} from "./fixtures.mjs";
+// The sheets open offline too, once a full load has their route modules (a
+// row's edit sheet).
+//
+// A start offline with an empty HTTP cache (B-777; phones evict it, so the
+// installed app's cold start in airplane mode has only the worker's cache)
+// still opens the app: the shell, the route chunks, and the files PowerSync's
+// database worker loads (its own chunks and SQLite's WASM) all come from the
+// worker's cache. Without them the database couldn't open and the page stayed
+// empty. There, / and /sign-in (never cached) get the worker's offline page,
+// with its link to /app (B-788).
+import { assetsSettled, DEV_FAMILY, expect, psql, signIn, signOut, test, waitFor } from "./fixtures.mjs";
 
 const EMAIL = "member@example.com";
 
@@ -67,21 +65,9 @@ async function setView(page, view) {
   await page.getByRole("button", { name: "View options" }).click();
   await page.getByRole("menuitemradio", { name: view, exact: true }).click();
   await waitFor(page, (cards) => (document.querySelector("ol")?.dataset.view === "cards") === cards, {
-    arg: view === "Cards",
+    arg: view === "Full",
     timeout: 5000,
   });
-}
-
-/** Open a note, then go back to the timeline (its clientLoader runs again). */
-async function revisit(page, timeline) {
-  const noteRow = rows(page)
-    .filter({ has: page.locator(".sr-only", { hasText: /^Note:\s*$/ }) })
-    .first();
-  await noteRow.locator("a").first().click();
-  await page.waitForURL((url) => /\/entries\//.test(url.pathname), { timeout: 15_000 });
-  await page.waitForTimeout(500);
-  await page.evaluate(() => history.back());
-  await rowsShown(page, timeline);
 }
 
 test("a layout change made offline reaches the server; units too", { tag: "@smoke" }, async ({ device }) => {
@@ -100,36 +86,29 @@ test("a layout change made offline reaches the server; units too", { tag: "@smok
     });
 
     // Online: saved straight away, nothing pending.
-    await setView(page, "Cards");
+    await setView(page, "Full");
     await test.step("online: the server has cards at once", async () => {
       await expect.poll(serverView).toBe("cards");
     });
+    // The server commits before its answer reaches the page, and saveSettings
+    // clears the pending key only on that answer: poll, don't read once.
     await test.step("online: nothing left pending", async () => {
-      expect(await pendingCount(page)).toBe(0);
+      await expect.poll(() => pendingCount(page)).toBe(0);
     });
-    await setView(page, "Rows");
+    await setView(page, "Condensed");
     await test.step("online: switching back saves too", async () => {
       await expect.poll(serverView).toBe("rows");
     });
 
-    // Open a note once while online, so its page's code is loaded.
-    await revisit(page, timeline);
-
     // Offline: switch to cards.
     await assetsSettled(page);
     d.offline(true);
-    await setView(page, "Cards");
+    await setView(page, "Full");
     await test.step("offline: the change is pending", async () => {
       await expect.poll(() => pendingOf(page, "timelineView")).toBe("cards");
     });
     await test.step("offline: the server still has rows", () => {
       expect(serverView()).toBe("rows");
-    });
-
-    // Offline revisit: leave the timeline and come back.
-    await revisit(page, timeline);
-    await test.step("offline: still cards after leaving and coming back", async () => {
-      expect(await isCards(page)).toBe(true);
     });
 
     // Back online: a real reload sends the pending change first.
@@ -174,39 +153,24 @@ test("a layout change made offline reaches the server; units too", { tag: "@smok
     d.offline(true);
     await tempRadio("c").click();
     await page.getByRole("button", { name: "Save", exact: true }).click();
-    const unitsStatus = page.locator('form [role="status"]');
-    await test.step("units offline: saved on this device, to sync later", async () => {
-      await expect(unitsStatus).toHaveText(/^\s*Saved on this device/, { timeout: 10_000 });
-    });
-    await test.step("units offline: °C is pending", async () => {
-      expect(await pendingOf(page, "temperature")).toBe("c");
-    });
+    // Kept on the device (what the page says about it is a component test).
+    await expect.poll(() => pendingOf(page, "temperature"), { timeout: 10_000 }).toBe("c");
     await test.step("units offline: the server still has °F", () => {
       expect(serverTemp()).toBe("f");
     });
-    await test.step("units offline: no offline error", async () => {
-      await expect(page.locator('form [role="alert"]')).toHaveCount(0);
-    });
 
-    // Back to the timeline (still offline), then the vitals sheet's temperature.
+    // Back to the timeline (still offline).
     await page.evaluate(() => history.go(-2));
     await rowsShown(page, timeline);
-    await addToTimeline(page, "Temperature", { group: "Vitals" });
-    await expect(dialog.locator('input[name="vital.0.type"]')).toHaveValue("temperature", {
-      timeout: 10_000,
-    });
-    await test.step("units offline: the vitals sheet shows °C at once", async () => {
-      const labels = await dialog.locator(".label").allTextContents();
-      const text = labels.map((t) => t.trim()).join(",");
-      expect(text, text).toContain("°C");
-      expect(text).not.toContain("°F");
-    });
-    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
-    await expect(dialog).toHaveCount(0, { timeout: 5000 });
 
-    // Still offline: a row's edit link opens its edit sheet.
+    // Still offline: a row's edit link opens its edit sheet. The tap is a
+    // person's on the card's top padding, which only the stretched link covers:
+    // the row's middle can fall on its tag chips (their own controls, above the
+    // link; B-967), depending on how long the first row's tags are.
     await test.step("offline: a row's edit link opens its edit sheet", async () => {
-      await page.locator('main ol a[aria-label^="Edit "]').first().click({ timeout: 10_000 });
+      const edit = page.locator('main ol a[aria-label^="Edit "]').first();
+      const box = await edit.boundingBox({ timeout: 10_000 });
+      await edit.click({ position: { x: box.width / 2, y: 4 }, timeout: 10_000 });
       await expect(dialog.locator("form")).toBeVisible({ timeout: 10_000 });
       await expect(dialog).toHaveText(/Edit (symptom|vital|dose)/i);
     });
@@ -226,7 +190,7 @@ test("a layout change made offline reaches the server; units too", { tag: "@smok
     await test.step("units online again: nothing left pending", async () => {
       await expect.poll(() => pendingCount(page)).toBe(0);
     });
-    await test.step("the layout follows the account: another browser's Rows shows on the next load", async () => {
+    await test.step("the layout follows the account: another browser's Condensed shows on the next load", async () => {
       await expect.poll(() => isCards(page)).toBe(false);
       expect(serverView()).toBe("rows");
     });
@@ -272,7 +236,7 @@ test("a layout change made offline reaches the server; units too", { tag: "@smok
         true,
       );
     });
-    await setView(page, "Cards");
+    await setView(page, "Full");
     await expect.poll(() => pendingCount(page)).toBe(1);
     d.offline(false);
     await signOut(page);
@@ -290,4 +254,81 @@ test("a layout change made offline reaches the server; units too", { tag: "@smok
   } finally {
     resetPrefs();
   }
+});
+
+test("offline with an empty HTTP cache: the app still opens from the worker's cache", async ({ device }) => {
+  // caretaker@ has one group, so sign-in lands on its timeline.
+  const d = await device("caretaker", { offlineable: true });
+  const { page, context } = d;
+  await signIn(page, "caretaker@example.com");
+  await expect(rows(page).first()).toBeVisible({ timeout: 20_000 });
+  const timeline = new URL(page.url()).pathname;
+  const providers = timeline.replace(/\/timeline$/, "/providers");
+
+  // A controlling worker has finished installing: its precache is complete.
+  await test.step("service worker: installed and controlling the page", async () => {
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() => navigator.serviceWorker.ready.then(() => !!navigator.serviceWorker.controller)),
+        {
+          timeout: 20_000,
+        },
+      )
+      .toBe(true);
+  });
+  await test.step("the worker's cache holds the SQLite WASM the database loads", async () => {
+    const cached = await page.evaluate(async () => {
+      for (const name of await caches.keys()) {
+        const keys = await (await caches.open(name)).keys();
+        const wasm = keys.find((r) => /\/assets\/wa-sqlite-async-[\w-]+\.wasm$/.test(r.url));
+        if (wasm) return new URL(wasm.url).pathname;
+      }
+      return null;
+    });
+    expect(cached).toMatch(/^\/assets\/wa-sqlite-async-/);
+  });
+
+  await assetsSettled(page);
+  // What a phone's cold start has: no HTTP cache, no network (the proxy cuts
+  // workers too; setOffline makes navigator.onLine false, as a real drop does).
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Network.clearBrowserCache");
+  await cdp.detach();
+  d.offline(true);
+  await context.setOffline(true);
+  try {
+    await test.step("offline reload: the timeline opens, its header and local rows", async () => {
+      await page.reload();
+      await expect(page.locator("header").first()).toBeVisible({ timeout: 30_000 });
+      await expect(rows(page).first()).toBeVisible({ timeout: 30_000 });
+      expect(await page.evaluate(() => performance.getEntriesByType("navigation")[0].workerStart > 0)).toBe(
+        true,
+      );
+    });
+    await test.step("offline: another /app screen opens from local data", async () => {
+      await page.goto(providers);
+      await expect(page.locator("header").first()).toBeVisible({ timeout: 30_000 });
+      await expect(page.locator("main h1")).toContainText("Providers", { timeout: 30_000 });
+      await expect(page.locator("main a[href*='/providers/']").first()).toBeVisible({ timeout: 30_000 });
+    });
+    // B-788: a page outside /app isn't cached; offline it gets the worker's
+    // offline page, with a way back into the app, not the browser's own.
+    for (const path of ["/", "/sign-in"])
+      await test.step(`offline: ${path} shows the offline page with its /app link`, async () => {
+        await page.goto(path);
+        await expect(page.locator("h1")).toHaveText("You're offline", { timeout: 30_000 });
+        expect(new URL(page.url()).pathname).toBe(path);
+        await expect(page.getByRole("link", { name: "Open Caretook" })).toHaveAttribute("href", "/app");
+      });
+  } finally {
+    await context.setOffline(false);
+    d.offline(false);
+  }
+
+  const noise =
+    /Failed to fetch|ERR_|net::|NetworkError|WebSocket|PowerSync|sync|error closing database connection/i;
+  await test.step("no unexpected console errors", () => {
+    expect(d.errors.filter((e) => !noise.test(e)).slice(0, 3)).toEqual([]);
+  });
 });

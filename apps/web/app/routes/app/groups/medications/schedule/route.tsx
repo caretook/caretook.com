@@ -1,10 +1,12 @@
 import type { Route } from "./+types/route";
 import type { ShouldRevalidateFunctionArgs } from "react-router";
-import type { ActionResult } from "~/lib/core/api";
+import type { CreateResult } from "~/lib/core/api";
 
+import { medicationPages } from "@caretook/data/i18n";
 import { Outlet } from "react-router";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
+import { textOf } from "~/lib/i18n/text";
 import { loadDueDoses, useDueDoses } from "~/lib/medications/dueDoses.sync";
 import { onlyMedicationSheetChanged } from "~/lib/medications/medicationSheets";
 import { logDose } from "~/lib/medications/medications.sync";
@@ -23,14 +25,14 @@ export async function clientLoader({ params, context }: Route.ClientLoaderArgs) 
   return { due: await loadDueDoses(db, params.groupId) };
 }
 
-/** Today's doses (Given, Skipped, Refused, an as-needed Log): local writes, logged now. */
-export async function clientAction({ request, context }: Route.ClientActionArgs): Promise<ActionResult> {
+/** Today's doses (Given, Skipped, Refused, an as-needed Log): local writes, logged now; the dose's id, for its Undo. */
+export async function clientAction({ request, context }: Route.ClientActionArgs): Promise<CreateResult> {
   const group = getGroup(context);
   const { db } = context.get(sessionContext);
   const dose = todayDoseFromForm(await request.formData());
-  if (!dose) return { ok: false, error: "Nothing to do", issues: [] };
+  if (!dose) return { ok: false, error: textOf(medicationPages)("nothingToDo"), issues: [] };
   const result = await logDose(db, group.id, dose);
-  return result.ok ? { ok: true } : result;
+  return result.ok ? { ok: true, id: result.id } : result;
 }
 
 /**

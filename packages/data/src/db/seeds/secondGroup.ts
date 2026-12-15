@@ -7,23 +7,22 @@ import {
   careGroupMemberSchema,
   careGroupSchema,
   careRecipientSchema,
-  encodeNoteDoc,
-  noteDocFromText,
   noteDocumentSchema,
-  noteText,
   timelineEntrySchema,
   userSchema,
 } from "../schema";
 import { occurredAtOf, seedContentOf } from "./timelineEntries";
+import { encodeNoteDoc, noteDocFromText, noteText } from "../../domain/live-notes/noteYjs";
 
 // A second, smaller care group, so switching groups can be tried in dev.
 // member@ is its only member (owner); caretaker@ and viewer@ stay in one
-// group each. Its own ids (…3f1d2b8d…), so it never shifts "Dev Family"'s.
+// group each. Its own ids (…3f1d2b8d…), so it never shifts "Edie's Family"'s.
 
 const seedAudits = { createdBy: SYSTEM_USER.id, updatedBy: SYSTEM_USER.id };
 
 export const SECOND_GROUP_ID = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8d0001";
 export const SECOND_RECIPIENT_ID = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8d0002";
+export const SECOND_GROUP_NAME = "Lou's Family";
 const OWNER_EMAIL = "member@example.com";
 const TIME_ZONE = "America/Los_Angeles";
 
@@ -62,12 +61,12 @@ export const SECOND_GROUP_ENTRIES: SeedEntry[] = [
   { hoursAgo: 74, author: OWNER_EMAIL, kind: "note", body: "Asked for crossword books." },
 ];
 
-export const seed = async () => {
+export const seed = async (now: number) => {
   const db = getDb();
 
   await db
     .insert(careGroupSchema)
-    .values({ id: SECOND_GROUP_ID, name: "Dev Family 2", ...seedAudits })
+    .values({ id: SECOND_GROUP_ID, name: SECOND_GROUP_NAME, ...seedAudits })
     .onConflictDoNothing({ target: careGroupSchema.id });
 
   await db
@@ -94,7 +93,6 @@ export const seed = async () => {
     .values({ groupId: SECOND_GROUP_ID, userId: owner.id, role: "owner", ...seedAudits })
     .onConflictDoNothing({ target: [careGroupMemberSchema.groupId, careGroupMemberSchema.userId] });
 
-  const now = Date.now();
   for (const [index, entry] of SECOND_GROUP_ENTRIES.entries()) {
     const id = entryId(index);
     const occurredAt = occurredAtOf(entry, now).toISOString();

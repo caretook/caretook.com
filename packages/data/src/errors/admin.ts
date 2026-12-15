@@ -68,6 +68,25 @@ export const ADMIN_ERRORS = {
     message: "That account is disabled. Re-enable it first.",
     statusCode: 409,
   },
+  "staffDeletionService:staffAccount": {
+    message: "That's a staff account. Remove its staff role first.",
+    statusCode: 409,
+  },
+  "staffDeletionService:wrongEmail": {
+    message: "Type the account's email to delete it",
+    statusCode: 400,
+  },
+  "staffDeletionService:notDeleted": {
+    message: "That account hasn't been deleted",
+    statusCode: 409,
+  },
+  "staffDeletionService:tryAgain": {
+    message: "Someone was changing the same records, so nothing was deleted. Run it again.",
+    statusCode: 409,
+  },
+  "staffDeletionService:db": {
+    message: "Failed to read whether the account was deleted",
+  },
   "groupAdminService:notFound": {
     message: "Care group not found",
     statusCode: 404,
@@ -80,8 +99,17 @@ export const ADMIN_ERRORS = {
     message: "Check the form and try again",
     statusCode: 400,
   },
+  "groupAdminService:hasOwner": {
+    message: "This care group already has an owner. Staff can invite an owner only into a group with none.",
+    statusCode: 409,
+  },
   "groupAdminService:unchanged": {
     message: "They already have that role.",
+    statusCode: 409,
+  },
+  // 409, not 403: the page shows the message as it is.
+  "groupAdminService:staffMember": {
+    message: "Staff accounts can't be made a group's owner or admin here",
     statusCode: 409,
   },
   "settings:signupClosed": {
@@ -112,7 +140,58 @@ export const ADMIN_ERRORS = {
     message: "Database access lasts 1 to 24 hours",
     statusCode: 400,
   },
+  "dbAccess:invalidReason": {
+    message: "Database access needs a reason, 1 to 500 characters",
+    statusCode: 400,
+  },
+  "dbAccess:invalidCaseId": {
+    message: "Database access needs a case id, 1 to 100 characters on one line",
+    statusCode: 400,
+  },
   "dbAccess:failed": {
     message: "Failed to change database access",
+  },
+  "jobRunModel:record": {
+    message: "Failed to record the job's run",
+  },
+  "jobRunModel:list": {
+    message: "Failed to read the job runs",
+  },
+  "serverErrorCountModel:record": {
+    message: "Failed to count the server error",
+  },
+  "serverErrorCountModel:since": {
+    message: "Failed to read the server error counts",
+  },
+  "healthReadsModel:replicationSlot": {
+    message: "Failed to read the replication slot",
+  },
+  "problemReportService:invalid": {
+    message: "Check the report and try again",
+    statusCode: 400,
+  },
+  "problemReportService:pictureTooLarge": {
+    message: "This picture is too large",
+    statusCode: 400,
+  },
+  // No key to seal or open it with.
+  "problemReportService:pictureUnavailable": {
+    message: "Pictures can't be sent or opened right now",
+    statusCode: 409,
+  },
+  "problemReportService:query": {
+    message: "Failed to read or write the problem reports",
+  },
+  "problemReportStaffService:invalid": {
+    message: "Check the form and try again",
+    statusCode: 400,
+  },
+  "problemReportStaffService:notFound": {
+    message: "No problem report has that id",
+    statusCode: 404,
+  },
+  "problemReportStaffService:noPicture": {
+    message: "That report has no picture",
+    statusCode: 404,
   },
 } as const;

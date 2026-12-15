@@ -1,47 +1,54 @@
 import { Link } from "react-router";
 
-import { Wordmark } from "~/components/brand";
-import { MARKETING_LINKS, MARKETING_PAGES } from "../site/pages";
+import { FullLogo } from "~/components/brand";
+import { BAND_ALT, CONTAINER } from "../sections/look";
+import { useSiteLanguage } from "../site/language";
+import { MARKETING_LINKS, MARKETING_PAGES, pagePath } from "../site/pages";
+import { FRAME_WORDS } from "./frameWords";
 
-const SITE_PAGES = MARKETING_PAGES.filter((p) => p.area === "site");
-const LEGAL_PAGES = MARKETING_PAGES.filter((p) => p.area === "legal");
+type Page = (typeof MARKETING_PAGES)[number];
+/** Accessibility is listed under Legal; its area stays `site`, so it shows no "English governs" notice. */
+const inLegalColumn = (page: Page) => page.area === "legal" || page.id === "accessibility";
+const SITE_PAGES = MARKETING_PAGES.filter((p) => !inLegalColumn(p));
+const LEGAL_PAGES = MARKETING_PAGES.filter(inLegalColumn);
 
 const linkClass = "link link-hover text-base-content/80";
 
+/** The footer, in the page's language; a page not written in it is linked at its English address. */
 export function MarketingFooter() {
+  const language = useSiteLanguage();
+  const { footer: words, pages } = FRAME_WORDS[language];
   return (
-    <footer className="border-t border-base-300 bg-base-200">
-      <div className="mx-auto grid w-full max-w-5xl gap-8 px-4 py-10 sm:grid-cols-3 sm:px-6">
-        <div>
-          <Wordmark />
-          <p className="mt-3 text-base text-base-content/80">
-            A shared place for a family to keep track of someone&apos;s care.
-          </p>
+    <footer className={`border-t border-base-300 ${BAND_ALT}`}>
+      <div className={`${CONTAINER} grid grid-cols-2 gap-6 py-14 sm:grid-cols-[2fr_1fr_1fr]`}>
+        <div className="col-span-2 max-w-xs sm:col-span-1">
+          <FullLogo />
+          <p className="mt-3 text-base text-base-content/80">{words.blurb}</p>
         </div>
-        <nav aria-label="Site">
-          <h2 className="font-semibold">Caretook</h2>
-          <ul className="mt-2 space-y-1 text-base">
+        <nav aria-label={words.siteNavLabel}>
+          <h2 className="font-semibold text-primary-ink">{words.siteHeading}</h2>
+          <ul className="mt-2 space-y-1 text-base leading-[1.8]">
             {SITE_PAGES.map((page) => (
               <li key={page.id}>
-                <Link to={page.path} className={linkClass}>
-                  {page.label}
+                <Link to={pagePath(page.id, language)} className={linkClass}>
+                  {pages[page.id]}
                 </Link>
               </li>
             ))}
             <li>
               <Link to={MARKETING_LINKS.signIn} className={linkClass}>
-                Sign in
+                {words.signIn}
               </Link>
             </li>
           </ul>
         </nav>
-        <nav aria-label="Legal">
-          <h2 className="font-semibold">Legal</h2>
-          <ul className="mt-2 space-y-1 text-base">
+        <nav aria-label={words.legalNavLabel}>
+          <h2 className="font-semibold text-primary-ink">{words.legalHeading}</h2>
+          <ul className="mt-2 space-y-1 text-base leading-[1.8]">
             {LEGAL_PAGES.map((page) => (
               <li key={page.id}>
-                <Link to={page.path} className={linkClass}>
-                  {page.label}
+                <Link to={pagePath(page.id, language)} className={linkClass}>
+                  {pages[page.id]}
                 </Link>
               </li>
             ))}
@@ -49,11 +56,8 @@ export function MarketingFooter() {
         </nav>
       </div>
       {/* The year is set at prerender, so a page built last year can differ on hydration. */}
-      <p
-        className="mx-auto w-full max-w-5xl px-4 pb-8 text-sm text-base-content/70 sm:px-6"
-        suppressHydrationWarning
-      >
-        © {new Date().getFullYear()} Caretook
+      <p className={`${CONTAINER} pb-8 text-sm text-base-content/70`} suppressHydrationWarning>
+        © {new Date().getFullYear()} {words.owner}
       </p>
     </footer>
   );

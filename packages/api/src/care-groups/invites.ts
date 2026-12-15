@@ -1,4 +1,5 @@
 import type { AuthUser, CareGroupInviteModel, InviteMailer } from "@caretook/data";
+import type { ApiContext } from "../procedures";
 
 import { createHash } from "node:crypto";
 import { signUpWithTicket } from "@caretook/auth";
@@ -11,6 +12,8 @@ import {
   inviteEmailZ,
   inviteState,
   isError,
+  languageZSchema,
+  legalAcceptanceService,
   linkInviteOptionsZ,
   SYSTEM_USER,
   userService,
@@ -21,13 +24,20 @@ import { z } from "zod";
 import { iso } from "../dto";
 import { unwrap } from "../errors";
 import { joinMailer } from "./joinRequests";
-import { authedProcedure, publicProcedure } from "../procedures";
+import {
+  authedProcedure,
+  limitedManagerProcedure,
+  limitedProcedure,
+  managerProcedure,
+  optionalAuthUser,
+  publicProcedure,
+} from "../procedures";
 
-// `invite.*`: care group invites by email (invites slice 3) and by link
-// (slice 4). Managers (owners and admins) list, send, resend and revoke
-// them; the person invited previews, signs up, accepts or declines with the
-// token from their email or link. Every email is queued in the same
-// transaction as its change and delivered after commit. An email invite's
+// `invite.*`: care group invites by email and by link.
+// Managers (owners and admins) list, send, resend and revoke
+// them; the person invited previews, signs up, accepts, declines or takes a
+// decline back with the token from their email or link. Every email is queued
+// in the same transaction as its change and delivered after commit. An email invite's
 // raw token is only ever in the email: no procedure returns one. A link's
 // token is returned to managers (createLink, copyLink) while it's active.
 
@@ -53,6 +63,8 @@ const inviteMailer =
       to: invite.email,
       actor: { id: actorId },
       data: { groupName, ...(inviterName ? { inviterName } : {}), role: invite.role, token: raw },
+      // The invitee's saved language wins; the inviter's choice stands in for English.
+      ...(invite.language ? { fallbackLanguage: invite.language } : {}),
       idempotencyKey: `groupInvite:${invite.id}:${hashed(raw)}`,
       tx,
     });
@@ -109,6 +121,25 @@ export type InviteDto = ReturnType<typeof toInvite>;
 const one = async (invite: CareGroupInviteModel) =>
   toInvite(invite, await namesOf([invite.consentAttestedBy ?? invite.createdBy]));
 
+/** The input of `decline` and `undoDecline`: the token, and whom the page was shown to. */
+const answerZ = z
+  .object({ token, forUser: id.optional(), forNobody: z.literal(true).optional() })
+  .refine((input) => input.forUser === undefined || !input.forNobody);
+
+/**
+ * Refuse an answer given under another session than its page was shown to.
+ * `forUser`: whom it was shown to; `forNobody`: it was shown to nobody signed
+ * in. Each only refuses: the first under anyone else's session or none, the
+ * second under any (inputs: the procedure can't see the call's header). With
+ * neither, no session is looked up.
+ */
+const ensureShownTo = async (context: ApiContext, input: z.output<typeof answerZ>) => {
+  if (input.forUser === undefined && !input.forNobody) return;
+  const caller = await optionalAuthUser(context);
+  // `forNobody` has no `forUser`: anyone signed in is refused.
+  if (caller?.id !== input.forUser) throw new ORPCError("UNAUTHORIZED");
+};
+
 export const invite = {
   /**
    * A group's waiting email invites (expired ones included, so they can be
@@ -138,14 +169,17 @@ export const invite = {
   /**
    * Invite someone by email (owners and admins; only owners invite owners).
    * `attested`: the inviter confirms the care recipient agreed to share.
+   * `language`: the invitee's, for the email and a new account's start.
    */
-  createEmail: authedProcedure
+  createEmail: limitedManagerProcedure("inviteEmail")
     .input(
       z.object({
         groupId: id,
         email: inviteEmailZ,
         role: z.enum(GROUP_ROLE_NAMES),
         attested: z.literal(true),
+        /** The invitee's language, the inviter's by default on the form; left out: none. */
+        language: languageZSchema.optional(),
       }),
     )
     .handler(async ({ context, input }) => {
@@ -158,16 +192,18 @@ export const invite = {
     }),
 
   /** Send a waiting email invite again, with a new link (the old one stops working). */
-  resend: authedProcedure.input(z.object({ id })).handler(async ({ context, input }) => {
-    const sent = unwrap(
-      await careGroupInviteService.resend(context, input.id, { mail: inviteMailer(context.authUser.id) }),
-    );
-    if (sent.queued) deliverSoon(sent.queued);
-    return one(sent.invite);
-  }),
+  resend: limitedManagerProcedure("inviteEmail")
+    .input(z.object({ id }))
+    .handler(async ({ context, input }) => {
+      const sent = unwrap(
+        await careGroupInviteService.resend(context, input.id, { mail: inviteMailer(context.authUser.id) }),
+      );
+      if (sent.queued) deliverSoon(sent.queued);
+      return one(sent.invite);
+    }),
 
   /** Withdraw a waiting invite: its link stops working at once. */
-  revoke: authedProcedure.input(z.object({ id })).handler(async ({ context, input }) => {
+  revoke: managerProcedure.input(z.object({ id })).handler(async ({ context, input }) => {
     const revoked = unwrap(await careGroupInviteService.revoke(context, input.id));
     return one(revoked);
   }),
@@ -199,7 +235,7 @@ export const invite = {
    * given), and an optional maximum number of uses. Returns the link's
    * token, to share at once.
    */
-  createLink: authedProcedure
+  createLink: managerProcedure
     .input(linkInviteOptionsZ.extend({ groupId: id }))
     .handler(async ({ context, input }) => {
       await requireManager(context, input.groupId);
@@ -208,7 +244,7 @@ export const invite = {
     }),
 
   /** An active link's token again (owners and admins), to copy or share. Never an email invite's. */
-  copyLink: authedProcedure.input(z.object({ id })).handler(async ({ context, input }) => {
+  copyLink: managerProcedure.input(z.object({ id })).handler(async ({ context, input }) => {
     const found = unwrap(await careGroupInviteService.copyLink(context, input.id));
     return { id: found.invite.id, token: found.token };
   }),
@@ -218,8 +254,10 @@ export const invite = {
    * the group's display name, the inviter's name, the role and the address
    * it was sent to; anything else gives only its state, never the group.
    */
-  preview: publicProcedure.input(z.object({ token })).handler(async ({ input }) => {
-    const found = unwrap(await careGroupInviteService.preview(input.token));
+  preview: publicProcedure.input(z.object({ token })).handler(async ({ context, input }) => {
+    // The session is looked up only for a used-up link (the service says why).
+    const viewerId = async () => (await optionalAuthUser(context))?.id;
+    const found = unwrap(await careGroupInviteService.preview(input.token, { viewerId }));
     if (!found) return { state: "notFound" as const };
     if (found.state !== "usable" || !found.invite) return { state: found.state };
     return {
@@ -240,6 +278,10 @@ export const invite = {
    * starts unverified (`verified: false`): the client sends the
    * confirmation email, and the person asks to join once confirmed. Through
    * a link, an address that already has an account gets the same answer.
+   * `forNobody`: the page was shown to nobody signed in, so any session
+   * refuses it, before anything is looked at, made or counted; a session that
+   * has ended is nobody's. Without it (a page loaded before it was sent), no
+   * session is looked up.
    */
   signUp: publicProcedure
     .input(
@@ -248,16 +290,23 @@ export const invite = {
         name: z.string().trim().min(1).max(100),
         email: z.email().max(254),
         password: z.string().min(1).max(256),
+        legal: z.literal(true),
+        forNobody: z.literal(true).optional(),
       }),
     )
-    .handler(async ({ input }) => {
+    .handler(async ({ context, input }) => {
+      if (input.forNobody && (await optionalAuthUser(context))) throw new ORPCError("UNAUTHORIZED");
       const user = unwrap(
-        await signUpWithTicket({
-          ticket: { kind: "invite", token: input.token },
-          name: input.name,
-          email: input.email,
-          password: input.password,
-        }),
+        await signUpWithTicket(
+          {
+            ticket: { kind: "invite", token: input.token, legal: input.legal },
+            name: input.name,
+            email: input.email,
+            password: input.password,
+          },
+          // Sign-up is limited per client IP and per email domain (a link's also per link).
+          { clientIp: context.clientIp },
+        ),
       );
       return { email: user.email, verified: user.emailVerified };
     }),
@@ -266,15 +315,22 @@ export const invite = {
    * Join the group as the signed-in user, who agreed to CONSENT_TEXT. Their
    * email must be the invite's. Accepting twice is fine. With a link it asks
    * to join instead (`status: "requested"`), and the group's owners and
-   * admins are emailed; asking twice returns the same request.
+   * admins are emailed; asking twice returns the same request. `legal`: they
+   * ticked the legal box, which an account with no current acceptance must
+   * (`legalRequired`).
    */
-  accept: authedProcedure
-    .input(z.object({ token, consent: z.literal(true) }))
+  accept: limitedProcedure("joinAsk")
+    .input(z.object({ token, consent: z.literal(true), legal: z.literal(true).optional() }))
     .handler(async ({ context, input }) => {
       const result = unwrap(await careGroupInviteService.accept(context, input, { joinMail: joinMailer() }));
       if (result.queued.length) deliverSoon(result.queued);
       return { status: result.status, groupId: result.groupId, role: result.role };
     }),
+
+  /** Whether the signed-in person still has to agree to the current legal versions. */
+  legalNeeded: authedProcedure.handler(async ({ context }) => ({
+    needed: !unwrap(await legalAcceptanceService.hasCurrent(context.authUser.id)),
+  })),
 
   /**
    * What the Members page's invite controls may offer (owners and admins):
@@ -291,10 +347,23 @@ export const invite = {
     };
   }),
 
-  /** Say no. Anyone with the link may, signed in or not. */
-  decline: publicProcedure.input(z.object({ token })).handler(async ({ input }) => {
+  /** Say no. Anyone with the link may, signed in or not (`ensureShownTo`). */
+  decline: publicProcedure.input(answerZ).handler(async ({ context, input }) => {
+    await ensureShownTo(context, input);
     const declined = await careGroupInviteService.decline(input.token);
     if (isError(declined)) unwrap(declined);
+    return { ok: true as const };
+  }),
+
+  /**
+   * Take a decline back, so the invite waits again: as open as `decline`.
+   * Refused (`unusable`) once it ran out, its maker may no longer invite, or
+   * the group has invited the address again.
+   */
+  undoDecline: publicProcedure.input(answerZ).handler(async ({ context, input }) => {
+    await ensureShownTo(context, input);
+    const undone = await careGroupInviteService.undoDecline(input.token);
+    if (isError(undone)) unwrap(undone);
     return { ok: true as const };
   }),
 };

@@ -1,6 +1,8 @@
 import type { ActionResult } from "../core/api";
 import type { SyncDb } from "../sync/index";
+import type { DeviceRow } from "../sync/schema";
 
+import { isLoggerRole } from "@caretook/data/permissions";
 import { canHaveNoteDocument, timelineEntryContentZSchema } from "@caretook/data/schema";
 import { noteDocuments, timelineEntries } from "../sync/schema";
 import {
@@ -11,8 +13,8 @@ import {
   missing,
   nowTimestamp,
   readRows,
-  WRITER_ROLES,
 } from "../timeline/timeline.sync";
+import { canChangeEntry } from "@caretook/data/domain";
 
 // Saving a live entry: a note (or event) and its live document, written
 // together on the first change (see lib/live-notes/liveEntry.ts for when).
@@ -32,7 +34,10 @@ export type MaterializeInput = {
   place?: string | null;
 };
 
-type ExistingRow = { id: string; group_id: string | null; kind: string | null; deleted_at: string | null };
+type ExistingRow = DeviceRow<
+  typeof timelineEntries,
+  "id" | "group_id" | "kind" | "deleted_at" | "created_by"
+>;
 
 /**
  * Write the entry and its document in one local transaction, so the upload
@@ -45,17 +50,23 @@ type ExistingRow = { id: string; group_id: string | null; kind: string | null; d
  */
 export const materializeLiveEntry = async (db: SyncDb, input: MaterializeInput): Promise<ActionResult> => {
   const group = await groupFor(db, input.groupId);
-  if (!group?.role || !WRITER_ROLES.includes(group.role)) return forbidden;
+  if (!group || !isLoggerRole(group.role)) return forbidden;
 
   const [existing] = await readRows<ExistingRow>(db, {
-    sql: "SELECT id, group_id, kind, deleted_at FROM timeline_entry WHERE id = ?",
+    sql: "SELECT id, group_id, kind, deleted_at, created_by FROM timeline_entry WHERE id = ?",
     params: [input.id],
   });
   if (existing && (existing.group_id !== input.groupId || existing.deleted_at)) return missing;
+  // An Easy helper writes only the documents of entries they made.
+  if (
+    existing &&
+    !canChangeEntry({ role: group.role, userId: db.userId, entry: { createdBy: existing.created_by } })
+  )
+    return forbidden;
   if (existing && !canHaveNoteDocument(existing.kind ?? "")) {
     return { ok: false, error: "Only notes and events have live documents", issues: [] };
   }
-  const [document] = await readRows<{ id: string }>(db, {
+  const [document] = await readRows<DeviceRow<typeof noteDocuments, "id">>(db, {
     sql: "SELECT id FROM note_document WHERE id = ?",
     params: [input.id],
   });
@@ -111,4 +122,29 @@ export const materializeLiveEntry = async (db: SyncDb, input: MaterializeInput):
     }
   });
   return { ok: true };
+};
+
+/** The saves under way, per person's copy: another's is never waited for. */
+const saves = new WeakMap<SyncDb, Map<string, Promise<unknown>>>();
+
+/**
+ * Run an entry's first save once any other of the same entry has ended, however
+ * it ended: its page may have been left while it saved, and opened again.
+ */
+export const oneSaveAtATime = async <T>(
+  db: SyncDb,
+  { groupId, id }: Pick<MaterializeInput, "groupId" | "id">,
+  save: () => Promise<T>,
+): Promise<T> => {
+  const running = saves.get(db) ?? new Map<string, Promise<unknown>>();
+  saves.set(db, running);
+  const key = `${groupId}/${id}`;
+  const before = running.get(key);
+  const run = before ? before.then(save, save) : save();
+  running.set(key, run);
+  try {
+    return await run;
+  } finally {
+    if (running.get(key) === run) running.delete(key);
+  }
 };

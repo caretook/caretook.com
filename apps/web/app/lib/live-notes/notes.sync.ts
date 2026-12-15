@@ -1,9 +1,16 @@
 import type { SyncDb } from "../sync/index";
+import type { DeviceRow, noteDocuments } from "../sync/schema";
+import type { LocalQuery } from "../timeline/timeline.sync";
+import type { NoteBlock } from "./noteRichText";
+import type { NoteDocParts } from "./noteStart.sync";
 
-import { buildNoteDoc, fromBase64, noteText, toBase64 } from "@caretook/data/schema";
 import * as Y from "yjs";
 import { noteUpdates } from "../sync/schema";
 import { toLocalTimestamp } from "../timeline/timeline.sync";
+import { noteRichText } from "./noteRichText";
+import { buildNoteDoc, encodeNoteDoc, fromBase64, noteText, toBase64 } from "@caretook/data/domain";
+
+export { readNoteStart, type NoteDocParts } from "./noteStart.sync";
 
 // Live documents on this device. A document's state is its snapshot plus
 // every pending update row; both arrive through sync, so the editor works
@@ -17,17 +24,23 @@ import { toLocalTimestamp } from "../timeline/timeline.sync";
 // Queries
 // ---------------------------------------------------------------------------
 
-export type NoteDocRow = { id: string; snapshot: string | null; text: string | null; updates: string };
+export type NoteDocRow = DeviceRow<typeof noteDocuments, "id" | "snapshot" | "text"> & { updates: string };
 
-/** A group's live documents with their pending updates (as a JSON array of base64), for previews. */
-export const groupDocumentsQuery = (groupId: string) => ({
+/**
+ * The live documents of the entries a list shows, with their pending updates
+ * (as a JSON array of base64), for their previews. `window` is the list's
+ * `FROM timeline_entry …` clause (`historyWindow`, `upcomingWindow`,
+ * `pastEventsFrom`): a document's id is its entry's, so only the documents of
+ * the entries in it are read, never the whole group's (B-313).
+ */
+export const windowDocumentsQuery = (groupId: string, window: LocalQuery): LocalQuery => ({
   sql: `SELECT d.id, d.snapshot, d.text,
                (SELECT json_group_array(u.data) FROM note_update u WHERE u.document_id = d.id) AS updates
-        FROM note_document d WHERE d.group_id = ?`,
-  params: [groupId],
+        FROM note_document d WHERE d.group_id = ? AND d.id IN (SELECT id ${window.sql})`,
+  params: [groupId, ...window.params],
 });
 
-/** One document with its pending updates, like `groupDocumentsQuery`'s rows (for its preview text). */
+/** One document with its pending updates, like `windowDocumentsQuery`'s rows (for its preview text). */
 export const documentPreviewQuery = (id: string) => ({
   sql: `SELECT d.id, d.snapshot, d.text,
                (SELECT json_group_array(u.data) FROM note_update u WHERE u.document_id = d.id) AS updates
@@ -61,8 +74,77 @@ export const previewText = (row: NoteDocRow) => {
   }
 };
 
+/**
+ * The document's formatted blocks (`noteRichText`), from its snapshot and
+ * pending updates, like `previewText`. Null when it can't be read (the plain
+ * preview stands in).
+ */
+export const previewRichText = (row: NoteDocRow): NoteBlock[] | null => {
+  try {
+    const doc = buildNoteDoc(row.snapshot, pendingUpdates(row));
+    const blocks = noteRichText(doc);
+    doc.destroy();
+    return blocks;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * A document's whole state (its snapshot and pending updates) as one Yjs
+ * update (base64), or null when it has none or can't be read: what a
+ * delete keeps so its Undo can put the text back (`restoreEntry`).
+ */
+export const documentState = async (db: SyncDb, id: string) => {
+  const [row] = await db.powersync.getAll<NoteDocRow>(documentPreviewQuery(id).sql, [id]);
+  if (!row) return null;
+  try {
+    const doc = buildNoteDoc(row.snapshot, pendingUpdates(row));
+    const state = encodeNoteDoc(doc);
+    doc.destroy();
+    return state;
+  } catch {
+    return null;
+  }
+};
+
+// The last blocks read per document, so a card decodes its document once per
+// version, not on every render. Bounded: past the cap it starts again.
+const RICH_CACHE_CAP = 500;
+const richCache = new Map<string, { snapshot: string | null; updates: string; blocks: NoteBlock[] | null }>();
+
+/** `previewRichText`, remembered per document until its snapshot or pending updates change. */
+export const cachedRichText = (row: NoteDocRow) => {
+  const hit = richCache.get(row.id);
+  if (hit && hit.snapshot === row.snapshot && hit.updates === row.updates) return hit.blocks;
+  if (richCache.size >= RICH_CACHE_CAP) richCache.clear();
+  const blocks = previewRichText(row);
+  richCache.set(row.id, { snapshot: row.snapshot, updates: row.updates, blocks });
+  return blocks;
+};
+
+// The last preview text read per document, like the blocks above: a list's
+// rows arrive again on every change to the tables they read (another
+// member's typing in any document), and only a changed document is rebuilt.
+const textCache = new Map<
+  string,
+  { snapshot: string | null; text: string | null; updates: string; preview: string }
+>();
+
+/** `previewText`, remembered per document until its snapshot, text or pending updates change. */
+export const cachedPreviewText = (row: NoteDocRow) => {
+  const hit = textCache.get(row.id);
+  if (hit && hit.snapshot === row.snapshot && hit.text === row.text && hit.updates === row.updates)
+    return hit.preview;
+  if (textCache.size >= RICH_CACHE_CAP) textCache.clear();
+  const preview = previewText(row);
+  textCache.set(row.id, { snapshot: row.snapshot, text: row.text, updates: row.updates, preview });
+  return preview;
+};
+
 /** Document id → preview text, for the timeline. */
-export const toPreviews = (rows: NoteDocRow[]) => new Map(rows.map((row) => [row.id, previewText(row)]));
+export const toPreviews = (rows: NoteDocRow[]) =>
+  new Map(rows.map((row) => [row.id, cachedPreviewText(row)]));
 
 // ---------------------------------------------------------------------------
 // The editor's Y.Doc, bound to local SQLite
@@ -75,8 +157,6 @@ const FROM_DB = Symbol("caretook:fromDb");
 const FLUSH_IDLE_MS = 250;
 /** …and at least this often while typing continues. */
 const FLUSH_MAX_MS = 1000;
-
-export type NoteDocParts = { snapshot: string | null; updates: { id: string; data: string | null }[] };
 
 const applyPart = (doc: Y.Doc, data: string | null) => {
   if (!data) return;
@@ -157,7 +237,8 @@ export const bindNoteDoc = (
     idleTimer = maxTimer = undefined;
     if (!pending.length) return;
     if (!(await trySave()) || !pending.length) return;
-    const update = Y.mergeUpdates(pending);
+    // Take this burst; typing during the insert starts the next one.
+    const batch = pending;
     pending = [];
     const id = crypto.randomUUID();
     seen.add(id);
@@ -167,12 +248,18 @@ export const bindNoteDoc = (
         id,
         groupId,
         documentId,
-        data: toBase64(update),
+        data: toBase64(Y.mergeUpdates(batch)),
         createdAt: toLocalTimestamp(new Date()),
         createdBy: db.userId,
       })
       .then(() => undefined)
-      .catch((e: unknown) => console.error("Couldn't save live notes", e));
+      .catch((e: unknown) => {
+        // Nothing went in: put the burst back, ahead of newer typing, so the
+        // next flush writes it (a failed insert must not lose the session's text).
+        seen.delete(id);
+        pending = [...batch, ...pending];
+        console.error("Couldn't save live notes", e);
+      });
   };
 
   const onUpdate = (update: Uint8Array, origin: unknown) => {
@@ -203,13 +290,16 @@ export const bindNoteDoc = (
       },
       { signal: controller.signal, throttleMs: 0 },
     );
-  void watch<{ snapshot: string | null }>("SELECT snapshot FROM note_document WHERE id = ?", (rows) => {
-    const snapshot = rows[0]?.snapshot ?? null;
-    if (!snapshot || snapshot === lastSnapshot) return;
-    lastSnapshot = snapshot;
-    applyPart(doc, snapshot);
-  });
-  void watch<{ id: string; data: string | null }>(
+  void watch<DeviceRow<typeof noteDocuments, "snapshot">>(
+    "SELECT snapshot FROM note_document WHERE id = ?",
+    (rows) => {
+      const snapshot = rows[0]?.snapshot ?? null;
+      if (!snapshot || snapshot === lastSnapshot) return;
+      lastSnapshot = snapshot;
+      applyPart(doc, snapshot);
+    },
+  );
+  void watch<DeviceRow<typeof noteUpdates, "id" | "data">>(
     "SELECT id, data FROM note_update WHERE document_id = ?",
     (rows) => {
       for (const row of rows) {

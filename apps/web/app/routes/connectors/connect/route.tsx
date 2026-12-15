@@ -2,7 +2,11 @@ import type { ShouldRevalidateFunctionArgs } from "react-router";
 import type { Route } from "./+types/route";
 
 import { loadConnect, submitConnect } from "~/.server/connectors";
-import { connectedTitle } from "~/lib/connectors/connectSuccess";
+import { connectPage } from "@caretook/data/i18n";
+import { pageTitle } from "~/lib/app-shell/pageTitle";
+import { RichText } from "~/lib/i18n/RichText";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
 import {
   ConnectCard,
   ConnectConsent,
@@ -11,18 +15,18 @@ import {
   NoEligibleGroups,
 } from "./ConnectConsent";
 
-// /connect (web only, connectors PRD): the consent step of connecting a
+// /connect (web only): the consent step of connecting a
 // member's own AI assistant. Better Auth's OAuth plugin sends the member
 // here with a signed query; signed out, they sign in first and come back.
-// They pick one care group (only groups whose owners turned Assistants on),
-// what the assistant may do (by their role), and tick the consent; Connect
-// records the grant and shows the success step, which returns them to the
+// They tick one or more care groups (only groups whose owners turned
+// Assistants on), what the assistant may do in each (by their role), and
+// tick the consent; Connect records a grant per group and shows the success step, which returns them to the
 // assistant with a code; Cancel returns them with nothing connected. With no
 // group allowing assistants, it lists the member's groups with the switch
-// off, each with "Ask owners to turn this on" (connectors-2) for non-owners.
+// off, each with "Ask owners to turn this on" for non-owners.
 
 export const meta = () => [
-  { title: "Connect an assistant · Caretook" },
+  { title: pageTitle(textOf(connectPage)("title")) },
   { name: "robots", content: "noindex" },
 ];
 
@@ -38,25 +42,31 @@ export const shouldRevalidate = ({ actionResult, defaultShouldRevalidate }: Shou
     : defaultShouldRevalidate;
 
 export default function Connect({ loaderData, actionData }: Route.ComponentProps) {
+  const t = useText(connectPage);
   if (actionData && "connected" in actionData) {
     return (
-      <ConnectCard title={connectedTitle(actionData.connected.groupName)}>
+      <ConnectCard title={t("success.title", { group: actionData.connected.groupName })}>
         <ConnectSuccess connected={actionData.connected} />
       </ConnectCard>
     );
   }
   if (loaderData.state === "invalid") return <ConnectInvalid />;
-  const { client, groups, offGroups } = loaderData;
+  const { userId, client, groups, offGroups } = loaderData;
   return (
-    <ConnectCard title={`Connect ${client.name}`}>
+    <ConnectCard title={t("heading", { client: client.name })}>
       <p className="text-sm">
-        <strong>{client.name}</strong> wants to use your Caretook account. When you’re done, it sends you back
-        to <strong data-redirect-host="">{client.redirectHost}</strong>.
+        <RichText
+          of={connectPage}
+          k="intro"
+          parts={{ client: <strong />, host: <strong data-redirect-host="" /> }}
+          values={{ client: client.name, host: client.redirectHost }}
+        />
       </p>
+      {/* Keyed by user: what one ticked and agreed to is never another's. */}
       {groups.length ? (
-        <ConnectConsent groups={groups} error={actionData?.error} />
+        <ConnectConsent key={userId} userId={userId} groups={groups} error={actionData?.error} />
       ) : (
-        <NoEligibleGroups offGroups={offGroups} />
+        <NoEligibleGroups key={userId} userId={userId} offGroups={offGroups} error={actionData?.error} />
       )}
     </ConnectCard>
   );

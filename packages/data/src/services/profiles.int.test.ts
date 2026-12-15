@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { createGroup, createUser, ok, system } from "../../test/fixtures";
+import { describe, expect, it, vi } from "vitest";
+import { createGroup, createWorld, ok, system } from "../../test/fixtures";
+import { getDb } from "../db";
 import { isError } from "../errors";
 import {
   careGroupMemberModel,
@@ -16,7 +17,7 @@ import {
   userContactService,
 } from ".";
 
-// Profiles slice 1: the recipient's basics and details, the emergency list,
+// Profiles: the recipient's basics and details, the emergency list,
 // and members' contact details with the per-group share projection. Each
 // test builds its own users and group.
 
@@ -25,16 +26,10 @@ const codeOf = (res: unknown) => (isError(res) ? res.code : "ok");
 const PHONE = { label: "Mobile", number: "(555) 010-1001" };
 
 const setup = async () => {
-  const owner = await createUser("owner");
-  const admin = await createUser("admin");
-  const caretaker = await createUser("caretaker");
-  const viewer = await createUser("viewer");
-  const outsider = await createUser("outsider");
-  const { group } = await createGroup(owner, [
-    { user: admin.user, role: "admin" },
-    { user: caretaker.user, role: "caretaker" },
-    { user: viewer.user, role: "viewer" },
-  ]);
+  const {
+    u: { owner, admin, caretaker, viewer, outsider },
+    group,
+  } = await createWorld({ extras: ["outsider"] });
   const groupId = group.id;
   const membership = async (userId: string) => {
     const m = ok(
@@ -98,6 +93,46 @@ describe("the recipient's basics", () => {
   });
 });
 
+describe("the recipient's daily routine", () => {
+  const ROUTINE = {
+    routineMeals: "Oatmeal at 8, soft foods",
+    routineMobility: "Walker indoors, wheelchair outside",
+    routineSleep: "Naps after lunch; lights out at 9",
+    likes: "Crossword puzzles",
+    dislikes: "Loud television",
+  };
+
+  it("is saved by writers, kept when left out, and cleared by empty text", async () => {
+    const s = await setup();
+    const saved = ok(await careRecipientService.updateProfile(s.caretaker.ctx, s.groupId, ROUTINE));
+    expect(saved).toMatchObject(ROUTINE);
+
+    const cleared = ok(
+      await careRecipientService.updateProfile(s.owner.ctx, s.groupId, {
+        likes: "  ",
+        notes: "Uses a walker",
+      }),
+    );
+    expect(cleared).toMatchObject({ ...ROUTINE, likes: null, notes: "Uses a walker" });
+
+    const read = ok(
+      await careRecipientService.get(s.viewer.ctx, { filter: { groupId: { type: "eq", value: s.groupId } } }),
+    );
+    expect(read).toMatchObject({ ...ROUTINE, likes: null });
+  });
+
+  it("refuses text over 500 characters, and viewers", async () => {
+    const s = await setup();
+    expect(
+      codeOf(await careRecipientService.updateProfile(s.owner.ctx, s.groupId, { dislikes: "x".repeat(501) })),
+    ).toBe("careRecipientService:invalid");
+    ok(await careRecipientService.updateProfile(s.owner.ctx, s.groupId, { routineSleep: "y".repeat(500) }));
+    expect(
+      codeOf(await careRecipientService.updateProfile(s.viewer.ctx, s.groupId, { routineMeals: "Toast" })),
+    ).toBe("permissions:unauthorized");
+  });
+});
+
 describe("the recipient's details", () => {
   it("are read and written by owners, admins and caretakers, and not viewers", async () => {
     const s = await setup();
@@ -141,14 +176,52 @@ describe("the recipient's details", () => {
     const s = await setup();
     ok(
       await careRecipientDetailsService.update(s.owner.ctx, s.groupId, {
-        email: "pat@example.com",
+        email: "edie@example.com",
         address: "A",
       }),
     );
     ok(await careRecipientDetailsService.update(s.owner.ctx, s.groupId, { address: "" }));
     expect(ok(await careRecipientDetailsService.get(s.owner.ctx, s.groupId))).toMatchObject({
-      email: "pat@example.com",
+      email: "edie@example.com",
       address: null,
+    });
+  });
+
+  it("keep both of two first saves made at once", async () => {
+    const s = await setup();
+    // A row inserted but not committed makes both saves find none and wait
+    // to insert; rolled back, the saves are first saves racing each other.
+    const gate = await getDb().$client.connect();
+    try {
+      await gate.query("BEGIN");
+      await gate.query(
+        `INSERT INTO care_recipient_details (id, group_id, recipient_id, created_by, updated_by)
+         SELECT id, group_id, id, created_by, created_by FROM care_recipient WHERE group_id = $1`,
+        [s.groupId],
+      );
+      const saves = Promise.all([
+        careRecipientDetailsService.update(s.caretaker.ctx, s.groupId, { phones: [PHONE] }),
+        careRecipientDetailsService.update(s.admin.ctx, s.groupId, { email: "edie@example.com" }),
+      ]);
+      await vi.waitFor(
+        async () => {
+          const { rowCount } = await getDb().$client.query(
+            `SELECT 1 FROM pg_stat_activity
+             WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0`,
+          );
+          expect(rowCount).toBe(2);
+        },
+        { timeout: 10_000, interval: 10 },
+      );
+      await gate.query("ROLLBACK");
+      for (const saved of await saves) ok(saved);
+    } finally {
+      await gate.query("ROLLBACK").catch(() => undefined);
+      gate.release();
+    }
+    expect(ok(await careRecipientDetailsService.get(s.owner.ctx, s.groupId))).toMatchObject({
+      phones: [PHONE],
+      email: "edie@example.com",
     });
   });
 

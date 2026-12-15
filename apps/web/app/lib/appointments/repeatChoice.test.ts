@@ -1,15 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { ruleText } from "@caretook/data/schema";
 import {
   choiceOfRule,
   choiceRule,
   defaultChoice,
   draftTiming,
   monthlyLabels,
+  monthlyOptions,
   monthWeekOf,
   toggleWeekday,
   weekdayOf,
 } from "./repeatChoice";
+import { clockText, ruleText, repeatText } from "@caretook/data/domain";
+import { ENGLISH, wordsOf } from "@caretook/data/i18n";
+import { serverText } from "@caretook/data/i18n/server";
 
 // The appointments area's clock: Wed 2026-11-18, in Los Angeles.
 const WED = "2026-11-18";
@@ -67,6 +70,58 @@ describe("repeat choices", () => {
   it("toggle weekdays", () => {
     const choice = toggleWeekday(toggleWeekday(defaultChoice(WED), "MO"), "WE");
     expect(choice.weekdays).toEqual(["MO"]);
+  });
+});
+
+describe("the monthly choices", () => {
+  const labels = (day: string, monthlyBy: "date" | "weekday" | "lastDay" = "date") =>
+    monthlyOptions(day, { monthlyBy }).map((o) => o.label);
+
+  it("on the 31st: the date with its skip note, the weekday and the last day", () => {
+    expect(labels("2027-03-31")).toEqual([
+      "On the 31st (skips shorter months)",
+      "On the last Wednesday",
+      "On the last day",
+    ]);
+  });
+
+  it("on the 30th of a 31-day month: two, with the skip note", () => {
+    expect(labels("2027-03-30")).toEqual(["On the 30th (skips shorter months)", "On the last Tuesday"]);
+  });
+
+  it("on the 30th of a 30-day month, and a leap 29 February, the last day too", () => {
+    expect(labels("2027-04-30").at(-1)).toBe("On the last day");
+    expect(labels("2028-02-29")).toEqual([
+      "On the 29th (skips shorter months)",
+      "On the last Tuesday",
+      "On the last day",
+    ]);
+  });
+
+  it("on 28 February in a common year: the last day, no skip note", () => {
+    expect(labels("2027-02-28")).toEqual(["On the 28th", "On the 4th Sunday", "On the last day"]);
+  });
+
+  it("on the 28th of a longer month, and on the 15th: unchanged", () => {
+    expect(labels("2028-02-28")).toEqual(["On the 28th", "On the 4th Monday"]);
+    expect(labels("2027-03-15")).toEqual(["On the 15th", "On the 3rd Monday"]);
+  });
+
+  it("makes the last-day rule", () => {
+    const choice = {
+      ...defaultChoice("2027-03-31"),
+      preset: "monthly" as const,
+      monthlyBy: "lastDay" as const,
+    };
+    expect(ruleText(choiceRule(choice, "2027-03-31")!)).toBe("FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=-1");
+  });
+
+  it("a stored last-day rule keeps its choice and its rule when opened on another day", () => {
+    const rule = "FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=-1";
+    const choice = choiceOfRule(rule, "2027-03-15");
+    expect(choice.monthlyBy).toBe("lastDay");
+    expect(monthlyOptions("2027-03-15", choice).map((o) => o.value)).toEqual(["date", "weekday", "lastDay"]);
+    expect(ruleText(choiceRule(choice, "2027-03-15")!)).toBe(rule);
   });
 });
 
@@ -134,5 +189,51 @@ describe("choiceOfRule", () => {
 
   it("starts from the default for an unreadable rule", () => {
     expect(choiceOfRule("FREQ=YEARLY", "2026-11-20")).toEqual(defaultChoice("2026-11-20"));
+  });
+});
+
+describe("a choice's repeat sentence, in English and Spanish", () => {
+  const SPANISH = wordsOf(serverText("es", { throwOnMissing: true }), "es");
+  const START = "2026-11-30"; // a Monday, its month's last day and last Monday
+  const sentence = (over: Partial<ReturnType<typeof defaultChoice>>, startTime: string | null = "18:30") => {
+    const rule = ruleText(choiceRule({ ...defaultChoice(START), ...over }, START)!);
+    const input = { rule, startTime, allDay: !startTime, startsOn: START, kind: "event" as const };
+    return [repeatText(input, ENGLISH), repeatText(input, SPANISH)];
+  };
+
+  it("daily, all day, with an end", () => {
+    expect(sentence({ preset: "daily", end: "after", count: 12 }, null)).toEqual([
+      "Every day · 12 visits",
+      "Todos los días · 12 visitas",
+    ]);
+  });
+
+  it("weekly on three days, until a day", () => {
+    expect(
+      sentence({ preset: "weekly", weekdays: ["FR", "MO", "WE"], end: "on", until: "2027-01-31" }),
+    ).toEqual([
+      "Every Mon, Wed, Fri at 18:30 · until 31 Jan",
+      `Cada lun, mié, vie, ${clockText("18:30", SPANISH)} · hasta el 31 ene`,
+    ]);
+  });
+
+  it("every two weeks on two days", () => {
+    expect(sentence({ preset: "custom", unit: "weekly", interval: 2, weekdays: ["TU", "TH"] }, null)).toEqual(
+      ["Every 2 weeks on Tue, Thu", "Cada 2 semanas: mar, jue"],
+    );
+  });
+
+  it("every three months on a date", () => {
+    expect(sentence({ preset: "custom", unit: "monthly", interval: 3 }, null)).toEqual([
+      "Every 3 months on the 30th",
+      "Cada 3 meses, el día 30",
+    ]);
+  });
+
+  it("monthly on the last weekday, at a time", () => {
+    expect(sentence({ preset: "monthly", monthlyBy: "weekday" })).toEqual([
+      "Monthly on the last Monday at 18:30",
+      `Cada mes, el último lunes, ${clockText("18:30", SPANISH)}`,
+    ]);
   });
 });

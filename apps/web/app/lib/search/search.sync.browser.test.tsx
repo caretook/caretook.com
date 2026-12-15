@@ -1,11 +1,10 @@
 import type { Fixture } from "../../../test/fixtures";
 
-import { parseSearch } from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import { found } from "../../../test/found";
 import { renderWithDevice } from "../../../test/device";
-import { at, fx, hoursAgo, newId, TEST_GROUP, TEST_USER } from "../../../test/fixtures";
+import { at, fx, hoursAgo, newId, recordTag, tag, TEST_GROUP, TEST_USER } from "../../../test/fixtures";
 import * as entryRoute from "../../routes/app/groups/entry/route";
 import {
   rebuildSearchIndex,
@@ -14,12 +13,14 @@ import {
   searchGroup,
   searchIndexSettled,
   searchIndexStats,
+  matchingTagIds,
   startSearchIndex,
   stopSearchIndex,
 } from "./search.sync";
 import { createEntry } from "../timeline/timeline.sync";
+import { parseSearch } from "@caretook/data/domain";
 
-// The search index on the test device (from search.mjs, slice 1): the same
+// The search index on the test device (from search.mjs): the same
 // FTS5 index, triggers and indexer as on a phone, on PowerSync's own
 // wa-sqlite in this tab. Entries found by every field, the matching rules,
 // one group's rows only, a local write, text typed in a note (offline: the
@@ -80,7 +81,7 @@ const idsOn =
     (await searchEntryIds(device.db, groupId, parseSearch(text))).sort();
 
 describe("the index on the device", () => {
-  test("it's ready on open, with every entry of the group, and finds an entry by every field", async () => {
+  test("it's ready on open and finds an entry by every field; word forms, prefixes, case and accents, phrases and exclusions; each group finds only its own rows", async () => {
     const device = await open();
     const ids = idsOn(device);
     expect(searchIndexStats().status).toBe("ready");
@@ -88,7 +89,7 @@ describe("the index on the device", () => {
       "SELECT count(*) AS n FROM search_item WHERE group_id = ? AND item_type = 'entry'",
       [G],
     );
-    expect(items[0]!.n).toBe(6);
+    expect(items[0]?.n).toBe(6);
     expect(await ids("checkup")).toEqual([visit.id]); // a title
     expect(await ids("mailbox")).toEqual([walk.id]); // a note's document text
     expect(await ids('"sore hip"')).toEqual([rest.id]); // a symptom's name
@@ -96,11 +97,8 @@ describe("the index on the device", () => {
     expect(await ids("lisinopril")).toEqual([dose.id]); // a dose's medication
     expect(await ids("lark")).toEqual([visit.id]); // a linked provider
     expect(await ids('"sam okafor"')).toEqual([dizzy.id]); // the author
-  });
 
-  test("word forms, a prefix past the stem, case and accents, every word, phrases and exclusions", async () => {
-    const device = await open();
-    const ids = idsOn(device);
+    // Word forms, a prefix past the stem, case and accents, every word, phrases and exclusions.
     expect(await ids("walked")).toEqual([walk.id]);
     expect(await ids("walki")).toEqual([walk.id]);
     expect(await ids("JOSE")).toEqual([walk.id]);
@@ -110,11 +108,8 @@ describe("the index on the device", () => {
     expect(await ids('"mailbox the to"')).toEqual([]);
     expect(await ids("rested -mailbox")).toEqual([rest.id]);
     expect(await ids("-mailbox")).toEqual([]);
-  });
 
-  test("each group finds only its own rows: entries, medications and doses", async () => {
-    const device = await open();
-    const ids = idsOn(device);
+    // Each group finds only its own rows: entries, medications and doses.
     expect(await ids("mailbox")).toEqual([walk.id]);
     expect(await ids("mailbox", OTHER.group)).toEqual([theirs.id]);
     const theirsFor = await searchGroup(device.db, OTHER.group, parseSearch("lisinopril"));
@@ -163,22 +158,15 @@ describe("the index follows the device", () => {
       fixtures: [fixtures, note],
       search: true,
     });
-    await expect.poll(() => !!document.querySelector(".ProseMirror")).toBe(true);
     await userEvent.click(await found(() => document.querySelector(".ProseMirror")));
     await userEvent.keyboard(" with the crossword");
-    const typed = Date.now();
+    const typed = performance.now();
     // Polling the index without forcing the indexer: what a screen would see.
     const db = device.db;
-    let foundAfter = 0;
-    while (Date.now() - typed < 3000) {
-      if ((await searchEntryIds(db, G, parseSearch("crossword"))).includes(note.id)) {
-        foundAfter = Date.now() - typed;
-        break;
-      }
-      await new Promise((r) => setTimeout(r, 25));
-    }
-    expect(foundAfter).toBeGreaterThan(0);
-    expect(foundAfter).toBeLessThanOrEqual(1000);
+    await expect
+      .poll(async () => (await searchEntryIds(db, G, parseSearch("crossword"))).includes(note.id))
+      .toBe(true);
+    expect(performance.now() - typed).toBeLessThanOrEqual(1000);
   });
 
   test("an index in an old format is rebuilt on the next open, and searches still work", async () => {
@@ -195,13 +183,29 @@ describe("the index follows the device", () => {
     const [version] = await device.query<{ value: string }>(
       "SELECT value FROM search_meta WHERE key = 'version'",
     );
-    expect(version!.value).toBe(String(SEARCH_INDEX_VERSION));
+    expect(version?.value).toBe(String(SEARCH_INDEX_VERSION));
     expect(await ids("blood pressure")).toEqual([bp.id]);
   });
 });
 
+// Timing on a shared runner (B-619): wall-clock milliseconds measure the
+// machine as much as the code. "the" matches about 1,900 items and takes
+// ~20 ms on a laptop but 50-85 ms on a loaded CI runner, every run, while a
+// GC pause or a cold first run only ever slows one. So each time is the best
+// of several runs (noise only adds), and a query is held to a multiple of a
+// baseline measured beside it on the same device: one plain read of the
+// group's items joined to their entries and sorted, the same rows a broad
+// search returns, without the index. A search that loses the index or does
+// per-row work is many times that; a slower runner slows both alike.
+/** How long `run` takes, in ms. */
+const timed = async (run: () => Promise<unknown>) => {
+  const t = performance.now();
+  await run();
+  return performance.now() - t;
+};
+
 describe("about 2,000 entries", () => {
-  test("the rebuild takes under 2 s, and a query (ids and the page's sections) under 50 ms", async () => {
+  test("the rebuild takes under 2 s, and a query (ids and the page's sections, tag names matched) within 5 times a plain read of the group's items", async () => {
     const sentences = [
       "Slept through the night and ate a good breakfast",
       "Walked to the end of the street with the cane",
@@ -217,22 +221,39 @@ describe("about 2,000 entries", () => {
         text: `${sentences[i % sentences.length]} ${i}`,
       }),
     );
-    const device = await open(filler);
-    const rebuild = await rebuildSearchIndex();
-    expect(rebuild.items).toBeGreaterThanOrEqual(2000);
-    expect(rebuild.ms).toBeLessThan(2000);
-    const times: Record<string, number> = {};
-    for (const q of ["knee", "short of breath", '"short of breath"', "walk -cane", "pres", "the"]) {
-      const parsed = parseSearch(q);
-      const runs: number[] = [];
-      for (let i = 0; i < 5; i++) {
-        const t = performance.now();
-        await searchEntryIds(device.db, G, parsed);
-        await searchGroup(device.db, G, parsed);
-        runs.push(performance.now() - t);
+    // A search naming a tag adds what carries it; a tenth of the entries carry one.
+    const tags = [tag("Knee exercises"), tag("Short visits"), tag("The pharmacy"), tag("Walks")];
+    const links = filler.flatMap((entry, i) =>
+      i % 10 ? [] : [recordTag(tags[(i / 10) % tags.length]!.id, entry.id)],
+    );
+    const device = await open([...filler, ...tags, ...links]);
+    // Best of two: a rebuild that read per entry would take seconds at 2,000 entries every time.
+    const rebuilds = [await rebuildSearchIndex(), await rebuildSearchIndex()];
+    expect(Math.min(...rebuilds.map((r) => r.items))).toBeGreaterThanOrEqual(2000);
+    expect(Math.min(...rebuilds.map((r) => r.ms)), JSON.stringify(rebuilds)).toBeLessThan(2000);
+    const groupTags = tags.map((t) => ({ id: t.id, name: String(t.row.name) }));
+    const plainRead = () =>
+      device.db.powersync.getAll(
+        `SELECT i.item_id, i.item_type, e.occurred_at FROM search_item i
+          LEFT JOIN timeline_entry e ON i.item_type = 'entry' AND e.id = i.item_id
+          WHERE i.group_id = ? ORDER BY e.occurred_at DESC`,
+        [G],
+      );
+    const queries = ["knee", "short of breath", '"short of breath"', "walk -cane", "pres", "the"];
+    const best: Record<string, number> = { baseline: Infinity };
+    // Rounds interleave the baseline with the queries, so a busy moment slows both.
+    for (let round = 0; round < 7; round++) {
+      best.baseline = Math.min(best.baseline!, await timed(plainRead));
+      for (const q of queries) {
+        const parsed = parseSearch(q);
+        const time = await timed(async () => {
+          await searchEntryIds(device.db, G, parsed);
+          await searchGroup(device.db, G, parsed, {}, null, null, matchingTagIds(groupTags, parsed));
+        });
+        best[q] = Math.min(best[q] ?? Infinity, time);
       }
-      times[q] = runs.sort((a, b) => a - b)[2]!;
     }
-    expect(Math.max(...Object.values(times)), JSON.stringify(times)).toBeLessThan(50);
+    const slowest = Math.max(...queries.map((q) => best[q]!));
+    expect(slowest, JSON.stringify(best)).toBeLessThan(5 * best.baseline!);
   });
 });

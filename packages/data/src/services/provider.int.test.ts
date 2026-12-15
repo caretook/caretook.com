@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
-import { createGroup, createUser, ok, system, typeParagraph } from "../../test/fixtures";
+import { createWorld, ok, system, typeParagraph } from "../../test/fixtures";
 import { getDb } from "../db";
 import { entryProviderId, PRACTICE_HAS_PROVIDERS_MESSAGE, providerSchema } from "../db/schema";
 import { isError } from "../errors";
@@ -19,19 +19,7 @@ const NON_WRITERS = ["viewer", "outsider", "staff"] as const;
 const codeOf = (res: unknown) => (isError(res) ? res.code : "ok");
 
 const setup = async () => {
-  const u = {
-    owner: await createUser("owner"),
-    admin: await createUser("admin"),
-    caretaker: await createUser("caretaker"),
-    viewer: await createUser("viewer"),
-    outsider: await createUser("outsider"),
-    staff: await createUser("staff", "admin"),
-  };
-  const { group } = await createGroup(u.owner, [
-    { user: u.admin.user, role: "admin" },
-    { user: u.caretaker.user, role: "caretaker" },
-    { user: u.viewer.user, role: "viewer" },
-  ]);
+  const { u, group } = await createWorld({ extras: ["outsider", "staff"] });
   const addProvider = async (overrides: Partial<ProviderCreateInput> = {}) => {
     const provider = ok(
       await providerService.create(u.caretaker.ctx, {
@@ -333,15 +321,13 @@ describe("providerService.upsert", () => {
     const input = { id, groupId: group.id, type: "clinician" as const, name: "Dr. Offline" };
 
     expect(ok(await providerService.upsert(u.caretaker.ctx, input))).toMatchObject({
-      id,
-      name: "Dr. Offline",
+      created: true,
+      row: { id, name: "Dr. Offline" },
     });
+    // A replay changes nothing: only a PATCH edits.
     expect(
       ok(await providerService.upsert(u.caretaker.ctx, { ...input, name: "Dr. Renamed" })),
-    ).toMatchObject({
-      id,
-      name: "Dr. Renamed",
-    });
+    ).toMatchObject({ created: false, row: { id, name: "Dr. Offline" } });
     expect(codeOf(await providerService.upsert(u.caretaker.ctx, { ...input, groupId: other.group.id }))).toBe(
       "providerService:immutable",
     );
@@ -352,8 +338,9 @@ describe("providerService.upsert", () => {
 
     ok(await providerService.remove(u.caretaker.ctx, id));
     const late = ok(await providerService.upsert(u.caretaker.ctx, { ...input, name: "Too late" }));
-    expect(late).toMatchObject({ name: "Dr. Renamed" });
-    expect(late?.deletedAt).toBeTruthy();
+    // Scrubbed by the delete (`SCRUB_SPECS`), and the late edit isn't written.
+    expect(late.row).toMatchObject({ name: "" });
+    expect(late.row?.deletedAt).toBeTruthy();
   });
 });
 

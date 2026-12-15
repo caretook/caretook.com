@@ -29,6 +29,9 @@ export { providerService };
 import * as entryProviderService from "./entryProviderService";
 export { entryProviderService };
 
+import * as legalAcceptanceService from "./legalAcceptanceService";
+export { legalAcceptanceService };
+
 import * as careGroupConsentService from "./careGroupConsentService";
 export { careGroupConsentService };
 
@@ -43,7 +46,7 @@ export { staffGroupService };
 export type { StaffGroupInput } from "./staffGroupService";
 import * as medicationService from "./medicationService";
 export { medicationService };
-export type { MedicationWriteOptions } from "./medicationService";
+export type { MedicationCreateOptions, MedicationWriteOptions } from "./medicationService";
 
 import * as waitlistService from "./waitlistService";
 export { waitlistService };
@@ -90,6 +93,7 @@ export { accountAdminService };
 export type { AccountMailer, AccountMailUser } from "./accountAdminService";
 
 import * as groupAdminService from "./groupAdminService";
+export type { StaffGroupChange, StaffGroupMailer, StaffGroupNotice } from "./groupAdminService";
 export { groupAdminService };
 import * as appSettingService from "./appSettingService";
 export { appSettingService };
@@ -101,10 +105,16 @@ export type { GrantResult as DbAccessGrant, PersonalRole } from "./dbAccessServi
 import * as authKeysService from "./authKeysService";
 export { authKeysService };
 
-// Not in `services`: no model behind it (shared rate limits, hosting PRD).
+// Not in `services`: no model behind it (shared rate limits).
 import * as rateLimitService from "./rateLimitService";
 export { rateLimitService };
-// Not in `services`: no model behind it (suppressed addresses, hosting PRD).
+export type { RateLimiter, RateLimitStore } from "./rateLimiter";
+export { createRateLimiter, defaultStore, memoryStore, postgresStore } from "./rateLimiter";
+// Not in `services`: no model behind it (Better Auth's expired sessions, tokens and clients).
+import * as retentionService from "./retentionService";
+export { retentionService };
+export type { RetentionPurged } from "./retentionService";
+// Not in `services`: no model behind it (suppressed addresses).
 import * as emailSuppressionService from "./emailSuppressionService";
 export { emailSuppressionService };
 
@@ -116,10 +126,13 @@ export { todoService };
 import * as connectorGrantService from "./connectorGrantService";
 export { connectorGrantService };
 export type {
+  ConnectorConnectionView,
   ConnectorGrantView,
+  GrantGroup,
   ValidateToken,
   ValidatedToken,
-  VerifiedConnector,
+  VerifiedConnection,
+  VerifiedGroup,
 } from "./connectorGrantService";
 
 import * as assistantRequestService from "./assistantRequestService";
@@ -149,6 +162,9 @@ export type { SetConditionManagersInput } from "./recipientConditionService";
 import * as appointmentSeriesService from "./appointmentSeriesService";
 export { appointmentSeriesService };
 export type { SeriesWriteOptions } from "./appointmentSeriesService";
+import * as seriesEditService from "./seriesEditService";
+export { seriesEditService };
+export type { SeriesEditInput, SeriesEditResult } from "./seriesEditService";
 
 import * as calendarSettingService from "./calendarSettingService";
 export { calendarSettingService };
@@ -163,62 +179,72 @@ export type { ReminderChoice } from "./reminderOverrideService";
 import * as calendarReminderService from "./calendarReminderService";
 export { calendarReminderService };
 export type { ReminderGroupInputs } from "./calendarReminderService";
-// Google Calendar (appointments-2, slice 7): no model (system-only tables).
+// Google Calendar: no model (system-only tables).
 import * as googleConnectionService from "./googleConnectionService";
 export { googleConnectionService };
+import * as googleCleanupService from "./googleCleanupService";
+export { googleCleanupService };
+export type { CleanupSummary } from "./googleCleanupService";
 import * as calendarSyncService from "./calendarSyncService";
 export { calendarSyncService };
 export type { PushResult, SyncRunSummary, SyncTarget } from "./calendarSyncService";
-// Google Calendar pull (appointments-2, slice 9): applies members' changes through the services.
+// Google Calendar pull: applies members' changes through the services.
 import * as calendarPullService from "./calendarPullService";
 export { calendarPullService };
 export type { PullResult, PullSweepSummary } from "./calendarPullService";
+import * as symptomTypeService from "./symptomTypeService";
+export { symptomTypeService };
+export type { BackfillSummary as SymptomBackfillSummary } from "./symptomTypeService";
 
-export const services = {
-  user: userService,
-  careGroup: careGroupService,
-  careGroupMember: careGroupMemberService,
-  careRecipient: careRecipientService,
-  careGroupInvite: careGroupInviteService,
-  timelineEntry: timelineEntryService,
-  noteDocument: noteDocumentService,
-  provider: providerService,
-  entryProvider: entryProviderService,
-  careGroupConsent: careGroupConsentService,
-  joinRequest: joinRequestService,
-  accessCode: accessCodeService,
-  staffGroup: staffGroupService,
-  medication: medicationService,
-  waitlist: waitlistService,
-  contactMessage: contactMessageService,
-  careRecipientDetails: careRecipientDetailsService,
-  emergencyContact: emergencyContactService,
-  userContact: userContactService,
-  memberSharing: memberSharingService,
-  carePeriod: carePeriodService,
-  medicationPass: medicationPassService,
-  recipientAllergy: recipientAllergyService,
-  adminAudit: adminAuditService,
-  adminGrant: adminGrantService,
-  groupAdmin: groupAdminService,
-  appSetting: appSettingService,
-  todo: todoService,
-  connectorGrant: connectorGrantService,
-  assistantRequest: assistantRequestService,
-  recipientCondition: recipientConditionService,
-  medicationCondition: medicationConditionService,
-  appointmentSeries: appointmentSeriesService,
-  calendarSetting: calendarSettingService,
-  calendarFeed: calendarFeedService,
-  reminderOverride: reminderOverrideService,
-};
+import * as entryTodoService from "./entryTodoService";
+export { entryTodoService };
 
-export type ServiceTypeMap = typeof services;
-export type ServiceName = keyof ServiceTypeMap;
-export type ServiceType<T extends ServiceName> = ServiceTypeMap[T];
-export type ServiceSchemaName<T extends ServiceName> = ServiceType<T>["schemaName"];
+import * as tagService from "./tagService";
+export { tagService };
+import * as recordTagService from "./recordTagService";
+export { recordTagService };
 
-export const getService = <T extends ServiceName>(serviceName: T): ServiceType<T> => services[serviceName];
+import * as groupLimitService from "./groupLimitService";
+export { groupLimitService };
 
-export const isServiceName = (name: unknown): name is ServiceName =>
-  typeof name === "string" && Object.hasOwn(services, name);
+// Not in `services`: it reads many tables and has no model of its own.
+import * as exportService from "./exportService";
+export { exportService };
+export type { AccountExport } from "./exportService";
+
+// Not in `services`: it works across several tables and has no model of its own.
+import * as accountDeletionService from "./accountDeletionService";
+export { accountDeletionService };
+export * as recordsDeletionService from "./recordsDeletionService";
+export * as staffDeletionService from "./staffDeletionService";
+
+import * as entryMemberService from "./entryMemberService";
+export { entryMemberService };
+
+import * as entryNeedService from "./entryNeedService";
+export { entryNeedService };
+
+import * as groupRoleService from "./groupRoleService";
+export { groupRoleService };
+
+import * as seriesRoleService from "./seriesRoleService";
+export { seriesRoleService };
+
+import * as documentService from "./documentService";
+export { documentService };
+export type { DocumentBeginInput, DocumentUpdateInput } from "./documentService";
+export { documentBeginZSchema, documentUpdateZSchema } from "./documentService";
+
+// Not in `services`: the daily purge, across every group as the system.
+import * as documentPurgeService from "./documentPurgeService";
+export { documentPurgeService };
+export type { PurgeResult as DocumentPurgeResult } from "./documentPurgeService";
+
+// Not in `services`: no model behind it (problem reports, the system's only).
+import * as problemReportService from "./problemReportService";
+export { problemReportService };
+export type { ProblemReportMailer } from "./problemReportService";
+
+// Not in `services`: the same reports, as staff reach them.
+import * as problemReportStaffService from "./problemReportStaffService";
+export { problemReportStaffService };

@@ -1,6 +1,7 @@
 import type { PreviewContext } from "./quickEntryPreview";
 
 import { describe, expect, test } from "vitest";
+import { parseQuickEntry } from "./quickEntry";
 import { actionPreview, whenText } from "./quickEntryPreview";
 
 const NOW = new Date("2026-11-19T16:00:00Z"); // Thu 8:00 in Los Angeles
@@ -33,6 +34,22 @@ describe("actionPreview", () => {
         context,
       ),
     ).toEqual({ title: "BP 130/85 mmHg, HR 72 bpm, Temp 99.1 °F", detail: null, when: "Now" });
+  });
+
+  test.each([
+    ["140/78 74bpm 97 o2", "SpO₂ 97%, BP 140/78 mmHg, HR 74 bpm"],
+    ["97 o2 hr 74", "SpO₂ 97%, HR 74 bpm"],
+    ["74 hr 97 o2", "HR 74 bpm, SpO₂ 97%"],
+    ["bp 140/78 pulse 74 o2 97", "BP 140/78 mmHg, HR 74 bpm, SpO₂ 97%"],
+  ])("a quick entry line with labels after the numbers shows each vital once: %s (B-976)", (line, title) => {
+    const [reading] = parseQuickEntry(line, {
+      now: NOW,
+      timeZone: "America/Los_Angeles",
+      units: context.units,
+      medications: [],
+      providers: [],
+    }).parts[0]!.readings;
+    expect(actionPreview(reading!.actions[0]!, context)).toEqual({ title, detail: null, when: "Now" });
   });
 
   test("a symptom with its severity and note", () => {
@@ -81,7 +98,7 @@ describe("actionPreview", () => {
       actionPreview(
         {
           type: "addEvent",
-          title: "Appointment with Dr. Sandra Lee",
+          title: "Event with Dr. Sandra Lee",
           occurredAt: "2026-11-24T22:00:00.000Z",
           allDay: false,
           place: "12 River Rd",
@@ -91,10 +108,32 @@ describe("actionPreview", () => {
         context,
       ),
     ).toEqual({
-      title: "Appointment with Dr. Sandra Lee",
+      title: "Event with Dr. Sandra Lee",
       detail: "12 River Rd · with Dr. Sandra Lee",
       when: "Tuesday, Nov 24 2:00 PM",
     });
+  });
+
+  test("an event's text comes before its place and providers", () => {
+    const event = {
+      type: "addEvent",
+      title: "Dialysis",
+      occurredAt: at,
+      place: "12 River Rd",
+      timeZone: "America/Los_Angeles",
+    } as const;
+    expect(actionPreview({ ...event, text: "Bring the list", providerIds: [LEE] }, context).detail).toBe(
+      "Bring the list · 12 River Rd · with Dr. Sandra Lee",
+    );
+  });
+
+  test("a note with a title alone is its title", () => {
+    const note = { type: "addNote", title: "Good day", text: "", occurredAt: at } as const;
+    expect(actionPreview({ ...note, providerIds: [] }, context)).toMatchObject({
+      title: "Good day",
+      detail: null,
+    });
+    expect(actionPreview({ ...note, providerIds: [LEE] }, context).detail).toBe("with Dr. Sandra Lee");
   });
 
   test("a note is its text", () => {
@@ -138,6 +177,30 @@ describe("actionPreview", () => {
       actionPreview({ ...todo, dueOn: "2026-11-20" }, { ...withMembers, recipientTimeZone: "Asia/Tokyo" })
         .when,
     ).toBe("Due today");
+  });
+
+  test("a repeating todo says its repeat after the due (planner-3)", () => {
+    const todo = { type: "addTodo", title: "Bins out", dueOn: "2026-11-23" } as const;
+    expect(actionPreview({ ...todo, repeatRule: "FREQ=WEEKLY;INTERVAL=1;BYDAY=MO" }, context).when).toBe(
+      "Due Mon · Repeats weekly on Monday",
+    );
+    expect(
+      actionPreview(
+        { ...todo, dueTime: "07:00", repeatRule: "FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE,FR" },
+        context,
+      ).when,
+    ).toBe("Due Mon 07:00 · Repeats weekly on Monday, Wednesday and Friday");
+    expect(
+      actionPreview({ ...todo, dueOn: "2026-11-19", repeatRule: "FREQ=DAILY;INTERVAL=2" }, context).when,
+    ).toBe("Due today · Repeats every 2 days");
+    expect(
+      actionPreview(
+        { ...todo, dueOn: "2026-12-15", repeatRule: "FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=15" },
+        context,
+      ).when,
+    ).toBe("Due Dec 15 · Repeats monthly on the 15th");
+    // No repeat: the due alone.
+    expect(actionPreview({ ...todo, repeatRule: null }, context).when).toBe("Due Mon");
   });
 });
 

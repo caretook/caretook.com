@@ -2,7 +2,7 @@ import type { InferInsertModel, InferSelectModel } from "drizzle-orm";
 
 import { jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
-// Settings staff change without a deploy (admin PRD): sign-up switches, the
+// Settings staff change without a deploy: sign-up switches, the
 // announcement banner, the email allowlist and a few limits. One row per key
 // that has been changed; a key without a row has its default. Keys, their
 // value schemas and defaults live in the typed APP_SETTINGS registry, and

@@ -4,26 +4,21 @@ import type { ServiceContext } from "./types";
 
 import { SYSTEM_USER } from "../constants";
 import { withTransaction } from "../db";
-import { canBeEmergencyContact, memberSharingZSchema, sharedContact, sharesAnything } from "../db/schema";
+import { memberSharingZSchema } from "../db/schema";
 import { isError, newError } from "../errors";
 import { careGroupMemberModel, memberContactShareModel, userContactModel } from "../models";
 import { dropMember } from "./emergencyContactService";
+import { canBeEmergencyContact, sharedContact, sharesAnything } from "../domain/profiles/profileVisibility";
+import { invalid } from "./invalid";
 
 // What a member shares with each of their care groups (profiles): their
 // choices on the membership (`shared_fields`, `relationship`), and the
 // `member_contact_share` projection the group reads. The projection is only
 // ever written here, in the same transaction as the change that moves it.
 
-export const serviceName = "memberSharing";
 export const schemaName = memberContactShareModel.schemaName;
 
 const system = (tx: Tx) => ({ authUser: SYSTEM_USER, tx });
-
-const invalid = (error: z.ZodError) =>
-  newError({
-    code: "memberSharingService:invalid",
-    meta: { issues: error.issues.map(({ path, message }) => ({ path: path.join("."), message })) },
-  });
 
 /** A user's own contact details (empty when none are saved). Unscoped: for the projection only. */
 const contactOf = async (userId: string, tx: Tx) => {
@@ -98,7 +93,7 @@ export const rebuildShares = async (tx: Tx, userId: string, groupId?: string) =>
 export const update = (ctx: ServiceContext, groupId: string, input: z.input<typeof memberSharingZSchema>) =>
   withTransaction(async (tx) => {
     const parsed = memberSharingZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("memberSharingService:invalid", parsed.error);
     if (!ctx.authUser) return newError({ code: "permissions:unauthenticated" });
 
     const membership = await careGroupMemberModel.get({

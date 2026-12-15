@@ -3,16 +3,20 @@ import { userEvent } from "vitest/browser";
 import { at, fx } from "../../../../../test/fixtures";
 import {
   button,
-  chip,
   closeFilters,
   openFilters,
   openTimeline,
   rows,
   rowWith,
+  sheetChip,
   TIMELINE_URL,
-  waitUntil,
+  unfold,
   world,
 } from "./timelineWorld";
+import { found, waitUntil } from "../../../../../test/found";
+import { sheetFits } from "../../../../../test/sheet";
+import { entries } from "@caretook/data/i18n";
+import { PAGE_SIZE } from "~/lib/core/paging";
 
 // Back from a page outside the timeline (B-174): the entry page isn't one of
 // the timeline's child routes, so going to it unmounts the timeline, and Back
@@ -20,10 +24,10 @@ import {
 // rows and all, so the scroll position has somewhere to come back to; a new
 // navigation to the timeline starts at one page (timelinePaging.test.ts).
 // Sheets, which keep it mounted, are timelineScroll.browser.test.tsx's.
+// Each test checks one thing: together they ran past a slow runner's budget.
 
-const LOADING = "Loading older…";
+const LOADING = entries.text.older.loading;
 const status = () => document.querySelector("[data-older-entries] [role=status]");
-const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const probe = () => document.querySelector("h1")?.textContent?.startsWith("Entry page") ?? false;
 const ids = () =>
   rows().map(
@@ -32,36 +36,42 @@ const ids = () =>
       li.textContent,
   );
 
-/** Scroll down until at least `count` rows are loaded and no page is loading. */
+/**
+ * Scroll down until at least `count` rows are loaded and no page is loading. It scrolls only while rows
+ * are missing: a scroll to the bottom once they're in leaves the sentinel in range, and another page
+ * loads behind the test's back.
+ */
 const scrollTo = async (count: number) => {
-  for (let i = 0; i < 40 && rows().length < count; i++) {
+  await waitUntil(() => {
+    if (rows().length >= count) return true;
     window.scrollTo(0, document.documentElement.scrollHeight);
-    await pause(100);
-  }
-  await waitUntil(() => status()?.textContent !== LOADING, 8000, "the page to load");
+    return false;
+  }, `${count} rows`);
+  await waitUntil(() => status()?.textContent !== LOADING, "the page to load");
   expect(rows().length).toBeGreaterThanOrEqual(count);
 };
 
-/** Tap a note of the loaded pages' last one (its entry page), and wait for the page. */
-const openLastNote = async () => {
+/** Tap a note of the loaded pages' last one (rows past `from`, its entry page), and wait for the page. */
+const openLastNote = async (from: number) => {
   const note = rows()
-    .slice(60)
+    .slice(from)
     .find((li) => li.querySelector('a[aria-label^="Open "]'))!;
   expect(note).toBeTruthy();
   note.scrollIntoView({ block: "center" });
-  await userEvent.click(note.querySelector('a[aria-label^="Open "]')!, { force: true });
-  await waitUntil(probe, 4000, "the entry page");
+  await userEvent.click(await found(() => note.querySelector('a[aria-label^="Open "]')), { force: true });
+  await waitUntil(probe, "the entry page");
 };
 
 describe("back from the entry page", () => {
   test("three pages down, an entry's page and Back: all three pages' rows are there at once, and the next page still loads", async () => {
     const device = await openTimeline({ fixtures: world(130) });
-    await waitUntil(() => rows().length > 0);
-    await scrollTo(90);
+    await scrollTo(3 * PAGE_SIZE);
     await device.settle();
     const before = ids();
+    // Exactly the three pages: a fourth loading after this read would make Back restore more than it left.
+    expect(before).toHaveLength(3 * PAGE_SIZE);
 
-    await openLastNote();
+    await openLastNote(2 * PAGE_SIZE);
     expect(device.location()).toMatch(/\/entries\/[0-9a-f-]{36}$/);
     // The first rows the timeline shows on its way back, before any watch answers.
     let first: number | null = null;
@@ -69,8 +79,8 @@ describe("back from the entry page", () => {
       if (first === null && rows().length > 0) first = rows().length;
     });
     observer.observe(document.body, { childList: true, subtree: true });
-    await userEvent.click(button("Go back")!);
-    await waitUntil(() => rows().length > 0, 4000, "the timeline");
+    await userEvent.click(await found(() => button("Go back")));
+    await waitUntil(() => rows().length > 0, "the timeline");
     observer.disconnect();
     await expect.poll(device.location).toBe(TIMELINE_URL);
     expect(first).toBe(before.length);
@@ -79,32 +89,34 @@ describe("back from the entry page", () => {
 
     // The next page loads as the end comes near.
     window.scrollTo(0, document.documentElement.scrollHeight);
-    await waitUntil(() => rows().length > before.length, 8000, "the fourth page");
+    await waitUntil(() => rows().length > before.length, "the fourth page");
   });
 
-  test("Back, then the filter that's on picked again: a dose still names its medication (B-235)", async () => {
+  test("Back to a restored window, then picking the filter that's on again leaves a dose naming its medication (B-235)", async () => {
     const medication = fx.medication({ name: "Quinapril", strength: "20 mg" });
     const dose = fx.dose({ medicationId: medication.id, occurredAt: at(new Date(Date.now() - 5 * 60_000)) });
-    const device = await openTimeline({ fixtures: [...world(130), medication, dose] });
-    await waitUntil(() => !!rowWith("Quinapril"), 4000, "the dose's row");
-    await scrollTo(90);
+    // Two pages: a window past one page is the least that's restored with its rows.
+    const device = await openTimeline({ fixtures: [...world(40), medication, dose] });
+    await waitUntil(() => !!rowWith("Quinapril"), "the dose's row");
+    await scrollTo(PAGE_SIZE + 1);
     await device.settle();
-
-    await openLastNote();
-    await userEvent.click(button("Go back")!);
-    await waitUntil(() => rows().length > 0, 4000, "the timeline");
+    await openLastNote(PAGE_SIZE);
+    await userEvent.click(await found(() => button("Go back")));
+    await waitUntil(() => rows().length > PAGE_SIZE, "the restored timeline");
     await device.settle();
     expect(rowWith("Quinapril")).toBeTruthy();
 
-    // "All" is on: picking it again is new loader data for the same queries.
+    // Custom dates with no dates yet leave the URL as it is: new loader data for the same queries.
     await openFilters();
-    await expect.poll(() => chip("All").getAttribute("aria-current")).toBe("true");
-    await userEvent.click(chip("All"));
+    await unfold("when");
+    await userEvent.click(await found(() => sheetChip("When", "Custom dates")));
+    // The date fields grow the sheet and its live count renames the footer's button: click once it's still.
+    await sheetFits();
     await closeFilters();
     await device.settle();
     await expect.poll(() => !!rowWith("Quinapril")).toBe(true);
-    // Held for a moment: the names don't fall back to "Medication" after the screen settles.
-    await new Promise((r) => setTimeout(r, 300));
+    // Settled again: the names don't fall back to "Medication" after the screen settles.
+    await device.settle();
     expect(rowWith("Quinapril")).toBeTruthy();
   });
 });

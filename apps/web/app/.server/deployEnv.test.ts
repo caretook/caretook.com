@@ -89,6 +89,48 @@ describe("checkDeployEnv", () => {
     expect(none.map((p) => p.variable).sort()).toEqual([...required].sort());
   });
 
+  describe("documents storage", () => {
+    const ALL = {
+      BLOB_READ_WRITE_TOKEN: "vercel_blob_rw_fictional_token",
+      FILES_KMS_KEY_ARN: "arn:aws:kms:us-east-2:111122223333:key/fictional-key-id",
+      FILES_AWS_ROLE_ARN: "arn:aws:iam::111122223333:role/fictional-role",
+    };
+    const NONE = {
+      BLOB_READ_WRITE_TOKEN: undefined,
+      FILES_KMS_KEY_ARN: undefined,
+      FILES_AWS_ROLE_ARN: undefined,
+    };
+
+    it.each(TARGETS)("passes with all three set (%s)", (target) => {
+      expect(problemsFor(target, ALL)).toEqual([]);
+    });
+
+    it.each(TARGETS)("passes with none set: documents stay off (%s)", (target) => {
+      expect(problemsFor(target, NONE)).toEqual([]);
+    });
+
+    it.each(TARGETS)("with one set, names the other two and never a value (%s)", (target) => {
+      for (const set of Object.keys(ALL)) {
+        const found = problemsFor(target, { ...NONE, [set]: ALL[set as keyof typeof ALL] });
+        expect(found.map((p) => p.variable).sort()).toEqual(
+          Object.keys(ALL)
+            .filter((name) => name !== set)
+            .sort(),
+        );
+        expect(JSON.stringify(found)).not.toContain(ALL[set as keyof typeof ALL]);
+      }
+    });
+
+    it("with two set, names the third", () => {
+      expect(variables("staging", { ...ALL, FILES_AWS_ROLE_ARN: " " })).toEqual(["FILES_AWS_ROLE_ARN"]);
+    });
+
+    it.each(TARGETS)("takes AWS_REGION and FILES_MASTER_KEY alone as no problem (%s)", (target) => {
+      expect(problemsFor(target, { AWS_REGION: "us-east-2" })).toEqual([]);
+      expect(problemsFor(target, { FILES_MASTER_KEY: "dev-key" })).toEqual([]);
+    });
+  });
+
   it("knows every variable it checks", () => {
     for (const name of Object.keys(valid.staging)) expect(DEPLOY_ENV_VARIABLES).toContain(name);
     expect(DEPLOY_ENV_VARIABLES).toContain("NATIVE_APP_ORIGINS");
@@ -196,7 +238,7 @@ describe("checkDeployEnv", () => {
 
   describe("secrets", () => {
     it.each(TARGETS)("are long enough (%s)", (target) => {
-      for (const name of ["BETTER_AUTH_SECRET", "CRON_SECRET", "INVITE_LINK_KEY"]) {
+      for (const name of ["BETTER_AUTH_SECRET", "CRON_SECRET", "INVITE_LINK_KEY", "HEALTH_SECRET"]) {
         expect(variables(target, { [name]: "short" })).toEqual([name]);
         expect(variables(target, { [name]: "x".repeat(31) })).toEqual([name]);
         expect(variables(target, { [name]: "x".repeat(32) })).toEqual([]);
@@ -268,6 +310,13 @@ describe("serverDeployEnvProblems", () => {
     expect(serverDeployEnvProblems({ APP_ENV: " " })).toEqual([]);
   });
 
+  it("refuses an unset APP_ENV on Vercel", () => {
+    const missing = [{ variable: "APP_ENV", problem: "is not set" }];
+    expect(serverDeployEnvProblems({ VERCEL: "1" })).toEqual(missing);
+    expect(serverDeployEnvProblems({ ...valid.production, VERCEL: "1", APP_ENV: " " })).toEqual(missing);
+    expect(serverDeployEnvProblems({ ...valid.production, VERCEL: "1" })).toEqual([]);
+  });
+
   it("refuses an unknown APP_ENV", () => {
     expect(serverDeployEnvProblems({ APP_ENV: "prod" }).map((p) => p.variable)).toEqual(["APP_ENV"]);
   });
@@ -281,6 +330,13 @@ describe("deployEnvRefusal", () => {
     const logged: string[] = [];
     expect(deployEnvRefusal(page, { NODE_ENV: "production" }, (line) => logged.push(line))).toBeNull();
     expect(logged).toEqual([]);
+  });
+
+  it("answers 503 on Vercel when APP_ENV is unset, naming only it", () => {
+    const logged: string[] = [];
+    const env = { ...valid.production, APP_ENV: undefined, VERCEL: "1" };
+    expect(deployEnvRefusal(page, env, (line) => logged.push(line))?.status).toBe(503);
+    expect(logged).toEqual(["deploy env: refusing to serve until these are fixed: APP_ENV"]);
   });
 
   it("serves normally with a complete environment", () => {
@@ -315,6 +371,8 @@ describe("deployEnvRefusal", () => {
     });
     const build = { APP_ENV: "staging", IS_RR_BUILD_REQUEST: "yes" };
     expect(deployEnvRefusal(prerender, build, (line) => logged.push(line))).toBeNull();
+    const vercelBuild = { VERCEL: "1", IS_RR_BUILD_REQUEST: "yes" };
+    expect(deployEnvRefusal(prerender, vercelBuild, (line) => logged.push(line))).toBeNull();
     expect(logged).toEqual([]);
     // The header alone, on a deployed server, is refused like any request.
     expect(deployEnvRefusal(prerender, { APP_ENV: "staging" }, () => {})?.status).toBe(503);

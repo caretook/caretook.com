@@ -20,11 +20,11 @@ describe("userSearch", () => {
   it("leaves out what's empty or the default", () => {
     expect(userSearch("")).toBe("");
     expect(userSearch(" ", 1)).toBe("");
-    expect(userSearch("pat@example.com", 2)).toBe("?q=pat%40example.com&page=2");
+    expect(userSearch("robin@example.com", 2)).toBe("?q=robin%40example.com&page=2");
   });
 
   it("round-trips", () => {
-    expect(parseUserSearch(userSearch("Pat Example", 4))).toEqual({ q: "Pat Example", page: 4 });
+    expect(parseUserSearch(userSearch("Edith Example", 4))).toEqual({ q: "Edith Example", page: 4 });
   });
 });
 

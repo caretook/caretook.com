@@ -1,19 +1,30 @@
 import type { DevicesActionResult } from "./route";
 import type { DeviceRow } from "./devices";
 
+import { settings } from "@caretook/data/i18n";
 import { LogOut, Monitor, Smartphone } from "lucide-react";
 import { useState } from "react";
 import { useFetcher } from "react-router";
 import { Badge, Button, ConfirmDialog, EmptyState, List, ListRow, Message } from "~/components/ui";
-import { formatAgo } from "~/lib/core/format";
+import { deviceInfo, deviceLabel } from "~/lib/auth/deviceLabel";
+import { useFormat } from "~/lib/i18n/useFormat";
+import { useText } from "~/lib/i18n/useText";
 
-const MOBILE = /\b(iPhone|iPad|Android)\b/;
+const MOBILE = new Set(["iPhone", "iPad", "Android"]);
 
 /** What the confirm is about: one device, or every other one. */
 type Pending = { kind: "one"; device: DeviceRow } | { kind: "others" } | null;
 
 /** The account's sessions, this device first; Sign out on each other one, then Sign out everywhere else. */
-export function DeviceList({ devices }: { devices: DeviceRow[] }) {
+export function DeviceList({ userId, devices }: { userId: string; devices: DeviceRow[] }) {
+  const t = useText(settings);
+  const format = useFormat();
+  const name = (device: DeviceRow) =>
+    deviceLabel(device.userAgent, {
+      unknown: t("devices.name.unknown"),
+      unknownBrowser: t("devices.name.unknownBrowser"),
+      browserOn: (browser, os) => t("devices.name.browserOn", { browser, os }),
+    });
   const fetcher = useFetcher<DevicesActionResult>();
   const [pending, setPending] = useState<Pending>(null);
   // What the last sign-out was, said once it has gone through.
@@ -24,11 +35,11 @@ export function DeviceList({ devices }: { devices: DeviceRow[] }) {
   const confirm = () => {
     if (!pending) return;
     if (pending.kind === "one") {
-      setAsked(`Signed out ${pending.device.label}.`);
-      void fetcher.submit({ intent: "signOut", id: pending.device.id }, { method: "post" });
+      setAsked(t("devices.signedOut", { device: name(pending.device) }));
+      void fetcher.submit({ intent: "signOut", userId, id: pending.device.id }, { method: "post" });
     } else {
-      setAsked("Signed out everywhere else.");
-      void fetcher.submit({ intent: "signOutOthers" }, { method: "post" });
+      setAsked(t("devices.signedOutOthers"));
+      void fetcher.submit({ intent: "signOutOthers", userId }, { method: "post" });
     }
     setPending(null);
   };
@@ -37,7 +48,8 @@ export function DeviceList({ devices }: { devices: DeviceRow[] }) {
     <>
       <List data-devices="">
         {devices.map((d) => {
-          const Icon = MOBILE.test(d.label) ? Smartphone : Monitor;
+          const label = name(d);
+          const Icon = MOBILE.has(deviceInfo(d.userAgent).os ?? "") ? Smartphone : Monitor;
           return (
             <ListRow
               key={d.id}
@@ -48,10 +60,10 @@ export function DeviceList({ devices }: { devices: DeviceRow[] }) {
                   <Button
                     size="sm"
                     disabled={busy}
-                    aria-label={`Sign out ${d.label}, last active ${formatAgo(d.lastActive)}`}
+                    aria-label={t("devices.signOutOf", { device: label, when: format.ago(d.lastActive) })}
                     onClick={() => setPending({ kind: "one", device: d })}
                   >
-                    Sign out
+                    {t("devices.signOut")}
                   </Button>
                 )
               }
@@ -60,13 +72,13 @@ export function DeviceList({ devices }: { devices: DeviceRow[] }) {
                 <Icon aria-hidden="true" className="text-muted size-5 shrink-0" />
                 <div className="min-w-0 flex-1">
                   <p className="font-medium" data-device-label="">
-                    {d.label}
+                    {label}
                   </p>
                   <p className="text-muted text-sm">
                     {d.current ? (
-                      <Badge tone="primary">This device</Badge>
+                      <Badge tone="primary">{t("devices.current")}</Badge>
                     ) : (
-                      <>Last active {formatAgo(d.lastActive)}</>
+                      t("devices.lastActive", { when: format.ago(d.lastActive) })
                     )}
                   </p>
                 </div>
@@ -83,25 +95,29 @@ export function DeviceList({ devices }: { devices: DeviceRow[] }) {
             disabled={busy}
             onClick={() => setPending({ kind: "others" })}
           >
-            Sign out everywhere else
+            {t("devices.signOutOthers")}
           </Button>
         </div>
       ) : (
-        <EmptyState>You&apos;re not signed in anywhere else.</EmptyState>
+        <EmptyState>{t("devices.none")}</EmptyState>
       )}
-      <Message>{busy ? "Signing out…" : fetcher.data?.ok ? (asked ?? "") : ""}</Message>
+      <Message>{busy ? t("devices.signingOut") : fetcher.data?.ok ? (asked ?? "") : ""}</Message>
       {fetcher.state === "idle" && fetcher.data && !fetcher.data.ok && (
         <Message tone="error">{fetcher.data.error}</Message>
       )}
       <ConfirmDialog
         open={!!pending}
-        title={pending?.kind === "one" ? `Sign out ${pending.device.label}?` : "Sign out everywhere else?"}
+        title={
+          pending?.kind === "one"
+            ? t("devices.signOutTitle", { device: name(pending.device) })
+            : t("devices.signOutOthersTitle")
+        }
         message={
           pending?.kind === "one"
-            ? "It goes to sign-in the next time it's online, and stops getting updates within 15 minutes."
-            : `${others.length === 1 ? "The other device goes" : `All ${others.length} other devices go`} to sign-in the next time they're online. This device stays signed in.`
+            ? t("devices.signOutMessage")
+            : t("devices.signOutOthersMessage", { count: others.length })
         }
-        confirmLabel="Sign out"
+        confirmLabel={t("devices.signOut")}
         onConfirm={confirm}
         onClose={() => setPending(null)}
       />

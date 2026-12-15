@@ -12,7 +12,7 @@ export const schemaName = "adminAuditLogSchema";
 
 export const dbToModel = (row: AdminAuditLog) => row;
 
-// The staff audit log (admin PRD). Append-only: this model has no update or
+// The staff audit log. Append-only: this model has no update or
 // remove, and PERMISSIONS gives nobody either. Rows are written only by
 // adminAuditService.record, as the system, inside the action's transaction.
 

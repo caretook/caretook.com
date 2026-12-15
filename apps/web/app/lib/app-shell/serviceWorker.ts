@@ -1,6 +1,7 @@
 // The service worker (B-144): written to the web client build as /sw.js by
 // scripts/build/service-worker.mjs, which bundles this file and replaces
-// __PRECACHE__ (the build's precache list, the shell first) and __SW_VERSION__.
+// __PRECACHE__ (the build's precache list: the shell, the offline page, the assets),
+// __TEXT__ (the translations' chunks, kept only for the languages this device uses) and __SW_VERSION__.
 // The web target only: the native app ships its files, and the dev server
 // never registers a worker (entry.client.tsx).
 //
@@ -8,10 +9,19 @@
 // tab on the old version keeps its old chunks; the page shows "A new version
 // is ready" and its Reload posts SKIP_WAITING. Activate deletes the other
 // versions' caches and takes over open pages.
-import { deleteStaleCaches, fromCache, precache } from "./serviceWorkerCaches";
-import { routeRequest, SHELL_PATH, SKIP_WAITING } from "./serviceWorkerRoutes";
+import {
+  carriedText,
+  deleteStaleCaches,
+  fetchAndKeep,
+  fromCache,
+  keepText,
+  networkOrOffline,
+  precache,
+} from "./serviceWorkerCaches";
+import { isLanguageMessage, routeRequest, SHELL_PATH, SKIP_WAITING } from "./serviceWorkerRoutes";
 
 declare const __PRECACHE__: string[];
+declare const __TEXT__: string[];
 declare const __SW_VERSION__: string;
 
 // The few service-worker types used here (apps/web's TypeScript has the DOM
@@ -33,7 +43,11 @@ const version = __SW_VERSION__;
 const precached = new Set(__PRECACHE__);
 
 worker.addEventListener("install", (event) => {
-  event.waitUntil(precache(caches, version, __PRECACHE__, worker.location.origin));
+  event.waitUntil(
+    carriedText(caches, __TEXT__).then((text) =>
+      precache(caches, version, [...__PRECACHE__, ...text], worker.location.origin),
+    ),
+  );
 });
 
 worker.addEventListener("activate", (event) => {
@@ -42,6 +56,11 @@ worker.addEventListener("activate", (event) => {
 
 worker.addEventListener("message", (event) => {
   if (event.data === SKIP_WAITING) event.waitUntil(worker.skipWaiting());
+  // Offline now: the chunk is kept on its next use (`keep`), or the next time a page says so.
+  if (isLanguageMessage(event.data))
+    event.waitUntil(
+      keepText(caches, version, __TEXT__, event.data.language, worker.location.origin).catch(() => undefined),
+    );
 });
 
 worker.addEventListener("fetch", (event) => {
@@ -54,6 +73,14 @@ worker.addEventListener("fetch", (event) => {
   );
   // The network: not answering leaves the request to the browser, as if there were no worker.
   if (route === "network") return;
+  // A page outside /app: the network first, the offline page only when it fails.
+  if (route === "offline") {
+    event.respondWith(networkOrOffline(caches, version, request));
+    return;
+  }
   const key = route === "shell" ? SHELL_PATH : url.pathname;
-  event.respondWith(fromCache(caches, version, key).then((cached) => cached ?? fetch(request)));
+  // A kept asset (not precached: the other SQLite builds, files PowerSync's
+  // workers load) is stored on its first good answer, so it's there offline.
+  const miss = () => (route === "keep" ? fetchAndKeep(caches, version, key, request) : fetch(request));
+  event.respondWith(fromCache(caches, version, key).then((cached) => cached ?? miss()));
 });

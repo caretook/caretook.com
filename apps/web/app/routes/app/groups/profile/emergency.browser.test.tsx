@@ -3,9 +3,20 @@ import { page, userEvent } from "vitest/browser";
 import * as settingsLayout from "~/routes/app/groups/settings/layout/route";
 import * as members from "~/routes/app/groups/settings/members/route";
 import { TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
-import { $, emergencyNames, NORA_ID, openProfile, RITA, rowsFor, SAM, sheetUrl } from "./profileWorld";
+import { getByCss } from "../../../../../test/locators";
+import { requiredLabels, saysOptional } from "../../../../../test/required";
+import {
+  emergencyNames,
+  NORA_ID,
+  openProfile,
+  RITA,
+  rowsFor,
+  SAM,
+  sheetUrl,
+  type ProfileServer,
+} from "./profileWorld";
 
-// The emergency list (profiles.mjs's slice 5 steps): the card for each role,
+// The emergency list: the card for each role,
 // the owner's sheet (members who share a phone, outside contacts, moves by
 // keyboard, the primary contact, one save of three calls), a member who
 // stopped sharing their phone, and the Members page's badges. The order
@@ -17,8 +28,9 @@ import { $, emergencyNames, NORA_ID, openProfile, RITA, rowsFor, SAM, sheetUrl }
 const ME = TEST_USER.name;
 const SEEDED = [`${ME}*`, SAM.name, "Nora Example"];
 
-const card = () => $("main [data-section=emergency]");
-const form = () => $("[role=dialog] [data-emergency-form]");
+const FORM = "[role=dialog] [data-emergency-form]";
+const card = () => document.querySelector("main [data-section=emergency]");
+const form = () => document.querySelector(FORM);
 const status = () => form()?.querySelector("[data-emergency-status]")?.textContent?.trim() ?? "";
 const draft = () =>
   [...(form()?.querySelectorAll<HTMLElement>("li[data-draft-entry]") ?? [])].map((li) =>
@@ -26,7 +38,7 @@ const draft = () =>
       ? li.querySelector("p")?.textContent?.trim()
       : li.querySelector("legend")?.textContent?.trim(),
   );
-const button = (label: string) => form()!.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+const button = (label: string) => getByCss(`${FORM} button[aria-label="${label}"]`);
 const focusedName = () =>
   document.activeElement?.getAttribute("aria-label") ??
   (document.activeElement as HTMLElement | null)?.dataset.outsideField ??
@@ -81,20 +93,15 @@ describe("the card", () => {
 });
 
 describe("the owner's sheet", () => {
-  test("lists everyone sharing a phone in order, and names the member without one instead of offering them", async () => {
-    const device = await openProfile();
-    await userEvent.click(page.getByRole("link", { name: "Edit emergency contacts" }));
-    await expect.poll(device.location).toBe(sheetUrl("emergency"));
+  test("the sheet lists everyone sharing a phone and names the member without one; marks required labels; builds the list: a member removed and added back, moved up by keyboard, an outside contact refused then added, a new primary; one save", async () => {
+    const device = await openProfile({ url: sheetUrl("emergency") });
     await expect.poll(draft).toEqual([ME, SAM.name, "Nora Example"]);
     await expect.poll(() => form()?.querySelector("[data-add-member]")).toBeNull();
     await expect
       .poll(() => form()?.querySelector("[data-without-phone]")?.textContent?.trim())
       .toBe(`${RITA.name} doesn't share a phone number with the group, so they can't be added.`);
-  });
-
-  test("builds the list: a member removed and added back, moved up by keyboard, an outside contact refused then added, a new primary; one save", async () => {
-    const device = await openProfile({ url: sheetUrl("emergency") });
-    await expect.poll(draft).toEqual([ME, SAM.name, "Nora Example"]);
+    expect(requiredLabels(form())).toEqual(["Name", "Phone"]);
+    expect(saysOptional(form())).toBe(false);
 
     // Remove Sam, then add them back from the menu: both announced.
     await userEvent.click(button(`Remove ${SAM.name} from the list`));
@@ -103,12 +110,12 @@ describe("the owner's sheet", () => {
       (o) => o.textContent,
     );
     expect(offered).toEqual([SAM.name]);
-    await userEvent.click(form()!.querySelector<HTMLButtonElement>("[data-add-member]")!);
+    await userEvent.click(getByCss(`${FORM} [data-add-member]`));
     await expect.poll(status).toBe(`${SAM.name} added, 3 of 3.`);
     expect(draft()).toEqual([ME, "Nora Example", SAM.name]);
 
     // Move up by keyboard, twice: announced, focus kept; at the top it moves to Move down.
-    button(`Move ${SAM.name} up`).focus();
+    (await button(`Move ${SAM.name} up`).findElement()).focus();
     await userEvent.keyboard("{Enter}");
     await expect.poll(status).toBe(`${SAM.name} moved to 2 of 3.`);
     expect(draft()).toEqual([ME, SAM.name, "Nora Example"]);
@@ -117,18 +124,21 @@ describe("the owner's sheet", () => {
     await expect.poll(status).toBe(`${SAM.name} moved to 1 of 3.`);
     expect(draft()).toEqual([SAM.name, ME, "Nora Example"]);
     await expect.poll(focusedName).toBe(`Move ${SAM.name} down`);
-    expect(button(`Move ${SAM.name} up`).disabled).toBe(true);
+    await expect.element(button(`Move ${SAM.name} up`)).toBeDisabled();
 
     // An outside contact: focus on its name; with no phone it's refused on that field, nothing sent.
-    await userEvent.click(form()!.querySelector<HTMLButtonElement>("[data-add-outside]")!);
+    await userEvent.click(getByCss(`${FORM} [data-add-outside]`));
     await expect.poll(focusedName).toBe("name");
-    const row = () => form()!.querySelector("li[data-draft-entry]:last-child")!;
-    const outside = (f: string) => row().querySelector<HTMLInputElement>(`[data-outside-field="${f}"]`)!;
+    await expect.poll(() => requiredLabels(form())).toEqual(["Name", "Phone", "Name", "Phone"]);
+    const outside = (f: string) =>
+      getByCss(`${FORM} li[data-draft-entry]:last-child [data-outside-field="${f}"]`);
     await userEvent.fill(outside("name"), "Theo Example");
     await userEvent.fill(outside("relationship"), "Across the street");
     await userEvent.click(page.getByRole("button", { name: "Save" }));
-    await expect.poll(() => outside("phone").getAttribute("aria-invalid")).toBe("true");
-    expect(focusedName()).toBe("phone");
+    await expect.element(outside("phone")).toHaveAttribute("aria-invalid", "true");
+    // The refusal arrives as a fetcher result, not an input event: React commits the error
+    // first and runs the effect that focuses it a task later, so wait for the focus.
+    await expect.poll(focusedName).toBe("phone");
     expect(device.calls.calls).toEqual([]);
     await userEvent.fill(outside("phone"), "(555) 010-7099");
 
@@ -136,13 +146,13 @@ describe("the owner's sheet", () => {
     await userEvent.click(page.getByRole("radio", { name: SAM.name }));
     await userEvent.click(page.getByRole("button", { name: "Save" }));
     await expect.poll(device.location).toBe(`/app/groups/${TEST_GROUP.id}/profile`);
-    await expect.poll(() => $("[role=dialog]")).toBeNull();
+    await expect.element(getByCss("[role=dialog]")).not.toBeInTheDocument();
     await device.settle();
     expect(emergencyNames()).toEqual([`${SAM.name}*`, ME, "Nora Example", "Theo Example"]);
     expect(
-      card()!
-        .querySelectorAll("li[data-emergency-entry]")[3]!
-        .querySelector('a[data-action="call"]')
+      card()
+        ?.querySelectorAll("li[data-emergency-entry]")[3]
+        ?.querySelector('a[data-action="call"]')
         ?.getAttribute("href"),
     ).toBe("tel:5550107099");
     expect(device.calls.calls.map((c) => c.path)).toEqual([
@@ -151,7 +161,7 @@ describe("the owner's sheet", () => {
       "careGroup.setPrimaryContact",
     ]);
     const [order] = device.calls.of("careGroup.setEmergencyContacts") as { contacts: unknown[] }[];
-    expect(order!.contacts.slice(0, 3)).toEqual([
+    expect(order?.contacts.slice(0, 3)).toEqual([
       { kind: "member", userId: SAM.id },
       { kind: "member", userId: TEST_USER.id },
       { kind: "outside", id: NORA_ID },
@@ -160,7 +170,78 @@ describe("the owner's sheet", () => {
       { groupId: TEST_GROUP.id, userId: SAM.id },
     ]);
   });
+
+  test("with no one on the list, an outside contact off it can be added to it and saved", async () => {
+    const device = await openStored((server) => {
+      for (const m of server.members) Object.assign(m, { rank: null, primary: false });
+      server.details.outsideContacts[0]!.emergencyRank = null;
+    });
+    await expect.poll(draft).toEqual(["Nora Example"]);
+    await userEvent.click(button("Add Nora Example to the list"));
+    await expect.poll(status).toBe("Nora Example added, 1 of 1.");
+    await userEvent.click(page.getByRole("button", { name: "Save" }));
+    await expect.poll(device.location).toBe(`/app/groups/${TEST_GROUP.id}/profile`);
+    expect(device.calls.calls.map((c) => c.input)).toEqual([
+      { groupId: TEST_GROUP.id, contacts: [{ kind: "outside", id: NORA_ID }] },
+    ]);
+    await expect.poll(() => device.server.details.outsideContacts[0]!.emergencyRank).toBe(1);
+  });
+
+  test("moving an outside contact past another sends only the order; editing one's name sends the contacts", async () => {
+    const theo = {
+      id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1e02",
+      name: "Theo Example",
+      phone: "(555) 010-7099",
+    };
+    const device = await openStored((server) => {
+      server.details.outsideContacts.push({ ...theo, relationship: "Across the street", emergencyRank: 4 });
+    });
+    await expect.poll(draft).toEqual([ME, SAM.name, "Nora Example", "Theo Example"]);
+    await userEvent.click(button("Move Theo Example up"));
+    await expect.poll(draft).toEqual([ME, SAM.name, "Theo Example", "Nora Example"]);
+    await userEvent.click(page.getByRole("button", { name: "Save" }));
+    await expect.poll(device.location).toBe(`/app/groups/${TEST_GROUP.id}/profile`);
+    expect(device.calls.calls.map((c) => c.path)).toEqual(["careGroup.setEmergencyContacts"]);
+    await device.settle();
+    await expect.poll(emergencyNames).toEqual([`${ME}*`, SAM.name, "Theo Example", "Nora Example"]);
+
+    device.calls.calls.length = 0;
+    await userEvent.click(page.getByRole("link", { name: "Edit emergency contacts" }));
+    await expect.poll(draft).toEqual([ME, SAM.name, "Theo Example", "Nora Example"]);
+    await userEvent.fill(
+      getByCss(`${FORM} li[data-draft-entry]:nth-child(3) [data-outside-field="name"]`),
+      "Theo Sample",
+    );
+    await userEvent.click(page.getByRole("button", { name: "Save" }));
+    await expect.poll(device.location).toBe(`/app/groups/${TEST_GROUP.id}/profile`);
+    expect(device.calls.calls.map((c) => c.path)).toEqual(["careGroup.updateOutsideContacts"]);
+  });
+
+  test("a primary contact off the list shows as the checked choice, and None clears it", async () => {
+    const device = await openStored((server) => {
+      for (const m of server.members) Object.assign(m, { rank: null, primary: m.userId === SAM.id });
+      server.details.outsideContacts[0]!.emergencyRank = 1;
+    });
+    await expect.poll(draft).toEqual(["Nora Example"]);
+    await expect.element(page.getByRole("radio", { name: SAM.name })).toBeChecked();
+    await userEvent.click(page.getByRole("radio", { name: "None" }));
+    await userEvent.click(page.getByRole("button", { name: "Save" }));
+    await expect.poll(device.location).toBe(`/app/groups/${TEST_GROUP.id}/profile`);
+    expect(device.calls.calls.map((c) => c.input)).toEqual([{ groupId: TEST_GROUP.id, userId: null }]);
+    await expect.poll(() => device.server.members.filter((m) => m.primary)).toEqual([]);
+  });
 });
+
+/** The profile with the list stored as `store` leaves it, then its sheet open. */
+const openStored = async (store: (server: ProfileServer) => void) => {
+  const device = await openProfile();
+  store(device.server);
+  await device.sync(rowsFor(device.server, "owner"));
+  await device.settle();
+  await userEvent.click(page.getByRole("link", { name: "Edit emergency contacts" }));
+  await expect.element(page.getByRole("dialog", { name: "Emergency contacts" })).toBeVisible();
+  return device;
+};
 
 describe("the Members page", () => {
   test("a viewer sees the primary and emergency contacts badged", async () => {

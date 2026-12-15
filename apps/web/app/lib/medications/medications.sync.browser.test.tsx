@@ -1,26 +1,33 @@
 import type { MedicationRow, RecipientRow } from "./medications.sync";
 
+import { doseSlotId, medicationChangeId, PASS_REWRITE_METADATA, toChangeTime } from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
 import { renderWithDevice } from "../../../test/device";
 import { newId } from "../../../test/fixtures";
 import {
   ACETAMINOPHEN,
+  AMOXICILLIN,
   GROUP,
   LISINOPRIL,
+  METFORMIN,
+  MORNING,
   RECIPIENT,
   world,
 } from "../../routes/app/groups/medications/medicationWorld";
 import { readRows } from "../timeline/timeline.sync";
+import { removePass } from "./medicationPasses.sync";
+import { addToPassLog } from "./passLogs.sync";
 import {
   changeMedicationStatus,
   createMedication,
-  dayBounds,
   groupDosesQuery,
   logDose,
+  logDoses,
   medicationEntriesQuery,
   medicationQuery,
   medicationsQuery,
   recipientQuery,
+  removeDoses,
   removeMedication,
   removeMedicationEntry,
   toMedicationEntries,
@@ -28,6 +35,7 @@ import {
   updateDose,
   updateMedication,
 } from "./medications.sync";
+import { dayBounds, zonedInstant } from "@caretook/data/domain";
 
 // The medications device module on the test device (medications.mjs's
 // device steps, which drove it through `window.caretookModules()`): the list
@@ -115,10 +123,29 @@ describe("a writer's medication", () => {
     if (!made.ok) return;
     const entries = await changes(db, made.id);
     expect(entries.map((e) => [e.change, e.time_zone])).toEqual([["started", ZONE]]);
-    expect(JSON.parse((await row(db, made.id)).schedule!)).toEqual({
+    expect(JSON.parse((await row(db, made.id)).schedule ?? "null")).toEqual({
       type: "scheduled",
       slots: [{ time: "08:00" }, { time: "20:00" }],
     });
+  });
+
+  test("one started on a past day has its Started entry on that day, its id from when it was added", async () => {
+    const { db } = await device();
+    const made = await createMedication(db, GROUP, {
+      name: "Sertraline",
+      startedOn: "2025-06-01",
+      schedule: { type: "scheduled", slots: [{ time: "08:00" }] },
+    });
+    expect(made.ok).toBe(true);
+    if (!made.ok) return;
+    const entries = await db.powersync.getAll<{ id: string; occurred_at: string }>(
+      "SELECT id, occurred_at FROM timeline_entry WHERE kind = 'medicationChange' AND json_extract(details, '$.medicationId') = ?",
+      [made.id],
+    );
+    const addedAt = (await row(db, made.id)).created_at ?? "";
+    expect(entries.map((e) => [e.id, toChangeTime(e.occurred_at)])).toEqual([
+      [medicationChangeId(made.id, addedAt), zonedInstant("2025-06-01", "00:00", ZONE).toISOString()],
+    ]);
   });
 
   test("a refill edit writes no entry; a dose change, a discontinue (with a reason, dated today in the recipient's zone) and a restart write one each", async () => {
@@ -173,6 +200,68 @@ describe("a writer's medication", () => {
   });
 });
 
+describe("deleting a pass", () => {
+  /** The queued uploads, each with its local transaction and flag. */
+  const queued = (db: Db) =>
+    db.powersync
+      .getAll<{ tx_id: number; data: string }>("SELECT tx_id, data FROM ps_crud ORDER BY id")
+      .then((rows) =>
+        rows.map((r) => {
+          const op = JSON.parse(r.data) as {
+            op: string;
+            type: string;
+            id: string;
+            data?: Record<string, unknown>;
+            metadata?: string;
+          };
+          return {
+            tx: r.tx_id,
+            table: op.type,
+            op: op.op,
+            id: op.id,
+            data: op.data ?? {},
+            metadata: op.metadata ?? null,
+          };
+        }),
+      );
+
+  test("queues the pass delete and flagged schedule rewrites (B-1006); the local medications drop the pass", async () => {
+    const { db } = await device();
+    expect((await removePass(db, MORNING.id)).ok).toBe(true);
+    const ops = await queued(db);
+    expect(new Set(ops.map((o) => o.tx)).size).toBe(1);
+    expect(ops.filter((o) => o.table === "medication_pass")).toEqual([
+      expect.objectContaining({ op: "PATCH", id: MORNING.id, metadata: null }),
+    ]);
+    const meds = ops.filter((o) => o.table === "medication");
+    expect(meds.map((o) => o.id).sort()).toEqual([LISINOPRIL.id, METFORMIN.id, AMOXICILLIN.id].sort());
+    // Flagged, so the server keeps its own rewrite over this device's copy.
+    expect(meds.every((o) => o.op === "PATCH" && o.metadata === PASS_REWRITE_METADATA)).toBe(true);
+    expect(ops).toHaveLength(4);
+
+    for (const id of [LISINOPRIL.id, METFORMIN.id, AMOXICILLIN.id]) {
+      const schedule = JSON.parse((await row(db, id)).schedule ?? "null") as { slots: object[] };
+      expect(schedule.slots).not.toContainEqual(expect.objectContaining({ passId: MORNING.id }));
+      expect(schedule.slots).toContainEqual({ time: "08:00" });
+    }
+  });
+
+  test("a medication's own schedule edit is unflagged", async () => {
+    const { db } = await device();
+    expect(
+      (
+        await updateMedication(db, LISINOPRIL.id, {
+          schedule: { type: "scheduled", slots: [{ time: "09:00" }] },
+        })
+      ).ok,
+    ).toBe(true);
+    const ops = await queued(db);
+    expect(ops.filter((o) => o.table === "medication")).toEqual([
+      expect.objectContaining({ id: LISINOPRIL.id, metadata: null }),
+    ]);
+  });
+});
+
 describe("doses", () => {
   test("a dose is logged, edited, found among the recipient's day's doses, and deleted; one for a medication not on the device is refused", async () => {
     const { db } = await device();
@@ -195,6 +284,86 @@ describe("doses", () => {
 
     const stray = await logDose(db, GROUP, { medicationId: newId(), status: "given" });
     expect(stray.ok).toBe(false);
+  });
+});
+
+describe("slot ids", () => {
+  // 08:05 on Jan 15 2026 in Los Angeles.
+  const AT = "2026-01-15T16:05:00.000Z";
+  const PASS = "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f";
+  const slotDose = (medicationId: string = LISINOPRIL.id) => ({
+    medicationId,
+    status: "given" as const,
+    scheduledFor: "08:00",
+    occurredAt: AT,
+  });
+  const slotId = (medicationId: string = LISINOPRIL.id) =>
+    doseSlotId(medicationId, "2026-01-15", "08:00", "given");
+  const liveDoses = async (db: Db) =>
+    db.powersync.getAll<{ id: string }>(
+      "SELECT id FROM timeline_entry WHERE kind = 'dose' AND deleted_at IS NULL AND occurred_at LIKE '2026-01-15%'",
+    );
+
+  test("logDose takes the slot's id; with it live (Log anyway) or deleted (after Undo), a random one", async () => {
+    const { db } = await device();
+    const first = await logDose(db, GROUP, slotDose());
+    expect(first).toEqual({ ok: true, id: slotId() });
+
+    const extra = await logDose(db, GROUP, slotDose());
+    expect(extra.ok && extra.id).not.toBe(slotId());
+    expect(await liveDoses(db)).toHaveLength(2);
+
+    expect((await removeDoses(db, [slotId()])).ok).toBe(true);
+    const again = await logDose(db, GROUP, slotDose());
+    expect(again.ok && again.id).not.toBe(slotId());
+    expect(await liveDoses(db)).toHaveLength(2);
+  });
+
+  test("a dose naming no slot takes a random id; a different answer for the slot its own", async () => {
+    const { db } = await device();
+    const unnamed = await logDose(db, GROUP, { ...slotDose(), scheduledFor: null });
+    expect(unnamed.ok && unnamed.id[14]).toBe("4");
+    const skipped = await logDose(db, GROUP, { ...slotDose(), status: "skipped" });
+    expect(skipped.ok && skipped.id).toBe(doseSlotId(LISINOPRIL.id, "2026-01-15", "08:00", "skipped"));
+  });
+
+  test("two taps at once both save: the second takes a random id", async () => {
+    const { db } = await device();
+    const [a, b] = await Promise.all([logDose(db, GROUP, slotDose()), logDose(db, GROUP, slotDose())]);
+    expect(a.ok && b.ok).toBe(true);
+    if (!a.ok || !b.ok) return;
+    expect(new Set([a.id, b.id]).size).toBe(2);
+    expect([a.id, b.id]).toContain(slotId());
+  });
+
+  test("logDoses: slot ids, one row per id in a batch; Given all, Undo, Given all leaves one live dose per slot", async () => {
+    const { db } = await device();
+    // Two scheduled medications: an as-needed dose names no slot (`slotIdReach`), so its id is random.
+    const batch = [slotDose(), slotDose(METFORMIN.id)];
+    const first = await logDoses(db, GROUP, batch);
+    expect(first.ok && first.ids).toEqual([slotId(), slotId(METFORMIN.id)]);
+    expect((await removeDoses(db, first.ok ? first.ids : [])).ok).toBe(true);
+    const second = await logDoses(db, GROUP, batch);
+    expect(second.ok).toBe(true);
+    expect(second.ok && second.ids.some((id) => first.ok && first.ids.includes(id))).toBe(false);
+    expect(await liveDoses(db)).toHaveLength(2);
+
+    const twice = await logDoses(db, GROUP, [
+      { ...slotDose(), occurredAt: "2026-01-16T16:05:00.000Z" },
+      { ...slotDose(), occurredAt: "2026-01-16T16:05:00.000Z" },
+    ]);
+    expect(twice.ok && new Set(twice.ids).size).toBe(2);
+  });
+
+  test("the pass sheet's added dose takes the slot's id, in the log's round", async () => {
+    const { db } = await device();
+    const added = await addToPassLog(
+      db,
+      GROUP,
+      { passLogId: PASS, passId: PASS, scheduledFor: "08:00", occurredAt: AT },
+      { medicationId: LISINOPRIL.id, amount: "1 tablet" },
+    );
+    expect(added).toEqual({ ok: true, id: doseSlotId(LISINOPRIL.id, "2026-01-15", PASS, "given") });
   });
 });
 

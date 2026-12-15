@@ -1,9 +1,10 @@
+import { calendar, emails } from "@caretook/data/i18n/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DEV_SUPPORT_EMAIL, getMailConfig, getSupportEmail, isCheckBuild, parseAllowlist } from "./config";
 import { contactSubject, PRIVACY_SUBJECT_FLAG } from "./templates/contactMessage";
 import { extractLinks } from "./devMail";
 import { linkBuilder } from "./links";
-import { inBackground, retryDelayMs, setBackgroundRunner } from "./outbox";
+import { inBackground, retryDelayMs, SUPPRESSION_EXEMPT, setBackgroundRunner } from "./outbox";
 import { NOTIFICATIONS } from "./registry";
 import { renderNotification } from "./render";
 import { createMemorySender, isAllowlisted, withAllowlist } from "./senders";
@@ -45,19 +46,20 @@ const SAMPLES: { [N in keyof typeof NOTIFICATIONS]: Parameters<typeof renderNoti
     topic: "question",
     message: "Can my brother use it on his phone?\nThanks!",
   },
+  problemReport: { reportId: "0b9d3c1e-7a2f-4e65-9c48-1d2e3f4a5b6c" },
   accessCodeExistingAccount: {},
   signInEmail: { token: "magicTokenABC", code: "135790", next: "/app/groups/x/timeline" },
   appointmentReminder: {
-    summary: "Appointment for Pat",
-    when: "Thu 19 Nov · 9:00–10:00",
-    recipientName: "Pat",
+    summary: "Appointment for Edie",
+    when: "Thu, Nov 19 · 9:00–10:00 AM PST",
+    recipientName: "Edie",
     itemPath: "/app/groups/0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c0001/entries/0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c0002",
     unsubscribePath: "/api/reminders/unsubscribe/tok.en.sig",
   },
   todoDue: {
-    summary: "Todo for Pat",
-    when: "Thu 19 Nov · 9:00",
-    recipientName: "Pat",
+    summary: "Todo for Edie",
+    when: "Thu, Nov 19 · 9:00 AM PST",
+    recipientName: "Edie",
     itemPath: "/app/groups/0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c0001/todos/0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c0003",
     unsubscribePath: "/api/reminders/unsubscribe/tok.en.sig",
   },
@@ -66,10 +68,39 @@ const SAMPLES: { [N in keyof typeof NOTIFICATIONS]: Parameters<typeof renderNoti
     groupName: "Grandma Example",
     memberName: "Robin",
   },
+  staffGroupChange: {
+    groupId: "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c0001",
+    groupName: "Grandma Example",
+    change: { kind: "roleChanged", memberName: "Robin", from: "viewer", to: "caretaker" },
+    supportEmail: "support@example.com",
+  },
+  approveEmailChange: { name: "Avery", newEmail: "avery.new@example.com", token: "eyJhbGci.approve-x.sig_1" },
+  confirmNewEmail: { name: "Avery", token: "eyJhbGci.confirm-x.sig_2" },
+  twoFactorChanged: { name: "Avery", change: "on", supportEmail: "support@example.com" },
 };
 
 // Notifications whose email carries no link.
 const LINKLESS = new Set<keyof typeof NOTIFICATIONS>(["contactMessage"]);
+
+// Mail to the team, which stays English.
+const TEAM_MAIL = new Set<keyof typeof NOTIFICATIONS>(["contactMessage", "problemReport"]);
+
+type Text = { readonly [key: string]: string | Text };
+
+/** Every sentence of a namespace, cut at its placeholders: the English a translated email may not show. */
+const englishPieces = (text: Text): string[] =>
+  Object.values(text).flatMap((value) =>
+    typeof value === "string"
+      ? value
+          .split(/\{\{\w+\}\}/)
+          .map((piece) => piece.trim())
+          .filter((piece) => piece.length >= 12)
+      : englishPieces(value),
+  );
+/** The `lang` of an email's `<html>`. */
+const langOf = (html: string) => /<html[^>]*\slang="([\w-]+)"/.exec(html)?.[1];
+
+const ENGLISH_PIECES = [...englishPieces(emails.text), ...englishPieces(calendar.text)];
 
 describe("the registry", () => {
   it("has a sample for every notification, keyed by its own name", () => {
@@ -100,6 +131,30 @@ describe("the registry", () => {
       for (const link of links) expect(out.text).toContain(link);
     },
   );
+
+  it.each((Object.keys(SAMPLES) as (keyof typeof SAMPLES)[]).filter((name) => !TEAM_MAIL.has(name)))(
+    "%s is written in the recipient's language, English by default",
+    async (name) => {
+      const english = await renderNotification(name, SAMPLES[name], ctx);
+      const spanish = await renderNotification(name, SAMPLES[name], { ...ctx, language: "es" });
+      if ("code" in english || "code" in spanish) throw new Error("render failed");
+      expect(langOf(english.html)).toBe("en");
+      expect(langOf(spanish.html)).toBe("es");
+      expect(spanish.text).not.toBe(english.text);
+      for (const piece of ENGLISH_PIECES) {
+        expect(`${spanish.subject}\n${spanish.text}\n${spanish.html}`).not.toContain(piece);
+      }
+    },
+  );
+
+  it("keeps mail to the team in English, whatever the language asked for", async () => {
+    const out = await renderNotification("contactMessage", SAMPLES.contactMessage, {
+      ...ctx,
+      language: "es",
+    });
+    if ("code" in out) throw new Error(String(out.code));
+    expect(langOf(out.html)).toBe("en");
+  });
 
   it("puts each account email's secret where the reader needs it", async () => {
     const render = async <N extends keyof typeof SAMPLES>(name: N) => {
@@ -251,12 +306,21 @@ describe("getMailConfig", () => {
 
   it("allowlists outside production and on staging, which runs as production (hosting slice 1)", () => {
     const resend = { NODE_ENV: "production", APP_URL, RESEND_API_KEY: "re_x" } as const;
-    expect(getMailConfig(resend).allowlisted).toBe(false);
     expect(getMailConfig({ ...resend, APP_ENV: "production" }).allowlisted).toBe(false);
+    expect(getMailConfig({ ...resend, APP_ENV: " production " }).allowlisted).toBe(false);
     expect(getMailConfig({ ...resend, APP_ENV: "staging" }).allowlisted).toBe(true);
     expect(getMailConfig({ NODE_ENV: "development" }).allowlisted).toBe(true);
     expect(getMailConfig({ NODE_ENV: "test" }).allowlisted).toBe(true);
   });
+
+  it.each([undefined, "", " ", "prod", "Production", "stagin"])(
+    "allowlists in production when APP_ENV is missing or mistyped (%j)",
+    (appEnv) => {
+      const env = { NODE_ENV: "production", APP_URL, RESEND_API_KEY: "re_x", APP_ENV: appEnv } as const;
+      expect(getMailConfig(env).allowlisted).toBe(true);
+      expect(getMailConfig({ ...env, VERCEL: "1" }).allowlisted).toBe(true);
+    },
+  );
 
   it("trims a trailing slash from APP_URL", () => {
     expect(getMailConfig({ NODE_ENV: "test", APP_URL: "http://localhost:6873/" }).appUrl).toBe(
@@ -271,7 +335,7 @@ describe("setBackgroundRunner", () => {
     vi.restoreAllMocks();
   });
 
-  // Vercel's waitUntil (hosting slice 1) gets each piece of work, already caught.
+  // Vercel's waitUntil gets each piece of work, already caught.
   it("hands the runner work that never rejects", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const seen: Promise<unknown>[] = [];
@@ -320,6 +384,97 @@ describe("groupInvite", () => {
     const out = await renderNotification("groupInvite", data, ctx);
     if ("code" in out) throw new Error(String(out.code));
     expect(out.subject.startsWith("Someone invited you")).toBe(true);
+  });
+});
+
+describe("email change emails", () => {
+  it.each([
+    ["approveEmailChange", "approve"],
+    ["confirmNewEmail", "confirm"],
+  ] as const)("%s links to /verify-email with its token and change=%s", async (name, change) => {
+    const out = await renderNotification(name, SAMPLES[name], ctx);
+    if ("code" in out) throw new Error(String(out.code));
+    expect(extractLinks(out.html)).toEqual([
+      `${APP_URL}/verify-email?token=${SAMPLES[name].token}&change=${change}`,
+    ]);
+  });
+
+  it("names the new address in the approval", async () => {
+    const out = await renderNotification("approveEmailChange", SAMPLES.approveEmailChange, ctx);
+    if ("code" in out) throw new Error(String(out.code));
+    expect(out.html).toContain("avery.new@example.com");
+    expect(out.text).toContain("avery.new@example.com");
+  });
+
+  it.each(["approveEmailChange", "confirmNewEmail"] as const)(
+    "%s is sensitive, reaches a suppressed address, and refuses a bad token",
+    async (name) => {
+      expect(NOTIFICATIONS[name].sensitive).toBe(true);
+      expect(SUPPRESSION_EXEMPT).toContain(name);
+      for (const token of ["", 'x" onclick="y']) {
+        const out = await renderNotification(name, { ...SAMPLES[name], token }, ctx);
+        expect(out).toMatchObject({ code: "notify:invalidData" });
+        // An empty token breaks two rules, so there can be more than one issue.
+        const issues = (out as { meta?: { issues?: { path: string }[] } }).meta?.issues ?? [];
+        expect(new Set(issues.map((i) => i.path))).toEqual(new Set(["token"]));
+      }
+    },
+  );
+
+  it("refuses a new address that isn't an email", async () => {
+    const out = await renderNotification(
+      "approveEmailChange",
+      { ...SAMPLES.approveEmailChange, newEmail: "not an email" },
+      ctx,
+    );
+    expect(out).toMatchObject({ code: "notify:invalidData", meta: { issues: [{ path: "newEmail" }] } });
+  });
+});
+
+describe("twoFactorChanged", () => {
+  const sample = SAMPLES.twoFactorChanged;
+  const changes = ["on", "off", "staffReset"] as const;
+  const render = async (data: typeof sample) => {
+    const out = await renderNotification("twoFactorChanged", data, ctx);
+    if ("code" in out) throw new Error(String(out.code));
+    return out;
+  };
+
+  it("gives each change its own subject and body", async () => {
+    const outs = await Promise.all(changes.map((change) => render({ ...sample, change })));
+    expect(new Set(outs.map((o) => o.subject)).size).toBe(changes.length);
+    expect(new Set(outs.map((o) => o.text)).size).toBe(changes.length);
+  });
+
+  it.each(changes)("%s links only to the account settings and names the support address", async (change) => {
+    const out = await render({ ...sample, change });
+    const link = `${APP_URL}/app/settings/account`;
+    expect(extractLinks(out.html)).toEqual([link]);
+    expect(out.text.match(/https?:\/\/[^\s\])]+/g)).toEqual([link]);
+    for (const body of [out.html, out.text]) {
+      expect(body).toContain(sample.supportEmail);
+      expect(body).not.toContain("mailto:");
+    }
+  });
+
+  it.each(changes)("%s renders with no name", async (change) => {
+    const { name: _omit, ...data } = sample;
+    const out = await render({ ...data, change });
+    expect(out.text).not.toContain("undefined");
+    expect(out.text).toContain(sample.supportEmail);
+  });
+
+  it.each([
+    ["change", "reset"],
+    ["supportEmail", "not an email"],
+  ])("refuses a bad %s", async (field, value) => {
+    const out = await renderNotification("twoFactorChanged", { ...sample, [field]: value }, ctx);
+    expect(out).toMatchObject({ code: "notify:invalidData", meta: { issues: [{ path: field }] } });
+  });
+
+  it("carries no secret and reaches a suppressed address", () => {
+    expect(NOTIFICATIONS.twoFactorChanged).not.toMatchObject({ sensitive: true });
+    expect(SUPPRESSION_EXEMPT).toContain("twoFactorChanged");
   });
 });
 

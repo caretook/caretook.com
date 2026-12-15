@@ -1,6 +1,6 @@
-import type { MonthWeek, RepeatFreq, RepeatRule, Weekday } from "@caretook/data/schema";
 import type { Schedule } from "./entrySchedule";
 
+import type { MonthlyBy, MonthWeek, RepeatFreq, RepeatRule, Weekday } from "@caretook/data/domain";
 import {
   addDays,
   dayInZone,
@@ -10,9 +10,12 @@ import {
   timeInZone,
   WEEKDAYS,
   weekdayName,
-} from "@caretook/data/schema";
+} from "@caretook/data/domain";
+import { ENGLISH, findText, labelWords, type Words } from "@caretook/data/i18n";
+import { repeatUnit } from "@caretook/data/labels/appointments";
+import { formatTime } from "../core/format";
 
-// The repeat field's choices (appointments-2): what the sheet's controls
+// The repeat field's choices: what the sheet's controls
 // hold, the rule they make, and a draft's timing as a series takes it. Pure;
 // web:unit tests it. Expanding a rule (the preview) is rrule's, loaded with
 // the field itself.
@@ -21,19 +24,41 @@ import {
 export const REPEAT_PRESETS = ["none", "daily", "weekly", "monthly", "custom"] as const;
 export type RepeatPreset = (typeof REPEAT_PRESETS)[number];
 
-export const PRESET_LABELS: Record<RepeatPreset, string> = {
-  none: "Doesn't repeat",
-  daily: "Daily",
-  weekly: "Weekly",
-  monthly: "Monthly",
-  custom: "Custom",
+/** Custom's unit, after "Every" and the number: "day", "days". */
+export const unitText = (unit: RepeatFreq, count: number, words: Words = ENGLISH) =>
+  labelWords({ repeatUnit }, { value: unit, count }, words);
+
+/** The end's labels: an appointment's visits, or the times of anything else. */
+export const endLabels = (kind: "visits" | "times", words: Words = ENGLISH) => {
+  const t = words.of(findText);
+  return kind === "visits"
+    ? { after: t("repeat.afterVisits"), count: t("repeat.countVisits") }
+    : { after: t("repeat.afterTimes"), count: t("repeat.countTimes") };
 };
 
-export const UNIT_LABELS: Record<RepeatFreq, { one: string; many: string }> = {
-  daily: { one: "day", many: "days" },
-  weekly: { one: "week", many: "weeks" },
-  monthly: { one: "month", many: "months" },
+const DAY_PARTS = { weekday: "short", month: "short", day: "numeric" } as const;
+const dayFormats = new Map<string, Intl.DateTimeFormat>();
+/** A preview day, in a zone (the viewer's without one). */
+const previewDay = (date: Date, words: Words, timeZone?: string) => {
+  const key = `${words.locale ?? ""}|${timeZone ?? ""}`;
+  let format = dayFormats.get(key);
+  if (!format)
+    dayFormats.set(key, (format = new Intl.DateTimeFormat(words.locale, { ...DAY_PARTS, timeZone })));
+  return format.format(date);
 };
+
+/**
+ * A preview line: an all-day visit's series day ("Wed, Nov 18"); a timed visit's
+ * start instant, day and time both in the viewer's zone, as the Planner shows it
+ * (a Wed 10 PM Los Angeles visit is "Thu, Nov 19, 1:00 AM" in New York).
+ */
+export const visitLabel = (visit: { day: string; start: string }, allDay: boolean, words: Words = ENGLISH) =>
+  allDay
+    ? previewDay(new Date(`${visit.day}T12:00:00Z`), words, "UTC")
+    : words.of(findText)("repeat.visitAt", {
+        day: previewDay(new Date(visit.start), words),
+        time: formatTime(visit.start, words.language),
+      });
 
 export type RepeatEndChoice = "never" | "on" | "after";
 
@@ -44,8 +69,8 @@ export type RepeatChoice = {
   unit: RepeatFreq;
   /** Weekly: the days. */
   weekdays: Weekday[];
-  /** Monthly: on the start's date (the 18th), or its weekday in the month (the 3rd Wednesday). */
-  monthlyBy: "date" | "weekday";
+  /** Monthly: on the start's date (the 18th), its weekday in the month (the 3rd Wednesday), or the last day. */
+  monthlyBy: MonthlyBy["by"];
   /** A stored rule's ordinal and weekday (the last Friday), kept until the monthly choice changes. */
   keptWeekday?: { nth: MonthWeek; weekday: Weekday };
   end: RepeatEndChoice;
@@ -69,12 +94,59 @@ export const monthWeekOf = (day: string): MonthWeek => {
   return nth >= 5 ? -1 : (nth as MonthWeek);
 };
 
-/** The monthly options for a first day: "On the 18th", "On the 3rd Wednesday" (or a stored rule's kept ordinal and weekday). */
-export const monthlyLabels = (startsOn: string, kept?: RepeatChoice["keptWeekday"]) => {
+/** Whether a local day is the last of its month. */
+export const isLastDayOfMonth = (day: string) => addDays(day, 1).slice(8, 10) === "01";
+
+/**
+ * The monthly labels for a first day: "On the 18th" ("On the 31st (skips
+ * shorter months)" from the 29th on), "On the 3rd Wednesday" (or a stored
+ * rule's kept ordinal and weekday).
+ */
+export const monthlyLabels = (
+  startsOn: string,
+  kept?: RepeatChoice["keptWeekday"],
+  words: Words = ENGLISH,
+) => {
+  const t = words.of(findText);
   const week = kept?.nth ?? monthWeekOf(startsOn);
+  const date = Number(startsOn.slice(8, 10));
+  const day = words.language === "en" ? ordinal(date) : String(date);
   return {
-    date: `On the ${ordinal(Number(startsOn.slice(8, 10)))}`,
-    weekday: `On the ${week === -1 ? "last" : ordinal(week)} ${weekdayName(kept?.weekday ?? weekdayOf(startsOn))}`,
+    date: t(date >= 29 ? "repeat.dateSkips" : "repeat.date", { day }),
+    weekday: t(`repeat.weekday.${week === -1 ? "last" : week}`, {
+      weekday: weekdayName(kept?.weekday ?? weekdayOf(startsOn), "long", words),
+    }),
+  };
+};
+
+/**
+ * The sheet's monthly options: the date, the weekday, and "On the last day"
+ * when the first day is its month's last, or the choice already holds it (a
+ * stored rule opened on another day keeps it).
+ */
+export const monthlyOptions = (
+  startsOn: string,
+  choice: Pick<RepeatChoice, "monthlyBy" | "keptWeekday">,
+  words: Words = ENGLISH,
+): { value: RepeatChoice["monthlyBy"]; label: string }[] => {
+  const labels = monthlyLabels(startsOn, choice.keptWeekday, words);
+  return [
+    { value: "date", label: labels.date },
+    { value: "weekday", label: labels.weekday },
+    ...(isLastDayOfMonth(startsOn) || choice.monthlyBy === "lastDay"
+      ? [{ value: "lastDay" as const, label: words.of(findText)("repeat.lastDay") }]
+      : []),
+  ];
+};
+
+/** A monthly choice's rule part, on the first day. */
+const monthlyOf = (choice: RepeatChoice, startsOn: string): MonthlyBy => {
+  if (choice.monthlyBy === "lastDay") return { by: "lastDay" };
+  if (choice.monthlyBy === "date") return { by: "date", day: Number(startsOn.slice(8, 10)) };
+  return {
+    by: "weekday",
+    nth: choice.keptWeekday?.nth ?? monthWeekOf(startsOn),
+    weekday: choice.keptWeekday?.weekday ?? weekdayOf(startsOn),
   };
 };
 
@@ -99,16 +171,7 @@ export const choiceRule = (choice: RepeatChoice, startsOn: string): RepeatRule |
     freq,
     interval,
     weekdays: freq === "weekly" ? WEEKDAYS.filter((d) => choice.weekdays.includes(d)) : [],
-    monthly:
-      freq !== "monthly"
-        ? null
-        : choice.monthlyBy === "date"
-          ? { by: "date", day: Number(startsOn.slice(8, 10)) }
-          : {
-              by: "weekday",
-              nth: choice.keptWeekday?.nth ?? monthWeekOf(startsOn),
-              weekday: choice.keptWeekday?.weekday ?? weekdayOf(startsOn),
-            },
+    monthly: freq === "monthly" ? monthlyOf(choice, startsOn) : null,
     end:
       choice.end === "on"
         ? { type: "on", until: choice.until }

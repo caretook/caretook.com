@@ -1,40 +1,80 @@
 import type { Route } from "./+types/route";
 
-import { LogOut } from "lucide-react";
+import { accountSettings, consents, settings } from "@caretook/data/i18n";
+import { ExternalLink, LogOut } from "lucide-react";
 import { Form } from "react-router";
+import { StorageUsage } from "~/components/documents/StorageUsage";
 import { SettingsCard, SettingsPage } from "~/components/settings";
-import { Button } from "~/components/ui";
+import { Button, LINK } from "~/components/ui";
+import { legalLinks } from "~/lib/auth/legalLinks";
 import { sessionContext } from "~/lib/auth/session";
+import { useText } from "~/lib/i18n/useText";
+import { settingsMeta } from "../settingsTitle";
+import { AvatarCard } from "./AvatarCard";
+import { DeleteAccountCard } from "./DeleteAccountCard";
+import { EmailCard } from "./EmailCard";
+import { ExportCard } from "~/components/export";
+import { NameCard } from "./NameCard";
+import { PasswordCard } from "./PasswordCard";
+import { TwoFactorCard } from "./TwoFactorCard";
 
-// `/app/settings/account`: who's signed in (read-only for now), and Sign out
-// (POST to /sign-out, as the account menu does). Shared by web + native.
+// `/app/settings/account`: your avatar and name, the download of your data, your password, two-factor sign-in, your email
+// and changing it, Sign out (POST to /sign-out, as the account menu does), the legal pages, and deleting the account.
+// Shared by web + native.
 
-export const meta = () => [{ title: "Account · Settings · Caretook" }];
+export const meta = () => settingsMeta("account");
 
 export function clientLoader({ context }: Route.ClientLoaderArgs) {
   const { user } = context.get(sessionContext);
-  return { name: user.name, email: user.email };
+  return {
+    userId: user.id,
+    name: user.name,
+    email: user.email,
+    twoFactorEnabled: user.twoFactorEnabled === true,
+  };
 }
 
 export default function AccountSettings({ loaderData }: Route.ComponentProps) {
-  const { name, email } = loaderData;
+  const { userId, name, email, twoFactorEnabled } = loaderData;
+  const t = useText(accountSettings);
+  const ts = useText(settings);
+  const tc = useText(consents);
   return (
-    <SettingsPage title="Account">
-      <SettingsCard>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
-          <dt className="text-base-content/70">Name</dt>
-          <dd data-field="name">{name || "Not set"}</dd>
-          <dt className="text-base-content/70">Email</dt>
-          <dd data-field="email" className="break-all">
-            {email}
-          </dd>
-        </dl>
-        <Form method="post" action="/sign-out" className="pt-2">
+    // Another user is another page: nothing typed or loaded for the last one is left in it.
+    <SettingsPage key={userId} title={ts("pages.account.label")}>
+      <AvatarCard userId={userId} name={name} email={email} />
+      <NameCard userId={userId} name={name} />
+      <ExportCard scope="person" userId={userId} />
+      <StorageUsage scope="person" />
+      <PasswordCard userId={userId} />
+      <TwoFactorCard userId={userId} enabled={twoFactorEnabled} />
+      <EmailCard userId={userId} email={email} />
+      <SettingsCard id="sign-out">
+        <Form method="post" action="/sign-out">
+          <input type="hidden" name="userId" value={userId} />
           <Button type="submit" icon={LogOut}>
-            Sign out
+            {t("signOut")}
           </Button>
         </Form>
       </SettingsCard>
+      <SettingsCard id="legal" title={t("legal.title")}>
+        <ul className="space-y-2">
+          {legalLinks(import.meta.env.VITE_API_ORIGIN, tc).map(({ label, href }) => (
+            <li key={href}>
+              <a
+                href={href}
+                target="_blank"
+                rel="noreferrer"
+                className={`${LINK} inline-flex items-center gap-1`}
+              >
+                {label}
+                <ExternalLink aria-hidden="true" className="size-3.5" />
+              </a>
+            </li>
+          ))}
+        </ul>
+      </SettingsCard>
+      <DeleteAccountCard userId={userId} email={email} />
     </SettingsPage>
   );
 }

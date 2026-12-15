@@ -3,7 +3,7 @@ import { z } from "zod";
 import { unwrap } from "../errors";
 import { authedProcedure } from "../procedures";
 
-// Google Calendar (appointments-2, slice 7), for the Calendar & reminders
+// Google Calendar, for the Calendar & reminders
 // page's Google card: the member's own connection's status (never a token)
 // and Disconnect. Connecting goes through the web-only `/api/google/connect`
 // and `/api/google/callback` routes, since it leaves for Google's consent page.

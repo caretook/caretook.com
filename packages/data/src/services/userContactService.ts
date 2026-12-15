@@ -5,20 +5,14 @@ import { withTransaction } from "../db";
 import { EMPTY_CONTACT, userContactUpdateZSchema } from "../db/schema";
 import { isError, newError } from "../errors";
 import { userContactModel } from "../models";
+import { invalid } from "./invalid";
 import { rebuildShares } from "./memberSharingService";
 
 // A member's own contact details (profiles): phones, a contact email and an
 // address, entered once on their account. Only they read or write them; each
 // group sees what they share with it, rebuilt here in the same transaction.
 
-export const serviceName = "userContact";
 export const schemaName = userContactModel.schemaName;
-
-const invalid = (error: z.ZodError) =>
-  newError({
-    code: "userContactService:invalid",
-    meta: { issues: error.issues.map(({ path, message }) => ({ path: path.join("."), message })) },
-  });
 
 const toContact = (row: { phones: unknown; contactEmail: string | null; address: string | null } | null) =>
   row
@@ -48,7 +42,7 @@ export const get = async (ctx: ServiceContext) => {
 export const update = (ctx: ServiceContext, input: z.input<typeof userContactUpdateZSchema>) =>
   withTransaction(async (tx) => {
     const parsed = userContactUpdateZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("userContactService:invalid", parsed.error);
     if (!ctx.authUser) return newError({ code: "permissions:unauthenticated" });
     const userId = ctx.authUser.id;
     const data = Object.fromEntries(Object.entries(parsed.data).filter(([, v]) => v !== undefined));

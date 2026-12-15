@@ -12,7 +12,7 @@ import { notify } from "./outbox";
 import { handleResendWebhook } from "./resendWebhook";
 import { signWebhook } from "./webhookSignature";
 
-// Resend's webhook end to end (hosting slice 4): a signed request in, the
+// Resend's webhook end to end: a signed request in, the
 // outbox row and the suppression out.
 
 const SECRET = `whsec_${Buffer.from(`test-webhook-secret-${randomUUID()}`).toString("base64")}`;

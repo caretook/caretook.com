@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createAuth } from ".";
 
-// Better Auth's limits on the database store (hosting PRD, slice 3): two
+// Better Auth's limits on the database store: two
 // instances stand for two serverless instances, and share one count.
 
 const randomIp = () => `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 250) + 1).join(".")}`;

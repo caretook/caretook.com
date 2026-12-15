@@ -1,9 +1,11 @@
 import type { ContactPhone, InsurancePlan, InsuranceRank, OutsideContact } from "@caretook/data/schema";
+import type { careRecipientDetails, DeviceRow } from "../sync/schema";
 import type { ContactAction } from "../providers/contactActions";
 
 import { INSURANCE_RANKS } from "@caretook/data/schema";
 import { callAction } from "../providers/contactActions";
-import { parsePhones } from "./memberContact";
+import { parsePhones } from "./phones";
+import type { Words } from "@caretook/data/i18n";
 
 // The recipient's writers-only details (profiles): phones, email, address,
 // insurance plans and outside contacts, as the device has them (the synced
@@ -11,16 +13,10 @@ import { parsePhones } from "./memberContact";
 // Pure, so web:unit tests it.
 
 /** The row's columns, as the device has them. */
-export type RecipientDetailsRow = {
-  id: string;
-  group_id: string | null;
-  phones: string | null;
-  email: string | null;
-  address: string | null;
-  insurance: string | null;
-  outside_contacts: string | null;
-  updated_at: string | null;
-};
+export type RecipientDetailsRow = DeviceRow<
+  typeof careRecipientDetails,
+  "id" | "group_id" | "phones" | "email" | "address" | "insurance" | "outside_contacts" | "updated_at"
+>;
 
 export type RecipientDetails = {
   phones: ContactPhone[];
@@ -106,16 +102,6 @@ export const toRecipientDetails = (row: RecipientDetailsRow | null | undefined):
       }
     : EMPTY_DETAILS;
 
-/** Whether there's anything in the Contact card. */
-export const hasContact = (details: RecipientDetails) =>
-  details.phones.length > 0 || !!details.email || !!details.address;
-
-export const INSURANCE_RANK_LABELS: Record<InsuranceRank, string> = {
-  primary: "Primary",
-  secondary: "Secondary",
-  other: "Other",
-};
-
 /** Plans in rank order (primary, secondary, then others), keeping their saved order within a rank. */
 export const plansByRank = (plans: readonly InsurancePlan[]): InsurancePlan[] =>
   [...plans].sort((a, b) => INSURANCE_RANKS.indexOf(a.rank) - INSURANCE_RANKS.indexOf(b.rank));
@@ -124,9 +110,12 @@ export const plansByRank = (plans: readonly InsurancePlan[]): InsurancePlan[] =>
 export const planTitle = (plan: Pick<InsurancePlan, "insurer" | "planName">) =>
   plan.planName ? `${plan.insurer} · ${plan.planName}` : plan.insurer;
 
-/** Call the insurer ("Call Medicare"), or null when the plan has no number to dial. */
-export const insuranceCall = (plan: InsurancePlan): ContactAction | null =>
-  plan.phone ? callAction(plan.insurer, { label: "", number: plan.phone }) : null;
+/**
+ * Call the insurer ("Call Medicare"), or null when the plan has no number to
+ * dial. `words` as in `callAction`: the language in use without it.
+ */
+export const insuranceCall = (plan: InsurancePlan, words?: Words): ContactAction | null =>
+  plan.phone ? callAction(plan.insurer, { label: "", number: plan.phone }, words) : null;
 
 /** What the Contact and Insurance sheets save, compared to what the device has. */
 export type SavedDetails = Partial<Pick<RecipientDetails, "phones" | "email" | "address" | "insurance">>;

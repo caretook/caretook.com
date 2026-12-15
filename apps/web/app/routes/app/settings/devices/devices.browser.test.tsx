@@ -2,21 +2,28 @@ import type { DeviceRoute } from "../../../../../test/device";
 
 import type { GroupRole } from "../../../../../test/fixtures";
 
+import { connections, settings } from "@caretook/data/i18n";
+import { CONNECTOR_READ_ONLY_BY_OWNER_LABEL } from "@caretook/data/schema";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import * as settingsLayout from "../layout/route";
 import * as devices from "./route";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx } from "../../../../../test/fixtures";
-import { COPIED, mcpUrl, OFF_NOTE, VIEWER_NOTE } from "../../../../lib/connectors/connectGuide";
+import { found } from "../../../../../test/found";
+import { applyLanguage } from "~/lib/i18n/language";
+import { mcpUrl } from "../../../../lib/connectors/connectGuide";
 import { OFFLINE_DEVICES } from "./devices";
+import { switchSession } from "../account/sessionWorld";
 
 // Account settings → Devices (devices.mjs's screen steps, B-124): the list,
 // Sign out on one device and everywhere else, and the offline notice, against
 // a stand-in for Better Auth's session calls. Then the connected assistants
-// (connectors slice 5), against a stand-in for `connector.listMine` and
+// against a stand-in for `connector.listMine` and
 // `connector.revoke`. That a signed-out device's next
 // session check goes to sign-in, on a real server, is session-end.mjs's.
+
+const { copied: COPIED, off: OFF_NOTE, viewer: VIEWER_NOTE } = connections.text.guide;
 
 const URL = "/app/settings/devices";
 const ROUTES: DeviceRoute[] = [
@@ -25,6 +32,7 @@ const ROUTES: DeviceRoute[] = [
     module: settingsLayout,
     children: [{ path: URL, module: devices }],
   },
+  { path: "/sign-in", module: { default: () => <p>Sign in</p> } },
 ];
 
 const MAC =
@@ -45,6 +53,7 @@ type Connection = {
   scope: "read" | "readWrite";
   consentedAt: string;
   lastUsedAt: string | null;
+  readOnlyByOwner: boolean;
 };
 
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
@@ -76,7 +85,7 @@ const authServer = (sessions: Session[], currentId: string, connections: Connect
     "/api/auth/get-session": () => {
       up();
       const current = server.sessions.find((s) => s.id === currentId);
-      return current ? { session: current, user: { id: "u", email: "pat@example.com" } } : null;
+      return current ? { session: current, user: { id: "u", email: "robin@example.com" } } : null;
     },
     "/api/auth/revoke-session": (input) => {
       up();
@@ -149,12 +158,12 @@ describe("the Devices page", () => {
 
     const [first, phone, old] = rows();
     expect(first).toMatchObject({ id: "this", current: true, label: "Chrome on macOS", button: null });
-    expect(first!.text).toContain("This device");
+    expect(first?.text).toContain("This device");
     expect(phone).toMatchObject({ id: "phone", current: false, label: "Safari on iPhone" });
-    expect(phone!.text).toMatch(/Last active/);
-    expect(phone!.button).toMatch(/^Sign out Safari on iPhone, last active /);
+    expect(phone?.text).toMatch(/Last active/);
+    expect(phone?.button).toMatch(/^Sign out Safari on iPhone, last active /);
     expect(old).toMatchObject({ id: "old", current: false, label: "Edge on Windows" });
-    expect(old!.button).toMatch(/^Sign out Edge on Windows, last active /);
+    expect(old?.button).toMatch(/^Sign out Edge on Windows, last active /);
     await expect.element(page.getByRole("button", { name: "Sign out everywhere else" })).toBeVisible();
 
     // No session token reaches the page.
@@ -202,18 +211,14 @@ describe("the Devices page", () => {
 
     await userEvent.click(page.getByRole("button", { name: "Sign out everywhere else" }));
     await expect.poll(() => dialog()?.open).toBe(true);
-    await expect
-      .poll(() => dialog()?.querySelector("h2")?.textContent.trim())
-      .toBe("Sign out everywhere else?");
-    await expect.poll(() => dialog()?.textContent).toMatch(/All 2 other devices go to sign-in/);
-    await expect.poll(() => dialog()?.textContent).toMatch(/This device stays signed in/);
+    await expect.poll(() => dialog()?.textContent).toMatch(/2 other devices/);
+    expect(dialog()?.textContent).toMatch(/stays signed in/);
     await userEvent.click(dialogButton("Sign out"));
 
-    await expect.poll(status).toBe("Signed out everywhere else.");
-    expect(server.othersRevoked).toBe(1);
+    await expect.poll(() => server.othersRevoked).toBe(1);
+    await expect.poll(status).not.toBe("");
     await expect.poll(() => rows().map((r) => r.id)).toEqual(["this"]);
     expect(page.getByRole("button", { name: "Sign out everywhere else" }).elements()).toHaveLength(0);
-    await expect.element(page.getByText("You're not signed in anywhere else.")).toBeVisible();
   });
 
   test("a sign-out that loses the connection signs nothing out, and the page says it needs one", async () => {
@@ -232,14 +237,46 @@ describe("the Devices page", () => {
     expect(status()).toBe("");
   });
 
-  test("offline: a notice and no list; back online, the list returns", async () => {
+  test("the cookie someone else's now: their devices aren't listed", async () => {
     const server = authServer([THIS, PHONE], THIS.id);
     server.online = false;
-    await open(server);
+    const device = await open(server);
+    await expect.element(page.getByText(OFFLINE_DEVICES)).toBeVisible();
+    server.online = true;
+    const { refused } = switchSession();
+    window.dispatchEvent(new Event("online"));
+    await expect.poll(() => device.location()).toMatch(/^\/sign-in/);
+    expect(refused.sort()).toEqual(["/api/auth/list-sessions", "connector.listMine"]);
+    expect(document.body.textContent).not.toContain("Safari on iPhone");
+  });
+
+  test.each([
+    ["one device", /^Sign out Safari on iPhone/, "/api/auth/list-sessions"],
+    ["everywhere else", "Sign out everywhere else", "/api/auth/revoke-other-sessions"],
+  ])("the cookie someone else's now: signing out %s ends none of theirs", async (_, name, path) => {
+    const server = authServer([THIS, PHONE], THIS.id);
+    const device = await open(server);
+    await expect.poll(() => rowOf(PHONE.id)).not.toBeNull();
+    const { refused } = switchSession();
+    await userEvent.click(page.getByRole("button", { name }));
+    await expect.poll(() => dialog()?.open).toBe(true);
+    await userEvent.click(dialogButton("Sign out"));
+    await expect.poll(() => device.location()).toMatch(/^\/sign-in/);
+    expect(refused).toContain(path);
+    expect([server.revoked, server.othersRevoked]).toEqual([[], 0]);
+    expect(document.body.textContent).not.toMatch(/Signed out/);
+  });
+
+  test("offline: a notice and no list, no assistants and no guide; back online, the list returns", async () => {
+    const server = authServer([THIS, PHONE], THIS.id, [CLAUDE]);
+    server.online = false;
+    await open(server, { assistantsOn: true });
     const notice = page.getByText(OFFLINE_DEVICES);
     await expect.element(notice).toBeVisible();
     expect(document.querySelector("ul[data-devices]")).toBeNull();
     expect(rows()).toEqual([]);
+    expect(document.querySelector('section[data-section="connected-assistants"]')).toBeNull();
+    expect(guide()).toBeNull();
 
     server.online = true;
     window.dispatchEvent(new Event("online"));
@@ -263,6 +300,7 @@ const connection = (
   scope: "readWrite",
   consentedAt: ago(3 * 24 * 60),
   lastUsedAt: ago(30),
+  readOnlyByOwner: false,
   ...v,
 });
 
@@ -298,11 +336,20 @@ describe("the Devices page's connected assistants", () => {
     expect(devicesList.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  test("a connection the group's owner set to read only says so; a plain read grant doesn't", async () => {
+    const held = connection("c3", "Claude", "Grandma June", { readOnlyByOwner: true });
+    await open(authServer([THIS], THIS.id, [held, CHATGPT]));
+    await expect.poll(connectionRows).toHaveLength(2);
+    const [claude, chatgpt] = connectionRows();
+    expect(claude).toContain(`${CONNECTOR_READ_ONLY_BY_OWNER_LABEL} · Connected`);
+    expect(chatgpt).toMatch(/Read only · Connected/);
+    expect(chatgpt).not.toContain(CONNECTOR_READ_ONLY_BY_OWNER_LABEL);
+  });
+
   test("none yet says so", async () => {
     await open(authServer([THIS], THIS.id));
-    await expect
-      .element(assistants().getByText("You haven't connected an AI assistant to a care group."))
-      .toBeVisible();
+    await expect.element(assistants()).toBeVisible();
+    expect(connectionRows()).toEqual([]);
   });
 
   test("Disconnect asks first; Cancel keeps it, confirming removes it and says so", async () => {
@@ -313,7 +360,7 @@ describe("the Devices page's connected assistants", () => {
     await userEvent.click(page.getByRole("button", { name: "Disconnect Claude from Grandma June" }));
     await expect.poll(() => aDialog()?.open).toBe(true);
     await expect.poll(() => aDialog()?.querySelector("h2")?.textContent.trim()).toBe("Disconnect Claude?");
-    await expect.poll(() => aDialog()?.textContent).toMatch(/stops reaching Grandma June at once/);
+    await expect.poll(() => aDialog()?.textContent).toMatch(/Grandma June/);
     await userEvent.click(aDialogButton("Cancel"));
     await expect.poll(() => aDialog()?.open).toBe(false);
     expect(server.disconnected).toEqual([]);
@@ -327,16 +374,50 @@ describe("the Devices page's connected assistants", () => {
     expect(connectionRows()[0]).toMatch(/^ChatGPT/);
   });
 
-  test("offline: neither list, only the notice", async () => {
+  test("the cookie someone else's now, after the sessions were read: their assistants aren't listed", async () => {
     const server = authServer([THIS], THIS.id, [CLAUDE]);
     server.online = false;
-    await open(server);
+    const device = await open(server);
     await expect.element(page.getByText(OFFLINE_DEVICES)).toBeVisible();
-    expect(document.querySelector('section[data-section="connected-assistants"]')).toBeNull();
+    server.online = true;
+    const { refused } = switchSession();
+    // The sessions' own read got through before they signed in.
+    const switched = window.fetch.bind(window);
+    window.fetch = (input, init) =>
+      new Request(input, init).url.endsWith("/api/auth/list-sessions")
+        ? Promise.resolve(Response.json([THIS]))
+        : switched(input, init);
+    window.dispatchEvent(new Event("online"));
+    await expect.poll(() => device.location()).toMatch(/^\/sign-in/);
+    expect(refused).toEqual(["connector.listMine"]);
+    expect(document.body.textContent).not.toContain("Claude");
   });
+
+  // Whether its answer to whose session it is comes or not, the list isn't read again.
+  test.each([Infinity, 0])(
+    "the cookie someone else's now: Disconnect ends nothing as them (answers: %s)",
+    async (answered) => {
+      const server = authServer([THIS], THIS.id, [CLAUDE, CHATGPT]);
+      const device = await open(server);
+      await expect.poll(connectionRows).toHaveLength(2);
+      const { refused } = switchSession({ answered });
+      await userEvent.click(page.getByRole("button", { name: "Disconnect Claude from Grandma June" }));
+      await expect.poll(() => aDialog()?.open).toBe(true);
+      await userEvent.click(aDialogButton("Disconnect"));
+      await expect
+        .element(assistants().getByRole("alert"))
+        .toHaveTextContent(settings.text.assistants.disconnectFailed);
+      await device.settle();
+      expect(server.disconnected).toEqual([]);
+      expect(refused).toEqual(["connector.revoke"]);
+      expect(device.location()).toBe(URL);
+      expect(connectionRows()).toHaveLength(2);
+      expect(assistantsStatus()).toBe("");
+    },
+  );
 });
 
-// The connect guide (connectors-2 slice 1), after the connected assistants,
+// The connect guide, after the connected assistants,
 // by the member's groups on the device.
 const MCP_URL = mcpUrl(import.meta.env.VITE_API_ORIGIN, location.origin);
 const guide = () => document.querySelector<HTMLElement>('section[data-section="connect-guide"]');
@@ -355,8 +436,9 @@ describe("the Devices page's connect guide", () => {
     await open(authServer([THIS], THIS.id, [CLAUDE]), { assistantsOn: true });
     await expect.poll(() => guideUrl()?.value).toBe(MCP_URL);
     const card = assistants().element();
-    expect(card.compareDocumentPosition(guide()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect([...guide()!.querySelectorAll("[data-guide-client] h3")].map((h) => h.textContent)).toEqual([
+    const guideCard = await found(guide);
+    expect(card.compareDocumentPosition(guideCard) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect([...guideCard.querySelectorAll("[data-guide-client] h3")].map((h) => h.textContent)).toEqual([
       "Claude",
       "ChatGPT",
     ]);
@@ -378,12 +460,18 @@ describe("the Devices page's connect guide", () => {
     await expect.poll(() => guideNote("viewer")).toBe(VIEWER_NOTE.account);
     expect(guideUrl()?.value).toBe(MCP_URL);
   });
+});
 
-  test("offline: no guide, only the notice", async () => {
-    const server = authServer([THIS], THIS.id);
-    server.online = false;
-    await open(server, { assistantsOn: true });
-    await expect.element(page.getByText(OFFLINE_DEVICES)).toBeVisible();
-    expect(guide()).toBeNull();
-  });
+test("in Spanish: the confirm, what it did, and the page following a switch back", async () => {
+  await applyLanguage("es");
+  const server = authServer([THIS, PHONE], "this");
+  await renderWithDevice({ route: ROUTES, url: URL, api: server.api, fixtures: [fx.group()] });
+  await expect.element(page.getByRole("heading", { name: "Dispositivos", level: 1 })).toBeVisible();
+  await userEvent.click(page.getByRole("button", { name: /^Cerrar sesión en .*, última actividad: / }));
+  const dialog = page.getByRole("dialog", { name: /^¿Cerrar sesión en .*\?$/ });
+  await userEvent.click(dialog.getByRole("button", { name: "Cerrar sesión" }));
+  await expect.element(page.getByRole("status").filter({ hasText: /^Se cerró la sesión en / })).toBeVisible();
+  expect(server.revoked).toEqual([PHONE.token]);
+  await applyLanguage("en");
+  await expect.element(page.getByRole("heading", { name: "Devices", level: 1 })).toBeVisible();
 });

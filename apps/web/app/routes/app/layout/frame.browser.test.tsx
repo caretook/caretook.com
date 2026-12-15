@@ -1,47 +1,37 @@
 import type { DeviceRoute } from "../../../../test/device";
 
 import { afterEach, describe, expect, test } from "vitest";
-import { commands, page, userEvent } from "vitest/browser";
-import { render } from "vitest-browser-react";
-import { Toast } from "~/components/ui";
+import { cdp, commands, page, userEvent } from "vitest/browser";
+import { frame } from "@caretook/data/i18n";
+import { toast } from "~/components/ui";
 import { THEME_KEY } from "~/lib/app-shell/theme";
-import * as entry from "~/routes/app/groups/entry/route";
+import { textOf } from "~/lib/i18n/text";
 import * as groupSettingsIndex from "~/routes/app/groups/settings/index/route";
 import * as groupSettingsLayout from "~/routes/app/groups/settings/layout/route";
-import * as timeline from "~/routes/app/groups/timeline/route";
-import * as newSheet from "~/routes/app/groups/timeline/new/route";
-import * as planner from "~/routes/app/groups/planner/route";
-import * as todoPage from "~/routes/app/groups/todo/route";
-import * as todos from "~/routes/app/groups/todos/route";
 import * as home from "~/routes/app/home/route";
 import * as settingsIndex from "~/routes/app/settings/index/route";
 import * as settingsLayout from "~/routes/app/settings/layout/route";
 import * as units from "~/routes/app/settings/units/route";
-import { rgba, surfaceContrast, textContrast } from "../../../../test/contrast";
+import { over, ratio, rgba, surfaceContrast, surfaceOf, textContrast } from "../../../../test/contrast";
 import { renderWithDevice } from "../../../../test/device";
-import { fx, hoursAgo, TEST_GROUP, TEST_USER, todo } from "../../../../test/fixtures";
+import { found } from "../../../../test/found";
+import { realMotion } from "../../../../test/motion";
+import { fx, hoursAgo, TEST_GROUP, TEST_USER } from "../../../../test/fixtures";
+import { PROBE } from "../../../../test/probe";
 
 // The /app frame (app-shell.mjs's screen steps): the header's regions, the
 // user menu, the theme, the group menu and the last group, the tab bar and
-// the header's section links. The real layout (`frame: true`) around real
-// routes, on the test device. What needs a server or a real page load stays
-// in app-shell.mjs: sign-out, the theme before first paint, and changes
-// reaching another device.
+// the header's section links, which section is current where. The real
+// layout (`frame: true`) around the probe route (test/probe.tsx) at every
+// group path, so no screen's change breaks it; home and the settings pages
+// are real. What needs a server or a real page load stays in app-shell.mjs:
+// sign-out, the theme before first paint, and changes reaching another device.
 
-const TIMELINE_PATH = "/app/groups/:groupId/timeline";
 const timelineUrl = (groupId: string = TEST_GROUP.id) => `/app/groups/${groupId}/timeline`;
 
 const ROUTES: DeviceRoute[] = [
   { path: "/app", id: "home", module: home },
-  {
-    path: TIMELINE_PATH,
-    module: timeline,
-    children: [{ path: `${TIMELINE_PATH}/new/:kind`, module: newSheet }],
-  },
-  { path: "/app/groups/:groupId/entries/:entryId", module: entry },
-  { path: "/app/groups/:groupId/planner", module: planner },
-  { path: "/app/groups/:groupId/todos", module: todos },
-  { path: "/app/groups/:groupId/todos/:todoId", module: todoPage },
+  PROBE,
   {
     path: "/app/settings",
     module: settingsLayout,
@@ -89,12 +79,15 @@ const HEADER_NAV = '[data-region="sections"] nav[aria-label="Group sections"]';
 const shown = (el: Element | null) =>
   !!el && getComputedStyle(el).display !== "none" && el.getBoundingClientRect().height > 0;
 
+/** Chrome DevTools, for reduced-motion emulation (Vitest types the session loosely). */
+const devtools = () => cdp() as unknown as { send: (method: string, params: object) => Promise<unknown> };
+
 afterEach(async () => {
   await commands.colorScheme(null);
 });
 
 describe("the header", () => {
-  test("at 420: Caretook, sync status and the avatar on one row, nothing overflowing, the regions in order", async () => {
+  test("at 420: Caretook, sync status and the avatar (the initials) on one row, nothing overflowing, the regions in order", async () => {
     await open();
     await expect.element(userButton()).toBeVisible();
     const brand = header().querySelector('[data-region="group"] a')!;
@@ -103,7 +96,7 @@ describe("the header", () => {
       const r = el.getBoundingClientRect();
       return r.top + r.height / 2;
     };
-    expect(brand.textContent?.trim()).toBe("Caretook");
+    expect(brand.querySelector('[data-logo-part="name"]')?.textContent).toBe("Caretook");
     expect(Math.abs(mid(brand) - mid(avatar))).toBeLessThan(4);
     expect(header().getBoundingClientRect().height).toBeLessThanOrEqual(72);
     await expect.poll(() => header().querySelector('[data-region="status"] [role="status"]')).not.toBeNull();
@@ -111,22 +104,19 @@ describe("the header", () => {
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
     expect(
       [...header().querySelectorAll<HTMLElement>("[data-region]")].map((el) => el.dataset.region),
-    ).toEqual(["group", "sections", "search", "status", "user"]);
+    ).toEqual(["group", "status", "sections", "search", "user"]);
     // No loose Settings or Sign out: they're in the menu.
     const loose = [...header().querySelectorAll("a, button")].map((el) => el.textContent?.trim());
     expect(loose).not.toContain("Settings");
     expect(loose).not.toContain("Sign out");
-  });
-
-  test("the avatar: the user's initials, and an accessible name", async () => {
-    await open();
+    // The avatar shows the user's initials and has an accessible name (userButton's).
     await expect.element(userButton()).toHaveTextContent("AM");
   });
 });
 
 describe("the user menu", () => {
-  test("by keyboard: Enter opens it on Settings, arrows move, the name and email aren't an item, Escape returns focus", async () => {
-    await open();
+  test("by keyboard: Enter opens it on Settings, arrows move, the name and email aren't an item, Escape returns focus; a tap on Settings opens /app/settings, which keeps the header and its group menu", async () => {
+    const device = await open();
     await expect.element(userButton()).toBeVisible();
     (userButton().element() as HTMLElement).focus();
     await userEvent.keyboard("{Enter}");
@@ -136,27 +126,23 @@ describe("the user menu", () => {
     await expect.element(page.getByText(TEST_USER.email)).toBeVisible();
     await expect.poll(() => active()?.textContent?.trim()).toBe("Settings");
     await userEvent.keyboard("{ArrowDown}");
-    await expect.poll(() => active()?.textContent?.trim()).toBe("System");
+    await expect.poll(() => active()?.textContent?.trim()).toBe("Report a problem");
     const items = [...menu.element().querySelectorAll('[role^="menuitem"]')].map((el) =>
       el.textContent?.trim(),
     );
-    expect(items).toEqual(["Settings", "System", "Light", "Dark", "Sign out"]);
+    expect(items).toEqual(["Settings", "Report a problem", "System", "Light", "Dark", "Sign out"]);
     expect(items.some((t) => t?.includes(TEST_USER.email))).toBe(false);
     await userEvent.keyboard("{Escape}");
     await expect.element(menu).not.toBeInTheDocument();
     await expect.poll(active).toBe(userButton().element());
-  });
 
-  test("a tap on Settings opens /app/settings, which keeps the header and has no group menu", async () => {
-    const device = await open();
+    // The rest of the settings pages' frame: settingsFrame.browser.test.tsx.
     await userEvent.click(userButton());
     await userEvent.click(page.getByRole("menuitem", { name: "Settings" }));
     await expect.poll(device.location).toBe("/app/settings");
     await expect.element(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();
     await expect.element(userButton()).toBeVisible();
-    expect(groupButton().query()).toBeNull();
-    expect(header().querySelector('[data-region="group"]')?.textContent?.trim()).toBe("Caretook");
-    expect(document.querySelector(TAB_BAR)).toBeNull();
+    await expect.element(groupButton()).toHaveTextContent("Grandma June");
   });
 });
 
@@ -274,20 +260,26 @@ describe("the group menu and the last group", () => {
     await expect.element(page.getByRole("menuitemradio", { name: /Grandma June/ })).toBeChecked();
     await expect.element(page.getByRole("menuitemradio", { name: /Grandpa Lou/ })).not.toBeChecked();
     await userEvent.click(page.getByRole("menuitemradio", { name: /Grandpa Lou/ }));
+    // Reopened while it still plays its exit, the menu never takes focus: wait until it's gone.
+    await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
     await expect.poll(device.location).toBe(timelineUrl(LOU.id));
-    await expect.element(page.getByText(/Stiff back · 3/)).toBeVisible();
+    await expect.element(page.getByText("Stiff back")).toBeVisible();
     await expect.element(groupButton()).toHaveTextContent("Grandpa Lou");
     await expect.poll(lastGroup).toBe(LOU.id);
 
     await userEvent.click(groupButton());
     await expect.element(page.getByRole("menuitemradio", { name: /Grandpa Lou/ })).toBeChecked();
     await expect.element(page.getByRole("menuitemradio", { name: /Grandma June/ })).not.toBeChecked();
+    // Escape closes the menu only once it has focus; pressed before, it's lost and the menu
+    // stays open, the page behind it inert.
+    await expect.poll(() => !!active()?.closest('[role="menu"]')).toBe(true);
     await userEvent.keyboard("{Escape}");
+    await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
 
     // The Caretook link goes to /app, which opens the last group.
     await userEvent.click(page.getByRole("link", { name: "Caretook" }));
     await expect.poll(device.location).toBe(timelineUrl(LOU.id));
-    await expect.element(page.getByText(/Stiff back · 3/)).toBeVisible();
+    await expect.element(page.getByText("Stiff back")).toBeVisible();
   });
 
   test("opened at /app (as after a reload), the remembered group opens", async () => {
@@ -297,17 +289,18 @@ describe("the group menu and the last group", () => {
     await expect.element(groupButton()).toHaveTextContent("Grandpa Lou");
   });
 
-  test("has New care group after the groups, then a separator, the recipient's profile, Care periods and Group settings last; Group settings opens the group's settings", async () => {
+  test("has New care group after the groups, then a separator, Finish setting up, the recipient's profile, Care periods and Group settings last; Group settings opens the group's settings", async () => {
     const device = await open();
     await userEvent.click(groupButton());
     await expect.element(page.getByRole("menu")).toBeVisible();
     const menu = page.getByRole("menu").element();
     const tail = [...menu.querySelectorAll('[role="menuitem"], [role="menuitemradio"], [role="separator"]')]
-      .slice(-5)
+      .slice(-6)
       .map((el) => `${el.getAttribute("role")}:${el.textContent?.trim()}`);
     expect(tail).toEqual([
       "menuitem:New care group",
       "separator:",
+      `menuitem:${textOf(frame)("group.finishSetup")}`,
       "menuitem:Grandma June's profile",
       "menuitem:Care periods",
       "menuitem:Group settings",
@@ -323,117 +316,89 @@ describe("the group menu and the last group", () => {
 });
 
 describe("the sections", () => {
-  // Enough entries that the page scrolls under the tab bar.
-  const many = Array.from({ length: 12 }, (_, i) =>
-    fx.note({ text: `Note ${i}`, occurredAt: hoursAgo(i + 1) }),
-  );
+  const G = `/app/groups/${TEST_GROUP.id}`;
+  const SECTIONS = ["Timeline", "Planner", "Medications", "Providers"];
+  /** Each section's own page, where its link goes. */
+  const PAGE: Record<string, string> = {
+    Timeline: `${G}/timeline`,
+    Providers: `${G}/providers`,
+    Medications: `${G}/medications/schedule`,
+    Planner: `${G}/planner`,
+  };
+  const current = (nav: string) =>
+    [...document.querySelectorAll(`${nav} a[aria-current]`)].map((a) => [
+      nameOf(a),
+      a.getAttribute("aria-current"),
+      a.getAttribute("href"),
+    ]);
+  const ENTRY = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1e01";
 
-  test("at 420: a bottom tab bar, Timeline current; the header's links hidden; the quick-add bar and the end of the page clear it", async () => {
-    await open({ fixtures: many });
-    await expect.element(page.getByText("Note 11")).toBeInTheDocument();
-    const bar = document.querySelector(TAB_BAR)!;
-    const links = [...bar.querySelectorAll("a")];
-    expect(links.map(nameOf)).toEqual(["Timeline", "Providers", "Medications", "Planner"]);
-    expect(links.filter((a) => a.getAttribute("aria-current") === "page").map(nameOf)).toEqual(["Timeline"]);
-    expect(links[0]?.getAttribute("href")).toBe(timelineUrl());
-    // It floats: clear of the window's bottom edge.
-    expect(innerHeight - bar.getBoundingClientRect().bottom).toBeGreaterThanOrEqual(8);
-    expect(shown(document.querySelector(HEADER_NAV))).toBe(false);
-
-    const quick = page.getByRole("button", { name: "Add to Today" }).element().getBoundingClientRect();
-    expect(quick.bottom).toBeLessThanOrEqual(bar.getBoundingClientRect().top);
-
-    const end = () => document.querySelector("[data-older-entries] [role=status]");
-    await expect.poll(() => end()?.textContent).toBe("That's the beginning of the timeline");
-    window.scrollTo(0, document.documentElement.scrollHeight);
-    await expect.poll(() => window.scrollY).toBeGreaterThan(0);
-    const top = bar.getBoundingClientRect().top;
-    const last = [...document.querySelectorAll("main ol > li")].at(-1)!.getBoundingClientRect().bottom;
-    const r = end()!.getBoundingClientRect();
-    expect(last).toBeLessThanOrEqual(top);
-    expect(r.bottom).toBeLessThanOrEqual(top);
-    expect(end()!.contains(document.elementFromPoint(r.left + r.width / 2, r.bottom - 4))).toBe(true);
+  // One table for the sections' current link (sectionCurrent's rule is groupSections.test.ts's):
+  // its section's own page is "page", a page inside it "true"; an entry's page has no tab bar.
+  test.each([
+    ["/timeline", "Timeline", "page"],
+    [`/entries/${ENTRY}`, "Timeline", "true"],
+    [`/providers/${ENTRY}`, "Providers", "true"],
+    ["/medications/schedule", "Medications", "page"],
+    ["/todos?who=everyone", "Planner", "true"],
+  ])("%s: %s is current (%s), in the tab bar at 420 and the header at 1280", async (path, section, value) => {
+    for (const width of [420, 1280]) {
+      const device = await open({ url: `${G}${path}`, width });
+      await expect.element(page.getByRole("heading", { name: "Probe", level: 1 })).toBeVisible();
+      const bar = width === 420 && !path.startsWith("/entries");
+      expect(shown(document.querySelector(TAB_BAR)), `the tab bar at ${width}`).toBe(bar);
+      expect(shown(document.querySelector("[data-tab-bar-spacer]")), `the spacer at ${width}`).toBe(bar);
+      expect(shown(document.querySelector(HEADER_NAV)), `the header's links at ${width}`).toBe(
+        width === 1280,
+      );
+      const nav = bar ? TAB_BAR : HEADER_NAV;
+      expect([...document.querySelectorAll(`${nav} a`)].map(nameOf)).toEqual(SECTIONS);
+      expect(current(nav), `at ${width}`).toEqual([[section, value, PAGE[section]]]);
+      await device.screen.unmount();
+    }
   });
 
-  test("at 420: an open add sheet is over the tab bar, its Save button not hidden", async () => {
+  test("at 420: the end of a long page clears the tab bar", async () => {
+    await open({
+      fixtures: Array.from({ length: 40 }, (_, i) =>
+        fx.note({ text: `Note ${i}`, occurredAt: hoursAgo(i + 1) }),
+      ),
+    });
+    await expect.element(page.getByText("Note 39")).toBeInTheDocument();
+    const bar = document.querySelector(TAB_BAR)!;
+    // It floats: clear of the window's bottom edge.
+    expect(innerHeight - bar.getBoundingClientRect().bottom).toBeGreaterThanOrEqual(8);
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    await expect.poll(() => window.scrollY).toBeGreaterThan(0);
+    const end = document.querySelector("[data-probe-end]")!;
+    const r = end.getBoundingClientRect();
+    expect(r.bottom).toBeLessThanOrEqual(bar.getBoundingClientRect().top);
+    expect(end.contains(document.elementFromPoint(r.left + r.width / 2, r.bottom - 4))).toBe(true);
+  });
+
+  test("at 420: an open sheet is over the tab bar, its Save button not hidden", async () => {
     await open();
-    await userEvent.click(page.getByRole("button", { name: "Add to Today" }));
-    await userEvent.click(page.getByRole("menuitem", { name: "Symptom" }));
-    const dialog = page.getByRole("dialog");
+    await userEvent.click(page.getByRole("button", { name: "Probe actions" }));
+    await userEvent.click(page.getByRole("menuitem", { name: "Open the sheet" }));
+    const dialog = page.getByRole("dialog", { name: "Probe sheet" });
     await expect.element(dialog).toBeVisible();
-    const submit = dialog.element().querySelector<HTMLElement>('button[type="submit"]')!;
+    const submit = dialog.getByRole("button", { name: "Save" }).element();
     submit.scrollIntoView({ block: "end" });
     const s = submit.getBoundingClientRect();
-    const bar = document.querySelector(TAB_BAR)!;
+    const bar = await found(() => document.querySelector(TAB_BAR));
     const b = bar.getBoundingClientRect();
     expect(
       dialog.element().contains(document.elementFromPoint(s.left + s.width / 2, s.top + s.height / 2)),
     ).toBe(true);
     expect(bar.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2))).toBe(false);
   });
-
-  test("the entry page and a new entry: no tab bar and no spacer; the header link says it's inside Timeline", async () => {
-    const note = fx.note({ text: "Slept well" });
-    const device = await open({ url: `/app/groups/${TEST_GROUP.id}/entries/${note.id}`, fixtures: [note] });
-    await expect.element(page.getByRole("textbox").first()).toBeInTheDocument();
-    expect(document.querySelector(TAB_BAR)).toBeNull();
-    expect(document.querySelector("[data-tab-bar-spacer]")).toBeNull();
-    expect(document.querySelector(`${HEADER_NAV} a`)?.getAttribute("aria-current")).toBe("true");
-    await device.screen.unmount();
-
-    await open({ url: `/app/groups/${TEST_GROUP.id}/entries/new?kind=note` });
-    await expect.element(page.getByRole("textbox").first()).toBeInTheDocument();
-    expect(document.querySelector(TAB_BAR)).toBeNull();
-  });
-
-  test("at 1280: no tab bar or spacer; the header's links, Timeline current", async () => {
-    await open({ width: 1280 });
-    await expect.element(page.getByText("Slept well")).toBeVisible();
-    expect(shown(document.querySelector(TAB_BAR))).toBe(false);
-    expect(shown(document.querySelector("[data-tab-bar-spacer]"))).toBe(false);
-    const nav = document.querySelector(HEADER_NAV)!;
-    expect(shown(nav)).toBe(true);
-    const links = [...nav.querySelectorAll("a")];
-    expect(links.map((a) => a.textContent?.trim())).toEqual([
-      "Timeline",
-      "Providers",
-      "Medications",
-      "Planner",
-    ]);
-    expect(
-      links.filter((a) => a.getAttribute("aria-current") === "page").map((a) => a.textContent?.trim()),
-    ).toEqual(["Timeline"]);
-  });
-
-  test("Planner is current on the Planner tab (its page), and inside it on the Todos tab and a todo's page, in the tab bar and the header", async () => {
-    const errand = todo({ title: "Call the pharmacy" });
-    const current = (nav: string) =>
-      [...document.querySelectorAll(`${nav} a`)]
-        .filter((a) => a.hasAttribute("aria-current"))
-        .map((a) => [nameOf(a), a.getAttribute("aria-current")]);
-    const base = `/app/groups/${TEST_GROUP.id}`;
-    for (const [url, value, ready] of [
-      [`${base}/planner`, "page", "Planner"],
-      [`${base}/todos?who=everyone`, "true", "Planner"],
-      [`${base}/todos/${errand.id}`, "true", "Call the pharmacy"],
-    ] as const) {
-      for (const width of [420, 1280]) {
-        const device = await open({ url, width, fixtures: [errand] });
-        await expect.element(page.getByRole("heading", { level: 1, name: ready })).toBeVisible();
-        const nav = width === 420 ? TAB_BAR : HEADER_NAV;
-        expect(current(nav), `${url} at ${width}`).toEqual([["Planner", value]]);
-        expect(document.querySelector(`${nav} a[aria-current]`)?.getAttribute("href")).toBe(
-          `${base}/planner`,
-        );
-        await device.screen.unmount();
-      }
-    }
-  });
 });
 
 describe("the floating tab bar", () => {
   const bar = () => document.querySelector<HTMLElement>(TAB_BAR)!;
   const barLinks = () => [...bar().querySelectorAll<HTMLAnchorElement>("a")];
+  /** The shown pill: each half of the bar has its own. */
+  const indicator = () => bar().querySelector<HTMLElement>("[data-tab-bar-indicator][data-current]")!;
 
   test("at 420: icon links named by their sections (with the same title), each at least 44 px, the bar clear of the window's edges", async () => {
     await open();
@@ -441,15 +406,15 @@ describe("the floating tab bar", () => {
     const links = barLinks();
     expect(links.map((a) => a.getAttribute("aria-label"))).toEqual([
       "Timeline",
-      "Providers",
-      "Medications",
       "Planner",
+      "Medications",
+      "Providers",
     ]);
     for (const a of links) {
       expect(a.getAttribute("title")).toBe(a.getAttribute("aria-label"));
       expect(a.textContent?.trim()).toBe("");
       await expect
-        .element(page.getByRole("link", { name: a.getAttribute("aria-label")! }).first())
+        .element(page.getByRole("link", { name: a.getAttribute("aria-label") ?? "" }).first())
         .toBeVisible();
       const r = a.getBoundingClientRect();
       expect(r.width).toBeGreaterThanOrEqual(44);
@@ -464,43 +429,161 @@ describe("the floating tab bar", () => {
     expect(spacer.height).toBeGreaterThanOrEqual(innerHeight - b.top);
   });
 
-  test("at 420: a toast sits above the bar", async () => {
+  test("at 420: the links split the bar into equal full-height sections, the current one on a pill with a tint and a focus ring, the bar 48px and translucent over a blur, a toast above it (dropping to the edge while the keyboard hides the bar), and the pill slides to a tapped section", async () => {
     await open();
     await expect.element(page.getByText("Slept well")).toBeVisible();
-    const toast = await render(
-      <Toast message="A new version is ready" actionLabel="Reload" onAction={() => {}} />,
+    const b = bar().getBoundingClientRect();
+    const links = barLinks();
+    const rects = links.map((a) => a.getBoundingClientRect());
+    const widths = rects.map((r) => r.width);
+    expect(Math.max(...widths) - Math.min(...widths)).toBeLessThan(1);
+    const gap = bar().querySelector("[data-tab-bar-jot]")!.parentElement!.getBoundingClientRect().width;
+    expect(widths.reduce((sum, w) => sum + w, 0)).toBeGreaterThan(b.width - gap - 5);
+    expect(Math.min(...rects.map((r) => r.left)) - b.left).toBeLessThan(3);
+    expect(b.right - Math.max(...rects.map((r) => r.right))).toBeLessThan(3);
+    for (const r of rects) {
+      expect(r.height).toBeGreaterThanOrEqual(44);
+      expect(r.top - b.top).toBeLessThan(3);
+      expect(b.bottom - r.bottom).toBeLessThan(3);
+    }
+    const current = links.filter((a) => a.getAttribute("aria-current") === "page");
+    expect(current.map((a) => a.getAttribute("aria-label"))).toEqual(["Timeline"]);
+    // The pill covers the current link's slot; its tint sits 4px in, rounded like the bar (B-1129).
+    await expect.poll(() => indicator().getBoundingClientRect().left - rects[0]!.left).toBeCloseTo(0, 0);
+    const pill = indicator().getBoundingClientRect();
+    expect(pill.width).toBeCloseTo(rects[0]!.width, 0);
+    expect(pill.top).toBeCloseTo(rects[0]!.top, 0);
+    expect(pill.height).toBeCloseTo(rects[0]!.height, 0);
+    const tint = indicator().querySelector<HTMLElement>("[data-tab-bar-tint]")!;
+    const t = tint.getBoundingClientRect();
+    expect(t.left - pill.left).toBeCloseTo(4, 0);
+    expect(pill.right - t.right).toBeCloseTo(4, 0);
+    expect(t.top - pill.top).toBeCloseTo(4, 0);
+    expect(pill.bottom - t.bottom).toBeCloseTo(4, 0);
+    expect(getComputedStyle(tint).borderTopLeftRadius).toBe(getComputedStyle(bar()).borderTopLeftRadius);
+    // Links have no fill of their own; they round like the pill, so the ring follows it.
+    const middle = links[1]!;
+    expect(rgba(getComputedStyle(middle).backgroundColor)[3]).toBe(0);
+    expect(getComputedStyle(middle).borderTopLeftRadius).toBe(getComputedStyle(bar()).borderTopLeftRadius);
+    // Each half clips its pill; the bar doesn't, so the raised Jot circle shows whole.
+    const half = middle.closest("[data-tab-bar-half]");
+    expect(half && getComputedStyle(half).overflow).toBe("hidden");
+    expect(getComputedStyle(bar()).overflow).toBe("visible");
+    // Keyboard focus draws the ring inside the link, in the bar's content colour.
+    links[0]!.focus();
+    await userEvent.tab();
+    expect(document.activeElement).toBe(middle);
+    const ring = getComputedStyle(middle);
+    expect(ring.outlineStyle).toBe("solid");
+    expect(parseFloat(ring.outlineOffset)).toBeLessThan(0);
+    expect(ring.outlineColor).toBe(getComputedStyle(bar()).color);
+
+    toast({ message: "A new version is ready", timeout: null });
+    const shown = page.getByRole("alertdialog", { name: "A new version is ready" });
+    await expect.element(shown).toBeVisible();
+    expect(shown.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      bar().getBoundingClientRect().top,
     );
-    const status = toast
-      .getByText("A new version is ready")
-      .element()
-      .closest("[role=status]")!
-      .getBoundingClientRect();
-    expect(status.bottom).toBeLessThanOrEqual(bar().getBoundingClientRect().top);
-    await toast.unmount();
+    // The bar slides away while typing (B-664): the toast no longer clears it.
+    bar().dataset.keyboardOpen = "";
+    await expect
+      .poll(() => innerHeight - shown.element().getBoundingClientRect().bottom)
+      .toBeLessThan(bar().getBoundingClientRect().height);
+
+    expect(bar().getBoundingClientRect().height).toBeCloseTo(48, 0);
+    const style = getComputedStyle(bar());
+    expect(style.backdropFilter).toMatch(/blur\(/);
+    // The pill moves by transform, on --motion, at its real length.
+    realMotion();
+    const motion = getComputedStyle(indicator());
+    expect(motion.transitionProperty).toContain("transform");
+    expect(parseFloat(motion.transitionDuration)).toBeGreaterThan(0.1);
+    expect(parseFloat(motion.transitionDuration)).toBeLessThanOrEqual(0.3);
+    const providers = barLinks()[3]!;
+    await userEvent.click(providers);
+    await expect.poll(() => providers.getAttribute("aria-current")).toBe("page");
+    await expect
+      .poll(() => indicator().getBoundingClientRect().left - providers.getBoundingClientRect().left)
+      .toBeCloseTo(0, 0);
   });
 
+  test("at 420 with reduced motion: the pill has no transition", async () => {
+    await devtools().send("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+    });
+    try {
+      await open();
+      await expect.element(page.getByText("Slept well")).toBeVisible();
+      const motion = getComputedStyle(indicator());
+      expect(motion.transitionDuration.split(",").every((d) => parseFloat(d) === 0)).toBe(true);
+    } finally {
+      await devtools().send("Emulation.setEmulatedMedia", { features: [] });
+    }
+  });
+
+  // Headless Chromium has no safe area, so the inset is simulated through
+  // `--tab-bar-inset` (app.css reads `env(safe-area-inset-bottom)` into it).
+  test.each([
+    ["no inset", null, 12],
+    ["a 34px inset (an iPhone's home indicator)", "34px", 34],
+  ] as const)(
+    "at 420 with %s: the bar sits just above it, the spacer following",
+    async (_, inset, expected) => {
+      if (inset) document.documentElement.style.setProperty("--tab-bar-inset", inset);
+      try {
+        await open();
+        await expect.element(page.getByText("Slept well")).toBeVisible();
+        const b = bar().getBoundingClientRect();
+        const offset = innerHeight - b.bottom;
+        if (inset) {
+          // The inset plus at most 8px, not the full gap on top of it.
+          expect(offset).toBeGreaterThanOrEqual(expected);
+          expect(offset).toBeLessThanOrEqual(expected + 8);
+        } else {
+          // Today's 12px gap.
+          expect(offset).toBeCloseTo(expected, 0);
+        }
+        // The spacer reserves the bar, its offset, the Jot circle's 15.2px rise and the gap above it.
+        const spacer = document.querySelector("[data-tab-bar-spacer]")!.getBoundingClientRect();
+        expect(spacer.height).toBeCloseTo(innerHeight - b.top + 15.2 + 12, 0);
+      } finally {
+        document.documentElement.style.removeProperty("--tab-bar-inset");
+      }
+    },
+  );
+
   test.each(["light", "dark"] as const)(
-    "in %s: the bar's surface stands off the page and from a card; resting and current icons clear 3:1; the current one has a fill of its own",
+    "in %s: the bar's surface stands off the page in dark, matches the page in light; resting icons clear 4.5:1 and the current one 3:1 on its tinted pill",
     async (theme) => {
       await open({ theme });
       await expect.element(page.getByText("Slept well")).toBeVisible();
-      const probe = document.createElement("div");
-      probe.className = "bg-base-100";
-      document.body.append(probe);
       const onPage = surfaceContrast(bar(), document.body);
-      const fromCard = surfaceContrast(bar(), probe);
-      probe.remove();
       const links = barLinks();
       const current = links.find((a) => a.getAttribute("aria-current") === "page")!;
       const resting = links.find((a) => !a.hasAttribute("aria-current"))!;
       const icon = (a: Element) => textContrast(a.querySelector("svg")!);
-      const fill = (a: Element) => rgba(getComputedStyle(a).backgroundColor)[3];
-      expect(onPage).toBeGreaterThanOrEqual(1.4);
-      expect(fromCard).toBeGreaterThan(1.2);
-      expect(icon(resting)).toBeGreaterThanOrEqual(3);
-      expect(icon(current)).toBeGreaterThanOrEqual(3);
-      expect(fill(current)).toBe(1);
-      expect(fill(resting)).toBe(0);
+      // The tint is translucent (B-1129): measured as painted over the bar and the page.
+      const pill = indicator().querySelector<HTMLElement>("[data-tab-bar-tint]")!;
+      const onPill = ratio(
+        over(rgba(getComputedStyle(current.querySelector("svg")!).color), surfaceOf(pill)),
+        surfaceOf(pill),
+      );
+      if (theme === "dark") {
+        // The 85% glass (was 40%, B-2091) still stands off the page, but over it reads
+        // about as a card does: its shadow and blur set it apart from one.
+        expect(onPage).toBeGreaterThanOrEqual(1.2);
+        expect(getComputedStyle(bar()).boxShadow).not.toBe("none");
+      } else {
+        // Light matches the page (B-817): a light bar, raised by its shadow.
+        expect(onPage).toBeLessThan(1.2);
+        expect(getComputedStyle(bar()).boxShadow).not.toBe("none");
+      }
+      expect(icon(resting)).toBeGreaterThanOrEqual(4.5);
+      expect(textContrast(bar())).toBeGreaterThanOrEqual(4.5);
+      expect(onPill).toBeGreaterThanOrEqual(3);
+      // A tint, not solid primary.
+      const alpha = rgba(getComputedStyle(pill).backgroundColor)[3];
+      expect(alpha).toBeCloseTo(theme === "light" ? 0.16 : 0.34, 1);
     },
   );
 });

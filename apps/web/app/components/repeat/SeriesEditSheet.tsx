@@ -1,11 +1,14 @@
 import type { PlanSeries, SeriesEditChange } from "@caretook/data/series";
 
-import { parseRule, ruleText, SERIES_LIMITS } from "@caretook/data/schema";
+import { common, events } from "@caretook/data/i18n";
 import { ruleFrom } from "@caretook/data/series";
 import { useState } from "react";
-import { Field, Sheet } from "~/components/ui";
+import { Field, FormFooter, Message, Sheet, TimeSelect, ToggleField } from "~/components/ui";
 import { choiceOfRule } from "~/lib/appointments/repeatChoice";
+import { currentHourTime } from "~/lib/core/timeOfDay";
+import { useText } from "~/lib/i18n/useText";
 import { repeatOutcome, RepeatField } from "./RepeatField";
+import { parseRule, ruleText, SERIES_LIMITS } from "@caretook/data/domain";
 
 /** "HH:MM" plus minutes, as a wall-clock time (past midnight wraps). */
 const addMinutes = (time: string, minutes: number) => {
@@ -50,13 +53,15 @@ export function SeriesEditSheet({
   /** Why the last save didn't go through. */
   error?: string | null;
 }) {
+  const t = useText(events);
+  const kit = useText(common);
   const event = series.kind === "event";
   const [title, setTitle] = useState(series.title ?? "");
   const [place, setPlace] = useState(series.place ?? "");
   const [allDay, setAllDay] = useState(series.allDay);
-  const [startTime, setStartTime] = useState(series.startTime ?? "09:00");
+  const [startTime, setStartTime] = useState(() => series.startTime ?? currentHourTime(series.timeZone));
   const [endTime, setEndTime] = useState(
-    series.durationMinutes ? addMinutes(series.startTime ?? "09:00", series.durationMinutes) : "",
+    series.durationMinutes ? addMinutes(startTime, series.durationMinutes) : "",
   );
   const [choice, setChoice] = useState(() => choiceOfRule(ruleFrom(series, fromDay), fromDay));
 
@@ -86,7 +91,7 @@ export function SeriesEditSheet({
   };
 
   return (
-    <Sheet isOpen onOpenChange={(open) => !open && onClose()} title="Edit this and later visits">
+    <Sheet guardChanges isOpen onOpenChange={(open) => !open && onClose()} title={t("series.title")}>
       <form
         className="space-y-4"
         data-series-edit
@@ -95,68 +100,58 @@ export function SeriesEditSheet({
           save();
         }}
       >
-        <Field label="Title" error={missingTitle ? "Enter a title" : undefined}>
+        <Field
+          label={t("series.name")}
+          kind="input"
+          required={event}
+          error={missingTitle ? t("series.nameMissing") : undefined}
+        >
           {(control) => (
             <input
               {...control}
               name="title"
               type="text"
-              className="input w-full"
               maxLength={SERIES_LIMITS.title}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
             />
           )}
         </Field>
-        <label className="label text-base-content cursor-pointer gap-2 text-sm">
-          <input
-            type="checkbox"
-            name="allDay"
-            className="toggle toggle-sm"
-            checked={allDay}
-            onChange={(e) => setAllDay(e.target.checked)}
-          />
-          All day
-        </label>
+        <ToggleField
+          label={t("allDay")}
+          name="allDay"
+          checked={allDay}
+          onChange={(e) => setAllDay(e.target.checked)}
+        />
         {!allDay && (
-          <div className="flex gap-2">
-            <Field label={event ? "Starts" : "At"} className="flex-1">
-              {(control) => (
-                <input
-                  {...control}
-                  name="startTime"
-                  type="time"
-                  required
-                  className="input w-full"
-                  value={startTime}
-                  onChange={(e) => setStartTime(e.target.value)}
-                />
-              )}
-            </Field>
+          <div className="flex flex-wrap gap-2">
+            <TimeSelect
+              label={event ? t("schedule.starts") : t("series.startsAt")}
+              required
+              name="startTime"
+              className="min-w-0 flex-1"
+              value={startTime}
+              onChange={setStartTime}
+            />
             {event && (
-              <Field label="Ends (optional)" className="flex-1">
-                {(control) => (
-                  <input
-                    {...control}
-                    name="endTime"
-                    type="time"
-                    className="input w-full"
-                    value={endTime}
-                    onChange={(e) => setEndTime(e.target.value)}
-                  />
-                )}
-              </Field>
+              <TimeSelect
+                label={t("schedule.ends")}
+                name="endTime"
+                optional
+                className="min-w-0 flex-1"
+                value={endTime}
+                onChange={setEndTime}
+              />
             )}
           </div>
         )}
         {event && (
-          <Field label="Place (optional)">
+          <Field label={t("series.place")} kind="input">
             {(control) => (
               <input
                 {...control}
                 name="place"
                 type="text"
-                className="input w-full"
                 maxLength={SERIES_LIMITS.place}
                 value={place}
                 onChange={(e) => setPlace(e.target.value)}
@@ -165,22 +160,9 @@ export function SeriesEditSheet({
           </Field>
         )}
         <RepeatField choice={choice} onChange={setChoice} timing={timing} kind={kind} />
-        <p className="text-base-content/70 text-sm">
-          Visits from this one on change. Past visits, and ones changed on their own, stay as they are.
-        </p>
-        {error && (
-          <p role="alert" className="text-error text-sm">
-            {error}
-          </p>
-        )}
-        <div className="flex justify-end gap-2">
-          <button type="button" className="btn btn-ghost" onClick={onClose}>
-            Cancel
-          </button>
-          <button type="submit" className="btn btn-primary">
-            Save
-          </button>
-        </div>
+        <p className="text-muted text-sm">{t("series.help")}</p>
+        {error && <Message tone="error">{error}</Message>}
+        <FormFooter submitLabel={t("series.save")} cancel={{ label: kit("kit.cancel"), onCancel: onClose }} />
       </form>
     </Sheet>
   );

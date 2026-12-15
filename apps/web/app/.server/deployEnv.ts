@@ -1,10 +1,10 @@
-// The deploy environment check (hosting slice 1): is this environment
+// The deploy environment check: is this environment
 // complete and consistent enough to serve `target`? Pure, and server only
 // (it reads secrets). Two callers:
 //
 //   - `pnpm deploy:env <target>` (scripts/deploy/env.mjs), the deploy
 //     Action's first step: it prints the problems and exits 1;
-//   - the server itself, when `APP_ENV` is set (`deployEnvRefusal`): it
+//   - the server itself, when `APP_ENV` is set or on Vercel (`deployEnvRefusal`): it
 //     answers 503 until the problems are fixed, so a change made in Vercel's
 //     dashboard can't silently break a deploy.
 //
@@ -33,7 +33,7 @@ export const DEV_SEED_PASSWORD = "caretook-dev-password";
 /** The dev support address's domain: a deploy mails a real inbox. */
 const DEV_SUPPORT_DOMAIN = "example.com";
 
-/** The migrations role (hosting slice 2): DDL rights, held only by the deploy Action. */
+/** The migrations role: DDL rights, held only by the deploy Action. */
 export const MIGRATIONS_ROLE = "caretook_migrations";
 
 /** Secrets shorter than this are refused (`openssl rand -base64 32` gives 44). */
@@ -65,14 +65,30 @@ const REQUIRED = [
 const REQUIRED_STAGING = ["MAIL_ALLOWLIST"] as const;
 const REQUIRED_STAGING_DEPLOY = ["SEED_USER_PASSWORD"] as const;
 
+/**
+ * The documents storage group (the Vercel Blob store, the KMS key, the AWS
+ * role Vercel signs in with). All or none on a deployed target: none leaves
+ * documents off (`storageUnavailable`), some is a half-set-up environment.
+ * No `AWS_REGION`: the key's ARN holds the region. `FILES_MASTER_KEY` is
+ * ignored when deployed.
+ */
+export const STORAGE_VARIABLES = [
+  "BLOB_READ_WRITE_TOKEN",
+  "FILES_KMS_KEY_ARN",
+  "FILES_AWS_ROLE_ARN",
+] as const;
+
 /** Every variable this check knows (the deploy workflows' secrets are checked against it). */
 export const DEPLOY_ENV_VARIABLES: readonly string[] = [
   ...REQUIRED,
   ...REQUIRED_STAGING,
   ...REQUIRED_STAGING_DEPLOY,
   "MIGRATIONS_DATABASE_URL",
+  // Optional: the health check's bearer (unset, the endpoint answers 503).
+  "HEALTH_SECRET",
   "NATIVE_APP_ORIGINS",
   "BETTER_AUTH_SECRETS",
+  ...STORAGE_VARIABLES,
 ];
 
 export const isDeployTarget = (value: string | undefined): value is DeployTarget =>
@@ -175,7 +191,7 @@ export function checkDeployEnv(
     problem("MAIL_ALLOWLIST", "must be empty in production");
 
   // Secrets.
-  for (const name of ["BETTER_AUTH_SECRET", "CRON_SECRET", "INVITE_LINK_KEY"]) {
+  for (const name of ["BETTER_AUTH_SECRET", "CRON_SECRET", "INVITE_LINK_KEY", "HEALTH_SECRET"]) {
     if (has(name) && value(env, name).length < MIN_SECRET_LENGTH)
       problem(name, `must be at least ${MIN_SECRET_LENGTH} characters`);
   }
@@ -218,7 +234,7 @@ export function checkDeployEnv(
     }
   }
 
-  // The client IP (hosting slice 8): the host's own header, which a client
+  // The client IP: the host's own header, which a client
   // can't set (x-vercel-forwarded-for on Vercel). One header name.
   if (has("CLIENT_IP_HEADER") && !/^[a-z0-9-]+$/i.test(value(env, "CLIENT_IP_HEADER")))
     problem("CLIENT_IP_HEADER", "must be one header name");
@@ -226,6 +242,12 @@ export function checkDeployEnv(
   // The native app's origins: off (unset) until the app ships, or exactly 1.
   if (has("NATIVE_APP_ORIGINS") && value(env, "NATIVE_APP_ORIGINS") !== "1")
     problem("NATIVE_APP_ORIGINS", 'must be unset or "1"');
+
+  // Documents storage: all three or none; the problem names the missing ones.
+  const storageSet = STORAGE_VARIABLES.filter(has);
+  if (storageSet.length > 0 && storageSet.length < STORAGE_VARIABLES.length)
+    for (const name of STORAGE_VARIABLES)
+      if (!has(name)) problem(name, "is not set (documents storage needs all of them or none)");
 
   // The seed's accounts on a public staging need a secret password.
   if (target === "staging" && has("SEED_USER_PASSWORD")) {
@@ -243,12 +265,14 @@ export const formatDeployEnvProblems = (problems: readonly DeployEnvProblem[]) =
   problems.map((p) => `${p.variable} ${p.problem}`);
 
 /**
- * The server's own check: nothing when `APP_ENV` is unset (dev, tests, check
- * builds), else `checkDeployEnv` for it (an unknown `APP_ENV` is a problem).
+ * The server's own check: nothing when `APP_ENV` is unset off Vercel (dev,
+ * tests, check builds), a problem when it's unset on Vercel (which sets
+ * `VERCEL`), so a deploy can't lose its checks with it (B-346); else
+ * `checkDeployEnv` for it (an unknown `APP_ENV` is a problem).
  */
 export function serverDeployEnvProblems(env: Env): DeployEnvProblem[] {
   const appEnv = value(env, "APP_ENV");
-  if (!appEnv) return [];
+  if (!appEnv) return value(env, "VERCEL") ? [{ variable: "APP_ENV", problem: "is not set" }] : [];
   if (!isDeployTarget(appEnv)) return [{ variable: "APP_ENV", problem: 'must be "staging" or "production"' }];
   return checkDeployEnv(appEnv, env, { scope: "server" });
 }

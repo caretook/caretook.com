@@ -2,7 +2,7 @@ import type { SchemaTables } from "./syncConfig";
 
 import { ident } from "./rolesSql";
 
-// What a personal `staff_` role (`pnpm db:access`, hosting slices 2 and 9)
+// What a personal `staff_` role (`pnpm db:access`)
 // may read: every table in the schema except the secrets. Pure, so the SQL
 // and the list's coverage are unit-tested (personalAccess.test.ts fails on a
 // new table or column that looks secret and isn't listed below).
@@ -14,11 +14,14 @@ import { ident } from "./rolesSql";
  */
 export const PERSONAL_ACCESS_EXCLUDED = [
   // Better Auth: password hashes and OAuth tokens, session tokens, sign-in
-  // links' and codes' values, and the JWT signing keys.
+  // links' and codes' values, the JWT signing keys, and the two-factor
+  // secrets and backup codes (and whether an account has them on).
   "account",
   "session",
   "verification",
   "jwks",
+  "two_factor",
+  "user.two_factor_enabled",
   // Rate limits: keyed by client IP and email address.
   "rate_limit",
   "rate_limit_hit",
@@ -37,12 +40,19 @@ export const PERSONAL_ACCESS_EXCLUDED = [
   "oauth_access_token",
   "oauth_refresh_token",
   "oauth_client.client_secret",
-  // A member's calendar feed URL holds its token; only the hash is stored (appointments-2).
+  // A member's calendar feed URL holds its token; only the hash is stored.
   "member_calendar_setting.feed_token_hash",
-  // Google Calendar: the sealed refresh token, the sync token, and a Connect's state and PKCE verifier.
+  // Google Calendar: the sealed refresh token, the sync token, a Connect's state and PKCE
+  // verifier, and an ended connection's sealed token with whose it was.
   "google_calendar_connection.refresh_token_sealed",
   "google_calendar_connection.sync_token",
   "google_oauth_state",
+  "google_ended_access",
+  // A care group's file key, wrapped by the key service: with it, the group's files open.
+  "group_file_key.wrapped_key",
+  // Problem reports: people's own words and pictures, which can show health information.
+  // Staff open one in /admin, where each opening is recorded.
+  "problem_report",
 ] as const;
 
 /** A table or column name that looks like it holds a secret. */

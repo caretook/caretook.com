@@ -9,9 +9,9 @@ import type {
   QueryUpdateArgs,
 } from "../base/queryHelpers";
 
-import { eq, sql } from "drizzle-orm";
+import { and, eq, gt, sql } from "drizzle-orm";
 import { dbMayFail, getDb } from "../../db";
-import { careGroupMemberSchema, userSchema } from "../../db/schema";
+import { careGroupMemberSchema, sessionSchema, userSchema } from "../../db/schema";
 import { isError, newError } from "../../errors";
 import * as baseModel from "../base";
 
@@ -20,7 +20,7 @@ export const schemaName = "userSchema";
 export const normalizeEmail = (email: string) => email.trim().toLowerCase();
 
 /** What a co-member reads of another member's row (PUBLIC_PROFILE_FIELDS). */
-export type UserPublicRow = Pick<User, "id" | "name" | "image">;
+export type UserPublicRow = Pick<User, "id" | "name" | "image" | "avatarColor" | "avatarIcon">;
 
 /**
  * A whole row (yourself, staff, the system) or a co-member's public profile
@@ -35,7 +35,14 @@ export const dbToModel = (row: User | UserPublicRow) =>
         roleNames: [row.role] as PermissionRoleName[],
         isAdmin: row.role === "admin",
       }
-    : { id: row.id, name: row.name, image: row.image, publicOnly: true as const };
+    : {
+        id: row.id,
+        name: row.name,
+        image: row.image,
+        avatarColor: row.avatarColor,
+        avatarIcon: row.avatarIcon,
+        publicOnly: true as const,
+      };
 
 type Model = ReturnType<typeof dbToModel>;
 type WholeModel = Extract<Model, { publicOnly: false }>;
@@ -110,20 +117,24 @@ export const getByEmail = async (email: string, args: QueryCommonArgs) => {
   return user;
 };
 
-/** What a session's AuthUser is built from: the account's role and state, and its group roles. */
+/** What a session's AuthUser is built from: the account's role, state and two-factor, and its group roles. */
 export type AuthFacts = {
   id: string;
   roleNames: PermissionRoleName[];
   disabledAt: string | null;
   groupRoles: Record<string, GroupRoleName>;
+  twoFactorEnabled: boolean;
 };
 
 /**
  * The account and its memberships in one query (B-140), for resolving a
  * session's AuthUser on every authed /rpc call; null when there's no such
- * user. Unscoped: only the auth package calls it, for the session's own user.
+ * user, or session `sessionId` isn't the account's live session row (B-339:
+ * a session revoked elsewhere is signed out at once, even while Better
+ * Auth's cookie cache still holds a copy). Unscoped: only the auth package
+ * calls it, for the session's own user.
  */
-export const getAuthFacts = async (id: string): Promise<AuthFacts | null | AppError> => {
+export const getAuthFacts = async (id: string, sessionId: string): Promise<AuthFacts | null | AppError> => {
   const res = await dbMayFail(
     () =>
       getDb()
@@ -131,12 +142,21 @@ export const getAuthFacts = async (id: string): Promise<AuthFacts | null | AppEr
           id: userSchema.id,
           role: userSchema.role,
           disabledAt: userSchema.disabledAt,
+          twoFactorEnabled: userSchema.twoFactorEnabled,
           groupRoles: sql<Record<string, GroupRoleName>>`coalesce(
             jsonb_object_agg(${careGroupMemberSchema.groupId}, ${careGroupMemberSchema.role})
               filter (where ${careGroupMemberSchema.id} is not null),
             '{}'::jsonb)`,
         })
         .from(userSchema)
+        .innerJoin(
+          sessionSchema,
+          and(
+            eq(sessionSchema.id, sessionId),
+            eq(sessionSchema.userId, userSchema.id),
+            gt(sessionSchema.expiresAt, sql`now()`),
+          ),
+        )
         .leftJoin(careGroupMemberSchema, eq(careGroupMemberSchema.userId, userSchema.id))
         .where(eq(userSchema.id, id))
         .groupBy(userSchema.id),
@@ -145,5 +165,11 @@ export const getAuthFacts = async (id: string): Promise<AuthFacts | null | AppEr
   if (isError(res)) return res;
   const row = res[0];
   if (!row) return null;
-  return { id: row.id, roleNames: [row.role], disabledAt: row.disabledAt, groupRoles: row.groupRoles };
+  return {
+    id: row.id,
+    roleNames: [row.role],
+    disabledAt: row.disabledAt,
+    groupRoles: row.groupRoles,
+    twoFactorEnabled: row.twoFactorEnabled,
+  };
 };

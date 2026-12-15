@@ -14,7 +14,8 @@ const NO_ROWS: never[] = [];
 /**
  * What quick entry matches names against, live from the device: the group's
  * current medications, its providers (not deleted) and its members (a
- * todo's "for Sam"). Works offline.
+ * todo's "for Sam"). Works offline. `loaded` turns true once the device has
+ * answered for the medications and providers: until then they're empty.
  */
 export function useQuickEntryData(groupId: string) {
   const meds = medicationsQuery(groupId, { status: "current" });
@@ -41,6 +42,7 @@ export function useQuickEntryData(groupId: string) {
     const members: QuickEntryMember[] = memberRows.flatMap((m) =>
       m.name?.trim() ? [{ id: m.user_id, name: m.name }] : [],
     );
-    return { medications, providers, members };
+    const loaded = medicationRows !== NO_ROWS && providerRows !== NO_ROWS;
+    return { medications, providers, members, loaded };
   }, [medicationRows, providerRows, memberRows]);
 }

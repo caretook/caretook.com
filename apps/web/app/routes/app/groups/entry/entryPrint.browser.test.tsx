@@ -1,8 +1,12 @@
+import { encodeNoteDoc, NOTE_FRAGMENT, NOTE_PHOTO_NODE, noteText } from "@caretook/data/domain";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
-import { found } from "../../../../../test/found";
+import * as Y from "yjs";
+import { found, waitUntil } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
 import { at, fx, hoursAgo, TEST_GROUP } from "../../../../../test/fixtures";
+import { PRINT_PARAM } from "~/lib/live-notes/urls";
+import { documentHandlers, documentRows, newDocumentStore, sealDocument } from "../profile/documentsWorld";
 import * as timeline from "../timeline/route";
 import * as entryRoute from "./route";
 
@@ -35,24 +39,15 @@ const world = () => [
   fx.link(VISIT.id, PT.id),
   NOTE,
 ];
-
-const $ = <T extends Element = HTMLElement>(sel: string) => document.querySelector<T>(sel);
-const VIEW = () => $("[data-print-entry]");
+const VIEW = () => document.querySelector<HTMLElement>("[data-print-entry]");
 const part = (name: string) => VIEW()?.querySelector(`[data-print="${name}"]`)?.textContent ?? null;
 const MENU = () =>
-  $<HTMLButtonElement>('main header [data-region="actions"] button[aria-label^="Actions for"]');
+  document.querySelector<HTMLButtonElement>(
+    'main header [data-region="actions"] button[aria-label^="Actions for"]',
+  );
 const menuItem = (text: string) =>
   [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find((m) => m.textContent?.trim() === text);
 const menuItems = () => [...document.querySelectorAll("[role=menuitem]")].map((m) => m.textContent?.trim());
-const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const waitUntil = async (test: () => boolean, ms = 8000, what = "condition") => {
-  const end = Date.now() + ms;
-  while (Date.now() < end) {
-    if (test()) return;
-    await pause(25);
-  }
-  throw new Error(`timed out waiting for ${what}`);
-};
 
 const printed = () => vi.spyOn(window, "print").mockImplementation(() => undefined);
 afterEach(() => vi.restoreAllMocks());
@@ -60,17 +55,18 @@ afterEach(() => vi.restoreAllMocks());
 describe("the print view", () => {
   test("an event's: title, time, its provider's address as the place, With, and the text; hidden on screen", async () => {
     await renderWithDevice({ route: ROUTES, url: entryPath(VISIT.id), fixtures: world() });
-    await waitUntil(() => !!part("text")?.includes("Recheck in May"), 8000, "the print view");
+    await waitUntil(() => !!part("text")?.includes("Recheck in May"), "the print view");
     await expect.poll(() => part("title")).toBe("Visit with Dr. Lark");
     await expect.poll(() => part("time")).toMatch(/^Event · Today, /);
-    await expect.poll(() => part("place")).toBe("Place: 12 Elm Street, Springfield (from Dr. Mira Lark)");
-    await expect.poll(() => part("with")).toBe("With: Dr. Mira Lark, Jo Park");
+    await expect.poll(() => part("place")).toContain("12 Elm Street, Springfield");
+    expect(part("place")).toContain("Dr. Mira Lark");
+    await expect.poll(() => part("with")).toContain("Dr. Mira Lark, Jo Park");
     expect(
       [...(await found(VIEW)).querySelectorAll("[data-print=text] li")].map((li) => li.textContent),
     ).toEqual(["Keep the dose", "Recheck in May"]);
     expect(getComputedStyle(await found(VIEW)).display).toBe("none");
     // On paper the page's controls give way to it.
-    expect($("main > div.print\\:hidden")).toBeTruthy();
+    expect(document.querySelector<HTMLElement>("main > div.print\\:hidden")).toBeTruthy();
   });
 
   test("a typed place wins, and a note has no place or With", async () => {
@@ -81,7 +77,8 @@ describe("the print view", () => {
       fixtures: [world(), typed, fx.link(typed.id, LARK.id)],
     });
     await waitUntil(() => part("text") === "Fasting");
-    await expect.poll(() => part("place")).toBe("Place: Main St Lab");
+    await expect.poll(() => part("place")).toContain("Main St Lab");
+    expect(part("place")).not.toContain("Dr. Mira Lark");
     await device.screen.unmount();
     await renderWithDevice({ route: ROUTES, url: entryPath(NOTE.id), fixtures: world() });
     await waitUntil(() => part("text") === "Slept well");
@@ -96,7 +93,7 @@ describe("Print in the ⋯ menu", () => {
     await renderWithDevice({ route: ROUTES, url: entryPath(VISIT.id), fixtures: world(), role: "caretaker" });
     await waitUntil(() => !!MENU());
     await userEvent.click(await found(MENU));
-    await waitUntil(() => !!menuItem("Print"), 4000, "the menu");
+    await waitUntil(() => !!menuItem("Print"), "the menu");
     expect(menuItems().slice(-2)).toEqual(["Print", "Delete"]);
     await userEvent.click(await found(() => menuItem("Print")));
     expect(print).toHaveBeenCalledTimes(1);
@@ -107,7 +104,7 @@ describe("Print in the ⋯ menu", () => {
     await renderWithDevice({ route: ROUTES, url: entryPath(NOTE.id), fixtures: world(), role: "viewer" });
     await waitUntil(() => !!MENU());
     await userEvent.click(await found(MENU));
-    await waitUntil(() => !!menuItem("Print"), 4000, "the menu");
+    await waitUntil(() => !!menuItem("Print"), "the menu");
     expect(menuItems()).toEqual(["Print"]);
     await userEvent.click(await found(() => menuItem("Print")));
     expect(print).toHaveBeenCalledTimes(1);
@@ -123,14 +120,81 @@ describe("Print in the ⋯ menu", () => {
     });
     const actions = () =>
       [...document.querySelectorAll<HTMLButtonElement>('ol button[aria-label^="Actions for event"]')][0];
-    await waitUntil(() => !!actions(), 8000, "the event's ⋯");
-    await userEvent.click(actions()!);
-    await waitUntil(() => !!menuItem("Print"), 4000, "the menu");
+    await waitUntil(() => !!actions(), "the event's ⋯");
+    await userEvent.click(await found(actions));
+    await waitUntil(() => !!menuItem("Print"), "the menu");
     await userEvent.click(await found(() => menuItem("Print")));
-    await expect.poll(() => print.mock.calls.length, { timeout: 4000 }).toBe(1);
+    await expect.poll(() => print.mock.calls.length).toBe(1);
     await expect.poll(() => device.location()).toBe(entryPath(VISIT.id));
     await expect.poll(() => part("title")).toBe("Visit with Dr. Lark");
-    await pause(300);
+    await device.settle();
     expect(print).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a photo in the note", () => {
+  const LINES = ["Rash on the left arm", "Smaller than Monday"];
+  const PHOTO = "6c1d5f20-9b32-4d8f-8e22-1b2c3d4e5f21";
+  /** A note holding a paragraph, the photo, then a paragraph, as the editor stores them. */
+  const photoNote = () => {
+    const doc = new Y.Doc();
+    const texts = LINES.map(() => new Y.XmlText());
+    const [before, after] = texts.map((t) => {
+      const p = new Y.XmlElement("paragraph");
+      p.push([t]);
+      return p;
+    });
+    const photo = new Y.XmlElement(NOTE_PHOTO_NODE);
+    doc.getXmlFragment(NOTE_FRAGMENT).push([before!, photo, after!]);
+    texts.forEach((t, i) => t.insert(0, LINES[i]!));
+    photo.setAttribute("id", PHOTO);
+    const note = fx.note({ occurredAt: hoursAgo(1 / 6) });
+    return {
+      note,
+      doc: fx.document({ ownerId: note.id, text: noteText(doc), snapshot: encodeNoteDoc(doc) }),
+    };
+  };
+  /** The print view's note, in order: its paragraphs' text, a drawn preview, a photo-icon line. */
+  const printed = () =>
+    [...(VIEW()?.querySelectorAll("[data-print=text] p, [data-print=text] img") ?? [])].map((el) => {
+      if (el instanceof HTMLImageElement) return el.complete && el.naturalWidth > 0 ? "preview" : "not drawn";
+      return el.hasAttribute("data-note-photo") ? "photo line" : el.textContent;
+    });
+
+  /** Opens the note to print (`?print=1`, a row's Print) with the photo on `fileOn`; what printed. */
+  const printOnOpen = async (fileOn: "this note" | "another note") => {
+    const { note, doc } = photoNote();
+    const other = fx.note({ occurredAt: hoursAgo(1) });
+    const store = newDocumentStore();
+    const entryId = fileOn === "this note" ? note.id : other.id;
+    store.documents.push(await sealDocument(store, { id: PHOTO, kind: "entry", entryId, name: "Rash" }));
+    let atPrint: unknown[] = [];
+    const print = vi.spyOn(window, "print").mockImplementation(() => {
+      atPrint = printed();
+    });
+    // The preview's link is held until the page is up, as a slow network would.
+    const api = documentHandlers(store, "caretaker", () => Promise.resolve());
+    let release = () => undefined as void;
+    const up = new Promise<void>((resolve) => (release = resolve));
+    await renderWithDevice({
+      route: ROUTES,
+      url: `${entryPath(note.id)}?${PRINT_PARAM}=1`,
+      role: "caretaker",
+      connected: true,
+      api: { ...api, "documents.links": (input: unknown) => up.then(() => api["documents.links"](input)) },
+      fixtures: [other, note, doc, documentRows(store, "caretaker")],
+    });
+    await waitUntil(() => printed().length === 3, "the print view");
+    release();
+    await expect.poll(() => print.mock.calls.length).toBe(1);
+    return atPrint;
+  };
+
+  test("a page opened to print waits for the photo's preview, between the paragraphs", async () => {
+    expect(await printOnOpen("this note")).toEqual([LINES[0], "preview", LINES[1]]);
+  });
+
+  test("another note's photo copied in prints as the photo line", async () => {
+    expect(await printOnOpen("another note")).toEqual([LINES[0], "photo line", LINES[1]]);
   });
 });

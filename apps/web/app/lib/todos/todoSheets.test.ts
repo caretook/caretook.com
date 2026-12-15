@@ -6,6 +6,8 @@ import {
   newTodoGuard,
   onlyTodoSheetChanged,
   openedFromApp,
+  PLANNER_TODO_STATE,
+  savesToTodos,
   TODO_SHEET_STATE,
   todoPageState,
 } from "./todoSheets";
@@ -38,7 +40,16 @@ describe("todo sheet guards", () => {
   it("knows its own links and sheet-only navigations", () => {
     expect(openedFromApp(TODO_SHEET_STATE)).toBe(true);
     expect(openedFromApp(null)).toBe(false);
+    expect(openedFromApp(PLANNER_TODO_STATE)).toBe(true);
+    expect(savesToTodos(PLANNER_TODO_STATE)).toBe(true);
+    expect(savesToTodos(TODO_SHEET_STATE)).toBe(false);
+    expect(savesToTodos({ savedToTodos: true })).toBe(false);
+    expect(savesToTodos(null)).toBe(false);
     expect(listSearch("?who=everyone&providerId=p")).toBe("?who=everyone");
+    // The tag filter is the list's too.
+    expect(listSearch("?tag=t1&providerId=p&who=mine")).toBe("?who=mine&tag=t1");
+    // So is the view.
+    expect(listSearch("?subtasks=own&providerId=p&who=mine")).toBe("?who=mine&subtasks=own");
     const url = (path: string) => new URL(`http://x${path}`);
     expect(onlyTodoSheetChanged(G, url(LIST), url(`${LIST}/new`))).toBe(true);
     expect(onlyTodoSheetChanged(G, url(`${LIST}/t1/edit`), url(LIST))).toBe(true);

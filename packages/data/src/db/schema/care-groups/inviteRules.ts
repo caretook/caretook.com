@@ -5,6 +5,14 @@
 import type { GroupRoleName } from "../../../constants/roles";
 
 import { z } from "zod";
+import { emailKey } from "../auth/emailKey";
+import {
+  GROUP_ROLE_NAMES,
+  OWNER_ROLES,
+  hasGroupRole,
+  isGroupRoleName,
+  isManagerRole,
+} from "../../../constants/roles";
 
 export const INVITE_KINDS = ["email", "link"] as const;
 export type InviteKind = (typeof INVITE_KINDS)[number];
@@ -29,11 +37,17 @@ export const CONSENT_TEXT =
 export const ATTESTATION_TEXT =
   "The care recipient (or the person who speaks for them) agreed to share their health information with this person.";
 
-/** What a care group shares with a new member, as a list for the consent screen. */
-export const SHARED_WITH_MEMBERS = ["Timeline", "Notes", "Vitals", "Medications", "Providers"] as const;
-
-/** Link invites can make caretakers and viewers only, so a leaked link never makes an owner or admin. */
-export const LINK_ROLES = ["caretaker", "viewer"] as const satisfies readonly GroupRoleName[];
+/**
+ * Link invites can make caretakers, viewers and the two easy roles only, so
+ * a leaked link never makes an owner or admin.
+ */
+export const LINK_ROLES = [
+  "caretaker",
+  "viewer",
+  "easy_helper",
+  "easy_viewer",
+] as const satisfies readonly GroupRoleName[];
+export type LinkRole = (typeof LINK_ROLES)[number];
 
 export const linkRoleAllowed = (role: string): boolean => LINK_ROLES.some((allowed) => allowed === role);
 
@@ -51,17 +65,15 @@ export const canInvite = ({
   targetRole: string;
   kind: InviteKind;
 }): boolean => {
-  if (actorRole !== "owner" && actorRole !== "admin") return false;
+  if (!isManagerRole(actorRole)) return false;
   if (kind === "link") return linkRoleAllowed(targetRole);
-  if (targetRole === "owner") return actorRole === "owner";
-  return ["admin", "caretaker", "viewer"].includes(targetRole);
+  if (hasGroupRole(OWNER_ROLES, targetRole)) return hasGroupRole(OWNER_ROLES, actorRole);
+  return isGroupRoleName(targetRole);
 };
 
 /** The roles a member with `actorRole` may pick for an invite of `kind`, highest first. */
 export const invitableRoles = (actorRole: string | null | undefined, kind: InviteKind): GroupRoleName[] =>
-  (["owner", "admin", "caretaker", "viewer"] as const).filter((role) =>
-    canInvite({ actorRole, targetRole: role, kind }),
-  );
+  GROUP_ROLE_NAMES.filter((role) => canInvite({ actorRole, targetRole: role, kind }));
 
 export const INVITE_STATES = ["usable", "expired", "revoked", "usedUp", "accepted", "declined"] as const;
 export type InviteState = (typeof INVITE_STATES)[number];
@@ -93,9 +105,9 @@ export const inviteEmailZ = z.email().max(254);
 /** An address as stored and compared: trimmed and lowercased. */
 export const normalizeInviteEmail = (email: string) => email.trim().toLowerCase();
 
-/** Whether `user` is the person an email invite was sent to (case and spaces ignored). */
+/** Whether `user` is the person an email invite was sent to: the same inbox key (aliases match). */
 export const emailMatches = (invite: { email: string | null }, user: { email: string }): boolean =>
-  invite.email != null && normalizeInviteEmail(invite.email) === normalizeInviteEmail(user.email);
+  invite.email != null && emailKey(invite.email) === emailKey(user.email);
 
 /** How long a new invite link works unless the inviter picks otherwise, and the range they may pick. */
 export const LINK_TTL_DEFAULT_DAYS = 7;

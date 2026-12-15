@@ -1,83 +1,75 @@
 import type { ProviderStatus, ProviderType } from "@caretook/data/schema";
+import type { ListChoiceSpec } from "../../components/ui/filterModel";
 
-import { PROVIDER_TYPES } from "@caretook/data/schema";
+import { PROVIDER_TYPES, TAG_PARAM } from "@caretook/data/schema";
+import { tagIdsOf, tagIdsOn } from "../tags/tagFilter";
 
-// The provider directory's list: its filters in the URL (`?q=`, `?type=`,
-// `?past=1`), the display order, and search matching. Pure: no React or
-// database here; the list, and later the With picker, use it, and web:unit
-// tests it.
+// The provider directory's list: its filters in the URL (`?q=`, then `?type=`
+// and `?tag=`, each repeated for any of several, where the filter sheet's
+// sections live: `TYPE_SPEC`, `tagSpec`), the display order, and search
+// matching. Pure: no React or database here; the list, and later the With
+// picker, use it, and web:unit tests it.
 //
-// Like `timelineFilters`: unknown values read as "no filter", a change that
-// changes nothing returns the search as it was, and parameters this module
-// doesn't own are kept.
+// Like `timelineFilters`: unknown values read as "no filter", and parameters
+// this module doesn't own are kept.
 
 export type DirectoryFilters = {
   /** What's typed in the search box (trimmed), or "". */
   q: string;
-  /** One type of provider, or null for every type. */
-  type: ProviderType | null;
-  /** Whether past providers are listed (at the bottom). */
-  past: boolean;
+  /** The types chosen (any of them); none is every type. */
+  types: readonly ProviderType[];
+  /** The tag ids chosen (any of them); none is no tag filter. Whether the group has them is the screen's to check (`activeTag`). */
+  tags: readonly string[];
 };
 
 export const QUERY_PARAM = "q";
 export const TYPE_PARAM = "type";
-export const PAST_PARAM = "past";
-
-/** How each type is named on screen. */
-export const PROVIDER_TYPE_META: Record<ProviderType, { label: string; plural: string }> = {
-  clinician: { label: "Clinician", plural: "Clinicians" },
-  practice: { label: "Practice", plural: "Practices" },
-  pharmacy: { label: "Pharmacy", plural: "Pharmacies" },
-  other: { label: "Other contact", plural: "Other" },
-};
 
 export const isProviderType = (value: string | null): value is ProviderType =>
   (PROVIDER_TYPES as readonly string[]).includes(value ?? "");
 
-/** The filters in a search string (`location.search`, with or without the `?`). */
+/** The filters in a search string (`location.search`, with or without the `?`); unknown values drop. */
 export const parseDirectoryFilters = (search: string): DirectoryFilters => {
   const params = new URLSearchParams(search);
-  const type = params.get(TYPE_PARAM);
   return {
     q: (params.get(QUERY_PARAM) ?? "").trim(),
-    type: isProviderType(type) ? type : null,
-    past: params.get(PAST_PARAM) === "1",
+    types: [...new Set(params.getAll(TYPE_PARAM).filter(isProviderType))],
+    tags: tagIdsOf(params),
   };
 };
 
-/** `search` with the filters replaced: q, type, past, then whatever else was there. */
-const withFilters = (search: string, next: DirectoryFilters) => {
+/** The filter sheet's sections' ids. */
+export const TYPE_SECTION = "type";
+export const TAG_SECTION = "tag";
+
+/** The filter sheet's Type section in the URL: any of the types, repeated `?type=`. */
+export const TYPE_SPEC: ListChoiceSpec = {
+  section: TYPE_SECTION,
+  param: TYPE_PARAM,
+  pick: "any",
+  values: PROVIDER_TYPES,
+};
+
+/** Its Tag section: any of the group's tags (`tagIds`), repeated `?tag=`. */
+export const tagSpec = (tagIds: readonly string[]): ListChoiceSpec => ({
+  section: TAG_SECTION,
+  param: TAG_PARAM,
+  pick: "any",
+  values: tagIds,
+});
+
+/** Search for `q` (trimmed; empty clears the search): the search goes first, every other parameter stays. */
+export const setQuery = (search: string, q: string) => {
   const params = new URLSearchParams(search);
-  for (const key of [QUERY_PARAM, TYPE_PARAM, PAST_PARAM]) params.delete(key);
+  const next = q.trim();
+  if (next === (params.get(QUERY_PARAM) ?? "").trim()) return search;
+  params.delete(QUERY_PARAM);
   const out = new URLSearchParams();
-  if (next.q) out.set(QUERY_PARAM, next.q);
-  if (next.type) out.set(TYPE_PARAM, next.type);
-  if (next.past) out.set(PAST_PARAM, "1");
+  if (next) out.set(QUERY_PARAM, next);
   for (const [key, value] of params) out.append(key, value);
   const text = out.toString();
   return text ? `?${text}` : "";
 };
-
-const change = (search: string, patch: Partial<DirectoryFilters>) => {
-  const current = parseDirectoryFilters(search);
-  const next = { ...current, ...patch };
-  if (next.q === current.q && next.type === current.type && next.past === current.past) return search;
-  return withFilters(search, next);
-};
-
-/** Search for `q` (trimmed; empty clears the search). */
-export const setQuery = (search: string, q: string) => change(search, { q: q.trim() });
-
-/** Show one type. An unknown type changes nothing. */
-export const setType = (search: string, type: ProviderType) =>
-  isProviderType(type) ? change(search, { type }) : search;
-
-/** Every type again. */
-export const clearType = (search: string) => change(search, { type: null });
-
-/** List past providers too, or not. */
-export const setPast = (search: string, past: boolean) => change(search, { past });
 
 // ---------------------------------------------------------------------------
 // Order and matching
@@ -126,27 +118,63 @@ export const matchesQuery = (provider: ListedProvider, tokens: string[], practic
 export type DirectoryList<P extends ListedProvider> = {
   /** Current providers that match, primary first. */
   current: P[];
-  /** Past providers that match: listed only with `?past=1`. */
+  /** Past providers that match, listed under the current ones. */
   past: P[];
 };
 
+/** Each record's tags by its id (`useGroupRecordTags`). */
+export type TagsByRecord = ReadonlyMap<string, readonly { id: string; name: string }[]>;
+
+/** Whether a record carries the tag; no tag (null) keeps every record. */
+export const hasTag = (tags: TagsByRecord | undefined, recordId: string, tagId: string | null) =>
+  !tagId || !!tags?.get(recordId)?.some((t) => t.id === tagId);
+
+/** Whether a record carries any of the tags; none chosen keeps every record. */
+export const hasAnyTag = (tags: TagsByRecord | undefined, recordId: string, tagIds: readonly string[]) =>
+  tagIds.length === 0 || tagIds.some((id) => hasTag(tags, recordId, id));
+
 /**
- * The list for these filters: the providers that match the type and search,
- * in display order, split into current and past. Past ones are counted even
- * when hidden, so "Show past" can say how many match.
+ * The list for these filters: the providers that match any of the types,
+ * any of the tags (by `tags`; pass only the ones `activeTag` knows) and the
+ * search, in display order, split into current and past.
  */
 export const directoryList = <P extends ListedProvider>(
   providers: readonly P[],
-  filters: Pick<DirectoryFilters, "q" | "type">,
+  filters: DirectoryFilters,
+  tags?: TagsByRecord,
 ): DirectoryList<P> => {
   const names = new Map(providers.map((p) => [p.id, p.name]));
   const tokens = queryTokens(filters.q);
   const matching = providers
-    .filter((p) => !filters.type || p.type === filters.type)
+    .filter((p) => filters.types.length === 0 || filters.types.includes(p.type))
+    .filter((p) => hasAnyTag(tags, p.id, filters.tags))
     .filter((p) => matchesQuery(p, tokens, p.practiceId ? names.get(p.practiceId) : null))
     .sort(compareProviders);
   return {
     current: matching.filter((p) => p.status !== "past"),
     past: matching.filter((p) => p.status === "past"),
+  };
+};
+
+/**
+ * The filter sheet's choices that would show something: each section's from
+ * the list with that section's own choices cleared (the search and the other
+ * section still count; current and past both do).
+ */
+export const directoryChoices = (
+  providers: readonly ListedProvider[],
+  filters: DirectoryFilters,
+  tags?: TagsByRecord,
+): { [TYPE_SECTION]: Set<string>; [TAG_SECTION]: Set<string> } => {
+  const all = (f: DirectoryFilters) => {
+    const { current, past } = directoryList(providers, f, tags);
+    return [...current, ...past];
+  };
+  return {
+    [TYPE_SECTION]: new Set(all({ ...filters, types: [] }).map((p) => p.type)),
+    [TAG_SECTION]: tagIdsOn(
+      all({ ...filters, tags: [] }).map((p) => p.id),
+      tags ?? new Map(),
+    ),
   };
 };

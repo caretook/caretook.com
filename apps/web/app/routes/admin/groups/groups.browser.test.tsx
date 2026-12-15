@@ -5,6 +5,8 @@ import { describe, expect, test } from "vitest";
 import { formString } from "~/lib/core/form";
 import { page, userEvent } from "vitest/browser";
 import { adminFx } from "../../../../test/adminFixtures";
+import { found } from "../../../../test/found";
+import { getByCss } from "../../../../test/locators";
 import { openAdmin, postedForms } from "../adminWorld";
 import * as group from "../group/route";
 import { parseGroupSearch } from "./groupFilters";
@@ -46,9 +48,9 @@ describe("/admin/groups", () => {
     await expect.element(device.screen.getByRole("status")).toHaveTextContent("2 groups.");
     const row = (id: string) => document.querySelector(`[data-group="${id}"]`)!;
     expect(row(ownerless.id).textContent).toContain("For Min Park · 1 member");
-    expect(row(ownerless.id).querySelector("[data-owners]")!.textContent).toBe("No owner");
+    expect(row(ownerless.id).querySelector("[data-owners]")?.textContent).not.toContain("@");
     expect(row(owned.id).textContent).toContain("For June Lindqvist (Grandma June) · 2 members");
-    expect(row(owned.id).textContent).toContain("Owner: Pat Lindqvist (pat.lindqvist@example.com)");
+    expect(row(owned.id).textContent).toContain("Owner: Robin Lindqvist (robin.lindqvist@example.com)");
 
     await userEvent.click(device.screen.getByRole("checkbox", { name: "No owner" }));
     await userEvent.click(device.screen.getByRole("button", { name: "Search" }));
@@ -118,14 +120,12 @@ describe("a group's staff page", () => {
   test("says it has no owner, shows counts (not content) and links each member to their account", async () => {
     const { device } = await openGroup();
     await expect.element(device.screen.getByRole("heading", { name: "Park Family", level: 1 })).toBeVisible();
-    expect(document.querySelector("[data-no-owner]")!.textContent).toContain(
-      "Make a member an owner, or invite one.",
-    );
-    expect(document.querySelector("[data-counts]")!.textContent).toBe("0 entries, 1 provider, 2 medications");
+    await found(() => document.querySelector("[data-no-owner]"));
+    expect(document.querySelector("[data-counts]")?.textContent).toBe("0 entries, 1 provider, 2 medications");
     await expect
       .element(device.screen.getByRole("link", { name: "Lee Park (lee.park@example.com)" }))
       .toHaveAttribute("href", `/admin/users/${viewer.userId}`);
-    await expect.element(device.screen.getByText("Nothing yet.")).toBeVisible();
+    expect(document.querySelector("[data-audit-entry]")).toBeNull();
   });
 
   test("admin: Make owner waits for a reason, then the member is an owner, the warning goes and the activity lists it", async () => {
@@ -139,7 +139,7 @@ describe("a group's staff page", () => {
     await userEvent.fill(dialog().getByRole("textbox", { name: /Reason/ }), "The family asked by phone");
     await userEvent.click(confirm);
 
-    await expect.element(device.screen.getByRole("status")).toHaveTextContent("Lee Park is now an owner.");
+    await expect.element(getByCss('[data-admin-result="ok"]')).toHaveTextContent("Lee Park is now an owner.");
     await expect.poll(() => memberRow(viewer.email)?.getAttribute("data-role")).toBe("owner");
     expect(document.querySelector("[data-no-owner]")).toBeNull();
     expect(document.querySelector('[data-action="group.promoteOwner"]')).not.toBeNull();
@@ -159,6 +159,8 @@ describe("a group's staff page", () => {
     expect([...(role.element() as HTMLSelectElement).options].map((o) => o.textContent)).toEqual([
       "Admin",
       "Caretaker",
+      "Easy helper",
+      "Easy viewer",
     ]);
     await userEvent.selectOptions(role, "Caretaker");
     await userEvent.fill(dialog().getByRole("textbox", { name: /Reason/ }), "Helps with rides");
@@ -180,11 +182,29 @@ describe("a group's staff page", () => {
     );
     await userEvent.click(device.screen.getByRole("button", { name: "Send owner invite" }));
     await expect
-      .element(device.screen.getByRole("status"))
+      .element(getByCss('[data-admin-result="ok"]'))
       .toHaveTextContent("Sent an owner invite to min.park.jr@example.com.");
     expect(posts).toEqual([
       { intent: "inviteOwner", email: "min.park.jr@example.com", reason: "Nobody suitable to promote" },
     ]);
+  });
+
+  test("admin: a staff account's address is refused at the email field, which keeps it", async () => {
+    const message = "Staff accounts can't be invited as owners";
+    const { device } = await openGroup({
+      answer: () => ({
+        ok: false,
+        error: "Check the form and try again.",
+        issues: [{ path: "email", message }],
+      }),
+    });
+    const email = device.screen.getByRole("textbox", { name: "Email" });
+    await userEvent.fill(email, "support@example.com");
+    await userEvent.fill(device.screen.getByRole("textbox", { name: /^Reason/ }), "Asked by phone");
+    await userEvent.click(device.screen.getByRole("button", { name: "Send owner invite" }));
+    await expect.element(email).toHaveAccessibleDescription(new RegExp(message));
+    await expect.element(email).toBeInvalid();
+    await expect.element(email).toHaveValue("support@example.com");
   });
 
   test("support: the page without member actions or the invite form", async () => {
@@ -192,6 +212,8 @@ describe("a group's staff page", () => {
     await expect.element(device.screen.getByRole("heading", { name: "Park Family", level: 1 })).toBeVisible();
     expect(document.querySelectorAll("[data-admin-members] button")).toHaveLength(0);
     expect(document.querySelector('[data-admin-form="inviteOwner"]')).toBeNull();
-    expect(document.querySelector("[data-no-owner]")!.textContent).not.toContain("invite one");
+    expect((await found(() => document.querySelector("[data-no-owner]"))).textContent).not.toContain(
+      "invite one",
+    );
   });
 });

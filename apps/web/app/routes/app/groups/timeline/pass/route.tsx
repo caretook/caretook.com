@@ -1,29 +1,39 @@
 import type { Route } from "./+types/route";
 import type { ActionResult } from "~/lib/core/api";
+import type { PassRow } from "~/lib/medications/medicationPasses.sync";
 import type { DoseChoiceRow } from "~/lib/medications/medicationTimeline.sync";
 import type { PassLogDoseRow } from "~/lib/medications/passLogs.sync";
+import type { SyncDb } from "~/lib/sync";
 import type { PassLogDose } from "./PassLogForm";
+import type { RoundDose } from "./RoundGave";
 
 import { useEffect, useMemo } from "react";
 import { redirect } from "react-router";
-import { doseDetailsZSchema } from "@caretook/data/schema";
+import { timelineForms } from "@caretook/data/i18n";
+import { doseDetailsZSchema, passLabel } from "@caretook/data/schema";
 import { Sheet } from "~/components/ui";
 import { formString } from "~/lib/core/form";
 import { getGroup } from "~/lib/app-shell/group";
+import { textOf } from "~/lib/i18n/text";
+import { useText } from "~/lib/i18n/useText";
 import { medicationLabel } from "~/lib/medications/medicationEntries";
 import { sessionContext } from "~/lib/auth/session";
 import { useLiveQuery } from "~/lib/sync";
+import { passQuery } from "~/lib/medications/medicationPasses.sync";
 import { doseChoicesQuery, toDoseChoices } from "~/lib/medications/medicationTimeline.sync";
-import { addToPassLog, passLogDosesQuery, removePassLog, updateDoses } from "~/lib/medications/passLogs.sync";
+import { addToPassLog, passLogDosesQuery, updateDoses } from "~/lib/medications/passLogs.sync";
 import { fromLocalTimestamp, readRows } from "~/lib/timeline/timeline.sync";
 import { useCloseSheet } from "../sheet";
+import { deletePassLog } from "../usePassLogRemoval";
 import { PassLogForm } from "./PassLogForm";
+import { RoundGave } from "./RoundGave";
 import { passLogJoin, passLogPatchesFromForm, passSheetGuard } from "./passSheet";
+import { canChangeEntry } from "@caretook/data/domain";
 
 // Shared by web + native. `timeline/pass/:passLogId/edit`: the pass sheet,
 // over the timeline. One pass log's doses (the doses logged in one round),
 // each with its status, amount, time and note; "Add a medication" and
-// "Delete this log". A viewer, or a missing or fully deleted log, lands on
+// "Delete this log"; under them, who gave the round. A viewer, or a missing or fully deleted log, lands on
 // the timeline.
 
 const parseDetails = (value: string | null) => {
@@ -35,25 +45,37 @@ const parseDetails = (value: string | null) => {
   }
 };
 
-/** The rows as the form shows them: each dose with its medication's name ("(removed)" once deleted). */
-const toPassLogDoses = (rows: PassLogDoseRow[]): PassLogDose[] =>
+/** The rows as the form shows them: each dose with its medication's name ("Removed medication" once deleted). */
+const toPassLogDoses = (rows: PassLogDoseRow[]): (PassLogDose & RoundDose)[] =>
   rows.flatMap((row) => {
     const details = parseDetails(row.details);
     if (!details || !row.occurred_at) return [];
     const name = medicationLabel(
-      row.medication_name ? { name: row.medication_name, strength: row.medication_strength } : null,
+      row.medication_name || row.medication_deleted_at
+        ? {
+            name: row.medication_name ?? "",
+            strength: row.medication_strength,
+            deletedAt: row.medication_deleted_at,
+          }
+        : null,
     );
     return [
       {
         id: row.id,
+        createdBy: row.created_by,
         occurredAt: fromLocalTimestamp(row.occurred_at),
-        medicationName: row.medication_deleted_at ? `${name} (removed)` : name,
+        medicationName: name,
         details,
       },
     ];
   });
 
-const passNameSql = "SELECT name FROM medication_pass WHERE id = ?";
+/** The doses' pass's name. A deleted pass's name is cleared: it reads as the timeline's row does. */
+const passNameOf = async (db: SyncDb, rows: PassLogDoseRow[]) => {
+  const passId = rows.map((r) => parseDetails(r.details)?.passId).find(Boolean);
+  const [pass] = passId ? await readRows<PassRow>(db, passQuery(passId)) : [];
+  return pass ? passLabel({ name: pass.name ?? "" }) : null;
+};
 
 export async function clientLoader({ request, params, context }: Route.ClientLoaderArgs) {
   const group = getGroup(context);
@@ -67,14 +89,13 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
     passLogId: params.passLogId,
     liveDoses: toPassLogDoses(rows).length,
     search: new URL(request.url).search,
-    canWrite: group.canWrite,
+    // Writers change any log; an Easy helper only one whose doses they logged.
+    canChange: rows.every((r) =>
+      canChangeEntry({ role: group.role, userId: group.userId, entry: { createdBy: r.created_by ?? null } }),
+    ),
   });
   if ("redirect" in decision) throw redirect(decision.redirect);
-  const passId = rows.map((r) => parseDetails(r.details)?.passId).find(Boolean);
-  const [pass] = passId
-    ? await readRows<{ name: string | null }>(db, { sql: passNameSql, params: [passId] })
-    : [];
-  return { rows, choices: toDoseChoices(choiceRows), passName: pass?.name ?? null };
+  return { rows, choices: toDoseChoices(choiceRows), passName: await passNameOf(db, rows) };
 }
 
 /** Local writes; live queries show them at once, and PowerSync uploads them. */
@@ -88,11 +109,14 @@ export async function clientAction({
   const form = await request.formData();
   const intent = formString(form, "intent");
   if (intent === "save") return updateDoses(db, passLogPatchesFromForm(form));
-  if (intent === "delete") return removePassLog(db, group.id, params.passLogId);
+  if (intent === "delete") {
+    const rows = await readRows<PassLogDoseRow>(db, passLogDosesQuery(group.id, params.passLogId));
+    return deletePassLog(db, group.id, params.passLogId, await passNameOf(db, rows));
+  }
   if (intent === "add") {
     const rows = await readRows<PassLogDoseRow>(db, passLogDosesQuery(group.id, params.passLogId));
     const join = passLogJoin(params.passLogId, toPassLogDoses(rows));
-    if (!join) return { ok: false, error: "That log is gone. It may have been deleted.", issues: [] };
+    if (!join) return { ok: false, error: textOf(timelineForms)("pass.gone"), issues: [] };
     const result = await addToPassLog(db, group.id, join, {
       medicationId: formString(form, "medicationId"),
       amount: formString(form, "amount").trim() || null,
@@ -104,6 +128,7 @@ export async function clientAction({
 
 export default function PassSheet({ loaderData, params }: Route.ComponentProps) {
   const { rows, choices, passName } = loaderData;
+  const t = useText(timelineForms);
   const close = useCloseSheet();
   const query = passLogDosesQuery(params.groupId, params.passLogId);
   const live = useLiveQuery<PassLogDoseRow>(query.sql, query.params, rows);
@@ -117,11 +142,13 @@ export default function PassSheet({ loaderData, params }: Route.ComponentProps) 
 
   return (
     <Sheet
+      guardChanges
       isOpen={!gone}
       onOpenChange={(open) => !open && close()}
-      title={passName ? `Edit ${passName} log` : "Edit medication log"}
+      title={passName ? t("titles.editPass", { name: passName }) : t("titles.editPassUnnamed")}
     >
       <PassLogForm doses={doses} choices={choices} onDone={close} onCancel={close} />
+      <RoundGave passLogId={params.passLogId} doses={doses} />
     </Sheet>
   );
 }

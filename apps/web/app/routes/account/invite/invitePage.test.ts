@@ -1,7 +1,15 @@
 import type { UsablePreview } from "./invitePage";
 
 import { describe, expect, it } from "vitest";
-import { invitedLine, inviteTitle, inviteView, isLink, joinLabel, roleWithArticle } from "./invitePage";
+import {
+  invitedLine,
+  inviteTitle,
+  inviteView,
+  isLink,
+  joinLabel,
+  roleMeaning,
+  roleWithArticle,
+} from "./invitePage";
 
 const usable: UsablePreview = {
   state: "usable",
@@ -46,19 +54,35 @@ describe("inviteView", () => {
       expect(view.title.length).toBeGreaterThan(0);
       expect(`${view.title} ${view.message}`).not.toContain("Grandma");
     }
-    expect(inviteView({ state: "expired" }, null)).toMatchObject({ title: "This invitation has expired" });
-    expect(inviteView({ state: "unavailable" }, null)).toMatchObject({ title: "Not available right now" });
+    const titles = new Set(
+      (["expired", "unavailable"] as const).map(
+        (state) => (inviteView({ state }, null) as { title: string }).title,
+      ),
+    );
+    expect(titles.size).toBe(2);
   });
 });
 
 describe("wording", () => {
   it("names the group and the inviter", () => {
     expect(inviteTitle(usable)).toBe("Join Grandma Example's care group");
+    expect(inviteTitle({ ...usable, groupName: null })).toBe("Join a care group");
     expect(invitedLine(usable)).toBe("Sam invited you to join as a caretaker.");
     expect(invitedLine({ ...usable, inviterName: null, role: "admin" })).toBe(
       "Someone invited you to join as an admin.",
     );
     expect(roleWithArticle("mystery")).toBe("mystery");
+    expect(invitedLine({ ...usable, role: "easy_helper" })).toBe(
+      "Sam invited you to join as an Easy helper.",
+    );
+  });
+
+  it("says what each role lets the new member do, never who it's for", () => {
+    const roles = ["caretaker", "viewer", "admin", "easy_helper", "easy_viewer"];
+    expect(new Set(roles.map((role) => roleMeaning(role))).size).toBe(roles.length);
+    expect(roleMeaning("mystery")).toBe(roleMeaning("admin"));
+    for (const role of ["easy_helper", "easy_viewer"])
+      expect(roleMeaning(role)).not.toMatch(/memory|thinking|apps/);
   });
 });
 

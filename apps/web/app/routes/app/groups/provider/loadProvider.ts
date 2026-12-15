@@ -2,6 +2,7 @@ import type { SyncDb } from "~/lib/sync";
 import type { ProviderRow } from "~/lib/providers/providers.sync";
 
 import { data } from "react-router";
+import { readNoteStart } from "~/lib/live-notes/notes.sync";
 import { providerQuery, toProvider } from "~/lib/providers/providers.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 
@@ -17,21 +18,12 @@ export async function loadProvider(db: SyncDb, groupId: string, providerId: stri
     throw data("Not found", { status: 404 });
   }
 
-  const [doc] = await readRows<{ id: string; snapshot: string | null }>(db, {
-    sql: "SELECT id, snapshot FROM note_document WHERE id = ? AND group_id = ?",
-    params: [providerId, groupId],
-  });
-  const updates = doc
-    ? await readRows<{ id: string; data: string | null }>(db, {
-        sql: "SELECT id, data FROM note_update WHERE document_id = ?",
-        params: [providerId],
-      })
-    : [];
+  const { hasDocument, initial } = await readNoteStart(db, providerId, groupId);
 
   return {
     provider,
-    hasDocument: !!doc,
-    initial: { snapshot: doc?.snapshot ?? null, updates },
+    hasDocument,
+    initial,
     // Starting rows for the live query (stable, so it doesn't reset each render).
     providerRows,
   };

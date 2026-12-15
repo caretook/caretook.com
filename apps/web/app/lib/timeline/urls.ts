@@ -68,6 +68,12 @@ export const timelineUrls = {
    */
   editSheet: (groupId: string, entryId: string, { search }: { search?: Search } = {}) =>
     `${groupHome(groupId)}/timeline/${segment(entryId)}/edit${searchString(withoutSheetParams(search))}`,
+  /** The list of a symptom's files, in a sheet over a group's timeline, carrying the timeline's filters. */
+  symptomFiles: (groupId: string, entryId: string, { search }: { search?: Search } = {}) =>
+    `${groupHome(groupId)}/timeline/${segment(entryId)}/files${searchString(withoutSheetParams(search))}`,
+  /** One file of a symptom, in a sheet over the timeline, carrying the timeline's filters. */
+  symptomFile: (groupId: string, entryId: string, documentId: string, { search }: { search?: Search } = {}) =>
+    `${groupHome(groupId)}/timeline/${segment(entryId)}/files/${segment(documentId)}${searchString(withoutSheetParams(search))}`,
   /**
    * The Dose sheet over a group's timeline, carrying the timeline's filters.
    * It can start on one medication, and the slot the dose answers ("08:00"),

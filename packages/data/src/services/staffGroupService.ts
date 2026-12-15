@@ -10,11 +10,11 @@ import * as adminAuditService from "./adminAuditService";
 import * as careGroupInviteService from "./careGroupInviteService";
 import { staffRefusal } from "./staffAccess";
 import { addDefaults as addDefaultPasses } from "./medicationPassService";
+import { addDefaults as addDefaultSymptoms } from "./symptomTypeService";
 
-export const serviceName = "staffGroup";
 export const schemaName = careGroupModel.schemaName;
 
-// Staff onboarding a family by hand (invites slice 5, /admin's New group):
+// Staff onboarding a family by hand (/admin's New group):
 // a group with its recipient and no members, plus an owner invite by email.
 // The staff member never becomes a member, so they see none of its care
 // data; the group records them as its creator and the invite as the one who
@@ -51,6 +51,8 @@ export const createWithOwnerInvite = (
     });
     if (isError(group)) return group;
     if (!group) return newError({ code: "baseModel:create:nothingCreated" });
+    const symptoms = await addDefaultSymptoms(tx, group.id);
+    if (symptoms) return symptoms;
 
     const recipient = await careRecipientModel.create({
       ...system,
@@ -70,7 +72,10 @@ export const createWithOwnerInvite = (
       { groupId: group.id, email: input.ownerEmail, role: "owner", attested: true },
       { ...opts, staffInvite: true },
     );
-    if (isError(sent)) return sent;
+    if (isError(sent)) {
+      if (sent.code !== "careGroupInviteService:staffOwner") return sent;
+      return newError({ code: sent.code, meta: { issues: [{ path: "ownerEmail", message: sent.message }] } });
+    }
 
     const attested = await careGroupInviteModel.update({
       ...system,

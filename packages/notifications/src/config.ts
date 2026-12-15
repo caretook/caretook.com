@@ -11,8 +11,9 @@ export type MailConfig = {
   /** Outside production, the only addresses (or `@domain`s) Resend may mail. */
   allowlist: readonly string[];
   /**
-   * Whether Resend mails only the allowlist: outside production, and on
-   * staging (`APP_ENV=staging`), which runs as production otherwise.
+   * Whether Resend mails only the allowlist: everywhere but a production
+   * build with `APP_ENV=production`. Staging runs as production otherwise, so
+   * a missing or mistyped `APP_ENV` must not mail everyone (B-346).
    */
   allowlisted: boolean;
 };
@@ -24,7 +25,7 @@ const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1"]);
 
 /**
  * A check build: a production build served on this machine for browser
- * checks (`scripts/loops/serve.sh --built` sets `VITE_CHECK_BUILD=1` at build
+ * checks (`scripts/project/serve.sh --built` sets `VITE_CHECK_BUILD=1` at build
  * and at run time). Only there may production use the dev mailbox. Both must
  * hold, so a real deploy (no flag, or a public `APP_URL`) never qualifies.
  */
@@ -85,7 +86,7 @@ export const getMailConfig = (env: NodeJS.ProcessEnv = process.env): MailConfig 
     from: env.MAIL_FROM?.trim() || DEFAULT_FROM,
     resendApiKey,
     allowlist: parseAllowlist(env.MAIL_ALLOWLIST),
-    allowlisted: !production || env.APP_ENV?.trim() === "staging",
+    allowlisted: !production || env.APP_ENV?.trim() !== "production",
   };
 };
 

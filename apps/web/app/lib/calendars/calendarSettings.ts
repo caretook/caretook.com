@@ -2,14 +2,15 @@ import type { ReminderLead } from "@caretook/data/schema";
 import type { ApiOutputs } from "../core/rpc";
 
 import { ORPCError } from "@orpc/client";
-import { shareLevel } from "@caretook/data/schema";
+import { DETAILS_CONSENT_VERSION, hasDetailsConsent, shareLevel } from "@caretook/data/schema";
 import { useSyncExternalStore } from "react";
 import { redirect } from "react-router";
 import { load } from "../core/api";
 import { signInUrl } from "../core/redirect";
 import { rpc } from "../core/rpc";
+import { isNetworkError } from "~/lib/sync/networkError";
 
-// A member's own calendar settings for one group (appointments-2): the
+// A member's own calendar settings for one group: the
 // Calendar & reminders page's reminders and details consent. They live on
 // the server only (`calendars.settings.*`), so the last copy is cached per
 // user and group on the device, and a change made offline is kept as
@@ -17,7 +18,10 @@ import { rpc } from "../core/rpc";
 // account's settings: `saveCalendarSettings` tries at once, and
 // `loadCalendarSettings` (the page's loader, which reruns when the
 // connection is back) sends what's left before reading the server's copy.
-// Sign-out forgets both (`forgetCalendarSettings`).
+// Sign-out forgets both (`forgetCalendarSettings`); when the server ended the
+// session, what's pending is put back for its owner (lib/auth/keptChanges.ts).
+// What outlives a forgetting leaves that alone: a change the server did take
+// may then be sent again (the last write wins).
 
 export type CalendarSettings = ApiOutputs["calendars"]["settings"]["get"];
 
@@ -26,7 +30,13 @@ export type CalendarChange = {
   remindersOn?: boolean;
   reminderLeads?: ReminderLead[];
   detailsConsent?: boolean;
+  /** The wording's version this device showed when the member turned details on. */
+  detailsConsentVersion?: string;
 };
+
+/** The change for the Details switch: agreeing names the wording on screen, turning off needs none. */
+export const detailsConsentChange = (on: boolean): CalendarChange =>
+  on ? { detailsConsent: true, detailsConsentVersion: DETAILS_CONSENT_VERSION } : { detailsConsent: false };
 
 const PREFIX = "caretook:calendar:";
 const PENDING_PREFIX = "caretook:calendar-pending:";
@@ -55,10 +65,14 @@ export const withChange = (settings: CalendarSettings, change: CalendarChange): 
   const next = { ...settings };
   if (change.remindersOn !== undefined) next.remindersOn = change.remindersOn;
   if (change.reminderLeads !== undefined) next.reminderLeads = change.reminderLeads;
-  if (change.detailsConsent !== undefined && change.detailsConsent !== settings.detailsConsent) {
-    next.detailsConsent = change.detailsConsent;
+  const consentChanges =
+    change.detailsConsent !== undefined &&
+    (change.detailsConsent !== settings.detailsConsent || settings.detailsConsentStale);
+  if (consentChanges) {
+    next.detailsConsent = change.detailsConsent ?? false;
     next.detailsConsentAt = null;
     next.detailsConsentVersion = null;
+    next.detailsConsentStale = false;
   }
   next.shareLevel = shareLevel({
     memberConsent: next.detailsConsent,
@@ -71,13 +85,64 @@ export const withChange = (settings: CalendarSettings, change: CalendarChange): 
 export const leftAfterSending = (pending: CalendarChange, sent: CalendarChange): CalendarChange | null => {
   const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
   const left: CalendarChange = { ...pending };
-  for (const field of Object.keys(sent) as (keyof CalendarChange)[])
-    if (same(left[field], sent[field])) delete left[field];
+  if (same(left.remindersOn, sent.remindersOn)) delete left.remindersOn;
+  if (same(left.reminderLeads, sent.reminderLeads)) delete left.reminderLeads;
+  // The consent and its version are one answer: they go together.
+  if (
+    sent.detailsConsent !== undefined &&
+    same(left.detailsConsent, sent.detailsConsent) &&
+    same(left.detailsConsentVersion, sent.detailsConsentVersion)
+  ) {
+    delete left.detailsConsent;
+    delete left.detailsConsentVersion;
+  }
   return Object.keys(left).length ? left : null;
 };
 
-const readCache = (key: string) => readJson<CalendarSettings>(PREFIX + key);
-const readPending = (key: string) => readJson<CalendarChange>(PENDING_PREFIX + key);
+/** `change` without its consent, or null when nothing else is in it. */
+const withoutConsent = (change: CalendarChange): CalendarChange | null => {
+  const { detailsConsent: _consent, detailsConsentVersion: _version, ...rest } = change;
+  return Object.keys(rest).length ? rest : null;
+};
+
+/**
+ * A pending "on" counts only for the wording this app shows now. One saved for
+ * an older wording, or before versions were sent, loses its consent (the
+ * member agrees again); the rest of the change stands.
+ */
+export const withoutOutdatedConsent = (change: CalendarChange): CalendarChange | null =>
+  change.detailsConsent && change.detailsConsentVersion !== DETAILS_CONSENT_VERSION
+    ? withoutConsent(change)
+    : change;
+
+/** A later change on top of what's pending; turning off drops the version of an earlier "on". */
+const mergedChange = (pending: CalendarChange | null, change: CalendarChange): CalendarChange => {
+  const merged = { ...pending, ...change };
+  if (merged.detailsConsent === false) delete merged.detailsConsentVersion;
+  return merged;
+};
+
+/**
+ * A copy cached before the wording changed still says "on": it reads as the
+ * server now would, so the card is the same offline.
+ */
+export const withCurrentConsent = (cached: CalendarSettings): CalendarSettings => {
+  const { detailsConsent, detailsConsentAt: consentAt, detailsConsentVersion: consentVersion } = cached;
+  if (!detailsConsent || !consentVersion || hasDetailsConsent({ consentAt, consentVersion })) return cached;
+  return { ...cached, detailsConsent: false, detailsConsentStale: true, shareLevel: "generic" };
+};
+
+const readCache = (key: string) => {
+  const cached = readJson<CalendarSettings>(PREFIX + key);
+  return cached && withCurrentConsent(cached);
+};
+const readPending = (key: string) => {
+  const stored = readJson<CalendarChange>(PENDING_PREFIX + key);
+  if (!stored) return null;
+  const kept = withoutOutdatedConsent(stored);
+  if (kept !== stored) writeJson(PENDING_PREFIX + key, kept);
+  return kept;
+};
 
 const clearPending = (key: string, sent: CalendarChange) => {
   const pending = readPending(key);
@@ -130,43 +195,77 @@ export const useCalendarSettings = (
     () => initial,
   );
 
-/** fetch fails with a TypeError when there's no connection. */
-const isNetworkError = (e: unknown) => e instanceof TypeError;
 /** A lost session: keep what's pending for after the next sign-in. */
 const isSignedOut = (e: unknown) => e instanceof ORPCError && e.code === "UNAUTHORIZED";
+/** The server has a newer wording than the one this device showed. */
+export const isConsentOutdated = (e: unknown) =>
+  e instanceof ORPCError &&
+  (e.data as { code?: string } | undefined)?.code === "calendarSettingService:consentOutdated";
 
 const cache = (userId: string, groupId: string, settings: CalendarSettings) => {
   writeJson(PREFIX + keyOf(userId, groupId), settings);
   return publish(userId, groupId);
 };
 
+/** How many times `forgetCalendarSettings` has run: what outlives one neither sends, stores nor reads anything more. */
+let forgotten = 0;
+
 /**
  * Change some settings: marked pending at once (and shown, when there's a
  * cached copy), then sent. Resolves `"saved"` when the server has them, or
- * `"pending"` offline (the page's next online load sends them). A refused
- * change (details the owners forbid, say) is dropped and rejects with the
- * API's error.
+ * `"pending"` offline or when the session is lost (the page's next online,
+ * signed-in load sends them). A refused change (details the owners
+ * forbid, say) is dropped and rejects with the API's error.
  */
 export const saveCalendarSettings = async (
   userId: string,
   groupId: string,
   change: CalendarChange,
 ): Promise<"saved" | "pending"> => {
+  const since = forgotten;
   const key = keyOf(userId, groupId);
-  writeJson(PENDING_PREFIX + key, { ...readPending(key), ...change });
+  writeJson(PENDING_PREFIX + key, mergedChange(readPending(key), change));
   publish(userId, groupId);
   try {
-    const saved = await rpc.calendars.settings.update({ groupId, ...change });
-    clearPending(key, change);
-    cache(userId, groupId, saved);
+    const saved = await rpc.calendars.settings.update(
+      { groupId, ...change },
+      { context: { forUser: userId } },
+    );
+    if (since === forgotten) {
+      clearPending(key, change);
+      cache(userId, groupId, saved);
+    }
     return "saved";
   } catch (e) {
-    if (isNetworkError(e)) return "pending";
-    if (!isSignedOut(e)) {
+    if (isNetworkError(e) || isSignedOut(e)) return "pending";
+    if (since === forgotten) {
       clearPending(key, change);
       publish(userId, groupId);
     }
     throw e;
+  }
+};
+
+/**
+ * Send what's pending. A consent to a wording the server has moved past is
+ * dropped, and the rest of the change is still sent. Forgotten meanwhile, it
+ * changes nothing more.
+ */
+const sendPending = async (userId: string, groupId: string, pending: CalendarChange): Promise<void> => {
+  const key = keyOf(userId, groupId);
+  const since = forgotten;
+  try {
+    await rpc.calendars.settings.update({ groupId, ...pending }, { context: { forUser: userId } });
+    if (since === forgotten) clearPending(key, pending);
+  } catch (e) {
+    if (since !== forgotten && e instanceof ORPCError && !isSignedOut(e)) return;
+    if (!isConsentOutdated(e)) throw e;
+    clearPending(key, {
+      detailsConsent: pending.detailsConsent,
+      detailsConsentVersion: pending.detailsConsentVersion,
+    });
+    const rest = withoutConsent(pending);
+    if (rest) await sendPending(userId, groupId, rest);
   }
 };
 
@@ -176,7 +275,8 @@ export type LoadedCalendarSettings = { online: boolean; settings: CalendarSettin
  * The page's settings: what's pending is sent first, then the server's copy
  * is read and cached. Without a connection, the device's copy (cached with
  * pending on top), or null when it has none. A lost session goes to sign-in,
- * and a group the member isn't in is a 404 (`load`).
+ * and a group the member isn't in is a 404 (`load`). Forgotten
+ * meanwhile, it answers with nothing.
  */
 export const loadCalendarSettings = async (
   request: Request,
@@ -184,12 +284,15 @@ export const loadCalendarSettings = async (
   groupId: string,
 ): Promise<LoadedCalendarSettings> => {
   const key = keyOf(userId, groupId);
-  const offline = () => ({ online: false, settings: publish(userId, groupId) });
+  const since = forgotten;
+  const offline = () => ({
+    online: false,
+    settings: since === forgotten ? publish(userId, groupId) : null,
+  });
   const pending = readPending(key);
   if (pending) {
     try {
-      await rpc.calendars.settings.update({ groupId, ...pending });
-      clearPending(key, pending);
+      await sendPending(userId, groupId, pending);
     } catch (e) {
       if (isNetworkError(e)) return offline();
       if (isSignedOut(e)) throw redirect(signInUrl(request));
@@ -197,9 +300,14 @@ export const loadCalendarSettings = async (
       // Refused (details forbidden since, say): drop it and use the server's copy.
       clearPending(key, pending);
     }
+    if (since !== forgotten) return offline();
   }
   try {
-    const settings = await load(request, rpc.calendars.settings.get({ groupId }));
+    const settings = await load(
+      request,
+      rpc.calendars.settings.get({ groupId }, { context: { forUser: userId } }),
+    );
+    if (since !== forgotten) return offline();
     return { online: true, settings: cache(userId, groupId, settings) };
   } catch (e) {
     if (isNetworkError(e)) return offline();
@@ -209,6 +317,7 @@ export const loadCalendarSettings = async (
 
 /** Forget every cached copy and pending change on this device (sign-out). */
 export const forgetCalendarSettings = () => {
+  forgotten++;
   published.clear();
   try {
     for (const key of Object.keys(localStorage))

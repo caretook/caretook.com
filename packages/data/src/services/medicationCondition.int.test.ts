@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { createGroup, createUser, ok } from "../../test/fixtures";
+import { createGroup, createUser, createWorld, ok } from "../../test/fixtures";
 import { medicationConditionId } from "../db/schema";
 import { isError } from "../errors";
 import { medicationConditionService, medicationService, recipientConditionService } from ".";
 
-// What a medication is for (conditions slice 4): writers link and unlink a
+// What a medication is for: writers link and unlink a
 // medication and the recipient's conditions; viewers can't; both ends must
 // be live and in the link's group (another group's is `unauthorized`); a
 // replay lands on the same row; a deleted condition's links leave every
@@ -14,15 +14,7 @@ import { medicationConditionService, medicationService, recipientConditionServic
 const codeOf = (res: unknown) => (isError(res) ? res.code : "ok");
 
 const setup = async () => {
-  const u = {
-    owner: await createUser("owner"),
-    caretaker: await createUser("caretaker"),
-    viewer: await createUser("viewer"),
-  };
-  const { group } = await createGroup(u.owner, [
-    { user: u.caretaker.user, role: "caretaker" },
-    { user: u.viewer.user, role: "viewer" },
-  ]);
+  const { u, group } = await createWorld({ members: ["caretaker", "viewer"] });
   const medication = async (name: string, groupId = group.id, ctx = u.caretaker.ctx) =>
     ok(await medicationService.create(ctx, { groupId, name, schedule: { type: "asNeeded" } }))!;
   const condition = async (name: string, groupId = group.id, ctx = u.caretaker.ctx) =>

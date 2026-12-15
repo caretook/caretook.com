@@ -1,8 +1,12 @@
+import type { Language } from "@caretook/data/language";
 import type { TimedEntry } from "./upcoming";
 
-import { localDate } from "@caretook/data/schema";
-import { dayLabel } from "../core/format";
-import { entryTiming, upcomingOrder } from "./upcoming";
+import { entryTiming, listedDay, upcomingOrderIn } from "./upcoming";
+import { dayLabel } from "@caretook/data/domain";
+import { events } from "@caretook/data/i18n";
+import { dayWords } from "../core/format";
+import { localeFor } from "../i18n/locale";
+import { activeLanguage, textOf } from "../i18n/text";
 
 // Upcoming's and the Past tab's sections, and the timeline's Upcoming block. Pure, so web:unit tests it.
 
@@ -12,19 +16,17 @@ export type UpcomingSection<T> = { key: string; label: string; items: T[] };
 /** The section for items in progress, above every day. */
 export const NOW_KEY = "now";
 
-/**
- * The day an item is listed under: an all-day item's own day (in its own
- * zone, where its day was chosen); a timed one's day where the viewer is.
- */
-const dayOf = (item: TimedEntry, viewerZone: string) => {
-  const zone = item.allDay ? item.timeZone : viewerZone;
-  return { key: localDate(item.occurredAt, zone), zone };
+/** A day's heading in `language`; an explicit `locale` beats it for the date only. */
+const dayLabelIn = (now: Date, locale: string | undefined, language: Language) => {
+  const words = dayWords(language);
+  return (iso: string, zone: string) => dayLabel(iso, zone, now, locale ?? localeFor(language), words);
 };
 
 /**
  * Upcoming, in sections: items in progress first ("Now"), then a section per
  * day, soonest first ("Today", "Tomorrow", "Friday, Nov 27"), all-day items
- * first in their day (`upcomingOrder`). Past items are left out, so as `now`
+ * first in their day, in time order (`upcomingOrderIn`, by the
+ * `listedDay` they're grouped by). Past items are left out, so as `now`
  * moves on, they leave without new rows. A cancelled item is never "Now": it
  * stays in its day, struck through, until it's past.
  */
@@ -33,7 +35,9 @@ export const upcomingSections = <T extends TimedEntry>(
   now: Date,
   viewerZone: string,
   locale?: string,
+  language = activeLanguage(),
 ): UpcomingSection<T>[] => {
+  const labelOf = dayLabelIn(now, locale, language);
   const inProgress: T[] = [];
   const ahead: T[] = [];
   for (const item of items) {
@@ -41,17 +45,22 @@ export const upcomingSections = <T extends TimedEntry>(
     if (timing === "now" && !item.cancelledAt) inProgress.push(item);
     else if (timing !== "past") ahead.push(item);
   }
+  const order = upcomingOrderIn(viewerZone);
   const sections: UpcomingSection<T>[] = [];
   if (inProgress.length > 0) {
-    sections.push({ key: NOW_KEY, label: "Now", items: inProgress.sort(upcomingOrder) });
+    sections.push({
+      key: NOW_KEY,
+      label: textOf(events)("now", { lng: language }),
+      items: inProgress.sort(order),
+    });
   }
   const byDay = new Map<string, UpcomingSection<T>>();
-  for (const item of ahead.sort(upcomingOrder)) {
-    const { key, zone } = dayOf(item, viewerZone);
+  for (const item of ahead.sort(order)) {
+    const { key, zone } = listedDay(item, viewerZone);
     const section = byDay.get(key);
     if (section) section.items.push(item);
     else {
-      const next = { key, label: dayLabel(item.occurredAt, zone, now, locale), items: [item] };
+      const next = { key, label: labelOf(item.occurredAt, zone), items: [item] };
       byDay.set(key, next);
       sections.push(next);
     }
@@ -69,16 +78,18 @@ export const pastSections = <T extends TimedEntry>(
   now: Date,
   viewerZone: string,
   locale?: string,
+  language = activeLanguage(),
 ): UpcomingSection<T>[] => {
+  const labelOf = dayLabelIn(now, locale, language);
   const sections: UpcomingSection<T>[] = [];
   const byDay = new Map<string, UpcomingSection<T>>();
   for (const item of items) {
     if (entryTiming(item, now) !== "past") continue;
-    const { key, zone } = dayOf(item, viewerZone);
+    const { key, zone } = listedDay(item, viewerZone);
     const section = byDay.get(key);
     if (section) section.items.push(item);
     else {
-      const next = { key, label: dayLabel(item.occurredAt, zone, now, locale), items: [item] };
+      const next = { key, label: labelOf(item.occurredAt, zone), items: [item] };
       byDay.set(key, next);
       sections.push(next);
     }

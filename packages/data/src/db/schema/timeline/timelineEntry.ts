@@ -24,10 +24,11 @@ import { appointmentSeriesSchema } from "../appointments/appointmentSeries";
 import { careGroupSchema } from "../care-groups/careGroup";
 import { careRecipientSchema } from "../profiles/careRecipient";
 import { audits, enumCheck, id, timestamps } from "../core/columns";
-import { isStartOfDay } from "../core/entryTiming";
+import { isStartOfDay } from "../../../domain/core/entryTiming";
 import { doseDetailsZSchema, medicationChangeEntryDetailsZSchema } from "../medications/medication";
 import { conditionChangeDetailsZSchema } from "../profiles/conditionChange";
 import { timeZoneZSchema } from "../core/timeZone";
+import { symptomTypeSchema } from "./symptomType";
 import { vitalDetailsZSchema } from "./vitals";
 
 export const TIMELINE_ENTRY_KINDS = [
@@ -128,11 +129,11 @@ export const timelineEntrySchema = pgTable(
     cancelReason: text("cancel_reason"),
     // The event a cancelled one was moved to, in the same group.
     rescheduledTo: uuid("rescheduled_to"),
-    // Written through a member's AI assistant (connectors PRD): the client's
+    // Written through a member's AI assistant: the client's
     // name at write time ("Claude"), kept after a disconnect. Only the
     // server's assistant runner sets it.
     via: text("via"),
-    // A series visit (appointments-2): notes and events only. `series_day` is
+    // A series visit: notes and events only. `series_day` is
     // the local day the rule produced it for; `series_detached` is set when
     // this visit was changed on its own ("Only this visit"), so later series
     // edits leave it as it is. The FK is ON DELETE SET NULL ("series_id") in
@@ -140,6 +141,11 @@ export const timelineEntrySchema = pgTable(
     seriesId: uuid("series_id"),
     seriesDay: date("series_day", { mode: "string" }),
     seriesDetached: boolean("series_detached").notNull().default(false),
+    // A symptom's catalog row: symptomTypeId(group, details.name),
+    // derived by the server on every symptom write (a device's value is only its
+    // local copy). Null for other kinds, and for an old row until the backfill
+    // (`symptomTypeService.backfill`) fills it. `details.name` stays as written.
+    symptomTypeId: uuid("symptom_type_id"),
     ...timestamps,
     ...audits,
   },
@@ -166,6 +172,12 @@ export const timelineEntrySchema = pgTable(
       columns: [t.groupId, t.rescheduledTo],
       foreignColumns: [t.groupId, t.id],
     }),
+    // That FK's check: deleting an entry finds the events pointing at it here,
+    // not by scanning its whole group, so deleting a group's N entries at once
+    // (a group's cascade, staging's reset) is linear, not N².
+    index("timeline_entry_rescheduled_to_idx")
+      .on(t.groupId, t.rescheduledTo)
+      .where(sql`${t.rescheduledTo} IS NOT NULL`),
     // A visit's series, in the same group. Hand-edited to ON DELETE SET NULL
     // ("series_id") in the migration: hard-deleting a series keeps its visits.
     foreignKey({
@@ -178,6 +190,21 @@ export const timelineEntrySchema = pgTable(
     uniqueIndex("timeline_entry_series_day_unique")
       .on(t.seriesId, t.seriesDay)
       .where(sql`${t.deletedAt} IS NULL AND ${t.seriesId} IS NOT NULL`),
+    // A symptom's type, in the same group: never another group's catalog row.
+    foreignKey({
+      name: "timeline_entry_symptom_type_fk",
+      columns: [t.groupId, t.symptomTypeId],
+      foreignColumns: [symptomTypeSchema.groupId, symptomTypeSchema.id],
+    }),
+    // The symptom filter (one group's entries of some types), and the FK's checks.
+    index("timeline_entry_symptom_type_idx")
+      .on(t.groupId, t.symptomTypeId)
+      .where(sql`${t.symptomTypeId} IS NOT NULL`),
+    // The file purge's deleted entries, oldest deletion first: it reads only
+    // the deleted rows, not every entry of every group.
+    index("timeline_entry_deleted_at_idx")
+      .on(t.deletedAt)
+      .where(sql`${t.deletedAt} IS NOT NULL`),
   ],
 );
 
@@ -237,7 +264,7 @@ const notScheduled = {
   seriesDetached: z.literal(false, { error: "Only notes and events repeat" }).optional(),
 };
 
-/** A visit of a series (appointments-2): notes and events. */
+/** A visit of a series: notes and events. */
 const seriesVisitFields = {
   seriesId: z.uuid().nullish(),
   seriesDay: z.iso.date().nullish(),
@@ -390,4 +417,4 @@ export const timelineEntryUpdateZSchema = z.strictObject({
 });
 export type TimelineEntryUpdateInput = z.input<typeof timelineEntryUpdateZSchema>;
 
-export const timelineEntrySelectZSchema = createSelectSchema(timelineEntrySchema);
+export const timelineEntrySelectZSchema = /* @__PURE__ */ createSelectSchema(timelineEntrySchema);

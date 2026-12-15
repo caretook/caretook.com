@@ -1,29 +1,32 @@
 import type { CalendarSettings } from "~/lib/calendars/calendarSettings";
+import { remindSummary } from "~/lib/calendars/remindMe";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import type { Locator } from "vitest/browser";
+
 import { page, userEvent } from "vitest/browser";
 import { apiCalls } from "../../../../../test/api";
-import { found } from "../../../../../test/found";
+import { fixClock, found } from "../../../../../test/found";
+import { getByCss } from "../../../../../test/locators";
 import { TEST_GROUP } from "../../../../../test/fixtures";
 import {
   CARDIOLOGY,
   DENTIST,
   entryUrl,
-  fixClock,
-  itemEl,
   menuItem,
   menuItems,
+  NOW,
   openPlanner,
   PAST_NOTE,
+  rowActions,
 } from "./plannerWorld";
 
-// "Remind me" (appointments-2 slice 8): the ⋯ item before Print on Upcoming,
+// "Remind me": the ⋯ item before Print on Upcoming,
 // the timeline and the entry page, for a writer and a viewer; the sheet for
 // each choice and the line that says what will be sent; offline. The server
 // is the test's stand-in for `calendars.overrides.*`; what it decides (own
 // only, the sweep) is overrides.int.test.ts's. Clock: Wed 2026-11-18, 10:00 AM.
 
-const ACTIONS = 'button[aria-label^="Actions for"]';
 const ENTRY_MENU = 'main header [data-region="actions"] button[aria-label^="Actions for"]';
 const SHEET = () => document.querySelector<HTMLFormElement>("[data-remind-sheet]");
 const SUMMARY = () => document.querySelector<HTMLElement>("[data-remind-summary]")?.textContent ?? "";
@@ -38,6 +41,7 @@ const settings = (v: Partial<CalendarSettings> = {}): CalendarSettings => ({
   detailsConsent: false,
   detailsConsentAt: null,
   detailsConsentVersion: null,
+  detailsConsentStale: false,
   groupAllowsDetails: true,
   shareLevel: "generic",
   feed: { active: false, rotatedAt: null },
@@ -74,19 +78,19 @@ const server = (start: Choice = { mode: "default" }, mine: Partial<CalendarSetti
   return s;
 };
 
-const openMenu = async (button: Element | null | undefined) => {
-  await userEvent.click(button!);
+const openMenu = async (button: Locator) => {
+  await userEvent.click(button);
   await expect.poll(() => menuItems().length).toBeGreaterThan(0);
 };
-const rowMenu = async (id: string) => openMenu(await found(() => itemEl(id)?.querySelector(ACTIONS) ?? null));
+const rowMenu = (id: string) => openMenu(rowActions(id));
 const openSheet = async (id = CARDIOLOGY.id) => {
   await rowMenu(id);
-  await userEvent.click(menuItem("Remind me")!);
+  await userEvent.click(menuItem("Remind me"));
   await found(() => document.querySelector("[data-remind-sheet], [data-remind-offline]"));
 };
 const radio = (name: string) => page.getByRole("radio", { name });
 
-beforeEach(() => fixClock());
+beforeEach(() => fixClock(NOW));
 afterEach(() => vi.useRealTimers());
 
 describe.each(["caretaker", "viewer"] as const)("Remind me, a %s", (role) => {
@@ -103,17 +107,21 @@ describe.each(["caretaker", "viewer"] as const)("Remind me, a %s", (role) => {
     await openPlanner({ role, api: s.api });
     await openSheet();
     await expect.element(radio("Use my settings")).toBeChecked();
-    expect(SUMMARY()).toBe("Email: The evening before, at 18:00 · 1 h before");
+    expect(SUMMARY()).toBe(remindSummary({ mode: "default" }, settings()));
 
     await userEvent.click(radio("No reminders for this one"));
-    expect(SUMMARY()).toBe("No reminders for this one.");
+    expect(SUMMARY()).toBe(remindSummary({ mode: "mute" }, settings()));
     await userEvent.click(page.getByRole("button", { name: "Save" }));
     await expect
       .poll(() => s.calls.of("calendars.overrides.set"))
       .toEqual([{ groupId: TEST_GROUP.id, entryId: CARDIOLOGY.id, choice: { mode: "mute" } }]);
     await expect.poll(SHEET).toBeNull();
   });
+});
 
+// A viewer's own reminders go through the same sheet; the rest is checked once, for a caretaker.
+describe("Remind me, the sheet", () => {
+  const role = "caretaker" as const;
   test("Also remind me adds leads to the settings (up to three) and saves them", async () => {
     const s = server();
     await openPlanner({ role, api: s.api });
@@ -122,7 +130,7 @@ describe.each(["caretaker", "viewer"] as const)("Remind me, a %s", (role) => {
     expect(document.querySelector("[data-remind-leads]")).not.toBeNull();
     await expect.element(page.getByRole("button", { name: "Save" })).toBeDisabled();
     await userEvent.click(page.getByRole("checkbox", { name: "30 min before" }));
-    expect(SUMMARY()).toBe("Email: The evening before, at 18:00 · 1 h before · 30 min before");
+    expect(SUMMARY()).toBe(remindSummary({ mode: "extra", leads: [30] }, settings()));
     await userEvent.click(page.getByRole("button", { name: "Save" }));
     await expect
       .poll(() => s.calls.of("calendars.overrides.set"))
@@ -145,7 +153,7 @@ describe.each(["caretaker", "viewer"] as const)("Remind me, a %s", (role) => {
   test("says reminders are off when the member's are", async () => {
     await openPlanner({ role, api: server({ mode: "default" }, { remindersOn: false }).api });
     await openSheet();
-    expect(SUMMARY()).toContain("Your reminder emails are off");
+    expect(SUMMARY()).toBe(remindSummary({ mode: "default" }, settings({ remindersOn: false })));
   });
 
   test("offline, says it needs a connection", async () => {
@@ -153,7 +161,7 @@ describe.each(["caretaker", "viewer"] as const)("Remind me, a %s", (role) => {
     s.online = false;
     await openPlanner({ role, api: s.api });
     await openSheet();
-    await expect.element(page.getByText(/Needs a connection/)).toBeVisible();
+    await expect.element(getByCss("[data-remind-offline]")).toBeVisible();
     expect(SHEET()).toBeNull();
   });
 });
@@ -167,13 +175,13 @@ describe("Remind me elsewhere", () => {
 
   test("is not on a note's entry page menu", async () => {
     await openPlanner({ url: entryUrl(PAST_NOTE.id), api: server().api });
-    await openMenu(await found(() => document.querySelector(ENTRY_MENU)));
+    await openMenu(getByCss(ENTRY_MENU));
     expect(menuItems()).not.toContain("Remind me");
   });
 
   test("is on the entry page's menu, before Print", async () => {
     await openPlanner({ url: entryUrl(CARDIOLOGY.id), api: server().api });
-    await openMenu(await found(() => document.querySelector(ENTRY_MENU)));
+    await openMenu(getByCss(ENTRY_MENU));
     const items = menuItems();
     expect(items.indexOf("Remind me")).toBe(items.indexOf("Print") - 1);
   });

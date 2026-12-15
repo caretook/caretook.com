@@ -20,6 +20,14 @@ export const parseSignInMethod = (value: string | null | undefined): SignInMetho
     : "password";
 };
 
+/** Why sign-in starts over from the second step: its 10 minutes, or its tries, ran out. */
+export const TWO_FACTOR_ENDS = ["expired", "tries"] as const;
+export type TwoFactorEnd = (typeof TWO_FACTOR_ENDS)[number];
+
+/** `?reason=two-factor-<end>` on /sign-in; null for any other reason. */
+export const parseTwoFactorEnd = (reason: string | null | undefined): TwoFactorEnd | null =>
+  TWO_FACTOR_ENDS.find((end) => reason === `two-factor-${end}`) ?? null;
+
 /** Only a path other than /app's default is carried, to keep links short. */
 const nextParam = (to: string | null | undefined) => {
   const next = safeRedirect(to);
@@ -29,11 +37,19 @@ const nextParam = (to: string | null | undefined) => {
 export const accountUrls = {
   signIn: (method: SignInMethod = "password", redirectTo?: string | null) =>
     `/sign-in${searchString({ with: method === "password" ? undefined : method, redirectTo: nextParam(redirectTo) })}`,
+  /** The second step, the authenticator's code (the server sends an emailed link's sign-in here too). */
+  twoFactor: (redirectTo?: string | null) =>
+    `/sign-in${searchString({ step: "two-factor", redirectTo: nextParam(redirectTo) })}`,
+  /** Back to the password form when the second step has ended. */
+  twoFactorEnded: (end: TwoFactorEnd, redirectTo?: string | null) =>
+    `/sign-in${searchString({ reason: `two-factor-${end}`, redirectTo: nextParam(redirectTo) })}`,
   /** Where an expired or used magic link lands (Better Auth adds `error=`). */
   magicLinkError: () => "/sign-in?with=email&expired=1",
   resetPassword: () => "/reset-password",
   /** An invite link's page (the token is base64url, so it needs no escaping). */
   invite: (token: string) => `/invite/${encodeURIComponent(token)}`,
+  /** The same page right after signing up on it; only the URL differs (B-666). */
+  inviteSignedUp: (token: string) => `/invite/${encodeURIComponent(token)}?signedUp=1`,
   /** A staff access code's page (`/join/CARE-…`): an account and a new care group. */
   join: (code: string) => `/join/${encodeURIComponent(code)}`,
   verifyEmail: (email?: string | null, next?: string | null) =>

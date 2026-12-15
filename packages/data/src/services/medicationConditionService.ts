@@ -8,8 +8,9 @@ import { medicationConditionId, medicationConditionLinkZSchema } from "../db/sch
 import { isError, newError } from "../errors";
 import { medicationConditionModel, medicationModel, recipientConditionModel } from "../models";
 import { rejectError } from "../permissions";
+import { invalid } from "./invalid";
 
-// What a medication is for (conditions slice 4): links between a medication
+// What a medication is for: links between a medication
 // and the recipient's conditions. Write through here: this is where both
 // ends are checked (a live medication and a live condition, both in the
 // link's group).
@@ -19,14 +20,7 @@ import { rejectError } from "../permissions";
 // A deleted condition's (or medication's) links stay in place, and the
 // reads here leave them out.
 
-export const serviceName = "medicationCondition";
 export const schemaName = medicationConditionModel.schemaName;
-
-const invalid = (error: z.ZodError) =>
-  newError({
-    code: "medicationConditionService:invalid",
-    meta: { issues: error.issues.map(({ path, message }) => ({ path: path.join("."), message })) },
-  });
 
 const medicationNotFound = () => newError({ code: "medicationConditionService:medicationNotFound" });
 const conditionNotFound = () => newError({ code: "medicationConditionService:conditionNotFound" });
@@ -123,7 +117,7 @@ export const listForCondition = (ctx: ServiceContext, conditionId: string) =>
 export const link = (ctx: ServiceContext, input: MedicationConditionLinkInput) =>
   withTransaction(async (tx) => {
     const parsed = medicationConditionLinkZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("medicationConditionService:invalid", parsed.error);
     const { groupId, medicationId, conditionId } = parsed.data;
     const id = medicationConditionId(medicationId, conditionId);
 
@@ -175,7 +169,7 @@ export type SetMedicationConditionsInput = z.input<typeof setZSchema>;
 export const setMedicationConditions = (ctx: ServiceContext, input: SetMedicationConditionsInput) =>
   withTransaction(async (tx) => {
     const parsed = setZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("medicationConditionService:invalid", parsed.error);
     const { medicationId } = parsed.data;
     const wanted = new Set(parsed.data.conditionIds.map((id) => id.toLowerCase()));
 

@@ -1,18 +1,25 @@
 # Deploy (hosting slice 5): a push to `staging` deploys staging, a push to
 # `main` deploys production. Vercel's own Git deploys are off
-# (apps/web/vercel.json), so this is the only way code goes live. In order:
-# env check → migrate → roles SQL → PowerSync sync config → Vercel
-# (pull, build, deploy --prod) → smoke. A failed step stops the run, and the
-# previous deploy stays live; GitHub emails the pusher.
+# (apps/web/vercel.json), so this is the only way the app's code goes live. A
+# push that changes only apps/docs skips it: Vercel publishes the help site by
+# itself (apps/docs/vercel.json). In order:
+# env check → Vercel pull and build → migrate → roles SQL → PowerSync sync
+# config → note the live deployment → Vercel deploy --prod → promote → smoke.
+# A build failure stops the run before the database changes. A failed step
+# stops the run, and the previous deploy stays live; a failed promote or smoke
+# rolls the domain back to the deployment noted. GitHub emails the pusher.
 #
 # Secrets (GitHub environment secrets, set in both `staging` and `production`):
 #   APP_URL, BETTER_AUTH_SECRET, BETTER_AUTH_URL, DATABASE_URL, POWERSYNC_URL,
 #   VITE_POWERSYNC_URL, MAIL_SENDER, RESEND_API_KEY, MAIL_FROM, SUPPORT_EMAIL,
 #   CRON_SECRET, INVITE_LINK_KEY, RESEND_WEBHOOK_SECRET,
 #   CLIENT_IP_HEADER (x-vercel-forwarded-for)
+#   HEALTH_SECRET (optional: the health check's bearer; unset, it answers 503)
 #   NATIVE_APP_ORIGINS (optional: unset until the native app ships, then 1)
 #   BETTER_AUTH_SECRETS (optional: versioned secrets, from the first rotation of
 #     BETTER_AUTH_SECRET on; ops/runbook.md, Rotation)
+#   BLOB_READ_WRITE_TOKEN, FILES_KMS_KEY_ARN, FILES_AWS_ROLE_ARN (optional, all
+#     or none: documents storage; ops/runbook.md, Documents storage)
 #   MAIL_ALLOWLIST, SEED_USER_PASSWORD (staging only)
 #   MIGRATIONS_DATABASE_URL (the migrations role's direct URL; only here)
 #   VERCEL_TOKEN, POWERSYNC_ADMIN_TOKEN (CI only)
@@ -26,6 +33,8 @@ on:
     branches:
       - staging
       - main
+    paths-ignore:
+      - apps/docs/**
 
 permissions:
   contents: read
@@ -57,6 +66,16 @@ jobs:
       - id: setup
         uses: ./.github/actions/setup
 
+      # The Vercel and PowerSync CLIs, pinned in tools/deploy/package.json and
+      # installed from its own lockfile; their bin folder goes on the PATH, so
+      # the steps run them from the repo root (`pnpm exec` would run them in
+      # tools/deploy, where Vercel finds no project).
+      - id: deploy-tools
+        name: Deploy tools
+        run: |
+          pnpm --dir tools/deploy install --frozen-lockfile
+          echo "$GITHUB_WORKSPACE/tools/deploy/node_modules/.bin" >> "$GITHUB_PATH"
+
       - id: env
         name: Check the environment
         env:
@@ -74,13 +93,30 @@ jobs:
           MAIL_ALLOWLIST: ${{ secrets.MAIL_ALLOWLIST }}
           SUPPORT_EMAIL: ${{ secrets.SUPPORT_EMAIL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          HEALTH_SECRET: ${{ secrets.HEALTH_SECRET }}
           INVITE_LINK_KEY: ${{ secrets.INVITE_LINK_KEY }}
           RESEND_WEBHOOK_SECRET: ${{ secrets.RESEND_WEBHOOK_SECRET }}
           SEED_USER_PASSWORD: ${{ secrets.SEED_USER_PASSWORD }}
           CLIENT_IP_HEADER: ${{ secrets.CLIENT_IP_HEADER }}
           NATIVE_APP_ORIGINS: ${{ secrets.NATIVE_APP_ORIGINS }}
           BETTER_AUTH_SECRETS: ${{ secrets.BETTER_AUTH_SECRETS }}
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+          FILES_KMS_KEY_ARN: ${{ secrets.FILES_KMS_KEY_ARN }}
+          FILES_AWS_ROLE_ARN: ${{ secrets.FILES_AWS_ROLE_ARN }}
         run: pnpm deploy:env "$DEPLOY_TARGET"
+
+      # Each environment is its own Vercel project, so both deploy --prod.
+      - id: vercel-pull
+        name: Vercel pull
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
+
+      - id: vercel-build
+        name: Vercel build
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: vercel build --prod --token="$VERCEL_TOKEN"
 
       - id: migrate
         name: Migrate (the migrations role)
@@ -108,26 +144,73 @@ jobs:
           dir="$RUNNER_TEMP/powersync"
           mkdir -p "$dir"
           cp powersync/sync-config.yaml "$dir/"
-          pnpm dlx "$POWERSYNC_CLI" deploy sync-config --directory "$dir" --instance-id "$POWERSYNC_INSTANCE_ID"
+          powersync deploy sync-config --directory "$dir" --instance-id "$POWERSYNC_INSTANCE_ID"
 
-      # Each environment is its own Vercel project, so both deploy --prod.
-      - id: vercel-pull
-        name: Vercel pull
+      # The deployment the domain answers with now: the one a rollback returns
+      # to. None on the first deploy (the domain points nowhere yet: the CLI
+      # fails with its 404 message, "Can't find the deployment"), with a
+      # warning: a failure after that deploy has nothing to roll back to. Any
+      # other inspect failure (a bad token, the network, the team scope) fails
+      # here, before deploying, rather than deploy with no rollback target.
+      # Inspect, promote and rollback name a deployment, not the linked project,
+      # so they need the team as --scope: without it the CLI looks in the
+      # token's default scope and fails "Not authorized" (B-2054).
+      - id: vercel-current
+        name: Vercel's live deployment
         env:
+          APP_URL: ${{ secrets.APP_URL }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-        run: pnpm dlx "$VERCEL_CLI" pull --yes --environment=production --token="$VERCEL_TOKEN"
-
-      - id: vercel-build
-        name: Vercel build
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-        run: pnpm dlx "$VERCEL_CLI" build --prod --token="$VERCEL_TOKEN"
+        run: |
+          id=""
+          err=$(mktemp)
+          if live=$(vercel inspect "$APP_URL" --format=json --scope "$VERCEL_ORG_ID" --token="$VERCEL_TOKEN" 2>"$err"); then
+            id=$(jq -r '.id // ""' <<<"$live")
+          elif ! grep -q "Can't find the deployment" "$err"; then
+            cat "$err" >&2
+            echo "::error::vercel inspect failed: the live deployment to roll back to can't be read, so nothing was deployed."
+            exit 1
+          fi
+          cat "$err" >&2
+          if [ -z "$id" ]; then
+            echo "::warning::No live deployment found: a failure after the deploy has nothing to roll back to."
+          fi
+          echo "id=$id" >> "$GITHUB_OUTPUT"
 
       - id: vercel-deploy
         name: Vercel deploy
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-        run: pnpm dlx "$VERCEL_CLI" deploy --prebuilt --prod --token="$VERCEL_TOKEN"
+        run: |
+          url=$(vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN")
+          if [ -z "$url" ]; then
+            echo "::error::vercel deploy printed no URL."
+            exit 1
+          fi
+          echo "Deployed $url"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      # The URL the deploy printed is promoted explicitly: a rollback turns off
+      # Vercel's automatic domain assignment, so without this the next deploy
+      # would leave the old one live. With the assignment on, deploy --prod has
+      # already moved the domain and the promote answers a 409, "already the
+      # current production deployment": that one answer is the state wanted, so
+      # it passes (B-2059). Any other failure is fatal. Its own step, so a failed
+      # promote (deploy --prod may have moved the domain) still rolls back.
+      - id: vercel-promote
+        name: Vercel promote
+        env:
+          DEPLOY_URL: ${{ steps.vercel-deploy.outputs.url }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          err=$(mktemp)
+          status=0
+          vercel promote "$DEPLOY_URL" --yes --scope "$VERCEL_ORG_ID" --token="$VERCEL_TOKEN" 2>"$err" || status=$?
+          cat "$err" >&2
+          if [ "$status" -ne 0 ] && grep -qE "The provided deploymentId \(dpl_[A-Za-z0-9]+\) is already the current production deployment\. \(409\)" "$err"; then
+            echo "The deploy already moved the domain: nothing to promote."
+            status=0
+          fi
+          exit "$status"
 
       - id: smoke
         name: Smoke check
@@ -135,3 +218,21 @@ jobs:
           APP_URL: ${{ secrets.APP_URL }}
           POWERSYNC_URL: ${{ secrets.POWERSYNC_URL }}
         run: pnpm deploy:smoke "$DEPLOY_TARGET"
+
+      # A step after a successful deploy failed (promote or smoke): put the
+      # domain back on the deployment that was live before it. The CLI needs
+      # it named: a bare `vercel rollback` only reports the rollback status.
+      # The migration stays applied; the job still fails.
+      - id: rollback
+        name: Roll back
+        if: failure() && steps.vercel-deploy.outcome == 'success'
+        env:
+          ROLLBACK_TO: ${{ steps.vercel-current.outputs.id }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          if [ -z "$ROLLBACK_TO" ]; then
+            echo "::error::No deployment was live before this one: nothing to roll back to."
+            exit 1
+          fi
+          vercel rollback "$ROLLBACK_TO" --yes --scope "$VERCEL_ORG_ID" --token="$VERCEL_TOKEN"
+          exit 1

@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { and, asc, eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
-import { createGroup, createUser, ok, system, typeParagraph } from "../../test/fixtures";
+import { createWorld, ok, system, typeParagraph } from "../../test/fixtures";
 import { getDb, withTransaction } from "../db";
 import { medicationChangeId, medicationSchema, timelineEntrySchema } from "../db/schema";
 import { isError, newError } from "../errors";
@@ -23,19 +23,7 @@ const issuesOf = (res: unknown) =>
     : [];
 
 const setup = async () => {
-  const u = {
-    owner: await createUser("owner"),
-    admin: await createUser("admin"),
-    caretaker: await createUser("caretaker"),
-    viewer: await createUser("viewer"),
-    outsider: await createUser("outsider"),
-    staff: await createUser("staff", "admin"),
-  };
-  const { group, recipient } = await createGroup(u.owner, [
-    { user: u.admin.user, role: "admin" },
-    { user: u.caretaker.user, role: "caretaker" },
-    { user: u.viewer.user, role: "viewer" },
-  ]);
+  const { u, group, recipient } = await createWorld({ extras: ["outsider", "staff"] });
   const input = (overrides: Partial<MedicationCreateInput> = {}): MedicationCreateInput => ({
     groupId: group.id,
     name: "Lisinopril",
@@ -459,6 +447,14 @@ describe("medicationService: change entries", () => {
     expect(page.data.map((e) => e.id)).toEqual([changes[0]!.id]);
   });
 
+  it("puts the server-only via on the 'started' entry, and none without it", async () => {
+    const { u, input, changesOf } = await setup();
+    const viaClaude = ok(await medicationService.create(u.caretaker.ctx, input(), { via: "Claude" }))!;
+    const plain = ok(await medicationService.create(u.caretaker.ctx, input({ name: "Metformin" })))!;
+    expect((await changesOf(viaClaude.id)).map((c) => c.via)).toEqual(["Claude"]);
+    expect((await changesOf(plain.id)).map((c) => c.via)).toEqual([null]);
+  });
+
   it("derives the id from the time of the save when the caller gives none", async () => {
     const { changesOf, addMedication } = await setup();
     const before = Date.now();
@@ -488,6 +484,45 @@ describe("medicationService: change entries", () => {
         after: { dose: "2 tablets" },
       },
     });
+  });
+
+  it("saves an interval schedule through the service with one 'changed' entry; saving it unchanged writes none", async () => {
+    const { u, addMedication, changesOf } = await setup();
+    const medication = await addMedication({ name: "Morphine oral solution", strength: "10 mg/5 mL" });
+    const interval = {
+      type: "interval" as const,
+      everyMinutes: 240,
+      from: "given" as const,
+      startsAt: "2026-11-18T14:00:00-08:00",
+    };
+    const changedAt = "2026-11-18T09:00:00.000Z";
+    const saved = ok(
+      await medicationService.update(u.caretaker.ctx, medication.id, { schedule: interval }, { changedAt }),
+    );
+    // Stored in minutes, the first dose as UTC.
+    expect(saved?.schedule).toEqual({ ...interval, startsAt: "2026-11-18T22:00:00.000Z" });
+    const changes = await changesOf(medication.id);
+    expect(changes.map((c) => (c.details as MedicationChangeDetails).change).sort()).toEqual([
+      "changed",
+      "started",
+    ]);
+    expect(changes.find((c) => c.id === medicationChangeId(medication.id, changedAt))?.details).toMatchObject(
+      {
+        change: "changed",
+        fields: ["schedule"],
+      },
+    );
+
+    // The same rule again (its first dose in another offset) is no change.
+    ok(
+      await medicationService.update(
+        u.caretaker.ctx,
+        medication.id,
+        { schedule: { ...interval, startsAt: "2026-11-18T22:00:00Z" } },
+        { changedAt: "2026-11-18T10:00:00.000Z" },
+      ),
+    );
+    expect(await changesOf(medication.id)).toHaveLength(2);
   });
 
   it("writes one 'stopped' entry on discontinue and one 'resumed' on restart", async () => {
@@ -662,14 +697,14 @@ describe("medicationService: change entries", () => {
         details: { medicationId: medication.id, change: "resumed" },
       }),
     );
-    expect(uploaded).toMatchObject({
+    expect(uploaded.row).toMatchObject({
       id: started!.id,
       details: { change: "started" },
       timeZone: "America/Los_Angeles",
     });
 
     expect(codeOf(await timelineEntryService.remove(u.viewer.ctx, started!.id))).toBe(
-      "timelineEntryService:notFound",
+      "permissions:unauthorized",
     );
     ok(await timelineEntryService.remove(u.caretaker.ctx, started!.id));
     expect((await changesOf(medication.id))[0]?.deletedAt).not.toBeNull();
@@ -763,7 +798,7 @@ describe("timelineEntryService: doses", () => {
 
     expect(ok(await timelineEntryService.getById(u.viewer.ctx, dose.id))).toMatchObject({ id: dose.id });
     expect((await changesOf(medication.id)).every((c) => c.deletedAt === null)).toBe(true);
-    // A replayed upload of a dose logged before the delete still lands.
+    // A replayed upload of a dose logged before the delete is still accepted, and changes nothing.
     expect(
       ok(
         await timelineEntryService.upsert(u.caretaker.ctx, {
@@ -775,7 +810,7 @@ describe("timelineEntryService: doses", () => {
           details: { medicationId: medication.id, status: "skipped" },
         }),
       ),
-    ).toMatchObject({ details: { status: "skipped" } });
+    ).toMatchObject({ created: false, row: { details: { status: "given" } } });
   });
 });
 

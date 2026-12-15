@@ -1,40 +1,56 @@
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import type { TitleState } from "./entryPage";
 import type { LiveEntry } from "./useLiveEntry";
 
+import { entryPage } from "@caretook/data/i18n";
+import { canHaveNoteDocument } from "@caretook/data/schema";
 import { useState } from "react";
-import { useNavigate } from "react-router";
 import {
   CancelEventDialog,
   EntryActions,
   SeriesScopeDialog,
+  useEntryRemoval,
   useEventReschedule,
   useRemindMe,
   useSeriesScope,
 } from "~/components/entry";
-import { ConfirmDialog, ViaTag } from "~/components/ui";
+import { QuickTags } from "~/components/tags";
+import { Message, ViaTag } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { isUpcoming } from "~/lib/appointments/upcoming";
 import { canRemind } from "~/lib/calendars/remindMe";
 import { canReschedule } from "~/lib/appointments/eventReschedule";
 import { asksScope } from "~/lib/appointments/seriesScope";
-import { KIND_META } from "~/lib/timeline/entryDisplay";
+import { useNow } from "~/lib/live-notes/editors.sync";
+import { useText } from "~/lib/i18n/useText";
+import { useVisitPrep } from "~/components/visitPrep";
+import { EntryFiles } from "./EntryFiles";
 import { EntryHeader, EntryTime } from "./EntryHeader";
+import { EntryPeopleSections } from "./EntryPeopleSections";
 import { EntryPlaceRow } from "./EntryPlaceRow";
+import { EntryProvidersSection } from "./EntryProvidersSection";
+import { usePeopleSheet } from "./people/usePeopleSheet";
 import { EntryRepeat } from "./EntryRepeat";
 import { EntryTimeChip } from "./EntryTimeChip";
 import { EntryTitleRegion } from "./EntryTitleRegion";
-import { EntryWithRow } from "./EntryWithRow";
 import { PeriodSuggestionChip } from "./PeriodSuggestionChip";
 import { ShareButton } from "./ShareButton";
 
+/** Re-check every minute whether the event has ended. */
+const TICK_MS = 60_000;
+
 /**
  * The entry page's header, filled from its live entry: the title, when it
- * happened (a chip for writers), who's writing, and, once there's an entry to
- * link to, Share and the ⋯ menu (for writers, an event's Reschedule, its
- * Cancel or Undo cancel, then Print and Delete, each confirmed but Undo; for
- * viewers, Print);
- * who it was with (providers); for writers on an event that says the
- * recipient moved, a care period to start; and, for events, where it is.
+ * happened (a chip for who may change it), who's writing, and, once there's an entry to
+ * link to, Share and the ⋯ menu (for writers, Add people (the People sheet,
+ * a draft's menu too), an upcoming event's Prepare for this visit (not on a
+ * cancelled or rescheduled one), an event's Reschedule, its Cancel or Undo
+ * cancel, then Print and Delete (at once, back to where it was opened from,
+ * with the toast's Undo: `useEntryRemoval`); for viewers, Print);
+ * for events, where it is; its tags (`QuickTags`); for writers on an event
+ * that says the recipient moved, a care period to start; then who's on it, a
+ * section each: Providers, Caretakers and (events) Roles, with the roles an
+ * event still to come needs.
  * On an upcoming series visit, the ⋯ menu's Edit, Reschedule, Cancel and
  * Delete, and a title, time or place typed here, ask Only this visit or
  * This and later visits first.
@@ -44,6 +60,7 @@ export function EntryPageHeader({
   groupId,
   heading,
   title,
+  titleInput,
   pickDay,
   onPickTitle,
   editors,
@@ -52,25 +69,58 @@ export function EntryPageHeader({
   groupId: string;
   heading: string;
   title: TitleState;
+  /** The title input, for the page to focus too. */
+  titleInput: RefObject<HTMLInputElement | null>;
   /** Open the time chip first (`?when=pick`). */
   pickDay: boolean;
   /** A suggested title was chosen. */
   onPickTitle: (title: string) => void;
   editors: ReactNode;
 }) {
-  const { entry, canWrite, deleted, stored } = live;
-  const noun = KIND_META[entry.kind].label.toLowerCase();
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const { entry, canWrite, canEditFields, canSetUp, deleted, stored } = live;
+  const now = useNow(TICK_MS);
+  const t = useText(entryPage);
+  const removal = useEntryRemoval();
   const [confirmCancel, setConfirmCancel] = useState(false);
-  const rescheduling = useEventReschedule(groupId, canWrite && entry.kind === "event");
+  const rescheduling = useEventReschedule(groupId, canSetUp && entry.kind === "event");
   const remind = useRemindMe(groupId);
-  const scope = useSeriesScope(canWrite && !!entry.seriesId);
-  const navigate = useNavigate();
+  const scope = useSeriesScope(canSetUp && !!entry.seriesId);
   // The title being typed counts for suggestions until it's saved (or someone else renames it).
   const [typed, setTyped] = useState<{ text: string; over: string | null } | null>(null);
   const currentTitle = typed && typed.over === entry.title ? typed.text : entry.title;
   const schedule = { occurredAt: entry.occurredAt, endsAt: entry.endsAt, allDay: entry.allDay };
   const liveKind = entry.kind === "event" || entry.kind === "note" ? entry.kind : null;
+  // Off the page once (the role changed), the time chip has had its arrival: it comes back closed.
+  const [asksDay, setAsksDay] = useState(pickDay);
+  if (asksDay && !canEditFields) setAsksDay(false);
+
+  const people = {
+    entry: {
+      id: entry.id,
+      kind: entry.kind,
+      createdBy: entry.createdBy,
+      seriesId: entry.seriesId,
+      seriesDetached: entry.seriesDetached,
+    },
+    ensureStored: live.ensureStored,
+    needs: entry.kind === "event" && !entry.cancelledAt && isUpcoming(entry, new Date(now)),
+  };
+  const pending = {
+    ids: live.pendingProviders,
+    onDrop: live.dropProvider,
+    onRestore: live.restoreProvider,
+  };
+  const peopleSheet = usePeopleSheet({ ...people, pending });
+  const canAddPeople = canSetUp && !deleted && canHaveNoteDocument(entry.kind);
+  const canPrepare =
+    canSetUp &&
+    stored &&
+    !deleted &&
+    entry.kind === "event" &&
+    !entry.cancelledAt &&
+    !entry.rescheduledTo &&
+    isUpcoming(entry, new Date(now));
+  const prep = useVisitPrep(groupId, canPrepare);
 
   return (
     <>
@@ -84,42 +134,50 @@ export function EntryPageHeader({
             kind={entry.kind}
             title={entry.title}
             groupId={groupId}
+            inputRef={titleInput}
             onCommit={live.commitTitle}
             onPick={onPickTitle}
             onTextChange={(text) => setTyped({ text, over: entry.title })}
           />
         }
         time={
-          canWrite && !deleted && liveKind ? (
+          canEditFields && !deleted && liveKind ? (
             <EntryTimeChip
               key={live.editRevision}
               kind={liveKind}
               schedule={schedule}
               timeZone={entry.timeZone}
-              pickDay={pickDay}
+              // Once saved it's had its day: a chip that comes back doesn't open by itself.
+              pickDay={asksDay && !stored}
+              // A new event's day picked first: a title is what saves it (B-692).
+              onFirstDayPick={() => titleInput.current?.focus()}
               onChange={live.changeSchedule}
             />
           ) : (
             <>
               <EntryTime {...schedule} timeZone={entry.timeZone} />
-              {!canWrite && " · You can view this"}
+              {!canWrite && ` · ${t("viewOnly")}`}
             </>
           )
         }
         actions={
-          stored && (
+          // A draft's menu is Add people alone: the People sheet saves it first.
+          (stored || canAddPeople) && (
             <>
-              <ShareButton title={heading} path={appUrls.entry(groupId, entry.id)} />
+              {stored && <ShareButton title={heading} path={appUrls.entry(groupId, entry.id)} />}
               <EntryActions
                 kind={entry.kind}
-                label={`Actions for this ${noun}`}
+                entry={stored ? { id: entry.id, createdBy: entry.createdBy, label: heading } : undefined}
+                label={t(entry.kind === "event" ? "actionsLabel.event" : "actionsLabel.note")}
+                onAddPeople={canAddPeople ? peopleSheet.open : undefined}
+                onPrepare={canPrepare ? () => prep.ask({ id: entry.id, title: entry.title }) : undefined}
                 onEdit={
-                  canWrite && asksScope(entry, new Date())
+                  stored && canSetUp && asksScope(entry, new Date())
                     ? () => scope.ask(entry, "edit", { only: live.onlyThisVisit })
                     : undefined
                 }
                 cancel={
-                  canWrite && entry.kind === "event"
+                  stored && canSetUp && entry.kind === "event"
                     ? {
                         cancelled: !!entry.cancelledAt,
                         onCancel: () => scope.ask(entry, "cancel", { only: () => setConfirmCancel(true) }),
@@ -131,20 +189,23 @@ export function EntryPageHeader({
                     : undefined
                 }
                 onRemind={
-                  canRemind(entry, new Date())
+                  stored && canRemind(entry, new Date())
                     ? () => remind.ask({ id: entry.id, title: heading })
                     : undefined
                 }
-                // Everyone can print; only writers delete.
-                onPrint={() => window.print()}
+                // Everyone can print; writers delete any entry, an Easy helper their own.
+                onPrint={stored ? () => window.print() : undefined}
                 onDelete={
-                  canWrite
-                    ? () =>
+                  stored && canWrite
+                    ? () => {
+                        const only = () => void live.leaveAfter(removal.remove(entry));
+                        const removeLater = () =>
+                          scope.later(entry, { action: "delete" }, { only }).then((res) => res.ok);
                         scope.ask(entry, "delete", {
-                          only: () => setConfirmDelete(true),
-                          onlyChosen: () => void live.remove(),
-                          done: () => void navigate(appUrls.timeline(groupId)),
-                        })
+                          only,
+                          later: () => void live.leaveAfter(removeLater()),
+                        });
+                      }
                     : undefined
                 }
               />
@@ -154,21 +215,40 @@ export function EntryPageHeader({
         editors={editors}
         via={entry.via && <ViaTag via={entry.via} />}
         repeat={<EntryRepeat live={live} />}
-        with={
-          !deleted && (
-            <EntryWithRow
-              entryId={entry.id}
-              groupId={groupId}
-              canWrite={canWrite}
-              title={currentTitle}
-              ensureStored={live.ensureStored}
-              pending={live.pendingProviders}
-              onDropPending={live.dropProvider}
+        // Tags: every chip for every role, plain; whoever may tag it does so from the ⋯ menu's Manage tags.
+        tags={
+          !deleted &&
+          stored && (
+            <QuickTags
+              target="entry"
+              recordId={entry.id}
+              label={heading}
+              createdBy={entry.createdBy}
+              max={null}
+              readOnly
             />
           )
         }
+        sections={
+          !deleted && (
+            <>
+              {peopleSheet.element}
+              <EntryProvidersSection
+                {...people}
+                groupId={groupId}
+                canWrite={canSetUp}
+                title={currentTitle}
+                pending={pending}
+              />
+              <EntryPeopleSections {...people} pending={pending} />
+              {stored && canHaveNoteDocument(entry.kind) && (
+                <EntryFiles entryId={entry.id} canAdd={live.canWriteText} />
+              )}
+            </>
+          )
+        }
         suggestion={
-          canWrite &&
+          canSetUp &&
           !deleted &&
           stored &&
           entry.kind === "event" &&
@@ -189,21 +269,11 @@ export function EntryPageHeader({
               key={live.editRevision}
               entryId={entry.id}
               place={entry.place}
-              canWrite={canWrite}
+              canWrite={canEditFields}
               onCommit={live.commitPlace}
             />
           )
         }
-      />
-      <ConfirmDialog
-        open={confirmDelete}
-        title={`Delete this ${noun}?`}
-        confirmLabel="Delete"
-        onConfirm={() => {
-          setConfirmDelete(false);
-          void live.remove();
-        }}
-        onClose={() => setConfirmDelete(false)}
       />
       <CancelEventDialog
         open={confirmCancel}
@@ -214,6 +284,7 @@ export function EntryPageHeader({
         onClose={() => setConfirmCancel(false)}
       />
       {rescheduling.sheet}
+      {prep.sheet}
       {remind.sheet}
       {scope.element}
       <SeriesScopeDialog
@@ -222,11 +293,7 @@ export function EntryPageHeader({
         onChoose={live.chooseScope}
         onClose={() => live.chooseScope(null)}
       />
-      {scope.error && (
-        <p role="alert" className="text-error text-sm">
-          {scope.error}
-        </p>
-      )}
+      {(scope.error ?? removal.error) && <Message tone="error">{scope.error ?? removal.error}</Message>}
     </>
   );
 }

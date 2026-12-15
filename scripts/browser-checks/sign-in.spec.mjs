@@ -1,13 +1,13 @@
 // Sign-in can't be submitted twice (B-1): the button stays disabled, showing
-// "Signing in…", from submit until /app renders, and a wrong password
-// re-enables it. Then the security headers on a document, /rpc, /api/auth and
-// a prerendered marketing page.
+// "Signing in…", from submit until /app renders. Then the security headers on
+// a document, /rpc, /api/auth and a prerendered marketing page. A wrong
+// password re-enabling the button is a component test (routes/sign-in.browser.test.tsx).
 //
 // The redirect to /app is held on its session check: every /api/auth/get-session
 // request after the submit waits until the spec releases it, so /app's
 // middleware can't finish and the page stays on /sign-in, "loading", for as
 // long as the assertions take (B-161: holding /api/auth/token for a fixed 4 s
-// let a slow first sync give up and render /app's "Getting your care groups…"
+// let a slow first sync give up and render /app's "Syncing your care groups…"
 // first, at load 88).
 import { BASE, PASSWORD, expect, test } from "./fixtures.mjs";
 
@@ -71,7 +71,8 @@ test(
     await test.step("the button is still disabled after a second click and an Enter", async () => {
       await button.click({ force: true });
       await page.locator('input[name="password"]').press("Enter");
-      await page.waitForTimeout(300);
+      // A disabled submit button blocks both, so there's nothing to wait for:
+      // "exactly one sign-in/email request" below is the proof.
       await expect(button).toBeDisabled();
       expect(new URL(page.url()).pathname).toBe("/sign-in");
     });
@@ -82,8 +83,8 @@ test(
       await expect(page.locator('input[name="email"]')).toHaveCount(0, { timeout: 20_000 });
     });
 
-    await test.step("exactly one sign-in/email request", async () => {
-      await page.waitForTimeout(500);
+    // A second request would have gone at the click or the Enter, long before /app rendered.
+    await test.step("exactly one sign-in/email request", () => {
       expect(signInRequests).toHaveLength(1);
     });
     await test.step("no console errors (success case)", () => {
@@ -92,18 +93,46 @@ test(
   },
 );
 
-test("a wrong password re-enables the button with the error", async ({ device }) => {
-  const { page, errors } = await device("wrong");
-  await fillSignIn(page, "not-the-password-1234");
-  const button = submitButton(page);
-  await button.click();
-  const alert = page.getByRole("alert");
-  await expect(alert).toHaveText("That email and password don't match an account.");
-  await expect(button).toBeEnabled({ timeout: 5000 });
-  await expect(button).toHaveText("Sign in");
-  expect(new URL(page.url()).pathname).toBe("/sign-in");
-  // Browsers log failed fetches (the 401) as console errors; ignore those.
-  expect(errors.filter((e) => !/401|Failed to load resource/.test(e))).toEqual([]);
+// The reader's language, with no choice made here before: the server reads
+// Accept-Language and the page the browser's list. The document's body isn't
+// asserted: the route is client-only, so the server sends only root's loading fallback.
+test("sign-in is Spanish for a Spanish browser; choosing English sticks", async ({ device }) => {
+  const { page, context, errors } = await device("spanish", {
+    locale: "es-MX",
+    extraHTTPHeaders: { "accept-language": "es" },
+  });
+  const heading = page.getByRole("heading", { level: 1 });
+  const languageCookie = async () => (await context.cookies()).find((c) => c.name === "caretook:lang")?.value;
+
+  await test.step("the server's document is Spanish, with no cookie", async () => {
+    expect(await languageCookie()).toBeUndefined();
+    const html = await (await page.request.get(`${BASE}/sign-in`)).text();
+    expect(html).toMatch(/<html[^>]* lang="es"/);
+    expect(html).toContain("<title>Iniciar sesión · Caretook</title>");
+  });
+
+  await test.step("so is the hydrated page", async () => {
+    await page.goto("/sign-in");
+    await expect(heading).toHaveText("Inicia sesión en Caretook");
+    await expect(page.locator("html")).toHaveAttribute("lang", "es");
+    await expect(submitButton(page)).toHaveText("Iniciar sesión");
+    await expect(page).toHaveTitle("Iniciar sesión · Caretook");
+    // Seeing it in Spanish isn't choosing it.
+    expect(await languageCookie()).toBeUndefined();
+  });
+
+  await test.step("choosing English sets the cookie and survives a reload", async () => {
+    await page.getByRole("radio", { name: "English", exact: true }).check();
+    await expect(heading).toHaveText("Sign in to Caretook");
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    expect(await languageCookie()).toBe("en");
+    const html = await (await page.reload()).text();
+    expect(html).toMatch(/<html[^>]* lang="en"/);
+    await expect(heading).toHaveText("Sign in to Caretook");
+    await expect(page).toHaveTitle("Sign in · Caretook");
+  });
+
+  expect(errors).toEqual([]);
 });
 
 // Security headers: a document, /rpc, /api/auth and a prerendered marketing

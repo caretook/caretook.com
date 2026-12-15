@@ -4,21 +4,29 @@ import type {
   ConditionStatus,
   RecipientConditionContentInput,
 } from "@caretook/data/schema";
-import type { ActionResult } from "../core/api";
+import type { KeptSummary } from "@caretook/data/domain";
+import type { ActionResult, Refusal } from "../core/api";
 import type { ConditionLike, ConditionState } from "./conditions";
+import type { Filled } from "../sync/deviceRow";
 import type { SyncDb } from "../sync/index";
+import type { DeviceRow } from "../sync/schema";
 import type { LocalQuery } from "../timeline/timeline.sync";
 
 import {
   CONDITION_STATUSES,
+  conditionAddedTime,
   conditionChange,
   conditionChangeId,
+  conditionEntryZone,
   conditionManagerId,
   recipientConditionContentZSchema,
   recipientConditionUpdateZSchema,
 } from "@caretook/data/schema";
-import { and, eq, inArray, isNotNull } from "drizzle-orm";
+import { keptSummariesMetadata, scrubbedColumns } from "@caretook/data/domain";
+import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { useMemo } from "react";
+import { invalid, refuse } from "../core/api";
+import { localTimeZone } from "../core/format";
 import { conditionState } from "./conditions";
 import { newProviderRow } from "../providers/providers.sync";
 import { useLiveQuery } from "../sync/index";
@@ -29,9 +37,9 @@ import {
   recipientConditions,
   timelineEntries,
 } from "../sync/schema";
-import { forbidden, groupFor, nowTimestamp, readRows, WRITER_ROLES } from "../timeline/timeline.sync";
+import { canWrite, forbidden, nowTimestamp, readRows, toLocalTimestamp } from "../timeline/timeline.sync";
 
-// The recipient's conditions on this device (conditions PRD): local queries
+// The recipient's conditions on this device: local queries
 // for `useLiveQuery` and loaders, and local writes that validate with the
 // shared Zod schemas and check the role, like allergies.sync.ts. Writes queue
 // for upload (sync.upload), where recipientConditionService checks them
@@ -45,27 +53,18 @@ import { forbidden, groupFor, nowTimestamp, readRows, WRITER_ROLES } from "../ti
 // `conditionChange` timeline entry in the same transaction, after it (so it
 // uploads after it), with the id the service derives for the same save
 // (`conditionChangeId` of the condition and its new `updated_at`): the two
-// are one row. Deleting writes none.
+// are one row. Deleting writes none: the server strips the wording of the
+// condition's entries, and its Undo (`restoreCondition`) sends back the
+// wording this device kept, in the PATCH's `_metadata` (`keptSummaries`).
 //
 // Who diagnosed it (`diagnosed_by_id`) and who manages it (`condition_manager`
-// links, slice 3) are written in the same transaction, after any provider
+// links) are written in the same transaction, after any provider
 // added from the pickers (so they upload first). Unlinking a manager first
 // stamps the link's `updated_at` with the save's time, then deletes it: the
 // server reads that stamp (a DELETE carries no data), so every link of one
 // save lands in the save's one change entry.
 
-export type ConditionRow = {
-  id: string;
-  group_id: string | null;
-  recipient_id: string | null;
-  name: string | null;
-  status: string | null;
-  since_year: number | null;
-  since_month: number | null;
-  note: string | null;
-  diagnosed_by_id: string | null;
-  deleted_at: string | null;
-};
+export type ConditionRow = DeviceRow<typeof recipientConditions>;
 
 export type LocalCondition = ConditionLike & {
   groupId: string;
@@ -75,7 +74,7 @@ export type LocalCondition = ConditionLike & {
 };
 
 /** The recipient's id and "No known conditions". */
-export type ConditionStatusRow = { id: string; no_known_conditions_at: string | null };
+export type ConditionStatusRow = DeviceRow<typeof careRecipients, "id" | "no_known_conditions_at">;
 
 const isStatus = (value: string | null): value is ConditionStatus =>
   (CONDITION_STATUSES as readonly (string | null)[]).includes(value);
@@ -181,14 +180,16 @@ export function useCondition(
   return useMemo(() => (row ? toCondition(row) : null), [row]);
 }
 
+type ConditionNameRow = Filled<DeviceRow<typeof recipientConditions, "name">, "name">;
+
 /** A loader's read of the group's names. */
 export const loadConditionNames = (db: SyncDb, groupId: string) =>
-  readRows<{ name: string }>(db, conditionNamesQuery(groupId));
+  readRows<ConditionNameRow>(db, conditionNamesQuery(groupId));
 
 /** The group's names, live. */
-export function useConditionNames(groupId: string, initial: { name: string }[]): string[] {
+export function useConditionNames(groupId: string, initial: ConditionNameRow[]): string[] {
   const q = useMemo(() => conditionNamesQuery(groupId), [groupId]);
-  const rows = useLiveQuery<{ name: string }>(q.sql, q.params, initial);
+  const rows = useLiveQuery<ConditionNameRow>(q.sql, q.params, initial);
   return useMemo(() => rows.map((r) => r.name), [rows]);
 }
 
@@ -196,22 +197,11 @@ export function useConditionNames(groupId: string, initial: { name: string }[]):
 // Writes
 // ---------------------------------------------------------------------------
 
-type Refusal = Extract<ActionResult, { ok: false }>;
 export type ConditionWriteResult = { ok: true; id: string } | Refusal;
 
-const refuse = (error: string, issues: Refusal["issues"] = []): Refusal => ({ ok: false, error, issues });
-const invalid = (error: { issues: { path: PropertyKey[]; message: string }[] }): Refusal =>
-  refuse(
-    "Check the condition and try again",
-    error.issues.map(({ path, message }) => ({ path: path.map(String).join("."), message })),
-  );
+const CONDITION_INVALID = "Check the condition and try again";
 const conditionMissing = refuse("That condition is gone. It may have been deleted.");
 export const HAS_CONDITIONS_MESSAGE = "Remove the conditions on file before recording No known conditions.";
-
-const canWrite = async (db: SyncDb, groupId: string) => {
-  const group = await groupFor(db, groupId);
-  return !!group?.role && WRITER_ROLES.includes(group.role);
-};
 
 const recipientOf = async (db: SyncDb, groupId: string) => {
   const [row] = await readRows<ConditionStatusRow>(db, conditionStatusQuery(groupId));
@@ -228,11 +218,11 @@ const liveCondition = async (db: SyncDb, id: string) => {
 
 /** The recipient's time zone: a change entry's. */
 const recipientZone = async (db: SyncDb, groupId: string) => {
-  const [row] = await readRows<{ time_zone: string | null }>(db, {
+  const [row] = await readRows<DeviceRow<typeof careRecipients, "time_zone">>(db, {
     sql: "SELECT time_zone FROM care_recipient WHERE group_id = ?",
     params: [groupId],
   });
-  return row?.time_zone || "UTC";
+  return conditionEntryZone(row?.time_zone, localTimeZone());
 };
 
 type ChangeSource = Parameters<typeof conditionChange>[1];
@@ -243,7 +233,7 @@ type ChangeSource = Parameters<typeof conditionChange>[1];
  * condition's id, its id.
  */
 const changeEntryRow = (
-  db: SyncDb,
+  userId: string,
   condition: { id: string; groupId: string; recipientId: string },
   before: ChangeSource | null,
   after: ChangeSource,
@@ -265,9 +255,24 @@ const changeEntryRow = (
     deletedAt: null,
     createdAt: now,
     updatedAt: now,
-    createdBy: db.userId,
-    updatedBy: db.userId,
+    createdBy: userId,
+    updatedBy: userId,
   };
+};
+
+/**
+ * A new condition's "added" entry row: as `changeEntryRow`, dated as
+ * `conditionAddedTime` says (as the service dates it), its id still from `now`.
+ */
+export const addedEntryRow = (
+  userId: string,
+  condition: { id: string; groupId: string; recipientId: string },
+  after: ChangeSource,
+  now: string,
+  timeZone: string,
+) => {
+  const entry = changeEntryRow(userId, condition, null, after, now, timeZone);
+  return entry && { ...entry, occurredAt: toLocalTimestamp(conditionAddedTime(after, now, timeZone)) };
 };
 
 // --- Who diagnosed it and who manages it -------------------------------------
@@ -293,15 +298,13 @@ type LocalProviderRef = ConditionProviderRef & { groupId: string | null; deleted
 const providerRefs = async (db: SyncDb, ids: readonly string[]) => {
   const unique = [...new Set(ids)];
   if (!unique.length) return new Map<string, LocalProviderRef>();
-  const rows = await readRows<{
-    id: string;
-    group_id: string | null;
-    name: string | null;
-    deleted_at: string | null;
-  }>(db, {
-    sql: `SELECT id, group_id, name, deleted_at FROM provider WHERE id IN (${unique.map(() => "?").join(", ")})`,
-    params: unique,
-  });
+  const rows = await readRows<DeviceRow<typeof providerTable, "id" | "group_id" | "name" | "deleted_at">>(
+    db,
+    {
+      sql: `SELECT id, group_id, name, deleted_at FROM provider WHERE id IN (${unique.map(() => "?").join(", ")})`,
+      params: unique,
+    },
+  );
   return new Map(
     rows.map((r) => [r.id, { id: r.id, name: r.name ?? "", groupId: r.group_id, deletedAt: r.deleted_at }]),
   );
@@ -352,10 +355,14 @@ const newProviderRows = async (db: SyncDb, groupId: string, chosen: ConditionPro
 
 /** A condition's manager links on this device. */
 const currentManagers = (db: SyncDb, conditionId: string) =>
-  readRows<{ id: string; provider_id: string }>(db, {
+  readRows<Filled<DeviceRow<typeof conditionManagers, "id" | "provider_id">, "provider_id">>(db, {
     sql: "SELECT id, provider_id FROM condition_manager WHERE condition_id = ?",
     params: [conditionId],
   });
+
+/** Who manages a condition on this device: their provider ids, in id order. */
+export const conditionManagerIds = async (db: SyncDb, conditionId: string) =>
+  (await currentManagers(db, conditionId)).map((m) => m.provider_id).sort();
 
 const refsOf = (known: Map<string, ConditionProviderRef>, ids: readonly string[]) =>
   ids.map((id) => known.get(id) ?? { id, name: "" });
@@ -457,7 +464,7 @@ export const addCondition = async (
   const recipient = await recipientOf(db, groupId);
   if (!recipient) return refuse("This care group has no care recipient yet");
   const parsed = recipientConditionContentZSchema.safeParse(input);
-  if (!parsed.success) return invalid(parsed.error);
+  if (!parsed.success) return invalid(CONDITION_INVALID, parsed.error);
 
   const id = crypto.randomUUID();
   const plan = await planProviders(
@@ -470,10 +477,9 @@ export const addCondition = async (
   if ("ok" in plan) return plan;
   const content = { ...parsed.data, diagnosedById: plan.diagnosedById };
   const now = nowTimestamp();
-  const entry = changeEntryRow(
-    db,
+  const entry = addedEntryRow(
+    db.userId,
     { id, groupId, recipientId: recipient.id },
-    null,
     { ...content, ...plan.source.after },
     now,
     await recipientZone(db, groupId),
@@ -528,10 +534,10 @@ export const updateCondition = async (
   if (!existing) return conditionMissing;
   if (!(await canWrite(db, existing.groupId))) return forbidden as Refusal;
   const checked = recipientConditionUpdateZSchema.safeParse(patch);
-  if (!checked.success) return invalid(checked.error);
+  if (!checked.success) return invalid(CONDITION_INVALID, checked.error);
   const defined = Object.fromEntries(Object.entries(checked.data).filter(([, v]) => v !== undefined));
   const merged = recipientConditionContentZSchema.safeParse({ ...existing, ...defined });
-  if (!merged.success) return invalid(merged.error);
+  if (!merged.success) return invalid(CONDITION_INVALID, merged.error);
 
   const plan = await planProviders(
     db,
@@ -548,7 +554,7 @@ export const updateCondition = async (
   if (!Object.keys(changed).length && !plan.link.length && !plan.unlink.length) return { ok: true, id };
   const now = nowTimestamp();
   const entry = changeEntryRow(
-    db,
+    db.userId,
     existing,
     { ...existing, ...plan.source.before },
     { ...content, ...plan.source.after },
@@ -574,17 +580,116 @@ export const resolveCondition = (db: SyncDb, id: string) => updateCondition(db, 
 /** Mark a resolved condition active again (writers). */
 export const reactivateCondition = (db: SyncDb, id: string) => updateCondition(db, id, { status: "active" });
 
-/** Soft delete (writers), for a mistake. A condition already gone is fine. */
-export const removeCondition = async (db: SyncDb, id: string): Promise<ActionResult> => {
-  const existing = await liveCondition(db, id);
-  if (!existing) return { ok: true };
-  if (!(await canWrite(db, existing.groupId))) return forbidden;
+/** The columns a delete clears (`SCRUB_SPECS.recipient_condition`), as the server's trigger leaves them. */
+const SCRUBBED_CONDITION_COLUMNS = Object.entries(scrubbedColumns("recipient_condition"));
+const camel = (column: string) => column.replace(/_(\w)/g, (_, c: string) => c.toUpperCase());
+const SCRUBBED_CONDITION = Object.fromEntries(
+  SCRUBBED_CONDITION_COLUMNS.map(([column, value]) => [camel(column), value]),
+) as Partial<typeof recipientConditions.$inferInsert>;
+
+/**
+ * What a condition's delete took away (`removeCondition`), as it was on this
+ * device, for its Undo (`restoreCondition`): the columns the delete scrubbed
+ * (by column name) and its live change entries, newest first, whose wording
+ * the server strips. Memory only, like the Undo that holds it.
+ */
+export type KeptCondition = {
+  id: string;
+  groupId: string;
+  name: string;
+  content: Record<string, unknown>;
+  entries: KeptSummary[];
+};
+
+export type ConditionRemoval = { ok: true; kept: KeptCondition | null } | Refusal;
+
+const objectOrNull = (text: string | null): Record<string, unknown> | null => {
+  if (!text) return null;
+  try {
+    const value: unknown = JSON.parse(text);
+    return value && typeof value === "object" && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+};
+
+/** A condition's live change entries on this device, newest first. */
+const changeEntriesOf = async (db: SyncDb, conditionId: string): Promise<KeptSummary[]> => {
+  const rows = await readRows<DeviceRow<typeof timelineEntries, "id" | "details">>(db, {
+    sql: `SELECT id, details FROM timeline_entry
+          WHERE kind = 'conditionChange' AND deleted_at IS NULL
+            AND json_extract(details, '$.conditionId') = ?
+          ORDER BY occurred_at DESC, id DESC`,
+    params: [conditionId],
+  });
+  return rows.flatMap((r) => {
+    const details = objectOrNull(r.details);
+    return details ? [{ id: r.id, details }] : [];
+  });
+};
+
+/**
+ * Soft delete (writers), for a mistake. This device's copy is scrubbed as
+ * the server's trigger scrubs it, and what that clears is returned (`kept`)
+ * for `restoreCondition`, with the wording of its change entries (the
+ * server strips them; this device's copies change when that syncs). A
+ * condition already gone is fine (`kept` null).
+ */
+export const removeCondition = async (db: SyncDb, id: string): Promise<ConditionRemoval> => {
+  const [row] = await readRows<ConditionRow>(db, {
+    sql: "SELECT * FROM recipient_condition WHERE id = ?",
+    params: [id],
+  });
+  const existing = row ? toCondition(row) : null;
+  if (!row || !existing) return { ok: true, kept: null };
+  if (!(await canWrite(db, existing.groupId))) return forbidden as Refusal;
+  const content = Object.fromEntries(
+    SCRUBBED_CONDITION_COLUMNS.map(([column]) => [column, row[column as keyof ConditionRow] ?? null]),
+  );
+  const entries = await changeEntriesOf(db, id);
   const now = nowTimestamp();
+  await db.drizzle
+    .update(recipientConditions)
+    .set({ ...SCRUBBED_CONDITION, deletedAt: now, updatedAt: now, updatedBy: db.userId })
+    .where(and(eq(recipientConditions.id, id), isNull(recipientConditions.deletedAt)));
+  return { ok: true, kept: { id, groupId: existing.groupId, name: existing.name, content, entries } };
+};
+
+/**
+ * Undo a delete (`removeCondition`'s `kept`; writers): the condition comes
+ * back with the columns the delete scrubbed, and clears "No known
+ * conditions" (recorded since), in one local transaction, as adding one
+ * does. The PATCH carries the kept change entries as its `_metadata`
+ * (`keptSummariesMetadata`: newest first, what fits), so the server puts
+ * their wording back; this device writes no entry. Nothing happens unless it
+ * is still deleted, by this member; the server's `restoreOwn` decides again,
+ * and a condition it keeps deleted comes back deleted by sync.
+ */
+export const restoreCondition = async (db: SyncDb, kept: KeptCondition): Promise<ActionResult> => {
+  const [row] = await readRows<ConditionRow>(db, {
+    sql: "SELECT * FROM recipient_condition WHERE id = ?",
+    params: [kept.id],
+  });
+  if (!row?.deleted_at || row.updated_by !== db.userId) return { ok: true };
+  if (!(await canWrite(db, kept.groupId))) return forbidden;
+  const now = nowTimestamp();
+  const set = Object.entries(kept.content).map(
+    ([column, value]) => sql`${sql.identifier(column)} = ${value}`,
+  );
   await db.drizzle.transaction(async (tx) => {
-    await tx
-      .update(recipientConditions)
-      .set({ deletedAt: now, updatedAt: now, updatedBy: db.userId })
-      .where(eq(recipientConditions.id, id));
+    // `_metadata` is PowerSync's, outside the Drizzle table (as a todo's flags).
+    await tx.run(
+      sql`UPDATE ${recipientConditions} SET ${sql.join(set, sql`, `)}, deleted_at = NULL,
+            updated_at = ${now}, updated_by = ${db.userId}, _metadata = ${keptSummariesMetadata(kept.entries)}
+          WHERE id = ${kept.id} AND deleted_at IS NOT NULL`,
+    );
+    if (row.recipient_id)
+      await tx
+        .update(careRecipients)
+        .set({ noKnownConditionsAt: null })
+        .where(and(eq(careRecipients.id, row.recipient_id), isNotNull(careRecipients.noKnownConditionsAt)));
   });
   return { ok: true };
 };

@@ -1,8 +1,6 @@
-import type { AuthUser } from "@caretook/data";
-
 import { createHash } from "node:crypto";
-import { createRouterClient, ORPCError } from "@orpc/server";
 import {
+  DETAILS_CONSENT_VERSION,
   calendarFeedService,
   entryProviderService,
   memberCalendarSettingModel,
@@ -11,14 +9,15 @@ import {
   todoService,
   timelineEntryModel,
   timelineEntryService,
+  userService,
 } from "@caretook/data";
 import { describe, expect, it } from "vitest";
 import { createGroup, createUser, ok, system } from "../../../data/test/fixtures";
-import { router } from "..";
 import { createRateLimiter, memoryStore } from "../rateLimit";
 import { createFeedHandler, FEED_MAX_AGE } from "./feed";
+import { clientFor, rejection } from "../testing";
 
-// The calendar feed (appointments-2 slice 5): the service's tokens (stored
+// The calendar feed: the service's tokens (stored
 // as a hash, shown once, rotated, revoked, a former member's dead), the
 // procedures, and `GET /api/calendar/<token>.ics` through its handler:
 // headers, the 90-day window, the rate limit, generic versus details. All
@@ -28,17 +27,6 @@ const NOW = new Date("2026-11-18T18:00:00Z");
 const DAY = 86_400_000;
 const APP_URL = "https://app.caretook.test";
 const daysFrom = (n: number) => new Date(NOW.getTime() + n * DAY).toISOString();
-
-const clientFor = (authUser: AuthUser) => createRouterClient(router, { context: { authUser } });
-
-const rejection = async (call: Promise<unknown>) => {
-  const error = await call.then(
-    () => undefined,
-    (e: unknown) => e,
-  );
-  if (!(error instanceof ORPCError)) throw new Error(`Expected an ORPCError, got ${String(error)}`);
-  return error as ORPCError<string, { code?: string }>;
-};
 
 const setup = async () => {
   const people = {
@@ -233,8 +221,8 @@ describe("GET /api/calendar/<token>.ics", () => {
     expect(FEED_MAX_AGE).toBe(300);
     const ics = await res.text();
     expect(ics).toContain("BEGIN:VCALENDAR");
-    expect(ics).toContain("X-WR-CALNAME:Caretook: Pat Example");
-    expect(ics).toContain("SUMMARY:Appointment for Pat Example");
+    expect(ics).toContain("X-WR-CALNAME:Caretook: Edith Example");
+    expect(ics).toContain("SUMMARY:Event for Edith Example");
   });
 
   it("lets a viewer have a feed too", async () => {
@@ -242,7 +230,18 @@ describe("GET /api/calendar/<token>.ics", () => {
     await s.entry({});
     const { file } = await makeFeed(s, "viewer");
     const ics = await (await fetchFeed(s.handler(), file)).text();
-    expect(ics).toContain("SUMMARY:Appointment for Pat Example");
+    expect(ics).toContain("SUMMARY:Event for Edith Example");
+  });
+
+  it("is in the member's saved language, the others' still in English", async () => {
+    const s = await setup();
+    await s.entry({});
+    ok(await userService.updateOwnPreferences(s.ctx("viewer"), { language: "es" }));
+    const spanish = await (await fetchFeed(s.handler(), (await makeFeed(s, "viewer")).file)).text();
+    expect(spanish).toContain("SUMMARY:Evento para Edith Example");
+    expect(spanish).toContain("PRODID:-//caretook.com//caretook//ES");
+    const english = await (await fetchFeed(s.handler(), (await makeFeed(s, "caretaker")).file)).text();
+    expect(english).toContain("SUMMARY:Event for Edith Example");
   });
 
   it("holds appointments and dated open todos from 90 days back to 90 ahead", async () => {
@@ -295,6 +294,15 @@ describe("GET /api/calendar/<token>.ics", () => {
       }),
     )!;
     ok(await todoService.complete(s.ctx("caretaker"), done.id));
+    // A dated subtask shows in its tree in the app, never on a calendar; its parent does.
+    const step = ok(
+      await todoService.create(s.ctx("caretaker"), {
+        groupId: s.group.id,
+        parentId: due.id,
+        title: "Measure the doorway",
+        dueOn: "2026-11-24",
+      }),
+    )!;
 
     const { file } = await makeFeed(s, "viewer");
     const ics = (await (await fetchFeed(s.handler(), file)).text()).replaceAll("\r\n", "\n");
@@ -304,7 +312,7 @@ describe("GET /api/calendar/<token>.ics", () => {
     expect(has(`entry:${cancelled.id}`)).toBe(true);
     expect(has(`todo:${due.id}`)).toBe(true);
     for (const left of [early, far, logged, planned, deleted]) expect(has(`entry:${left.id}`)).toBe(false);
-    for (const left of [undated, done]) expect(has(`todo:${left.id}`)).toBe(false);
+    for (const left of [undated, done, step]) expect(has(`todo:${left.id}`)).toBe(false);
     // Only the cancelled appointment is marked cancelled.
     expect(ics.match(/STATUS:CANCELLED/g)).toHaveLength(1);
     expect(ics).toContain(`UID:entry:${cancelled.id}@app.caretook.test\n`);
@@ -338,9 +346,13 @@ describe("GET /api/calendar/<token>.ics", () => {
     for (const secret of ["Kidney check", "Mercy Clinic", "Mercy Clinic Group"])
       expect(generic).not.toContain(secret);
 
-    await s.api("caretaker").calendars.settings.update({ groupId: s.group.id, detailsConsent: true });
+    await s.api("caretaker").calendars.settings.update({
+      groupId: s.group.id,
+      detailsConsent: true,
+      detailsConsentVersion: DETAILS_CONSENT_VERSION,
+    });
     const details = await read();
-    expect(details).toContain("Appointment for Pat Example: Kidney check");
+    expect(details).toContain("Event for Edith Example: Kidney check");
     expect(details).toContain("LOCATION:Mercy Clinic");
     expect(details).toContain("With Mercy Clinic Group");
 
@@ -351,6 +363,81 @@ describe("GET /api/calendar/<token>.ics", () => {
     await s.api("caretaker").calendars.settings.update({ groupId: s.group.id, detailsConsent: false });
     await s.api("owner").calendars.group.setDetailsAllowed({ groupId: s.group.id, allowed: true });
     expect(await read()).not.toContain("Kidney check");
+  });
+
+  it("still stops at 90 days ahead, though Google looks further", async () => {
+    const s = await setup();
+    const near = await s.entry({ occurredAt: daysFrom(89), endsAt: null });
+    const far = await s.entry({ occurredAt: daysFrom(200), endsAt: null });
+    const { file } = await makeFeed(s, "caretaker");
+    const ics = await (await fetchFeed(s.handler(), file)).text();
+    expect(ics).toContain(`entry:${near.id}`);
+    expect(ics).not.toContain(`entry:${far.id}`);
+  });
+
+  it("names only live providers", async () => {
+    const s = await setup();
+    const event = await s.entry({});
+    const provider = async (name: string) => {
+      const made = ok(
+        await providerService.create(s.ctx("caretaker"), { groupId: s.group.id, type: "practice", name }),
+      )!;
+      ok(
+        await entryProviderService.link(s.ctx("caretaker"), {
+          groupId: s.group.id,
+          entryId: event.id,
+          providerId: made.id,
+        }),
+      );
+      return made;
+    };
+    const gone = await provider("Harbor Cardiology");
+    await provider("Lakeside Nephrology");
+    ok(await providerService.remove(s.ctx("owner"), gone.id));
+    await s.api("caretaker").calendars.settings.update({
+      groupId: s.group.id,
+      detailsConsent: true,
+      detailsConsentVersion: DETAILS_CONSENT_VERSION,
+    });
+    const { file } = await makeFeed(s, "caretaker");
+    const ics = (await (await fetchFeed(s.handler(), file)).text()).replaceAll("\r\n", "\n");
+    expect(ics).toContain("Lakeside Nephrology");
+    expect(ics).not.toContain("Harbor Cardiology");
+  });
+
+  it("goes generic when the consent wording changed, until the member agrees again", async () => {
+    const s = await setup();
+    await s.entry({});
+    const handle = s.handler();
+    const { file } = await makeFeed(s, "caretaker");
+    const read = async () => (await (await fetchFeed(handle, file)).text()).replaceAll("\r\n", "\n");
+    await s.api("caretaker").calendars.settings.update({
+      groupId: s.group.id,
+      detailsConsent: true,
+      detailsConsentVersion: DETAILS_CONSENT_VERSION,
+    });
+    expect(await read()).toContain("Kidney check");
+
+    ok(
+      await memberCalendarSettingModel.update({
+        authUser: SYSTEM_USER,
+        filter: {
+          groupId: { type: "eq", value: s.group.id },
+          userId: { type: "eq", value: s.id("caretaker") },
+        },
+        data: { detailsConsentVersion: "2020-01-01" },
+      }),
+    );
+    const stale = await read();
+    expect(stale).not.toContain("Kidney check");
+    expect(stale).not.toContain("Mercy Clinic");
+
+    await s.api("caretaker").calendars.settings.update({
+      groupId: s.group.id,
+      detailsConsent: true,
+      detailsConsentVersion: DETAILS_CONSENT_VERSION,
+    });
+    expect(await read()).toContain("Kidney check");
   });
 
   it("answers an unknown, malformed or wrongly named token with a bodyless 404", async () => {

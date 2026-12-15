@@ -1,9 +1,13 @@
 import type { SyncStatus } from "@powersync/web";
+import type * as ClientModule from "./client";
 import type { SyncDb } from "./client";
+import type { Computed } from "./deviceRow";
 import type * as SearchModuleNs from "../search/search.sync";
 
+import sqliteWasm from "@journeyapps/wa-sqlite/dist/wa-sqlite-async.wasm?url";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { clearRemembered } from "./remembered";
+import { advanceStartup, resetStartup } from "./startup";
 
 export type { SyncDb };
 
@@ -19,17 +23,45 @@ type SearchModule = typeof SearchModuleNs;
 let current: Promise<SyncDb> | null = null;
 let ready: SyncDb | null = null;
 let searchIndex: Promise<SearchModule> | null = null;
+/** Stops the open database's resume check (`watchOpenDatabase`). */
+let stopResumeCheck: (() => void) | null = null;
 /** Set by `installTestDatabase` only: whether a test device counts as synced. */
 let testFirstSyncDone: boolean | null = null;
 
+/**
+ * Start the download of SQLite's WASM build (~0.8 MB, the database's biggest
+ * file) as the database starts opening (B-959). PowerSync's worker asks for it
+ * only once its own script and then SQLite's glue code have arrived, two
+ * round trips later; by then it is in the HTTP cache, or still coming and
+ * joined (`/assets/` files are immutable). On a 1.6 Mbps link the database
+ * opened ~0.4 s sooner. Earlier, at the sign-in click, it queued ahead of the
+ * session check and pushed it past its timeout.
+ */
+const prefetchSqlite = () => {
+  if (typeof fetch !== "function") return;
+  void fetch(sqliteWasm, { priority: "high" })
+    .then((response) => response.body?.pipeTo(new WritableStream()))
+    .catch(() => undefined);
+};
+
 /** Open (or reuse) the local database for this user. */
 export const openSync = async (userId: string): Promise<SyncDb> => {
-  // Someone else signed in on this tab: their predecessor's data goes first.
-  if (ready && ready.userId !== userId) await closeSync();
+  // The session is now someone else's (a sign-in on this tab, or in another
+  // tab that left this one stale, B-296): hand over. This tab lets go of its
+  // handle without clearing, and `open`'s owner rule decides whether the file
+  // is wiped: a tab that already switched made the new user its owner, and
+  // their copy, unsent changes included, stays.
+  if (ready && ready.userId !== userId) {
+    const db = await forgetOpen();
+    await (await import("./client")).closeHandle(db);
+  }
+  if (!current) prefetchSqlite();
+  // The loading screen's "Getting your notes ready…" (B-957).
+  if (!ready) advanceStartup("device");
   current ??= import("./client")
-    .then((m) => m.open(userId))
-    .then((db) => {
-      // Dev and check builds only (`pnpm prd serve --built` sets
+    .then(async (client) => ({ client, db: await client.open(userId) }))
+    .then(({ client, db }) => {
+      // Dev and check builds only (`risa serve --built` sets
       // VITE_CHECK_BUILD): lets browser checks and the console query the local
       // copy, and load the device modules without Vite's source imports. A
       // production build drops this block.
@@ -47,6 +79,18 @@ export const openSync = async (userId: string): Promise<SyncDb> => {
           medicationPasses: await import("../medications/medicationPasses.sync"),
           dueDoses: await import("../medications/dueDoses.sync"),
           series: await import("../appointments/series.sync"),
+          // The sync matrix's app writers (scripts/browser-checks/sync-writers.mjs).
+          todos: await import("../todos/todos.sync"),
+          allergies: await import("../medications/allergies.sync"),
+          conditions: await import("../profiles/conditions.sync"),
+          medicationConditions: await import("../profiles/medicationConditions.sync"),
+          notes: await import("../live-notes/notes.sync"),
+          entryTodos: await import("../todos/entryTodos.sync"),
+          tags: await import("../tags/tags.sync"),
+          entryMembers: await import("../timeline/entryMembers.sync"),
+          entryNeeds: await import("../timeline/entryNeeds.sync"),
+          groupRoles: await import("../timeline/groupRoles.sync"),
+          seriesRoles: await import("../appointments/seriesRoles.sync"),
         });
       }
       // The search index follows the database (built in the background).
@@ -54,13 +98,45 @@ export const openSync = async (userId: string): Promise<SyncDb> => {
         void m.startSearchIndex(db);
         return m;
       });
-      return (ready = db);
+      ready = db;
+      watchOpenDatabase(db, client);
+      return db;
     })
     .catch((e: unknown) => {
       current = null;
       throw e;
     });
   return current;
+};
+
+/** Checks that `db` still answers each time the page is shown again (`./resumeCheck`). */
+const watchOpenDatabase = (db: SyncDb, client: typeof ClientModule) => {
+  if (typeof document === "undefined") return;
+  let storage: Storage | null = null;
+  try {
+    storage = window.sessionStorage;
+  } catch {
+    // Blocked storage: no guard, so no reload on its own.
+  }
+  stopResumeCheck = client.watchResume({
+    // The first download can hold the database for long, so it isn't asked until that's done.
+    read: async () =>
+      isFirstSyncDone(db) &&
+      (await db.powersync.getOptional<Computed<{ id: number }>>("SELECT id FROM ps_crud LIMIT 1")),
+    page: document,
+    storage,
+    build: import.meta.env.BUILD_TARGET,
+    reload: () => window.location.reload(),
+  });
+};
+
+/**
+ * Start fetching the database's code (PowerSync and its worker) before
+ * `openSync` needs it: a sign-in calls this as it redirects, so the download
+ * runs beside the session check instead of after it (B-764). It opens nothing.
+ */
+export const preloadSync = (): void => {
+  void import("./client").catch(() => undefined);
 };
 
 /**
@@ -80,8 +156,10 @@ export const installTestDatabase = async (
   const search = searchIndex;
   searchIndex = null;
   await search?.then((m) => m.stopSearchIndex()).catch(() => undefined);
-  // A new device remembers nothing (as after a sign-out).
+  // A new device remembers nothing (as after a sign-out), and starts over.
   clearRemembered();
+  resetStartup();
+  closeWatches();
   current = db ? Promise.resolve(db) : null;
   ready = db;
   testFirstSyncDone = db ? (options.firstSyncDone ?? true) : null;
@@ -106,18 +184,51 @@ export const syncUserId = (): string | null => ready?.userId ?? null;
 /**
  * Sign-out: stop syncing and wipe the device's copy, and forget the tiles'
  * remembered answers (`remembered.ts`). Safe to call when nothing is open.
+ * With `keep` (a session the server ended with changes waiting, B-290) the
+ * database is closed but not cleared, kept for its owner's next sign-in;
+ * `userId`, whose session it is, says with none open whether it's theirs.
+ * Resolves whether it wiped: not a copy that's someone else's by then.
  */
-export const closeSync = async () => {
+export const closeSync = async ({
+  keep = false,
+  userId,
+}: { keep?: boolean; userId?: string | null } = {}): Promise<boolean> => {
+  const db = await forgetOpen();
+  const m = await import("./client");
+  if (!keep) return m.clear(db);
+  await m.closeKept(db, userId);
+  return false;
+};
+
+/**
+ * Let go of the open database (resolved to it, or null) and forget what this
+ * tab keeps in memory for it: watches, the startup screen, the tiles'
+ * remembered answers and the search index. Leaves the file alone.
+ */
+const forgetOpen = async (): Promise<SyncDb | null> => {
   const db = ready ?? (current ? await current.catch(() => null) : null);
+  // Before the database goes: a wipe holds it, and must never end in a reload.
+  stopResumeCheck?.();
+  stopResumeCheck = null;
   current = null;
   ready = null;
+  closeWatches();
+  owedFirst.clear();
+  // A next sign-in starts over.
+  resetStartup();
   // The tile cache goes with the local copy.
   clearRemembered();
   const search = searchIndex;
   searchIndex = null;
   await search?.then((m) => m.stopSearchIndex()).catch(() => undefined);
+  return db;
+};
+
+/** How many changes wait to upload: on the open database, else on the device's file (opened to count). */
+export const countWaiting = async (): Promise<number> => {
+  const db = ready ?? (current ? await current.catch(() => null) : null);
   const m = await import("./client");
-  await m.clear(db);
+  return m.countWaiting(db);
 };
 
 /**
@@ -143,10 +254,40 @@ export const isFirstSyncDone = (db: SyncDb): boolean =>
  * `isFirstSyncDone` afterwards.
  */
 export const waitForFirstSync = async (db: SyncDb, ms = FIRST_SYNC_WAIT_MS): Promise<boolean> => {
-  if (isFirstSyncDone(db)) return true;
+  if (isFirstSyncDone(db)) {
+    // A returning device passes over the sync step (B-957).
+    advanceStartup("screen");
+    return true;
+  }
+  trackFirstSync(db);
   const signal = AbortSignal.timeout(ms);
   await db.powersync.waitForFirstSync({ signal }).catch(() => undefined);
   return isFirstSyncDone(db);
+};
+
+/** Databases whose first sync the loading screen follows. */
+const tracked = new WeakSet<SyncDb>();
+
+/**
+ * Follow a new device's first sync on the loading screen (`./startup`,
+ * B-957): the sync step, with PowerSync's download fraction once it knows
+ * one (a big download moves the bar), then the screen step once it's done.
+ * Its listener goes once the first sync is done; a closed database sends
+ * nothing more.
+ */
+const trackFirstSync = (db: SyncDb) => {
+  if (tracked.has(db)) return;
+  tracked.add(db);
+  const update = (status: SyncStatus) => {
+    if (ready && ready !== db) return dispose();
+    if (testFirstSyncDone ?? status.hasSynced) {
+      advanceStartup("screen");
+      return dispose();
+    }
+    advanceStartup("sync", status.downloadProgress?.downloadedFraction ?? null);
+  };
+  const dispose = db.powersync.registerListener({ statusChanged: update });
+  update(db.powersync.currentStatus);
 };
 
 /** `isFirstSyncDone` for components: flips to true when the first sync finishes. Below the /app layout only. */
@@ -157,28 +298,186 @@ const subscribeToStatus = (onChange: () => void) =>
   ready ? ready.powersync.registerListener({ statusChanged: onChange }) : () => undefined;
 const firstSyncDoneSnapshot = () => !!ready && isFirstSyncDone(ready);
 
+// Watch results wait for the next frame and are handed over together, so React
+// renders them once (B-633). Each watch's result arrives in a task of its own,
+// and a screen's state update renders it at once: a screen mounting with a
+// dozen watches (the timeline back from an entry's page, three pages of rows)
+// rendered once per watch, and each later query waited behind the render
+// before it (fourteen ~70 ms renders in a row on a laptop, past 5 s on a
+// loaded CI runner). The timer is for a hidden page, which runs no frames.
+//
+// While a watch's first result is still owed (a screen mounting), the frame
+// waits for it too, up to `FIRST_RESULTS_HOLD_MS` (B-870): the queries run one
+// at a time, and a render landing between them holds up every query after it:
+// Back to the timeline answered over three frames and rendered it three times
+// first (0.75-0.95 s on a laptop, past 5 s at a 4x CPU throttle, as on a loaded
+// CI runner; held, 0.5 s and 1.9 s). Loader data is on screen meanwhile.
+let waiting: (() => void)[] | null = null;
+let waitingSince = 0;
+/** Watches whose first result hasn't come in yet, each by its `key` (cleared at sign-out). */
+const owedFirst = new Set<{ key: string }>();
+const FRAMELESS_FLUSH_MS = 100;
+const FIRST_RESULTS_HOLD_MS = 500;
+/** The latest frame-and-timer pair: the one that runs first wins, the other does nothing. */
+let round = 0;
+const scheduleFlush = () => {
+  const mine = ++round;
+  const run = () => {
+    if (mine === round) flushResults();
+  };
+  requestAnimationFrame(run);
+  setTimeout(run, FRAMELESS_FLUSH_MS);
+};
+const flushResults = () => {
+  if (owedFirst.size > 0 && performance.now() - waitingSince < FIRST_RESULTS_HOLD_MS) return scheduleFlush();
+  round += 1;
+  const due = waiting;
+  waiting = null;
+  for (const hand of due ?? []) hand();
+  if (due) flushProbe?.();
+};
+
+/** Told after each flush that handed results over; set by `probeResultFlushes` (component tests only). */
+let flushProbe: (() => void) | null = null;
+
 /**
- * Watch a query (`key` is `JSON.stringify([sql, params])`) and pass each
- * result to `onRows`; returns the cleanup. With no database open it watches
- * nothing: a component can still mount while sign-out is closing the
- * database (a watch result arriving mid-sign-out renders a new child), and
- * there's nothing left to show it then.
+ * The test seam for the test device's `settle` (component tests only): `onFlush`
+ * is called after each flush hands queued watch results over (null stops it),
+ * the returned `queued()` says whether results still wait for a flush, and
+ * `held(key)` whether they're held past their frame because the watch of that
+ * `key` (`watchLiveQuery`'s) still owes its first result. The app never sets
+ * it, so a flush tells no one.
  */
-export const watchLiveQuery = <T>(key: string, onRows: (rows: T[]) => void): (() => void) => {
-  if (!ready) return () => undefined;
-  const controller = new AbortController();
+export const probeResultFlushes = (
+  onFlush: (() => void) | null,
+): { queued: () => boolean; held: (key: string) => boolean } => {
+  if (import.meta.env.MODE !== "test") throw new Error("probeResultFlushes is for component tests only.");
+  flushProbe = onFlush;
+  return {
+    queued: () => waiting !== null,
+    held: (key) => waiting !== null && [...owedFirst].some((owed) => owed.key === key),
+  };
+};
+const nextFrameResult = (hand: () => void) => {
+  if (waiting) return void waiting.push(hand);
+  waiting = [hand];
+  waitingSince = performance.now();
+  scheduleFlush();
+};
+
+/**
+ * One open watch, shared by every subscriber to the same query (B-910): a
+ * screen often asks the same thing more than once (the timeline back from an
+ * entry ran 38 watches, 11 of them repeats), and each repeat was a query of
+ * its own on every change. Closed when its last subscriber leaves.
+ */
+type SharedWatch = {
+  controller: AbortController;
+  subscribers: Set<(rows: unknown[]) => void>;
+  /** The latest result, handed at once to a subscriber that joins later. */
+  rows: unknown[] | null;
+};
+
+/** The open watches, by `key` (closed and cleared at sign-out). */
+const watches = new Map<string, SharedWatch>();
+
+const closeWatches = () => {
+  for (const shared of watches.values()) shared.controller.abort();
+  watches.clear();
+};
+
+/**
+ * Whether two answers hold the same rows: the same count, and each row the
+ * same columns with the same values (SQLite's are plain values, so `Object.is`).
+ */
+export const sameRows = (a: readonly unknown[], b: readonly unknown[]): boolean => {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i] as Record<string, unknown>;
+    const y = b[i] as Record<string, unknown>;
+    if (x === y) continue;
+    const columns = Object.keys(x);
+    if (columns.length !== Object.keys(y).length) return false;
+    for (const column of columns) if (!(column in y) || !Object.is(x[column], y[column])) return false;
+  }
+  return true;
+};
+
+const openWatch = (db: SyncDb, key: string): SharedWatch => {
+  const shared: SharedWatch = { controller: new AbortController(), subscribers: new Set(), rows: null };
+  const { signal } = shared.controller;
   const [watchSql, watchParams] = JSON.parse(key) as [string, unknown[]];
-  ready.powersync.watch(
+  const first = { key };
+  owedFirst.add(first);
+  signal.addEventListener("abort", () => owedFirst.delete(first));
+  db.powersync.watch(
     watchSql,
     watchParams,
     {
-      onResult: (result) => onRows((result.rows?._array ?? []) as T[]),
-      onError: (error) => console.error("Local query failed", error),
+      onResult: (result) => {
+        owedFirst.delete(first);
+        const rows = result.rows?._array ?? [];
+        // PowerSync reruns a watch on any change to its tables, so most answers
+        // repeat the last one (a note preview's query on a keystroke off screen):
+        // passing those on re-rendered the whole screen for nothing (B-956).
+        if (shared.rows && sameRows(shared.rows, rows)) return;
+        shared.rows = rows;
+        // The subscribers this result is for: one joining before the frame got it at once.
+        const handed = [...shared.subscribers];
+        nextFrameResult(() => {
+          for (const onRows of handed) if (!signal.aborted && shared.subscribers.has(onRows)) onRows(rows);
+        });
+      },
+      onError: (error) => {
+        owedFirst.delete(first);
+        console.error("Local query failed", error);
+      },
     },
-    { signal: controller.signal, throttleMs: 30 },
+    { signal, throttleMs: 30 },
   );
-  return () => controller.abort();
+  return shared;
 };
+
+/**
+ * Watch a query (`key` is `JSON.stringify([sql, params])`) and pass each
+ * result to `onRows`, at the next frame with every other watch's result that
+ * came in meanwhile (above); returns the cleanup, after which nothing more is
+ * passed. Subscribers to the same `key` share one watch (`SharedWatch`); one
+ * joining a watch that has answered gets its latest rows at once. An answer
+ * with the same rows as the last (`sameRows`) is passed to no one. With no
+ * database open it watches nothing: a component can still mount while
+ * sign-out is closing the database (a watch result arriving mid-sign-out
+ * renders a new child), and there's nothing left to show it then.
+ */
+export const watchLiveQuery = <T>(key: string, onRows: (rows: T[]) => void): (() => void) => {
+  if (!ready) return () => undefined;
+  let shared = watches.get(key);
+  if (!shared) {
+    shared = openWatch(ready, key);
+    watches.set(key, shared);
+  }
+  const mine = shared;
+  // Its own function, so the same callback subscribed twice counts twice.
+  const subscriber = (rows: unknown[]) => onRows(rows as T[]);
+  mine.subscribers.add(subscriber);
+  if (mine.rows) onRows(mine.rows as T[]);
+  return () => {
+    if (!mine.subscribers.delete(subscriber) || mine.subscribers.size > 0) return;
+    mine.controller.abort();
+    if (watches.get(key) === mine) watches.delete(key);
+  };
+};
+
+/**
+ * The latest rows of a query whose shared watch is open and has answered (for
+ * another reader on the screen), else undefined. A component mounting beside
+ * that reader passes them to `useLiveQuery` as its `initial`, so its first
+ * render has them. Read it once per query (`useMemo`): a new answer is a new
+ * array, and a new `initial` resets the hook. Nothing is kept past the watch,
+ * which closes with its last reader and at sign-out.
+ */
+export const latestLiveRows = <T>(sql: string, params: unknown[]): T[] | undefined =>
+  (watches.get(JSON.stringify([sql, params]))?.rows as T[] | null | undefined) ?? undefined;
 
 /**
  * Rows of a local query, kept up to date as the database changes (local
@@ -210,30 +509,79 @@ export const useLiveQuery = <T>(sql: string, params: unknown[], initial: T[]): T
   return current.rows;
 };
 
-export type SyncState = { connected: boolean; uploading: boolean; downloading: boolean; hasSynced: boolean };
+/**
+ * The header's sync state: PowerSync's connection and data flow, whether its
+ * last upload failed (`uploadFailed`), how many writes wait to upload
+ * (`waiting`, the upload queue) and how many lines "Changes not saved" lists
+ * (`notSaved`: the local-only `unsaved_change`, one per row).
+ */
+export type SyncState = {
+  connected: boolean;
+  uploading: boolean;
+  downloading: boolean;
+  hasSynced: boolean;
+  uploadFailed: boolean;
+  waiting: number;
+  notSaved: number;
+};
 
-const toState = (s: SyncStatus): SyncState => ({
+type Counts = Pick<SyncState, "waiting" | "notSaved">;
+
+const toState = (s: SyncStatus, counts: Counts): SyncState => ({
   connected: s.connected,
   uploading: !!s.dataFlowStatus.uploading,
   downloading: !!s.dataFlowStatus.downloading,
   hasSynced: !!s.hasSynced,
+  uploadFailed: !!s.dataFlowStatus.uploadError,
+  ...counts,
 });
 
-/** PowerSync's connection state, for the "Offline" / "Saving…" indicator. */
+/** The queue's length and the not-saved lines, as one live query. */
+const COUNTS_SQL = `SELECT (SELECT count(*) FROM ps_crud) AS waiting,
+  (SELECT count(DISTINCT line_key) FROM unsaved_change) AS notSaved`;
+
+/**
+ * PowerSync's connection state and the counts, for the header's indicator.
+ * The counts are watched, and read again on each status change too (B-1900):
+ * a watch misses rows leaving `ps_crud` through a DELETE that SQLite runs as a
+ * truncate (no WHERE), which reports no change, while an upload's end always
+ * changes the status.
+ */
 export const useSyncState = (): SyncState | null => {
-  const [state, setState] = useState<SyncState | null>(null);
+  const [status, setStatus] = useState<SyncStatus | null>(null);
+  const [counts, setCounts] = useState<Counts>({ waiting: 0, notSaved: 0 });
   useEffect(() => {
     let dispose: (() => void) | undefined;
-    let cancelled = false;
+    const controller = new AbortController();
     void current?.then((db) => {
-      if (cancelled) return;
-      setState(toState(db.powersync.currentStatus));
-      dispose = db.powersync.registerListener({ statusChanged: (s) => setState(toState(s)) });
+      if (controller.signal.aborted) return;
+      const onCounts = (rows: readonly Computed<Partial<Counts>>[] | undefined) => {
+        if (controller.signal.aborted) return;
+        const row = rows?.[0];
+        setCounts({ waiting: Number(row?.waiting ?? 0), notSaved: Number(row?.notSaved ?? 0) });
+      };
+      const onError = (error: unknown) => console.error("Local query failed", error);
+      setStatus(db.powersync.currentStatus);
+      dispose = db.powersync.registerListener({
+        statusChanged: (next) => {
+          setStatus(next);
+          void db.powersync.getAll<Computed<Partial<Counts>>>(COUNTS_SQL).then(onCounts, onError);
+        },
+      });
+      db.powersync.watch(
+        COUNTS_SQL,
+        [],
+        {
+          onResult: (result) => onCounts(result.rows?._array),
+          onError,
+        },
+        { signal: controller.signal, throttleMs: 30 },
+      );
     });
     return () => {
-      cancelled = true;
+      controller.abort();
       dispose?.();
     };
   }, []);
-  return state;
+  return status ? toState(status, counts) : null;
 };

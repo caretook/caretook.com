@@ -1,7 +1,14 @@
 import { z } from "zod";
+import { ANNOUNCEMENT_TONES } from "../../../domain/admin/announcementRules";
 import { LINK_MAX_USES_LIMIT, LINK_TTL_DEFAULT_DAYS, LINK_TTL_MAX_DAYS } from "../care-groups/inviteRules";
 
-// The app settings registry (admin PRD): everything staff can change without
+export {
+  activeAnnouncement,
+  ANNOUNCEMENT_TONES,
+  type AnnouncementTone,
+} from "../../../domain/admin/announcementRules";
+
+// The app settings registry: everything staff can change without
 // a deploy. Pure and client-safe: the settings service validates with it,
 // the consumers read their key's type from it, and /admin/settings renders a
 // form per key from it. Typed per key (never `Record<string, …>`), so
@@ -35,8 +42,6 @@ export const allowlistEntryZ = z
     message: "Use a full address or an @domain",
   });
 
-export const ANNOUNCEMENT_TONES = ["info", "warning"] as const;
-export type AnnouncementTone = (typeof ANNOUNCEMENT_TONES)[number];
 export const ANNOUNCEMENT_MAX = 280;
 
 /** The `/app` banner: its text, its tone, and when it stops showing (none: until it's cleared). */
@@ -133,6 +138,23 @@ export const APP_SETTINGS = {
     help: "Waitlist and contact submissions allowed per IP address per form in any minute.",
     defaultText: "10",
   }),
+  "limits.groupsStarted": define({
+    schema: wholeNumber(1, 100),
+    default: 3,
+    public: false,
+    label: "Care groups one account can start",
+    help: "How many care groups one account may start and still own. Groups they were invited to don't count.",
+    defaultText: "3",
+  }),
+  "security.twoFactorRequiredFrom": define({
+    // Null: nobody has to have two-factor sign-in.
+    schema: z.iso.datetime({ offset: true, error: "Use a date and time with its offset" }).nullable(),
+    default: null,
+    public: false,
+    label: "Two-factor required from",
+    help: "When staff, owners and admins need two-factor sign-in to manage things. Empty never requires it.",
+    defaultText: "Not required",
+  }),
 } as const;
 
 export type AppSettingKey = keyof typeof APP_SETTINGS;
@@ -189,20 +211,3 @@ export const linkLimits = (values: {
   maxUses: values.maxUses,
 });
 export type LinkLimits = ReturnType<typeof linkLimits>;
-
-/**
- * The announcement while it's showing: none once `endsAt` has passed (an end
- * time is exclusive), and none when there's no text. Used by
- * `public.announcement` and by the device's banner rule.
- */
-export const activeAnnouncement = <A extends Pick<Announcement, "text" | "endsAt">>(
-  announcement: A | null | undefined,
-  now: number,
-): A | null => {
-  if (!announcement?.text.trim()) return null;
-  if (announcement.endsAt) {
-    const ends = Date.parse(announcement.endsAt);
-    if (Number.isNaN(ends) || ends <= now) return null;
-  }
-  return announcement;
-};

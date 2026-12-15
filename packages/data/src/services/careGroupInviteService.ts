@@ -2,14 +2,21 @@ import type { GroupRoleName } from "../constants";
 import type { Tx } from "../db";
 import type { AppError } from "../errors";
 import type { CareGroupInviteModel } from "../models";
-import type { LinkInviteOptions } from "../db/schema";
+import type { InviteState, Language, LinkInviteOptions } from "../db/schema";
 import type { JoinMailer } from "./joinRequestService";
 import type { ServiceContext, ServiceSelectArgs } from "./types";
 
 import { randomBytes, randomUUID } from "node:crypto";
-import { DEFAULT_PAGE_SIZE, SYSTEM_USER } from "../constants";
-import { withTransaction } from "../db";
-import { CONSENT_VERSION, emailMatches, INVITE_TTL_DAYS, inviteState, linkRoleAllowed } from "../db/schema";
+import { DEFAULT_PAGE_SIZE, isManagerRole, isOwnerRole, isStaff, SYSTEM_USER } from "../constants";
+import { isUniqueRefusal, withTransaction } from "../db";
+import {
+  CONSENT_VERSION,
+  emailKey,
+  emailMatches,
+  INVITE_TTL_DAYS,
+  inviteState,
+  linkRoleAllowed,
+} from "../db/schema";
 import { isError, newError } from "../errors";
 import { careGroupConsentModel, careGroupInviteModel, careGroupMemberModel, userModel } from "../models";
 import { isSystemUser } from "../permissions";
@@ -18,10 +25,12 @@ import { getLinkLimits, signupRefusal } from "./appSettingService";
 import * as careGroupMemberService from "./careGroupMemberService";
 import { groupDisplayName } from "./groupNames";
 import * as joinRequestService from "./joinRequestService";
+import * as legalAcceptanceService from "./legalAcceptanceService";
+import { makerMayStill } from "./inviteMaker";
+import { hasSignUpUse, markSignUpUse } from "./linkSignUpUses";
 
 export { groupDisplayName };
 
-export const serviceName = "careGroupInvite";
 export const schemaName = careGroupInviteModel.schemaName;
 
 type K = typeof schemaName;
@@ -110,11 +119,27 @@ const actorRole = async (ctx: ServiceContext, groupId: string, tx: Tx) => {
 
 /** Only an owner may invite (or re-invite) an owner. */
 const ensureMayInviteRole = async (ctx: ServiceContext, groupId: string, role: GroupRoleName, tx: Tx) => {
-  if (role !== "owner") return null;
+  if (!isOwnerRole(role)) return null;
   const mine = await actorRole(ctx, groupId, tx);
   if (isError(mine)) return mine;
-  return mine === "owner" ? null : newError({ code: "careGroupInviteService:ownerOnly" });
+  return isOwnerRole(mine) ? null : newError({ code: "careGroupInviteService:ownerOnly" });
 };
+
+/**
+ * `staffOwner` when `email` delivers to a staff account's inbox (an alias of
+ * its address too, as `accept` would match it), a disabled account included.
+ */
+const staffAddressRefusal = async (email: string, tx: Tx) => {
+  const account = await userModel.getWhole({
+    ...system(tx),
+    filter: { emailKey: { type: "eq", value: emailKey(email) } },
+  });
+  if (isError(account)) return account;
+  return isStaff(account?.roleNames) ? newError({ code: "careGroupInviteService:staffOwner" }) : null;
+};
+
+/** Whether `res` is Postgres refusing a second waiting invite to one address in one group. */
+const isSecondWaiting = (res: unknown) => isUniqueRefusal(res, ["care_group_invite_pending_unique"]);
 
 export type InviteCreateData = {
   groupId: string;
@@ -126,6 +151,12 @@ export type InviteCreateData = {
    * records who confirmed it, when, and the consent version.
    */
   attested: boolean;
+  /**
+   * The language the inviter chose for the invitee: the email's when their
+   * address has no saved language, and a new account's starting one. Left
+   * out: none (the account's own, else English).
+   */
+  language?: Language;
 };
 
 /**
@@ -135,7 +166,8 @@ export type InviteCreateData = {
  * Refused while `signup.emailInvites` is off, unless `staffInvite` is set: the
  * staff owner invites (groupAdminService.inviteOwner and
  * staffGroupService.createWithOwnerInvite) aren't members' invites, so the
- * switch doesn't apply to them. The API never sets it.
+ * switch doesn't apply to them, and they're refused to a staff account's
+ * address (`staffOwner`). The API never sets it.
  */
 export const createEmail = (
   ctx: ServiceContext,
@@ -148,8 +180,17 @@ export const createEmail = (
       if (closed) return closed;
     }
     if (!data.attested) return newError({ code: "careGroupInviteService:notAttested" });
+    const inviterId = isSystemUser(ctx.authUser) ? null : (ctx.authUser?.id ?? null);
+    // Before any invite row: an expired one may be withdrawn below.
+    const held = await careGroupMemberModel.lockForJoin({ userIds: [inviterId], groupId: data.groupId }, tx);
+    if (isError(held)) return held;
     const refused = await ensureMayInviteRole(ctx, data.groupId, data.role, tx);
     if (refused) return refused;
+
+    if (opts.staffInvite) {
+      const staff = await staffAddressRefusal(data.email, tx);
+      if (staff) return staff;
+    }
 
     // Nothing to invite: they're in already, or an invite is waiting.
     const existing = await userModel.getWhole({
@@ -173,7 +214,6 @@ export const createEmail = (
     if (isError(waiting)) return waiting;
 
     const token = newToken();
-    const inviterId = isSystemUser(ctx.authUser) ? null : (ctx.authUser?.id ?? null);
     const fields = {
       tokenHash: careGroupInviteModel.hashInviteToken(token),
       expiresAt: expiryFromNow(),
@@ -197,9 +237,18 @@ export const createEmail = (
     const invite = await careGroupInviteModel.create({
       ...ctx,
       tx,
-      data: { groupId: data.groupId, email: data.email, role: data.role, kind: "email", ...fields },
+      data: {
+        groupId: data.groupId,
+        email: data.email,
+        role: data.role,
+        kind: "email",
+        language: data.language ?? null,
+        ...fields,
+      },
     });
-    if (isError(invite)) return invite;
+    // One the read above couldn't see yet (another invite or an undone decline) committed first.
+    if (isError(invite))
+      return isSecondWaiting(invite) ? newError({ code: "careGroupInviteService:alreadyInvited" }) : invite;
     if (!invite) return newError({ code: "careGroupInviteService:notFound" });
 
     const queued = await sendInvite(invite, token, inviterId, tx, opts.mail);
@@ -254,15 +303,21 @@ export const createLink = (ctx: ServiceContext, data: { groupId: string } & Link
     const closed = await signupRefusal("linkInvites");
     if (closed) return closed;
     if (!linkRoleAllowed(data.role)) return newError({ code: "careGroupInviteService:linkRole" });
+    // Read before the locks: a cold settings cache has its own connection.
+    const limits = await getLinkLimits();
+    const held = await careGroupMemberModel.lockForJoin(
+      { userIds: [isSystemUser(ctx.authUser) ? null : (ctx.authUser?.id ?? null)], groupId: data.groupId },
+      tx,
+    );
+    if (isError(held)) return held;
     const mine = await actorRole(ctx, data.groupId, tx);
     if (isError(mine)) return mine;
-    if (mine !== "owner" && mine !== "admin") return newError({ code: "careGroupInviteService:notAllowed" });
+    if (!isManagerRole(mine)) return newError({ code: "careGroupInviteService:notAllowed" });
 
     const id = randomUUID();
     const token = newToken();
     const sealed = sealLinkToken(token, id);
     if (!sealed) return newError({ code: "careGroupInviteService:linkKeyMissing" });
-    const limits = await getLinkLimits();
     const days = data.expiresInDays ?? limits.defaultDays;
     if (days > limits.maxDays) {
       const message = `At most ${limits.maxDays} days`;
@@ -343,7 +398,7 @@ export const revoke = async (ctx: ServiceContext, id: string) => {
  * their own scope, so `createdBy` is the member).
  */
 const isStaffOwnerInvite = (invite: { kind: string; role: string; createdBy: string }) =>
-  invite.kind === "email" && invite.role === "owner" && invite.createdBy === SYSTEM_USER.id;
+  invite.kind === "email" && isOwnerRole(invite.role) && invite.createdBy === SYSTEM_USER.id;
 
 /**
  * `settings:signupClosed` while the invite's kind (email or link) is switched
@@ -354,16 +409,45 @@ const kindRefusal = async (invite: { kind: string; role: string; createdBy: stri
   isStaffOwnerInvite(invite) ? null : signupRefusal(invite.kind === "link" ? "linkInvites" : "emailInvites");
 
 /**
+ * The invite's state with its maker rechecked: a usable invite whose maker
+ * may no longer make it reads as revoked, the same answer a withdrawn one gets.
+ */
+const currentState = async (invite: CareGroupInviteModel, tx?: Tx) => {
+  const state = inviteState({ invite });
+  if (state !== "usable") return state;
+  const may = await makerMayStill(invite, tx);
+  if (isError(may)) return may;
+  return may ? state : ("revoked" as const);
+};
+
+/**
  * What a token's holder may know before joining: the invite's state, and
  * while it's usable, the group's display name, the inviter's name, the role
  * and (email invites) the address. Null for a token that matches nothing.
  * `unavailable` while its kind is switched off (admin settings).
+ *
+ * A link its sign-ups used up still reads usable to the one signed-in person
+ * whose own sign-up took a use (`linkStateFor`), so they can go on to ask to
+ * join. `viewerId` gives that person's id, and is called only then; everyone
+ * else gets the same `usedUp`.
  */
-export const preview = async (token: string) => {
+export const preview = async (
+  token: string,
+  opts: { viewerId?: () => Promise<string | null | undefined> } = {},
+) => {
   const invite = await careGroupInviteModel.getByToken(token);
   if (isError(invite)) return invite;
   if (!invite) return null;
-  const state = inviteState({ invite });
+  let state = await currentState(invite);
+  if (isError(state)) return state;
+  if (state === "usedUp" && invite.kind === "link" && opts.viewerId) {
+    const userId = await opts.viewerId();
+    if (userId) {
+      const theirs = await withTransaction((tx) => linkStateFor(invite, userId, tx));
+      if (isError(theirs)) return theirs;
+      state = theirs;
+    }
+  }
   if (state !== "usable") return { state, invite: null, groupName: null, inviterName: null };
   // Its kind switched off (admin settings): say so, and nothing about the group.
   if (await kindRefusal(invite))
@@ -378,7 +462,14 @@ export const preview = async (token: string) => {
 /** What accepting an invite did: joined the group, or asked to (a link). */
 export type AcceptResult =
   | { status: "joined"; groupId: string; role: GroupRoleName; queued: string[] }
-  | { status: "requested"; groupId: string; role: GroupRoleName; requestId: string; queued: string[] };
+  | {
+      status: "requested";
+      groupId: string;
+      role: GroupRoleName;
+      /** The waiting request; left out when asking again within the cooldown (no request is waiting). */
+      requestId?: string;
+      queued: string[];
+    };
 
 const joined = (groupId: string, role: GroupRoleName): AcceptResult => ({
   status: "joined",
@@ -388,41 +479,79 @@ const joined = (groupId: string, role: GroupRoleName): AcceptResult => ({
 });
 
 /**
+ * Before a new join or join request: an account with a current acceptance
+ * passes and writes nothing; without one, `legal` records it in this
+ * transaction, and its absence is `legalRequired`.
+ */
+const ensureLegal = async (userId: string, legal: boolean | undefined, tx: Tx) => {
+  const current = await legalAcceptanceService.hasCurrent(userId, tx);
+  if (isError(current)) return current;
+  if (current) return null;
+  if (!legal) return newError({ code: "careGroupInviteService:legalRequired" });
+  const recorded = await legalAcceptanceService.record(tx, { userId, source: "invite_accept" });
+  return isError(recorded) ? recorded : null;
+};
+
+/**
  * Using a link: a member already is one; anyone else gets a pending join
  * request (one per person: asking again returns it), which an owner or admin
- * approves. Until then they see nothing of the group.
+ * approves. Until then they see nothing of the group. Only a new request
+ * asks for the legal acceptance.
  */
 const askWithLink = async (
   invite: CareGroupInviteModel,
   userId: string,
+  legal: boolean | undefined,
   tx: Tx,
   mail: JoinMailer | undefined,
 ): Promise<AcceptResult | AppError> => {
   const current = await careGroupMemberModel.getRole(invite.groupId, userId, { tx });
   if (isError(current)) return current;
   if (current) return joined(invite.groupId, current);
-  const state = inviteState({ invite });
+  // A request already waiting is still waiting, even once the link has closed.
+  const waiting = await joinRequestService.requestWithLink({ invite, userId }, tx, mail, {
+    existingOnly: true,
+  });
+  if (isError(waiting)) return waiting;
+  if (waiting) return requested(invite, waiting.request);
+  const state = await linkStateFor(invite, userId, tx);
+  if (isError(state)) return state;
   const closed = await kindRefusal(invite);
-  if (state !== "usable" || closed) {
-    // A request already waiting is still waiting, even once the link has closed.
-    const asked = await joinRequestService.requestWithLink({ invite, userId }, tx, mail, {
-      existingOnly: true,
-    });
-    if (isError(asked)) return asked;
-    if (asked) return requested(asked.request);
-    return closed ?? newError({ code: "careGroupInviteService:unusable", meta: { state } });
-  }
+  if (closed) return closed;
+  if (state !== "usable") return newError({ code: "careGroupInviteService:unusable", meta: { state } });
+  const refused = await ensureLegal(userId, legal, tx);
+  if (refused) return refused;
   const asked = await joinRequestService.requestWithLink({ invite, userId }, tx, mail);
   if (isError(asked)) return asked;
   if (!asked) return newError({ code: "careGroupInviteService:notFound" });
-  return { ...requested(asked.request), queued: asked.queued };
+  // Within the cooldown no request is waiting: "requested", with no id (B-1018).
+  return { ...requested(invite, asked.request), queued: asked.queued };
 };
 
-const requested = (request: { id: string; groupId: string; role: GroupRoleName }): AcceptResult => ({
+/**
+ * A link's state for `userId`'s join request. A link used up by sign-ups is
+ * still usable for someone whose own sign-up through it took one of those
+ * uses (`useLinkForSignUp`): their request counts nothing more.
+ */
+const linkStateFor = async (invite: CareGroupInviteModel, userId: string, tx: Tx) => {
+  if (inviteState({ invite }) === "usedUp") {
+    const user = await userModel.getWholeById(userId, system(tx));
+    if (isError(user)) return user;
+    if (user && (await hasSignUpUse(tx, invite.id, user.email))) {
+      const may = await makerMayStill(invite, tx);
+      if (isError(may)) return may;
+      return may ? ("usable" as const) : ("revoked" as const);
+    }
+  }
+  return currentState(invite, tx);
+};
+
+/** "requested", with the invite's group and role, and the request's id when one is waiting. */
+const requested = (invite: CareGroupInviteModel, request: { id: string } | null): AcceptResult => ({
   status: "requested",
-  groupId: request.groupId,
-  role: request.role,
-  requestId: request.id,
+  groupId: invite.groupId,
+  role: invite.role,
+  ...(request ? { requestId: request.id } : {}),
   queued: [],
 });
 
@@ -433,11 +562,14 @@ const requested = (request: { id: string; groupId: string; role: GroupRoleName }
  * consent row, the email marked verified (accepting proves the address), and
  * the invite accepted. Accepting again returns the same result. For a link,
  * it asks to join instead (`askWithLink`), emailing owners and admins
- * through `joinMail`.
+ * through `joinMail`. The accounts and the group are held before the invite
+ * (`lockForJoin`). An account without a current legal acceptance must
+ * give `legal`, recorded in the same transaction (`legalRequired` otherwise).
+ * A staff account can't join by a staff owner invite (`staffOwner`).
  */
 export const accept = (
   ctx: ServiceContext,
-  { token, consent }: { token: string; consent: boolean },
+  { token, consent, legal }: { token: string; consent: boolean; legal?: boolean },
   opts: { joinMail?: JoinMailer } = {},
 ) =>
   withTransaction(async (tx) => {
@@ -445,10 +577,23 @@ export const accept = (
     if (!userId || isSystemUser(ctx.authUser)) return newError({ code: "permissions:unauthenticated" });
     if (!consent) return newError({ code: "careGroupInviteService:noConsent" });
 
+    // Read for whom to lock (an invite's group and maker don't change), then
+    // locked and read again once they are. A link's ask writes nothing of its maker's.
+    const found = await careGroupInviteModel.getByToken(token, { tx });
+    if (isError(found)) return found;
+    if (!found) return newError({ code: "careGroupInviteService:notFound" });
+    const maker = found.kind === "link" ? null : found.consentAttestedBy;
+    const held = await careGroupMemberModel.lockForJoin(
+      { userIds: [userId, maker], groupId: found.groupId },
+      tx,
+    );
+    if (isError(held)) return held;
+    if (!held.includes(userId)) return newError({ code: "permissions:unauthenticated" });
+
     const invite = await careGroupInviteModel.getByToken(token, { tx, lock: true });
     if (isError(invite)) return invite;
     if (!invite) return newError({ code: "careGroupInviteService:notFound" });
-    if (invite.kind === "link") return askWithLink(invite, userId, tx, opts.joinMail);
+    if (invite.kind === "link") return askWithLink(invite, userId, legal, tx, opts.joinMail);
 
     const user = await userModel.getWholeById(userId, system(tx));
     if (isError(user)) return user;
@@ -462,10 +607,16 @@ export const accept = (
     if (invite.status === "accepted" && invite.acceptedBy === userId) {
       return joined(invite.groupId, current ?? invite.role);
     }
-    const state = inviteState({ invite });
+    const state = await currentState(invite, tx);
+    if (isError(state)) return state;
     if (state !== "usable") return newError({ code: "careGroupInviteService:unusable", meta: { state } });
     const closed = await kindRefusal(invite);
     if (closed) return closed;
+    // Read from the account's row: it may have been made staff since the invite, or the session, began.
+    if (!current && isStaffOwnerInvite(invite) && isStaff(user.roleNames))
+      return newError({ code: "careGroupInviteService:staffOwner" });
+    const refused = await ensureLegal(userId, legal, tx);
+    if (refused) return refused;
 
     if (!current) {
       const member = await careGroupMemberService.create(system(tx), {
@@ -485,6 +636,7 @@ export const accept = (
         kind: "joiner",
         consentVersion: CONSENT_VERSION,
         inviteId: invite.id,
+        ...careGroupConsentModel.attestationOf(invite),
       },
     });
     if (isError(consented)) return consented;
@@ -531,6 +683,71 @@ export const decline = (token: string) =>
   });
 
 /**
+ * Take back the decline of an email invite, so it waits again with its role
+ * and expiry as they were. Anyone holding the link may, as with `decline`;
+ * one already waiting answers the same. Refused as `unusable`, with the
+ * state: accepted, withdrawn or run out; its maker may no longer make it; or
+ * the group invited the address again since, even if that one was withdrawn
+ * (an older role must not come back over a newer answer): both `revoked`.
+ *
+ * The locks are `accept`'s. They don't hold off a `createEmail` running now,
+ * whose invite can't be read until it commits: the unique index on waiting
+ * invites refuses this one then.
+ */
+export const undoDecline = (token: string) =>
+  withTransaction(async (tx) => {
+    const unusable = (state: InviteState) =>
+      newError({ code: "careGroupInviteService:unusable", meta: { state } });
+
+    // Read for whom to lock, then locked and read again, as `accept` does.
+    const found = await careGroupInviteModel.getByToken(token, { tx });
+    if (isError(found)) return found;
+    if (!found) return newError({ code: "careGroupInviteService:notFound" });
+    if (found.kind !== "email") return newError({ code: "careGroupInviteService:wrongKind" });
+    const held = await careGroupMemberModel.lockForJoin(
+      { userIds: [found.consentAttestedBy], groupId: found.groupId },
+      tx,
+    );
+    if (isError(held)) return held;
+    const invite = await careGroupInviteModel.getByToken(token, { tx, lock: true });
+    if (isError(invite)) return invite;
+    if (!invite) return newError({ code: "careGroupInviteService:notFound" });
+
+    if (invite.status !== "declined") {
+      const state = inviteState({ invite });
+      return state === "usable" ? { groupId: invite.groupId } : unusable(state);
+    }
+
+    // What it would be if it were waiting.
+    const { expiresAt, maxUses, useCount } = invite;
+    const state = inviteState({ invite: { status: "pending", expiresAt, maxUses, useCount } });
+    if (state !== "usable") return unusable(state);
+    const may = await makerMayStill(invite, tx);
+    if (isError(may)) return may;
+    if (!may) return unusable("revoked");
+
+    if (invite.email === null) return newError({ code: "careGroupInviteService:wrongKind" });
+    const later = await careGroupInviteModel.get({
+      ...system(tx),
+      filter: {
+        groupId: { type: "eq", value: invite.groupId },
+        email: { type: "eq", value: invite.email },
+        createdAt: { type: "gt", value: invite.createdAt },
+      },
+    });
+    if (isError(later)) return later;
+    if (later) return unusable("revoked");
+
+    const undone = await careGroupInviteModel.update({
+      ...system(tx),
+      filter: byId(invite.id),
+      data: { status: "pending", respondedAt: null },
+    });
+    if (isError(undone)) return isSecondWaiting(undone) ? unusable("revoked") : undone;
+    return { groupId: invite.groupId };
+  });
+
+/**
  * For `signUpWithTicket`: the usable invite behind `token` (an email invite,
  * whose address the account must use, or a link), or why it can't create an
  * account. Unscoped (the token is the entitlement).
@@ -538,9 +755,40 @@ export const decline = (token: string) =>
 export const ticketFor = async (token: string, tx?: Tx) => {
   const invite = await careGroupInviteModel.getByToken(token, { tx });
   if (isError(invite)) return invite;
-  if (!invite || inviteState({ invite }) !== "usable") return newError({ code: "ticket:invalid" });
+  if (!invite) return newError({ code: "ticket:invalid" });
+  const state = await currentState(invite, tx);
+  if (isError(state)) return state;
+  if (state !== "usable") return newError({ code: "ticket:invalid" });
   const closed = await kindRefusal(invite);
   if (closed) return closed;
   if (invite.kind === "email" && !invite.email) return newError({ code: "ticket:invalid" });
   return invite;
 };
+
+/**
+ * A link's sign-up counts a use toward its `max_uses` (B-333), with the
+ * link's row locked so two sign-ups can't both take its last use. An address
+ * whose sign-up through this link already counted counts nothing more (a
+ * second try, or its later join request: `joinRequestService` takes the
+ * marker instead of counting). A link that's no longer usable, or not a
+ * link, is `ticket:invalid`, as `ticketFor` says. Called for a new address
+ * and one with an account alike, so the two answer the same.
+ */
+export const useLinkForSignUp = (token: string, email: string) =>
+  withTransaction(async (tx) => {
+    const invite = await careGroupInviteModel.getByToken(token, { tx, lock: true });
+    if (isError(invite)) return invite;
+    if (!invite || invite.kind !== "link") return newError({ code: "ticket:invalid" });
+    if (await hasSignUpUse(tx, invite.id, email)) return { counted: false };
+    const state = await currentState(invite, tx);
+    if (isError(state)) return state;
+    if (state !== "usable") return newError({ code: "ticket:invalid" });
+    const used = await careGroupInviteModel.update({
+      ...system(tx),
+      filter: byId(invite.id),
+      data: { useCount: invite.useCount + 1 },
+    });
+    if (isError(used)) return used;
+    await markSignUpUse(tx, invite.id, email, invite.expiresAt);
+    return { counted: true };
+  });

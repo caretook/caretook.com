@@ -3,12 +3,16 @@ import type { DoseChoice } from "~/lib/medications/medicationTimeline.sync";
 
 import { useState } from "react";
 import { useFetcher } from "react-router";
+import { common, timelineForms } from "@caretook/data/i18n";
 import { MEDICATION_LIMITS } from "@caretook/data/schema";
-import { ChoiceGroup, ConfirmDialog, Field } from "~/components/ui";
+import { Button, ChoiceGroup, Field, FormFooter, Message } from "~/components/ui";
 import { DateTimeField } from "~/components/ui/date";
+import { useSaveOnce } from "~/lib/core/useSaveOnce";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { medicationLabel } from "~/lib/medications/medicationEntries";
-import { DOSE_STATUS_OPTIONS } from "../doseFormData";
-import { issueFor } from "../formIssues";
+import { doseStatusOptions } from "../doseFormData";
+import { issueForIn } from "../formIssues";
 import { useEntryFormSave } from "../useEntryFormSave";
 import { addableMedications, doseField, DOSE_IDS_FIELD } from "./passSheet";
 
@@ -23,8 +27,8 @@ export type PassLogDose = {
 /**
  * The pass sheet's form: each dose's status, amount, time and note, saved
  * together (`intent=save`); "Add a medication" (a given dose in the same
- * round, `intent=add`, at once); and "Delete this log" behind a confirm
- * (`intent=delete`). New doses (added here or on another device) appear as
+ * round, `intent=add`, at once); and "Delete this log", at once with no
+ * confirm (`intent=delete`; its toast has Undo). New doses (added here or on another device) appear as
  * they arrive; edits already typed in the others stay.
  */
 export function PassLogForm({
@@ -39,10 +43,16 @@ export function PassLogForm({
   onDone: () => void;
   onCancel: () => void;
 }) {
-  const { Form, formRef, busy, result, issues } = useEntryFormSave({ adding: false, onDone });
+  const t = useText(timelineForms);
+  const kit = useText(common);
+  const words = useWords();
+  const { Form, submitOnce, formRef, busy, result, issues } = useEntryFormSave({ adding: false, onDone });
+  const issueFor = (path: string) => issueForIn(words, issues, path);
   const adder = useFetcher<{ ok: boolean; error?: string }>();
+  const { submitOnce: addOnce } = useSaveOnce(adder.state, adder.data);
   const remover = useFetcher<{ ok: boolean; error?: string }>();
-  const [confirming, setConfirming] = useState(false);
+  // Each try's refusal is a new alert, even in the same words, so it's announced and the sheet's guard sees it.
+  const [sideTry, setSideTry] = useState(0);
   const addable = addableMedications(choices, doses);
   const [adding, setAdding] = useState("");
   const toAdd = addable.find((c) => c.id === adding) ?? addable[0];
@@ -53,29 +63,37 @@ export function PassLogForm({
 
   return (
     <div className="space-y-4">
-      <Form method="post" ref={formRef} className="space-y-3" noValidate data-pass-log-form>
+      <Form
+        method="post"
+        ref={formRef}
+        className="space-y-3"
+        noValidate
+        onSubmit={submitOnce()}
+        data-pass-log-form
+      >
         <input type="hidden" name="intent" value="save" />
         {doses.map((dose) => (
           <fieldset
             key={dose.id}
             className="rounded-box border-base-300 space-y-1 border p-3"
             data-pass-dose={dose.id}
+            data-sheet-arrives=""
           >
             <legend className="px-1 font-semibold">{dose.medicationName}</legend>
-            <input type="hidden" name={DOSE_IDS_FIELD} value={dose.id} />
+            <input type="hidden" name={DOSE_IDS_FIELD} value={dose.id} data-sheet-aside="" />
             <ChoiceGroup
               name={doseField("status", dose.id)}
-              label="Status"
-              options={DOSE_STATUS_OPTIONS}
+              label={t("fields.status")}
+              required
+              options={doseStatusOptions(words)}
               defaultValue={dose.details.status}
-              error={issueFor(issues, `${dose.id}.details.status`)}
+              error={issueFor(`${dose.id}.details.status`)}
             />
-            <Field label="Amount (optional)" error={issueFor(issues, `${dose.id}.details.amount`)}>
+            <Field label={t("fields.amount")} kind="input" error={issueFor(`${dose.id}.details.amount`)}>
               {(control) => (
                 <input
                   {...control}
                   name={doseField("amount", dose.id)}
-                  className="input w-full"
                   maxLength={MEDICATION_LIMITS.doseAmount}
                   defaultValue={dose.details.amount ?? ""}
                 />
@@ -83,16 +101,16 @@ export function PassLogForm({
             </Field>
             <DateTimeField
               name={doseField("occurredAt", dose.id)}
-              label="When"
+              label={t("fields.when")}
+              required
               defaultValue={dose.occurredAt}
-              error={issueFor(issues, `${dose.id}.occurredAt`)}
+              error={issueFor(`${dose.id}.occurredAt`)}
             />
-            <Field label="Note (optional)" error={issueFor(issues, `${dose.id}.details.note`)}>
+            <Field label={t("fields.note")} kind="textarea" error={issueFor(`${dose.id}.details.note`)}>
               {(control) => (
                 <textarea
                   {...control}
                   name={doseField("note", dose.id)}
-                  className="textarea w-full"
                   rows={1}
                   maxLength={MEDICATION_LIMITS.doseNote}
                   defaultValue={dose.details.note ?? ""}
@@ -102,73 +120,65 @@ export function PassLogForm({
           </fieldset>
         ))}
         {result && !result.ok && (
-          <p role="alert" className="text-error text-sm">
-            {issues.length ? "Check the doses marked above." : result.error}
-          </p>
+          <Message tone="error">{issues.length ? t("pass.checkDoses") : result.error}</Message>
         )}
-        <div className="flex gap-2">
-          <button type="submit" className="btn btn-primary" disabled={busy}>
-            {busy ? "Saving…" : "Save changes"}
-          </button>
-          <button type="button" className="btn btn-ghost" onClick={onCancel}>
-            Cancel
-          </button>
-        </div>
+        <FormFooter
+          submitLabel={t("actions.saveChanges")}
+          busy={busy}
+          busyLabel={kit("actions.saving")}
+          cancel={{ label: kit("kit.cancel"), onCancel }}
+        />
       </Form>
 
       {toAdd && (
-        <adder.Form method="post" className="flex items-end gap-2" data-pass-log-add>
+        <adder.Form
+          method="post"
+          className="flex items-end gap-2"
+          data-pass-log-add
+          data-sheet-aside=""
+          onSubmit={addOnce(() => setSideTry((n) => n + 1))}
+        >
           <input type="hidden" name="intent" value="add" />
           <input type="hidden" name="amount" value={toAdd.dose ?? ""} />
-          <Field label="Add a medication" className="min-w-0 flex-1">
+          <Field label={t("pass.addLabel")} kind="select" className="min-w-0 flex-1">
             {(control) => (
               <select
                 {...control}
                 name="medicationId"
-                className="select w-full"
                 value={toAdd.id}
                 onChange={(e) => setAdding(e.target.value)}
               >
                 {addable.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {medicationLabel(c)}
+                    {medicationLabel(c, words)}
                   </option>
                 ))}
               </select>
             )}
           </Field>
-          <button type="submit" className="btn" disabled={adder.state !== "idle"}>
-            Add
-          </button>
+          <Button type="submit" disabled={adder.state !== "idle"}>
+            {t("pass.add")}
+          </Button>
         </adder.Form>
       )}
 
       {sideError && (
-        <p role="alert" className="text-error text-sm">
+        <Message key={sideTry} tone="error">
           {sideError}
-        </p>
+        </Message>
       )}
 
-      <button
-        type="button"
-        className="btn btn-ghost text-error"
-        onClick={() => setConfirming(true)}
-        disabled={remover.state !== "idle"}
-        data-pass-log-delete
-      >
-        Delete this log
-      </button>
-      <ConfirmDialog
-        open={confirming}
-        title="Delete this log?"
-        message={`Its ${doses.length === 1 ? "dose" : `${doses.length} doses`} will be removed from the timeline.`}
-        confirmLabel="Delete"
-        onClose={() => setConfirming(false)}
-        onConfirm={() => {
-          setConfirming(false);
+      <Button
+        variant="dangerQuiet"
+        onClick={() => {
+          setSideTry((n) => n + 1);
           void remover.submit({ intent: "delete" }, { method: "post" });
         }}
-      />
+        disabled={remover.state !== "idle"}
+        data-pass-log-delete=""
+      >
+        {t("pass.delete")}
+      </Button>
     </div>
   );
 }

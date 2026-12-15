@@ -5,9 +5,10 @@ import {
   memberName,
   parseGroupName,
   parseRecipientTimeZone,
-  parseSimpleTilesChoice,
-  roleLabel,
+  parseEasyTilesChoice,
+  roleGroups,
   sortMembers,
+  symptomCatalogAccess,
   timeZoneLabel,
   timeZoneOptions,
 } from "./groupSettings";
@@ -26,6 +27,20 @@ describe("groupSettingsAccess", () => {
   it("gives viewers, and anyone without a role, nothing to edit", () => {
     expect(groupSettingsAccess(GROUP, "viewer")).toEqual({ renameGroup: false, editRecipient: false });
     expect(groupSettingsAccess(GROUP, null)).toEqual({ renameGroup: false, editRecipient: false });
+  });
+});
+
+describe("symptomCatalogAccess", () => {
+  it("lets writers archive, and only owners replace", () => {
+    expect(symptomCatalogAccess(GROUP, "owner")).toEqual({ archive: true, replace: true });
+    for (const role of ["admin", "caretaker"]) {
+      expect(symptomCatalogAccess(GROUP, role)).toEqual({ archive: true, replace: false });
+    }
+  });
+  it("gives every other role, an unknown one and no role nothing", () => {
+    for (const role of ["viewer", "easy_helper", "easy_viewer", "someone", null, undefined]) {
+      expect(symptomCatalogAccess(GROUP, role)).toEqual({ archive: false, replace: false });
+    }
   });
 });
 
@@ -90,8 +105,8 @@ describe("timeZoneOptions", () => {
 });
 
 describe("memberAccess", () => {
-  const ALL = ["owner", "admin", "caretaker", "viewer"];
-  const BELOW_OWNER = ["admin", "caretaker", "viewer"];
+  const ALL = ["owner", "admin", "caretaker", "viewer", "easy_helper", "easy_viewer"];
+  const BELOW_OWNER = ["admin", "caretaker", "viewer", "easy_helper", "easy_viewer"];
   const access = (actorRole: string | null, memberRole: string, isSelf = false) =>
     memberAccess({ actorRole, memberRole, isSelf });
 
@@ -101,8 +116,6 @@ describe("memberAccess", () => {
         roles: ALL,
         remove: true,
         leave: false,
-        simpleMode: true,
-        lock: true,
       });
     }
   });
@@ -111,9 +124,6 @@ describe("memberAccess", () => {
       roles: ALL,
       remove: false,
       leave: true,
-      simpleMode: true,
-      // Nobody locks themselves.
-      lock: false,
     });
   });
   it("lets an admin change and remove members below owner, without offering owner", () => {
@@ -122,16 +132,12 @@ describe("memberAccess", () => {
         roles: BELOW_OWNER,
         remove: true,
         leave: false,
-        simpleMode: true,
-        lock: true,
       });
     }
     expect(access("admin", "admin", true)).toEqual({
       roles: BELOW_OWNER,
       remove: false,
       leave: true,
-      simpleMode: true,
-      lock: false,
     });
   });
   it("gives an admin nothing to do to an owner", () => {
@@ -139,9 +145,12 @@ describe("memberAccess", () => {
       roles: [],
       remove: false,
       leave: false,
-      simpleMode: false,
-      lock: false,
     });
+  });
+  it("gives the Easy roles and an unknown role no roles to give", () => {
+    for (const actorRole of ["easy_helper", "easy_viewer", "someone"]) {
+      for (const memberRole of ALL) expect(access(actorRole, memberRole).roles).toEqual([]);
+    }
   });
   it("lets caretakers, viewers and anyone without a role only leave", () => {
     for (const actorRole of ["caretaker", "viewer", null]) {
@@ -150,16 +159,12 @@ describe("memberAccess", () => {
           roles: [],
           remove: false,
           leave: false,
-          simpleMode: false,
-          lock: false,
         });
       }
       expect(access(actorRole, "viewer", true)).toEqual({
         roles: [],
         remove: false,
         leave: true,
-        simpleMode: false,
-        lock: false,
       });
     }
   });
@@ -182,17 +187,21 @@ describe("sortMembers", () => {
   });
 });
 
-describe("roleLabel and memberName", () => {
-  it("names the known roles, and shows an unknown one as it is", () => {
-    expect(["owner", "admin", "caretaker", "viewer"].map(roleLabel)).toEqual([
-      "Owner",
-      "Admin",
-      "Caretaker",
-      "Viewer",
+describe("roleGroups", () => {
+  it("groups a picker's roles: the regular ones, then the easy ones under Easier to use", () => {
+    expect(roleGroups(["admin", "caretaker", "viewer", "easy_helper", "easy_viewer"])).toEqual([
+      { id: "regular", roles: ["admin", "caretaker", "viewer"] },
+      { id: "easier", roles: ["easy_helper", "easy_viewer"] },
     ]);
-    expect(roleLabel("guest")).toBe("guest");
-    expect(roleLabel(null)).toBe("Member");
   });
+
+  it("leaves out an empty group and roles this build doesn't know", () => {
+    expect(roleGroups(["caretaker", "guest"])).toEqual([{ id: "regular", roles: ["caretaker"] }]);
+    expect(roleGroups([])).toEqual([]);
+  });
+});
+
+describe("memberName", () => {
   it("falls back to Member for a missing or blank name", () => {
     expect(memberName(" Sam Example ")).toBe("Sam Example");
     expect(memberName("  ")).toBe("Member");
@@ -200,21 +209,21 @@ describe("roleLabel and memberName", () => {
   });
 });
 
-describe("parseSimpleTilesChoice", () => {
+describe("parseEasyTilesChoice", () => {
   const four = ["symptom", "vital:bloodGlucose", "dose", "note"];
   it("takes learned, fixed, or four different tiles", () => {
-    expect(parseSimpleTilesChoice({ mode: "learned", tiles: four })).toEqual({
+    expect(parseEasyTilesChoice({ mode: "learned", tiles: four })).toEqual({
       ok: true,
-      data: { simpleTiles: { mode: "learned" } },
+      data: { easyTiles: { mode: "learned" } },
     });
-    expect(parseSimpleTilesChoice({ mode: "fixed", tiles: [] })).toEqual({
+    expect(parseEasyTilesChoice({ mode: "fixed", tiles: [] })).toEqual({
       ok: true,
-      data: { simpleTiles: { mode: "fixed" } },
+      data: { easyTiles: { mode: "fixed" } },
     });
-    expect(parseSimpleTilesChoice({ mode: "custom", tiles: four })).toEqual({
+    expect(parseEasyTilesChoice({ mode: "custom", tiles: four })).toEqual({
       ok: true,
       data: {
-        simpleTiles: {
+        easyTiles: {
           mode: "custom",
           tiles: [
             { kind: "symptom" },
@@ -229,7 +238,7 @@ describe("parseSimpleTilesChoice", () => {
 
   it("refuses fewer than four, repeats, unknown tiles and unknown modes", () => {
     const error = (mode: string, tiles: string[]) => {
-      const parsed = parseSimpleTilesChoice({ mode, tiles });
+      const parsed = parseEasyTilesChoice({ mode, tiles });
       return parsed.ok ? null : parsed.error;
     };
     expect(error("custom", ["note", "dose", "symptom"])).toBe("Pick four tiles.");

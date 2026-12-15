@@ -1,52 +1,56 @@
-import { Page } from "~/components/ui";
+import { todoPages } from "@caretook/data/i18n";
+import { Message, Page } from "~/components/ui";
 import type { Route } from "./+types/route";
 import type { ShouldRevalidateFunctionArgs } from "react-router";
-import type { LocalTodo, TodoRow } from "~/lib/todos/todos.sync";
+import type { LocalTodo, SubtaskProgressRow, TodoRow } from "~/lib/todos/todos.sync";
 import type { MemberRow } from "~/lib/timeline/timeline.sync";
 
-import { useCallback } from "react";
-import { Outlet } from "react-router";
-import { TodoUndoStatus, useTodoTick } from "~/components/todos";
-import { getGroup } from "~/lib/app-shell/group";
+import { TAG_PARAM } from "@caretook/data/schema";
+import { useCallback, useState } from "react";
+import { Outlet, useLocation } from "react-router";
+import { useTodoTick } from "~/components/todos";
+import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { sessionContext } from "~/lib/auth/session";
-import { todosQuery } from "~/lib/todos/todos.sync";
+import { formatOrList } from "~/lib/core/format";
+import { textOf } from "~/lib/i18n/text";
+import { useWords } from "~/lib/i18n/useWords";
+import { subtaskProgressQuery, todosQuery, todoTreesQuery } from "~/lib/todos/todos.sync";
 import { membersQuery, readRows } from "~/lib/timeline/timeline.sync";
-import { whoOf } from "~/lib/todos/todoList";
+import { emptyTodosText, todoQueryOf } from "~/lib/todos/todoList";
+import { todoViewOf } from "~/lib/todos/todoView";
 import { PlannerHeader } from "../planner/PlannerHeader";
 import { DoneTodos } from "./DoneTodos";
-import { TodoFilterRow } from "./TodoFilters";
+import { todoFilterBar } from "./TodoFilters";
 import { TodoSections } from "./TodoSections";
 import { onlyTodoSheetChanged } from "~/lib/todos/todoSheets";
-import { DONE_PAGE, useTodoList } from "./useTodoList";
+import { useTodoList } from "./useTodoList";
 
 // Shared by web + native. The Planner section's Todos tab: the group's
 // todos, read from the device's local copy (live, so it works offline and
-// follows other members' changes): the open ones the Filter menu's Assigned
-// to shows (Everyone, or `?who=` Mine / Unassigned), in sections by due, then Done. A tick
-// completes a todo on the device, with Undo. The add and edit sheets render
+// follows other members' changes): the open ones the filter sheet's Assigned
+// to shows (Everyone, or `?who=` Mine / Unassigned) and the search box's text
+// (`?q=`) keeps, as trees (a subtask shows only in its tree,
+// with a quick add on each row for writers; or, with `?subtasks=own`, each on
+// its own row with "Part of") in sections by due, then Done (trees too). A tick
+// completes a todo on the device, with Undo; its row keeps its place until
+// just after the last of a run of ticks. The add and edit sheets render
 // over it (the header's Add menu opens the add sheet).
 
-export const meta = () => [{ title: "Todos · Caretook" }];
-
-const EMPTY: Record<string, string> = {
-  mine: "Nothing assigned to you.",
-  unassigned: "No unassigned todos.",
-  everyone: "No open todos.",
-};
+export const meta = () => [{ title: pageTitle(textOf(todoPages)("list.title")) }];
 
 export async function clientLoader({ request, params, context }: Route.ClientLoaderArgs) {
-  const group = getGroup(context);
   const { db } = context.get(sessionContext);
-  const [openRows, memberRows] = await Promise.all([
-    readRows<TodoRow>(db, todosQuery(params.groupId)),
+  const [openRows, memberRows, progressRows] = await Promise.all([
+    readRows<TodoRow>(db, todoTreesQuery(params.groupId)),
     readRows<MemberRow>(db, membersQuery(params.groupId)),
+    readRows<SubtaskProgressRow>(db, subtaskProgressQuery(params.groupId)),
   ]);
-  const who = whoOf(new URL(request.url).search);
+  const search = new URL(request.url).search;
   const doneRows = await readRows<TodoRow>(
     db,
-    todosQuery(params.groupId, { done: true, who, userId: group.userId, limit: DONE_PAGE }),
+    todosQuery(params.groupId, { done: true, doneListed: todoViewOf(search) === "tree" }),
   );
-  return { openRows, doneRows, memberRows };
+  return { openRows, doneRows, memberRows, progressRows };
 }
 
 /**
@@ -68,28 +72,65 @@ export function shouldRevalidate({
 }
 
 export default function Todos({ loaderData, params }: Route.ComponentProps) {
-  const list = useTodoList(params.groupId, loaderData);
+  // The box filters as you type; the URL follows (see `SearchFilterBar`).
+  const words = useWords();
+  const urlQuery = todoQueryOf(useLocation().search);
+  const [text, setText] = useState(urlQuery);
+  const list = useTodoList(params.groupId, loaderData, text);
   const { complete, reopen, busy, error } = useTodoTick(params.groupId);
+  const { holdFor } = list;
   const onTick = useCallback(
-    (todo: LocalTodo, done: boolean) => void (done ? complete(todo) : reopen(todo)),
-    [complete, reopen],
+    (todo: LocalTodo, done: boolean) => void holdFor(done, () => (done ? complete(todo) : reopen(todo))),
+    [holdFor, complete, reopen],
   );
-  const row = { nameOf: list.nameOf, now: list.now, timeZone: list.timeZone, onTick, busy };
+  const tagsOf = useCallback((todoId: string) => list.tagsOf.get(todoId), [list.tagsOf]);
+  const row = {
+    nameOf: list.nameOf,
+    imageOf: list.imageOf,
+    now: list.now,
+    timeZone: list.timeZone,
+    onTick,
+    busy,
+    tagsOf,
+    progressOf: list.progressOf,
+    parentOf: list.parentOf,
+  };
 
   return (
     <Page>
-      <PlannerHeader />
+      <PlannerHeader
+        bar={todoFilterBar({
+          who: list.who,
+          view: list.view,
+          tags: list.tags,
+          chosenTags: list.chosenTags,
+          count: list.shown,
+          available: () => ({ [TAG_PARAM]: list.availableTags() }),
+          value: text,
+          urlQuery,
+          onChange: setText,
+          words,
+        })}
+      />
 
-      <TodoFilterRow who={list.who} />
-      <TodoUndoStatus groupId={params.groupId} />
-      {error && (
-        <p role="alert" className="text-error text-sm">
-          {error}
-        </p>
-      )}
+      {error && <Message tone="error">{error}</Message>}
 
-      <TodoSections sections={list.sections} empty={EMPTY[list.who] ?? EMPTY.everyone!} {...row} />
-      <DoneTodos todos={list.done} more={list.moreDone} onMore={list.showMoreDone} {...row} />
+      <TodoSections
+        sections={list.sections}
+        empty={emptyTodosText(
+          list.who,
+          text,
+          list.chosenTags.length
+            ? formatOrList(
+                list.chosenTags.map((t) => t.name),
+                words.language,
+              )
+            : null,
+          words,
+        )}
+        {...row}
+      />
+      <DoneTodos trees={list.done} more={list.moreDone} onMore={list.showMoreDone} {...row} />
 
       {/* The add and edit sheets render here, over the list. */}
       <Outlet />

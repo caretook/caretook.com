@@ -1,41 +1,61 @@
 import type { SessionUser } from "~/lib/auth/session";
-import type { SimpleModeState } from "~/lib/assistant/useSimpleMode";
+import type { EasyModeState } from "~/lib/assistant/useEasyMode";
 
 import type { Theme } from "~/lib/app-shell/theme";
 
-import { LayoutGrid, LogOut, Monitor, Moon, Settings, ShieldCheck, Sun, Users } from "lucide-react";
+import { frame } from "@caretook/data/i18n";
+import {
+  LayoutGrid,
+  LogOut,
+  MessageSquareWarning,
+  Monitor,
+  Moon,
+  Settings,
+  ShieldCheck,
+  Sun,
+  Users,
+} from "lucide-react";
 import { useState } from "react";
-import { useSubmit } from "react-router";
-import { Menu, SEPARATOR, UserAvatar } from "~/components/ui";
+import { useReportProblem } from "~/components/problem-report";
+import { ConfirmDialog, Menu, SEPARATOR, UserAvatar } from "~/components/ui";
 import { adminLink } from "~/lib/admin/adminLink";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { useMyAvatar } from "~/lib/app-shell/myAvatar";
 import { readTheme, setTheme } from "~/lib/app-shell/theme";
+import { useText } from "~/lib/i18n/useText";
+import { signOutWarning, useSignOut } from "./useSignOut";
 
 const THEME_ITEMS = [
-  { id: "system", label: "System", icon: Monitor },
-  { id: "light", label: "Light", icon: Sun },
-  { id: "dark", label: "Dark", icon: Moon },
-] as const satisfies readonly { id: Theme; label: string; icon: typeof Sun }[];
+  { id: "system", icon: Monitor },
+  { id: "light", icon: Sun },
+  { id: "dark", icon: Moon },
+] as const satisfies readonly { id: Theme; icon: typeof Sun }[];
 
 const isTheme = (id: string): id is Theme => THEME_ITEMS.some((t) => t.id === id);
 
 /**
  * The header's `user` region: the signed-in user's avatar, opening their
  * account menu. The header (name, email) isn't an item, so it's never focused.
- * In simple mode (`simple`) it's reduced to Settings, "Your care groups"
- * (with `severalGroups`: simple mode has no group menu), "Full app" (unless
- * locked) and Sign out.
+ * "Report a problem" (`useReportProblem`), for everyone, comes after Settings
+ * (after Admin, for staff).
+ * In easy mode (`easy`) it's reduced to Settings, "Report a problem", "Your care groups"
+ * (with `severalGroups`: easy mode has no group menu), "Full app" (unless
+ * locked) and Sign out. Sign out asks first when changes haven't reached
+ * the server (`useSignOut`).
  */
 export function UserMenu({
   user,
-  simple,
+  easy,
   severalGroups,
 }: {
   user: SessionUser;
-  simple?: SimpleModeState | null;
+  easy?: EasyModeState | null;
   severalGroups?: boolean;
 }) {
-  const submit = useSubmit();
+  const t = useText(frame);
+  const signOutFlow = useSignOut(user.id);
+  const problem = useReportProblem(user.id);
+  const look = useMyAvatar(user.id);
   const who = user.name || user.email;
   const admin = adminLink(user.role, import.meta.env.VITE_API_ORIGIN);
   // Only read when the menu renders on the client (the popover is closed during SSR).
@@ -43,21 +63,73 @@ export function UserMenu({
     typeof window === "undefined" ? "system" : readTheme(),
   );
 
-  const signOut = {
-    id: "sign-out",
-    label: "Sign out",
-    icon: LogOut,
-    // POST, as the old header form did (a GET link could be triggered by any page).
-    onAction: () => void submit(null, { method: "post", action: "/sign-out" }),
+  const signOut = { id: "sign-out", label: t("account.signOut"), icon: LogOut, onAction: signOutFlow.start };
+  const warning = signOutWarning(signOutFlow.waiting);
+  const dialog = (
+    <ConfirmDialog
+      open={signOutFlow.asking}
+      title={warning.title}
+      message={warning.message}
+      cancelLabel={t("signOut.stay")}
+      confirmLabel={t("signOut.anyway")}
+      onConfirm={signOutFlow.confirm}
+      onClose={signOutFlow.cancel}
+    />
+  );
+  const settings = { id: "settings", label: t("account.settings"), icon: Settings, href: appUrls.settings() };
+  const report = {
+    id: "report",
+    label: t("account.report"),
+    icon: MessageSquareWarning,
+    onAction: problem.open,
   };
-  const settings = { id: "settings", label: "Settings", icon: Settings, href: appUrls.settings() };
 
-  if (simple)
+  if (easy)
     return (
+      <>
+        <Menu
+          label={t("account.menuFor", { name: who })}
+          menuLabel={t("account.menu")}
+          variant="ghost"
+          shape="round"
+          hitArea
+          width="lg"
+          items={[
+            {
+              type: "section",
+              id: "account",
+              header: { title: user.name || undefined, subtitle: user.email },
+              items: [
+                settings,
+                report,
+                ...(severalGroups
+                  ? [{ id: "groups", label: t("account.groups"), icon: Users, href: appUrls.groupList() }]
+                  : []),
+                ...(easy.canToggle
+                  ? [{ id: "full-app", label: t("account.fullApp"), icon: LayoutGrid, onAction: easy.toggle }]
+                  : []),
+              ],
+            },
+            SEPARATOR,
+            signOut,
+          ]}
+        >
+          <UserAvatar name={user.name} email={user.email} image={user.image} look={look} size="md" />
+        </Menu>
+        {dialog}
+        {problem.sheet}
+      </>
+    );
+
+  return (
+    <>
       <Menu
-        label={`Account menu for ${who}`}
-        menuLabel="Account"
-        className="btn btn-ghost btn-circle btn-md"
+        label={t("account.menuFor", { name: who })}
+        menuLabel={t("account.menu")}
+        variant="ghost"
+        size="sm"
+        shape="round"
+        hitArea
         width="lg"
         items={[
           {
@@ -66,73 +138,48 @@ export function UserMenu({
             header: { title: user.name || undefined, subtitle: user.email },
             items: [
               settings,
-              ...(severalGroups
-                ? [{ id: "groups", label: "Your care groups", icon: Users, href: appUrls.groupList() }]
+              // Staff only. /admin is its own server-rendered frame: a full load on
+              // the web, the system browser from the native build.
+              ...(admin
+                ? [
+                    {
+                      id: "admin",
+                      label: t("account.admin"),
+                      icon: ShieldCheck,
+                      onAction: () =>
+                        admin.kind === "external"
+                          ? void window.open(admin.href, "_blank", "noopener")
+                          : window.location.assign(admin.href),
+                    },
+                  ]
                 : []),
-              ...(simple.canToggle
-                ? [{ id: "full-app", label: "Full app", icon: LayoutGrid, onAction: simple.toggle }]
-                : []),
+              report,
             ],
+          },
+          SEPARATOR,
+          // Theme: per device (lib/app-shell/theme.ts), never sent to the server.
+          {
+            type: "section",
+            id: "theme",
+            title: t("account.theme"),
+            items: THEME_ITEMS.map((item) => ({ ...item, label: t(`account.${item.id}`) })),
+            selection: {
+              selected: theme,
+              onChange: (next) => {
+                if (!isTheme(next)) return;
+                setTheme(next);
+                setThemeState(next);
+              },
+            },
           },
           SEPARATOR,
           signOut,
         ]}
       >
-        <UserAvatar name={user.name} email={user.email} image={user.image} size="md" />
+        <UserAvatar name={user.name} email={user.email} image={user.image} look={look} size="md" />
       </Menu>
-    );
-
-  return (
-    <Menu
-      label={`Account menu for ${who}`}
-      menuLabel="Account"
-      className="btn btn-ghost btn-circle btn-sm"
-      width="lg"
-      items={[
-        {
-          type: "section",
-          id: "account",
-          header: { title: user.name || undefined, subtitle: user.email },
-          items: [
-            settings,
-            // Staff only. /admin is its own server-rendered frame: a full load on
-            // the web, the system browser from the native build.
-            ...(admin
-              ? [
-                  {
-                    id: "admin",
-                    label: "Admin",
-                    icon: ShieldCheck,
-                    onAction: () =>
-                      admin.kind === "external"
-                        ? void window.open(admin.href, "_blank", "noopener")
-                        : window.location.assign(admin.href),
-                  },
-                ]
-              : []),
-          ],
-        },
-        SEPARATOR,
-        // Theme: per device (lib/app-shell/theme.ts), never sent to the server.
-        {
-          type: "section",
-          id: "theme",
-          title: "Theme",
-          items: THEME_ITEMS,
-          selection: {
-            selected: theme,
-            onChange: (next) => {
-              if (!isTheme(next)) return;
-              setTheme(next);
-              setThemeState(next);
-            },
-          },
-        },
-        SEPARATOR,
-        signOut,
-      ]}
-    >
-      <UserAvatar name={user.name} email={user.email} image={user.image} size="md" />
-    </Menu>
+      {dialog}
+      {problem.sheet}
+    </>
   );
 }

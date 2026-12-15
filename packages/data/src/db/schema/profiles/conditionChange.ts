@@ -1,11 +1,12 @@
-import type { ConditionStatus, RecipientConditionContent } from "./recipientCondition";
+import type { RecipientConditionContent } from "./recipientCondition";
 
 import { z } from "zod";
-import { uuidV5 } from "../core/uuidV5";
+import { uuidV5 } from "../../../domain/core/uuidV5";
+import { startOfDay } from "../../../domain/core/zonedDay";
 import { toChangeTime } from "../medications/medication";
 import { CONDITION_STATUSES } from "./recipientCondition";
 
-// A condition's history on the timeline (conditions PRD): every add, edit,
+// A condition's history on the timeline: every add, edit,
 // resolve and reactivate writes one `conditionChange` entry, in the same
 // transaction as the condition, like a medication's `medicationChange`. One
 // pure builder (`conditionChange`) serves the service and the device, so
@@ -14,7 +15,7 @@ import { CONDITION_STATUSES } from "./recipientCondition";
 
 /**
  * The fields whose edits are recorded. A status change is the change itself
- * (resolved, reactivated). Who diagnosed it and who manages it (slice 3) are
+ * (resolved, reactivated). Who diagnosed it and who manages it are
  * recorded by name.
  */
 export const CONDITION_TRACKED_FIELDS = ["name", "since", "note", "diagnosedBy", "managedBy"] as const;
@@ -203,6 +204,53 @@ export const withManagersChange = (
   };
 };
 
+/**
+ * The zone a condition's change entries are dated in, and store as their
+ * `timeZone`: the recipient's, read from the recipient's row by both writers
+ * (the service from the server's, the device from its synced copy). The
+ * server's is never empty, and a device adds a condition only once that row
+ * is on it, so the device's own zone is a guard for a copy with no zone: the
+ * device's zone (most likely the recipient's too), never UTC, since a since's
+ * midnight in UTC can fall on another day in the recipient's. A device in
+ * another zone than the recipient's would then date an "added" entry on its
+ * own day until the server's entry, under the same id, syncs over it.
+ */
+export const conditionEntryZone = (recipientZone: string | null | undefined, deviceZone: string) =>
+  recipientZone || deviceZone;
+
+/** How far ahead of the server a device's clock may date an "added" entry's since. */
+const MAX_CLOCK_SKEW_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * When a new condition's "added" entry happened: the first day of its since
+ * month (1 January for a year alone), at that day's midnight in the
+ * recipient's zone (a date-only time), when that is not after the save; else,
+ * and with no since, the save itself. `savedAt` is the device's time (ISO
+ * 8601 or a device's text), or the server's `changeTimes` of it: the since
+ * is weighed against the device's own time (`key`), the one both sides know,
+ * so a device clock ahead of the server dates it on the same day on both;
+ * only the save's own time is the server's capped one (`date`). That skew is
+ * bounded: a midnight more than a day past `date` (the server's now, when
+ * the device runs ahead) never counts, so a device clock far ahead can't
+ * date the entry far in the future. The device and the server both date it
+ * here. Its id still comes from the save's time (`conditionChangeId`).
+ */
+export const conditionAddedTime = (
+  since: { sinceYear?: number | null; sinceMonth?: number | null },
+  savedAt: string | { key: string; date: string },
+  timeZone: string,
+): string => {
+  const { key, date } = typeof savedAt === "string" ? { key: savedAt, date: savedAt } : savedAt;
+  const saved = toChangeTime(date) ?? date;
+  if (since.sinceYear == null) return saved;
+  const month = String(since.sinceMonth ?? 1).padStart(2, "0");
+  const start = startOfDay(`${since.sinceYear}-${month}-01`, timeZone);
+  const at = start.getTime();
+  const counts =
+    at <= new Date(toChangeTime(key) ?? key).getTime() && at <= new Date(saved).getTime() + MAX_CLOCK_SKEW_MS;
+  return counts ? start.toISOString() : saved;
+};
+
 /** The namespace for condition change entry ids (a fixed, random UUID; never change it). */
 export const CONDITION_CHANGE_NAMESPACE = "c1ed8304-2312-4a46-b7e8-bedde49c6df6";
 
@@ -216,76 +264,4 @@ export const conditionChangeId = (conditionId: string, changedAt: string | Date)
   const time = toChangeTime(changedAt);
   if (!time) throw new Error(`Not a time: ${String(changedAt)}`);
   return uuidV5(`${conditionId.toLowerCase()}:${time}`, CONDITION_CHANGE_NAMESPACE);
-};
-
-// ---------------------------------------------------------------------------
-// Wording: the timeline's row, and later the assistant's text
-// ---------------------------------------------------------------------------
-
-const monthName = (month: number) =>
-  new Intl.DateTimeFormat("en", { month: "long", timeZone: "UTC" }).format(Date.UTC(2000, month - 1, 1));
-
-/** "2015", "March 2021", or null (as the profile says it). */
-export const conditionSinceWords = (sinceYear: number | null | undefined, sinceMonth?: number | null) => {
-  if (sinceYear == null) return null;
-  return sinceMonth != null && sinceMonth >= 1 && sinceMonth <= 12
-    ? `${monthName(sinceMonth)} ${sinceYear}`
-    : String(sinceYear);
-};
-
-const FIELD_LABELS: Record<ConditionTrackedField, string> = {
-  name: "Name",
-  since: "Since",
-  note: "Note",
-  diagnosedBy: "Diagnosed by",
-  managedBy: "Managed by",
-};
-
-const fieldValue = (field: ConditionTrackedField, summary: ConditionSummary | undefined) => {
-  const value =
-    field === "since"
-      ? conditionSinceWords(summary?.sinceYear, summary?.sinceMonth)
-      : field === "managedBy"
-        ? summary?.managedBy?.join(", ")
-        : summary?.[field]?.trim();
-  return value || "none";
-};
-
-const HEADS: Record<ConditionChangeType, string> = {
-  added: "Added",
-  changed: "Changed",
-  resolved: "Resolved",
-  reactivated: "Reactivated",
-};
-
-const STATUS_WORDS: Record<ConditionStatus, string | null> = { active: null, resolved: "Resolved" };
-
-/**
- * What a condition change entry says: a heading ("Added Type 2 diabetes",
- * "Resolved Hip fracture", "Changed Asthma") and its lines. An edit's lines
- * are before → after ("Since: 2015 → 2014", "Note: none → Diet-controlled");
- * an add's one line is what was set with it ("Since 2015 · Diet-controlled ·
- * Managed by Dr. Lee").
- */
-export const conditionChangeText = (
-  details: ConditionChangeDetails,
-): { heading: string; lines: string[] } => {
-  const heading = `${HEADS[details.change]} ${details.conditionName}`;
-  if (details.change === "added") {
-    const after = details.after ?? {};
-    const since = conditionSinceWords(after.sinceYear, after.sinceMonth);
-    const line = [
-      after.status ? STATUS_WORDS[after.status] : null,
-      since && `Since ${since}`,
-      after.note?.trim() || null,
-      after.diagnosedBy?.trim() ? `Diagnosed by ${after.diagnosedBy.trim()}` : null,
-      after.managedBy?.length ? `Managed by ${after.managedBy.join(", ")}` : null,
-    ].filter(Boolean);
-    return { heading, lines: line.length ? [line.join(" · ")] : [] };
-  }
-  const lines = (details.fields ?? []).map(
-    (field) =>
-      `${FIELD_LABELS[field]}: ${fieldValue(field, details.before)} → ${fieldValue(field, details.after)}`,
-  );
-  return { heading, lines };
 };

@@ -9,13 +9,16 @@ import type {
   RecipientConditionUpsertInput,
   Tx,
 } from "../db";
+import type { KeptSummary } from "../domain";
 import type { IncludeDeleted } from "../models/recipientCondition";
+import type { ChangeTimes } from "../db/schema";
 import type { ServiceContext } from "./types";
 
 import { z } from "zod";
 import { SYSTEM_USER } from "../constants";
 import { withTransaction } from "../db";
 import {
+  conditionAddedTime,
   conditionChange,
   conditionChangeDetailsZSchema,
   conditionChangeId,
@@ -27,8 +30,8 @@ import {
   recipientConditionUpdateZSchema,
   recipientConditionUpsertZSchema,
   timelineEntryContentZSchema,
-  toChangeTime,
   withManagersChange,
+  changeTimes,
 } from "../db/schema";
 import { isError, newError } from "../errors";
 import {
@@ -39,9 +42,12 @@ import {
   timelineEntryModel,
 } from "../models";
 import { rejectError } from "../permissions";
+import { restoreChangeSummaries } from "./changeSummaries";
+import { invalid } from "./invalid";
+import { createIfAbsent } from "./upserted";
 import { resolveRecipient } from "./medicationService";
 
-// The care recipient's conditions (conditions PRD). Write through here, not
+// The care recipient's conditions. Write through here, not
 // the model: content is validated here, and adding a condition clears "No
 // known conditions" (`care_recipient.no_known_conditions_at`) in the same
 // transaction. Every write runs in one transaction that has the condition
@@ -49,19 +55,12 @@ import { resolveRecipient } from "./medicationService";
 // links) goes in beside it.
 //
 // Who diagnosed it (`diagnosed_by_id`) and who manages it (`condition_manager`
-// links, slice 3) must be live providers in the condition's group when set;
+// links) must be live providers in the condition's group when set;
 // one deleted later stays, and screens grey it "(removed)". Each manager link
 // or unlink folds into the change entry of its save's time, so one save's
 // links (however many) are one entry with "Managed by: before → after".
 
-export const serviceName = "recipientCondition";
 export const schemaName = recipientConditionModel.schemaName;
-
-const invalid = (error: z.ZodError) =>
-  newError({
-    code: "recipientConditionService:invalid",
-    meta: { issues: error.issues.map(({ path, message }) => ({ path: path.join("."), message })) },
-  });
 
 const notFound = () => newError({ code: "recipientConditionService:notFound" });
 
@@ -125,8 +124,8 @@ export type ConditionWriteOptions = {
   via?: string | null;
 };
 
-const changeTimeOf = (opts: ConditionWriteOptions) =>
-  (opts.changedAt ? toChangeTime(opts.changedAt) : null) ?? new Date().toISOString();
+/** The save's change times: the device's for the entry's id, never later than now for its date. */
+const changeTimeOf = (opts: ConditionWriteOptions) => changeTimes(opts.changedAt);
 
 /**
  * Record what a save did on the timeline, as the actor: one
@@ -151,14 +150,15 @@ const writeChange = async (
     before: ConditionChangeSource | null;
     /** The condition after the save, as a change source (default: its row). */
     source?: ConditionChangeSource;
-    changedAt: string;
+    /** The save's times: `key` for the id, `date` for `occurredAt`. */
+    changedAt: ChangeTimes;
     via?: string | null;
   },
 ) => {
   const change = conditionChange(before, source ?? (await sourceOf(tx, after)));
   if (!change) return null;
 
-  const id = conditionChangeId(after.id, changedAt);
+  const id = conditionChangeId(after.id, changedAt.key);
   const existing = await timelineEntryModel.getById(id, { authUser: SYSTEM_USER, tx, includeDeleted: true });
   if (isError(existing)) return existing;
   if (existing) return existing;
@@ -170,11 +170,11 @@ const writeChange = async (
 
   const content = timelineEntryContentZSchema.safeParse({
     kind: "conditionChange",
-    occurredAt: changedAt,
+    occurredAt: changedAt.date,
     timeZone,
     details: { conditionId: after.id, ...change },
   });
-  if (!content.success) return invalid(content.error);
+  if (!content.success) return invalid("recipientConditionService:invalid", content.error);
 
   return timelineEntryModel.create({
     ...ctx,
@@ -184,7 +184,7 @@ const writeChange = async (
       groupId: after.groupId,
       recipientId: after.recipientId,
       kind: "conditionChange",
-      occurredAt: changedAt,
+      occurredAt: changedAt.date,
       timeZone,
       title: null,
       body: null,
@@ -221,8 +221,9 @@ export const list = (ctx: ServiceContext, { groupId, ...opts }: IncludeDeleted &
 // ---------------------------------------------------------------------------
 
 /**
- * Add a condition (writers), and its "added" entry on the timeline. `id` may
- * come from an offline device. Clears "No known conditions".
+ * Add a condition (writers), and its "added" entry on the timeline, dated as
+ * `conditionAddedTime` says. `id` may come from an offline device. Clears
+ * "No known conditions".
  */
 export const create = (
   ctx: ServiceContext,
@@ -231,7 +232,7 @@ export const create = (
 ) =>
   withTransaction(async (tx) => {
     const parsed = recipientConditionCreateZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("recipientConditionService:invalid", parsed.error);
     const { recipientId, ...data } = parsed.data;
 
     const recipient = await resolveRecipient(ctx, tx, data.groupId, recipientId);
@@ -249,10 +250,12 @@ export const create = (
     if (isError(created) || !created) return created;
     const cleared = await clearNoKnownConditions(tx, recipient.id);
     if (cleared) return cleared;
+    // Its "added" entry is dated from the since, when that was before the save.
+    const saved = changeTimeOf(opts);
     const change = await writeChange(ctx, tx, {
       condition: created,
       before: null,
-      changedAt: changeTimeOf(opts),
+      changedAt: { ...saved, date: conditionAddedTime(created, saved, recipient.timeZone) },
       via: opts.via,
     });
     if (isError(change)) return change;
@@ -273,7 +276,7 @@ export const update = (
 ) =>
   withTransaction(async (tx) => {
     const parsed = recipientConditionUpdateZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("recipientConditionService:invalid", parsed.error);
     const patch = Object.fromEntries(Object.entries(parsed.data).filter(([, v]) => v !== undefined));
 
     const before = await recipientConditionModel.getById(id, { ...ctx, tx });
@@ -281,7 +284,7 @@ export const update = (
     if (!before) return notFound();
 
     const merged = recipientConditionContentZSchema.safeParse({ ...before, ...patch });
-    if (!merged.success) return invalid(merged.error);
+    if (!merged.success) return invalid("recipientConditionService:invalid", merged.error);
     // Checked when set or changed: one deleted since stays (greyed).
     const diagnosedById = merged.data.diagnosedById;
     if (diagnosedById && diagnosedById.toLowerCase() !== before.diagnosedById?.toLowerCase()) {
@@ -324,10 +327,12 @@ export const reactivate = (ctx: ServiceContext, id: string, opts: ConditionWrite
   setStatus(ctx, id, "active", opts);
 
 /**
- * Create the condition with this id, or bring the existing one up to date
- * (PowerSync's upload queue). Safe to replay; the group and recipient never
- * change, and a deleted condition stays deleted. A replay records no second
- * change entry.
+ * Create the condition with this id if there is none: what PowerSync's
+ * upload queue sends for a row a device created. A replay changes nothing
+ * (only a PATCH edits), whatever the actor's role now, so it never reverts a
+ * newer edit. A replay records no change entry. The group and recipient
+ * never change, and an id the actor can't see is refused without saying
+ * whether it exists. Says whether it created (`Upserted`).
  */
 export const upsert = (
   ctx: ServiceContext,
@@ -336,25 +341,87 @@ export const upsert = (
 ) =>
   withTransaction(async (tx) => {
     const parsed = recipientConditionUpsertZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
-    const { id, groupId, recipientId, ...content } = parsed.data;
+    if (!parsed.success) return invalid("recipientConditionService:invalid", parsed.error);
+    const { id, groupId, recipientId } = parsed.data;
 
-    const existing = await recipientConditionModel.getById(id, {
-      authUser: SYSTEM_USER,
+    return createIfAbsent({
+      ctx,
       tx,
-      includeDeleted: true,
+      getById: recipientConditionModel.getById,
+      id,
+      create: () => create({ ...ctx, tx }, input, opts),
+      immutable: (visible) =>
+        visible.groupId !== groupId || (recipientId !== undefined && visible.recipientId !== recipientId)
+          ? newError({ code: "recipientConditionService:immutable" })
+          : undefined,
     });
-    if (isError(existing)) return existing;
-    if (!existing) return create({ ...ctx, tx }, input, opts);
+  }, ctx);
 
+/**
+ * Undo of one's own delete (a device's PATCH clearing `deleted_at`): the same
+ * row comes back, its id, author and creation time, with `input`'s words,
+ * which the device kept because the delete scrubbed them here (name, note,
+ * since, who diagnosed it; status stays as stored). Only the member who
+ * deleted it, while they may still delete it (`restoreOwnDelete`, in SQL);
+ * the merged condition must be valid, and who diagnosed it a provider in the
+ * group, deleted or not (one deleted since stays linked, greyed). Back on
+ * file, it clears "No known conditions", as adding one does, and `kept` (the
+ * change entries the device kept, from the op's metadata) puts its history's
+ * wording back (`restoreChangeSummaries`). No change entry of its own. Null,
+ * with nothing written, when it isn't theirs to bring back.
+ */
+export const restoreOwn = (
+  ctx: ServiceContext,
+  id: string,
+  input: RecipientConditionUpdateInput,
+  { kept }: { kept?: readonly KeptSummary[] | null } = {},
+) =>
+  withTransaction(async (tx) => {
+    const parsed = recipientConditionUpdateZSchema.safeParse(input);
+    if (!parsed.success) return invalid("recipientConditionService:invalid", parsed.error);
+    const locked = await recipientConditionModel.lockForRestore(id, tx);
+    if (locked) return locked;
     const visible = await recipientConditionModel.getById(id, { ...ctx, tx, includeDeleted: true });
     if (isError(visible)) return visible;
-    if (!visible) return rejectError(ctx.authUser);
-    if (visible.groupId !== groupId || (recipientId !== undefined && visible.recipientId !== recipientId))
-      return newError({ code: "recipientConditionService:immutable" });
-    if (visible.deletedAt) return visible;
+    if (!visible) return notFound();
+    if (!visible.deletedAt || visible.updatedBy !== ctx.authUser?.id) return null;
 
-    return update({ ...ctx, tx }, id, content, opts);
+    // Only the scrubbed columns come back from the device; the rest stay as stored.
+    const { name, note, diagnosedById, sinceYear, sinceMonth } = parsed.data;
+    const given = { name, note, diagnosedById, sinceYear, sinceMonth };
+    const patch = Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined));
+    const merged = recipientConditionContentZSchema.safeParse({ ...visible, ...patch });
+    if (!merged.success) return invalid("recipientConditionService:invalid", merged.error);
+    const diagnosedBy = merged.data.diagnosedById;
+    if (diagnosedBy) {
+      const provider = await providerModel.getById(diagnosedBy, { ...ctx, tx, includeDeleted: true });
+      if (isError(provider)) return provider;
+      if (provider?.groupId !== visible.groupId) return badProvider("diagnosedById");
+    }
+
+    const restored = await recipientConditionModel.restoreOwnDelete(
+      id,
+      {
+        name: merged.data.name,
+        note: merged.data.note ?? null,
+        diagnosedById: diagnosedBy ?? null,
+        sinceYear: merged.data.sinceYear ?? null,
+        sinceMonth: merged.data.sinceMonth ?? null,
+      },
+      { ...ctx, tx },
+    );
+    if (isError(restored) || !restored) return restored;
+    const cleared = await clearNoKnownConditions(tx, restored.recipientId);
+    if (cleared) return cleared;
+    if (kept?.length) {
+      const history = await restoreChangeSummaries(ctx, tx, {
+        table: "recipient_condition",
+        restored,
+        kept,
+      });
+      if (isError(history)) return history;
+    }
+    return restored;
   }, ctx);
 
 /** Soft delete (writers), for a condition entered by mistake. It leaves every list; no change entry. */
@@ -415,7 +482,7 @@ export const setNoKnownConditions = (ctx: ServiceContext, recipientId: string, a
   }, ctx);
 
 // ---------------------------------------------------------------------------
-// Who manages it (`condition_manager`, slice 3)
+// Who manages it (`condition_manager`)
 // ---------------------------------------------------------------------------
 
 /** A condition's managers now, by id and name (deleted providers too). As the system. */
@@ -440,7 +507,8 @@ const managerRefs = async (tx: Tx, conditionId: string) => {
 /**
  * Record a change to who manages a condition, as the actor: folded into the
  * change entry of `changedAt` when the save already wrote one (its edits, or
- * an earlier link of the same save), else a new `changed` entry.
+ * an earlier link of the same save), else a new `changed` entry, carrying
+ * `via` (server only: the assistant the save came through).
  */
 const recordManagers = async (
   ctx: ServiceContext,
@@ -448,9 +516,10 @@ const recordManagers = async (
   condition: RecipientCondition,
   before: readonly ConditionProviderRef[],
   after: readonly ConditionProviderRef[],
-  changedAt: string,
+  changedAt: ChangeTimes,
+  via?: string | null,
 ) => {
-  const id = conditionChangeId(condition.id, changedAt);
+  const id = conditionChangeId(condition.id, changedAt.key);
   const existing = await timelineEntryModel.getById(id, { authUser: SYSTEM_USER, tx, includeDeleted: true });
   if (isError(existing)) return existing;
   if (!existing) {
@@ -460,6 +529,7 @@ const recordManagers = async (
       before: { ...source, managedBy: before },
       source: { ...source, managedBy: after },
       changedAt,
+      via,
     });
   }
   if (existing.kind !== "conditionChange" || existing.deletedAt) return null;
@@ -496,7 +566,7 @@ export const linkManager = (
 ) =>
   withTransaction(async (tx) => {
     const parsed = conditionManagerLinkZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("recipientConditionService:invalid", parsed.error);
     const { groupId, conditionId, providerId } = parsed.data;
     const id = conditionManagerId(conditionId, providerId);
 
@@ -520,7 +590,7 @@ export const linkManager = (
     });
     if (isError(created) || !created) return created;
     const after = [...before, { id: provider.id, name: provider.name }];
-    const change = await recordManagers(ctx, tx, condition, before, after, changeTimeOf(opts));
+    const change = await recordManagers(ctx, tx, condition, before, after, changeTimeOf(opts), opts.via);
     if (isError(change)) return change;
     return created;
   }, ctx);
@@ -548,7 +618,7 @@ export const unlinkManager = (ctx: ServiceContext, id: string, opts: ConditionWr
     if (isError(condition)) return condition;
     if (condition) {
       const after = before.filter((r) => r.id.toLowerCase() !== link.providerId.toLowerCase());
-      const change = await recordManagers(ctx, tx, condition, before, after, changeTimeOf(opts));
+      const change = await recordManagers(ctx, tx, condition, before, after, changeTimeOf(opts), opts.via);
       if (isError(change)) return change;
     }
     return res;
@@ -573,11 +643,11 @@ export const setManagers = (
 ) =>
   withTransaction(async (tx) => {
     const parsed = setManagersZSchema.safeParse(input);
-    if (!parsed.success) return invalid(parsed.error);
+    if (!parsed.success) return invalid("recipientConditionService:invalid", parsed.error);
     const { conditionId } = parsed.data;
     const wanted = new Set(parsed.data.providerIds.map((id) => id.toLowerCase()));
-    // One time for every link, so they all land in one entry.
-    const once = { changedAt: changeTimeOf(opts) };
+    // One time for every link, so they all land in one entry (with the save's `via`).
+    const once = { changedAt: changeTimeOf(opts).key, via: opts.via };
 
     const condition = await visibleCondition(ctx, tx, conditionId);
     if (isError(condition)) return condition;

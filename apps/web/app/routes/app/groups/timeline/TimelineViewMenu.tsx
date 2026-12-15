@@ -1,72 +1,60 @@
 import type { DaySummaryMode, TimelineView } from "@caretook/data/schema";
-import type { SimpleModeState } from "~/lib/assistant/useSimpleMode";
 
-import { Eye, LayoutList, List, Type } from "lucide-react";
-import { Menu, SEPARATOR, TOOL_CIRCLE } from "~/components/ui";
+import { settings, timelineFilters } from "@caretook/data/i18n";
+import { Eye } from "lucide-react";
+import { layoutSection } from "~/components/settings";
+import { CIRCLE, ICON, Menu } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
 
-const VIEW_ITEMS: { id: TimelineView; label: string; icon: typeof List }[] = [
-  { id: "rows", label: "Rows", icon: List },
-  { id: "cards", label: "Cards", icon: LayoutList },
-];
+/** The day summary modes, named by `view.<id>`. */
+const MODES: DaySummaryMode[] = ["highlights", "full", "off"];
 
-const MODE_ITEMS: { id: DaySummaryMode; label: string; description: string }[] = [
-  { id: "highlights", label: "Highlights", description: "What stands out" },
-  { id: "full", label: "Full", description: "Everything logged" },
-  { id: "off", label: "Off", description: "No summaries" },
-];
-
-const isView = (id: string): id is TimelineView => VIEW_ITEMS.some((v) => v.id === id);
-const isMode = (id: string): id is DaySummaryMode => MODE_ITEMS.some((m) => m.id === id);
+const isMode = (id: string): id is DaySummaryMode => MODES.some((mode) => mode === id);
 
 /**
  * The full timeline's "View options" (an eye icon), at the right end of the
- * filter row (`FilterChips`' `trailing`, the row's circle), at every width: Layout (Rows or Cards, one choice), Day summaries (Highlights,
- * Full or Off, the viewer's setting: `useDaySummaryMode`), then "Simple view"
- * (this device's toggle; left out while it can't toggle, e.g. locked).
+ * filter row (`FilterChips`' `trailing`, the row's circle), at every width: Layout (Condensed or Full, one choice:
+ * the shared `layoutSection`, which the providers list uses too) and Day summaries (Highlights,
+ * Full or Off, the viewer's setting: `useDaySummaryMode`). Easy mode's
+ * toggle is the page header's button (`EasyModeToggle`), not here.
  */
 export function TimelineViewMenu({
   view,
   onViewChange,
   summaryMode,
   onSummaryModeChange,
-  simpleMode,
 }: {
   view: TimelineView;
   onViewChange: (view: TimelineView) => void;
   summaryMode: DaySummaryMode;
   onSummaryModeChange: (mode: DaySummaryMode) => void;
-  simpleMode?: SimpleModeState;
 }) {
+  const t = useText(timelineFilters);
+  const tSettings = useText(settings);
   return (
     <Menu
-      label="View options"
-      className={TOOL_CIRCLE}
+      label={tSettings("layout.options")}
+      variant="ghost"
+      size="sm"
+      shape="square"
+      className={CIRCLE}
       width="md"
       items={[
-        {
-          type: "section",
-          id: "layout",
-          title: "Layout",
-          items: VIEW_ITEMS,
-          selection: { selected: view, onChange: (id) => isView(id) && onViewChange(id) },
-        },
+        layoutSection(view, onViewChange, tSettings),
         {
           type: "section",
           id: "day-summaries",
-          title: "Day summaries",
-          items: MODE_ITEMS,
+          title: t("view.daySummaries"),
+          items: MODES.map((id) => ({
+            id,
+            label: t(`view.${id}.label`),
+            description: t(`view.${id}.description`),
+          })),
           selection: { selected: summaryMode, onChange: (id) => isMode(id) && onSummaryModeChange(id) },
-        },
-        simpleMode?.canToggle && SEPARATOR,
-        simpleMode?.canToggle && {
-          id: "simple-view",
-          label: "Simple view",
-          icon: Type,
-          onAction: simpleMode.toggle,
         },
       ]}
     >
-      <Eye className="size-4" aria-hidden="true" />
+      <Eye className={ICON} aria-hidden="true" />
     </Menu>
   );
 }

@@ -2,7 +2,7 @@ import type { StaffCapability } from "@caretook/data/schema";
 
 import { adminUrls } from "./adminUrls";
 
-// /admin's sections, in nav order (admin PRD): each with the capability it
+// /admin's sections, in nav order: each with the capability it
 // needs, so the nav shows a staff member only what they may open. A section
 // whose screens aren't built yet has `built: false` and stays out of the nav;
 // the slice that builds it flips that and adds its route. Pure, tested.
@@ -21,6 +21,13 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
     label: "Users",
     path: () => adminUrls.users(),
     capability: "users.read",
+    built: true,
+  },
+  {
+    id: "reports",
+    label: "Reports",
+    path: () => adminUrls.reports(),
+    capability: "problemReports.handle",
     built: true,
   },
   {

@@ -3,18 +3,27 @@ import type { MentionOptions } from "@tiptap/extension-mention";
 import type { SuggestionProps } from "@tiptap/suggestion";
 import type { OtherGroupProviders } from "~/lib/providers/fromGroups";
 import type { ImportSource } from "~/lib/providers/providerImport";
-import type { MentionChoice, MentionFromGroup, MentionProvider } from "~/lib/providers/mentionOptions";
+import type {
+  MentionChoice,
+  MentionFromGroup,
+  MentionMember,
+  MentionProvider,
+} from "~/lib/providers/mentionOptions";
 
 import Mention from "@tiptap/extension-mention";
 import { ReactNodeViewRenderer } from "@tiptap/react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { mentionChoices, mentionQueryOpen } from "~/lib/providers/mentionOptions";
 import { MentionChip } from "./MentionChip";
+import { useWords } from "~/lib/i18n/useWords";
 
 type MentionAttrs = { id: string; label: string };
 
 const NO_OTHERS: readonly OtherGroupProviders[] = [];
 type MentionSuggestion = MentionOptions["suggestion"];
+
+/** What a picked mention names: one of the group's providers, or one of its members. */
+export type MentionKind = "provider" | "member";
 
 /** What adding a provider from the popup returns: the new provider's id, or why not. */
 export type MentionAddResult = { ok: true; id: string } | { ok: false; error: string };
@@ -89,7 +98,10 @@ export type MentionPopupState = {
  * The `@` popup: the mention node's suggestion options and the popup's
  * state. The popup only opens while `enabled` (a writer, with the group's
  * providers given). A pick inserts the mention, then calls `onMention` with
- * the provider's id. The add row runs `onAdd` with the typed name and
+ * the provider's id and "provider". With `members` (the group's current
+ * members), matching members are listed after the providers; a pick inserts
+ * the same mention node with the member's user id and name, then calls
+ * `onMention` with that id and "member". The add row runs `onAdd` with the typed name and
  * inserts the new provider's mention once it's written, over the `@` text
  * that started it (none if that text is gone; the provider stays). `onAdd`
  * does any linking, so `onMention` isn't called; a refusal is `error`. With
@@ -106,32 +118,37 @@ export function useMentionPopup({
   onAdd,
   others = NO_OTHERS,
   onImport,
+  members,
 }: {
   providers: readonly MentionProvider[];
   enabled: boolean;
-  onMention?: (providerId: string) => void;
+  onMention?: (id: string, kind: MentionKind) => void;
   /** Adds the typed name as a provider (no add row without it). */
   onAdd?: (name: string) => Promise<MentionAddResult>;
   /** The user's other groups' providers, for the "From <group>" sections. */
   others?: readonly OtherGroupProviders[];
   /** Copies another group's provider (`choice.id`, one of `source`, its group's) here. No sections without it. */
   onImport?: (choice: MentionFromGroup, source: readonly ImportSource[]) => Promise<MentionAddResult>;
+  /** The group's current members, for a "Members" section (none without it). */
+  members?: readonly MentionMember[];
 }) {
   const id = useId();
   const [open, setOpen] = useState<Open | null>(null);
   const [active, setActive] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const canAdd = !!onAdd;
+  const words = useWords();
   const sources = onImport ? others : NO_OTHERS;
   const options = useMemo(
-    () => (open ? mentionChoices(providers, open.query, { canAdd, others: sources }) : null),
-    [open, providers, canAdd, sources],
+    () => (open ? mentionChoices(providers, open.query, { canAdd, others: sources, members }, words) : null),
+    [open, providers, canAdd, sources, members, words],
   );
 
   // What the ProseMirror plugin reads when it runs (outside React's render).
   const enabledRef = useRef(enabled);
   const providersRef = useRef(providers);
   const sourcesRef = useRef(sources);
+  const membersRef = useRef(members);
   const onMentionRef = useRef(onMention);
   const onAddRef = useRef(onAdd);
   const onImportRef = useRef(onImport);
@@ -140,6 +157,7 @@ export function useMentionPopup({
     enabledRef.current = enabled;
     providersRef.current = providers;
     sourcesRef.current = sources;
+    membersRef.current = members;
     onMentionRef.current = onMention;
     onAddRef.current = onAdd;
     onImportRef.current = onImport;
@@ -151,10 +169,10 @@ export function useMentionPopup({
   const pick = (option: MentionChoice) => {
     const current = live.current.open;
     if (!current) return;
-    if (option.kind === "provider") {
+    if (option.kind === "provider" || option.kind === "member") {
       setError(null);
       current.insert({ id: option.id, label: option.label });
-      onMentionRef.current?.(option.id);
+      onMentionRef.current?.(option.id, option.kind);
       return;
     }
     const add = onAddRef.current;
@@ -197,7 +215,8 @@ export function useMentionPopup({
     },
     // Spaces allowed, so "Dr. Chen" can be typed whole; `mentionQueryOpen` ends it once it reads as text.
     allowSpaces: true,
-    shouldShow: ({ query }) => mentionQueryOpen(providersRef.current, query, sourcesRef.current),
+    shouldShow: ({ query }) =>
+      mentionQueryOpen(providersRef.current, query, sourcesRef.current, membersRef.current),
     floatingUi: { strategy: "fixed" },
     render: () => ({
       onStart: (props) => {

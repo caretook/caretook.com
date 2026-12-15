@@ -14,7 +14,7 @@ const colorScheme: BrowserCommand<[scheme: "light" | "dark" | null]> = async (ct
   });
 };
 
-/** Print media on (true) or off (false), as Chrome lays a page out to print it (check-migration slice 10). */
+/** Print media on (true) or off (false), as Chrome lays a page out to print it. */
 const printMedia: BrowserCommand<[on: boolean]> = async (ctx, on) => {
   if (ctx.provider.name !== "playwright") throw new Error("printMedia needs the Playwright provider");
   await (ctx as unknown as { page: { emulateMedia(o: object): Promise<void> } }).page.emulateMedia({
