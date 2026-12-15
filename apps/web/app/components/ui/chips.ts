@@ -22,8 +22,10 @@ export type ActionChip = {
   label: string;
   onPress: () => void;
   pressed?: boolean;
-  /** A decorative node before the label (a check, an icon, an avatar). */
+  /** A decorative node before the label (an icon, an avatar, a swatch). */
   leading?: ReactNode;
+  /** A decorative node after the label (a toggle's check while it is on). */
+  trailing?: ReactNode;
   /** Data hooks for the button itself. */
   data?: Record<`data-${string}`, string>;
 };
