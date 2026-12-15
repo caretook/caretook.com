@@ -48,7 +48,7 @@ export function SectionNav({ groupId, pathname }: { groupId: string; pathname: s
                 className={navLinkClass(!!current)}
               >
                 <Icon className={ICON} aria-hidden="true" />
-                <span className="max-lg:sr-only">{t(`sections.${section.id}`)}</span>
+                <span className="motion-tab-label max-lg:sr-only">{t(`sections.${section.id}`)}</span>
               </Link>
             </li>
           );
@@ -160,7 +160,10 @@ function TabBarHalf({
           transform: `translateX(${(here ? currentIndex : held) * 100}%)`,
         }}
       >
-        <span data-tab-bar-tint className="block size-full rounded-full bg-(--nav-current-fill)" />
+        <span
+          data-tab-bar-tint
+          className="block size-full rounded-full bg-(--nav-current-fill) forced-colors:border-2 forced-colors:border-[Highlight]"
+        />
       </span>
       {sections.map((section) => {
         const current = sectionCurrent(section, target, groupId);
