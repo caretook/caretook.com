@@ -5,7 +5,8 @@ import { appUrls } from "./appUrls";
 const api = vi.hoisted(() => ({ get: vi.fn(), updatePreferences: vi.fn(), setAvatar: vi.fn() }));
 vi.mock("../core/rpc", () => ({ rpc: { me: api } }));
 
-const { forgetMyAvatar, myAvatarOverlay, saveMyAvatar, settleMyAvatar } = await import("./myAvatar");
+const { forgetMyAvatar, myAvatarOverlay, saveMyAvatar, settleMyAvatar, watchMyAvatar } =
+  await import("./myAvatar");
 const { forgetSettings, loadSettings, saveSettings } = await import("./me");
 
 const USER = "u1";
@@ -35,6 +36,11 @@ vi.stubGlobal(
     },
   ),
 );
+
+// The page's events, for `watchMyAvatar`: coming back online and to the tab.
+const tab = Object.assign(new EventTarget(), { visibilityState: "visible" });
+vi.stubGlobal("window", new EventTarget());
+vi.stubGlobal("document", tab);
 
 const stored = (key: string) => JSON.parse(store.get(key) ?? "null") as unknown;
 const echo = (input: unknown) => Promise.resolve({ avatar: input });
@@ -197,5 +203,42 @@ describe("forgetMyAvatar", () => {
     finish({ avatar: JADE });
     await inFlight;
     expect([...store.keys()]).toEqual(["other"]);
+  });
+});
+
+describe("watchMyAvatar", () => {
+  const serverError = () => new ORPCError("INTERNAL_SERVER_ERROR", { status: 500 });
+  /** Every send and read started so far has settled. */
+  const settled = () => new Promise((resolve) => setTimeout(resolve));
+  const sends = () => api.setAvatar.mock.calls.length;
+
+  it("sends a choice a server error left pending again on mount, on returning to the tab and on reconnect", async () => {
+    api.setAvatar.mockRejectedValue(serverError());
+    api.get.mockRejectedValue(offline());
+    expect(await saveMyAvatar(USER, JADE)).toBe("pending");
+    const stop = watchMyAvatar(USER);
+    await vi.waitFor(() => expect(sends()).toBe(2));
+    await settled();
+
+    tab.visibilityState = "hidden";
+    tab.dispatchEvent(new Event("visibilitychange"));
+    await settled();
+    expect(sends()).toBe(2);
+
+    tab.visibilityState = "visible";
+    tab.dispatchEvent(new Event("visibilitychange"));
+    await vi.waitFor(() => expect(sends()).toBe(3));
+    await settled();
+
+    window.dispatchEvent(new Event("online"));
+    await vi.waitFor(() => expect(sends()).toBe(4));
+    await settled();
+    expect(stored(PENDING)).toEqual(JADE);
+
+    stop();
+    window.dispatchEvent(new Event("online"));
+    tab.dispatchEvent(new Event("visibilitychange"));
+    await settled();
+    expect(sends()).toBe(4);
   });
 });
