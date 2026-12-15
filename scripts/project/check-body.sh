@@ -142,8 +142,9 @@ fi
 narrowed=0 narrowed_int="" narrowed_why="" code_files="" left_note=""
 related_what="the integration tests related to the diff"
 related_tests() { files --project integration "${since[@]}"; } # what `--changed` picks for the files not left out
-leave_out() { # leave_out FILE: Vitest's `--changed` leaves out the paths FILE lists
-  export CARETOOK_LEFT_OUT=$1
+leave_out() { # leave_out FILE: Vitest's `--changed` leaves out the paths FILE lists, and the triggers left out
+  cat "$1" "$work/trigger-left" > "$1.out"
+  export CARETOOK_LEFT_OUT=$1.out
   since=(--changed "$base" --experimental.vcsProvider="$here/changed-files.mjs")
 }
 # index_verdict: index-reach.mjs's, told which tests Vitest names for the files it can't
@@ -161,6 +162,50 @@ index_verdict() {
   node "$here/index-reach.mjs" "$base" "$work/related" "$work/rest" <<< "$code_files"
 }
 since=(--changed "$base")
+# Vitest's rerun triggers (a package.json, a Vite or Vitest config) make `--changed` pick
+# every test. One whose change no test can tell (rerun-triggers.mjs: a package.json's
+# scripts, a config's comments, the root config's project include and exclude lists) is
+# left out of it; the lists add, as companions, the integration tests they now take in,
+# listed with the config as it was (lists_added). Any other trigger keeps every test, and
+# says why; trig_kept names those for the digest.
+trig_kept="" trig_added=""
+: > "$work/trigger-left"
+lists_added() { # lists_added CONFIG: the integration tests CONFIG takes in now and didn't at BASE
+  local copy code=0
+  copy="$(dirname "$1")/.check-base.$$.vitest.${1##*.}"
+  git show "$(git merge-base "$base" HEAD):$1" > "$copy" || code=1
+  ((code)) || files --config "$copy" --project integration > "$work/int-was" || code=1
+  rm -f "$copy"
+  ((code)) || files --project integration > "$work/int-now" || code=1
+  ((code == 0)) && comm -13 "$work/int-was" "$work/int-now"
+}
+if [[ $mode != full ]] && ((md_only == 0)) && trig_diff=$(git diff --name-only --no-renames "$base" --) &&
+  [[ -n $trig_diff ]]; then
+  if trig=$(node "$here/rerun-triggers.mjs" "$base" <<< "$trig_diff"); then
+    while read -r trig_verdict f why; do
+      [[ -n $trig_verdict ]] || continue
+      if [[ $trig_verdict == left && $why == lists ]]; then
+        if added=$(lists_added "$f" < /dev/null); then
+          trig_added+="$added"$'\n'
+          echo "Left out of the related tests: $f (it changes only its projects' include and exclude lists; the $(grep -c . <<< "$added" || true) integration tests they take in run)" >&2
+        else
+          trig_verdict=kept why="Vitest couldn't list the integration tests its lists took in at ${base:0:7}"
+        fi
+      elif [[ $trig_verdict == left ]]; then
+        echo "Left out of the related tests: $f (it changes only its $why)" >&2
+      fi
+      if [[ $trig_verdict == left ]]; then
+        printf '%s\n' "$f" >> "$work/trigger-left"
+      else
+        trig_kept+="$f "
+        echo "Every test related: $f makes Vitest rerun every test, as $why" >&2
+      fi
+    done <<< "$trig"
+    if [[ -s $work/trigger-left ]]; then : > "$work/none"; leave_out "$work/none"; fi
+  else
+    echo "Every test related: rerun-triggers.mjs failed (its error is above), so no rerun trigger is left out" >&2
+  fi
+fi
 if [[ $mode != full ]] && ((md_only == 0)) && code_files=$(git diff --name-only --no-renames "$base" --) &&
   grep -q '^packages/' <<< "$code_files"; then
   diff_files=$code_files
@@ -335,7 +380,7 @@ else
   # nor `--changed` pick. A diff git can't list runs every rule's tests, and says so; a
   # failing reader fails the check. comp_int: the integration companions, for a quick
   # check's second run.
-  listed=1 all_int=0 comp_int=() reach=0
+  listed=1 all_int=0 comp_int=() reach=0 reach_list=""
   if changed=$(git diff --name-only --no-renames "$base" --); then
     changed=$code_files
     companions=$(printf '%s\n' "$changed" | node "$here/check-companions.mjs")
@@ -349,7 +394,7 @@ else
     [[ -n $f && -f $f && $own != *" $f "* ]] || continue
     own+="$f "
     if [[ $f == *.browser.test.tsx ]]; then own_browser+=("$f"); else own_int+=("$f") comp_int+=("$f"); fi
-  done <<< "$companions"
+  done <<< "$companions"$'\n'"$trig_added"
   clock count
   # The bound (B-2317): past int_bound related integration tests, bound_related keeps
   # the diff's changed tests, its own and companion files (never dropped), then those
@@ -384,7 +429,7 @@ else
   if [[ $mode == slice ]]; then
     if ((narrowed)) || { ((listed)) && related=$(related_tests); }; then
       ((narrowed == 0)) || related=$narrowed_int
-      reach=$(grep -c . <<< "$related" || true)
+      reach=$(grep -c . <<< "$related" || true) reach_list=$related
       bound_related
       own=" ${own_int[*]-} "
       while IFS= read -r f; do
@@ -411,7 +456,7 @@ else
   if [[ $mode == quick ]]; then
     if ((narrowed)) || related=$(related_tests); then
       ((narrowed == 0)) || related=$narrowed_int
-      reach=$(grep -c . <<< "$related" || true)
+      reach=$(grep -c . <<< "$related" || true) reach_list=$related
       bound_related
       for f in ${comp_int[@]+"${comp_int[@]}"}; do
         [[ $'\n'"$related"$'\n' == *$'\n'"$f"$'\n'* ]] || extra_int+=("$f")
@@ -425,11 +470,19 @@ else
   all=$(grep -c . <<< "$all_list" || true)
   # A diff that reaches half the integration tests or more through what it imports (a
   # shared module or index, as the data models' or the errors') runs them all, past a
-  # quick check's usual time: say so, and name the changed modules (up to five).
+  # quick check's usual time: say so, and name the changed modules those tests reach by
+  # the module graph (up to five; none when it can't be sure). A rerun trigger kept is
+  # the cause instead, and is named.
   int_all=$(grep -c '\.int\.test\.ts$' <<< "$all_list" || true)
   if ((all_int == 0 && bounded == 0 && int_all > 0 && reach * 2 >= int_all)); then
-    shared=$(grep -E '^(apps|packages)/.*\.[cm]?[jt]sx?$' <<< "${changed:-}" | grep -vE '\.test\.[a-z]+$' | head -n 5 | paste -sd ' ' - || true)
-    echo "The diff reaches $reach of the $int_all integration tests through what it changes${shared:+ ($shared)}: a shared module reaches most of them, so the integration step runs long"
+    if [[ -n $trig_kept ]]; then
+      echo "The diff reaches $reach of the $int_all integration tests: ${trig_kept% } makes Vitest rerun every test (vitest.config.ts's forceRerunTriggers), so the integration step runs long"
+    else
+      printf '%s\n' "$reach_list" > "$work/reach-list"
+      shared=$(grep -E '^(apps|packages)/.*\.[cm]?[jt]sx?$' <<< "${changed:-}" | grep -vE '\.test\.[a-z]+$' |
+        node "$here/rerun-triggers.mjs" --reached "$work/reach-list" | head -n 5 | paste -sd ' ' - || true)
+      echo "The diff reaches $reach of the $int_all integration tests through what it changes${shared:+ ($shared)}: a shared module reaches most of them, so the integration step runs long"
+    fi
   fi
   run=$( { if ((scripts_only)); then printf '%s\n' "$script_units"; else files "${unit[@]}"; fi
            if [[ $mode == quick ]]; then printf '%s\n' "$related"; fi
