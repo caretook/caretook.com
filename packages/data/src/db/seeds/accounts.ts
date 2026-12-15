@@ -57,7 +57,7 @@ export const seed = async () => {
 export const SEEDED_DOMAIN = "@example.com";
 
 /**
- * Staging only (`APP_ENV=staging`; B-160): every seeded
+ * Staging and the demo (`APP_ENV=staging` or `demo`; B-160): every seeded
  * (`@example.com`) password account whose password isn't the current
  * SEED_USER_PASSWORD gets the new hash, and nothing else changes, so
  * rotating the secret and re-running the seed rotates the accounts. A second
@@ -69,7 +69,8 @@ export const rotateStagingPasswords = async ({
   emails,
 }: { env?: { APP_ENV?: string; SEED_USER_PASSWORD?: string }; emails?: string[] } = {}) => {
   const password = env.SEED_USER_PASSWORD;
-  if (env.APP_ENV?.trim() !== "staging" || !password) return { updated: 0 };
+  const appEnv = env.APP_ENV?.trim();
+  if ((appEnv !== "staging" && appEnv !== "demo") || !password) return { updated: 0 };
 
   const db = getDb();
   const accounts = await db
@@ -88,7 +89,9 @@ export const rotateStagingPasswords = async ({
   const current = new Map<string, Promise<boolean>>();
   const isCurrent = (stored: string) => {
     let ok = current.get(stored);
-    if (!ok) current.set(stored, (ok = verifyPassword({ hash: stored, password })));
+    // A hash Better Auth can't read ("Invalid password hash") isn't current: it gets the new one
+    // rather than failing the whole seed.
+    if (!ok) current.set(stored, (ok = verifyPassword({ hash: stored, password }).catch(() => false)));
     return ok;
   };
   let hash: string | undefined;
