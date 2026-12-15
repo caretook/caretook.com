@@ -3070,3 +3070,40 @@ describe("a line that corrects itself", () => {
       expect(when(line), line).toEqual(["note"]);
   });
 });
+
+describe("a brand name with no verb of its own", () => {
+  // "Tylenol" is Acetaminophen's brand, a clause of its own in its directions: without a verb it names
+  // the medication as its name does. Another word there ("applesauce") still doesn't.
+  const doses = (line: string, over?: Partial<QuickEntryContext>) =>
+    parse(line, over).map((p) => {
+      const a = action(p.readings[0]!);
+      return a.type === "logDose" ? [a.medicationId, a.status, a.amount] : [p.readings[0]!.kind];
+    });
+  test.each([
+    [
+      "gave metformin, tylenol",
+      [
+        [MET, "given", "1 tablet"],
+        [APAP, "given", "2 tablets"],
+      ],
+    ],
+    ["had tylenol", [[APAP, "given", "2 tablets"]]],
+    ["tylenol 1 tab", [[APAP, "given", "1 tab"]]],
+  ])("%s", (line, expected) => {
+    expect(doses(line)).toEqual(expected);
+    expect(doses(line.replace("tylenol", "acetaminophen"))).toEqual(expected);
+  });
+
+  test("a word among others in the directions isn't a brand", () => {
+    const medications = [
+      {
+        id: APAP,
+        name: "Acetaminophen",
+        dose: "2 tablets",
+        directions: "Tylenol, crush and mix with applesauce",
+      },
+    ];
+    expect(doses("applesauce", { medications })).toEqual([["note"]]);
+    expect(doses("tylenol", { medications })).toEqual([[APAP, "given", "2 tablets"]]);
+  });
+});

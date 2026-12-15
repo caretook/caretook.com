@@ -54,11 +54,7 @@
           "status": "given",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2205"
-      }
+      ]
     },
     {
       "id": "dd-004",
@@ -629,11 +625,7 @@
           }
         }
       ],
-      "reviewed": true,
-      "sorted": {
-        "as": "bug",
-        "item": "B-2205"
-      }
+      "reviewed": true
     },
     {
       "id": "dd-034",
@@ -2202,11 +2194,7 @@
           "time": "now"
         }
       ],
-      "reviewed": true,
-      "sorted": {
-        "as": "bug",
-        "item": "B-2205"
-      }
+      "reviewed": true
     },
     {
       "id": "dd-116",
@@ -2785,11 +2773,7 @@
             "at": "15:00"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2205"
-      }
+      ]
     },
     {
       "id": "dd-146",
@@ -4781,11 +4765,7 @@
           "amount": "1 tablet",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2205"
-      }
+      ]
     },
     {
       "id": "dd-244",
