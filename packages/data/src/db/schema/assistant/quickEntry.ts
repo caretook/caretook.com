@@ -4303,7 +4303,7 @@ const readChunk = (
     return { parts: reads.map((r) => r.part), dose: doseStatusOf(last.part) };
 
   // A symptom said as a sentence of its own is lifted too when only lifted pieces come after it: words
-  // after it may take it back ("Tingling in the right arm, um, no, the right leg").
+  // after it may take it back ("Tingling in the right arm, um, no, not really").
   const lifted = new Set<ReadCandidate>();
   for (const r of [...reads].reverse()) {
     const bare = r.sentence && best(r.part).actions[0]?.type === "logSymptom";
@@ -4521,6 +4521,10 @@ const refineTime = (
 const namesMedicationWord = (context: QuickEntryContext) => (word: string) =>
   matchMedications(context, [{ raw: word, w: word }], [0]).length > 0;
 
+/** Whether a word is one for something felt ("nausea", "dizzy"). */
+const namesSymptomWord = (word: string) =>
+  SYMPTOM_STEMS.some((stem) => !stem.includes(" ") && word.startsWith(stem));
+
 /** Where a part may open with a kind cue: after a mark, "and", "then", "&" or "+". */
 const CUE_OPENING = /(?:[,.;!?\n]|\band\b|\bthen\b|[&+])\s*/gi;
 
@@ -4570,12 +4574,14 @@ const settledLine = (text: string, context: QuickEntryContext) => {
     const words = text.slice(from, to);
     const plain = !kind || (from === 0 && kind !== "todo");
     const ownWords = kind === "note" || kind === "event" || kind === "todo";
-    const own = ownWords ? words : settleCorrections(words, isMedication);
+    const own = ownWords ? words : settleCorrections(words, isMedication, namesSymptomWord);
     if (own === null || (!plain && own !== words)) return null;
     // "pain 3, d: metformin 10 mg, sorry 5": a correction reaching into the part before is a guess.
     const k = said.length;
     const reaches =
-      !ownWords && k > 0 && settleCorrections(said[k - 1]! + words, isMedication) !== settled[k - 1]! + own;
+      !ownWords &&
+      k > 0 &&
+      settleCorrections(said[k - 1]! + words, isMedication, namesSymptomWord) !== settled[k - 1]! + own;
     if (reaches) return null;
     said.push(words);
     settled.push(own);

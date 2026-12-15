@@ -450,7 +450,7 @@ describe("two dictated things with nothing between them", () => {
     "metformin given lisinopril held Headache 6 did not occur",
     "took metformin headache 6 resolved",
     // Words after it may take it back.
-    "gave tylenol Tingling in the right arm, um, no, the right leg",
+    "gave tylenol Tingling in the right arm, um, no, not really",
   ])("%s logs no symptom", (line) => {
     expect(parse(line).filter((p) => p.readings[0]!.kind === "symptom")).toEqual([]);
   });

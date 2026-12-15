@@ -6,11 +6,15 @@ import { findTime } from "./quickEntryTime";
 // A line's self-corrections ("cough is 3 no sorry 4", "Metformin refused at
 // 12:30, I mean 12:15", "Donepezil taken, no, she refused it"), settled
 // before the line is split: the value said after the correction takes the
-// place of the one of its kind before it, and is not read again on its own.
+// place of the one of its kind before it (a number, time, status, medication,
+// symptom, side of the body, or an am or pm alone), and is not read again on its own.
 // Pure and client-safe; English only. The parser (quickEntry.ts) runs it.
 
-/** What kind of value a run of words is. A bare number can be several. */
-type Kind = "severity" | "amount" | "time" | "number" | "status" | "name";
+/**
+ * What kind of value a run of words is. A bare number can be several. `symptom`: a word for something
+ * felt ("nausea"); `side`: a side of the body ("left", "r").
+ */
+type Kind = "severity" | "amount" | "time" | "number" | "status" | "name" | "symptom" | "side";
 
 type Word = { w: string; start: number; end: number };
 /**
@@ -72,6 +76,7 @@ const MARKERS: readonly { words: readonly string[]; strength: Strength; names?: 
     ["typo"],
     ["excuse", "me"],
     ["nope"],
+    ["actually"],
   ].map((words) => ({ words, strength: "maybe" as const })),
   // "no lisinopril" says none was given, never that it was another medication.
   { words: ["no"], strength: "maybe" as const, names: false as const },
@@ -152,6 +157,49 @@ const UNITS = new Set([
   "sprays",
 ]);
 
+/** A side of the body ("left knee", "r leg"). */
+const SIDES = new Set(["left", "right", "l", "r", "lt", "rt"]);
+/** "right now", "right away", "left at noon": no side. */
+const NOT_A_SIDE_AFTER = new Set([
+  "now",
+  "away",
+  "after",
+  "before",
+  "there",
+  "here",
+  "then",
+  "back",
+  "on",
+  "as",
+  "when",
+  "so",
+  "ok",
+  "okay",
+  "off",
+  "in",
+  "at",
+  "to",
+  "with",
+  "for",
+  "of",
+]);
+/** Words before a symptom that keep it a symptom's whole name ("has nausea"; not "back pain"). */
+const BEFORE_A_SYMPTOM = new Set([
+  "has",
+  "had",
+  "have",
+  "having",
+  "feels",
+  "feeling",
+  "felt",
+  "with",
+  "of",
+  "c/o",
+]);
+const MERIDIEM = /^(?:am|pm|a\.m|p\.m)$/;
+const JOINED_MERIDIEM = /^\d{1,2}(?::\d{2})?(am|pm|a\.m|p\.m)$/;
+const BREAKS = ["and", "then", "&", "+"];
+
 /** How a dose went, said one way or another ("not given", "didn't give", "refused"). */
 const STATUSES: readonly (readonly string[])[] = [
   ["not", "given"],
@@ -182,6 +230,8 @@ const REPLACES: Record<Kind, readonly Kind[]> = {
   number: ["severity", "number", "amount", "time"],
   status: ["status"],
   name: ["name"],
+  symptom: ["symptom"],
+  side: ["side"],
 };
 
 const wordsOf = (text: string): Word[] =>
@@ -230,7 +280,12 @@ const runOf = (text: string, words: readonly Word[]): Run => ({
  * The value that starts at word `i`, if any. A number beside a medication's
  * name is its amount ("tylenol 2", "two Tylenol").
  */
-const valueAt = ({ words, stops }: Run, i: number, isMedication: (word: string) => boolean): Value | null => {
+const valueAt = (
+  { words, stops }: Run,
+  i: number,
+  isMedication: (word: string) => boolean,
+  isSymptom: (word: string) => boolean,
+): Value | null => {
   const w = words[i]!;
   if (/^\d+(?:\.\d+)?\/10$/.test(w))
     return { kind: "severity", from: i, to: i + 1, n: Number(w.split("/")[0]) };
@@ -293,11 +348,25 @@ const valueAt = ({ words, stops }: Run, i: number, isMedication: (word: string) 
     return { kind: "number", from: i, to: i + number.length, n: number.n, ...(hhmm && { hhmm }) };
   }
   if (w.length >= 3 && isMedication(w)) return { kind: "name", from: i, to: i + 1 };
+  if (w.length >= 3 && isSymptom(w)) return { kind: "symptom", from: i, to: i + 1 };
+  // "r leg", not "500 l" or "all right"; a letter alone sides only a word after it.
+  const nextWord = words[i + 1];
+  if (
+    SIDES.has(w) &&
+    !NOT_A_SIDE_AFTER.has(nextWord ?? "") &&
+    words[i - 1] !== "all" &&
+    (w.length > 2 || (!!nextWord && !stops.has(i) && (i === 0 || !numberAt(words, i - 1))))
+  )
+    return { kind: "side", from: i, to: i + 1 };
   return null;
 };
 
 /** The values in `words`, read left to right; a number just after a medication's name is its amount. */
-const valuesIn = (run: Run, isMedication: (word: string) => boolean) => {
+const valuesIn = (
+  run: Run,
+  isMedication: (word: string) => boolean,
+  isSymptom: (word: string) => boolean,
+) => {
   const { words } = run;
   const values: Value[] = [];
   for (let i = 0; i < words.length;) {
@@ -306,7 +375,7 @@ const valuesIn = (run: Run, isMedication: (word: string) => boolean) => {
     const value =
       words[i] === "at" || words[i] === "on" || words[i - 1] === "of" || words[i - 1] === "outta"
         ? null
-        : valueAt(run, i, isMedication);
+        : valueAt(run, i, isMedication, isSymptom);
     if (!value) {
       i++;
       continue;
@@ -485,6 +554,80 @@ const timeSpan = (
 
 type Step = { text: string } | { note: true } | null;
 
+type Reads = { isMedication: (w: string) => boolean; isSymptom: (w: string) => boolean };
+
+/** A rating said with a symptom, fillers between ("nausea 4", "nausea is a 4"), in its clause. */
+const ratingAfter = (run: Run, from: number, { isMedication, isSymptom }: Reads): Value | null => {
+  for (let k = from; k < run.words.length && k - from <= MAX_FILLERS && !run.stops.has(k - 1); k++) {
+    const v = valueAt(run, k, isMedication, isSymptom);
+    if (v) return v.kind === "severity" || (v.kind === "number" && v.n! <= 10) ? v : null;
+    if (!FILLERS.has(run.words[k]!)) return null;
+  }
+  return null;
+};
+
+/** Where the words said with a side end ("leg" in "r leg 8"): up to three, to a value, a mark, a filler or "and". */
+const tailOf = (run: Run, from: number, { isMedication, isSymptom }: Reads) => {
+  let to = from;
+  while (
+    to < run.words.length &&
+    to - from < 3 &&
+    !run.stops.has(to - 1) &&
+    !BREAKS.includes(run.words[to]!) &&
+    !FILLERS.has(run.words[to]!) &&
+    !valueAt(run, to, isMedication, isSymptom)
+  )
+    to++;
+  return to;
+};
+
+/** Whether two words sound alike, one misheard for the other ("favor", "fever"). */
+const alike = (a: string, b: string) => {
+  if (a === b || a[0] !== b[0] || a.length < 3 || Math.abs(a.length - b.length) > 2) return false;
+  let row = Array.from({ length: b.length + 1 }, (_, k) => k);
+  for (let x = 1; x <= a.length; x++) {
+    const next = [x];
+    for (let y = 1; y <= b.length; y++)
+      next.push(Math.min(row[y]! + 1, next[y - 1]! + 1, row[y - 1]! + (a[x - 1] === b[y - 1] ? 0 : 1)));
+    row = next;
+  }
+  return row[b.length]! <= 2;
+};
+
+/**
+ * "7:50 pm, sorry, am": an am or pm said alone puts right the am or pm of the clock time before it,
+ * or gives one to a time said without ("at 8, sorry pm"). With no such time, a sure correction is a note.
+ */
+const meridiemStep = (
+  text: string,
+  before: readonly Word[],
+  values: readonly Value[],
+  said: Word,
+  markerStart: number,
+  sure: boolean,
+): Step => {
+  const unplaced = sure ? { note: true as const } : null;
+  const old = values.filter((v) => v.kind === "time" && v.clock).at(-1);
+  if (!old) return unplaced;
+  const saidText = text.slice(said.start, said.end);
+  const oldEnd = before[old.to - 1]!.end;
+  let edit: { start: number; end: number; text: string } | null = null;
+  for (let k = old.from; k < old.to; k++) {
+    const w = before[k]!;
+    const joined = JOINED_MERIDIEM.exec(w.w);
+    if (MERIDIEM.test(w.w)) edit = { start: w.start, end: w.end, text: saidText };
+    else if (joined) edit = { start: w.end - joined[1]!.length, end: w.end, text: saidText };
+  }
+  if (!edit) {
+    const words = before.slice(old.from, old.to).map((w) => w.w);
+    if (bareHour(words, { ...old, from: 0, to: words.length }) === null) return unplaced;
+    edit = { start: oldEnd, end: oldEnd, text: ` ${saidText}` };
+  }
+  const between = text.slice(oldEnd, markerStart).replace(TRAILING_FILLERS, "");
+  const head = text.slice(0, oldEnd + between.length);
+  return { text: head.slice(0, edit.start) + edit.text + head.slice(edit.end) + text.slice(said.end) };
+};
+
 /**
  * The correction at word `i` of `text`, applied: the text with the value
  * after it in the place of the one before; `note` when it can't be placed
@@ -495,6 +638,7 @@ const correctAt = (
   words: readonly Word[],
   i: number,
   isMedication: (w: string) => boolean,
+  isSymptom: (w: string) => boolean,
 ): Step => {
   const marker = markerAt(words, i);
   if (!marker) return null;
@@ -515,7 +659,7 @@ const correctAt = (
   for (let k = 0; k < plain.length && skipped <= MAX_FILLERS; k++) {
     // "no one gave it": a bare "no" opens no spelled number.
     const bareNo = marker.words.length === 1 && marker.words[0] === "no" && k === 0;
-    const found = valueAt(afterRun, k, isMedication);
+    const found = valueAt(afterRun, k, isMedication, isSymptom);
     if (found && !(bareNo && found.kind === "number" && !/^\d/.test(plain[k]!))) {
       value = found;
       break;
@@ -529,16 +673,33 @@ const correctAt = (
   const negated =
     (marker.names === false && !setOff) ||
     (!!value?.from && plain[value.from - 1] === "no" && !afterRun.stops.has(value.from - 1));
-  if (value?.kind === "name" && negated) value = null;
+  // "no nausea", "no right knee pain" say what isn't there.
+  if ((value?.kind === "name" || value?.kind === "symptom" || value?.kind === "side") && negated)
+    value = null;
   if (!value) {
     // "yesterday morning, I mean evening": a part of day alone may put right the time before, or not; a guess.
     // Not "no evening dose": the part of day ends its clause.
     const k = plain.findIndex((w, n) => !FILLERS.has(w) && !markerAt(after, n));
+    if (
+      k >= 0 &&
+      MERIDIEM.test(plain[k]!) &&
+      // "sorry, I am": no am.
+      plain[k - 1] !== "i" &&
+      (k === plain.length - 1 || afterRun.stops.has(k) || BREAKS.includes(plain[k + 1]!))
+    )
+      return meridiemStep(
+        text,
+        before,
+        valuesIn(runOf(text, before), isMedication, isSymptom),
+        after[k]!,
+        markerStart,
+        marker.strength === "sure",
+      );
     const period =
       k >= 0 &&
       /^(?:morning|afternoon|evening|night|tonight)$/.test(plain[k]!) &&
       (k === plain.length - 1 || afterRun.stops.has(k));
-    if (period && valuesIn(runOf(text, before), isMedication).some((v) => v.kind === "time"))
+    if (period && valuesIn(runOf(text, before), isMedication, isSymptom).some((v) => v.kind === "time"))
       return { note: true };
     // Nothing it could put right ("i mean fair"): the words stay as said.
     return null;
@@ -552,12 +713,70 @@ const correctAt = (
   }
   const found = value;
   const beforeRun = runOf(text, before);
-  const values = valuesIn(beforeRun, isMedication);
+  const values = valuesIn(beforeRun, isMedication, isSymptom);
   const fitting = values.filter((v) => fits(v, found));
   // "at 1300, sorry 1200": four digits put right a time, when there is one.
   const candidates =
     found.hhmm && fitting.some((v) => v.kind === "time") ? fitting.filter((v) => v.kind === "time") : fitting;
-  const old = candidates.at(-1);
+  let old = candidates.at(-1);
+  const firstOld = old;
+  const beforeWords = before.map((w) => w.w);
+  const reads = { isMedication, isSymptom };
+  // A symptom or side put right takes the words said with it: "pain 3, sorry nausea 4" puts "nausea 4" for
+  // "pain 3", "r leg 8, actually l leg" puts "l leg" for "r leg". Only one said just before, with nothing
+  // but fillers (and for a side, ratings) between: "rash on her left arm, pain 4, sorry right" puts nothing right.
+  const saidLast = (from: number, ratings: boolean) => {
+    for (let k = from; k < before.length;) {
+      const rating =
+        ratings && values.find((v) => v.from === k && (v.kind === "severity" || v.kind === "number"));
+      if (rating) k = rating.to;
+      else if (FILLERS.has(beforeWords[k]!)) k++;
+      else return false;
+    }
+    return true;
+  };
+  if (value.kind === "symptom") {
+    const oldRating = old && ratingAfter(beforeRun, old.to, reads);
+    // Only a symptom's whole name: "back pain 3, sorry nausea 4" may be either pain.
+    const prev = old && beforeWords[old.from - 1];
+    const whole =
+      !!old &&
+      (prev === undefined ||
+        beforeRun.stops.has(old.from - 1) ||
+        FILLERS.has(prev) ||
+        BEFORE_A_SYMPTOM.has(prev) ||
+        BREAKS.includes(prev) ||
+        values.some((v) => v.to === old!.from));
+    if (!whole || !saidLast(oldRating?.to ?? old!.to, false)) old = undefined;
+    else if (oldRating && ratingAfter(afterRun, value.to, reads)) old = { ...old!, to: oldRating.to };
+    if (!old && marker.strength === "sure") {
+      // "a favor, I mean a fever": the word said just before the correction, misheard.
+      let k = before.length - 1;
+      while (k >= 0 && FILLERS.has(beforeWords[k]!)) k--;
+      if (
+        k >= 0 &&
+        !values.some((v) => v.from <= k && k < v.to) &&
+        alike(beforeWords[k]!, plain[value.from]!)
+      )
+        old = { kind: "symptom", from: k, to: k + 1 };
+    }
+    if (!old) return null;
+    value = { ...value, to: ratingAfter(afterRun, value.to, reads)?.to ?? value.to };
+  } else if (value.kind === "side") {
+    if (!old) return null;
+    const newTail = tailOf(afterRun, value.to, reads);
+    const oldTail = tailOf(beforeRun, old.to, reads);
+    if (!saidLast(oldTail, true)) return null;
+    const length = newTail - value.to;
+    // "r leg, actually l leg": the same words after it are put with it; other words take the place of those before.
+    const same = plain
+      .slice(value.to, newTail)
+      .every((w, n) => old!.to + n < oldTail && beforeWords[old!.to + n] === w);
+    old = { ...old, to: length === 0 ? old.to : same ? old.to + length : oldTail };
+    value = { ...value, to: newTail };
+  }
+  // A maybe taken only because a medication follows its value is no correction where it can't be placed.
+  let loose = false;
   if (marker.strength === "maybe") {
     // A maybe ends its clause with the value ("Pain 5, no 8pm dose" is no correction).
     const next = plain[value.to];
@@ -567,6 +786,16 @@ const correctAt = (
       (value.kind === "name" || value.measure === "name") &&
       !!old &&
       values.some((v) => v.kind === "time" && v.from >= old.to);
+    // "10 mg, sorry 5 her Tylenol": a medication named past a word or two after the value is the next thing said.
+    let k = value.to;
+    while (k < plain.length && FILLERS.has(plain[k]!) && !afterRun.stops.has(k - 1)) k++;
+    const opensNext =
+      (value.kind === "number" || value.kind === "severity" || value.kind === "amount") &&
+      k > value.to &&
+      k < plain.length &&
+      !afterRun.stops.has(k - 1) &&
+      plain[k]!.length >= 3 &&
+      isMedication(plain[k]!);
     const ends =
       value.to === plain.length ||
       /^[,.!?;:]/.test(text.slice(after[value.to - 1]!.end)) ||
@@ -577,9 +806,11 @@ const correctAt = (
       next === "+" ||
       statusAt(plain, value.to) > 0 ||
       (timed && !ownTime);
-    if (!old || !ends) return null;
+    loose = !ends && opensNext;
+    if (!old || !(ends || opensNext)) return null;
   }
-  if (!old) return { note: true };
+  const unplaced: Step = loose ? null : { note: true };
+  if (!old) return unplaced;
   // A bare number that could be a time or a rating before it is a guess ("pain 3 at 8am, I mean 4"); after
   // a sure one, only when the time is the nearer ("Her pain is a 5. Pardon me, an 8" is the rating).
   if (
@@ -587,9 +818,8 @@ const correctAt = (
     (marker.strength === "maybe" || old.kind === "time") &&
     candidates.some((c) => (c.kind === "time") !== (old.kind === "time"))
   )
-    return { note: true };
+    return unplaced;
   // "lactulose, bound up, sorry lactulose given": the same name again puts nothing right.
-  const beforeWords = before.map((w) => w.w);
   const spoken = (ws: readonly string[], v: Value) => ws.slice(v.from, v.to).join(" ");
   if (value.kind === "name" && old.kind === "name" && spoken(plain, value) === spoken(beforeWords, old))
     return null;
@@ -606,14 +836,14 @@ const correctAt = (
   )
     return null;
   // "10 mg, sorry 5 Atorvastatin": a count of tablets for a weight, or the other way, is a guess.
-  if (old.measure && value.measure && old.measure !== value.measure) return { note: true };
+  if (old.measure && value.measure && old.measure !== value.measure) return unplaced;
   // A bare number puts right only an amount's number: "10 mg, sorry 5" is 5 mg, "two metformin, sorry three" three metformin.
   const numberOnly = value.kind === "number" && old.kind === "amount";
   const placed = old.kind === "time" ? timeSpan(before, old, plain, value) : { ...old, suffix: "" };
-  if (!placed) return { note: true };
+  if (!placed) return unplaced;
   const span = placed;
   // "pain 5 this morning, sorry 8am": the number may be a rating or the hour; either way is a guess.
-  if (old.hourWord && span.from === old.from) return { note: true };
+  if (old.hourWord && span.from === old.from) return unplaced;
   // "yesterday at twenty hundred, correction, twenty two hundred": only the hour after its "at".
   let atWord = -1;
   if (value.hour24)
@@ -641,14 +871,16 @@ const correctAt = (
   if (!afterRun.stops.has(value.to - 1))
     while (clauseEnd < plain.length && !["and", "then", "&", "+"].includes(plain[clauseEnd]!))
       if (afterRun.stops.has(clauseEnd++)) break;
-  const extras = valuesIn(runOf(text, after.slice(value.to, clauseEnd)), isMedication).map((e) => ({
-    ...e,
-    from: e.from + value.to,
-    to: e.to + value.to,
-  }));
+  const extras = valuesIn(runOf(text, after.slice(value.to, clauseEnd)), isMedication, isSymptom).map(
+    (e) => ({
+      ...e,
+      from: e.from + value.to,
+      to: e.to + value.to,
+    }),
+  );
   const edits = [{ start: oldStart, end: oldEnd, text: replacement }];
   const removed: { start: number; end: number }[] = [];
-  const used = new Set<Value>([old]);
+  const used = new Set<Value>([old, ...(firstOld ? [firstOld] : [])]);
   // Only a value in the clause of the one put right ("10 ml of her lactulose, held no wait gave lisinopril"
   // keeps the lactulose; "donepezil and held no wait gave lisinopril" the donepezil).
   const sameClause = (c: Value) => {
@@ -661,22 +893,24 @@ const correctAt = (
   // Each value said right after it ("lisinopril refused at 9"), until one with nothing of its kind before.
   let next = value.to;
   for (const e of extras) {
+    // A symptom or side carried after is said as it is.
+    if (e.kind === "symptom" || e.kind === "side") break;
     if (plain.slice(next, e.from).some((w) => !["at", "on", "it"].includes(w))) break;
     // "nine, no wait, ten this morning": a time's other part read with it, when it puts right the whole.
     if (fits(old, e)) {
       if (e.from === next && span.from === old.from && span.to === old.to && !placed.suffix) break;
       // "tuesday 7pm, i mean wednesday 8": two values for the one put right is a guess.
-      return { note: true };
+      return unplaced;
     }
     const counterpart = values
       .filter((c) => !used.has(c) && (c.to <= span.from || c.from >= span.to) && sameClause(c) && fits(c, e))
       .at(-1);
     if (!counterpart) break;
     // A bare number beside another value is a guess at what it puts right.
-    if (e.kind === "number") return { note: true };
+    if (e.kind === "number") return unplaced;
     const where =
       counterpart.kind === "time" ? timeSpan(before, counterpart, plain, e) : { ...counterpart, suffix: "" };
-    if (!where || (counterpart.hourWord && where.from === counterpart.from)) return { note: true };
+    if (!where || (counterpart.hourWord && where.from === counterpart.from)) return unplaced;
     used.add(counterpart);
     edits.push({
       start: before[where.from]!.start,
@@ -690,7 +924,7 @@ const correctAt = (
   }
   // "gave metformin 10 mg, I mean lisinopril": an amount said for one medication isn't another's.
   if (value.kind === "name" && values.some((v) => v.kind === "amount" && !used.has(v) && sameClause(v)))
-    return { note: true };
+    return unplaced;
 
   const between = text.slice(oldEnd, markerStart).replace(TRAILING_FILLERS, "");
   let head = text.slice(0, oldEnd + between.length);
@@ -711,14 +945,18 @@ const MAX_CORRECTIONS = 6;
  * `text` with its self-corrections settled, or null when one can't be
  * placed: the line is then a note, never its first value saved as fact.
  * `isMedication` says whether a word names (or begins the name of) one of the
- * group's medications.
+ * group's medications, `isSymptom` whether it is a word for something felt.
  */
-export const settleCorrections = (text: string, isMedication: (word: string) => boolean): string | null => {
+export const settleCorrections = (
+  text: string,
+  isMedication: (word: string) => boolean,
+  isSymptom: (word: string) => boolean = () => false,
+): string | null => {
   let line = text;
   for (let n = 0; n < MAX_CORRECTIONS; n++) {
     const words = wordsOf(line);
     let step: Step = null;
-    for (let i = 0; i < words.length && !step; i++) step = correctAt(line, words, i, isMedication);
+    for (let i = 0; i < words.length && !step; i++) step = correctAt(line, words, i, isMedication, isSymptom);
     if (!step) return line;
     if ("note" in step) return null;
     line = step.text;

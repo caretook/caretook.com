@@ -3000,6 +3000,32 @@ describe("a line that corrects itself", () => {
       expect(entries(line), line).toEqual([{ kind: "note" }]);
   });
 
+  test("a symptom, a side or an am or pm put right saves only what is said after the correction", () => {
+    for (const [line, expected] of [
+      ["She has a favor, I mean a fever", [{ symptom: "Fever", severity: null, at: now }]],
+      ["pain 3, sorry nausea 4", [{ symptom: "Nausea", severity: 4, at: now }]],
+      ["pain in left, I mean right hip", [{ symptom: "Pain in right hip", severity: null, at: now }]],
+      ["cramps in r leg 8, actually l leg", [{ symptom: "Cramps in l leg", severity: 8, at: now }]],
+      [
+        "Lisinopril 1 tab given 7:50 pm, sorry, am",
+        [{ medicationId: LIS, status: "given", at: at("2026-11-19T15:50:00Z") }],
+      ],
+      // "actually" with nothing to put right changes nothing.
+      ["pain 3, actually it's better", [{ symptom: "Pain", severity: 3, at: now }, { kind: "note" }]],
+    ] as const)
+      expect(entries(line), line).toEqual(expected);
+    // A symptom said absent puts nothing right.
+    expect(entries("pain 4, no nausea")[0]).toEqual({ symptom: "Pain", severity: 4, at: now });
+  });
+
+  test("a 'sorry' whose value runs on into the next thing said still puts that value right", () => {
+    const parts = parse("gave metformin 10 mg, sorry 5 Her Tylenol").map((p) => action(p.readings[0]!));
+    expect(parts.filter((a) => a.type === "logSymptom")).toEqual([]);
+    expect(parts.filter((a) => a.type === "logDose").map((a) => a.type === "logDose" && a.amount)).toEqual([
+      "5 mg",
+    ]);
+  });
+
   test("a bare hour keeps the am or pm said before it; one with its own keeps its own", () => {
     const when = (line: string) =>
       parse(line).map((p) => {
