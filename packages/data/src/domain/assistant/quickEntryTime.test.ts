@@ -422,3 +422,35 @@ describe("clock times in words, 24-hour times and a day's part", () => {
     expect(top(line).actions[0]).toMatchObject({ occurredAt: NOW.toISOString() });
   });
 });
+
+describe("wave 129 review", () => {
+  test.each([
+    ["at 1000", { hour: 10, minute: 0, meridiem: "am" }],
+    ["@ 1130", { hour: 11, minute: 30, meridiem: "am" }],
+    ["at 1159", { hour: 11, minute: 59, meridiem: "am" }],
+    ["at 0030", { hour: 0, minute: 30 }],
+    ["at 1200", { hour: 12, minute: 0 }],
+    ["at 2130", { hour: 21, minute: 30 }],
+  ])("four digits %s are the 24-hour clock", (line, clock) => {
+    expect(specOf(line)?.clock).toEqual(clock);
+  });
+
+  test("a four-digit morning time is that morning, not the evening before", () => {
+    expect(resolved("at 1000", "future", NOW).at).toBe(pst("2026-11-19", "10:00"));
+    expect(resolved("at 1000", "past", new Date(pst("2026-11-19", "11:00"))).at).toBe(
+      pst("2026-11-19", "10:00"),
+    );
+  });
+
+  test.each([
+    ["a quarter to twelve pm", { hour: 11, minute: 45, meridiem: "am" }],
+    ["a quarter to twelve am", { hour: 11, minute: 45, meridiem: "pm" }],
+    ["ten to one pm", { hour: 12, minute: 50, meridiem: "pm" }],
+    ["ten to one am", { hour: 12, minute: 50, meridiem: "am" }],
+    ["a quarter to seven pm", { hour: 6, minute: 45, meridiem: "pm" }],
+    ["five to twelve", { hour: 11, minute: 55 }],
+    ["ten past twelve pm", { hour: 12, minute: 10, meridiem: "pm" }],
+  ])("%s takes its am or pm from the hour said", (line, clock) => {
+    expect(specOf(`at ${line}`)?.clock).toEqual(clock);
+  });
+});

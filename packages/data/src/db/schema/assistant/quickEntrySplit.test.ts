@@ -464,3 +464,30 @@ describe("a full stop, ! or ? ends an entry", () => {
     });
   });
 });
+
+describe("wave 129 review", () => {
+  test("an amount of time with its 'and' still lets the line split at a new log", () => {
+    const parts = parse("gave metformin an hour and a half ago bp 120/80");
+    expect(parts.map((p) => p.readings[0]!.kind)).toEqual(["dose", "vital"]);
+    const dose = action(parts[0]!.readings[0]!);
+    expect(dose).toMatchObject({
+      type: "logDose",
+      medicationId: MET,
+      status: "given",
+      occurredAt: new Date("2026-11-19T14:30:00Z").toISOString(),
+    });
+    expect(action(parts[1]!.readings[0]!)).toMatchObject({ type: "logVital" });
+  });
+
+  test.each([
+    ["bp 120/80, n: skipped metformin. gave lisinopril", "note", "skipped metformin. gave lisinopril"],
+    ["bp 120/80 and n: skipped metformin. gave lisinopril", "note", "skipped metformin. gave lisinopril"],
+    ["bp 120/80, e: fell in the hall. gave lisinopril", "event", "fell in the hall. gave lisinopril"],
+  ])("%s keeps the cue's rest whole", (line, kind, text) => {
+    expect(read(line)).toEqual([
+      ["vital", "bp 120/80"],
+      [kind, text],
+    ]);
+    expect(parse(line).flatMap((p) => p.readings[0]!.actions.map((a) => a.type))).not.toContain("logDose");
+  });
+});
