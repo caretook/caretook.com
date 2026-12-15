@@ -2615,8 +2615,8 @@ const parsePart = (
 // ---------------------------------------------------------------------------
 
 /**
- * A line's parts: split on commas, semicolons, new lines and "and" (not a
- * comma inside a number, "1,000"). A line that starts with `n:` or `e:` (or
+ * A line's parts: split on commas, semicolons, new lines, sentence ends and
+ * "and" (not a comma inside a number, "1,000"). A line that starts with `n:` or `e:` (or
  * "note", "add event") is one note or event, whatever it says. A todo keeps its "and" ("todo: pick
  * up milk and bread") up to the next comma, semicolon or line, and a repeat
  * its weekdays ("every mon, wed and fri").
@@ -2654,8 +2654,16 @@ type Candidate = { text: string; start: number; end: number };
 const COMMA = /(?<!\d),|,(?!\d)/g;
 const SOFT_SPLIT_ALL = new RegExp(SOFT_SPLIT.source, "gi");
 
-/** `text` cut at `separator` (none: whole), each piece trimmed, with where it starts (`at` is where `text` does). */
-const piecesOf = (text: string, at: number, separator?: RegExp) => {
+/**
+ * `text` cut at `separator` (none: whole), where `cuts` agrees, each piece
+ * trimmed, with where it starts (`at` is where `text` does).
+ */
+const piecesOf = (
+  text: string,
+  at: number,
+  separator?: RegExp,
+  cuts: (text: string, match: RegExpExecArray) => boolean = () => true,
+) => {
   const pieces: { text: string; start: number }[] = [];
   const push = (from: number, to: number) => {
     const piece = text.slice(from, to);
@@ -2664,6 +2672,7 @@ const piecesOf = (text: string, at: number, separator?: RegExp) => {
   };
   let from = 0;
   for (const m of separator ? text.matchAll(separator) : []) {
+    if (!cuts(text, m)) continue;
     push(from, m.index);
     from = m.index + m[0].length;
   }
@@ -2690,21 +2699,72 @@ const candidates = (chunk: string): Candidate[] =>
     .map((p) => ({ text: unmask(p.text).trim(), start: p.start, end: p.start + p.text.length }))
     .filter((p) => /[\p{L}\p{N}]/u.test(p.text));
 
-/** A line's hard chunks (cut at semicolons and new lines), masked, each with its candidates. */
-const chunksOf = (text: string): { chunk: string; candidates: Candidate[] }[] => {
+/** Titles: a full stop after one never ends a sentence ("Dr. Lee"). */
+const TITLES = new Set(["dr", "drs", "mr", "mrs", "ms", "mx", "prof", "st", "jr", "sr", "rev"]);
+/** Short forms a full stop ends a sentence after only before a capital: "approx. 2", "2 tabs. with food", "Wed. morning". */
+const SHORT_FORMS = new Set([
+  ...["approx", "tabs", "caps"],
+  ...["mon", "tue", "tues", "wed", "thu", "thur", "thurs", "fri", "sat", "sun"],
+  ...["jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec"],
+]);
+const SENTENCE_END = /[.!?]+\s+/g;
+
+/**
+ * Whether `end` (a `SENTENCE_END` match in `text`) ends a sentence: "!" or
+ * "?" (or a run with one) or an ellipsis does, and a full stop, but not after
+ * a title, an initial (or "a.m.", "p.m.") or a short form going
+ * on in lower case. A decimal ("98.6") has no space after its point.
+ */
+const endsSentence = (text: string, end: RegExpExecArray) => {
+  if (end[0].trimEnd() !== ".") return true;
+  const word = /[\p{L}\p{N}]*$/u.exec(text.slice(0, end.index))![0];
+  const lower = word.toLowerCase();
+  // An initial stands alone or after another ("J. Lee", "a.m."); "h/a" is a word.
+  const initial = /^\p{L}$/u.test(word) && /^[\s.(]?$/.test(text.charAt(end.index - 2));
+  if (initial || TITLES.has(lower)) return false;
+  return !SHORT_FORMS.has(lower) || /^\p{Lu}/u.test(text.slice(end.index + end[0].length));
+};
+
+type Chunk = { chunk: string; candidates: Candidate[] };
+/** A sentence, a chunk of its own, and where it starts in its hard chunk. */
+type Sentence = Chunk & { at: number };
+const sentence = (chunk: string, at: number): Sentence => ({ chunk, candidates: candidates(chunk), at });
+
+/**
+ * A hard chunk's sentences. One that opens with `n:` or `e:` keeps the rest
+ * of the hard chunk whole.
+ */
+const sentencesOf = (chunk: string): Sentence[] => {
+  const sentences: Sentence[] = [];
+  for (const { text, start } of piecesOf(chunk, 0, SENTENCE_END, endsSentence)) {
+    if (!text) continue;
+    const cue = kindCue(text)?.kind;
+    if (cue === "note" || cue === "event") return [...sentences, sentence(chunk.slice(start).trim(), start)];
+    sentences.push(sentence(text, start));
+  }
+  return sentences;
+};
+
+/** A line's hard chunks (cut at semicolons and new lines), masked, each with its sentences. */
+const chunksOf = (text: string): { chunk: string; sentences: Sentence[] }[] => {
   const line = text.trim();
   if (!line) return [];
   const cue = kindCue(line)?.kind;
   if (cue === "note" || cue === "event" || keepsNewItemLine(line))
-    return [{ chunk: line, candidates: [{ text: line, start: 0, end: line.length }] }];
+    return [
+      {
+        chunk: line,
+        sentences: [{ chunk: line, candidates: [{ text: line, start: 0, end: line.length }], at: 0 }],
+      },
+    ];
   return piecesOf(line.replace(REPEAT_DAYS, maskList), 0, /[;\n]/g).map(({ text: chunk }) => ({
     chunk,
-    candidates: candidates(chunk),
+    sentences: sentencesOf(chunk),
   }));
 };
 
 export const splitQuickEntry = (text: string): string[] =>
-  chunksOf(text).flatMap((c) => c.candidates.map((p) => p.text));
+  chunksOf(text).flatMap((c) => c.sentences.flatMap((s) => s.candidates.map((p) => p.text)));
 
 const best = (part: QuickEntryPart) => part.readings[0]!;
 
@@ -3218,15 +3278,103 @@ const readChunk = (
   return { parts, dose: last.said ? doseStatusOf(last.part) : null };
 };
 
-/** Read a quick-entry line. Every part has at least one reading (a note); nothing is saved. */
+/** A part that logs nothing of its own: its best reading is a note, and nothing cues a kind. */
+const addsNothing = (part: QuickEntryPart) => best(part).kind === "note" && kindCue(part.text) === null;
+
+/** A sentence about someone, its own statement: "She slept.", "Her tylenol was at 8." */
+const OWN_SUBJECT = new RegExp(
+  String.raw`^(?:${[...CLAUSE_SUBJECTS, "her", "his", "my", "their", "our"].join("|")})(?:['’]\p{L}+)?(?![\p{L}\p{N}])`,
+  "iu",
+);
+
+/** What a part's best reading logs: its kind, the medication, pass, vitals or providers it names, its status and time. */
+const entryOf = (part: QuickEntryPart) => {
+  const { kind, actions } = best(part);
+  const a = actions[0];
+  const names =
+    a?.type === "logDose"
+      ? [a.medicationId, a.status]
+      : a?.type === "givePass"
+        ? [a.passId]
+        : a?.type === "logVital"
+          ? a.readings.map((r) => r.type)
+          : a?.type === "addEvent"
+            ? a.providerIds
+            : [];
+  const at = a && "occurredAt" in a ? a.occurredAt : null;
+  return JSON.stringify([kind, names, at]);
+};
+
+/** The entries parts log, notes aside. */
+const logsOf = (parts: readonly QuickEntryPart[]) => parts.filter((p) => !addsNothing(p)).map(entryOf);
+
+/** The most words a sentence that tells more of a log has: "With food.", "Both feet.", "6.". */
+const DETAIL_WORDS = 3;
+
+/**
+ * Whether a sentence that logs nothing of its own (`read`) may be read with
+ * the run before it: after a run of notes (one story), or when it is a short
+ * detail, neither a statement about someone ("She slept.") nor what became of
+ * a dose ("Skipped it."), so tells more of the run's entry ("With food.",
+ * "6."). A longer one is a note of its own.
+ */
+const mayJoin = (run: readonly QuickEntryPart[], sentence: Sentence, read: readonly QuickEntryPart[]) =>
+  read.every(addsNothing) &&
+  (run.every(addsNothing) ||
+    (!OWN_SUBJECT.test(sentence.chunk) &&
+      !saysDose(sentence.chunk) &&
+      tokenize(sentence.chunk).length <= DETAIL_WORDS));
+
+/**
+ * Whether reading a run with a sentence that logs nothing (`whole`) keeps the
+ * run's parts (`run`): as many, logging the same entries in order at the same
+ * times, only told more.
+ */
+const keepsLogs = (whole: readonly QuickEntryPart[], run: readonly QuickEntryPart[]) => {
+  const [a, b] = [logsOf(whole), logsOf(run)];
+  return whole.length === run.length && a.length === b.length && a.every((e, i) => e === b[i]);
+};
+
+/**
+ * Read a quick-entry line. Each hard chunk is read a sentence at a time, the
+ * dose state carried as from chunk to chunk. A sentence that may join the run
+ * before it (`mayJoin`) is read with it when that keeps what each logs
+ * (`keepsLogs`): a story stays one note, and "Metformin given. With food."
+ * one dose. A story's note goes on into a next sentence's leading note. Else
+ * a sentence is its own.
+ * Every part has at least one reading (a note); nothing is saved.
+ */
 export const parseQuickEntry = (text: string, context: QuickEntryContext): QuickEntryResult => {
   const parts: QuickEntryPart[] = [];
   let previousDose: DoseStatus | null = null;
-  for (const chunk of chunksOf(text)) {
-    if (!chunk.candidates.length) continue;
-    const read = readChunk(chunk, context, previousDose);
-    parts.push(...read.parts);
-    previousDose = read.dose;
+  for (const { chunk, sentences } of chunksOf(text)) {
+    // Runs of sentences read as one: where each starts, the dose state before it, its parts.
+    const groups: { from: number; dose: DoseStatus | null; parts: QuickEntryPart[] }[] = [];
+    for (const s of sentences) {
+      if (!s.candidates.length) continue;
+      const read = readChunk(s, context, previousDose);
+      const group = groups.at(-1);
+      if (group && mayJoin(group.parts, s, read.parts)) {
+        const joined = chunk.slice(group.from, s.at + s.chunk.length);
+        const whole = readChunk({ chunk: joined, candidates: candidates(joined) }, context, group.dose);
+        if (keepsLogs(whole.parts, group.parts)) {
+          group.parts = whole.parts;
+          previousDose = whole.dose;
+          continue;
+        }
+      }
+      const [first, ...logs] = read.parts;
+      if (group?.parts.every(addsNothing) && first && addsNothing(first)) {
+        // A story going on into a sentence that logs: one note, its logs as read alone.
+        const text = unmask(chunk.slice(group.from, s.at)) + first.text;
+        group.parts = [parsePart(text, context, null, { keepNote: true }).part, ...logs];
+        previousDose = read.dose;
+        continue;
+      }
+      groups.push({ from: s.at, dose: previousDose, parts: read.parts });
+      previousDose = read.dose;
+    }
+    parts.push(...groups.flatMap((g) => g.parts));
   }
   return { parts: mergeVitals(parts) };
 };
