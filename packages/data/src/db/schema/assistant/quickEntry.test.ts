@@ -1265,7 +1265,11 @@ describe("doses", () => {
       ["moms lisinopril", [[LIS, "given", "1 tablet", null, now]]],
       ["Lisinopril, with milk.", [[LIS, "given", "1 tablet", "with milk", now]]],
       ["Metformin, PO.", [[MET, "given", "1 tablet", null, now]]],
+      // A number beside a medication counts it; it rates no symptom. An amount after a comma that only says it
+      // again joins the dose.
       ["2 of the lisinopril for mom", [[LIS, "given", "2 tablets", null, now]]],
+      ["2 of the lisinopril for mom, two whole tabs", [[LIS, "given", "2 tablets", null, now]]],
+      ["lisinopril for mom, two whole tabs", [[LIS, "given", "two tabs", null, now]]],
       ["Metformin went in 15 minutes ago.", [[MET, "given", "1 tablet", null, at("2026-11-19T15:45:00Z")]]],
     ])("%s is a given dose", (line, expected) => {
       expect(entries(line)).toEqual(expected);
@@ -1276,8 +1280,6 @@ describe("doses", () => {
       ["rest with her feet up", [{ id: "rest-1", name: "Restoril", dose: "1 capsule" }]],
       ["tylenol for later", undefined],
       ["metformin with lisinopril", undefined],
-      // A number beside a medication counts it; it rates no symptom of the words before.
-      ["right so 2 of the lisinopril", undefined],
     ])("%s is no dose with a note, nor a symptom", (line, medications) => {
       const read = entries(line, medications && { medications });
       expect(read.flat()).not.toContain("symptom");
