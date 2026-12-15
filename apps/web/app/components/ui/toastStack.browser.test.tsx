@@ -366,3 +366,31 @@ describe("a stack on a phone", () => {
     );
   });
 });
+
+describe("the page's end room", () => {
+  const room = () => parseFloat(document.documentElement.style.getPropertyValue("--toast-height"));
+  const content = (el: HTMLElement) => {
+    const style = getComputedStyle(el);
+    return rect(el).height - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+  };
+
+  test("equals the stack's height without its padding, follows a toast that grows, and writes an unchanged height once", async () => {
+    const write = vi.spyOn(document.documentElement.style, "setProperty");
+    await renderInRouter(<ToastRegion />);
+    still("First", "Second");
+    await expect.poll(() => all().length).toBe(2);
+    const stack = await found(region);
+    await expect.poll(() => room()).toBeCloseTo(content(stack), 1);
+    const before = room();
+
+    toast({ message: "Third, with a longer message than the others. ".repeat(6), timeout: null });
+    await expect.poll(() => all().length).toBe(3);
+    await expect.poll(() => room()).toBeGreaterThan(before);
+    await expect.poll(() => room()).toBeCloseTo(content(stack), 1);
+
+    const writes = write.mock.calls.filter(([name]) => name === "--toast-height").length;
+    await new Promise((done) => setTimeout(done, 100));
+    expect(write.mock.calls.filter(([name]) => name === "--toast-height").length).toBe(writes);
+    write.mockRestore();
+  });
+});

@@ -97,20 +97,23 @@ export function TodayRow({
 
   // Whether the one line cuts its content off: measured while it's one line
   // (once open it wraps, so it would always fit), whenever its width changes
-  // and whenever its content does (new readings don't resize it).
+  // and whenever its content does (new readings don't resize it): the second
+  // runs in an effect after paint, with no mutation observer reading layout.
   useEffect(() => {
     const el = line.current;
     if (!el || !canExpand || expanded) return;
-    const measure = () => setOverflows(el.scrollWidth > el.clientWidth);
-    const resized = new ResizeObserver(measure);
-    const changed = new MutationObserver(measure);
+    const resized = new ResizeObserver(() => setOverflows(el.scrollWidth > el.clientWidth));
     resized.observe(el);
-    changed.observe(el, { childList: true, subtree: true, characterData: true });
-    return () => {
-      resized.disconnect();
-      changed.disconnect();
-    };
+    return () => resized.disconnect();
   }, [canExpand, expanded]);
+  // The line's shown content: children are elements, so a new reading is a new element each render; a
+  // measure per render of an expandable collapsed row is one read after paint.
+  useEffect(() => {
+    const el = line.current;
+    if (!el || !canExpand || expanded) return;
+    const next = el.scrollWidth > el.clientWidth;
+    setOverflows((was) => (was === next ? was : next));
+  }, [canExpand, expanded, children]);
 
   return (
     <li
