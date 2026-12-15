@@ -1,7 +1,7 @@
 import { DEFAULT_UNITS } from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { textContrast } from "../../../../../test/contrast";
+import { rgba, textContrast } from "../../../../../test/contrast";
 import { renderWithDevice } from "../../../../../test/device";
 import { found } from "../../../../../test/found";
 import { at, fx } from "../../../../../test/fixtures";
@@ -11,7 +11,8 @@ import { openTimeline, rowWith, TIMELINE_URL as T } from "./timelineWorld";
 
 // The symptom sheet's severity: eleven tappable numbers, none chosen until one
 // is tapped, kept, changed or cleared on an edit; the layout on a narrow phone
-// and the numbers' contrast over their colors.
+// and the numbers' contrast over their colors; a chosen number fills solid in
+// its own color, not the kit's primary.
 
 const sheet = () => document.querySelector<HTMLElement>("[data-sheet=panel]");
 const scale = () => page.getByRole("radiogroup", { name: "Severity" });
@@ -145,15 +146,22 @@ describe("the layout and colors", () => {
   });
 
   test.each(["light", "dark"] as const)(
-    "the numbers keep 4.5:1 at 0, 5 and 10, chosen or not, in %s",
+    "the numbers keep 4.5:1 at 0, 5 and 10, chosen or not, and a chosen one fills in its own color, in %s",
     async (theme) => {
       await openAdd({ theme });
-      const contrast = (n: number) => textContrast(number(n).element().closest("label")!);
+      const box = (n: number) => number(n).element().closest("label")!;
+      const contrast = (n: number) => textContrast(box(n));
+      const fill = (n: number) => rgba(getComputedStyle(box(n)).backgroundColor);
+      const primary = rgba(getComputedStyle(document.documentElement).getPropertyValue("--color-primary"));
       for (const n of [0, 5, 10]) {
         expect(contrast(n), `${n}`).toBeGreaterThanOrEqual(4.5);
+        const own = rgba(getComputedStyle(box(n)).getPropertyValue("--rating-color"));
+        expect(fill(n), `${n} unchosen is a tint`).not.toEqual(own);
         await userEvent.click(number(n));
         // The fill fades in.
-        await expect.poll(() => contrast(n), { message: `${n} chosen` }).toBeGreaterThanOrEqual(4.5);
+        await expect.poll(() => fill(n), { message: `${n} chosen fills its color` }).toEqual(own);
+        expect(fill(n), `${n} chosen`).not.toEqual(primary);
+        expect(contrast(n), `${n} chosen`).toBeGreaterThanOrEqual(4.5);
       }
     },
   );
