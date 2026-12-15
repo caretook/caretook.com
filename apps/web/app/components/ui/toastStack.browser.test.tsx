@@ -388,9 +388,9 @@ describe("the page's end room", () => {
     await expect.poll(() => room()).toBeGreaterThan(before);
     await expect.poll(() => room()).toBeCloseTo(content(stack), 1);
 
-    const writes = write.mock.calls.filter(([name]) => name === "--toast-height").length;
-    await new Promise((done) => setTimeout(done, 100));
-    expect(write.mock.calls.filter(([name]) => name === "--toast-height").length).toBe(writes);
+    // Every write is a new value: an unchanged height is never written again.
+    const values = write.mock.calls.filter(([name]) => name === "--toast-height").map(([, value]) => value);
+    expect(new Set(values).size).toBe(values.length);
     write.mockRestore();
   });
 });
