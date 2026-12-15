@@ -59,6 +59,25 @@ describe("a dose taken back by the piece beside it", () => {
   });
 });
 
+describe("a 'said no' with a time or reason after it", () => {
+  test.each([
+    // Said when or why, it refuses the dose beside it, as "refused" does, whichever side the name is on.
+    ["metformin, she said no at 9", [MET, "refused"]],
+    ["she said no due to nausea, metformin", [MET, "refused"]],
+    [
+      "Gave lisinopril, metformin, she said no to it again because she felt sick",
+      [LIS, "given"],
+      [MET, "refused"],
+    ],
+    // "At first" says it was taken later, and what was said no to stays another thing.
+    ["Gave lisinopril, metformin, she said no at first", [LIS, "given"], [MET, "given"]],
+    ["Gave lisinopril, she refused at first", [LIS, "given"]],
+    ["metformin, she said no to lunch at 9"],
+  ])("%s", (line, ...expected) => {
+    expect(doses(line)).toEqual(expected);
+  });
+});
+
 describe("a refusal of something else beside a medication", () => {
   test.each([
     // Eating or an everyday thing said no to before the name leaves the given status carried onto it.
