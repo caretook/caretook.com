@@ -31,6 +31,9 @@
 #   One whose diff, past its Markdown, is only under scripts/ runs, of the unit
 #   tests, only project:unit's and those importing a change (scripts_only below).
 #   One whose related integration tests are half of them or more says so.
+#   Past CARETOOK_CHECK_INT_BOUND (40) related integration tests, a slice or quick
+#   check runs the diff's own and companion tests and those nearest the change up to
+#   it (int-bound.mjs), and names the rest, which the landing's CI tier runs (B-2317).
 #   (`--changed` takes every test for a package.json only at the root or in the
 #   workspace: vitest.config.ts's forceRerunTriggers.)
 #   full:  what `pnpm check` runs, then the build budget
@@ -344,6 +347,31 @@ else
     if [[ $f == *.browser.test.tsx ]]; then own_browser+=("$f"); else own_int+=("$f") comp_int+=("$f"); fi
   done <<< "$companions"
   clock count
+  # The bound (B-2317): past int_bound related integration tests, bound_related keeps
+  # the diff's changed tests, its own and companion files (never dropped), then those
+  # nearest the change up to the bound (int-bound.mjs), and names the rest, left to the
+  # landing's CI tier. 40 fits the quick aim (300 s): static and unit take about 200 s
+  # and an integration file about 1.4 s (.check-times.log, 2026-12). A related list
+  # that int-bound.mjs can't read runs whole, and says so.
+  int_bound=${CARETOOK_CHECK_INT_BOUND:-40}
+  [[ $int_bound =~ ^[0-9]+$ ]] || int_bound=40
+  bounded=0
+  bound_related() {
+    local n out dropped
+    n=$(grep -c . <<< "$related" || true)
+    ((n > int_bound)) || return 0
+    printf '%s\n' "${changed:-}" ${own_int[@]+"${own_int[@]}"} > "$work/keep"
+    if ! out=$(node "$here/int-bound.mjs" "$int_bound" "$work/keep" <<< "$related"); then
+      echo "Not bounded: int-bound.mjs failed (its error is above), so the check runs all $n related integration tests" >&2
+      return 0
+    fi
+    dropped=$(awk '$1 == "drop" { print $2 }' <<< "$out")
+    bounded=$(grep -c . <<< "$dropped" || true)
+    ((bounded)) || return 0
+    related=$(awk '$1 == "keep" { print $2 }' <<< "$out")
+    echo "The diff relates $n integration tests, past the bound of $int_bound (CARETOOK_CHECK_INT_BOUND, sized to the quick aim): the check runs $((n - bounded)) of them, its changed, own and companion tests and those nearest the change, and leaves these $bounded to the landing's CI tier:"
+    sed 's/^/  /' <<< "$dropped"
+  }
   no_related_list() { echo "Can't list the integration tests related to the diff against $base: running every integration test" >&2; }
   # A slice check runs the integration tests related to the diff (what a quick check's
   # `--changed` picks, through imports) with its own and companion files, in one run,
@@ -353,6 +381,7 @@ else
     if ((narrowed)) || { ((listed)) && related=$(related_tests); }; then
       ((narrowed == 0)) || related=$narrowed_int
       reach=$(grep -c . <<< "$related" || true)
+      bound_related
       own=" ${own_int[*]-} "
       while IFS= read -r f; do
         [[ -n $f && $own != *" $f "* ]] || continue
@@ -379,6 +408,7 @@ else
     if ((narrowed)) || related=$(related_tests); then
       ((narrowed == 0)) || related=$narrowed_int
       reach=$(grep -c . <<< "$related" || true)
+      bound_related
       for f in ${comp_int[@]+"${comp_int[@]}"}; do
         [[ $'\n'"$related"$'\n' == *$'\n'"$f"$'\n'* ]] || extra_int+=("$f")
       done
@@ -393,7 +423,7 @@ else
   # shared module or index, as the data models' or the errors') runs them all, past a
   # quick check's usual time: say so, and name the changed modules (up to five).
   int_all=$(grep -c '\.int\.test\.ts$' <<< "$all_list" || true)
-  if ((all_int == 0 && int_all > 0 && reach * 2 >= int_all)); then
+  if ((all_int == 0 && bounded == 0 && int_all > 0 && reach * 2 >= int_all)); then
     shared=$(grep -E '^(apps|packages)/.*\.[cm]?[jt]sx?$' <<< "${changed:-}" | grep -vE '\.test\.[a-z]+$' | head -n 5 | paste -sd ' ' - || true)
     echo "The diff reaches $reach of the $int_all integration tests through what it changes${shared:+ ($shared)}: a shared module reaches most of them, so the integration step runs long"
   fi
@@ -421,8 +451,9 @@ else
   if [[ $mode == quick ]] && ((all_int)); then
     tests integration
   elif [[ $mode == quick ]]; then
-    if ((narrowed)); then
-      while IFS= read -r f; do [[ -z $f ]] || extra_int+=("$f"); done <<< "$narrowed_int"
+    # A narrowed or bounded check runs its kept related tests by name, with the companions.
+    if ((narrowed || bounded)); then
+      while IFS= read -r f; do [[ -z $f ]] || extra_int+=("$f"); done <<< "$related"
     else
       selection=("${since[@]}" --passWithNoTests)
       tests integration
