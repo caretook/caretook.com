@@ -4,10 +4,11 @@ import type * as Body from "~/components/entry/EntryBody";
 
 import { useLayoutEffect } from "react";
 import { useNavigate } from "react-router";
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../../test/device";
-import { found } from "../../../../../test/found";
-import { fx } from "../../../../../test/fixtures";
+import { fixClock, found, TEST_NOW, waitUntil } from "../../../../../test/found";
+import { at, fx } from "../../../../../test/fixtures";
 import * as editSheet from "./edit/route";
 import * as newSheet from "./new/route";
 import * as timeline from "./route";
@@ -17,7 +18,8 @@ import { iconOf, rows, rowWith, SAM, SAM_SYMPTOM, TIMELINE_URL as T, world } fro
 // and closing over the list (the vital's with its `?type=`) renders none of
 // them, a change to one entry renders that row alone, and a row's filter
 // link still leads to the search as it is now after the search changes
-// under it. In the real /app frame, which provides the page's search.
+// under it. In the real /app frame, which provides the page's search. An
+// event's Remind me goes when its time passes, the entry unchanged.
 // Renders are counted at each row's body (`EntryBody`, once per row render).
 
 const renders = vi.hoisted(() => ({ ids: [] as string[] }));
@@ -62,6 +64,20 @@ const ROUTES: DeviceRoute[] = [
 ];
 
 const SHEET = () => document.querySelector<HTMLElement>("[role=dialog]");
+const menuItems = () => [...document.querySelectorAll("[role=menuitem]")].map((m) => m.textContent?.trim());
+/** `row`'s ⋯ menu's items, the menu closed again after. */
+const rowMenu = async (row: () => Element | null | undefined) => {
+  await userEvent.click(
+    await found(() => row()?.querySelector<HTMLButtonElement>('button[aria-label^="Actions for"]')),
+  );
+  await expect.poll(() => menuItems().length).toBeGreaterThan(0);
+  const items = menuItems();
+  await userEvent.keyboard("{Escape}");
+  await waitUntil(() => !document.querySelector("[role=menu]"), "the menu closed");
+  return items;
+};
+
+afterEach(() => vi.useRealTimers());
 
 describe("timeline rows", () => {
   test("a sheet opening and closing renders no row; a change to one entry renders that row only; a filter link follows the search", async () => {
@@ -101,5 +117,24 @@ describe("timeline rows", () => {
     const link = new URL(iconOf(rowWith("Dizzy when standing")!).href);
     expect(link.searchParams.getAll("author")).toEqual([SAM.id.toLowerCase()]);
     expect(link.searchParams.getAll("kind")).toEqual(["symptom"]);
+  });
+
+  test("an event's Remind me goes when its time passes, with no change to the entry, rendering that row alone", async () => {
+    const start = TEST_NOW;
+    fixClock(start);
+    // Under way: begun five minutes ago, ending in two.
+    const call = fx.event({
+      title: "Clinic phone call",
+      occurredAt: at(new Date(start - 5 * 60_000)),
+      endsAt: at(new Date(start + 2 * 60_000)),
+    });
+    await renderWithDevice({ route: ROUTES, url: T, fixtures: [...world(4), call], frame: true });
+    const row = () => rowWith("Clinic phone call");
+    expect(await rowMenu(row)).toContain("Remind me");
+
+    renders.ids.length = 0;
+    vi.advanceTimersByTime(3 * 60_000);
+    await expect.poll(() => renders.ids).toEqual([call.id]);
+    expect(await rowMenu(row)).not.toContain("Remind me");
   });
 });

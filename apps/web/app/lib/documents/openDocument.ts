@@ -5,6 +5,7 @@ import { syncUserId } from "../sync";
 import {
   openKept,
   openKeptPreview,
+  previewGeneration,
   rememberedPreview,
   rememberPreview,
   type OpenedFile,
@@ -76,7 +77,8 @@ async function onlineBytes({
 /**
  * A document's decrypted preview: the memory cache, then this device's kept
  * (or waiting) preview, never its file, then the server's. Null when there is
- * none to show. What it opens is cached in memory by user and id.
+ * none to show. What it opens is cached in memory by user and id, unless the
+ * device's files were forgotten while it loaded (a sign-out).
  */
 export async function loadPreview({
   id,
@@ -85,6 +87,7 @@ export async function loadPreview({
   wrappedKey,
 }: Pick<LocalDocument, "id" | "groupId" | "previewKey" | "wrappedKey">) {
   if (!previewKey) return null;
+  const generation = previewGeneration();
   const userId = syncUserId();
   if (userId) {
     const remembered = rememberedPreview(userId, id);
@@ -93,7 +96,7 @@ export async function loadPreview({
     try {
       const kept = await openKeptPreview(userId, id);
       if (kept) {
-        rememberPreview(userId, id, kept);
+        rememberPreview(userId, id, kept, generation);
         return kept;
       }
     } catch (error) {
@@ -106,6 +109,6 @@ export async function loadPreview({
   if (!response.ok) throw new Error(`The preview's download answered ${response.status}`);
   const fileKey = await unwrapFileKey(groupKey, wrappedKey, id);
   const bytes = await open(fileKey, new Uint8Array(await response.arrayBuffer()), PREVIEW_AAD(id));
-  if (userId) rememberPreview(userId, id, bytes);
+  if (userId) rememberPreview(userId, id, bytes, generation);
   return bytes;
 }

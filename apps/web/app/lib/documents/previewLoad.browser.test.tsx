@@ -10,7 +10,8 @@ import { GROUP_KEY } from "~/routes/app/groups/profile/documentsWorld";
 
 // A thumbnail's preview: a kept file's preview opens without the file, a
 // second load comes from memory (no server call), and the memory goes with
-// the device's files. Fictional drawn images only.
+// the device's files, even for a load still fetching when they went.
+// Fictional drawn images only.
 
 const DNR = { id: "6c1d5f20-9b32-4d8f-8e22-1b2c3d4e5f31", kind: "directive", name: "DNR 2026" } as const;
 const thumb = () =>
@@ -71,5 +72,40 @@ describe("loading a preview", () => {
 
     await forgetDeviceFiles({ keepWaiting: true });
     expect(rememberedPreview(TEST_USER.id, DNR.id)).toBeUndefined();
+  });
+
+  test("a server preview that arrives after the device's files are forgotten isn't remembered", async () => {
+    const device = await openProfile({ documents: [DNR] });
+    await thumb();
+    const row = device.server.documents.documents[0]!;
+    await forgetDeviceFiles({ keepWaiting: true });
+
+    // Hold the preview's link until the files are forgotten again (a sign-out mid-load).
+    const inner = window.fetch.bind(window);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let asked = false;
+    window.fetch = async (input, init) => {
+      if (String(input instanceof Request ? input.url : input).includes("/rpc/documents/links")) {
+        asked = true;
+        await held;
+      }
+      return inner(input, init);
+    };
+    try {
+      const loading = loadPreview({
+        id: row.id,
+        groupId: TEST_GROUP.id,
+        previewKey: row.previewKey,
+        wrappedKey: row.wrappedKey,
+      });
+      await expect.poll(() => asked).toBe(true);
+      await forgetDeviceFiles({ keepWaiting: true });
+      release();
+      expect(await loading).not.toBeNull();
+      expect(rememberedPreview(TEST_USER.id, DNR.id)).toBeUndefined();
+    } finally {
+      window.fetch = inner;
+    }
   });
 });

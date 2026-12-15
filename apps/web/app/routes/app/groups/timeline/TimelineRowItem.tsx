@@ -5,7 +5,7 @@ import type { TimelineEntry } from "~/lib/core/rpc";
 import type { NoteBlock } from "~/lib/live-notes/noteRichText";
 import type { LinkedProviderName } from "~/lib/providers/entryProviders";
 
-import { memo } from "react";
+import { memo, useSyncExternalStore } from "react";
 import { TimelineEntryRow } from "~/components/entry";
 import { canReschedule } from "~/lib/appointments/eventReschedule";
 import { asksScope } from "~/lib/appointments/seriesScope";
@@ -58,11 +58,45 @@ type RowItemProps = {
   actions: RowActions;
 };
 
+// One minute tick shared by every row, running while any row is shown: a
+// row's time-based answers (Remind me, a series visit's scope question)
+// follow the clock without its entry changing, and a row renders again only
+// when one of its own answers does.
+const TICK_MS = 60_000;
+const tickListeners = new Set<() => void>();
+let ticker: ReturnType<typeof setInterval> | undefined;
+let tickNow = Date.now();
+const subscribeTick = (onTick: () => void) => {
+  tickListeners.add(onTick);
+  if (!ticker) {
+    tickNow = Date.now();
+    ticker = setInterval(() => {
+      tickNow = Date.now();
+      for (const listener of [...tickListeners]) listener();
+    }, TICK_MS);
+  }
+  return () => {
+    tickListeners.delete(onTick);
+    if (tickListeners.size > 0 || !ticker) return;
+    clearInterval(ticker);
+    ticker = undefined;
+  };
+};
+/** The tick's time; with no row subscribed yet, the clock's. */
+const tickTime = () => (ticker ? tickNow : (tickNow = Date.now()));
+
+/** Whether `answer` holds now, kept current by the shared tick: a row renders again only when it flips. */
+const useNowAnswer = (answer: (now: Date) => boolean) => {
+  const read = () => answer(new Date(tickTime()));
+  return useSyncExternalStore(subscribeTick, read, read);
+};
+
 /**
  * One entry of the timeline's list: its `TimelineEntryRow`, with the
  * callbacks, links and file notices made here from plain values, so a list
  * render that changes nothing of this entry's (a sheet opening, a save to
- * another entry) renders neither this nor the row again (`sameRowProps`).
+ * another entry) renders neither this nor the row again (`sameRowProps`); the
+ * clock renders it only when Remind me or Edit's scope question comes or goes.
  */
 function RowItem({
   entry,
@@ -76,7 +110,8 @@ function RowItem({
   ...shown
 }: RowItemProps) {
   const open = entryOpen({ groupId, entry, canWrite: mayChange, search });
-  const now = new Date();
+  const remindable = useNowAnswer((now) => canRemind(entry, now));
+  const asksScopeNow = useNowAnswer((now) => canWrite && asksScope(entry, now));
   const event = canWrite && entry.kind === "event";
   return (
     <TimelineEntryRow
@@ -86,7 +121,7 @@ function RowItem({
       onEdit={
         open?.sheet
           ? () => actions.openSheet(open.to)
-          : canWrite && asksScope(entry, now)
+          : asksScopeNow
             ? () => actions.editSeries(entry)
             : undefined
       }
@@ -101,7 +136,7 @@ function RowItem({
             }
           : undefined
       }
-      onRemind={canRemind(entry, now) ? () => actions.remind(entry) : undefined}
+      onRemind={remindable ? () => actions.remind(entry) : undefined}
       search={marks}
       files={
         fileCount ? { count: fileCount, to: appUrls.symptomFiles(groupId, entry.id, { search }) } : undefined
