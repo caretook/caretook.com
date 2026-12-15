@@ -137,8 +137,9 @@ const LOOK_CLASS: Record<EntryLook, string> = {
  * default) shows its tags as chips only: tags are managed from the ⋯ menu's
  * Manage tags; a caller passes false to keep the editable pills; `trailing` (a todo
  * link's Remove) sits after the ⋯ on the first line, above the open target; `data-*`
- * props go on the row's `<li>`. Memoized: a list that hands it the same
- * props (`TimelineEntryList`'s rows) doesn't render it again.
+ * props go on the row's `<li>`. Memoized: a caller that hands it the same
+ * props doesn't render it again. The timeline's rows get new callbacks on
+ * each of their renders, so there `TimelineRowItem`'s memo is what spares them.
  */
 export const TimelineEntryRow = memo(function TimelineEntryRow({
   entry,

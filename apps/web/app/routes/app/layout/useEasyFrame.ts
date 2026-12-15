@@ -3,6 +3,7 @@ import type { EasyMembership, EasyModeState } from "~/lib/assistant/useEasyMode"
 
 import type { GroupRow } from "~/lib/timeline/timeline.sync";
 
+import { useLayoutEffect, useMemo, useRef } from "react";
 import { useRouteLoaderData } from "react-router";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useCachedSettings } from "~/lib/app-shell/me";
@@ -22,7 +23,9 @@ const NO_MEMBERSHIP: EasyMembership = { role: null };
  * your own setting as this device knows it (live from the settings store, as
  * the timeline's `useMySettings` is, so a change from another device that a
  * refresh brings switches both at once), and the device's toggle.
- * Null for the full header.
+ * Null for the full header. The same object while what it says holds (its
+ * `toggle` always the current one), so the memoized user menu it goes to
+ * doesn't render again with every frame render.
  */
 export function useEasyFrame(
   userId: string,
@@ -35,6 +38,15 @@ export function useEasyFrame(
   const membership = useLiveMembership(userId, groupId ?? "", loaded ?? row);
   const { easyMode } = useCachedSettings(userId);
   const mode = useEasyMode(userId, groupId ?? "", membership ?? NO_MEMBERSHIP, easyMode);
+  const toggle = useRef(mode.toggle);
+  useLayoutEffect(() => {
+    toggle.current = mode.toggle;
+  });
+  const { easy, canToggle, easyRole, inputs } = mode;
+  const stable = useMemo(
+    (): EasyModeState => ({ easy, canToggle, easyRole, inputs, toggle: () => toggle.current() }),
+    [easy, canToggle, easyRole, inputs],
+  );
   const onTimeline = !!groupId && pathname.startsWith(appUrls.timeline(groupId));
-  return membership && (mode.easyRole || (onTimeline && mode.easy)) ? mode : null;
+  return membership && (easyRole || (onTimeline && easy)) ? stable : null;
 }
