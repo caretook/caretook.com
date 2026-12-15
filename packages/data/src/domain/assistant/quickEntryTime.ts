@@ -400,6 +400,23 @@ const NOT_AN_HOUR_AFTER = new Set(
   "point points time stage moment go of or each another more less".split(" "),
 );
 
+/** Verbs that a span of time follows ("slept five hundred hours"): after one, "N hundred hours" is how long, not when. */
+const DURATION_VERBS = new Set(
+  "slept sleep sleeps sleeping napped nap naps napping rested rest resting waited wait waiting lasted lasts stayed worked walked".split(
+    " ",
+  ),
+);
+
+/** Words between such a verb and its span: "slept for about five hundred hours". */
+const SPAN_LEADS = new Set(["for", "about", "around", "almost", "nearly", "over", "like"]);
+
+/** Whether a verb a span of time follows comes before word `j`, past the span's leading words and number words. */
+const afterDurationVerb = (words: readonly string[], j: number) => {
+  let k = j - 1;
+  while (k >= 0 && (SPAN_LEADS.has(words[k]!) || spelledUnder100(words, k))) k--;
+  return DURATION_VERBS.has(words[k] ?? "");
+};
+
 /** Words after a four-digit number that make it a street number ("at 1234 elm st"). */
 const STREET_WORDS = new Set(
   "st street ave avenue rd road blvd boulevard dr drive ln lane way ct court pl place hwy highway pkwy parkway suite ste apt".split(
@@ -492,8 +509,9 @@ const spelledClock = (words: readonly string[], j: number): ClockRun | null => {
   } else if (next === "hundred") {
     end++;
     twentyFour = true;
-    // A spelled "N hundred" is a count ("five hundred milligrams") unless "at" leads it or "hours" follows.
-    if (words[end] === "hours" || words[end] === "hrs") {
+    // A spelled "N hundred" is a count ("five hundred milligrams") unless "at" leads it or "hours" follows,
+    // but not after a verb a span of time follows ("slept five hundred hours").
+    if ((words[end] === "hours" || words[end] === "hrs") && !afterDurationVerb(words, j)) {
       end++;
       sure = true;
     }
