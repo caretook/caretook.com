@@ -22,6 +22,7 @@ import { keepsNewItemLine, readNewItem } from "./quickEntryNewItem";
 import {
   AMOUNT_UNITS,
   COMPLETION_SUBJECTS,
+  GETTING_WORDS,
   IS_IN,
   doseWording,
 } from "../../../domain/assistant/quickEntryDoseWords";
@@ -1049,11 +1050,15 @@ const EVERYDAY_WORDS = new Set([
   "war",
 ]);
 
-/** How well `tokens` (by index) name a medication: 1 exact, 0.9 a prefix … 0.8 a brand word, 0.7 a near miss, 0 none. */
+/**
+ * How well `tokens` (by index) name a medication: 1 exact, 0.9 a prefix … 0.8 a brand word, 0.7 a near miss,
+ * 0 none. The words at `isSaid` end in an "'s" that is a dose wording's "is" (`saidIs`), not the name's.
+ */
 const matchMedication = (
   med: QuickEntryMedication,
   tokens: readonly Token[],
   idx: readonly number[],
+  isSaid: ReadonlySet<number> = new Set(),
 ): NameMatch<QuickEntryMedication> | null => {
   const nameWords = wordsOf(med.name);
   if (!nameWords.length) return null;
@@ -1061,9 +1066,7 @@ const matchMedication = (
   let best = 0;
   const used = new Set<number>();
   for (const i of idx) {
-    // "Lisinopril's in": a name's "'s" before "in" or "done" is its "is", not part of the name.
-    const isSaid = /['’]s$/.test(tokens[i]!.w) && IS_IN.has(tokens[i + 1]?.w ?? "");
-    const words = wordsOf(isSaid ? tokens[i]!.w.slice(0, -2) : tokens[i]!.w);
+    const words = wordsOf(isSaid.has(i) ? tokens[i]!.w.slice(0, -2) : tokens[i]!.w);
     if (words.length !== 1) continue;
     const t = words[0]!;
     if (t.length < 3 || /^\d/.test(t)) continue;
@@ -1086,9 +1089,14 @@ const matchMedication = (
   return best > 0 ? { item: med, score: best, used: [...used] } : null;
 };
 
-const matchMedications = (context: QuickEntryContext, tokens: readonly Token[], idx: readonly number[]) =>
+const matchMedications = (
+  context: QuickEntryContext,
+  tokens: readonly Token[],
+  idx: readonly number[],
+  isSaid: ReadonlySet<number> = new Set(),
+) =>
   context.medications
-    .map((m) => matchMedication(m, tokens, idx))
+    .map((m) => matchMedication(m, tokens, idx, isSaid))
     .filter((m): m is NameMatch<QuickEntryMedication> => !!m)
     .sort((a, b) => b.score - a.score || a.item.name.localeCompare(b.item.name))
     .filter((m, _, all) => m.score >= all[0]!.score - 0.15)
@@ -2163,19 +2171,47 @@ const refusedAfter = (s: PartState, verb: number, names: ReadonlySet<number>) =>
 };
 
 /**
- * The words that name a known medication among `idx`: its name word, a prefix of four letters or more, or a
- * brand from its directions; not a common word in its directions ("breakfast"), a short form ("met", which
- * "had met" says) nor a near miss, which may be a common word ("lactose" isn't lactulose).
+ * "Lisinopril's in", "Lasix's done": the words among `idx` whose "'s" is the "is" of the "in" or "done" after
+ * them, the tokenizer keeping "lisinopril's" one word; never in a question ("Lisinopril's in?") nor before
+ * "with" ("Lasix's done with").
  */
-const knownMedicationWords = (context: QuickEntryContext, tokens: readonly Token[], idx: readonly number[]) =>
-  matchMedications(context, tokens, idx).flatMap((m) => {
-    const names = wordsOf(m.item.name);
-    const brand = brandNames(m.item);
-    return m.used.filter((i) => {
-      const [w = ""] = wordsOf(tokens[i]!.w);
-      return names.includes(w) || brand.has(w) || (w.length >= 4 && names.some((n) => n.startsWith(w)));
+const saidIs = (tokens: readonly Token[], idx: readonly number[]) =>
+  new Set(
+    idx.filter(
+      (i) =>
+        /['’]s$/.test(tokens[i]!.w) &&
+        IS_IN.has(tokens[i + 1]?.w ?? "") &&
+        tokens[i + 2]?.w !== "with" &&
+        !tokens.slice(i).some((t) => t.raw.includes("?")),
+    ),
+  );
+
+/**
+ * The words among `idx` that name a known medication beside an everyday wording: its whole name, every word
+ * in order ("fish oil", not "fish"), or a brand from its directions; never a prefix or a near miss, which may
+ * be a common word ("rest" isn't Restoril, "cola" isn't Colace, "lactose" isn't lactulose).
+ */
+const knownMedicationWords = (
+  context: QuickEntryContext,
+  tokens: readonly Token[],
+  idx: readonly number[],
+  isSaid: ReadonlySet<number>,
+) => {
+  const open = new Set(idx);
+  const word = (i: number) => {
+    if (!open.has(i)) return "";
+    const words = wordsOf(isSaid.has(i) ? tokens[i]!.w.slice(0, -2) : tokens[i]!.w);
+    return words.length === 1 ? words[0]! : "";
+  };
+  return context.medications.flatMap((med) => {
+    const names = wordsOf(med.name);
+    const brand = brandNames(med);
+    return idx.flatMap((i) => {
+      if (brand.has(word(i))) return [i];
+      return names.length && names.every((n, d) => word(i + d) === n) ? names.map((_, d) => i + d) : [];
     });
   });
+};
 
 /**
  * Whether the words ask rather than tell (`asksQuestion`), where an opening "had" asks only before who it
@@ -2193,12 +2229,13 @@ const asksWording = (tokens: readonly Token[]) =>
 const saidWording = (tokens: readonly Token[], free: readonly number[], context: QuickEntryContext) => {
   if (asksWording(tokens)) return undefined;
   const open = free.filter((i) => !isNegating(tokens[i]!.w));
-  const known = new Set(knownMedicationWords(context, tokens, open));
+  const isSaid = saidIs(tokens, open);
+  const known = new Set(knownMedicationWords(context, tokens, open, isSaid));
   const said = doseWording(
     free.map((i) => tokens[i]!.w),
     free.flatMap((i, k) => (known.has(i) ? [k] : [])),
   );
-  return said && { ...said, used: said.used.map((k) => free[k]!) };
+  return said && { ...said, used: said.used.map((k) => free[k]!), isSaid };
 };
 
 const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
@@ -2311,9 +2348,16 @@ const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
   }
   // "had her metformin", "the latanoprost drops are in": everyday wording, read only beside a known
   // medication's name and when no dose verb says more. A negation before "had" or "got" skips the dose.
+  // The "'s" of "Lisinopril's in", the wording's "is" and not the name's.
+  let isSaid: ReadonlySet<number> = new Set();
+  // "Mom had a cola", "had fish for dinner": beside "had" or "got" with no wording read, a medication is
+  // named only by its whole name or a brand, as for the wording ("cola" isn't Colace).
+  let getting = false;
   if ((!status || doneOnly) && !s.free.some((i) => Object.hasOwn(DOSE_VERBS, s.tokens[i]!.w))) {
     const said = saidWording(s.tokens, s.free, s.context);
+    getting = !said && !status && s.free.some((i) => GETTING_WORDS.has(s.tokens[i]!.w));
     if (said) {
+      isSaid = said.isSaid;
       const at = Math.min(...said.used);
       const negation = negationBefore(s.tokens, s.free, at, nameWords);
       const phrase =
@@ -2346,7 +2390,11 @@ const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
   const nameIdx = rest.filter(
     (i) => !amountUsed.includes(i) && !DOSE_FILLER.has(s.tokens[i]!.w) && !otherPhrase.includes(i),
   );
-  const named = matchMedications(s.context, s.tokens, nameIdx);
+  const named = matchMedications(s.context, s.tokens, nameIdx, isSaid);
+  if (getting && !carriedNegation && named.length) {
+    const known = new Set(knownMedicationWords(s.context, s.tokens, nameIdx, isSaid));
+    if (!named[0]!.used.every((i) => known.has(i))) return [];
+  }
   const page = named.length ? null : pageDose(s, nameIdx, { said: !!status || forced, amountUsed });
   const matches = page ? [page.match] : named;
   if (!matches.length) return [];
