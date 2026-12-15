@@ -1216,10 +1216,11 @@ const countLength = (words: readonly string[], i: number) =>
  */
 const strengthLength = (words: readonly (string | undefined)[], i: number) => {
   const w = words[i] ?? "";
-  const joined = /^\d+(?:\.\d+)?([a-z]+)$/.exec(w);
+  // Thousands commas are part of the number: "two 1,000 mg tablets".
+  const joined = /^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?([a-z]+)$/.exec(w);
   const number = joined
     ? 0
-    : /^\d+(?:\.\d+)?$/.test(w)
+    : /^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(w)
       ? 1
       : (spelledNumber(words as string[], i)?.length ?? 0);
   const length = joined
@@ -1234,13 +1235,14 @@ const strengthLength = (words: readonly (string | undefined)[], i: number) => {
 
 /** A strength as the record writes it ("10mg", "ten milligram" are "10 mg"), or null when it isn't one. */
 const strengthMeasure = (words: readonly string[]) => {
-  const joined = words.length === 1 ? /^(\d+(?:\.\d+)?)\s*([a-z]+)$/i.exec(words[0]!) : null;
+  const joined =
+    words.length === 1 ? /^((?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?)\s*([a-z]+)$/i.exec(words[0]!) : null;
   const [number, unit] = joined ? [[joined[1]!], joined[2]!] : [words.slice(0, -1), words.at(-1) ?? ""];
   const short = MEASURES.get(unit.toLowerCase());
   const spoken = spelledNumber(number, 0);
   const value =
-    number.length === 1 && /^\d+(?:\.\d+)?$/.test(number[0]!)
-      ? Number(number[0])
+    number.length === 1 && /^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(number[0]!)
+      ? Number(number[0].replace(/,/g, ""))
       : spoken?.length === number.length
         ? spoken.value
         : null;
