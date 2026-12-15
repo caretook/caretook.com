@@ -507,7 +507,7 @@ describe("a queued reminder after its member's access or consent ends", { timeou
         idempotencyKey: `test:${randomUUID()}`,
         deliver: false,
       }),
-    )!;
+    );
     await getDb()
       .update(outbox)
       .set({ nextAttemptAt: sql`now() - interval '1 hour'` })
