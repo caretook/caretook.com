@@ -3031,14 +3031,22 @@ const takenFor = (s: PartState, idx: readonly number[]) => {
 
 const symptomReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
   const at = s.time.past.at;
-  // The catalog's spelling for a name it has (same key: case and spaces), else the words as typed.
-  // A symptom's word said as how the person is ("nauseous") is the symptom's own name.
+  // The catalog's spelling for a name it has (same key: case and spaces), the typed words tried first: a
+  // group with a "Dizzy" row keeps logging under it. Else a symptom's word said as how the person is
+  // ("nauseous") is the symptom's own name, else the words as typed.
   const named = (name: string) => {
-    const words = withoutFullStop(name);
+    // "headache's a 4": the 's is "is", not the name's.
+    const said = withoutFullStop(name);
+    const bare = said.replace(/['’]s$/u, "");
+    const last = tokenize(bare).at(-1);
+    const words = bare !== said && last && hasSymptomWord([last], [0]) ? bare : said;
+    const catalog = s.context.symptoms ?? [];
+    const own = similarSymptoms(words, catalog).exact?.name;
+    if (own) return own;
     const typed = capitalize(
       truncate(SYMPTOM_FORMS[words.toLocaleLowerCase("en-US")] ?? words, TIMELINE_LIMITS.symptomName),
     );
-    return similarSymptoms(typed, s.context.symptoms ?? []).exact?.name ?? typed;
+    return similarSymptoms(typed, catalog).exact?.name ?? typed;
   };
   const make = (name: string, severity: number | null, note: string | null, confidence: number) =>
     reading(
@@ -4530,6 +4538,16 @@ const medTimeAnchors = (tokens: readonly Token[], context: QuickEntryContext, ot
   return cuts;
 };
 
+/** Whether the number at `i` is a scale's end, never a severity: "the whole 0 to 10 thing", "from one to ten". */
+const inScale = (tokens: readonly Token[], i: number) => {
+  const word = (k: number) => tokens[k]?.w ?? "";
+  const bottom = (k: number) => ["0", "1", "zero", "one"].includes(word(k));
+  const top = (k: number) => ["10", "ten"].includes(word(k));
+  return (
+    (bottom(i) && word(i + 1) === "to" && top(i + 2)) || (top(i) && word(i - 1) === "to" && bottom(i - 2))
+  );
+};
+
 /**
  * The end (exclusive) of a severity starting at token `i`: a number up to the
  * scale's top, "N/10" or "N out of 10" (or "out 10", "of 10"); none before a
@@ -4537,7 +4555,7 @@ const medTimeAnchors = (tokens: readonly Token[], context: QuickEntryContext, ot
  */
 const severityAt = (tokens: readonly Token[], i: number) => {
   const m = /^(\d{1,2})(?:\/10)?$/.exec(tokens[i]?.w ?? "");
-  if (!m || Number(m[1]) > TIMELINE_LIMITS.severityMax) return undefined;
+  if (!m || Number(m[1]) > TIMELINE_LIMITS.severityMax || inScale(tokens, i)) return undefined;
   if (NOT_SEVERITY_AFTER.test(tokens[i + 1]?.w ?? "")) return undefined;
   const word = (k: number) => tokens[i + k]?.w;
   if (word(1) === "out" && word(2) === "of" && word(3) === "10") return i + 4;
@@ -4897,6 +4915,349 @@ const isLifted = (c: ReadCandidate) => {
   if (action?.type === "logSymptom") return action.severity !== null;
   if (action?.type === "addTodo") return c.asks || !!action.repeatRule;
   return false;
+};
+
+/** Words that say a symptom is had, in a line of prose: "Dad's got a cough", "she's dizzy", "her ankles are swollen". */
+const HAVING = new Set([
+  "has",
+  "have",
+  "got",
+  "gotten",
+  "is",
+  "are",
+  "shes",
+  "hes",
+  "theyre",
+  "theyve",
+  "theres",
+]);
+
+/** What the writer saw, said of the person: "I noticed her toe is red", "I saw a bruise on her hip". */
+const OBSERVING = new Set(["saw", "see", "noticed", "notice", "spotted", "found"]);
+
+/** Words that tell of what follows, never a detail of a symptom: "Dad says his big toe hurts", "texted that". */
+const TELLING = new Set([
+  ...["says", "said", "say", "told", "tells", "telling", "texted", "mentioned", "reckons", "thinks"],
+  ...["that", "out", "and", "but", "so", "then", "now", "me", "um", "uh"],
+]);
+
+/** Words that open a clause, whose words aren't a symptom's detail: "when he left she got anxious". */
+const CLAUSE_LEADS = new Set(["when", "after", "before", "since", "because", "if", "while", "once"]);
+
+/** Words that lead a piece of prose and say nothing: "so um, …", "but anyway …", "and then …". */
+const PROSE_LEADS = new Set([...OPENERS, "and", "but", "then", "um", "umm", "uh", "like", "just", "now"]);
+
+/** The words of a piece past its leading openers, chat and "and", "but": "but um, Dad's got a cough" from "Dad's". */
+const proseWords = (text: string) => {
+  const tokens = tokenize(text);
+  const chat = chatWords(
+    tokens,
+    tokens.map((_, i) => i),
+  );
+  let k = 0;
+  while (k < tokens.length && (chat.has(k) || PROSE_LEADS.has(withoutApostrophe(tokens[k]!.w)))) k++;
+  return tokens.slice(k);
+};
+
+/** The writer speaking of themselves: "I'm about to run out the door", "we did the whole 0 to 10 thing". */
+const WRITER = new Set([
+  ...["i", "im", "ive", "id", "ill", "we", "were", "weve", "wed", "me", "this"],
+  // Said with the "I" left out: "forgot to write this down", "sorry its late", "just checking in".
+  ...["forgot", "meant", "sorry", "hope", "hoping", "wanted", "gotta", "checking", "logging", "writing"],
+  ...["typing", "popped", "stopped"],
+]);
+
+/** Words between the word that says a symptom is had and its name: "got a", "is all", "was having some". */
+const HAD_LEADS = new Set([
+  ...LEADING_SYMPTOM_FILLER,
+  ...["a", "an", "the", "some", "this", "all", "so", "super", "pretty", "much", "really", "very", "totally"],
+  ...[
+    "bit",
+    "of",
+    "getting",
+    "having",
+    "had",
+    "been",
+    "now",
+    "just",
+    "kind",
+    "kinda",
+    "sort",
+    "real",
+    "quite",
+  ],
+  ...["little", "extra", "awful", "awfully", "terribly", "bad", "badly"],
+]);
+
+/** Who a symptom is about, never a detail of it: "both her ankles" says "both ankles". */
+const WHOSE = new Set([
+  ...[...LEADING_SYMPTOM_FILLER, "her", "his", "their", "my", "your", "our", "the", "poor", "there", "it"],
+  ...["does", "did", "do", "really", "still"],
+]);
+
+/** Words after a symptom's name that say nothing of it: "he does have heartburn though". */
+const NAME_TAILS = new Set([
+  ...["though", "too", "again", "also", "now", "still", "honestly", "really", "her", "him"],
+  ...["pls", "plz", "thx", "tbh", "ok", "okay", "x", "xx"],
+]);
+
+/** A symptom said as what a place does: "her hip is paining her", "his tummy hurts". Pain, at that place. */
+const HURTING = new Set(["hurts", "hurting", "hurt", "paining", "aches", "aching", "achy", "sore"]);
+
+/** Words after a symptom's name that say where it is: "swelling in her right knee". */
+const WHERE = new Set(["in", "on"]);
+
+/**
+ * A clear symptom in a piece of prose, read again from its own words: a short name its stem gives after a
+ * word that says it is had ("has", "got", "is", "are", "she's"; in a rambling line "was" too), the words
+ * before that word that aren't who it is about ("both her ankles are swollen") and the place after it
+ * ("swelling in her right knee") its note; or a symptom named first that "is in" a place ("the pain is in
+ * his upper back"). Never with a negation, in a question, about the writer ("I'm tired") or with a
+ * severity of its own (`isLifted` has those): "but um, Dad's got a cough" gives Cough. Null when it isn't one.
+ */
+const proseSymptom = (c: ReadCandidate, rambling: boolean, context: QuickEntryContext) => {
+  const top = best(c.part);
+  const action = top.actions[0];
+  if (c.cued || c.text.trim().endsWith("?")) return null;
+  if (top.kind !== "note" && (action?.type !== "logSymptom" || action.severity !== null)) return null;
+  const all = proseWords(c.text);
+  const chat = chatWords(
+    all,
+    all.map((_, i) => i),
+  );
+  const time = findTime(all.map((t) => t.w))?.used;
+  let words = all.filter((_, i) => !chat.has(i) && !time?.has(i));
+  // What the writer saw is said of the person: "I noticed her right big toe is red", "I saw a bruise".
+  const seen = words[0]?.w === "i" && OBSERVING.has(words[1]?.w ?? "");
+  if (seen) words = words.slice(words[2]?.w === "that" ? 3 : 2);
+  if (!words.length || WRITER.has(withoutApostrophe(words[0]!.w))) return null;
+  if (words.some((t) => isNegating(t.w) || (DOSE_VERBS[t.w] !== undefined && !["had", "got"].includes(t.w))))
+    return null;
+  // "had" is a symptom's only with no medication named ("Dad had a cough"; "had her tylenol" is a dose's).
+  const had = !mentionsMedication({ chunk: c.text }, context);
+  // "has to", "have to" is a plan, not a symptom had.
+  const has = (k: number) =>
+    words[k + 1]?.w !== "to" &&
+    (HAVING.has(withoutApostrophe(words[k]!.w)) ||
+      (had && words[k]!.w === "had") ||
+      (rambling && ["was", "were"].includes(words[k]!.w)));
+  // The last such word before the symptom's own: "only thing is she is tired".
+  const firstStem = words.findIndex((_, k) => hasSymptomWord(words, [k]));
+  let at = (firstStem < 0 ? words.length : firstStem) - 1;
+  while (at >= 0 && !has(at)) at--;
+  if (at < 0 && !seen) return null;
+  const stem = (from: number, to: number) =>
+    words.slice(from, to).some((_, k) => hasSymptomWord(words, [from + k]));
+  const raw = (from: number, to: number) =>
+    words
+      .slice(from, to)
+      .map((t) => t.raw)
+      .join(" ");
+  const place = (from: number) => {
+    let k = from;
+    while (k < words.length && WHOSE.has(words[k]!.w)) k++;
+    return k < words.length ? raw(k, words.length) : null;
+  };
+  let name: string;
+  const notes: string[] = [];
+  if (at > 0 && stem(0, at) && WHERE.has(words[at + 1]?.w ?? "")) {
+    // "the pain is in his upper back": the name before, the place after.
+    let k = 0;
+    while (k < at && WHOSE.has(words[k]!.w)) k++;
+    name = raw(k, at);
+    const where = place(at + 2);
+    if (where) notes.push(where);
+  } else {
+    // "parking is a pain" calls a thing a pain; "she is a bit dizzy" is how she is.
+    const copula = at >= 0 && ["is", "are", "was", "were"].includes(words[at]!.w);
+    const article = ["a", "an", "the"].includes(words[at + 1]?.w ?? "");
+    const there = words[at - 1]?.w === "there";
+    if (copula && article && !there && !["bit", "little"].includes(words[at + 2]?.w ?? "")) return null;
+    let from = at + 1;
+    while (from < words.length && HAD_LEADS.has(words[from]!.w)) from++;
+    let to = from;
+    while (to < words.length && !WHERE.has(words[to]!.w)) to++;
+    let end = to;
+    while (end > from && NAME_TAILS.has(words[end - 1]!.w)) end--;
+    if (end === from || end - from > 3 || !stem(from, end)) return null;
+    // The words beside the name are where it is, or nothing: "swelling in her right knee", not "… after lunch".
+    if (to < words.length && !place(to + 1)) return null;
+    name = end - from === 1 && HURTING.has(words[from]!.w) ? "pain" : raw(from, end);
+    // The words before it back to what tells of it ("Dad says his big toe hurts": "big toe"), unless a
+    // clause leads them ("when he left she got anxious").
+    let first = Math.max(0, at);
+    while (first > 0 && !TELLING.has(withoutApostrophe(words[first - 1]!.w))) first--;
+    const span = words.slice(first, Math.max(0, at));
+    if (span.some((t) => hasSymptomWord([t], [0]) || WRITER.has(withoutApostrophe(t.w)))) return null;
+    const before = span.filter((t) => !WHOSE.has(t.w));
+    // Only a place said of a copula is a detail ("both her ankles are swollen"); who has it is not ("Mr. H is").
+    if (
+      copula &&
+      before.length > 0 &&
+      before.length <= 3 &&
+      !before.some((t) => /^\p{Lu}/u.test(t.raw)) &&
+      !span.some((t) => CLAUSE_LEADS.has(t.w))
+    )
+      notes.push(before.map((t) => t.raw).join(" "));
+    if (to < words.length) notes.push(place(to + 1)!);
+  }
+  const read = parsePart(withoutFullStop(name), context, null).part.readings.find(
+    (r) => r.actions[0]?.type === "logSymptom",
+  );
+  const symptom = read?.actions[0];
+  if (symptom?.type !== "logSymptom" || symptom.severity !== null) return null;
+  if (tokenize(symptom.name).length > 3) return null;
+  const at0 = action && "occurredAt" in action ? action.occurredAt : symptom.occurredAt;
+  const note = notes.length ? truncate(withoutFullStop(notes.join(", ")), TIMELINE_LIMITS.body) : null;
+  return { ...read!, actions: [{ ...symptom, note, occurredAt: at0 }] } satisfies QuickEntryReading;
+};
+
+/**
+ * A symptom's part without the prose words that lead its name ("so pain is a 2", "like tired 9 out of 10"),
+ * named again from the words left; as it was when none lead it or what's left names no symptom.
+ */
+const withoutLeads = (part: QuickEntryPart, context: QuickEntryContext): QuickEntryPart => {
+  const action = best(part).actions[0];
+  if (action?.type !== "logSymptom") return part;
+  const tokens = tokenize(action.name);
+  let k = 0;
+  while (k < tokens.length - 1 && PROSE_LEADS.has(withoutApostrophe(tokens[k]!.w))) k++;
+  const rest = tokens.slice(k).map((_, i) => k + i);
+  if (k === 0 || !hasSymptomWord(tokens, rest)) return part;
+  const again = parsePart(rawOf(tokens, rest), context, null).part.readings;
+  const named = again.find((r) => r.actions[0]?.type === "logSymptom")?.actions[0];
+  if (named?.type !== "logSymptom") return part;
+  const readings = part.readings.map((r) => {
+    const a = r.actions[0];
+    return a?.type === "logSymptom" ? { ...r, actions: [{ ...a, name: named.name }] } : r;
+  });
+  return { ...part, readings };
+};
+
+/**
+ * Whether a piece of prose is chat about the writer or the rating's asking, not about the person's care:
+ * "I'm about to run out the door", "so we did the whole 0 to 10 thing", "just so everybody knows".
+ */
+const writerChat = (text: string) => {
+  const words = proseWords(text);
+  const tokens = tokenize(text);
+  return (
+    !words.length ||
+    WRITER.has(withoutApostrophe(words[0]!.w)) ||
+    !sayingText(text) ||
+    chatWords(
+      tokens,
+      tokens.map((_, i) => i),
+    ).size > 0 ||
+    tokens.some((t) => FIRST_PERSON.has(withoutApostrophe(t.w)) && !/PT/.test(t.raw))
+  );
+};
+
+/** Words of care a note beside a symptom may hold, never chat: "I called the ER", "the nurse came". */
+const CARE_WORDS = {
+  test: (text: string) =>
+    /\b(?:ER|PT|OT|ICU|EMS|911|A&E)\b/u.test(text) ||
+    /\b(?:ambulance|hospital|doctor|dr|nurse|clinic|pharmacy|urgent care|paramedics?)\b/iu.test(text),
+};
+
+/** The writer's own words, anywhere in a piece: "before i forget bc my brain is mush". */
+const FIRST_PERSON = new Set(["i", "im", "ive", "id", "ill", "me", "my", "we", "weve", "wed", "us", "our"]);
+
+/** A part with its symptom readings' severity or note set. */
+const withSymptom = (part: QuickEntryPart, set: { severity?: number; note?: string }): QuickEntryPart => ({
+  ...part,
+  readings: part.readings.map((r) => {
+    const a = r.actions[0];
+    return a?.type === "logSymptom" ? { ...r, actions: [{ ...a, ...set }] } : r;
+  }),
+});
+
+/** Words a piece that only gives a rating may hold besides it: "he told me 7", "i would give it 6 out of 10". */
+const RATING_TALK = new Set([
+  ...RATING_LEADS,
+  ...TELLING,
+  ...PROSE_LEADS,
+  ...["give", "gave", "goes", "at", "put", "putting", "write", "writing", "im", "reckons", "calling", "yes"],
+  ...["picked", "landed", "on", "her", "him", "his", "number", "they", "we", "called"],
+]);
+
+/** The severity a piece of only rating talk gives ("shes at a 6", "he told me 7 out of 10"), else none. */
+const ratingIn = (text: string) => {
+  const tokens = tokenize(text);
+  let found: number | undefined;
+  for (let i = 0; i < tokens.length; i++) {
+    const end = found === undefined ? severityAt(tokens, i) : undefined;
+    if (end !== undefined && (end > i + 1 || tokens.some((t, k) => k < i && RATING_TALK.has(t.w)))) {
+      found = Number(/^\d+/.exec(tokens[i]!.w)![0]);
+      i = end - 1;
+    } else if (!RATING_TALK.has(withoutApostrophe(tokens[i]!.w)) && !RATING_TALK.has(tokens[i]!.w))
+      return undefined;
+  }
+  return found;
+};
+
+/** A piece that only says where the symptom before it is: "its in her calves", "it is behind her knees". */
+const placeOf = (text: string) => {
+  const tokens = tokenize(withoutFullStop(text));
+  let k = 0;
+  if (["its", "it's", "it’s"].includes(tokens[0]?.w ?? "")) k = 1;
+  else if (tokens[0]?.w === "it" && tokens[1]?.w === "is") k = 2;
+  else return null;
+  if (WHERE.has(tokens[k]?.w ?? "")) k++;
+  while (k < tokens.length && WHOSE.has(tokens[k]!.w) && tokens[k]!.w !== "her") k++;
+  if (tokens[k - 1]?.w === "in" || tokens[k - 1]?.w === "on") while (WHOSE.has(tokens[k]?.w ?? "")) k++;
+  const rest = tokens.slice(k);
+  if (!rest.length || rest.length > 4 || rest.some((t) => hasSymptomWord([t], [0]) || /\d/.test(t.w)))
+    return null;
+  return rest.map((t) => t.raw).join(" ");
+};
+
+/**
+ * A rating said in a piece after its symptom's ("shes dizzy and i asked her for a number and she goes 5",
+ * "the nausea, we talked about it and settled on 3"): a rated symptom whose name is no symptom's (no stem
+ * and not the catalog's) gives its severity to the symptom before it that has none, and is no part of its
+ * own; one that repeats the severity that symptom has ("he told me 7, so im putting 7") is dropped too.
+ */
+const ratingAfter = (reads: ReadCandidate[], context: QuickEntryContext) => {
+  const symptomOf = (r: ReadCandidate) => {
+    const a = best(r.part).actions[0];
+    return a?.type === "logSymptom" && !r.cued ? a : null;
+  };
+  for (let k = 1; k < reads.length; k++) {
+    const piece = reads[k]!;
+    const before = reads
+      .slice(0, k)
+      .reverse()
+      .find((r) => symptomOf(r) !== null);
+    if (before && !piece.cued && best(piece.part).kind === "note") {
+      const said = ratingIn(piece.text);
+      const where = said === undefined ? placeOf(piece.text) : null;
+      const named = symptomOf(before)!;
+      if (said !== undefined && (named.severity === null || named.severity === said)) {
+        if (named.severity === null) before.part = withSymptom(before.part, { severity: said });
+        reads.splice(k--, 1);
+      } else if (where && before === reads[k - 1] && !named.note) {
+        before.part = withSymptom(before.part, { note: where });
+        reads.splice(k--, 1);
+      }
+      continue;
+    }
+    const rating = symptomOf(piece);
+    if (rating?.severity == null) continue;
+    const name = tokenize(rating.name);
+    if (
+      hasSymptomWord(
+        name,
+        name.map((_, i) => i),
+      )
+    )
+      continue;
+    if (similarSymptoms(rating.name, context.symptoms ?? []).exact) continue;
+    const named = before && symptomOf(before)!;
+    if (!before || !named || (named.severity !== null && named.severity !== rating.severity)) continue;
+    if (named.severity === null) before.part = withSymptom(before.part, { severity: rating.severity });
+    reads.splice(k--, 1);
+  }
 };
 
 /** The words a piece that only takes back the symptom before it may hold besides negations: "it did not occur". */
@@ -5685,6 +6046,20 @@ const readChunk = (
   }
   takeBackBeside(chunk, reads, context);
   offerTakenBack(chunk, reads, context);
+  // A clear symptom in prose is read again from its own words and lifted out (`proseSymptom`); when only
+  // symptoms lift and chat is around them, every note piece is chat around them ("ok quick one im in the
+  // car park lol, moms got the chills").
+  const rambling = reads.some((r) => !r.cued && best(r.part).kind === "note" && writerChat(r.text));
+  const prose = new Set<ReadCandidate>();
+  if (reads.length > 1)
+    for (const r of reads) {
+      const symptom = proseSymptom(r, rambling, context);
+      if (symptom) {
+        r.part = { ...r.part, readings: [symptom, ...r.part.readings.filter((x) => x.kind === "note")] };
+        prose.add(r);
+      } else if (rambling) r.part = withoutLeads(r.part, context);
+    }
+  ratingAfter(reads, context);
   givenAfter(chunk, reads, context);
   const last = reads.at(-1);
   if (!last) return { parts: [], dose: previousDose };
@@ -5714,7 +6089,16 @@ const readChunk = (
     if (takenBackAfter(reads, reads.indexOf(r))) continue;
     if (isLifted(r) || (bare && lifted.size === reads.length - 1 - reads.indexOf(r))) lifted.add(r);
   }
+  for (const r of prose) if (reads.includes(r)) lifted.add(r);
   const dropped = besideDose(chunk, reads, lifted, context);
+  const notes = reads.filter((r) => !r.cued && best(r.part).kind === "note");
+  if (
+    rambling &&
+    lifted.size > 0 &&
+    [...lifted].every((r) => best(r.part).actions[0]?.type === "logSymptom") &&
+    !notes.some((r) => CARE_WORDS.test(r.text))
+  )
+    for (const r of notes) if (!lifted.has(r)) dropped.add(r);
   // Each lifted part, and each group of the rest where its part goes.
   const slots: (QuickEntryPart | ReadCandidate[])[] = [];
   const firstRest = reads.find((r) => !lifted.has(r) && !dropped.has(r));

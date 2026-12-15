@@ -3001,8 +3001,8 @@ describe("a line that corrects itself", () => {
     ],
     ["pain 6 at 7am, scratch that, 6am", [{ symptom: "Pain", severity: 6, at: at("2026-11-19T14:00:00Z") }]],
     ["tired 5 make that 6", [{ symptom: "Fatigue", severity: 6, at: now }]],
-    // Manners and a symptom said absent correct nothing.
-    ["so sorry all, pain 4", [{ kind: "note" }, { symptom: "Pain", severity: 4, at: now }]],
+    // Manners and a symptom said absent correct nothing (the manners are chat, dropped beside the symptom).
+    ["so sorry all, pain 4", [{ symptom: "Pain", severity: 4, at: now }]],
     ["pain 4, no appetite", [{ symptom: "Pain", severity: 4, at: now }, { kind: "note" }]],
     // A correction with nothing of its kind before it isn't guessed at: the line is a note.
     ["metformin given, I mean 7/10", [{ kind: "note" }]],
