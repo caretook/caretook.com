@@ -20,6 +20,7 @@ import { fieldsFor, isOverCut, truncate } from "../../../domain/assistant/quickE
 import { readRepeat } from "../../../domain/assistant/quickEntryRepeat";
 import { keepsNewItemLine, readNewItem } from "./quickEntryNewItem";
 import { IMPLYING_UNITS, UNIT_WORDS, VITAL_WORDS } from "../../../domain/assistant/quickEntryVitalWords";
+import { spelledNumber } from "../../../domain/assistant/quickEntryNumberWords";
 import { foldSearchText } from "../../../domain/search/search";
 import { TODO_LIMITS } from "../todos/todo";
 import { localTime } from "../../../domain/todos/todoRules";
@@ -432,6 +433,8 @@ export const opensClause = (
 /** Words in a dose line that aren't the medication's name. */
 const DOSE_FILLER = new Set([
   ...FILLER,
+  // "I administered forty milligrams of furosemide": who gave it is no note.
+  "i",
   "dose",
   "doses",
   "med",
@@ -1185,11 +1188,24 @@ const vitalReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
   ];
 };
 
-/** The amount in a dose line: "2 tablets", "500 mg", "half a tablet", "10ml". */
+/** The amount in a dose line: "2 tablets", "500 mg", "half a tablet", "10ml", "forty milligrams". */
 const AMOUNT_UNITS =
-  /^(tablets?|tabs?|capsules?|caps?|pills?|mg|mcg|g|ml|mls|cc|units?|puffs?|drops?|patch(es)?|sprays?|teaspoons?|tsp|tablespoons?|tbsp|sachets?|doses?|inhalations?)$/;
+  /^(tablets?|tabs?|capsules?|caps?|pills?|mg|mcg|g|ml|mls|cc|milligrams?|micrograms?|grams?|millilit(?:er|re)s?|units?|puffs?|drops?|patch(es)?|sprays?|teaspoons?|tsp|tablespoons?|tbsp|sachets?|doses?|inhalations?)$/;
+const TABLET_WORDS = /^(tablets?|tabs?|capsules?|caps?|pills?)$/;
+/** A measure's name spoken in full, which the record writes short. */
+const SPOKEN_MEASURE = /^(milligrams?|micrograms?|grams?|millilit(?:er|re)s?)$/;
+/** Measures an amount is written in, by the word typed or spoken for them. */
+const MEASURES = new Map([
+  ...["mg", "milligram", "milligrams"].map((w): [string, string] => [w, "mg"]),
+  ...["mcg", "microgram", "micrograms"].map((w): [string, string] => [w, "mcg"]),
+  ...["g", "gram", "grams"].map((w): [string, string] => [w, "g"]),
+  ...["ml", "mls", "cc", "milliliter", "milliliters", "millilitre", "millilitres"].map(
+    (w): [string, string] => [w, "ml"],
+  ),
+]);
 const findAmount = (tokens: readonly Token[], idx: readonly number[]) => {
   const at = (k: number) => (idx.includes(k) ? tokens[k]!.w : undefined);
+  const words = tokens.map((t) => t.w);
   for (const i of idx) {
     const w = tokens[i]!.w;
     const joined = /^(\d+(?:\.\d+)?|½)([a-z]+)$/.exec(w);
@@ -1200,6 +1216,15 @@ const findAmount = (tokens: readonly Token[], idx: readonly number[]) => {
       return [i, i + 1, i + 2];
     if ((w === "a" || w === "an") && AMOUNT_UNITS.test(at(i + 1) ?? "") && !/^doses?$/.test(at(i + 1) ?? ""))
       return [i, i + 1];
+    // A number spoken in words: "forty milligrams", "twenty five mg", "a hundred and fifty mcg".
+    const spoken = spelledNumber(words, i);
+    if (!spoken || spoken.value <= 0) continue;
+    const used = Array.from({ length: spoken.length + 1 }, (_, k) => i + k);
+    // "two five milligram tablets": a measure before a tablet is its strength, not the amount.
+    const strength =
+      MEASURES.has(words[i + spoken.length]!) && TABLET_WORDS.test(at(i + spoken.length + 1) ?? "");
+    if (used.every((k) => idx.includes(k)) && AMOUNT_UNITS.test(words[i + spoken.length]!) && !strength)
+      return used;
   }
   return [];
 };
@@ -1292,10 +1317,29 @@ const amountAtStrength = (typed: string, med: QuickEntryMedication) => {
   return sameMeasure || (/^(?:1|one|an?)\s/i.test(dose) && usualUnit(dose)) ? dose : typed;
 };
 
+/**
+ * A measured amount with its number or unit spoken in words, as the record writes it:
+ * "forty milligrams" is "40 mg", "5 milliliters" "5 ml". Null for anything else, a count
+ * ("two tablets") or an amount typed short ("500 mg"), which are kept as typed.
+ */
+const spokenMeasure = (tokens: readonly Token[], used: readonly number[]) => {
+  const words = used.map((i) => tokens[i]!.w);
+  const joined = words.length === 1 ? /^(\d+(?:\.\d+)?)([a-z]+)$/.exec(words[0]!) : null;
+  const [number, unit] = joined ? [[joined[1]!], joined[2]!] : [words.slice(0, -1), words.at(-1)!];
+  const short = MEASURES.get(unit);
+  if (!short) return null;
+  const spoken = spelledNumber(number, 0);
+  if (spoken && spoken.length === number.length) return `${spoken.value} ${short}`;
+  const digits = number.length === 1 && /^\d+(?:\.\d+)?$/.test(number[0]!) ? number[0]! : null;
+  return digits !== null && SPOKEN_MEASURE.test(unit) ? `${digits} ${short}` : null;
+};
+
 /** The amount typed with a unit; a fraction at the strength ("1/2 mg" at 0.5 mg) reads as `amountAtStrength`. */
 const typedAmount = (tokens: readonly Token[], used: readonly number[], med: QuickEntryMedication) => {
   // A full stop that goes on into the sentence ("5 ml. lactulose") is no part of the amount.
   const raw = rawOf(tokens, used).replace(/\.$/, "");
+  const measured = spokenMeasure(tokens, used);
+  if (measured) return measured;
   const [word, unit] = used.map((i) => tokens[i]!.w);
   if (used.length !== 2 || !/^(?:\d\/\d|½)$/.test(word!)) return raw;
   const strength = MEASURE.exec(med.strength?.trim() ?? "");
