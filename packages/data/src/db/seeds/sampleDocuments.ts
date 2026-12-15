@@ -9,6 +9,7 @@ import {
   PREVIEW_AAD,
   STORED_DOCUMENT_KINDS,
   defaultAudienceFor,
+  isImageMime,
   seal,
   wrapFileKey,
   type StoredDocumentKind,
@@ -184,8 +185,8 @@ export const seed = async (options: SampleDocumentOptions = {}) => {
       const id = idFor(`sample-document:${sample.name}`);
       const fileKey = bytesOf(createHash("sha256").update(`sample-file-key:${sample.name}`).digest());
       const sealedFile = await seal(fileKey, bytes, FILE_AAD(id));
-      // A picture is its own preview; a PDF has none, as on a device.
-      const isImage = sample.mime !== "application/pdf";
+      // A picture is its own preview; anything else has none, as on a device.
+      const isImage = isImageMime(sample.mime);
       const sealedPreview = isImage ? await seal(fileKey, bytes, PREVIEW_AAD(id)) : null;
       const storeFileKey = storeKeyFor(`file:${sample.name}`);
       const storePreviewKey = isImage ? storeKeyFor(`preview:${sample.name}`) : null;
