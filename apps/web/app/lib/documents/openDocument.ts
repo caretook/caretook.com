@@ -2,7 +2,13 @@ import type { LocalDocument } from "./documents.sync";
 
 import { rpc } from "../core/rpc";
 import { syncUserId } from "../sync";
-import { openKept, openKeptPreview, rememberedPreview, rememberPreview, type OpenedFile } from "./deviceFiles";
+import {
+  openKept,
+  openKeptPreview,
+  rememberedPreview,
+  rememberPreview,
+  type OpenedFile,
+} from "./deviceFiles";
 import { FILE_AAD, PREVIEW_AAD, open, sniffType, unwrapFileKey } from "./documentFile";
 import { groupKeyFor } from "./groupKey";
 
