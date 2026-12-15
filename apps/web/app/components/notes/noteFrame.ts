@@ -7,7 +7,7 @@ export const BAR = "border-base-300 bg-(--color-field)/95 sticky z-10 border-b p
 export const ROUNDED = "rounded-t-box top-(--app-header-h)";
 
 /** The box a writer types in, on the page. */
-export const BOX = "bg-(--color-field) rounded-box border-base-300 border";
+export const BOX = "bg-(--color-field) rounded-box border border-(--color-field-border)";
 
 /** The text's own room: the editor's, and none while plain. */
 export const TEXT_ROOM = "min-h-[50vh] px-4 py-3 in-data-note-plain:min-h-0 in-data-note-plain:p-0";
