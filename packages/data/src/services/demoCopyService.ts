@@ -8,8 +8,7 @@ import { SYSTEM_USER } from "../constants";
 import { withTransaction } from "../db";
 import { careGroupMemberSchema } from "../db/schema";
 import { deleteOrder, references } from "../db/deleteOrder";
-import { BASICS_GROUP_ID } from "../db/seeds/basicsGroup";
-import { DEV_GROUP_ID } from "../db/seeds/careGroups";
+import { BASICS_GROUP_ID, DEV_GROUP_ID } from "../db/seeds/templateGroupIds";
 import { newError } from "../errors";
 import { DEMO_COPY_REGISTRY } from "./demoCopyRegistry";
 
