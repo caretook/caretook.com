@@ -542,6 +542,29 @@ describe("two dictated things with nothing between them", () => {
     expect(doses(`${done} ${next}`)).toEqual(separated);
   });
 
+  // A dose said with "had" after another medication's opens its own part, with who had it; a name
+  // "had" took is no part of the name a verb said after it follows.
+  test.each([
+    [
+      "I gave my wife her Tylenol about an hour ago She's had two tabs of metformin Administered one tablet of listen a pril",
+      [APAP, "given"],
+      [MET, "given"],
+    ],
+    [
+      "gave tylenol mom had her metformin refused lisinopril",
+      [APAP, "given"],
+      [MET, "given"],
+      [LIS, "refused"],
+    ],
+    ["had her metformin Lisinopril was refused", [MET, "given"], [LIS, "refused"]],
+  ])("%s keeps every dose, each its own status", (line, ...expected) => {
+    const doses = parse(line).flatMap((p) => {
+      const top = action(p.readings[0]!);
+      return top.type === "logDose" ? [[top.medicationId, top.status]] : [];
+    });
+    expect(doses).toEqual(expected);
+  });
+
   test("a said-after verb with no medication after it stays with the finished dose", () => {
     const doses = parse("gave metformin skipped Nausea").filter((p) => p.readings[0]!.kind !== "symptom");
     expect(doses.map((p) => p.text)).toEqual(["gave metformin skipped"]);

@@ -3333,13 +3333,23 @@ const AMOUNT_LEADS = new Set(["a", "an", "of", "half"]);
 const LIST_WORDS = new Set(["and", "or", "nor", "&", "+"]);
 /** Helpers between a medication and its verb: "metformin was given", "lactulose has been administered". */
 const PASSIVE_HELPERS = new Set(["was", "were", "is", "has", "had", "been", "got"]);
+/**
+ * Who a dose said with "had" or "got" went to, before the word, compared with the apostrophe removed: "she's
+ * had", "mom had", "the client has had".
+ */
+const COMPLETION_SUBJECTS = new Set([
+  ...["she", "he", "they", "i", "we", "shes", "hes", "theyve", "ive", "weve", "shed", "hed", "theyd"],
+  ...["mom", "dad", "pt", "patient", "client", "resident", "the", "has", "have"],
+]);
 
 /**
  * Where each dose said in `tokens` begins: at its verb (or refusing word)
  * followed by a known medication, or at the medication before a verb said
  * after it ("given", "held", "refused"), past "was" or "has been"; a negation
  * within three words before the verb moves it there ("didn't take", "no
- * metoprolol given"). Not in a clause, nor planned.
+ * metoprolol given"). After another medication's name, "had" or "got"
+ * before a medication opens its dose too, at who had it ("she's had her
+ * metformin"). Not in a clause, nor planned.
  */
 const doseAnchors = (tokens: readonly Token[], context: QuickEntryContext) => {
   const all = tokens.map((_, i) => i);
@@ -3353,6 +3363,10 @@ const doseAnchors = (tokens: readonly Token[], context: QuickEntryContext) => {
     ),
   ]);
   const isName = (i: number) => medWords.has(i) && !DOSE_FILLER.has(tokens[i]!.w);
+  /** Whether the words at `a` and `b` are of one medication's name ("vitamin d3"), not each a name of its own. */
+  const oneMedication = (a: number, b: number) =>
+    context.medications.some((m) => matchMedication(m, tokens, [a]) && matchMedication(m, tokens, [b]));
+  const namesAlone = (k: number) => context.medications.some((m) => matchMedication(m, tokens, [k]));
   const cuts: number[] = [];
   const add = (verb: number, name: number, start: number) => {
     if (plannedDose(tokens, verb, [name]) || inClause(tokens, verb, [name])) return;
@@ -3374,12 +3388,7 @@ const doseAnchors = (tokens: readonly Token[], context: QuickEntryContext) => {
     while (next < name && (amountWord(next) || ownerWord(next))) next++;
     if (next >= name || !isName(next)) return false;
     // "no vitamin d3 gummy chew given": words of the dose's own name.
-    if (
-      context.medications.some(
-        (m) => matchMedication(m, tokens, [next]) && matchMedication(m, tokens, [name]),
-      )
-    )
-      return false;
+    if (oneMedication(next, name)) return false;
     return name > verb || !tokens.slice(next, name).some((t) => LIST_WORDS.has(t.w));
   };
   /** The first word of the name the said-after verb at `i` follows, past its helpers: "metformin was given". */
@@ -3388,7 +3397,9 @@ const doseAnchors = (tokens: readonly Token[], context: QuickEntryContext) => {
     if (isNegating(tokens[name]?.w ?? "")) name--;
     else while (name > i - 3 && PASSIVE_HELPERS.has(tokens[name]?.w ?? "")) name--;
     if (!isName(name)) return undefined;
-    while (isName(name - 1)) name--;
+    // "had her lactulose Metformin was given": a word naming another medication alone isn't this name's.
+    while (isName(name - 1) && (oneMedication(name - 1, name) || !namesAlone(name - 1) || !namesAlone(name)))
+      name--;
     return name;
   };
   const word = (k: number) => tokens[k]?.w ?? "";
@@ -3440,7 +3451,15 @@ const doseAnchors = (tokens: readonly Token[], context: QuickEntryContext) => {
       // Only past whose it is or an amount: "had her metformin", not "got it the metformin".
       let name = i + 1;
       while (name <= i + 4 && !isName(name) && (ownerWord(name) || amountWord(name))) name++;
-      if (isName(name)) owned.add(name);
+      if (isName(name)) {
+        owned.add(name);
+        // After another medication's name the words open a dose of their own, with who had it: "gave
+        // her Tylenol she's had two tabs of atorvastatin"; not after its own ("Lasix for swelling mom
+        // had half a tablet of furosemide").
+        let start = i;
+        while (start > i - 3 && COMPLETION_SUBJECTS.has(withoutApostrophe(word(start - 1)))) start--;
+        if (all.slice(0, start).some((k) => isName(k) && !oneMedication(k, name))) add(i, name, start);
+      }
     }
     const forward =
       Object.hasOwn(DOSE_VERBS, w) || REFUSING.has(withoutApostrophe(w)) ? nameAfter(i) : undefined;
