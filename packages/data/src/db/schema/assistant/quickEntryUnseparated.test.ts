@@ -292,7 +292,7 @@ describe("a rated symptom after another log split", () => {
     ["gave metformin knee pain 4", ["dose", "gave metformin"], ["Knee pain", 4, "knee pain 4"]],
     ["bp 130/85 pain level 6", ["vital", "bp 130/85"], ["Pain", 6, "pain level 6"]],
     ["bp 130/85 pain 4 nausea 3", ["vital", "bp 130/85"], ["Pain", 4, "pain 4"], ["Nausea", 3, "nausea 3"]],
-    ["bp 130/85 short of breath 4", ["vital", "bp 130/85"], ["Short of breath", 4, "short of breath 4"]],
+    ["bp 130/85 short of breath 4", ["vital", "bp 130/85"], ["Shortness of breath", 4, "short of breath 4"]],
   ])("%s", (line, ...expected) => {
     expect(shape(line)).toEqual(expected);
   });
@@ -610,4 +610,104 @@ describe("a symptom's name against the group's catalog", () => {
   test("a misspelled Swelling is still Swelling", () => {
     expect(saved("sweling 5/10")).toEqual(["Swelling"]);
   });
+});
+
+describe("chat and leftover words around a dose", () => {
+  const LAT = "66666666-6666-4666-8666-666666666666";
+  const LAC = "77777777-7777-4777-8777-777777777777";
+  const FUR = "88888888-8888-4888-8888-888888888888";
+  const doseContext: QuickEntryContext = {
+    ...context,
+    medications: [
+      ...context.medications,
+      { id: LAT, name: "Latanoprost", strength: "0.005%", dose: "1 drop" },
+      { id: LAC, name: "Lactulose", strength: null, dose: "15 ml", directions: "Syrup, after dinner" },
+      { id: FUR, name: "Furosemide", strength: "40 mg", dose: "1 tablet", directions: "Lasix, for swelling" },
+    ],
+  };
+  /** Each part's best reading: a dose's medication, status, amount and note; else its kind and text. */
+  const entries = (line: string) =>
+    parseQuickEntry(line, doseContext).parts.map((p) => {
+      const a = action(p.readings[0]!);
+      return a.type === "logDose"
+        ? [a.medicationId, a.status, a.amount, a.note]
+        : [p.readings[0]!.kind, p.text];
+    });
+
+  test.each([
+    ["I gave her one tablet of metformin.", MET, "one tablet"],
+    ["Her lactulose has been administered.", LAC, "15 ml"],
+    ["I gave mom her lisinopril.", LIS, "1 tablet"],
+    ["hiya just gave our lady her latanoprost, nothing exciting", LAT, "1 drop"],
+    ["right so 2 of the lasix for mom, two whole tabs, ok bye", FUR, "2 tablets"],
+  ])("%s is one given dose with no note", (line, medication, amount) => {
+    expect(entries(line)).toEqual([[medication, "given", amount, null]]);
+  });
+
+  test("what it took after the dose is its note, the chat goes", () => {
+    expect(entries("ok mom took the lisinopril, only took 3 tries and a cookie lol")).toEqual([
+      [LIS, "given", "1 tablet", "only took 3 tries and a cookie"],
+    ]);
+  });
+
+  test("the same medication named again is one dose", () => {
+    expect(entries("I gave her the syrup, the lactulose.")).toEqual([[LAC, "given", "15 ml", null]]);
+  });
+
+  test("an effect after the dose stays its note, the chat around it goes", () => {
+    expect(
+      entries(
+        "Well, she took the lisinopril, and I'll tell you, she coughed a good deal after it, poor thing.",
+      ),
+    ).toEqual([[LIS, "given", "1 tablet", "she coughed a good deal after it"]]);
+  });
+
+  test.each([
+    ["gave metformin with food", [[MET, "given", "1 tablet", "with food"]]],
+    [
+      "gave metformin and lisinopril",
+      [
+        [MET, "given", "1 tablet", null],
+        [LIS, "given", "1 tablet", null],
+      ],
+    ],
+    [
+      "gave metformin; she slept well",
+      [
+        [MET, "given", "1 tablet", null],
+        ["note", "she slept well"],
+      ],
+    ],
+  ])("%s reads as before", (line, expected) => {
+    expect(entries(line)).toEqual(expected);
+  });
+
+  // "ER" (the emergency room) and "PT" (physical therapy) say something: no chat or filler takes them.
+  test.each([
+    ["gave metformin before going to the ER", [[MET, "given", "1 tablet", "before going to the ER"]]],
+    ["gave metformin, took her to the ER after", [[MET, "given", "1 tablet", "took her to the ER after"]]],
+    [
+      "gave metformin, she is in the ER now",
+      [
+        [MET, "given", "1 tablet", null],
+        ["note", "she is in the ER now"],
+      ],
+    ],
+    [
+      "gave metformin, she is at PT now",
+      [
+        [MET, "given", "1 tablet", null],
+        ["note", "she is at PT now"],
+      ],
+    ],
+  ])("%s keeps its ER or PT", (line, expected) => {
+    expect(entries(line)).toEqual(expected);
+  });
+
+  test.each(["Metformin is done for this pt.", "Pt had her metformin."])(
+    "%s: pt is the patient, no note",
+    (line) => {
+      expect(entries(line)).toEqual([[MET, "given", "1 tablet", null]]);
+    },
+  );
 });

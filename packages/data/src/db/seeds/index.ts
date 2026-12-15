@@ -20,6 +20,7 @@ import * as onboardingUser from "./onboardingUser";
 import * as profiles from "./profiles";
 import * as providers from "./providers";
 import * as realOwners from "./realOwners";
+import * as sampleDocuments from "./sampleDocuments";
 import * as secondGroup from "./secondGroup";
 import * as setupDismissed from "./setupDismissed";
 import * as staff from "./staff";
@@ -59,6 +60,7 @@ const STEPS = {
   basicsGroup: (now: number) => basicsGroup.seed(now),
   tags: (now: number) => tags.seed(now),
   entryMembers: () => entryMembers.seed(),
+  sampleDocuments: () => sampleDocuments.seed(),
 };
 
 type Step = keyof typeof STEPS;
@@ -90,6 +92,7 @@ export const FULL_ORDER: readonly Step[] = [
   "basicsGroup",
   "tags",
   "entryMembers",
+  "sampleDocuments",
 ];
 
 const NOT_IN_DEMO: readonly Step[] = ["staff", "onboardingUser", "invites", "accessCodes", "connectors"];
