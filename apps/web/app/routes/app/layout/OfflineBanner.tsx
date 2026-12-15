@@ -57,8 +57,8 @@ export const DEV_UNREACHABLE_GRACE_MS = 90_000;
  */
 export function OfflineBanner() {
   const t = useText(frame);
-  const state = useSyncState();
-  const offline = useOfflineAfterGrace(!!state && !state.connected, useBrowserOnline());
+  const connected = useSyncState((s) => s.connected);
+  const offline = useOfflineAfterGrace(connected === false, useBrowserOnline());
   return (
     <div
       ref={followHeight}

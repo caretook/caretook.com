@@ -361,6 +361,8 @@ describe("its buttons", () => {
         })
         .toBe(PROFILE);
       await opened.settle();
+      // The fake clock lets the exit's hold go before the fade it times (real time) ends.
+      await expect.poll(() => sheet.elements()).toEqual([]);
       // Long past the moment a sheet its caller kept open would come back.
       vi.advanceTimersByTime(2_000);
       await opened.settle();

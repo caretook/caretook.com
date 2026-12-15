@@ -24,7 +24,7 @@ export const signOutWarning = (waiting: number) => {
  */
 export function useSignOut(userId: string) {
   const submit = useSubmit();
-  const unsent = (useSyncState()?.waiting ?? 0) + useWaitingCount();
+  const unsent = (useSyncState((s) => s.waiting) ?? 0) + useWaitingCount();
   const [reports, setReports] = useState(0);
   const [asking, setAsking] = useState(false);
   // POST, as the old header form did (a GET link could be triggered by any page).
