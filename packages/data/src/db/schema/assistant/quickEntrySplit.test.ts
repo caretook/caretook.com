@@ -585,3 +585,58 @@ describe("wave 129 review", () => {
     },
   );
 });
+
+describe("wave 129 review, round 5", () => {
+  const doses = (line: string) =>
+    parse(line).flatMap((p) =>
+      p.readings[0]!.actions.flatMap((a) => (a.type === "logDose" ? [[a.medicationId, a.status]] : [])),
+    );
+
+  test.each([
+    ["gave metformin a hundred and twenty minutes ago", "2026-11-19T14:00:00.000Z"],
+    ["gave metformin one hundred and five minutes ago", "2026-11-19T14:15:00.000Z"],
+  ])("%s: a spelled count's 'and' before a time unit stays in the amount of time", (line, at) => {
+    const parts = parse(line);
+    expect(parts).toHaveLength(1);
+    expect(action(parts[0]!.readings[0]!)).toMatchObject({
+      type: "logDose",
+      medicationId: MET,
+      status: "given",
+      occurredAt: at,
+    });
+  });
+
+  test.each(["Metformin done. No side effects.", "Metformin done. No issues.", "Metformin done. No nausea."])(
+    "%s: a 'no' about something else keeps the dose and its detail",
+    (line) => {
+      expect(doses(line)).toEqual([[MET, "given"]]);
+      const said = parse(line)
+        .flatMap((p) => p.readings[0]!.actions.map((a) => JSON.stringify(a)))
+        .join(" ");
+      expect(said).toMatch(/No (?:side effects|issues|nausea)/i);
+    },
+  );
+
+  test.each(["Metformin done. No, not yet.", "Metformin done. Didn't."])("%s takes the dose back", (line) => {
+    expect(doses(line)).toEqual([]);
+  });
+
+  test.each(["Need refills: 1. metformin 2. lisinopril", "1. metformin 2. lisinopril"])(
+    "%s: a list's numbers are markers, not sentence ends or amounts",
+    (line) => {
+      expect(doses(line)).toEqual([]);
+      expect(parse(line)).toHaveLength(1);
+    },
+  );
+
+  test.each(["Will gave metformin", "Will administered metformin", "Will took metformin"])(
+    "%s: 'will' before a past-tense verb is a name, not a plan",
+    (line) => {
+      expect(doses(line)).toEqual([[MET, "given"]]);
+    },
+  );
+
+  test("'will' before a base-form verb is still a plan", () => {
+    expect(doses("Will give metformin")).toEqual([]);
+  });
+});

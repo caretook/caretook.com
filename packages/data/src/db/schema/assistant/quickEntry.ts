@@ -1509,6 +1509,8 @@ const QUESTION_OPENERS = new Set("is was are were has have had did does do".spli
 /** Whether the words ask rather than tell: a trailing "?" or a question's opening word. */
 const asksQuestion = (tokens: readonly Token[]) =>
   /\?$/.test(tokens.at(-1)?.raw ?? "") || QUESTION_OPENERS.has(tokens[0]?.w ?? "");
+/** Giving verbs in the past tense: "will" before one is a name ("Will gave metformin"), not a plan. */
+const PAST_GIVING = new Set(["gave", "took", "administered"]);
 /** Who a dose was given to that isn't the person cared for: "she gave me…", "gave us…". */
 const GIVEN_TO_WRITER = new Set(["me", "us"]);
 
@@ -1527,7 +1529,11 @@ const notGiving = (
   const before = tokens[verb - 1]?.w ?? "";
   if (INTENT_WORDS.has(before) || (before === "to" && INTENT_LEADS.has(tokens[verb - 2]?.w ?? "")))
     return true;
-  if ([before, tokens[verb - 2]?.w ?? ""].some((w) => FUTURE_WORDS.has(w) || /['’]ll$/.test(w))) return true;
+  if (
+    !PAST_GIVING.has(tokens[verb]?.w ?? "") &&
+    [before, tokens[verb - 2]?.w ?? ""].some((w) => FUTURE_WORDS.has(w) || /['’]ll$/.test(w))
+  )
+    return true;
   if (GIVEN_TO_WRITER.has(tokens[verb + 1]?.w ?? "")) return true;
   const name = free.find((i) => i > verb && names.has(i));
   return name !== undefined && free.some((i) => i > verb && i < name && isNegating(tokens[i]!.w));
@@ -2743,9 +2749,12 @@ const REPEAT_DAYS = new RegExp(
   "gi",
 );
 const SPAN_UNIT = String.raw`(?:hours?|hrs?|minutes?|mins?)`;
-/** An amount of time with "and" in it: "an hour and a half", "one and a half hours", "2 hours and 10 minutes". */
+/**
+ * An amount of time with "and" in it: "an hour and a half", "one and a half hours", "2 hours and 10 minutes",
+ * "a hundred and twenty minutes".
+ */
 const SPAN_AND = new RegExp(
-  String.raw`\b${SPAN_UNIT}\s+and\s+a\s+half\b|\b[\w.-]+\s+and\s+a\s+half\s+${SPAN_UNIT}\b|\b(?:hours?|hrs?)\s+and\s+(?:[\w-]+\s+){1,2}(?:minutes?|mins?)\b`,
+  String.raw`\b${SPAN_UNIT}\s+and\s+a\s+half\b|\b[\w.-]+\s+and\s+a\s+half\s+${SPAN_UNIT}\b|\b(?:hours?|hrs?)\s+and\s+(?:[\w-]+\s+){1,2}(?:minutes?|mins?)\b|\bhundred\s+and\s+(?:[\w-]+\s+){1,2}${SPAN_UNIT}\b`,
   "gi",
 );
 /** What the splitter would split a weekday list on, hidden while it splits (private-use characters). */
@@ -2840,6 +2849,8 @@ const SHORT_FORMS = new Set([
   ...["jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec"],
 ]);
 const SENTENCE_END = /[.!?]+\s+/g;
+/** Text before a list's item number: a 1 at the start or after a colon, or such a first item before it. */
+const LIST_MARKER = /(?:^|:)\s*1(?:$|\.\s)/;
 
 /**
  * Whether `end` (a `SENTENCE_END` match in `text`) ends a sentence: "!" or
@@ -2861,6 +2872,9 @@ const endsSentence = (
   // An initial stands alone or after another ("J. Lee", "a.m."); "h/a" is a word.
   const initial = /^\p{L}$/u.test(word) && /^[\s.(]?$/.test(text.charAt(end.index - 2));
   if (initial || TITLES.has(lower)) return false;
+  // A list's number ("Need refills: 1. metformin 2. lisinopril") marks an item: a 1 at the start or
+  // after a colon, or any after that first item ("pain: 6. gave tylenol" still ends at the 6).
+  if (/^\d{1,2}$/.test(word) && LIST_MARKER.test(before)) return false;
   const rest = text.slice(end.index + end[0].length);
   const unit = /^(?:\d+(?:\.\d+)?|½)?([a-z]+)$/.exec(lower);
   const amount =
@@ -3496,13 +3510,18 @@ const mayJoin = (run: readonly QuickEntryPart[], sentence: Sentence, read: reado
       !saysDose(sentence.chunk) &&
       tokenize(sentence.chunk).length <= DETAIL_WORDS));
 
-/** Whether a sentence only says no ("No.", "Not really.", "Nope"): it logs nothing and opens with a negation. */
+/**
+ * Whether a sentence only says no ("No.", "Not really.", "Nope", "No, not yet.", "Didn't."): it logs
+ * nothing and opens with a negation. "No" before other words says no to them ("No side effects."), a detail.
+ */
 const takesBack = (sentence: Sentence, read: readonly QuickEntryPart[]) => {
   const tokens = tokenize(sentence.chunk);
+  const [first = "", second] = tokens.map((t) => t.w);
   return (
     read.every(addsNothing) &&
     tokens.length <= DETAIL_WORDS &&
-    (isNegating(tokens[0]?.w ?? "") || tokens[0]?.w === "nope")
+    (isNegating(first) || first === "nope") &&
+    (first !== "no" || second === undefined || isNegating(second))
   );
 };
 
