@@ -88,11 +88,7 @@
           "status": "given",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2204"
-      }
+      ]
     },
     {
       "id": "dd-006",
@@ -107,11 +103,7 @@
           "status": "given",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2204"
-      }
+      ]
     },
     {
       "id": "dd-007",
@@ -126,11 +118,7 @@
           "status": "given",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2204"
-      }
+      ]
     },
     {
       "id": "dd-008",
@@ -146,11 +134,7 @@
           "time": "now"
         }
       ],
-      "reviewed": true,
-      "sorted": {
-        "as": "bug",
-        "item": "B-2204"
-      }
+      "reviewed": true
     },
     {
       "id": "dd-009",
@@ -168,7 +152,7 @@
       ],
       "sorted": {
         "as": "bug",
-        "item": "B-2204"
+        "item": "B-2211"
       }
     },
     {
@@ -187,7 +171,7 @@
       ],
       "sorted": {
         "as": "bug",
-        "item": "B-2204"
+        "item": "B-2211"
       }
     },
     {
@@ -447,7 +431,7 @@
       ],
       "sorted": {
         "as": "bug",
-        "item": "B-2204"
+        "item": "B-2208"
       }
     },
     {
@@ -467,7 +451,7 @@
       ],
       "sorted": {
         "as": "bug",
-        "item": "B-2204"
+        "item": "B-2211"
       }
     },
     {
@@ -509,7 +493,7 @@
       ],
       "sorted": {
         "as": "bug",
-        "item": "B-2204"
+        "item": "B-2215"
       }
     },
     {
@@ -709,11 +693,7 @@
             "at": "07:30"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2204"
-      }
+      ]
     },
     {
       "id": "dd-038",
@@ -796,7 +776,7 @@
       "reviewed": true,
       "sorted": {
         "as": "bug",
-        "item": "B-2204"
+        "item": "B-2211"
       }
     },
     {
@@ -1087,7 +1067,7 @@
       ],
       "sorted": {
         "as": "bug",
-        "item": "B-2204"
+        "item": "B-1188"
       }
     },
     {
@@ -2536,7 +2516,7 @@
       "reviewed": true,
       "sorted": {
         "as": "bug",
-        "item": "B-2204"
+        "item": "B-2208"
       }
     },
     {
@@ -2594,11 +2574,7 @@
           "amount": "2 tablets",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2204"
-      }
+      ]
     },
     {
       "id": "dd-137",
@@ -2677,7 +2653,7 @@
       ],
       "sorted": {
         "as": "bug",
-        "item": "B-2204"
+        "item": "B-2211"
       }
     },
     {
@@ -2875,11 +2851,7 @@
             "part": "evening"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2204"
-      }
+      ]
     },
     {
       "id": "dd-151",
@@ -2899,7 +2871,7 @@
       ],
       "sorted": {
         "as": "bug",
-        "item": "B-2204"
+        "item": "B-2208"
       }
     },
     {
@@ -2944,7 +2916,7 @@
       ],
       "sorted": {
         "as": "bug",
-        "item": "B-2204"
+        "item": "B-2214"
       }
     },
     {
@@ -3011,7 +2983,7 @@
       ],
       "sorted": {
         "as": "bug",
-        "item": "B-2204"
+        "item": "B-2211"
       }
     },
     {
@@ -3255,7 +3227,7 @@
       ],
       "sorted": {
         "as": "bug",
-        "item": "B-2204"
+        "item": "B-2208"
       }
     },
     {
@@ -3275,7 +3247,7 @@
       ],
       "sorted": {
         "as": "bug",
-        "item": "B-2204"
+        "item": "B-2208"
       }
     },
     {
@@ -3316,7 +3288,7 @@
       ],
       "sorted": {
         "as": "bug",
-        "item": "B-2204"
+        "item": "B-2208"
       }
     },
     {
@@ -3639,7 +3611,7 @@
       ],
       "sorted": {
         "as": "bug",
-        "item": "B-2204"
+        "item": "B-2211"
       }
     },
     {
@@ -5241,7 +5213,7 @@
       ],
       "sorted": {
         "as": "bug",
-        "item": "B-2204"
+        "item": "B-2211"
       }
     },
     {
@@ -5263,7 +5235,7 @@
       ],
       "sorted": {
         "as": "bug",
-        "item": "B-2204"
+        "item": "B-2211"
       }
     },
     {
@@ -5285,7 +5257,7 @@
       ],
       "sorted": {
         "as": "bug",
-        "item": "B-2204"
+        "item": "B-2211"
       }
     },
     {
