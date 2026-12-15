@@ -196,7 +196,8 @@ describe("the easy view", () => {
       expect(b.getBoundingClientRect().right).toBeLessThanOrEqual(document.documentElement.clientWidth);
     }
 
-    // Search: the field opens and takes focus; its button says it is expanded.
+    // Search: the field, closed till then, opens and takes focus; its button says it is expanded.
+    expect(document.querySelector("[data-search-field]")?.closest("[inert]")).not.toBeNull();
     await userEvent.click(page.getByRole("button", { name: "Search" }));
     await waitUntil(
       () => document.activeElement?.matches("[data-search-field]") ?? false,
