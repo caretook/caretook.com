@@ -3700,10 +3700,48 @@ const joinDoseDetail = (
   };
 };
 
+/** A list's conjunction between two pieces, a comma before it or not: "metformin on Monday and lisinopril". */
+const LIST_JOIN = /^\s*,?\s*(?:and(?![\p{L}\p{N}])|[&+])\s*$/iu;
+
+/** The most words a piece that only adds a dose to the one before has: "2 tabs of lisinopril as well". */
+const ADDED_DOSE_WORDS = 6;
+
+/**
+ * A piece's reading (`read`) given when the dose before it in its chunk
+ * (`entry`) was, when the piece only adds a dose (a few words, with no
+ * subject, negation, dose verb or time of its own) and says it's the same
+ * again ("gave metformin on Mon, lisinopril too") or follows a list's
+ * conjunction ("gave metformin on Monday and lisinopril"); else as read.
+ * "… + she's had one tab of metformin" is a statement of its own.
+ */
+const withTimeBefore = (
+  entry: ReadCandidate | undefined,
+  piece: Candidate,
+  chunk: string,
+  read: ReadPart,
+  context: QuickEntryContext,
+): ReadPart => {
+  const at = entry && doseTimeOf(entry.part);
+  if (!at || at === doseTimeOf(read.part)) return read;
+  const words = tokenize(piece.text).map((t) => t.w);
+  const adds =
+    best(read.part).actions[0]?.type === "logDose" &&
+    words.length <= ADDED_DOSE_WORDS &&
+    !OWN_SUBJECT.test(piece.text) &&
+    !words.some(isNegating) &&
+    !saysDose(piece.text) &&
+    !saysTime(piece.text);
+  if (!adds) return read;
+  const between = unmask(chunk.slice(entry.end, piece.start));
+  if (!SAME_AGAIN.test(piece.text) && !LIST_JOIN.test(between)) return read;
+  return { ...read, part: retimed(read.part, new Date(at), context) };
+};
+
 /**
  * Read a hard chunk: each candidate, cut where a new log begins (`segments`),
  * left to right (a bare name after a dose is a dose too, as ever); a detail
- * joins the entry before it (`joinDetail`, `joinDoseDetail`). A first candidate that is an event, with only
+ * joins the entry before it (`joinDetail`, `joinDoseDetail`), and one that only
+ * adds a dose is given when the dose before was (`withTimeBefore`). A first candidate that is an event, with only
  * notes and bare symptoms after it, makes the chunk one event. Else every
  * candidate reading clearly (its best reading isn't a note, or it has a cue)
  * keeps them split. Otherwise the lifted ones keep their parts and the rest
@@ -3735,7 +3773,7 @@ const readChunk = (
       saidBefore = joined.said;
       continue;
     }
-    const read = parsePart(piece.text, context, previous);
+    const read = withTimeBefore(entry, piece, chunk, parsePart(piece.text, context, previous), context);
     const status = doseStatusOf(read.part);
     const said = status !== null && (saysDose(piece.text) || (saidBefore && previous !== null));
     reads.push({ ...piece, ...read, said, cued: kindCue(piece.text) !== null, before: previous });
