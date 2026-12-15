@@ -128,7 +128,12 @@ describe("timeline rows", () => {
       occurredAt: at(new Date(start - 5 * 60_000)),
       endsAt: at(new Date(start + 2 * 60_000)),
     });
-    await renderWithDevice({ route: ROUTES, url: T, fixtures: [...world(4), call], frame: true });
+    const device = await renderWithDevice({
+      route: ROUTES,
+      url: T,
+      fixtures: [...world(4), call],
+      frame: true,
+    });
     const row = () => rowWith("Clinic phone call");
     expect(await rowMenu(row)).toContain("Remind me");
 
@@ -136,5 +141,17 @@ describe("timeline rows", () => {
     vi.advanceTimersByTime(3 * 60_000);
     await expect.poll(() => renders.ids).toEqual([call.id]);
     expect(await rowMenu(row)).not.toContain("Remind me");
+
+    // The clock moves on between ticks, and a row arriving then reads the
+    // clock, not the last tick: a visit that ended a minute ago offers no
+    // Remind me.
+    vi.setSystemTime(start + 5 * 60_000);
+    const visit = fx.event({
+      title: "Pharmacy visit",
+      occurredAt: at(new Date(start - 60_000)),
+      endsAt: at(new Date(start + 4 * 60_000)),
+    });
+    await device.sync([visit]);
+    expect(await rowMenu(() => rowWith("Pharmacy visit"))).not.toContain("Remind me");
   });
 });
