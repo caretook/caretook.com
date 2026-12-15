@@ -326,6 +326,8 @@ The rules are in `apps/docs/vercel.json`:
 
 - **Vercel's login may stand before the staging address** (Deployment Protection covers previews by default). That's fine: sign in as a team member. The live address must open signed out.
 - **A docs fix outside a release:** a branch off `main` with only the fix, by PR into `staging` (look at it there), then by PR into `main` (live), then merged into `dev` so the next release keeps it. Neither push deploys the app if every changed file is under `apps/docs/`. Help for a new feature travels with that feature's release instead.
+- **The old addresses:** the site was first set up on `docs.caretook.com` and `docs-staging.caretook.com`. Once the help addresses answer, remove both docs domains in Vercel and their CNAMEs in Cloudflare. While `docs-staging` answers, `vercel.json` keeps it noindex too.
+- **A staging push with no docs deployment:** a push Vercel skips still leaves a sign (a Canceled deployment, or a "Vercel – caretook-docs" status on the commit). If there is none, Vercel never took the push: in the project, check Deployments filtered to `staging`, Settings → Git (connected to this repository), and the team's Activity Log. Then publish it by hand (Deployments → Create Deployment → `staging`).
 - **After an Instant Rollback** of the docs, Vercel no longer moves the domain by itself: promote the next production deployment in Vercel.
 
 ## Rotation
