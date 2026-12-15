@@ -324,6 +324,19 @@ describe("a rated symptom after another log split", () => {
     });
   });
 
+  // A negated passing says the symptom is still had: it is logged, rated.
+  test.each([
+    ["gave metformin pain 6 not resolved", ["dose", "gave metformin"], "Pain", 6],
+    ["bp 130/80 headache 6 not gone", ["vital", "bp 130/80"], "Headache", 6],
+    ["gave metformin pain 6 hasn't subsided", ["dose", "gave metformin"], "Pain", 6],
+    ["bp 130/80 nausea 3 still not cleared", ["vital", "bp 130/80"], "Nausea", 3],
+  ])("%s logs the symptom", (line, log, name, severity) => {
+    const [first, second, ...rest] = shape(line);
+    expect(rest).toEqual([]);
+    expect(first).toEqual(log);
+    expect(second!.slice(0, 2)).toEqual([name, severity]);
+  });
+
   // The words before the symptom must read as their log, whole: a note, a
   // time, a negation or a plan there keeps the symptom with them.
   test.each([
