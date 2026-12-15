@@ -379,3 +379,46 @@ describe("a period that has begun", () => {
     });
   });
 });
+
+describe("clock times in words, 24-hour times and a day's part", () => {
+  const doseAt = (line: string) => {
+    const r = top(line);
+    expect(r.kind).toBe("dose");
+    return (r.actions[0] as { occurredAt: string }).occurredAt;
+  };
+
+  test.each([
+    ["gave tylenol at half past six this morning", pst("2026-11-19", "06:30")],
+    ["tylenol given at a quarter to seven this morning", pst("2026-11-19", "06:45")],
+    ["tylenol given at seven fifteen this morning", pst("2026-11-19", "07:15")],
+    ["gave tylenol at twenty two forty last night", pst("2026-11-18", "22:40")],
+    ["gave tylenol yesterday around nine pm", pst("2026-11-18", "21:00")],
+    ["gave tylenol at nine o'clock last night", pst("2026-11-18", "21:00")],
+    ["tylenol given at nineteen hundred yesterday", pst("2026-11-18", "19:00")],
+    ["refused tylenol @ 0545", pst("2026-11-19", "05:45")],
+    ["gave tylenol at 0610", pst("2026-11-19", "06:10")],
+    ["gave tylenol an hour and a half ago", pst("2026-11-19", "06:30")],
+    ["gave tylenol two hours and ten minutes ago", pst("2026-11-19", "05:50")],
+    ["gave tylenol forty five minutes ago", pst("2026-11-19", "07:15")],
+    ["tylenol refused monday night", pst("2026-11-16", "22:00")],
+    ["tylenol given on monday evening", pst("2026-11-16", "19:00")],
+    ["gave tylenol yesterday afternoon", pst("2026-11-18", "14:00")],
+    ["gave tylenol yesterday evening", pst("2026-11-18", "19:00")],
+  ])("%s", (line, at) => {
+    expect(doseAt(line)).toBe(at);
+  });
+
+  test.each([
+    "gave tylenol 500 mg",
+    "gave tylenol 1000 mg",
+    "gave tylenol 2026",
+    "gave one to two tylenol",
+    "gave tylenol at one point",
+  ])("%s is dated now", (line) => {
+    expect(doseAt(line)).toBe(NOW.toISOString());
+  });
+
+  test.each(["bp 140/90", "nausea 5/10"])("%s is still no time", (line) => {
+    expect(top(line).actions[0]).toMatchObject({ occurredAt: NOW.toISOString() });
+  });
+});
