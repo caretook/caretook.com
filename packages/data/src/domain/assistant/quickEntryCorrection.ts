@@ -1,3 +1,5 @@
+import type { TimeSpec } from "./quickEntryTime";
+
 import { spelledNumber } from "./quickEntryNumberWords";
 import { findTime } from "./quickEntryTime";
 
@@ -29,6 +31,8 @@ type Value = {
   measure?: "unit" | "name";
   /** An hour on the 24-hour clock said in words ("twenty two hundred"), which needs its "at". */
   hour24?: boolean;
+  /** A time that took the number before its part of day as its hour ("ten this morning"). */
+  hourWord?: boolean;
 };
 
 /**
@@ -264,7 +268,13 @@ const valueAt = ({ words, stops }: Run, i: number, isMedication: (word: string) 
     const used = (k: number) => time.used.has(k - i) || (k === i && hour);
     while (to < words.length && used(to)) to++;
     if (to > i) {
-      return { kind: "time", from: i, to, clock: "clock" in spec && !!spec.clock };
+      return {
+        kind: "time",
+        from: i,
+        to,
+        clock: "clock" in spec && !!spec.clock,
+        ...(hour && { hourWord: true }),
+      };
     }
   }
   const status = statusAt(words, i);
@@ -345,6 +355,49 @@ const sentenceStart = (text: string, at: number, back = 0) => {
   return starts[Math.max(0, starts.length - 1 - back)]!;
 };
 
+/** A day ("tuesday") or a time of day ("8am", "this morning"), the two parts of a time said. */
+type Part = "day" | "hour";
+
+const partsOf = (spec: TimeSpec | undefined) => ({
+  day: !!spec && "day" in spec && !!spec.day,
+  hour: !!spec && (("clock" in spec && !!spec.clock) || ("period" in spec && !!spec.period)),
+});
+
+/** Which one part a time put right says alone ("8am", "at 8", "twenty two hundred": hour; "tuesday": day), if one. */
+const partSaid = (words: readonly string[], value: Value): Part | null => {
+  if (value.kind === "number" || value.hour24) return "hour";
+  if (value.kind !== "time") return null;
+  const spec = findTime(words.slice(value.from, value.to))?.spec;
+  const { day, hour } = partsOf(spec);
+  if (day && !hour) return "day";
+  return hour && !day && !!spec && "clock" in spec && !!spec.clock ? "hour" : null;
+};
+
+/**
+ * Where in a time said before (`old`, in `before`) its `part` is, when it also says the other
+ * ("yesterday at 7am": "7am" or "yesterday"; "7am on Tuesday": "7am" or "Tuesday"); null when it doesn't.
+ */
+const partIn = (before: readonly Word[], old: Value, part: Part): { from: number; to: number } | null => {
+  const other: Part = part === "day" ? "hour" : "day";
+  const words = before.slice(old.from, old.to).map((w) => w.w);
+  for (let s = 0; s < words.length; s++) {
+    if (words[s] === "at" || words[s] === "on") continue;
+    for (let e = words.length; e > s; e--) {
+      const sub = words.slice(s, e);
+      const found = findTime(sub);
+      const said = partsOf(found?.spec);
+      // A part of day alone ("morning") is no time to findTime, but is a time of day here.
+      const period =
+        part === "hour" && sub.length === 1 && /^(?:morning|afternoon|evening|night)$/.test(sub[0]!);
+      if (!period && (!found || found.used.size !== sub.length || !said[part] || said[other])) continue;
+      const rest = [...words.slice(0, s), ...words.slice(e)].filter((w) => w !== "at" && w !== "on");
+      if (rest.length && partsOf(findTime(rest)?.spec)[other])
+        return { from: old.from + s, to: old.from + e };
+    }
+  }
+  return null;
+};
+
 type Step = { text: string } | { note: true } | null;
 
 /**
@@ -387,7 +440,11 @@ const correctAt = (
   }
   // "no lisinopril" says none was given; "Lipi, no, the lisinopril" takes the name back.
   const setOff = /^[,:]/.test(text.slice(words[i + marker.words.length - 1]!.end));
-  if (value?.kind === "name" && marker.names === false && !setOff) value = null;
+  // "sorry no latanoprost, forgot": a "no" just before a medication says none was given, as after a bare "no".
+  const negated =
+    (marker.names === false && !setOff) ||
+    (!!value?.from && plain[value.from - 1] === "no" && !afterRun.stops.has(value.from - 1));
+  if (value?.kind === "name" && negated) value = null;
   // Nothing it could put right ("i mean fair"): the words stay as said.
   if (!value) return null;
   // "at twenty hundred, correction, twenty two hundred": an hour on the 24-hour clock puts right a
@@ -398,7 +455,8 @@ const correctAt = (
     value = { kind: "time", from: value.from, to, clock: true, hour24: true };
   }
   const found = value;
-  const fitting = valuesIn(runOf(text, before), isMedication).filter((v) => fits(v, found));
+  const values = valuesIn(runOf(text, before), isMedication);
+  const fitting = values.filter((v) => fits(v, found));
   // "at 1300, sorry 1200": four digits put right a time, when there is one.
   const candidates =
     found.hhmm && fitting.some((v) => v.kind === "time") ? fitting.filter((v) => v.kind === "time") : fitting;
@@ -406,40 +464,67 @@ const correctAt = (
   if (marker.strength === "maybe") {
     // A maybe ends its clause with the value ("Pain 5, no 8pm dose" is no correction).
     const next = plain[value.to];
+    const timed = next === "at" || !!(next && findTime(plain.slice(value.to))?.used.has(0));
+    // "metformin at 8am, sorry lisinopril at 9am": a medication with its own time, after one with its own, is its own dose.
+    const ownTime =
+      (value.kind === "name" || value.measure === "name") &&
+      !!old &&
+      values.some((v) => v.kind === "time" && v.from >= old.to);
     const ends =
       value.to === plain.length ||
       /^[,.!?;:]/.test(text.slice(after[value.to - 1]!.end)) ||
       next === "it" ||
-      next === "at" ||
       next === "and" ||
       next === "then" ||
       next === "&" ||
       next === "+" ||
       statusAt(plain, value.to) > 0 ||
-      !!(next && findTime(plain.slice(value.to))?.used.has(0));
+      (timed && !ownTime);
     if (!old || !ends) return null;
     // A bare number that could be a time or a rating before it is a guess.
     if (value.kind === "number" && candidates.some((c) => (c.kind === "time") !== (old.kind === "time")))
       return { note: true };
   }
   if (!old) return { note: true };
+  // "lactulose, bound up, sorry lactulose given": the same name again puts nothing right.
+  const beforeWords = before.map((w) => w.w);
+  const spoken = (ws: readonly string[], v: Value) => ws.slice(v.from, v.to).join(" ");
+  if (value.kind === "name" && old.kind === "name" && spoken(plain, value) === spoken(beforeWords, old))
+    return null;
+  // "gave 1 metformin, no 2 lisinopril": a "no" before another medication's count says none was given.
+  const named = (ws: readonly string[], from: number, to: number) =>
+    ws
+      .slice(from, to)
+      .filter((w) => w.length >= 3 && isMedication(w))
+      .at(-1);
+  if (
+    negated &&
+    value.measure === "name" &&
+    named(plain, value.from, value.to) !== named(beforeWords, 0, old.to)
+  )
+    return null;
   // "10 mg, sorry 5 Atorvastatin": a count of tablets for a weight, or the other way, is a guess.
   if (old.measure && value.measure && old.measure !== value.measure) return { note: true };
   // A bare number puts right only an amount's number: "10 mg, sorry 5" is 5 mg, "two metformin, sorry three" three metformin.
   const numberOnly = value.kind === "number" && old.kind === "amount";
+  // "yesterday at 7am, sorry 8am": a time of day alone puts right only the time of day, a day only the day.
+  const part = old.kind === "time" ? partSaid(plain, value) : null;
+  const span = (part && partIn(before, old, part)) ?? old;
+  // "pain 5 this morning, sorry 8am": the number may be a rating or the hour; either way is a guess.
+  if (old.hourWord && span.from === old.from) return { note: true };
   // "yesterday at twenty hundred, correction, twenty two hundred": only the hour after its "at".
   let atWord = -1;
   if (value.hour24)
-    for (let k = Math.max(0, old.from - 1); k < old.to; k++) if (before[k]!.w === "at") atWord = k;
-  const oldFrom = Math.max(old.from, atWord + 1);
+    for (let k = Math.max(0, span.from - 1); k < span.to; k++) if (before[k]!.w === "at") atWord = k;
+  const oldFrom = Math.max(span.from, atWord + 1);
   const lead = value.hour24 && atWord < 0 ? "at " : "";
-  const oldWords = before.slice(oldFrom, numberOnly && old.numberTo ? old.numberTo : old.to);
+  const oldWords = before.slice(oldFrom, numberOnly && old.numberTo ? old.numberTo : span.to);
   const kept = numberOnly && old.numberTo ? text.slice(oldWords.at(-1)!.end, before[old.to - 1]!.end) : "";
   // "at nine, no, at 10": one "at".
-  const said = before[old.from - 1]?.w === "at" && plain[value.from] === "at" ? value.from + 1 : value.from;
+  const said = before[span.from - 1]?.w === "at" && plain[value.from] === "at" ? value.from + 1 : value.from;
   const newWords = after.slice(said, value.to);
   const oldStart = oldWords[0]!.start;
-  const oldEnd = before[old.to - 1]!.end;
+  const oldEnd = before[span.to - 1]!.end;
   // A rating is put as one ("4 outta 10": 4/10), so the words around it stay out of its name and note.
   const replacement =
     value.kind === "severity"
