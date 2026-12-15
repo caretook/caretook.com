@@ -48,8 +48,8 @@ export type TimelineSectionData = {
   members: readonly FilterMember[];
   /** The typed names on the group's entries (`useGroupTypedNames`). */
   names: readonly string[];
-  /** The group's tags, A to Z. */
-  tags: readonly { id: string; name: string }[];
+  /** The group's tags, A to Z (a tag's color marks its chip). */
+  tags: readonly { id: string; name: string; color?: string | null }[];
 };
 
 /** The When presets' names (`words`: the language in use unless given). */

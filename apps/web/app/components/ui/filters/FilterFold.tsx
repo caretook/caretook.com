@@ -20,24 +20,27 @@ export type FoldContext = {
   sections: readonly FilterSheetSection[];
   state: FilterState;
   onChange: (next: FilterState) => void;
+  /** A chip's mark (a kind's icon, a tag's swatch, a member's avatar); null: the person's avatar, if any. */
   optionIcon?: (sectionId: string, option: FilterSheetOption) => ReactNode;
 };
 
-/** One section's chips: each a toggle (`aria-pressed`), a check when on, else its icon or person. */
+/**
+ * One section's chips: each a toggle (`aria-pressed`) that always leads with
+ * its mark (the caller's `optionIcon`, else the person's avatar in their
+ * look), on or off; on is the pressed chip with a small check after the label.
+ */
 function Chips({ section, ctx }: { section: FilterSheetSection; ctx: FoldContext }) {
   const on = ctx.state.chosen[section.id] ?? [];
   const actions = section.options.map((option): ActionChip => {
     const pressed = on.includes(option.id);
-    const lead = pressed ? (
-      <Check aria-hidden="true" className={ICON_SM} />
-    ) : (
-      (ctx.optionIcon?.(section.id, option) ?? (option.person && <UserAvatar {...option.person} size="xs" />))
-    );
     return {
       id: option.id,
       label: option.label,
       pressed,
-      leading: lead,
+      leading:
+        ctx.optionIcon?.(section.id, option) ??
+        (option.person && <UserAvatar {...option.person} size="xs" />),
+      trailing: pressed && <Check aria-hidden="true" data-filter-on="" className={ICON_SM} />,
       data: { "data-filter-option": option.id },
       onPress: () => ctx.onChange(toggle(ctx.sections, ctx.state, section.id, option.id)),
     };
