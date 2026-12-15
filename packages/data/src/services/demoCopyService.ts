@@ -1,5 +1,6 @@
 import type { GroupRoleName } from "../constants";
 import type { Tx } from "../db";
+import type { Reference } from "../db/deleteOrder";
 import type { Candidate, CopyRule, LocalId, TemplateRow } from "./demoCopyRegistry";
 
 import { randomUUID } from "node:crypto";
@@ -7,7 +8,7 @@ import { sql } from "drizzle-orm";
 import { SYSTEM_USER } from "../constants";
 import { withTransaction } from "../db";
 import { careGroupMemberSchema } from "../db/schema";
-import { deleteOrder } from "../db/resetStaging";
+import { deleteOrder } from "../db/deleteOrder";
 import { BASICS_GROUP_ID } from "../db/seeds/basicsGroup";
 import { DEV_GROUP_ID } from "../db/seeds/careGroups";
 import { newError } from "../errors";
@@ -28,8 +29,6 @@ const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 
 const CARETAKER: GroupRoleName = "caretaker";
 const audits = { createdBy: SYSTEM_USER.id, updatedBy: SYSTEM_USER.id };
-
-type Reference = { child: string; parent: string };
 
 /** `value` with every uuid in it, in strings and object keys, passed through `idOf`. */
 const remap = (value: unknown, idOf: (id: string) => string): unknown => {

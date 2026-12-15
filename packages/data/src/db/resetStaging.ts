@@ -1,4 +1,5 @@
 import type { FileStore } from "../files/fileStore";
+import type { Reference } from "./deleteOrder";
 import type { SeedEnv, SeedRefusal } from "./seeds/guard";
 
 import { like, sql } from "drizzle-orm";
@@ -7,6 +8,7 @@ import { isError, newError } from "../errors";
 import { fileStore } from "../files/fileStore";
 import { logError } from "../logging";
 import { dbMayFail, getDb } from "./client";
+import { deleteOrder } from "./deleteOrder";
 import { readMarker } from "./environmentMarker";
 import { APP_APPEND_ONLY_TABLES } from "./roles/rolesSql";
 import { recipientDocumentSchema, storedFileRemovalSchema, userSchema } from "./schema";
@@ -64,29 +66,6 @@ export const resetRefusal = (env: SeedEnv): ResetRefusal | null =>
  */
 export const wipedTables = (tables: readonly string[]): string[] =>
   tables.filter((name) => !KEPT_TABLES.includes(name) && !APP_APPEND_ONLY_TABLES.includes(name));
-
-type Reference = { child: string; parent: string };
-
-/**
- * `tables` ordered so each comes before every table it references: deleting
- * in this order never breaks a foreign key. A table's reference to itself is
- * fine (one statement); null when tables reference each other in a cycle.
- */
-export const deleteOrder = (tables: string[], references: Reference[]): string[] | null => {
-  const left = new Set(tables);
-  const order: string[] = [];
-  while (left.size) {
-    const free = [...left].filter(
-      (table) => !references.some((r) => r.parent === table && r.child !== table && left.has(r.child)),
-    );
-    if (!free.length) return null;
-    for (const table of free.sort()) {
-      left.delete(table);
-      order.push(table);
-    }
-  }
-  return order;
-};
 
 const refuse = async () => {
   const marker = await readMarker();
