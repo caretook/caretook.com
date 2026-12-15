@@ -641,10 +641,11 @@ const unitFor = (type: VitalType, word: string | undefined, units: UnitChoices):
  * "98%", "7h", "99°") or before ("kg65", "bpm97", "°f99"). `bare` when it has none.
  */
 const numberToken = (w: string | undefined) => {
-  const m = w ? /^([a-z°%/]+)?(\d+(?:\.\d+)?)(°?[a-z%/]+|°)?$/.exec(w) : null;
+  // Thousands commas are part of the number ("1,000 ml"); "1,2" isn't one.
+  const m = w ? /^([a-z°%/]+)?((?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?)(°?[a-z%/]+|°)?$/.exec(w) : null;
   if (!m || (m[1] && (m[3] || !(m[1] in UNIT_WORDS)))) return null;
   const unit = m[1] ?? m[3];
-  return { value: Number(m[2]), unit, bare: !unit };
+  return { value: Number(m[2]!.replace(/,/g, "")), unit, bare: !unit };
 };
 
 /** A unit word then a plain number ("kg 65", "bpm 97"): the number, or null. */

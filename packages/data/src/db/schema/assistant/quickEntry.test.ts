@@ -160,6 +160,27 @@ describe("vitals", () => {
     expect(value).toBeCloseTo(canonical, 0);
   });
 
+  describe("a thousands amount is the vital's value (B-2296)", () => {
+    test.each([
+      ["urine 1,000 ml", 1000],
+      ["urine 1,500 ml", 1500],
+      ["urine 1,000ml", 1000],
+      ["1,200 ml urine", 1200],
+    ])("%s reads %d", (line, value) => {
+      expect(action(top(line))).toMatchObject({
+        type: "logVital",
+        readings: [{ type: "urineOutput", value }],
+        note: null,
+      });
+    });
+    test("'1,2' isn't a number: the urine has no value, the rest a note", () => {
+      expect(action(top("urine 1,2 ml"))).toMatchObject({
+        readings: [{ type: "urineOutput", value: null }],
+        note: "1,2 ml",
+      });
+    });
+  });
+
   test.each([
     ["bp 1300/85", "Systolic (top): enter a whole number from 40 to 300 mmHg."],
     ["bp 90/120", "The bottom number must be lower than the top one."],
