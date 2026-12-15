@@ -1705,6 +1705,8 @@ const INTENT_WORDS = new Set(["gonna", "wanna"]);
 const DONE_WORDS = new Set(["done"]);
 /** Words that say, without a giving verb, that a dose went down: "had her metformin", "got lisinopril". */
 const GIVEN_WORDS = new Set(["had", "got"]);
+/** Words after an opening negation that say the dose never went down: "never got lisinopril". */
+const NEGATED_GETTING = new Set(["got", "get", "gotten"]);
 /** Words before "in" that say a dose went down: "lisinopril is in", "metformin went in". */
 const GIVEN_BEFORE_IN = new Set(["is", "was", "went", "are", "were"]);
 /**
@@ -1899,7 +1901,12 @@ const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
   // "gave tylenol and not metoprolol": the negating word opens a part with no verb.
   const opener = s.free[0];
   const carriedNegation = !status && opener !== undefined && isNegating(s.tokens[opener]!.w);
-  if (carriedNegation) verbUsed.push(opener);
+  if (carriedNegation) {
+    verbUsed.push(opener);
+    // "never got lisinopril", "didn't get her lisinopril": getting it is what the negation says no to.
+    const got = s.free[1];
+    if (got === opener + 1 && NEGATED_GETTING.has(s.tokens[got]!.w)) verbUsed.push(got);
+  }
   const rest = s.free.filter((i) => !verbUsed.includes(i));
   const amountUsed = findAmount(s.tokens, rest);
   const nameIdx = rest.filter(
@@ -4542,24 +4549,50 @@ const DETAIL_WORDS = 3;
  * a dose ("Skipped it."), so tells more of the run's entry ("With food.",
  * "6."). A longer one is a note of its own.
  */
-const mayJoin = (run: readonly QuickEntryPart[], sentence: Sentence, read: readonly QuickEntryPart[]) =>
+const mayJoin = (
+  run: readonly QuickEntryPart[],
+  sentence: Sentence,
+  read: readonly QuickEntryPart[],
+  context: QuickEntryContext,
+) =>
   read.every(addsNothing) &&
   (run.every(addsNothing) ||
     (!OWN_SUBJECT.test(sentence.chunk) &&
       !saysDose(sentence.chunk) &&
+      !(opensNegated(sentence) && mentionsMedication(sentence, context)) &&
       tokenize(sentence.chunk).length <= DETAIL_WORDS));
+
+/** Whether a sentence opens with a negation: "Never got lisinopril.", "Not really.", "Nope". */
+const opensNegated = (sentence: Sentence) => {
+  const first = tokenize(sentence.chunk)[0]?.w ?? "";
+  return isNegating(first) || first === "nope";
+};
+
+/** Whether a sentence names one of the medications anywhere: "Never got lisinopril.", "Not tylenol". */
+const mentionsMedication = (sentence: Sentence, context: QuickEntryContext) => {
+  const tokens = tokenize(sentence.chunk);
+  return (
+    matchMedications(
+      context,
+      tokens,
+      tokens.map((_, i) => i),
+    ).length > 0
+  );
+};
 
 /**
  * Whether a sentence only says no ("No.", "Not really.", "Nope", "No, not yet.", "Didn't."): it logs
- * nothing and opens with a negation. "No" before other words says no to them ("No side effects."), a detail.
+ * nothing and opens with a negation. "No" before other words says no to them ("No side effects."), a detail;
+ * a sentence naming a medication says no to that one ("Never got lisinopril."), not to the run before.
  */
-const takesBack = (sentence: Sentence, read: readonly QuickEntryPart[]) => {
+const takesBack = (sentence: Sentence, read: readonly QuickEntryPart[], context: QuickEntryContext) => {
   const tokens = tokenize(sentence.chunk);
   const [first = "", second] = tokens.map((t) => t.w);
   return (
     read.every(addsNothing) &&
     tokens.length <= DETAIL_WORDS &&
-    (isNegating(first) || first === "nope") &&
+    !mentionsMedication(sentence, context) &&
+    opensNegated(sentence) &&
     (first !== "no" || second === undefined || isNegating(second))
   );
 };
@@ -4836,7 +4869,7 @@ export const parseQuickEntry = (typed: string, context: QuickEntryContext): Quic
           continue;
         }
       }
-      if (group && !group.story && takesBack(s, read.parts)) {
+      if (group && !group.story && takesBack(s, read.parts, context)) {
         // "metformin done. Not really.": a short "no" takes back what the run said; read together.
         const whole = readAt(group.from, end, group.dose);
         group.parts = whole.parts;
@@ -4854,7 +4887,7 @@ export const parseQuickEntry = (typed: string, context: QuickEntryContext): Quic
           previousDose = pair.dose;
           continue;
         }
-      } else if (group && !timeOnly && mayJoin(group.parts, s, read.parts)) {
+      } else if (group && !timeOnly && mayJoin(group.parts, s, read.parts, context)) {
         const joined = chunk.slice(group.from, s.at + s.chunk.length);
         const whole = readChunk({ chunk: joined, candidates: candidates(joined) }, context, group.dose);
         if (keepsLogs(whole.parts, group.parts)) {

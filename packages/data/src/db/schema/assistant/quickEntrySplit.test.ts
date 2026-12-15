@@ -1063,3 +1063,39 @@ describe("a brand name beside another medication", () => {
     expect(doses(line.replace(/tylenol/i, "acetaminophen"))).toEqual(expected);
   });
 });
+
+describe("a sentence saying a dose was never got", () => {
+  // It says no to its own medication, not to the doses before it: each keeps its own status.
+  const doses = (line: string) =>
+    parse(line).map((p) => {
+      const a = action(p.readings[0]!);
+      return a.type === "logDose" ? [a.medicationId, a.status] : [p.readings[0]!.kind];
+    });
+  test.each([
+    [
+      "Gave metformin. Never got lisinopril",
+      [
+        [MET, "given"],
+        [LIS, "skipped"],
+      ],
+    ],
+    [
+      "Metformin given. Didn't get lisinopril.",
+      [
+        [MET, "given"],
+        [LIS, "skipped"],
+      ],
+    ],
+    [
+      "Gave metformin and acetaminophen! Never got lisinopril",
+      [
+        [MET, "given"],
+        [APAP, "given"],
+        [LIS, "skipped"],
+      ],
+    ],
+    ["Gave metformin. Never got tylenol", [[MET, "given"], ["note"]]],
+  ])("%s", (line, expected) => {
+    expect(doses(line)).toEqual(expected);
+  });
+});
