@@ -40,7 +40,7 @@ const TREE = {
   [TAGS]: `import { WORDS } from "../domain";\nexport const tag = () => WORDS;\n`,
   [TESTS.direct]: `import { VERSION } from "@caretook/data";\nVERSION;\n`,
   [TESTS.service]: `import { legalService } from "@caretook/data";\nlegalService.accept();\n`,
-  [TESTS.all]: `import * as services from "./services";\nservices.legalService;\n`,
+  [TESTS.all]: `import * as services from "./services";\nObject.values(services);\n`,
   [TESTS.other]: `import { tagService } from "@caretook/data";\ntagService.tag();\n`,
 };
 
@@ -121,6 +121,13 @@ describe("index-reach.mjs", () => {
       expect(await narrow(RULES, rules(0))).toEqual({ kept: USERS });
     });
 
+    it("a declaration moved among the others keeps the importers of each export that uses it", async () => {
+      const helper = "const helper = () => 1;\n";
+      const rules = `${TREE[RULES]}export const EXTRA = () => helper();\n`;
+      write({ [RULES]: `${rules}${helper}` });
+      expect(await narrow(RULES, `${helper}${rules}`)).toEqual({ kept: [TESTS.all, TESTS.other] });
+    });
+
     it("an added export that acts as it loads keeps today's selection", async () => {
       write({ [RULES]: `${TREE[RULES]}${EXTRA}export const MORE = register();\n` });
       expect(await narrow(RULES, TREE[RULES])).toEqual({ kept: RELATED });
@@ -133,6 +140,42 @@ describe("index-reach.mjs", () => {
         [RULES]: `${before}${EXTRA}`,
       });
       expect(await narrow(RULES, before)).toEqual({ kept: RELATED });
+    });
+  });
+
+  describe("a namespace read only by its members takes those members", () => {
+    const UNTAG = "export const untag = () => 0;\n";
+    const untagger = `${SRC}/untagger.int.test.ts`;
+    const diff = { related: [...RELATED, untagger] };
+    beforeEach(() =>
+      write({
+        [TAGS]: `${TREE[TAGS]}${UNTAG}`,
+        [untagger]: `import { tagService } from "@caretook/data";\ntagService.untag();\n`,
+      }),
+    );
+    const untag = () => narrow(TAGS, `${TREE[TAGS]}export const untag = () => 1;\n`, diff);
+
+    it("a change to one member drops the tests reading only others", async () => {
+      expect(await untag()).toEqual({ kept: [TESTS.all, untagger] });
+    });
+
+    // Through its own services index, the service is in an import cycle: every test that loads it.
+    it.each([
+      [
+        "by its namespace",
+        `import * as tagService from "./tagService";`,
+        [TESTS.service, TESTS.all, untagger],
+      ],
+      ["through the services index", `import { tagService } from ".";`, [...RELATED, untagger]],
+    ])("a service reading the changed member %s keeps the tests taking it", async (_how, line, kept) => {
+      const legal = `${SRC}/services/legalService.ts`;
+      write({ [legal]: `${line}\n${TREE[legal]}export const drop = () => tagService.untag();\n` });
+      expect(await untag()).toEqual({ kept });
+    });
+
+    it("a namespace used whole takes every member", async () => {
+      write({ [TESTS.other]: `${TREE[TESTS.other]}export const all = tagService;\n` });
+      expect(await untag()).toEqual({ kept: [TESTS.all, TESTS.other, untagger] });
     });
   });
 
