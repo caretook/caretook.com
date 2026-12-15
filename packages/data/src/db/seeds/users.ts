@@ -8,11 +8,11 @@ const seedAudits = { createdBy: SYSTEM_USER.id, updatedBy: SYSTEM_USER.id };
 
 // Development accounts only. Never seed real people's data.
 export const USERS: UserInsert[] = [
-  { email: "admin@example.com", name: "Avery Brooks", role: "admin", emailVerified: true },
+  { email: "admin@example.com", name: "Avery Lindgren", role: "admin", emailVerified: true },
   { email: "member@example.com", name: "Maya Chen", role: "member", emailVerified: true },
   { email: "caretaker@example.com", name: "Jordan Ellis", role: "member", emailVerified: true },
   { email: "viewer@example.com", name: "Leo Martins", role: "member", emailVerified: true },
-  // Edie's Family's Easy helper and Easy viewer, appended.
+  // All the bells and whistles' Easy helper and Easy viewer, appended.
   { email: "easyhelper@example.com", name: "Rosa Delgado", role: "member", emailVerified: true },
   { email: "easyviewer@example.com", name: "Walter Hughes", role: "member", emailVerified: true },
 ];

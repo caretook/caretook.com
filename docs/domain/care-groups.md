@@ -46,7 +46,7 @@ A recipient's caretakers' space: never "care circle".
   - `joinRequestService`: `requestWithLink`, `approve` (membership with `invitedBy` = the link's maker), `decline`, `withdraw`; as `system`. Emails (`JoinMailer`): no health details.
   - `accessCodeService` (staff `list`, `getById`, `create`, `revoke`; `preview` public; `redeem(tx, …)` as `system`, code locked) and `staffGroupService.createWithOwnerInvite` (a memberless group, then an owner invite by `createEmail`; `ownerInvite` mail). `careGroupModel.createWithoutOwner` is staff and system only.
   - The `groupInvite` email (no health details): `InviteMailer`, in its transaction.
-- **Seeds:** "Edie's Family": member@ owner, caretaker@, viewer@, Easy roles; code `CARE-DEMO-0001`.
+- **Seeds:** "All the bells and whistles": member@ owner, caretaker@, viewer@, Easy roles; code `CARE-DEMO-0001`.
 - **Easy mode:** `care_group.easy_tiles` jsonb (`easyTilesZSchema`, `app-shell/easyMode.ts`: `{ mode: learned | fixed | custom, tiles? }`, custom exactly 4; null: learned), synced, set online by `careGroup.update`. Easy roles: no connectors.
 - **Assistants settings** (owners, via `careGroup.update`): `connectors_enabled` (default off, seeded on; off revokes every grant; synced, not uploaded) and `connectors_read_only` (default off; revokes none) ([connectors](connectors.md)).
 - **Member looks:** only the pure `memberLooks.ts` assigns default colors (never stored): chosen ones reserved, then join order; past ten, repeats.

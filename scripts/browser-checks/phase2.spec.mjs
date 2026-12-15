@@ -1,5 +1,5 @@
 // The timeline end to end: what only the real server, PowerSync and the seeds
-// can show. member@ signs in and the first page of Edie's Family's timeline
+// can show. member@ signs in and the first page of All the bells and whistles's timeline
 // arrives by sync; a provider linked on the server (as another device's
 // upload would be) shows on its row without a reload and goes when it's
 // unlinked; and offline (a cut proxy: Playwright's `setOffline` doesn't cut

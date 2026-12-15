@@ -14,7 +14,7 @@ import {
 import { DEV_GROUP_ID, DEV_RECIPIENT_ID } from "./careGroups";
 import { sharedContact, sharesAnything } from "../../domain/profiles/profileVisibility";
 
-// Profiles for "Edie's Family": Grandma Edie's basics, note for helpers and
+// Profiles for "All the bells and whistles": Grandma Edie's basics, note for helpers and
 // daily routine, her contact details and two insurance plans, an outside
 // emergency contact, contact details and sharing for member@ and
 // caretaker@, and member@ as the primary contact. No member is on the
