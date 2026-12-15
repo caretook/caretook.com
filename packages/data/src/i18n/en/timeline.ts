@@ -4,9 +4,8 @@ import { defineNamespace } from "../namespace";
 export const timeline = defineNamespace("timeline", {
   title: "Timeline",
   back: { today: "Back to today", anotherDay: "Go to another day" },
-  // A day's heading: its copy-link button, the care period's Change button, and the summary line's button name.
+  // A day's heading: the care period's Change button, and the summary line's button name.
   day: {
-    copyLink: "Copy link to {{day}}",
     changePeriod: "Change care period",
     summary: "Day summary: {{summary}}",
   },
