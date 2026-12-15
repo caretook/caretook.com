@@ -805,6 +805,25 @@ describe("doses", () => {
     });
   });
 
+  describe("a thousands amount said with its unit is the amount (B-2272)", () => {
+    test.each([
+      ["Metformin 1,000 mg", MET, "1,000 mg"],
+      ["gave metformin 1,500 mg", MET, "1,500 mg"],
+      ["gave lisinopril 2,000 units", LIS, "2,000 units"],
+      ["gave 1,000mg metformin", MET, "1,000mg"],
+      ["gave metformin 1,000 milligrams", MET, "1,000 mg"],
+      ["gave metformin 500 mg, I mean 1,000 mg", MET, "1,000 mg"],
+    ])("%s records %s %s", (line, medicationId, amount) => {
+      expect(action(top(line))).toMatchObject({ type: "logDose", medicationId, amount, note: null });
+    });
+    test.each([
+      ["gave metformin 1,2 mg", "1,2 mg"],
+      ["gave metformin 1,000", "1,000"],
+    ])("%s isn't an amount: the usual dose, the rest a note", (line, note) => {
+      expect(action(top(line))).toMatchObject({ medicationId: MET, amount: "1 tablet", note });
+    });
+  });
+
   describe("a fraction beside a medication is its amount (B-301, B-302)", () => {
     const medications = [{ id: APAP, name: "Tylenol", dose: "1 tablet" }];
     const day = (r: QuickEntryReading) =>

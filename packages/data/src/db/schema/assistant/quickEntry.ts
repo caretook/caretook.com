@@ -1274,6 +1274,9 @@ const findAmount = (tokens: readonly Token[], idx: readonly number[]) => {
     if (joined && AMOUNT_UNITS.test(joined[2]!)) return [i];
     const isCount = /^(\d+(?:\.\d+)?|\d\/\d|½|half|one|two|three|four)$/.test(w);
     if (isCount && AMOUNT_UNITS.test(at(i + 1) ?? "")) return [i, i + 1];
+    // A number with thousands commas, only with its unit: "1,000 mg", "2,000units" ("1,2" is a list).
+    const grouped = /^\d{1,3}(?:,\d{3})+(?:\.\d+)?([a-z]+)?$/.exec(w);
+    if (grouped && AMOUNT_UNITS.test(grouped[1] ?? at(i + 1) ?? "")) return grouped[1] ? [i] : [i, i + 1];
     if ((w === "half" || w === "a" || w === "an") && at(i + 1) === "a" && AMOUNT_UNITS.test(at(i + 2) ?? ""))
       return [i, i + 1, i + 2];
     if ((w === "a" || w === "an") && AMOUNT_UNITS.test(at(i + 1) ?? "") && !/^doses?$/.test(at(i + 1) ?? ""))
@@ -1381,13 +1384,15 @@ const amountAtStrength = (typed: string, med: QuickEntryMedication) => {
  */
 const spokenMeasure = (tokens: readonly Token[], used: readonly number[]) => {
   const words = used.map((i) => tokens[i]!.w);
-  const joined = words.length === 1 ? /^(\d+(?:\.\d+)?)([a-z]+)$/.exec(words[0]!) : null;
+  const joined =
+    words.length === 1 ? /^(\d+(?:\.\d+)?|\d{1,3}(?:,\d{3})+(?:\.\d+)?)([a-z]+)$/.exec(words[0]!) : null;
   const [number, unit] = joined ? [[joined[1]!], joined[2]!] : [words.slice(0, -1), words.at(-1)!];
   const short = MEASURES.get(unit);
   if (!short) return null;
   const spoken = spelledNumber(number, 0);
   if (spoken && spoken.length === number.length) return `${spoken.value} ${short}`;
-  const digits = number.length === 1 && /^\d+(?:\.\d+)?$/.test(number[0]!) ? number[0]! : null;
+  const digits =
+    number.length === 1 && /^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(number[0]!) ? number[0]! : null;
   return digits !== null && SPOKEN_MEASURE.test(unit) ? `${digits} ${short}` : null;
 };
 

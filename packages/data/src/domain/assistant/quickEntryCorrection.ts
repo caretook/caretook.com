@@ -198,7 +198,9 @@ const wordsOf = (text: string): Word[] =>
 
 const numberAt = (words: readonly string[], i: number) => {
   const w = words[i];
-  if (w && /^\d+(?:\.\d+)?$/.test(w)) return { n: Number(w), length: 1 };
+  // Thousands commas ("1,000") are part of the number.
+  if (w && /^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(w))
+    return { n: Number(w.replace(/,/g, "")), length: 1 };
   const spelled = spelledNumber(words, i);
   return spelled ? { n: spelled.value, length: spelled.length } : null;
 };
@@ -232,9 +234,16 @@ const valueAt = ({ words, stops }: Run, i: number, isMedication: (word: string) 
   const w = words[i]!;
   if (/^\d+(?:\.\d+)?\/10$/.test(w))
     return { kind: "severity", from: i, to: i + 1, n: Number(w.split("/")[0]) };
-  const joined = /^(\d+(?:\.\d+)?)([a-z]+)$/.exec(w);
+  const joined = /^((?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?)([a-z]+)$/.exec(w);
   if (joined && (UNITS.has(joined[2]!) || joined[2]!.startsWith("tab")))
-    return { kind: "amount", from: i, to: i + 1, n: Number(joined[1]), unit: joined[2]!, measure: "unit" };
+    return {
+      kind: "amount",
+      from: i,
+      to: i + 1,
+      n: Number(joined[1]!.replace(/,/g, "")),
+      unit: joined[2]!,
+      measure: "unit",
+    };
   const time = findTime(words.slice(i));
   const number = numberAt(words, i);
   if (number && !stops.has(i + number.length - 1)) {
