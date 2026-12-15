@@ -117,3 +117,39 @@ describe("required fields", () => {
     expect(ends.querySelector('[aria-required="true"], [required]')).toBeNull();
   });
 });
+
+describe("help", () => {
+  test("a ChoiceGroup with help is described by it (then its error); one without has no aria-describedby", async () => {
+    const { screen } = await renderInRouter(
+      <>
+        <ChoiceGroup
+          name="dose"
+          label="Dose unit"
+          help="As on the label"
+          options={UNITS}
+          value={null}
+          onChange={() => undefined}
+        />
+        <ChoiceGroup
+          name="refill"
+          label="Refill unit"
+          help="As on the label"
+          error="Pick one."
+          options={UNITS}
+          value={null}
+          onChange={() => undefined}
+        />
+        <ChoiceGroup name="bare" label="Bare unit" options={UNITS} defaultValue="mg" />
+      </>,
+    );
+    await expect
+      .element(screen.getByRole("radiogroup", { name: "Dose unit" }))
+      .toHaveAccessibleDescription("As on the label");
+    await expect
+      .element(screen.getByRole("radiogroup", { name: "Refill unit" }))
+      .toHaveAccessibleDescription("As on the label Pick one.");
+    await expect
+      .element(screen.getByRole("radiogroup", { name: "Bare unit" }))
+      .not.toHaveAttribute("aria-describedby");
+  });
+});
