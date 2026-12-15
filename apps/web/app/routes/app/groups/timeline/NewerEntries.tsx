@@ -105,7 +105,7 @@ export function NewerEntries({
         {newer.loading ? t("newer.loading") : ""}
       </p>
       {!newer.loading && (
-        <Button variant="ghost" size="sm" onClick={() => load.current()} data-load-newer="">
+        <Button variant="primary" size="sm" block onClick={() => load.current()} data-load-newer="">
           {t("newer.show")}
         </Button>
       )}

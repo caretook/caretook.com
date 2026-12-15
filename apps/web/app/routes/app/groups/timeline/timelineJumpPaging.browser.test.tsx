@@ -196,6 +196,16 @@ describe("scrolling newer from a day", () => {
     expect(landed.getBoundingClientRect().top).toBeLessThan(0);
   });
 
+  test("the show newer entries button is primary and as wide as the list", async () => {
+    await openTimeline({ fixtures: history(12), query: `?day=${key(10)}` });
+    const btn = await found(newerButton);
+    const list = document.querySelector("section[aria-labelledby='timeline-heading']")!;
+    expect(btn.classList.contains("btn-primary")).toBe(true);
+    expect(Math.round(btn.getBoundingClientRect().width)).toBe(
+      Math.round(list.getBoundingClientRect().width),
+    );
+  });
+
   test("reaching today brings the Today heading back", async () => {
     const fixtures = [
       ...history(12),
