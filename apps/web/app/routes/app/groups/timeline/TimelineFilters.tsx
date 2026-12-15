@@ -27,7 +27,7 @@ const TimelineFilterSheet = lazy(() => loadSheet().then((m) => ({ default: m.Tim
 const NO_TAGS: readonly NamedTag[] = [];
 const NO_PEOPLE: readonly never[] = [];
 
-type NamedTag = { id: string; name: string };
+type NamedTag = { id: string; name: string; color?: string | null };
 
 /**
  * The filter row: one icon-only Filter button (its badge the sections with

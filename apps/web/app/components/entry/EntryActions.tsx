@@ -54,6 +54,7 @@ export function EntryActions({
   onCopyLink,
   onDelete,
   hitArea,
+  deferred,
 }: {
   kind: TimelineEntryKind;
   /** Names the entry for screen readers, e.g. "Actions for note at 2:27 PM". */
@@ -92,6 +93,8 @@ export function EntryActions({
   onDelete?: () => void;
   /** A 44px tap target around the 32px button (a row's aside, `EntryAside`). */
   hitArea?: boolean;
+  /** Builds the menu on its first press (`Menu`'s `deferred`): rows and cards, where many sit closed. */
+  deferred?: boolean;
 }) {
   const t = useText(entries);
   const manage = useManageTags({
@@ -162,10 +165,11 @@ export function EntryActions({
         size="sm"
         shape="square"
         hitArea={hitArea}
+        deferred={deferred}
         className="relative z-10 -my-1 shrink-0"
         data-entry-actions=""
       >
-        <Ellipsis className="size-4" aria-hidden="true" />
+        <Ellipsis className="size-5" aria-hidden="true" />
       </Menu>
       {entry && manage.sheet}
     </>

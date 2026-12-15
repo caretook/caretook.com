@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import {
   entryMember,
@@ -10,6 +10,7 @@ import {
   TEST_USER,
 } from "../../../../../test/fixtures";
 import {
+  chooseAuthorAvatars,
   activeChip,
   activeChips,
   authorOf,
@@ -75,6 +76,9 @@ const samLink = () =>
     .find((a) => a?.getAttribute("aria-label") === "Show only Sam Okafor's entries")!;
 const BY_SAM = "Logged by: Sam Okafor: clear this filter";
 const SAM_NAME = "Sam Okafor";
+
+// The rows' author avatars on (unset, they're off): these tests read them.
+beforeEach(() => chooseAuthorAvatars());
 
 describe("the kind icon", () => {
   test.each(["owner", "viewer"] as const)(

@@ -153,12 +153,12 @@ export const ASSIGNEE_NOT_MEMBER_ISSUE = {
 /** The field issue when a subtask's parent can't take one (gone, elsewhere, repeating or too deep). */
 export const BAD_PARENT_ISSUE = {
   path: "parentId",
-  message: "Choose a todo in this care group that can have subtasks",
+  message: "Choose a todo in this care group that can have steps",
 } as const;
 /** The field issue when a subtask, or a todo with subtasks, is given a repeat. */
 export const REPEAT_WITH_SUBTASKS_ISSUE = {
   path: "repeatRule",
-  message: "A subtask, or a todo with subtasks, can't repeat",
+  message: "A step, or a todo with steps, can't repeat",
 } as const;
 /** The field issues when a link isn't live in the group (or the event isn't an event). */
 export const BAD_TODO_LINK_ISSUES = {

@@ -92,7 +92,7 @@ describe("a todo row", () => {
     title: "Get ready for the move to the new flat across town, with the boxes, the van and the keys",
   };
   const quickAdd = (todo: LocalTodo) => <TodoQuickAdd parent={todo} form="compact" inline className="mt-1" />;
-  const opener = (todo: LocalTodo) => `Add subtask to ${todo.title}`;
+  const opener = (todo: LocalTodo) => `Add a step to ${todo.title}`;
   const must = <T,>(el: T | null | undefined, what: string): T => {
     if (!el) throw new Error(`No ${what}`);
     return el;
@@ -118,7 +118,7 @@ describe("a todo row", () => {
     expect(text.height).toBeGreaterThan(box.height);
     // Opened, its field takes the line below, the row's text width.
     await userEvent.click(button);
-    const field = page.getByRole("textbox", { name: "New subtask" });
+    const field = page.getByRole("textbox", { name: "New step" });
     await expect.element(field).toHaveFocus();
     const form = must(field.element().closest("form"), "form");
     expect(form.parentElement?.parentElement).toBe(line);

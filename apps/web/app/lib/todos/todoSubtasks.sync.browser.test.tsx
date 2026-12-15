@@ -322,7 +322,7 @@ describe("the rollup on the device", () => {
     expect(new Set(reopened.map((o) => o.tx)).size).toBe(1);
   });
 
-  test("a step with an open sibling names no parent ready; a parent reopened by hand leaves its subtasks done", async () => {
+  test("a step with an open sibling names no parent ready; a parent reopened by hand leaves its steps done", async () => {
     const SIBLING = id(50);
     const { db } = await device([
       ...tree,

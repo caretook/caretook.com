@@ -77,13 +77,17 @@ export const ToastRegionView = memo(function ToastRegionView() {
 function stackRegion(region: HTMLDivElement | null) {
   if (!region) return;
   const root = document.documentElement;
-  const fit = () => {
-    const { paddingTop, paddingBottom } = getComputedStyle(region);
-    const height = region.getBoundingClientRect().height - parseFloat(paddingTop) - parseFloat(paddingBottom);
-    root.style.setProperty("--toast-height", `${height}px`);
-  };
-  fit();
-  const observer = new ResizeObserver(fit);
+  // The observer's own size (the content box, which leaves out the padding), so
+  // nothing reads style or layout; the first callback, on observe, sets the first value.
+  let written = "";
+  const observer = new ResizeObserver(([entry]) => {
+    if (!entry) return;
+    const height = entry.contentBoxSize?.[0]?.blockSize ?? entry.contentRect.height;
+    const value = `${height}px`;
+    if (value === written) return;
+    written = value;
+    root.style.setProperty("--toast-height", value);
+  });
   observer.observe(region);
   const cameFrom = ({ relatedTarget }: FocusEvent) => {
     if (!region.contains(relatedTarget as Node | null)) focusedBefore = relatedTarget;

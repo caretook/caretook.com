@@ -5,7 +5,7 @@ import { found, waitUntil } from "../../../../../test/found";
 import { dayKeyIn } from "~/lib/timeline/timelineDays";
 import { chooseEasyMode, openTimeline, rows, rowWith, setView, TIMELINE_URL } from "./timelineWorld";
 
-// Copy link (B-737, B-899): each day header's button copies its `?day=` link;
+// Copy link (B-737, B-899): a day header has no button;
 // each entry's ⋯ menu has Copy link (every role, the full and easy views; no
 // button on the row), copying its page (a symptom, with no page, its day), as
 // absolute URLs; "Link copied" is a polite status, and where the clipboard
@@ -57,25 +57,14 @@ afterEach(() => {
 });
 
 describe("copy link", () => {
-  test("a day header's button copies that day's absolute link and says so; a failing or missing clipboard shows the link to copy instead", async () => {
-    const copied = copying();
+  test("a day header has no copy-link button; a failing clipboard shows an entry's link to copy by hand", async () => {
     const device = await openTimeline({ fixtures });
     await waitUntil(() => rows().length === 2, "two rows");
-    const today = headerOf("Today");
-    expect(copyButton(today)?.getAttribute("aria-label")).toBe("Copy link to Today");
-    await userEvent.click(await found(() => copyButton(headerOf("Today"))));
-    await expect.poll(() => statusOf(headerOf("Today"))).toBeTruthy();
-    const day = dayKeyIn(new Date().toISOString(), zone());
-    expect(copied).toEqual([`${location.origin}${TIMELINE_URL}?day=${day}`]);
-    // A day further down copies its own day.
-    const older = rowWith("Sore knee")?.closest("section")?.querySelector<HTMLElement>("[data-day-header]");
-    await userEvent.click(await found(() => copyButton(older)));
-    await expect.poll(() => copied.length).toBe(2);
-    expect(copied[1]).toBe(
-      `${location.origin}${TIMELINE_URL}?day=${dayKeyIn(daysAgo(3).toISOString(), zone())}`,
-    );
-    // It fades, and nothing navigated.
-    await waitUntil(() => statusOf(headerOf("Today")) === "", "the status cleared");
+    for (const header of document.querySelectorAll("[data-day-header]")) {
+      expect(copyButton(header)).toBeNull();
+      expect(header.querySelector('[aria-label^="Copy link"]')).toBeNull();
+    }
+    expect(headerOf("Today")).toBeTruthy();
     expect(device.location()).toBe(TIMELINE_URL);
 
     // A clipboard that rejects shows the entry's link to copy by hand.
@@ -89,14 +78,6 @@ describe("copy link", () => {
       await found(() => [...dialog.querySelectorAll("button")].find((b) => b.textContent === "Done")),
     );
     await waitUntil(() => !document.querySelector("dialog[open]"), "the dialog closed");
-
-    // With no clipboard at all, the day header shows its link.
-    stubClipboard(undefined);
-    await userEvent.click(await found(() => copyButton(headerOf("Today"))));
-    const headerDialog = await found(() => document.querySelector<HTMLDialogElement>("dialog[open]"));
-    expect(headerDialog.querySelector<HTMLInputElement>("[data-copy-link-url]")?.value).toBe(
-      `${location.origin}${TIMELINE_URL}?day=${day}`,
-    );
   });
 
   test("an entry has no copy-link button; a reader's ⋯ Copy link copies its page, a symptom's its day, on rows and cards", async () => {

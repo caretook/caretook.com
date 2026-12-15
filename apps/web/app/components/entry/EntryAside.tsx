@@ -59,6 +59,7 @@ export function EntryMenu({
         onCopyLink={link.copy}
         onDelete={onDelete}
         hitArea={hitArea}
+        deferred
       />
       {link.feedback}
     </div>
@@ -69,25 +70,31 @@ export function EntryMenu({
  * The ⋯'s column: the ⋯ over a 24px line (its centre on the row's first text
  * line, with the kind icon), with its 44px tap area (`hitArea`), at the row's
  * top right (the grid's first row, third column: `ENTRY_GRID`). Narrow
- * (32px), so the text gets the width.
+ * (32px), so the text gets the width. `-me-2` pulls it into the row's
+ * padding, so the ⋯'s dots sit as far from the right edge as the kind icon
+ * from the left (the button's own space would double the gap); `trailing`'s
+ * column gives the 8px back (`ms-2`), and the author's `RowEnd` moves with it
+ * (`-me-2`), so the avatar stays centred under the ⋯.
  */
-const ASIDE_CLASS = "col-start-3 row-start-1 flex w-8 shrink-0 justify-center";
+const ASIDE_CLASS = "col-start-3 row-start-1 -me-2 flex w-8 shrink-0 justify-center";
 
 /**
  * A row's right-hand parts, the same in both looks of `TimelineEntryRow`
  * and on the pass logs, in a row laid out by `ENTRY_GRID`: the ⋯ menu
  * (`EntryMenu`, with a 44px tap area) at its top right, and the author's
- * avatar at its bottom right (`RowEnd`, as on the Planner's cards), on a line
- * of its own under the text and the ⋯. `plain` (easy mode, away from the
- * timeline): the avatar isn't a filter ("By <name>" to a screen reader), so
- * a tap on it opens the row.
+ * avatar at its bottom right (`RowEnd`, as on the Planner's cards), under the
+ * ⋯ in its column, beside the text (which spans both rows: `AUTHOR_SPAN`).
+ * `plain` (easy mode, away from the timeline): the avatar isn't a filter
+ * ("By <name>" to a screen reader), so a tap on it opens the row. With no
+ * `author` (the timeline's avatars hidden), there's no avatar and no line
+ * for it.
  */
 export function EntryAside({
   author,
   plain,
   ...menu
 }: Omit<EntryMenuProps, "hitArea"> & {
-  author: { userId: string; name: string; image?: string | null };
+  author?: { userId: string; name: string; image?: string | null };
   plain?: boolean;
 }) {
   const t = useText(entries);
@@ -96,21 +103,23 @@ export function EntryAside({
       <div className={ASIDE_CLASS} data-entry-aside="">
         <EntryMenu {...menu} hitArea />
       </div>
-      <RowEnd
-        className="col-start-2 col-end-[-1] row-start-2"
-        author={
-          plain ? (
-            <AuthorCircle
-              userId={author.userId}
-              name={author.name}
-              image={author.image}
-              label={t("row.by", { name: author.name })}
-            />
-          ) : (
-            <AuthorFilterLink userId={author.userId} name={author.name} image={author.image} circle />
-          )
-        }
-      />
+      {author && (
+        <RowEnd
+          className="col-start-3 col-end-[-1] row-start-2 -me-2 self-end"
+          author={
+            plain ? (
+              <AuthorCircle
+                userId={author.userId}
+                name={author.name}
+                image={author.image}
+                label={t("row.by", { name: author.name })}
+              />
+            ) : (
+              <AuthorFilterLink userId={author.userId} name={author.name} image={author.image} circle />
+            )
+          }
+        />
+      )}
     </>
   );
 }

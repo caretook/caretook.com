@@ -24,7 +24,7 @@ import { EntryOpenTarget } from "./EntryOpenTarget";
 import { FilesMark } from "./FilesMark";
 import { LiveDot } from "./LiveDot";
 import { OpenTodosMark } from "./OpenTodosMark";
-import { CONDENSED_LINE, ENTRY_COLUMNS, ENTRY_GRID } from "./layout";
+import { AUTHOR_SPAN, CONDENSED_LINE, ENTRY_COLUMNS, ENTRY_GRID } from "./layout";
 import type { ParsedSearch } from "@caretook/data/domain";
 
 /** What an entry's display shows and does, in either look (`TimelineEntryRow`). */
@@ -58,6 +58,8 @@ export type EntryViewProps = {
   search?: ParsedSearch;
   /** Easy mode: the kind icon and the author aren't filters. */
   easy?: boolean;
+  /** The timeline's author avatars off (its view menu): no avatar, and no line left for it. */
+  authorHidden?: boolean;
   /**
    * Away from the timeline (search, a provider's or todo's links): the kind
    * icon and the author aren't filters (they'd point at the timeline's), and
@@ -120,7 +122,7 @@ export type EntryLook = "full" | "condensed";
  */
 const LOOK_CLASS: Record<EntryLook, string> = {
   full: "rounded-box border-base-300 bg-base-100 gap-x-3 border p-3 shadow-sm",
-  condensed: "gap-x-2.5 px-3 py-2",
+  condensed: "gap-x-2.5 px-3 py-2.5",
 };
 
 /**
@@ -129,7 +131,7 @@ const LOOK_CLASS: Record<EntryLook, string> = {
  * the text gets the width; the day over it `elsewhere`), then `EntryAside`:
  * the ⋯ menu (Copy link for every role) at the top right and the author's
  * avatar (a filter) at the bottom right, under the text, the same in both
- * looks (`ENTRY_GRID`). `look` is the timeline's view:
+ * looks (`ENTRY_GRID`; none with `authorHidden`). `look` is the timeline's view:
  * Full spaces entries apart and shows all the text (a note's or event's
  * formatted, from `richText`); Condensed (the default, off the timeline too)
  * sits closer, clamps the text to two lines, with "More", and centres the
@@ -158,6 +160,7 @@ export const TimelineEntryRow = memo(function TimelineEntryRow({
   richText,
   search,
   easy,
+  authorHidden,
   elsewhere,
   openTodos,
   files,
@@ -198,16 +201,22 @@ export const TimelineEntryRow = memo(function TimelineEntryRow({
         people={people}
         richText={full ? richText : undefined}
         search={search}
-        className={`${full ? "space-y-0.5" : ""} ${cancelled ? CANCELLED_TEXT : ""}`}
+        className={`${full ? "space-y-0.5" : ""} ${authorHidden ? "" : AUTHOR_SPAN} ${cancelled ? CANCELLED_TEXT : ""}`}
         aside={
           <>
             {liveLabel && <LiveDot label={liveLabel} />}
             <EntryTime entry={entry} elsewhere={elsewhere} />
           </>
         }
+        underLead={
+          otherZone && (
+            <p className="text-faint text-xs" data-other-zone="">
+              {otherZone}
+            </p>
+          )
+        }
         footer={
           <>
-            {otherZone && <p className="text-faint text-xs">{otherZone}</p>}
             {cancelled && <CancelledBadge label={cancelled} />}
             {entry.via && (
               <p className="inline-block">
@@ -228,12 +237,12 @@ export const TimelineEntryRow = memo(function TimelineEntryRow({
         cancel={cancel}
         onRemind={onRemind}
         onDelete={onDelete}
-        author={{ userId: entry.createdBy, name: authorName, image: authorImage }}
+        author={authorHidden ? undefined : { userId: entry.createdBy, name: authorName, image: authorImage }}
         plain={plain}
       />
       {trailing && (
         <div
-          className={`relative z-10 col-start-4 row-start-1 flex shrink-0 items-center gap-1 ${full ? "self-center" : CONDENSED_LINE}`}
+          className={`relative z-10 col-start-4 row-start-1 ms-2 flex shrink-0 items-center gap-1 ${full ? "self-center" : CONDENSED_LINE}`}
           data-entry-trailing=""
         >
           {trailing}

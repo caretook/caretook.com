@@ -164,6 +164,7 @@ export default {
         saved: "Guardado en este dispositivo. Se subirá cuando vuelvas a tener conexión.",
         remove: "Quitar",
         removeLabel: "Quitar {{name}}",
+        refusedFile: "{{name}}: {{reason}}",
         refused: {
           groupFull: "No se subió: el almacenamiento de este grupo de cuidado está lleno.",
           personFull: "No se subió: ya usaste todo tu almacenamiento.",

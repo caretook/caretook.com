@@ -1,7 +1,6 @@
-import { Link2 } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { entries } from "@caretook/data/i18n";
-import { Badge, Button, Field, IconButton, useShowModal } from "~/components/ui";
+import { Badge, Button, Field, useShowModal } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 
 /**
@@ -10,7 +9,7 @@ import { useText } from "~/lib/i18n/useText";
  * under the nearest positioned box) or, where the clipboard fails (no
  * permission, an insecure page), opens a dialog with the link to copy by
  * hand. Copying never navigates, so the timeline's scroll is untouched.
- * `CopyLinkButton` (day headers) and an entry's ⋯ Copy link use it.
+ * An entry's ⋯ Copy link uses it.
  */
 export function useCopyLink(path: string) {
   const t = useText(entries);
@@ -76,29 +75,4 @@ export function useCopyLink(path: string) {
   );
 
   return { copy, feedback };
-}
-
-/**
- * A small link button that copies an absolute link to `path` and says so
- * (`useCopyLink`): a day header's. It sits above a row's stretched open
- * target (`relative z-10`).
- */
-export function CopyLinkButton({
-  path,
-  label,
-  className = "",
-}: {
-  /** The page to link to, as `appUrls` builds it. */
-  path: string;
-  /** The button's accessible name: "Copy link to Today". */
-  label: string;
-  className?: string;
-}) {
-  const { copy, feedback } = useCopyLink(path);
-  return (
-    <div className={`relative z-10 shrink-0 ${className}`} data-copy-link="">
-      <IconButton label={label} icon={Link2} onPress={copy} />
-      {feedback}
-    </div>
-  );
 }

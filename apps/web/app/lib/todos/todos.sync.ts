@@ -349,10 +349,10 @@ const contentColumns = (content: Omit<TodoContent, "doneAt" | "doneBy">) => ({
 // the local copy as todoService checks them, so a refused upload is never
 // queued. The device doesn't roll a parent up yet: the server does.
 
-const badParent = refuse("Choose a todo in this care group that can have subtasks", [
+const badParent = refuse("Choose a todo in this care group that can have steps", [
   { ...BAD_PARENT_ISSUE },
 ]);
-const repeatWithSubtasks = refuse("A subtask, or a todo with subtasks, can't repeat", [
+const repeatWithSubtasks = refuse("A step, or a todo with steps, can't repeat", [
   { ...REPEAT_WITH_SUBTASKS_ISSUE },
 ]);
 /** `todos:dueAfterParent`: an edit moving a subtask's due day past its parent's (`isDueAfterParent`). */
