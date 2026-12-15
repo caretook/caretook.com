@@ -167,7 +167,7 @@ describe("a note in one tap", () => {
     await userEvent.click(await found(MENU));
     await waitUntil(() => document.querySelectorAll("[role=menuitem]").length > 0, "the ⋯ menu");
     expect([...document.querySelectorAll("[role=menuitem]")].map((m) => m.textContent.trim())).toEqual([
-      "Add people",
+      "Manage people",
     ]);
     await userEvent.keyboard("{Escape}");
     await waitUntil(() => !document.querySelector("[role=menu]"), "the ⋯ menu, closed");
