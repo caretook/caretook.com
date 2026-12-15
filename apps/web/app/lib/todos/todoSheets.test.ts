@@ -50,6 +50,8 @@ describe("todo sheet guards", () => {
     expect(listSearch("?tag=t1&providerId=p&who=mine")).toBe("?who=mine&tag=t1");
     // So is the view.
     expect(listSearch("?subtasks=own&providerId=p&who=mine")).toBe("?who=mine&subtasks=own");
+    // And the status: Done only stays under a sheet.
+    expect(listSearch("?status=done&providerId=p")).toBe("?status=done");
     const url = (path: string) => new URL(`http://x${path}`);
     expect(onlyTodoSheetChanged(G, url(LIST), url(`${LIST}/new`))).toBe(true);
     expect(onlyTodoSheetChanged(G, url(`${LIST}/t1/edit`), url(LIST))).toBe(true);
