@@ -3479,16 +3479,22 @@ const symptomAnchors = (tokens: readonly Token[], context: QuickEntryContext, ot
 /** Words a sentence of its own opens with that no symptom does: "I". */
 const NO_SENTENCE_START = new Set(["i"]);
 
+/** Words saying a symptom was absent, kept with the log before it: "took metformin without Nausea". */
+const ABSENT_WORDS = new Set(["without", "minus", "sans", "free", "deny", "denies", "denied", "denying"]);
+
 /**
  * Where each symptom said as a sentence of its own begins, after a log said
  * whole with nothing between them, as dictation writes it ("I just gave Mom
  * her Tylenol Vomited at 6:45 a.m.", "She had a headache this morning Nausea
  * with sweating"): at a capitalised word that opens a symptom (a symptom
  * word, an incident or a catalog name), not after a small or linking word
- * ("for Headache", "no Pain"). The words from the nearest earlier anchor in
- * `others` (else the line's start) to it must read as a dose, vital, Med time
- * or symptom, and the words from it to the next anchor as a symptom. A
- * lower-case word is no sentence's start: typed run-ons stay as they read.
+ * ("for Headache", "no Pain", "without Nausea", "denies Nausea"). The words
+ * from the nearest earlier anchor in `others` (else the line's start) to it
+ * must read as a dose, vital, Med time or symptom, and the words from it to
+ * the next anchor as a symptom. Capitalised words just before it the log's
+ * reading leaves in a note ("gave metformin Chest Pain") open the symptom:
+ * the cut moves to the first of them, or there's none. A lower-case word is
+ * no sentence's start: typed run-ons stay as they read.
  */
 const sentenceSymptomAnchors = (
   tokens: readonly Token[],
@@ -3514,6 +3520,7 @@ const sentenceSymptomAnchors = (
     REASON_WORDS.has(w) ||
     PHRASE_ENDS.has(w) ||
     isNegating(w) ||
+    ABSENT_WORDS.has(w) ||
     w === "due";
   const reads = (from: number, to: number) =>
     best(
@@ -3525,17 +3532,26 @@ const sentenceSymptomAnchors = (
         context,
         null,
       ).part,
-    ).actions[0]?.type;
+    ).actions[0];
+  const LOGS = new Set(["logDose", "logVital", "givePass", "logSymptom"]);
+  /** Whether a cut at `at` parts a whole log from a symptom; `bare` asks the log for no note. */
+  const parts = (before: number, at: number, next: number, bare: boolean) => {
+    if (linking(word(at - 1))) return false;
+    const head = reads(before, at);
+    if (!head || !LOGS.has(head.type) || (bare && "note" in head && head.note)) return false;
+    return reads(at, next)?.type === "logSymptom";
+  };
   const cuts: number[] = [];
   for (let k = 1; k < tokens.length; k++) {
-    if (NO_SENTENCE_START.has(word(k)) || !capitalised(k) || linking(word(k - 1)) || !opensSymptom(k))
-      continue;
+    if (NO_SENTENCE_START.has(word(k)) || !capitalised(k) || !opensSymptom(k)) continue;
     const before = Math.max(0, ...others.filter((a) => a < k), ...cuts);
     const next = Math.min(tokens.length, ...others.filter((a) => a > k));
-    const head = reads(before, k);
-    if (head !== "logDose" && head !== "logVital" && head !== "givePass" && head !== "logSymptom") continue;
-    if (reads(k, next) !== "logSymptom") continue;
-    cuts.push(k);
+    // The capitalised words just before: the log's own ("her Tylenol"), else the symptom's ("Chest Pain").
+    let first = k;
+    while (first - 1 > before && capitalised(first - 1) && !NO_SENTENCE_START.has(word(first - 1))) first--;
+    const at = first === k || parts(before, k, next, true) ? k : first;
+    if (!parts(before, at, next, at < k)) continue;
+    cuts.push(at);
   }
   return cuts;
 };
