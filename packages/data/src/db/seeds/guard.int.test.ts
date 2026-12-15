@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { verifyPassword } from "better-auth/crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -19,10 +20,13 @@ import { BASICS_GROUP_ID } from "./basicsGroup";
 import { SUPPORT_EMAIL } from "./staff";
 import { ONBOARDING_EMAIL } from "./onboardingUser";
 import { isError } from "../../errors";
+import { SYSTEM_USER } from "../../constants";
 import { DEV_SEED_PASSWORD } from "./guard";
 
 // The seed guard, through seed() itself against the test
 // database: each refusal returns before anything is written.
+
+const strayAudits = { createdBy: SYSTEM_USER.id, updatedBy: SYSTEM_USER.id };
 
 const seededAdmin = () => getDb().select().from(userSchema).where(eq(userSchema.email, "admin@example.com"));
 
@@ -116,11 +120,24 @@ describe("seed", () => {
       vi.stubEnv("SEED_USER_PASSWORD", DEV_SEED_PASSWORD);
       await users.seed();
       await accounts.seed();
+      // A seeded-domain account whose password Better Auth can't read, as other test files leave
+      // ("not-a-hash"): the rotation gives it the new hash rather than failing the seed.
+      const [stray] = await db
+        .insert(userSchema)
+        .values({ email: `stray-${randomUUID().slice(0, 8)}@example.com`, name: "Stray", ...strayAudits })
+        .returning({ id: userSchema.id });
+      await db.insert(accountSchema).values({
+        userId: stray!.id,
+        providerId: "credential",
+        accountId: stray!.id,
+        password: "not-a-hash",
+      });
       demoEnv();
       await mark("demo");
 
       const res = await seed();
-      expect(isError(res)).toBe(false);
+      // The error itself on failure, not just "true": its code and cause name the failing step.
+      expect(isError(res) ? res : null).toBeNull();
 
       const groups = await db
         .select({ id: careGroupSchema.id })
@@ -153,6 +170,13 @@ describe("seed", () => {
         expect(await verifyPassword({ hash: password!, password: DEV_SEED_PASSWORD })).toBe(false);
         expect(await verifyPassword({ hash: password!, password: SECRET })).toBe(true);
       }
-    });
+      const [strayAccount] = await db
+        .select({ password: accountSchema.password })
+        .from(accountSchema)
+        .where(eq(accountSchema.userId, stray!.id));
+      expect(await verifyPassword({ hash: strayAccount!.password!, password: SECRET })).toBe(true);
+      await db.delete(accountSchema).where(eq(accountSchema.userId, stray!.id));
+      await db.delete(userSchema).where(eq(userSchema.id, stray!.id));
+    }, 60_000);
   });
 });

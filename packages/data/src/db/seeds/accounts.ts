@@ -89,7 +89,9 @@ export const rotateStagingPasswords = async ({
   const current = new Map<string, Promise<boolean>>();
   const isCurrent = (stored: string) => {
     let ok = current.get(stored);
-    if (!ok) current.set(stored, (ok = verifyPassword({ hash: stored, password })));
+    // A hash Better Auth can't read ("Invalid password hash") isn't current: it gets the new one
+    // rather than failing the whole seed.
+    if (!ok) current.set(stored, (ok = verifyPassword({ hash: stored, password }).catch(() => false)));
     return ok;
   };
   let hash: string | undefined;
