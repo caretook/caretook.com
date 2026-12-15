@@ -342,7 +342,7 @@ const correctAt = (
   // A sure one may take back the sentence before ("Her pain is a 5. Pardon me, an 8."), a maybe only its own.
   const reach = Math.max(chunkStart, sentenceStart(text, markerStart, marker.strength === "sure" ? 1 : 0));
   const before = words.slice(0, i).filter((w) => w.start >= reach);
-  let j = i + marker.words.length;
+  const j = i + marker.words.length;
   const breakAt = /[;\n]/.exec(text.slice(words[j - 1]!.end));
   const end = breakAt ? words[j - 1]!.end + breakAt.index : text.length;
   const after = words.slice(j).filter((w) => w.end <= end);
