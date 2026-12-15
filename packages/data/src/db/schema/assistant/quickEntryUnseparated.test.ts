@@ -417,6 +417,13 @@ describe("two dictated things with nothing between them", () => {
     "took metformin free of Nausea",
     "took metformin denies Nausea",
     "gave metformin denied Nausea",
+    "gave metformin without any Nausea",
+    "gave metformin with no more Nausea",
+    "gave metformin to prevent Nausea",
+    "gave metformin for Nausea",
+    "gave metformin against Nausea",
+    "took metformin Without Nausea",
+    "took metformin Without Chest Pain",
     // Words after it may take it back.
     "gave tylenol Tingling in the right arm, um, no, the right leg",
   ])("%s logs no symptom", (line) => {
@@ -440,5 +447,41 @@ describe("two dictated things with nothing between them", () => {
     expect(parts.map((p) => p.text)).toEqual(["gave metformin", symptom]);
     expect(action(parts[0]!.readings[0]!)).toMatchObject({ type: "logDose", medicationId: MET, note: null });
     expect(action(parts[1]!.readings[0]!)).toMatchObject({ type: "logSymptom", name: symptom });
+  });
+  test("a medication's name is never a symptom's first word", () => {
+    expect(
+      parse("gave metformin Lisinopril Bad Headache 7").filter((p) => p.readings[0]!.kind === "symptom"),
+    ).toEqual([]);
+  });
+
+  // A verb said after a medication its own verb already took opens the next dose.
+  test.each([
+    ["gave metformin refused lisinopril", "refused"],
+    ["gave metformin skipped lisinopril", "skipped"],
+    ["gave metformin held lisinopril", "skipped"],
+    ["took metformin declined lisinopril", "refused"],
+    ["refused metformin given lisinopril", "given"],
+  ])("%s is two doses, each its own status", (line, status) => {
+    const [first, second, ...rest] = parse(line);
+    expect(rest).toEqual([]);
+    const before = line.split(" ")[0] === "refused" ? "refused" : "given";
+    expect(action(first!.readings[0]!)).toMatchObject({
+      type: "logDose",
+      medicationId: MET,
+      status: before,
+      note: null,
+    });
+    expect(action(second!.readings[0]!)).toMatchObject({
+      type: "logDose",
+      medicationId: LIS,
+      status,
+      note: null,
+    });
+  });
+
+  test("a said-after verb with no medication after it stays with the finished dose", () => {
+    const doses = parse("gave metformin skipped Nausea").filter((p) => p.readings[0]!.kind !== "symptom");
+    expect(doses.map((p) => p.text)).toEqual(["gave metformin skipped"]);
+    expect(action(doses[0]!.readings[0]!)).toMatchObject({ type: "logDose", medicationId: MET });
   });
 });
