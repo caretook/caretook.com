@@ -671,6 +671,9 @@ describe("a skipped or refused dose carries only where the words say so", () => 
     ["Gave metformin. The lisinopril she said no to", [MET, "given"], [LIS, "refused"]],
     ["Gave metformin. She didn't want the lisinopril", [MET, "given"], [LIS, "refused"]],
     ["Gave metformin. Held the lisinopril", [MET, "given"], [LIS, "skipped"]],
+    // Not wanting something else refuses no medication.
+    ["d: she didn't want breakfast but took metformin", [MET, "given"]],
+    ["She didn't want breakfast but took metformin", [MET, "given"]],
     ["Gave metformin. So no lisinopril for Mom", [MET, "given"]],
     ["Gave metformin. Lisinopril too", [MET, "given"], [LIS, "given"]],
   ])("%s", (line, ...expected) => {
