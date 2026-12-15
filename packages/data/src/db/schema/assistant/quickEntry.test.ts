@@ -1480,13 +1480,58 @@ describe("symptoms", () => {
     ["headache 5 out of 10", "Headache", 5, null],
     ["6/10 pain in left knee", "Pain", 6, "left knee"],
     ["c/o back pain 8", "Back pain", 8, null],
-    ["dizzy", "Dizzy", null, null],
-    ["feeling nauseous", "Nauseous", null, null],
+    ["dizzy", "Dizziness", null, null],
+    ["feeling nauseous", "Nausea", null, null],
     ["dizzy when standing", "Dizzy when standing", null, null],
   ])("%s", (line, name, severity, note) => {
     const r = top(line);
     expect(r.kind).toBe("symptom");
     expect(action(r)).toMatchObject({ type: "logSymptom", name, severity, note });
+  });
+
+  describe("a symptom is named by its own words alone", () => {
+    test.each([
+      // Who it is about, a copula and the rating's words stay out of the name.
+      ["Her fatigue is an 8 out of 10", "Fatigue", 8],
+      ["She tells me the pain is a 7.", "Pain", 7],
+      ["Last night her cramps were 8 out of 10.", "Cramps", 8],
+      ["He rates his headache 5 out of 10.", "Headache", 5],
+      // A symptom's word said as how the person is takes the symptom's name.
+      ["Client is coughing.", "Cough", null],
+      ["Mom's nauseous.", "Nausea", null],
+      ["She's got a cough.", "Cough", null],
+      ["pt dizzy", "Dizziness", null],
+      ["My wife is short of breath.", "Shortness of breath", null],
+      ["swelling noted", "Swelling", null],
+      // Stays as today: the place stays in the name, and a word alone is the symptom.
+      ["chest pain 6", "Chest pain", 6],
+      ["pain in left knee 4", "Pain in left knee", 4],
+      ["headache", "Headache", null],
+      ["itchy scalp", "Itchy scalp", null],
+      // "PT" in capitals is physical therapy, not the patient.
+      ["PT pain 5", "PT pain", 5],
+    ])("%s", (line, name, severity) => {
+      expect(parse(line)).toHaveLength(1);
+      const r = top(line);
+      expect(r.kind).toBe("symptom");
+      expect(action(r)).toEqual({ type: "logSymptom", name, severity, note: null, occurredAt: when(r) });
+    });
+
+    test("a symptom after a held dose is named alone", () => {
+      const [dose, symptom] = parse("Lisinopril held, patient dizzy.");
+      expect(action(dose!.readings[0]!)).toMatchObject({
+        type: "logDose",
+        medicationId: LIS,
+        status: "skipped",
+      });
+      expect(symptom!.readings[0]!.kind).toBe("symptom");
+      expect(action(symptom!.readings[0]!)).toMatchObject({ name: "Dizziness", severity: null, note: null });
+    });
+
+    test("a subject with a plain note stays a note", () => {
+      for (const line of ["mom is doing well", "dad got home", "She's had a rough night"])
+        expect(top(line).kind).toBe("note");
+    });
   });
 
   describe("the group's catalog (symptom-catalog)", () => {
@@ -1560,7 +1605,7 @@ describe("symptoms", () => {
 
     test.each([
       ["Dizziness, 3 out of 10", "Dizziness", 3],
-      ["tired, 8 out 10", "Tired", 8],
+      ["tired, 8 out 10", "Fatigue", 8],
       ["Swollen fingers, 6 of 10", "Swollen fingers", 6],
       ["neck pain and I would say 6/10", "Neck pain", 6],
       ["headache and it's a 7", "Headache", 7],
@@ -1804,7 +1849,7 @@ describe("the user's lines (B-220)", () => {
     ["went to the ER at Riverside", { kind: "note", occurredAt: NOW.toISOString() }],
     ["urgent care", { kind: "note", occurredAt: NOW.toISOString() }],
     // A past-only kind reads a bare weekday back.
-    ["dizzy monday", { kind: "symptom", name: "Dizzy", occurredAt: at("2026-11-16T16:00:00Z") }],
+    ["dizzy monday", { kind: "symptom", name: "Dizziness", occurredAt: at("2026-11-16T16:00:00Z") }],
     // A note is past-only: a time ahead makes it a todo, due that day (and time).
     ["call the pharmacy tomorrow", todo("Call the pharmacy", "2026-11-20")],
     ["call the pharmacy tomorrow 3pm", todo("Call the pharmacy", "2026-11-20", "15:00")],
@@ -2955,7 +3000,7 @@ describe("a line that corrects itself", () => {
       [{ medicationId: MET, status: "refused", at: at("2026-11-19T06:00:00Z") }],
     ],
     ["pain 6 at 7am, scratch that, 6am", [{ symptom: "Pain", severity: 6, at: at("2026-11-19T14:00:00Z") }]],
-    ["tired 5 make that 6", [{ symptom: "Tired", severity: 6, at: now }]],
+    ["tired 5 make that 6", [{ symptom: "Fatigue", severity: 6, at: now }]],
     // Manners and a symptom said absent correct nothing.
     ["so sorry all, pain 4", [{ kind: "note" }, { symptom: "Pain", severity: 4, at: now }]],
     ["pain 4, no appetite", [{ symptom: "Pain", severity: 4, at: now }, { kind: "note" }]],
