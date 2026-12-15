@@ -1504,6 +1504,21 @@ const INTENT_LEADS = new Set([
 const INTENT_WORDS = new Set(["gonna", "wanna"]);
 /** Words that say a dose went down only after its name alone: "metformin done", not "metformin refill done". */
 const DONE_WORDS = new Set(["done"]);
+/** Words that say, without a giving verb, that a dose went down: "had her metformin", "got lisinopril". */
+const GIVEN_WORDS = new Set(["had", "got"]);
+/** Words before "in" that say a dose went down: "lisinopril is in", "metformin went in". */
+const GIVEN_BEFORE_IN = new Set(["is", "was", "went", "are", "were"]);
+/**
+ * Whether a part's free words say a dose went down without a giving verb
+ * ("mom had her metformin", "lisinopril is in"), and nothing negates them.
+ */
+const saysGiven = (tokens: readonly Token[], free: readonly number[]) =>
+  !free.some((i) => isNegating(tokens[i]!.w)) &&
+  free.some(
+    (i) =>
+      GIVEN_WORDS.has(tokens[i]!.w) ||
+      (tokens[i]!.w === "in" && free.includes(i - 1) && GIVEN_BEFORE_IN.has(tokens[i - 1]!.w)),
+  );
 /** Words that open a question ("is metformin done?"), which never says a dose went down. */
 const QUESTION_OPENERS = new Set("is was are were has have had did does do".split(" "));
 /** Whether the words ask rather than tell: a trailing "?" or a question's opening word. */
@@ -1633,7 +1648,10 @@ const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
   if (doneOnly && (!nameOnly || futureWarning(s.time.past.at, s.context).length)) return [];
   // Only a carried "given" can be negated, and only over a bare name ("no lisinopril side effects" is a note).
   if (carriedNegation && (!nameOnly || (s.previousDose ?? (forced ? "given" : null)) !== "given")) return [];
-  const inherited = carriedNegation ? "skipped" : (status ?? s.previousDose);
+  // A skipped or refused before carries over a list ("refused lisinopril and metformin"), never over a
+  // part with its own words for given ("held metformin + mom had her lisinopril").
+  const carried = s.previousDose !== "given" && saysGiven(s.tokens, s.free) ? null : s.previousDose;
+  const inherited = carriedNegation ? "skipped" : (status ?? carried);
   if (!inherited && !forced && !nameOnly) return [];
   for (const i of [...verbUsed, ...amountUsed, ...matches[0]!.used, ...typedUsed(0)]) s.claimed.add(i);
   const at = s.time.past.at;
@@ -1650,17 +1668,7 @@ const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
       PRONOUNS,
     );
     const note = meaningful(s.tokens, noteIdx, DOSE_FILLER) ? truncate(rawOf(s.tokens, noteIdx), 500) : null;
-    const base = negated
-      ? 0.85
-      : carriedNegation
-        ? 0.75
-        : status
-          ? 0.9
-          : s.previousDose
-            ? 0.8
-            : forced
-              ? 0.9
-              : 0.6;
+    const base = negated ? 0.85 : carriedNegation ? 0.75 : status ? 0.9 : carried ? 0.8 : forced ? 0.9 : 0.6;
     const confidence = (forced ? 1 : inClause ? CLAUSE_DOSE : base * m.score) - rank * 0.01;
     const doseOf = (recorded: string | null, score: number, warnings: QuickEntryWarning[]) =>
       reading(
@@ -3535,9 +3543,21 @@ const keepsLogs = (whole: readonly QuickEntryPart[], run: readonly QuickEntryPar
   return whole.length === run.length && a.length === b.length && a.every((e, i) => e === b[i]);
 };
 
+/** Words that say a sentence is the same again: "refused metformin; also lisinopril", "same for lisinopril". */
+const SAME_AGAIN = /(?<![\p{L}\p{N}])(?:also|too|either|as well|same (?:for|with))(?![\p{L}\p{N}])/iu;
+
+/**
+ * The dose state a sentence (`chunk`) takes from the one before, past a
+ * semicolon, a new line or a full stop: a given one; a skipped or refused one
+ * only when the sentence says it's the same again ("also", "too"). Else a
+ * medication named after it ("mom refused lisinopril; metformin") reads as given.
+ */
+const passedOn = (dose: DoseStatus | null, chunk: string) =>
+  dose === "given" || SAME_AGAIN.test(chunk) ? dose : null;
+
 /**
  * Read a quick-entry line. Each hard chunk is read a sentence at a time, the
- * dose state carried as from chunk to chunk. A sentence that may join the run
+ * dose state carried from sentence to sentence (`passedOn`). A sentence that may join the run
  * before it (`mayJoin`) is read with it when that keeps what each logs
  * (`keepsLogs`): a story stays one note, and "Metformin given. With food."
  * one dose. A story's note goes on into a next sentence's leading note. Else
@@ -3580,7 +3600,8 @@ export const parseQuickEntry = (text: string, context: QuickEntryContext): Quick
     };
     for (const s of sentences) {
       if (!s.candidates.length) continue;
-      const read = readChunk(s, context, previousDose);
+      const into = passedOn(previousDose, s.chunk);
+      const read = readChunk(s, context, into);
       const group = groups.at(-1);
       const end = s.at + s.chunk.length;
       if (group && !group.story && takesBack(s, read.parts)) {
@@ -3619,7 +3640,7 @@ export const parseQuickEntry = (text: string, context: QuickEntryContext): Quick
         previousDose = read.dose;
         continue;
       }
-      groups.push({ from: s.at, dose: previousDose, parts: read.parts });
+      groups.push({ from: s.at, dose: into, parts: read.parts });
       previousDose = read.dose;
     }
     parts.push(...groups.flatMap(settle));

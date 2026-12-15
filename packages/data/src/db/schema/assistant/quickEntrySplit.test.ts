@@ -640,3 +640,26 @@ describe("wave 129 review, round 5", () => {
     expect(doses("Will give metformin")).toEqual([]);
   });
 });
+
+describe("a skipped or refused dose carries only where the words say so", () => {
+  const doses = (line: string) =>
+    parse(line).flatMap((p) =>
+      p.readings[0]!.actions.flatMap((a) => (a.type === "logDose" ? [[a.medicationId, a.status]] : [])),
+    );
+
+  test.each([
+    // Past a semicolon, a new line or a full stop, the next medication reads as given.
+    ["mom refused lisinopril; It was 2 tabs of metformin for mom", [LIS, "refused"], [MET, "given"]],
+    ["Metformin was not given because she did not eat; Lisinopril is in", [MET, "skipped"], [LIS, "given"]],
+    ["metformin held\nlisinopril", [MET, "skipped"], [LIS, "given"]],
+    ["Metformin missed. Lisinopril", [MET, "skipped"], [LIS, "given"]],
+    // Unless the next says it's the same again.
+    ["refused metformin; also lisinopril", [MET, "refused"], [LIS, "refused"]],
+    // Within a chunk, a list under one verb carries; a piece with its own words for given doesn't.
+    ["refused lisinopril and metformin", [LIS, "refused"], [MET, "refused"]],
+    ["held metformin + mom had her lisinopril this morning", [MET, "skipped"], [LIS, "given"]],
+    ["held metformin, lisinopril is in", [MET, "skipped"], [LIS, "given"]],
+  ])("%s", (line, ...expected) => {
+    expect(doses(line)).toEqual(expected);
+  });
+});
