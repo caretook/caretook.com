@@ -655,6 +655,13 @@ describe("a skipped or refused dose carries only where the words say so", () => 
     ["Metformin missed. Lisinopril", [MET, "skipped"], [LIS, "given"]],
     // Unless the next says it's the same again.
     ["refused metformin; also lisinopril", [MET, "refused"], [LIS, "refused"]],
+    // Or it goes on with a list's conjunction.
+    ["refused metformin\nand lisinopril", [MET, "refused"], [LIS, "refused"]],
+    ["Refused metformin. And lisinopril.", [MET, "refused"], [LIS, "refused"]],
+    ["held metformin\n& lisinopril", [MET, "skipped"], [LIS, "skipped"]],
+    ["held metformin; plus lisinopril", [MET, "skipped"], [LIS, "skipped"]],
+    // A clause after the conjunction is its own: no refused lisinopril.
+    ["Refused metformin. and that's her lisinopril all finished", [MET, "refused"]],
     // Within a chunk, a list under one verb carries; a piece with its own words for given doesn't.
     ["refused lisinopril and metformin", [LIS, "refused"], [MET, "refused"]],
     ["held metformin + mom had her lisinopril this morning", [MET, "skipped"], [LIS, "given"]],
@@ -757,6 +764,16 @@ describe("the day and time carried between sentences", () => {
     ["Gave metformin at 8am. At 6am.", [[MET, now], ["note"]]],
   ])("a sentence that is only a time sets the time of a dose that had none: %s", (line, expected) => {
     expect(entries(line)).toEqual(expected);
+  });
+
+  test.each([
+    ["Gave metformin. At 6am.", 0, sixAm],
+    ["gave metformin on Mon. Lisinopril too", 1, monday],
+  ])("%s: the dose's note alternative has its whole text and time", (line, index, at) => {
+    const part = parse(line, withDonepezil)[index]!;
+    const note = part.readings.find((r) => r.kind === "note")!;
+    expect(noteText(note)).toBe(part.text);
+    expect(action(note)).toMatchObject({ occurredAt: at });
   });
 
   test("'N hundred hours' after a verb a span of time follows is how long, not when", () => {
