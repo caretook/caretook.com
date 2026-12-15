@@ -2827,3 +2827,35 @@ describe("doses nobody gave", () => {
     ]);
   });
 });
+
+describe("a line that corrects itself", () => {
+  const entries = (line: string) =>
+    parse(line).map((p) => {
+      const a = action(p.readings[0]!);
+      if (a.type === "logSymptom") return { symptom: a.name, severity: a.severity ?? null, at: a.occurredAt };
+      if (a.type === "logDose") return { medicationId: a.medicationId, status: a.status, at: a.occurredAt };
+      return { kind: p.readings[0]!.kind };
+    });
+  const now = NOW.toISOString();
+
+  test.each([
+    ["cough is 3 no sorry 4 outta 10", [{ symptom: "Cough", severity: 4, at: now }]],
+    ["pain 5/10, sorry 3/10", [{ symptom: "Pain", severity: 3, at: now }]],
+    ["Lisinopril given, sorry, NOT given", [{ medicationId: LIS, status: "skipped", at: now }]],
+    ["metformin taken, no, she refused it", [{ medicationId: MET, status: "refused", at: now }]],
+    [
+      "Metformin refused at 7:30, I mean 7:15",
+      [{ medicationId: MET, status: "refused", at: at("2026-11-19T15:15:00Z") }],
+    ],
+    ["lisinopril wait no metformin", [{ medicationId: MET, status: "given", at: now }]],
+    ["pain 6 at 7am, scratch that, 6am", [{ symptom: "Pain", severity: 6, at: at("2026-11-19T14:00:00Z") }]],
+    ["tired 5 make that 6", [{ symptom: "Tired", severity: 6, at: now }]],
+    // Manners and a symptom said absent correct nothing.
+    ["so sorry all, pain 4", [{ kind: "note" }, { symptom: "Pain", severity: 4, at: now }]],
+    ["pain 4, no appetite", [{ symptom: "Pain", severity: 4, at: now }, { kind: "note" }]],
+    // A correction with nothing of its kind before it isn't guessed at: the line is a note.
+    ["metformin given, I mean 7/10", [{ kind: "note" }]],
+  ])("%s", (line, expected) => {
+    expect(entries(line)).toEqual(expected);
+  });
+});
