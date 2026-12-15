@@ -4756,11 +4756,12 @@ const takenBackLater = (parts: readonly QuickEntryPart[], context: QuickEntryCon
   for (let i = 1; i < out.length; i++) {
     const later = best(out[i]!).actions[0];
     if (later?.type !== "logDose" || later.status === "given") continue;
-    const j = out.findLastIndex((p, k) => {
-      const a = best(p).actions[0];
-      return k < i && a?.type === "logDose" && a.medicationId === later.medicationId;
-    });
-    const given = j >= 0 && best(out[j]!).actions[0];
+    let j = i - 1;
+    for (; j >= 0; j--) {
+      const a = best(out[j]!).actions[0];
+      if (a?.type === "logDose" && a.medicationId === later.medicationId) break;
+    }
+    const given = j >= 0 ? best(out[j]!).actions[0] : undefined;
     if (given?.type !== "logDose" || given.status !== "given") continue;
     if (given.occurredAt !== later.occurredAt) {
       const day = (at: string) => localDate(at, context.timeZone);
