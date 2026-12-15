@@ -681,4 +681,33 @@ describe("chat and leftover words around a dose", () => {
   ])("%s reads as before", (line, expected) => {
     expect(entries(line)).toEqual(expected);
   });
+
+  // "ER" (the emergency room) and "PT" (physical therapy) say something: no chat or filler takes them.
+  test.each([
+    ["gave metformin before going to the ER", [[MET, "given", "1 tablet", "before going to the ER"]]],
+    ["gave metformin, took her to the ER after", [[MET, "given", "1 tablet", "took her to the ER after"]]],
+    [
+      "gave metformin, she is in the ER now",
+      [
+        [MET, "given", "1 tablet", null],
+        ["note", "she is in the ER now"],
+      ],
+    ],
+    [
+      "gave metformin, she is at PT now",
+      [
+        [MET, "given", "1 tablet", null],
+        ["note", "she is at PT now"],
+      ],
+    ],
+  ])("%s keeps its ER or PT", (line, expected) => {
+    expect(entries(line)).toEqual(expected);
+  });
+
+  test.each(["Metformin is done for this pt.", "Pt had her metformin."])(
+    "%s: pt is the patient, no note",
+    (line) => {
+      expect(entries(line)).toEqual([[MET, "given", "1 tablet", null]]);
+    },
+  );
 });

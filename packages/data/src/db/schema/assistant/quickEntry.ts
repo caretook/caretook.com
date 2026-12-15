@@ -2322,13 +2322,13 @@ const PLAN_DETAIL_WORDS = new Set(
 /**
  * Chat: words around a log that say nothing about the person's care: greetings, "ok bye", "lol", "poor
  * thing", "I'll tell you", the writer's own situation ("I'm in the car park"). A closed list, read as whole
- * words: any word not here may say something.
+ * words: any word not here may say something. Never a care abbreviation read in lowercase ("ER", "PT").
  */
 export const CHAT: readonly string[] = [
   ...["hi", "hiya", "hey", "heya", "hello", "howdy", "hi all", "hi everyone", "hey all", "hello all"],
   ...["hello team", "hi team", "hey team", "morning all", "good morning", "good afternoon", "good evening"],
   ...["evening all", "afternoon all", "hope everybody is well", "hope everyone is well", "hey its me"],
-  ...["lol", "lmao", "haha", "ha", "ugh", "um", "umm", "uh", "er", "phew", "whew", "oops", "fyi", "bye"],
+  ...["lol", "lmao", "haha", "ha", "ugh", "um", "umm", "uh", "phew", "whew", "oops", "fyi", "bye"],
   ...["ok bye", "okay bye", "bye for now", "thanks", "thank you", "thank goodness", "cheers", "xx", "xo"],
   ...["nothing exciting", "nothing else to report", "nothing more to report", "nothing to report"],
   ...["all good here", "all good", "easy peasy", "my bad", "my apologies", "so sorry all", "sorry all"],
@@ -2364,7 +2364,7 @@ const OPENERS = new Set(["ok", "okay", "k", "well", "right", "alright", "so", "o
 /**
  * Words that say nothing in a dose's leftover words: who gave or had it ("I", "mom's", "the client"),
  * articles, "of", "has been", "is", a form or route ("drops", "by mouth"), hedges ("just", "maybe"). A run
- * of only these, openers and chat is no note.
+ * of only these, openers and chat is no note. "pt", "Pt" are the patient; "PT" is physical therapy.
  */
 const NOTHING_SAID = new Set([
   ...DOSE_FILLER,
@@ -2395,7 +2395,8 @@ const NOTHING_SAID = new Set([
 ]);
 
 /** Whether a word says nothing in a dose's leftover words (`NOTHING_SAID`). */
-const saysNothingWord = (w: string) => NOTHING_SAID.has(withoutApostrophe(w)) || NOTHING_SAID.has(w);
+const saysNothingWord = ({ raw, w }: Token) =>
+  !/PT/.test(raw) && (NOTHING_SAID.has(withoutApostrophe(w)) || NOTHING_SAID.has(w));
 
 /** The words of `idx` that make a `CHAT` phrase, each phrase's words side by side. */
 const chatWords = (tokens: readonly Token[], idx: readonly number[]) => {
@@ -2430,7 +2431,7 @@ const sayingWords = (
   }
   const opener = (i: number) => OPENERS.has(word(i)) && /,$/.test(tokens[i]!.raw);
   return runs.flatMap((run) => {
-    if (run.every((i) => saysNothingWord(tokens[i]!.w) || OPENERS.has(word(i)))) return [];
+    if (run.every((i) => saysNothingWord(tokens[i]!) || OPENERS.has(word(i)))) return [];
     let k = 0;
     while (k < run.length && (leading.has(tokens[run[k]!]!.w) || opener(run[k]!))) k++;
     return run.slice(k);
