@@ -2720,7 +2720,8 @@ const parsePart = (
  * comma inside a number, "1,000"). A line that starts with `n:` or `e:` (or
  * "note", "add event") is one note or event, whatever it says. A todo keeps its "and" ("todo: pick
  * up milk and bread") up to the next comma, semicolon or line, and a repeat
- * its weekdays ("every mon, wed and fri").
+ * its weekdays ("every mon, wed and fri"), and an amount of time its "and"
+ * ("an hour and a half ago").
  */
 const SOFT_SPLIT = /\s*(?:\band\b|\bthen\b|&|\+)\s*/i;
 const SOFT_SPLIT_START = /^\s*(?:\band\b|\bthen\b|&|\+)\s*/i;
@@ -2731,6 +2732,12 @@ const DAY_LINK = String.raw`(?:\s*,\s*(?:(?:and|or)\s+|[&+]\s*)?|\s+(?:and|or)\s
 /** A repeat's weekday list: "every mon, wed and fri", "every other week on tue & thu". */
 const REPEAT_DAYS = new RegExp(
   String.raw`\b(?:every|weekly)\b(?:\s+(?:other|second|\d+|weeks?|on))*\s+${DAY_WORD}(?:${DAY_LINK}${DAY_WORD})+`,
+  "gi",
+);
+const SPAN_UNIT = String.raw`(?:hours?|hrs?|minutes?|mins?)`;
+/** An amount of time with "and" in it: "an hour and a half", "one and a half hours", "2 hours and 10 minutes". */
+const SPAN_AND = new RegExp(
+  String.raw`\b${SPAN_UNIT}\s+and\s+a\s+half\b|\b[\w.-]+\s+and\s+a\s+half\s+${SPAN_UNIT}\b|\b(?:hours?|hrs?)\s+and\s+(?:[\w-]+\s+){1,2}(?:minutes?|mins?)\b`,
   "gi",
 );
 /** What the splitter would split a weekday list on, hidden while it splits (private-use characters). */
@@ -2798,10 +2805,12 @@ const chunksOf = (text: string): { chunk: string; candidates: Candidate[] }[] =>
   const cue = kindCue(line)?.kind;
   if (cue === "note" || cue === "event" || keepsNewItemLine(line))
     return [{ chunk: line, candidates: [{ text: line, start: 0, end: line.length }] }];
-  return piecesOf(line.replace(REPEAT_DAYS, maskList), 0, /[;\n]/g).map(({ text: chunk }) => ({
-    chunk,
-    candidates: candidates(chunk),
-  }));
+  return piecesOf(line.replace(REPEAT_DAYS, maskList).replace(SPAN_AND, maskList), 0, /[;\n]/g).map(
+    ({ text: chunk }) => ({
+      chunk,
+      candidates: candidates(chunk),
+    }),
+  );
 };
 
 export const splitQuickEntry = (text: string): string[] =>
