@@ -5,8 +5,8 @@ import { environmentName } from "../environmentMarker";
  * unit tests; `seed()` applies them before anything connects.
  *
  * - Never with `APP_ENV=production`: fictional data must never sit beside real data.
- * - On staging (`APP_ENV=staging`, a hosted database) only with a secret
- *   `SEED_USER_PASSWORD`: staging is public, and the dev password is in this repo.
+ * - On staging or the demo (`APP_ENV=staging` or `demo`, a hosted database) only with a secret
+ *   `SEED_USER_PASSWORD`: they are public, and the dev password is in this repo.
  *   And with `INVITE_LINK_KEY`, so the seeded link invite is sealed with the
  *   key staging's server opens it with (B-830).
  * - Only on a database whose marker (`database_environment`) names this `APP_ENV`
@@ -52,7 +52,7 @@ export const seedRefusal = (env: SeedEnv): SeedRefusal | null => {
   const appEnv = env.APP_ENV?.trim();
   if (appEnv === "production") return "db:seed:production";
   if (env.marker !== null && env.marker !== environmentName(appEnv)) return "db:seed:marker";
-  if (appEnv === "staging") {
+  if (appEnv === "staging" || appEnv === "demo") {
     if (env.marker === null && !isLocal(env.DATABASE_URL)) return "db:seed:noMarker";
     const password = env.SEED_USER_PASSWORD?.trim();
     if (!password || password === DEV_SEED_PASSWORD) return "db:seed:password";

@@ -61,7 +61,9 @@ export const CHOICE_TILE = `${buttonClass()} not-has-checked:btn-outline has-che
 // The current one takes the tab bar's tint (`--nav-current-*`, app.css; B-1129).
 export const navLinkClass = (current: boolean) =>
   `${buttonClass({ variant: "ghost", size: "sm" })} gap-1.5 ${
-    current ? "bg-(--nav-current-fill) text-(--nav-current-ink) hover:bg-(--nav-current-fill)" : ""
+    current
+      ? "bg-(--nav-current-fill) font-semibold text-(--nav-current-ink) hover:bg-(--nav-current-fill) forced-colors:border-[Highlight]"
+      : "font-medium"
   }`.trim();
 
 /**

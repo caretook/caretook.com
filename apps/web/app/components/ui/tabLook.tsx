@@ -30,10 +30,10 @@ export const TAB_BAR =
  * tabs on phones.
  */
 export function tabClass(current: boolean) {
-  return `relative flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full px-4 text-sm font-medium whitespace-nowrap focus-visible:-outline-offset-2! focus-visible:outline-(--tab-bar-content)! sm:flex-none ${
+  return `motion-tab-label relative flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full px-4 text-sm whitespace-nowrap focus-visible:-outline-offset-2! focus-visible:outline-(--tab-bar-content)! sm:flex-none ${
     current
-      ? "text-[light-dark(var(--color-base-content),white)]"
-      : "text-muted before:absolute before:inset-1 before:-z-10 before:rounded-full hover:before:bg-base-content/5"
+      ? "font-semibold text-[light-dark(var(--color-base-content),white)]"
+      : "text-muted font-medium before:absolute before:inset-1 before:-z-10 before:rounded-full hover:before:bg-base-content/5"
   }`;
 }
 
@@ -48,7 +48,7 @@ function TabPill({ accent }: { accent?: Accent }) {
     <span
       aria-hidden="true"
       data-tab-pill
-      className={`absolute inset-1 -z-10 rounded-full ${accent ? accentClass(accent, "soft") : "bg-(--nav-current-fill)"}`}
+      className={`absolute inset-1 -z-10 rounded-full forced-colors:border-2 forced-colors:border-[Highlight] ${accent ? accentClass(accent, "soft") : "bg-(--nav-current-fill)"}`}
     />
   );
 }
