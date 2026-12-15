@@ -970,3 +970,23 @@ describe("a dose's amount, time and status past a comma", () => {
     expect(entries(line)).toEqual(expected);
   });
 });
+
+describe("a rated symptom taken back past a comma", () => {
+  // A piece that only negates the rated symptom before it takes it back: the
+  // dose is still logged, the symptom is not. A negation of something else
+  // leaves the symptom logged.
+  test.each([
+    ["took metformin Headache 6, did not occur", true],
+    ["took metformin headache 6, didn't happen", true],
+    ["took metformin Headache 6, never mind", true],
+    ["took metformin Headache 6, could not eat", false],
+    ["took metformin Headache 6, metformin did not happen", false],
+    ["took metformin Headache 6, not resolved", false],
+  ])("%s", (line, takenBack) => {
+    const parts = parse(line);
+    expect(parts.filter((p) => p.readings[0]!.kind === "dose").map((p) => p.text)).toEqual([
+      "took metformin",
+    ]);
+    expect(parts.some((p) => p.readings[0]!.kind === "symptom")).toBe(!takenBack);
+  });
+});
