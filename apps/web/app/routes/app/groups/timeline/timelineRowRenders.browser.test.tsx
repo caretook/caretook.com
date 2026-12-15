@@ -1,0 +1,105 @@
+import type { Route } from "./+types/route";
+import type { DeviceRoute } from "../../../../../test/device";
+import type * as Body from "~/components/entry/EntryBody";
+
+import { useLayoutEffect } from "react";
+import { useNavigate } from "react-router";
+import { describe, expect, test, vi } from "vitest";
+import { renderWithDevice } from "../../../../../test/device";
+import { found } from "../../../../../test/found";
+import { fx } from "../../../../../test/fixtures";
+import * as editSheet from "./edit/route";
+import * as newSheet from "./new/route";
+import * as timeline from "./route";
+import { iconOf, rows, rowWith, SAM, SAM_SYMPTOM, TIMELINE_URL as T, world } from "./timelineWorld";
+
+// The timeline's rows render again only for their own entry: a sheet opening
+// and closing over the list (the vital's with its `?type=`) renders none of
+// them, a change to one entry renders that row alone, and a row's filter
+// link still leads to the search as it is now after the search changes
+// under it. In the real /app frame, which provides the page's search.
+// Renders are counted at each row's body (`EntryBody`, once per row render).
+
+const renders = vi.hoisted(() => ({ ids: [] as string[] }));
+vi.mock("~/components/entry/EntryBody", async () => {
+  const original = await vi.importActual<typeof Body>("~/components/entry/EntryBody");
+  const Original = original.EntryBody;
+  function CountedBody(props: Parameters<typeof Original>[0]) {
+    renders.ids.push(props.entry.id);
+    return <Original {...props} />;
+  }
+  return { ...original, EntryBody: CountedBody };
+});
+
+/** Goes to a URL inside the app, as a link does. */
+let go = (_to: string) => {};
+function NavProbe() {
+  const navigate = useNavigate();
+  useLayoutEffect(() => {
+    go = (to) => void navigate(to, { preventScrollReset: true });
+  }, [navigate]);
+  return null;
+}
+function TimelineWithNav(props: Route.ComponentProps) {
+  const Timeline = timeline.default;
+  return (
+    <>
+      <NavProbe />
+      <Timeline {...props} />
+    </>
+  );
+}
+
+const ROUTES: DeviceRoute[] = [
+  {
+    path: "/app/groups/:groupId/timeline",
+    module: { ...timeline, default: TimelineWithNav },
+    children: [
+      { path: "/app/groups/:groupId/timeline/new/:kind", module: newSheet },
+      { path: "/app/groups/:groupId/timeline/:entryId/edit", module: editSheet },
+    ],
+  },
+];
+
+const SHEET = () => document.querySelector<HTMLElement>("[role=dialog]");
+
+describe("timeline rows", () => {
+  test("a sheet opening and closing renders no row; a change to one entry renders that row only; a filter link follows the search", async () => {
+    const device = await renderWithDevice({ route: ROUTES, url: T, fixtures: world(10), frame: true });
+    await found(() => rowWith("Dizzy when standing"));
+    const shown = rows().length;
+    expect(shown).toBeGreaterThan(5);
+
+    for (const sheet of [`${T}/new/symptom`, `${T}/new/vital?type=heartRate`]) {
+      renders.ids.length = 0;
+      go(sheet);
+      await found(SHEET);
+      await device.settle();
+      go(T);
+      await expect.poll(SHEET).toBeNull();
+      await device.settle();
+      expect(renders.ids, sheet).toEqual([]);
+    }
+
+    renders.ids.length = 0;
+    const occurredAt = String(SAM_SYMPTOM.row.occurred_at);
+    await device.sync([
+      fx.symptom({
+        id: SAM_SYMPTOM.id,
+        name: "Dizzy when standing",
+        severity: 7,
+        occurredAt,
+        createdBy: SAM.id,
+      }),
+    ]);
+    await device.settle();
+    expect(new Set(renders.ids)).toEqual(new Set([SAM_SYMPTOM.id]));
+
+    // Only Sam's entries: the symptom's row stays, and its kind link keeps the author.
+    go(`${T}?author=${SAM.id}`);
+    await expect.poll(() => rows().length).toBeLessThan(shown);
+    const link = new URL(iconOf(rowWith("Dizzy when standing")!).href);
+    expect(link.searchParams.getAll("author")).toEqual([SAM.id.toLowerCase()]);
+    expect(link.searchParams.getAll("kind")).toEqual(["symptom"]);
+  });
+});

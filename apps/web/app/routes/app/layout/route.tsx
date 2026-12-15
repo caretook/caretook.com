@@ -8,7 +8,7 @@ import { isRouteErrorResponse, Link, Outlet, useLocation, useRouteLoaderData } f
 import { Search } from "lucide-react";
 import { FullLogo } from "~/components/brand";
 import { useOfferQuickEntry } from "~/lib/assistant/quickEntryOpen";
-import { FirstSyncPending } from "~/components/shell";
+import { FirstSyncPending, PageSearch } from "~/components/shell";
 import { useReportProblem } from "~/components/problem-report";
 import { SupportHelp } from "~/components/support";
 import { Button, IconButton, ToastRegion } from "~/components/ui";
@@ -94,7 +94,7 @@ export async function clientLoader({ context }: Route.ClientLoaderArgs) {
  * - header `user`: `UserMenu`;
  * - `announcement`: staff's banner (`Announcement`), when there is one, then
  *   `TwoFactorNotice`, for someone who must turn on two-factor sign-in;
- * - the outlet;
+ * - the outlet, under `PageSearch` (the page's search for its filter links);
  * - `TabBar` (phones) under the outlet, on group routes, with the Jot circle;
  * - from `sm`, the Jot button fixed lower right (`JotButton place="corner"`:
  *   the group layout's quick entry sheet), on group routes but not in the
@@ -187,7 +187,10 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
         <TwoFactorNotice key={user.id} user={user} pathname={pathname} />
       </div>
       <OfflineBanner />
-      <Outlet />
+      {/* The page's search for every screen's filter links, read here once (`PageSearch`). */}
+      <PageSearch>
+        <Outlet />
+      </PageSearch>
       {groupFrame && <TabBar groupId={groupFrame} pathname={pathname} jot={quickEntry} />}
       {quickEntry && <JotButton place="corner" />}
       <LayoutChunk on load={loadInstallTip} props={{ userId: user.id }} />

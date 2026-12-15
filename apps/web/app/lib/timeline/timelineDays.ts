@@ -1,3 +1,4 @@
+import { dateTimeFormat } from "@caretook/data/domain";
 import { dayWords, formatDate, formatDayLabel } from "../core/format";
 import { activeLanguage } from "../i18n/text";
 
@@ -9,20 +10,9 @@ import { activeLanguage } from "../i18n/text";
  */
 export type TimelineDay<T> = { key: string; label: string; short: string; entries: T[] };
 
-// One formatter per zone: `toLocaleDateString` with options builds a new one on
-// every call, and the timeline keys every row on each render (B-793: on a slow
-// device that was a second of the first add after sign-in).
-const dayKeyFormats = new Map<string, Intl.DateTimeFormat>();
-
 /** A stable key for an instant's calendar day in `timeZone`: "2026-11-17" (a machine format: en-CA, whatever the language). */
-export const dayKeyIn = (iso: string, timeZone: string) => {
-  let format = dayKeyFormats.get(timeZone);
-  if (!format) {
-    format = new Intl.DateTimeFormat("en-CA", { timeZone });
-    dayKeyFormats.set(timeZone, format);
-  }
-  return format.format(new Date(iso));
-};
+export const dayKeyIn = (iso: string, timeZone: string) =>
+  dateTimeFormat("en-CA", { timeZone }).format(new Date(iso));
 
 const DAY_MS = 86_400_000;
 
@@ -78,7 +68,7 @@ export const dayStartAt = (dayKey: string, timeZone: string, now: Date): string 
   // The zone's offset at that moment: its wall clock read as UTC, less the moment.
   const offsetAt = (t: number) => {
     const parts = Object.fromEntries(
-      new Intl.DateTimeFormat("en-US", {
+      dateTimeFormat("en-US", {
         timeZone,
         hourCycle: "h23",
         year: "numeric",

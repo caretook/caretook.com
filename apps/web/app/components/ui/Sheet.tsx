@@ -201,7 +201,12 @@ export function Sheet({
 
   return (
     <ModalOverlay
-      isOpen={isOpen}
+      // While the exit plays, React Aria sees it closed but kept (exiting): the
+      // page under it is no longer inert and focus no longer trapped, so a tap
+      // during the exit reaches what's under it. It stays mounted, so a caller
+      // that keeps it open gets the same sheet back.
+      isOpen={isOpen && !closing}
+      isExiting={isOpen && closing}
       onOpenChange={dismiss}
       isDismissable
       data-sheet="overlay"
