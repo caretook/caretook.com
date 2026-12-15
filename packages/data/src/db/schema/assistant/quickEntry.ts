@@ -295,6 +295,8 @@ export const DOSE_VERBS: Record<string, DoseStatus> = {
   rejected: "refused",
 };
 const REFUSING = new Set(["wouldnt", "wont", "didnt"]);
+/** Words that say a refusal with "no" after them: "she said no to the lisinopril", "the lisinopril she said no to". */
+const SAYING = new Set(["say", "says", "said", "saying"]);
 
 /** Words that say something didn't happen, compared with the apostrophe removed (phones type a curly one). */
 const NEGATING = new Set([
@@ -1680,6 +1682,22 @@ const notGiving = (
   return name !== undefined && free.some((i) => i > verb && i < name && isNegating(tokens[i]!.w));
 };
 
+/**
+ * Whether "said no" at `say` says no to a medication (`names`): "said no to the lisinopril", or a name before
+ * it that the part ends with ("lisinopril she said no", "the lisinopril she said no to"). "said no to lunch,
+ * took her metformin" and "said no to more lisinopril" say no to something else.
+ */
+const saysNoToName = (s: PartState, say: number, names: ReadonlySet<number>) => {
+  const after = s.tokens[say + 2]?.w;
+  if (after === "to") {
+    let k = say + 3;
+    while (k < s.tokens.length && !names.has(k) && FILLER.has(s.tokens[k]!.w)) k++;
+    if (names.has(k)) return true;
+  }
+  const end = after === "to" ? say + 3 : say + 2;
+  return end === s.tokens.length && [...names].some((k) => k < say);
+};
+
 const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
   let status: DoseStatus | null = null;
   let negated = false;
@@ -1700,12 +1718,22 @@ const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
   for (const i of s.free) {
     const w = s.tokens[i]!.w;
     if (
+      SAYING.has(w) &&
+      s.tokens[i + 1]?.w === "no" &&
+      s.free.includes(i + 1) &&
+      saysNoToName(s, i, nameWords)
+    ) {
+      status = "refused";
+      verbUsed.push(i, i + 1, ...(s.tokens[i + 2] ? [i + 2] : []));
+      break;
+    }
+    if (
       REFUSING.has(withoutApostrophe(w)) ||
       (w === "did" && s.tokens[i + 1]?.w === "not") ||
       (w === "would" && s.tokens[i + 1]?.w === "not")
     ) {
       const take = s.free.find(
-        (k) => k > i && k <= i + 3 && ["take", "have", "swallow"].includes(s.tokens[k]!.w),
+        (k) => k > i && k <= i + 3 && ["take", "have", "swallow", "want"].includes(s.tokens[k]!.w),
       );
       if (take !== undefined) {
         status = "refused";
@@ -1779,7 +1807,15 @@ const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
   if (carriedNegation && (!nameOnly || (s.previousDose ?? (forced ? "given" : null)) !== "given")) return [];
   // A skipped or refused before carries over a list ("refused lisinopril and metformin"), never over a
   // part with its own words for given ("held metformin + mom had her lisinopril").
-  const carried = s.previousDose !== "given" && saysGiven(s.tokens, s.free) ? null : s.previousDose;
+  // Nor does a given one over a name with a "no" of its own just before it ("so no lisinopril for Mom").
+  const name = Math.min(...matches[0]!.used);
+  const ownNo = s.free.some(
+    (i) => i < name && i >= name - 3 && !verbUsed.includes(i) && isNegating(s.tokens[i]!.w),
+  );
+  const carried =
+    (s.previousDose !== "given" && saysGiven(s.tokens, s.free)) || (s.previousDose === "given" && ownNo)
+      ? null
+      : s.previousDose;
   const inherited = carriedNegation ? "skipped" : (status ?? carried);
   if (!inherited && !forced && !nameOnly) return [];
   for (const i of [...verbUsed, ...amountUsed, ...matches[0]!.used, ...typedUsed(0)]) s.claimed.add(i);
