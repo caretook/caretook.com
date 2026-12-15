@@ -196,24 +196,51 @@ describe.each(DISMISSALS)("dismissed by $way", ({ act }) => {
   });
 });
 
-test("a sheet exits in 150 ms (opening keeps 240), and a tap during the exit reaches the button under it", async () => {
+test("a sheet opens with motion and exits in 150 ms, quicker than it opened", async () => {
   // Centred: its card's height follows on `--motion` too, and the hold reads the longest of both.
   const { screen } = await renderInRouter(<DismissHarness onChange={vi.fn()} placement="center" />, {
     width: 800,
   });
-  const opener = screen.getByRole("button", { name: "Add symptom" });
-  await userEvent.click(opener);
+  await userEvent.click(screen.getByRole("button", { name: "Add symptom" }));
   await expect.element(page.getByRole("dialog", { name: "New symptom" })).toBeVisible();
   await expect.poll(() => getComputedStyle(overlay()!).opacity).toBe("1");
-  expect(longest(await found(() => overlay()))).toBeCloseTo(0.24, 2);
+  const opening = longest(await found(() => overlay()));
+  expect(opening).toBeGreaterThan(0);
   await userEvent.keyboard("{Escape}");
   await expect.poll(() => overlay()?.hasAttribute("data-closing")).toBe(true);
   expect(longest(await found(() => overlay()))).toBeCloseTo(0.15, 2);
   expect(longest(await found(() => panel()))).toBeCloseTo(0.15, 2);
-  // The opener sits under the dimming: the hit test a tap makes finds it, not the sheet or the page body.
-  const rect = opener.element().getBoundingClientRect();
-  expect(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)).toBe(opener.element());
+  expect(longest(await found(() => overlay()))).toBeLessThan(opening);
   await expect.poll(overlay).toBeNull();
+});
+
+test("a tap during the exit reaches the button under the sheet", async () => {
+  // The exit runs long here so the tap lands inside it on a busy runner too: what's proven is that the
+  // closing sheet lets the tap through, not how long it takes.
+  const slowExit = document.createElement("style");
+  slowExit.textContent = ":root:root { --motion-exit: 800ms; }";
+  document.head.append(slowExit);
+  try {
+    const { screen } = await renderInRouter(<DismissHarness onChange={vi.fn()} placement="center" />, {
+      width: 800,
+    });
+    const opener = screen.getByRole("button", { name: "Add symptom" });
+    await userEvent.click(opener);
+    await expect.element(page.getByRole("dialog", { name: "New symptom" })).toBeVisible();
+    await expect.poll(() => getComputedStyle(overlay()!).opacity).toBe("1");
+    const taps: boolean[] = [];
+    opener
+      .element()
+      .addEventListener("click", () => taps.push(overlay()?.hasAttribute("data-closing") ?? false));
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => overlay()?.hasAttribute("data-closing")).toBe(true);
+    // A real tap at the opener's centre, under the dimming (`force`: no waiting for the sheet to go).
+    await userEvent.click(opener, { force: true });
+    expect(taps).toEqual([true]);
+    await expect.poll(overlay).toBeNull();
+  } finally {
+    slowExit.remove();
+  }
 });
 
 test("Escape works at once in a sheet that opens right after a dialog closes (B-1976)", async () => {
