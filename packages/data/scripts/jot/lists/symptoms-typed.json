@@ -272,11 +272,7 @@
           "name": ["Chills", "The chills"],
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2194"
-      }
+      ]
     },
     {
       "id": "st-016",
@@ -291,11 +287,7 @@
           "severity": 5,
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2194"
-      }
+      ]
     },
     {
       "id": "st-017",
@@ -370,11 +362,7 @@
           "note": "r shoulder",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2194"
-      }
+      ]
     },
     {
       "id": "st-021",
@@ -798,11 +786,7 @@
           "name": "Heartburn",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2194"
-      }
+      ]
     },
     {
       "id": "st-044",
@@ -918,11 +902,7 @@
             "day": "2026-11-15"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2194"
-      }
+      ]
     },
     {
       "id": "st-050",
@@ -1351,11 +1331,7 @@
           "severity": 6,
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2194"
-      }
+      ]
     },
     {
       "id": "st-073",
@@ -1453,11 +1429,7 @@
             "part": "morning"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2194"
-      }
+      ]
     },
     {
       "id": "st-078",
@@ -1869,11 +1841,7 @@
           "name": ["Nausea", "Nauseous"],
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2194"
-      }
+      ]
     },
     {
       "id": "st-100",
@@ -1908,10 +1876,6 @@
           "time": "now"
         }
       ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2194"
-      },
       "reviewed": true
     },
     {
@@ -1967,11 +1931,7 @@
           "note": "jaw",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2194"
-      }
+      ]
     },
     {
       "id": "st-105",
@@ -1989,11 +1949,7 @@
             "at": "12:00"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2194"
-      }
+      ]
     },
     {
       "id": "st-106",
@@ -2458,11 +2414,7 @@
             "part": "night"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2194"
-      }
+      ]
     },
     {
       "id": "st-131",
@@ -2970,11 +2922,7 @@
           "note": "left leg",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2194"
-      }
+      ]
     },
     {
       "id": "st-158",
@@ -2991,11 +2939,7 @@
             "at": "09:00"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2194"
-      }
+      ]
     },
     {
       "id": "st-159",
@@ -3053,10 +2997,6 @@
           }
         }
       ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2194"
-      },
       "reviewed": true
     },
     {
@@ -4004,11 +3944,7 @@
           "severity": 4,
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2194"
-      }
+      ]
     },
     {
       "id": "st-213",
@@ -4023,11 +3959,7 @@
           "note": "tailbone",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2194"
-      }
+      ]
     },
     {
       "id": "st-214",
@@ -4105,11 +4037,7 @@
             "day": "2026-11-17"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2194"
-      }
+      ]
     },
     {
       "id": "st-218",
@@ -4581,10 +4509,6 @@
           }
         }
       ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2194"
-      },
       "reviewed": true
     },
     {
@@ -5045,11 +4969,7 @@
           "name": ["Agitation", "Agitated"],
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2194"
-      }
+      ]
     },
     {
       "id": "st-268",
@@ -5104,11 +5024,7 @@
             "day": "2026-11-13"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2194"
-      }
+      ]
     },
     {
       "id": "st-271",
@@ -5165,11 +5081,7 @@
             "part": "morning"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2194"
-      }
+      ]
     },
     {
       "id": "st-274",
@@ -6136,11 +6048,7 @@
           "name": "Sore throat",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2194"
-      }
+      ]
     },
     {
       "id": "st-324",
@@ -6155,11 +6063,7 @@
           "severity": 3,
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2194"
-      }
+      ]
     },
     {
       "id": "st-325",
