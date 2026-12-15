@@ -477,7 +477,7 @@ describe("filters", () => {
     await expect.poll(() => listed().map((r) => r.id)).toEqual([THERAPY.id, HOSPICE.id, RIDE.id]);
     expect(todoRows()).toBe(0);
     expect(filterChips()).toEqual(["Events", "By: Sam Okafor"]);
-    await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
+    await expect.element(filterButton()).toHaveAccessibleName("Filter, 2 on");
   });
 });
 

@@ -3,6 +3,7 @@ import type { AvailableChoices } from "~/components/ui/filterModel";
 import type { ListFilterSheet } from "~/components/ui/SheetFilterBar";
 import type { UpcomingFilters } from "./upcomingFilters";
 import type { TagsTabKind } from "./tags/tagsTabFilters";
+import type { StackPerson } from "~/components/ui";
 import type { Words } from "@caretook/data/i18n";
 
 import { labelWords, planner } from "@caretook/data/i18n";
@@ -32,6 +33,8 @@ export type PlannerAuthor = {
   userId: string;
   name: string;
   image: string | null;
+  /** Their look in the group, for the By chip's avatar. */
+  look?: StackPerson["look"];
 };
 
 /** What every Planner tab's bar takes from its route: the box's text and its URL. */
@@ -66,7 +69,7 @@ const bySection = (members: readonly PlannerAuthor[], authors: readonly PlannerA
       options: choices.map((m) => ({
         id: idOf(m),
         label: m.name,
-        person: { id: m.userId, name: m.name, image: m.image },
+        person: { id: m.userId, name: m.name, image: m.image, look: m.look },
       })),
     },
     spec: pastBySpec(choices.map(idOf)),
