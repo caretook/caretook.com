@@ -41,7 +41,7 @@ import { useText } from "~/lib/i18n/useText";
  * as the x: its padding); the actions share that line while they fit, else
  * wrap together under the message, and a label wider than the toast wraps.
  * Its actions are primary, but for a `secondAction`: a ghost button, with no
- * ring. Its fill is the current nav item's tint, opaque, and it rings its
+ * ring. Its fill is a softer, opaque navigation tint, and it rings its
  * primary actions in dark so they read on it (app.css, `--toast-fill`).
  * On phones the page gets room at its end for the stack (`stackRegion`), and a
  * centred sheet moves up out of its way (app.css).

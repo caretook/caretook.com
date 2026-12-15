@@ -225,13 +225,13 @@ fieldset:disabled :is(.input, .select, .textarea) {
    text no longer reads through it, B-2091), else solid (B-803).
 
    The current section (B-1129), in the bar and the header (`navLinkClass`):
-   a tint of `primary` (--nav-current-fill: 16% in light, 34% in dark), not
+   a tint of `primary` (--nav-current-fill: 20% in light, 40% in dark), not
    solid `primary`, under a deeper `primary` in light and a lighter one in
    dark (--nav-current-ink). Its shares of `primary` are tokens of their own
    (--nav-current-share-light, -dark).
 
-   The toast (`ui/ToastView`) takes the same colour: --toast-fill is those
-   shares of `primary` mixed into the bar's surface, opaque, since a toast
+   The toast (`ui/ToastView`) takes a softer tint: --toast-fill is a fixed
+   16% (light) and 34% (dark) of `primary` mixed into the bar's surface, opaque, since a toast
    floats over content (in dark that surface, `base-300`, stands out more than
    `base-100`). Its text is `base-content`, stronger on it than the nav's ink.
    In dark a solid `primary` button is under 3:1 on it, so the toast rings
@@ -263,8 +263,8 @@ fieldset:disabled :is(.input, .select, .textarea) {
   --tab-bar-surface: light-dark(var(--color-base-100), var(--color-base-300));
   --tab-bar-content: var(--color-base-content);
   --tab-bar-glass: var(--tab-bar-surface);
-  --nav-current-share-light: 16%;
-  --nav-current-share-dark: 34%;
+  --nav-current-share-light: 20%;
+  --nav-current-share-dark: 40%;
   --nav-current-fill: light-dark(
     color-mix(in oklab, var(--color-primary) var(--nav-current-share-light), transparent),
     color-mix(in oklab, var(--color-primary) var(--nav-current-share-dark), transparent)
@@ -274,8 +274,8 @@ fieldset:disabled :is(.input, .select, .textarea) {
     color-mix(in oklab, var(--color-primary) 22%, white)
   );
   --toast-fill: light-dark(
-    color-mix(in oklab, var(--color-primary) var(--nav-current-share-light), var(--tab-bar-surface)),
-    color-mix(in oklab, var(--color-primary) var(--nav-current-share-dark), var(--tab-bar-surface))
+    color-mix(in oklab, var(--color-primary) 16%, var(--tab-bar-surface)),
+    color-mix(in oklab, var(--color-primary) 34%, var(--tab-bar-surface))
   );
   --toast-edge: color-mix(in oklab, var(--color-primary) 40%, var(--toast-fill));
   --toast-ring: light-dark(transparent, var(--nav-current-ink));
@@ -684,6 +684,13 @@ body:has([data-sheet="overlay"]) [data-toast-region] {
     &:active {
       scale: 0.97;
     }
+  }
+}
+@utility motion-tab-label {
+  @media (prefers-reduced-motion: no-preference) {
+    transition:
+      font-weight var(--motion) var(--motion-ease),
+      color var(--motion) var(--motion-ease);
   }
 }
 @utility motion-turn {
