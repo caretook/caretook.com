@@ -499,4 +499,37 @@ describe("wave 129 review", () => {
     expect(performance.now() - started).toBeLessThan(1000);
     expect(parts.map((p) => p.readings[0]!.kind)).toEqual(["note"]);
   });
+
+  describe("a full stop after a dose's unit", () => {
+    const LAC = "99999999-9999-4999-8999-999999999999";
+    const withLactulose = {
+      medications: [
+        ...context().medications,
+        { id: LAC, name: "Lactulose", strength: "10 g/15 mL", dose: "15 mL" },
+      ],
+    };
+    const doses = (line: string) =>
+      parse(line, withLactulose).map((p) => {
+        const a = action(p.readings[0]!);
+        return a.type === "logDose" ? [a.medicationId, a.amount] : [p.readings[0]!.kind];
+      });
+
+    test.each(["Gave 5 ml. lactulose", "Gave 5 ml. Lactulose", "gave 5ml. lactulose"])(
+      "%s is one dose of 5 ml",
+      (line) => {
+        expect(doses(line)).toEqual([[LAC, expect.stringMatching(/^5 ?ml$/i)]]);
+      },
+    );
+
+    test.each([
+      ["Gave 5 mg. She slept", ["Gave 5 mg", "She slept"]],
+      ["gave lactulose 15ml. she slept", ["gave lactulose 15ml", "she slept"]],
+    ])("%s: words other than a medication's name still end the sentence", (line, parts) => {
+      expect(splitQuickEntry(line)).toEqual(parts);
+    });
+
+    test("a dose's amount ends its sentence before words that aren't a medication", () => {
+      expect(doses("gave lactulose 15ml. she slept")).toEqual([[LAC, "15ml"], ["note"]]);
+    });
+  });
 });
