@@ -1099,3 +1099,41 @@ describe("a sentence saying a dose was never got", () => {
     expect(doses(line)).toEqual(expected);
   });
 });
+
+describe("a refusal and a given said of one dose settle by what was said last", () => {
+  /** Each part's kind, with a dose's medication and status. */
+  const entries = (line: string) =>
+    parse(line).map((p) => {
+      const a = action(p.readings[0]!);
+      return a.type === "logDose" ? [a.medicationId, a.status] : [p.readings[0]!.kind];
+    });
+
+  test.each([
+    // A refusal taken back later in the line, whichever its words, in one piece or past "and" or a comma.
+    ["she refused metformin but took it later", [[MET, "given"]]],
+    ["she declined metformin but took it later", [[MET, "given"]]],
+    ["she wouldn't take metformin but took it later", [[MET, "given"]]],
+    ["she said no to metformin and it was given later", [[MET, "given"]]],
+    ["she refused metformin and it was given later", [[MET, "given"]]],
+    ["she refused the metformin, then took it", [[MET, "given"]]],
+    ["lisinopril, she said no but took it", [[LIS, "given"]]],
+    ["she said no but took it, lisinopril", [[LIS, "given"]]],
+    // Still refused when the giving is negated.
+    ["she refused metformin and it was not given", [[MET, "refused"], ["note"]]],
+    // A refusal after the dose given takes it back.
+    ["gave metformin 10 mg refused, I mean 5 mg", [[MET, "refused"]]],
+    ["gave metformin but she refused it", [[MET, "refused"]]],
+    // Not a refusal of something else.
+    ["gave metformin but she refused lunch", [[MET, "given"]]],
+    // A refusal of one medication and a giving of another are each their own.
+    [
+      "she said no to metformin but took lisinopril",
+      [
+        [MET, "refused"],
+        [LIS, "given"],
+      ],
+    ],
+  ])("%s", (line, expected) => {
+    expect(entries(line)).toEqual(expected);
+  });
+});

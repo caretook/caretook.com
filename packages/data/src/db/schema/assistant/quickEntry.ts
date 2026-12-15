@@ -361,7 +361,8 @@ const NEGATION_LINKS = new Set(["to", "be", "been", "being", "was", "get", "able
  * The negating word that decides for the verb at `verb`: the nearest within
  * three words before it, not counting the words in `names` (a medication's
  * name can be long), nor one turning round a passing before the verb ("pain
- * 6 not resolved gave metformin"). A negating word after the verb is ordinary text.
+ * 6 not resolved gave metformin"), nor a "said no" that a "but" turns from ("she said no but took it"). A
+ * negating word after the verb is ordinary text.
  */
 const negationBefore = (
   tokens: readonly Token[],
@@ -373,9 +374,19 @@ const negationBefore = (
     .filter((i) => i < verb && !names.has(i))
     .slice(-3)
     .filter(
-      (i) => isNegating(tokens[i]!.w) && !negatesPassing((k) => (k < verb ? (tokens[k]?.w ?? "") : ""), i),
+      (i) =>
+        isNegating(tokens[i]!.w) &&
+        !negatesPassing((k) => (k < verb ? (tokens[k]?.w ?? "") : ""), i) &&
+        !saidNoBut(tokens, i, verb),
     )
     .at(-1);
+
+/** Whether the "no" at `no` is said ("she said no") and a "but" after it turns to the giving verb at `verb`. */
+const saidNoBut = (tokens: readonly Token[], no: number, verb: number) =>
+  DOSE_VERBS[tokens[verb]?.w ?? ""] === "given" &&
+  tokens[no]!.w === "no" &&
+  SAYING.has(tokens[no - 1]?.w ?? "") &&
+  tokens.slice(no + 1, verb).some((t) => t.w === "but");
 
 /** The words a negated verb claims: the negating word, its helpers and the verb. */
 const negationWords = (tokens: readonly Token[], free: readonly number[], negation: number, verb: number) => {
@@ -1789,21 +1800,79 @@ const endsOnName = (s: PartState, end: number, from: number, names: ReadonlySet<
 const negatedAt = (s: PartState, at: number) =>
   s.tokens.slice(Math.max(0, at - 3), at).some((t) => isNegating(t.w));
 
+/** Giving verbs that say a dose went down after all: "took it later", "it was given". */
+const GIVEN_PAST = new Set(["gave", "given", "took", "taken", "administered"]);
+/** Words opening a reason or condition: "held metformin because it was given late" gives nothing. */
+const REASON_LEADS = new Set(["because", "since", "as", "if", "unless", "until", "cause", "cuz"]);
+/** Words after "took it" that take it somewhere else: "took it back to the pharmacy". */
+const TAKEN_AWAY = new Set(["back", "away", "off", "out", "apart"]);
+
 /**
  * A giving verb after `from` that takes back a refusal ("said no to metformin but took it later"): one that
- * says the dose went down, isn't negated after the refusal's last word `from` ("but didn't take it", "it was
- * not given", "never took it") and names no other medication after it. Its index, else undefined.
+ * says the dose went down, in the past, isn't negated after the refusal's last word `from` ("but didn't take
+ * it", "it was not given", "never took it"), gives no reason ("because it was given late") and names no other
+ * medication after it. It gives the same dose: a word standing for it beside the verb ("took it", "it was
+ * given"), or its name again; not "gave his tiredness a seven", "took one of the Lasix tablets", "took it back".
+ * Its index, else undefined.
  */
 const takenAfter = (s: PartState, from: number, names: ReadonlySet<number>) => {
   const nameOf = (j: number) => new Set([...names].filter((k) => k < j).map((k) => s.tokens[k]!.w));
+  const w = (k: number) => s.tokens[k]?.w ?? "";
   return s.free.find(
     (j) =>
       j > from &&
-      DOSE_VERBS[s.tokens[j]!.w] === "given" &&
+      GIVEN_PAST.has(w(j)) &&
       !notGiving(s.tokens, s.free, j, names) &&
       !s.tokens.slice(Math.max(from + 1, j - 3), j).some((t) => isNegating(t.w)) &&
-      [...names].every((k) => k < j || nameOf(j).has(s.tokens[k]!.w)),
+      !s.tokens.slice(from + 1, j).some((t) => REASON_LEADS.has(t.w)) &&
+      [...names].every((k) => k < j || nameOf(j).has(w(k))) &&
+      (s.tokens.slice(Math.max(0, j - 2), j + 3).some((t) => STANDS_FOR.has(t.w)) ||
+        [...names].some((k) => k > j)) &&
+      !TAKEN_AWAY.has(w(j + 1)) &&
+      !(STANDS_FOR.has(w(j + 1)) && TAKEN_AWAY.has(w(j + 2))),
   );
+};
+
+/** Who may refuse in a piece that says only that: "she said no", "Mom refused it", "pt declined". */
+const REFUSERS = new Set([...CLAUSE_SUBJECTS, "mom", "dad", "patient", "pt", "client"]);
+
+/** Words that may stand between a given dose and a refusal said after it: "gave metformin but she refused". */
+const BEFORE_REFUSAL = new Set([...FILLER, ...REFUSERS, "but", "then", "so", "yet"]);
+/** Words that may follow a refusal of the dose given before it: "… refused it outright". */
+const AFTER_REFUSAL = new Set([...FILLER, ...STANDS_FOR, "again", "outright", "completely", "totally"]);
+
+/**
+ * A refusal said after the medication a giving verb at `verb` names, that takes the dose back ("gave
+ * metformin 5 mg refused", "gave metformin but she refused it"): with only an amount or who refused between,
+ * no negation of its own, and nothing after it but the dose again ("refused it"); not "gave metformin, she
+ * refused lunch", nor "gave metformin after she refused breakfast". The refusal's words, else undefined.
+ */
+const refusedAfter = (s: PartState, verb: number, names: ReadonlySet<number>) => {
+  const last = Math.max(verb, ...[...names].filter((k) => k > verb));
+  if (last === verb) return undefined;
+  const own = new Set([...names].filter((k) => k <= last).map((k) => s.tokens[k]!.w));
+  const w = (k: number) => s.tokens[k]?.w ?? "";
+  const j = s.free.find(
+    (k) => k > last && (DOSE_VERBS[w(k)] === "refused" || (SAYING.has(w(k)) && w(k + 1) === "no")),
+  );
+  if (j === undefined || s.tokens.slice(Math.max(verb + 1, j - 3), j).some((t) => isNegating(t.w)))
+    return undefined;
+  const amount = (k: number) =>
+    /^\d/.test(w(k)) ||
+    countValue(w(k)) !== null ||
+    AMOUNT_UNITS.test(w(k)) ||
+    TABLET_WORDS.test(w(k)) ||
+    SPOKEN_MEASURE.test(w(k));
+  const said = SAYING.has(w(j)) ? (w(j + 2) === "to" ? [j, j + 1, j + 2] : [j, j + 1]) : [j];
+  const fits = s.free.every(
+    (k) =>
+      k <= last ||
+      said.includes(k) ||
+      (k < j
+        ? BEFORE_REFUSAL.has(w(k)) || amount(k)
+        : AFTER_REFUSAL.has(w(k)) || (names.has(k) && own.has(w(k)))),
+  );
+  return fits ? said : undefined;
 };
 
 const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
@@ -1856,8 +1925,8 @@ const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
               (namesNext(s, k + 1, nameWords) || endsOnName(s, k + 1, i, nameWords)))),
       );
       if (take !== undefined) {
-        // "didn't want the metformin but took it": given.
-        const taken = s.tokens[take]!.w === "want" ? takenAfter(s, take, nameWords) : undefined;
+        // "didn't want the metformin but took it", "wouldn't take metformin but took it later": given.
+        const taken = takenAfter(s, take, nameWords);
         status = taken === undefined ? "refused" : "given";
         for (let k = i; k <= take; k++) verbUsed.push(k);
         if (taken !== undefined) verbUsed.push(taken);
@@ -1885,6 +1954,18 @@ const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
       if (negation === undefined || otherPhrase.length) {
         status = DOSE_VERBS[w]!;
         verbUsed.push(i);
+        // What was said last settles it: "refused metformin but took it later" is given, "gave metformin
+        // 5 mg refused" refused.
+        const later =
+          status === "given"
+            ? refusedAfter(s, i, nameWords)
+            : otherPhrase.length
+              ? undefined
+              : takenAfter(s, i, nameWords);
+        if (later !== undefined) {
+          status = status === "given" ? "refused" : "given";
+          verbUsed.push(...[later].flat());
+        }
         // "no pain metformin was given": the helpers are the verb's, not the note's.
         for (let k = i - 1; s.free.includes(k) && PASSIVE_HELPERS.has(s.tokens[k]!.w); k--) verbUsed.push(k);
       } else {
@@ -4362,9 +4443,6 @@ const takesBackDose = (text: string) => {
   return !(k < at && OTHER_OBJECTS.has(tokens[k]!));
 };
 
-/** Who may refuse in a piece that says only that: "she said no", "Mom refused it", "pt declined". */
-const REFUSERS = new Set([...CLAUSE_SUBJECTS, "mom", "dad", "patient", "pt", "client"]);
-
 /**
  * Whether a piece says only that someone took back a dose, naming nothing else: "she said no", "she refused
  * it", "didn't want it". "Held her lie sinner pill" names a thing of its own.
@@ -4443,6 +4521,43 @@ const takeBackBeside = (chunk: string, reads: ReadCandidate[], context: QuickEnt
   }
 };
 
+/**
+ * A dose beside a note piece that gives it after all: one read as refused or skipped, the piece after it ("she
+ * refused metformin and it was given later", "said no to metformin, then took it"), or a bare name the piece
+ * refuses first, said before or after it ("lisinopril, she said no but took it", "she said no but took it,
+ * lisinopril"). Read together, a given dose of the same medication stands for both. One still refused ("… and
+ * it was not given") or naming something else stays as read.
+ */
+const givenAfter = (chunk: string, reads: ReadCandidate[], context: QuickEntryContext) => {
+  for (let k = 0; k + 1 < reads.length; k++) {
+    const [a, b] = [reads[k]!, reads[k + 1]!];
+    const dose = best(a.part).kind === "dose" ? a : b;
+    const note = dose === a ? b : a;
+    const was = best(dose.part).actions[0];
+    const bare = !tokenize(dose.text).some((t) => Object.hasOwn(DOSE_VERBS, t.w));
+    if (
+      was?.type !== "logDose" ||
+      (was.status === "given" ? !bare || !mayTakeBack(note.text) : dose === b) ||
+      best(note.part).kind !== "note" ||
+      note.cued ||
+      !tokenize(note.text).some((t) => DOSE_VERBS[t.w] === "given")
+    )
+      continue;
+    const text = textOf(chunk, [a, b], reads);
+    const read = parsePart(text, context, a.before);
+    const actions = best(read.part).actions;
+    const top = actions[0];
+    if (
+      actions.length !== 1 ||
+      top?.type !== "logDose" ||
+      top.status !== "given" ||
+      top.medicationId !== was.medicationId
+    )
+      continue;
+    reads.splice(k, 2, { ...a, ...read, text, end: b.end, said: true });
+  }
+};
+
 const readChunk = (
   { chunk, candidates }: { chunk: string; candidates: Candidate[] },
   context: QuickEntryContext,
@@ -4473,6 +4588,7 @@ const readChunk = (
     saidBefore = said;
   }
   takeBackBeside(chunk, reads, context);
+  givenAfter(chunk, reads, context);
   const last = reads.at(-1);
   if (!last) return { parts: [], dose: previousDose };
   if (reads.length > 1 && opensEvent(reads[0]!) && reads.slice(1).every(joinsEvent))
