@@ -244,12 +244,14 @@ describe("the author tooltip", () => {
     await userEvent.click(await found(() => document.querySelector("section h3")));
     // What loads after the rows can still push the list down: hover once the link has stopped moving.
     await stopsMoving(() => link);
-    // The avatar at the row's bottom right: scroll it just under its day's stuck header, so the tooltip opens over it.
+    // The avatar at the row's bottom right: scroll it a little under its day's stuck header, so the tooltip
+    // opens over it. Close enough that the tooltip reaches the header, far enough that it fits above the
+    // avatar (its 6px offset and the viewport's 12px padding): with less room it rightly flips below.
     const day = link.closest("section")!;
     const header = day.querySelector<HTMLElement>("[data-day-header]")!;
     const stuckBottom =
       (parseFloat(getComputedStyle(header).top) || 0) + header.getBoundingClientRect().height;
-    window.scrollTo(0, link.getBoundingClientRect().top + scrollY - stuckBottom - 4);
+    window.scrollTo(0, link.getBoundingClientRect().top + scrollY - stuckBottom - 24);
     await frames();
     await userEvent.hover(link);
     await waitUntil(() => !!TIP(), "the tooltip");
