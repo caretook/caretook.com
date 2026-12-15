@@ -5891,11 +5891,7 @@
             "at": "13:45"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2217"
-      }
+      ]
     },
     {
       "id": "dd-295",
@@ -6690,11 +6686,7 @@
           }
         }
       ],
-      "reviewed": true,
-      "sorted": {
-        "as": "bug",
-        "item": "B-2217"
-      }
+      "reviewed": true
     },
     {
       "id": "dd-329",

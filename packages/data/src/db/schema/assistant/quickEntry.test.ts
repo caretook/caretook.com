@@ -746,6 +746,26 @@ describe("doses", () => {
     });
   });
 
+  describe("an amount spoken in words is the amount said (B-2217)", () => {
+    const SYRUP = "99999999-9999-4999-8999-999999999999";
+    const medications = [
+      ...context().medications,
+      { id: SYRUP, name: "Cough syrup", strength: "100 mg/5 ml", dose: "10 ml" },
+    ];
+    test.each([
+      ["I gave him forty milligrams of metoprolol", METO, "given", "40 mg"],
+      ["he refused ten milligrams of lisinopril this morning", LIS, "refused", "10 mg"],
+      ["gave twenty five mg of metoprolol", METO, "given", "25 mg"],
+      ["refused five milliliters of the cough syrup", SYRUP, "refused", "5 ml"],
+      ["gave metformin one thousand milligrams", MET, "given", "1000 mg"],
+      ["gave half a tablet of lisinopril", LIS, "given", "half a tablet"],
+      ["gave two tablets of metformin", MET, "given", "two tablets"],
+    ])("%s records %s %s", (line, medicationId, status, amount) => {
+      const r = top(line, { medications });
+      expect(action(r)).toMatchObject({ type: "logDose", medicationId, status, amount, note: null });
+    });
+  });
+
   describe("a fraction beside a medication is its amount (B-301, B-302)", () => {
     const medications = [{ id: APAP, name: "Tylenol", dose: "1 tablet" }];
     const day = (r: QuickEntryReading) =>
