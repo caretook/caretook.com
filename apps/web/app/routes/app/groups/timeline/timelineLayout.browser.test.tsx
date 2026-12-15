@@ -1,7 +1,8 @@
-import { describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { found, stopsMoving, waitUntil } from "../../../../../test/found";
 import {
+  chooseAuthorAvatars,
   authorOf,
   button,
   frames,
@@ -44,6 +45,9 @@ const expectAuthorChipLast = (li: Element) => {
   expect(li.lastElementChild).toBe(end);
   expect(chip.getAttribute("aria-label")).toMatch(/^Show only .+'s entries$/);
 };
+
+// The rows' author avatars on (unset, they're off): these tests read them.
+beforeEach(() => chooseAuthorAvatars());
 
 describe("the first screen", () => {
   test("the first entry above the fold, one page of 30, the newest day named Today or Yesterday in the browser's zone; the view toggle: cards, and the choice comes back on the next visit", async () => {

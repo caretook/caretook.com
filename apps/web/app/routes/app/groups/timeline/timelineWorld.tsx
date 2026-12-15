@@ -1,5 +1,6 @@
 import type { Fixture, GroupRole } from "../../../../../test/fixtures";
 import type { DeviceOptions, DeviceRoute } from "../../../../../test/device";
+import type { AuthorAvatars } from "@caretook/data/schema";
 
 import { useNavigate, useParams } from "react-router";
 import { userEvent } from "vitest/browser";
@@ -107,6 +108,14 @@ export const dismissWelcomeInSettings = () =>
 
 /** Day summaries on (they're off by default), as this device last loaded the settings. Call it before the device opens. */
 export const showDaySummaries = () => cacheSettings(TEST_USER.id, { daySummary: "highlights" });
+
+/**
+ * The rows' author avatars as chosen in View options (unset, they're off but
+ * for a filter by two or more authors), as this device last loaded the
+ * settings. Call it before the device opens.
+ */
+export const chooseAuthorAvatars = (choice: AuthorAvatars = "show") =>
+  cacheSettings(TEST_USER.id, { authorAvatars: choice });
 
 export const TIMELINE_URL = `/app/groups/${TEST_GROUP.id}/timeline`;
 
@@ -246,7 +255,7 @@ export const button = (text: string) =>
   [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === text);
 export const view = () => document.querySelector("ol")?.dataset.view;
 
-/** Open the header's View options menu (layout, day summaries). */
+/** Open the header's View options menu (layout, day summaries, author avatars). */
 export const openViewOptions = async () => {
   await userEvent.click(
     await found(() => document.querySelector<HTMLElement>('button[aria-label="View options"]')),

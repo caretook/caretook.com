@@ -1,6 +1,6 @@
-import { describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test } from "vitest";
 import { found, waitUntil } from "../../../../../test/found";
-import { openTimeline, rowOf, rows, setView, view } from "./timelineWorld";
+import { chooseAuthorAvatars, openTimeline, rowOf, rows, setView, view } from "./timelineWorld";
 
 // One entry display, two looks (B-1015): the timeline's Full and Condensed
 // views both draw `TimelineEntryRow`, with the time beside the entry's first
@@ -29,6 +29,9 @@ const expectAuthorAvatar = (li: HTMLElement) => {
   expect(author.querySelector('[aria-hidden="true"]')).not.toBeNull();
   expect(li.querySelectorAll("a[data-author]").length).toBe(1);
 };
+
+// The rows' author avatars on (unset, they're off): these tests read them.
+beforeEach(() => chooseAuthorAvatars());
 
 describe("the two looks", () => {
   test("both looks put the time beside the first line and the author as the avatar; Full spaces entries apart; switching keeps the same display", async () => {
