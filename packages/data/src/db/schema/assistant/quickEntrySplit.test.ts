@@ -695,6 +695,16 @@ describe("a skipped or refused dose carries only where the words say so", () => 
     ["Gave lisinopril and metformin, she said no", [LIS, "given"], [MET, "refused"]],
     ["d: metformin, didn't want it", [MET, "refused"]],
     ["d: she didn't take it, the metformin", [MET, "refused"]],
+    // Or a dose with its own giving words, taken back after it: one dose, refused.
+    ["Gave lisinopril, she said no, metformin", [LIS, "refused"], [MET, "given"]],
+    // A later refusal of a dose already given puts it right, on its day; another day's is a dose of its own.
+    ["Gave metformin and lisinopril. She said no to the lisinopril", [MET, "given"], [LIS, "refused"]],
+    [
+      "Gave metformin and lisinopril yesterday. She refused the lisinopril",
+      [MET, "given"],
+      [LIS, "given"],
+      [LIS, "refused"],
+    ],
     // One with its own words for given keeps them.
     ["She refused lunch, gave metformin", [MET, "given"]],
     ["Gave metformin. So no lisinopril for Mom", [MET, "given"]],

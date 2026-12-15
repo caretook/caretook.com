@@ -4270,12 +4270,25 @@ const takesBackDose = (text: string) => {
   return !(k < at && OTHER_OBJECTS.has(tokens[k]!));
 };
 
+/** Who may refuse in a piece that says only that: "she said no", "Mom refused it", "pt declined". */
+const REFUSERS = new Set([...CLAUSE_SUBJECTS, "mom", "dad", "patient", "pt", "client"]);
+
 /**
- * A dose read as given only by its name, beside a note piece that takes it back ("metformin, she said no",
- * "she didn't say no to metformin and it was not given", "she didn't take it, the metformin"): read
- * together, a refusal or skip of the same medication stands for both. A dose with its own words for given
- * ("she refused lunch, gave metformin") keeps them; a piece cued as anything but a dose ("n: she refused
- * it") or taking back something else (`takesBackDose`: "she refused lunch") takes nothing back.
+ * Whether a piece says only that someone took back a dose, naming nothing else: "she said no", "she refused
+ * it", "didn't want it". "Held her lie sinner pill" names a thing of its own.
+ */
+const onlyRefuses = (text: string) =>
+  tokenize(text.slice(kindCue(text)?.length ?? 0)).every(
+    (t) => mayTakeBack(t.w) || REFUSERS.has(t.w) || OBJECT_LEADS.has(t.w) || STANDS_FOR.has(t.w),
+  );
+
+/**
+ * A dose read as given, beside a note piece that takes it back ("metformin, she said no", "she didn't say
+ * no to metformin and it was not given", "she didn't take it, the metformin"): read together, a refusal or
+ * skip of the same medication stands for both. A dose with its own words for given is taken back only by a
+ * piece after it with no giving word ("gave lisinopril, she said no"; not "she refused lunch, gave
+ * metformin", "gave metformin, she said no, then took it"); a piece cued as anything but a dose ("n: she
+ * refused it") or taking back something else (`takesBackDose`: "she refused lunch") takes nothing back.
  */
 const takeBackBeside = (chunk: string, reads: ReadCandidate[], context: QuickEntryContext) => {
   for (let k = 0; k + 1 < reads.length; k++) {
@@ -4288,12 +4301,43 @@ const takeBackBeside = (chunk: string, reads: ReadCandidate[], context: QuickEnt
       best(other.part).kind !== "note" ||
       (other.cued && kindCue(other.text)?.kind !== "dose") ||
       !mayTakeBack(other.text) ||
-      !takesBackDose(other.text) ||
-      tokenize(dose!.text).some((t) => Object.hasOwn(DOSE_VERBS, t.w) || DONE_WORDS.has(t.w))
+      !takesBackDose(other.text)
     )
       continue;
+    const owned = tokenize(dose!.text).some((t) => Object.hasOwn(DOSE_VERBS, t.w) || DONE_WORDS.has(t.w));
+    // Its own words stand against a take-back before it, one that names a thing of its own ("held her lie
+    // sinner pill"), or one a giving word goes on from ("she said no, then took it").
+    const next = reads[k + 2];
+    const gives = (r: ReadCandidate | undefined) =>
+      !!r && best(r.part).kind === "note" && tokenize(r.text).some((t) => DOSE_VERBS[t.w] === "given");
+    if (owned && (other === a || !onlyRefuses(b.text) || gives(b) || gives(next))) continue;
     const text = textOf(chunk, [a, b], reads);
-    const together = parsePart(text, context, a.before);
+    // A dose with its own words for given, taken back after it ("gave lisinopril, she said no"): read
+    // without them, the dose readings stand; the others are the words as typed.
+    const unsaid = (words: string) =>
+      words.replace(/[\p{L}\p{N}'’]+/gu, (w) => {
+        const t = tokenize(w)[0]?.w ?? "";
+        return DOSE_VERBS[t] === "given" || DONE_WORDS.has(t) ? "" : w;
+      });
+    const read = owned
+      ? parsePart(
+          (unsaid(unmask(chunk.slice(a.start, a.end))) + unmask(chunk.slice(a.end, b.end))).trim(),
+          context,
+          null,
+        )
+      : parsePart(text, context, a.before);
+    const together = owned
+      ? {
+          ...read,
+          part: {
+            text,
+            readings: [
+              ...read.part.readings.filter((r) => r.kind === "dose"),
+              ...parsePart(text, context, a.before).part.readings.filter((r) => r.kind !== "dose"),
+            ],
+          },
+        }
+      : read;
     const actions = best(together.part).actions;
     const top = actions[0];
     if (
@@ -4748,5 +4792,33 @@ export const parseQuickEntry = (typed: string, context: QuickEntryContext): Quic
     }
     parts.push(...groups.flatMap(settle));
   }
-  return { parts: mergeVitals(parts) };
+  return { parts: mergeVitals(takenBackLater(parts, context)) };
+};
+
+/**
+ * Parts with a dose refused or skipped after the same medication's given dose ("Gave metformin and
+ * lisinopril. She said no to the lisinopril") as one dose, the later one, at the given one's time. One
+ * with a time of its own, or on another day, is a dose of its own ("… yesterday. She refused lisinopril").
+ */
+const takenBackLater = (parts: readonly QuickEntryPart[], context: QuickEntryContext) => {
+  const out = [...parts];
+  for (let i = 1; i < out.length; i++) {
+    const later = best(out[i]!).actions[0];
+    if (later?.type !== "logDose" || later.status === "given") continue;
+    let j = i - 1;
+    for (; j >= 0; j--) {
+      const a = best(out[j]!).actions[0];
+      if (a?.type === "logDose" && a.medicationId === later.medicationId) break;
+    }
+    const given = j >= 0 ? best(out[j]!).actions[0] : undefined;
+    if (given?.type !== "logDose" || given.status !== "given") continue;
+    if (given.occurredAt !== later.occurredAt) {
+      const day = (at: string) => localDate(at, context.timeZone);
+      if (saysTime(out[i]!.text) || day(given.occurredAt) !== day(later.occurredAt)) continue;
+      out[i] = retimed(out[i]!, new Date(given.occurredAt), context);
+    }
+    out.splice(j, 1);
+    i--;
+  }
+  return out;
 };

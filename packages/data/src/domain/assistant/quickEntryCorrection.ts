@@ -115,6 +115,9 @@ const FILLERS = new Set([
 ]);
 const MAX_FILLERS = 4;
 
+/** Words that say someone said the "no" after them: "she said no". */
+const SAID = new Set(["say", "says", "said", "saying"]);
+
 /** What trails off before a correction (", uh", " no"), dropped with it. */
 const TRAILING_FILLERS = /(?:[\s,:;—–-]+|\b(?:uh|um|er|oh|no|wait|sorry|so)\b)+$/i;
 
@@ -642,6 +645,8 @@ const correctAt = (
 ): Step => {
   const marker = markerAt(words, i);
   if (!marker) return null;
+  // "she said no, metformin": a "no" someone said is a refusal, not a correction.
+  if (marker.names === false && SAID.has(words[i - 1]?.w ?? "")) return null;
   const markerStart = words[i]!.start;
   // A hard break (";", a new line) ends what a correction reaches, either way.
   const chunkStart = Math.max(text.lastIndexOf(";", markerStart), text.lastIndexOf("\n", markerStart)) + 1;
