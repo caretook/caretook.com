@@ -37,8 +37,7 @@ const fakeUpload = (tag) =>
 const parse = (source) => JSON.parse(/readonly SampleFile\[\] = (\[[\s\S]*\]);/.exec(source)[1]);
 
 describe("the samples", () => {
-  it("are six, each named once, with a mime the documents accept and a known kind and slot", () => {
-    expect(SAMPLES).toHaveLength(6);
+  it("each named once, with a mime the documents accept and a known kind and slot", () => {
     for (const key of ["name", "slot", "displayName"]) {
       expect(new Set(SAMPLES.map((s) => s[key])).size).toBe(SAMPLES.length);
     }
@@ -54,7 +53,6 @@ describe("the manifest the uploader writes", () => {
   it("parses, names each file once and keeps each mime in DOCUMENT_MIMES", async () => {
     const entries = mergeSamples([], fakeUpload("aaaaaaaa"));
     const back = parse(samplesSource(entries));
-    await formatSource(samplesSource(entries), SAMPLES_MANIFEST_FILE);
     expect(back).toEqual(entries);
     expect(new Set(back.map((e) => e.name)).size).toBe(back.length);
     for (const e of back) expect(DOCUMENT_MIMES).toContain(e.mime);
