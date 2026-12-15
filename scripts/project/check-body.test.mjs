@@ -658,7 +658,7 @@ describe("check-body.sh takes the help site's .mdx pages as Markdown (B-2181)", 
       });
       expect(r.status).toBe(0);
       expect(r.ran).toEqual([
-        `exec prettier --check ${PAGE}`,
+        `exec prettier --write --list-different ${PAGE}`,
         "exec vitest run --project project:unit scripts/build/planRefs.test.mjs",
         "docs:budget",
       ]);
