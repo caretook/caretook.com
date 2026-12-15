@@ -1244,6 +1244,58 @@ describe("doses", () => {
     const medications = [{ id: APAP, name: "Acetaminophen", dose: "2 tablets", directions }];
     expect(parse(line, { medications })[0]!.readings.some((r) => r.kind === "dose")).toBe(false);
   });
+
+  describe("a medication with only details beside it (B-2205, B-2215)", () => {
+    /** Each part's first reading: a dose's medication, status, amount, note and time, else its kind. */
+    const entries = (line: string, over?: Partial<QuickEntryContext>) =>
+      parse(line, over).map((p) => {
+        const a = action(p.readings[0]!);
+        return a.type === "logDose"
+          ? [a.medicationId, a.status, a.amount, a.note, a.occurredAt]
+          : a.type === "logSymptom"
+            ? ["symptom", a.name, a.severity]
+            : [p.readings[0]!.kind];
+      });
+    const now = NOW.toISOString();
+
+    test.each([
+      ["Metformin with food.", [[MET, "given", "1 tablet", "with food", now]]],
+      ["Acetaminophen for knee pain.", [[APAP, "given", "2 tablets", "for knee pain", now]]],
+      ["metformin 500 mg PO", [[MET, "given", "500 mg", null, now]]],
+      ["moms lisinopril", [[LIS, "given", "1 tablet", null, now]]],
+      ["Lisinopril, with milk.", [[LIS, "given", "1 tablet", "with milk", now]]],
+      ["Metformin, PO.", [[MET, "given", "1 tablet", null, now]]],
+      ["2 of the lisinopril for mom", [[LIS, "given", "2 tablets", null, now]]],
+      ["Metformin went in 15 minutes ago.", [[MET, "given", "1 tablet", null, at("2026-11-19T15:45:00Z")]]],
+    ])("%s is a given dose", (line, expected) => {
+      expect(entries(line)).toEqual(expected);
+    });
+
+    test.each([
+      // A prefix or a common word names no medication beside a detail.
+      ["rest with her feet up", [{ id: "rest-1", name: "Restoril", dose: "1 capsule" }]],
+      ["tylenol for later", undefined],
+      ["metformin with lisinopril", undefined],
+      // A number beside a medication counts it; it rates no symptom of the words before.
+      ["right so 2 of the lisinopril", undefined],
+    ])("%s is no dose with a note, nor a symptom", (line, medications) => {
+      const read = entries(line, medications && { medications });
+      expect(read.flat()).not.toContain("symptom");
+      expect(read.some((e) => e.length === 5 && e[3] !== null)).toBe(false);
+    });
+
+    test.each([
+      ["knee pain 6", [["symptom", "Knee pain", 6]]],
+      ["pain 2", [["symptom", "Pain", 2]]],
+      ["Metformin, she took it.", [[MET, "given", "1 tablet", null, now]]],
+    ])("%s reads as before", (line, expected) => {
+      expect(entries(line)).toEqual(expected);
+    });
+
+    test("a medication with no word of a dose, at a time ahead, is a plan: a todo", () => {
+      expect(entries("metformin tomorrow at 8")).toEqual([["todo"]]);
+    });
+  });
 });
 
 describe("passes", () => {

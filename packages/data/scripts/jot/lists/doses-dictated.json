@@ -963,11 +963,7 @@
           "note": "for knee pain",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2205"
-      }
+      ]
     },
     {
       "id": "dd-051",
@@ -3140,11 +3136,7 @@
           "note": "for constipation",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2205"
-      }
+      ]
     },
     {
       "id": "dd-165",
