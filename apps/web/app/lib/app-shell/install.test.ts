@@ -133,20 +133,17 @@ describe("installWay", () => {
 });
 
 describe("installSteps", () => {
-  it.each(["samsung", "edge", "firefox"] as const)(
-    "gives three steps for %s, in both languages",
-    async (name) => {
-      const english = installSteps(name, textOf(setup));
-      expect(english).toHaveLength(3);
-      const spanish = await withText(
-        textForRequest(new Request("https://caretook.test/", { headers: { Cookie: "caretook:lang=es" } })),
-        async () => installSteps(name, textOf(setup)),
-      );
-      expect(spanish).toHaveLength(3);
-      expect(spanish).not.toEqual(english);
-      for (const step of [...english, ...spanish]) expect(step).not.toMatch(/^install\./);
-    },
-  );
+  it.each(["samsung", "edge", "firefox"] as const)("gives three steps for %s, in both languages", (name) => {
+    const english = installSteps(name, textOf(setup));
+    expect(english).toHaveLength(3);
+    const spanish = withText(
+      textForRequest(new Request("https://caretook.test/", { headers: { Cookie: "caretook:lang=es" } })),
+      () => installSteps(name, textOf(setup)),
+    );
+    expect(spanish).toHaveLength(3);
+    expect(spanish).not.toEqual(english);
+    for (const step of [...english, ...spanish]) expect(step).not.toMatch(/^install\./);
+  });
 });
 
 type Outcome = { outcome: "accepted" | "dismissed" };
