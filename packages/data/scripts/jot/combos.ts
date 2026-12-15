@@ -327,11 +327,17 @@ const accountsFor = (mine: Failing, seen: Failing) =>
  * phrases does alone, so a phrase with a known bug can't hide what a joining
  * does to its neighbour. Phrases keep their order; two that weren't neighbours
  * get a separator that stood between them, if it leaves them one right answer.
+ *
+ * A phrase sorted as a bug that reads its own entries right alone still has
+ * every failure of them in the combination: its fix doesn't reach the line
+ * yet. So fixing a phrase alone never turns a line it failed into the
+ * joining's, and its mark stays until the combinations read it right too.
  */
 export const shrink = (combo: Combo, read: Reader, pins: readonly Pinned[] = []): Cause[] => {
   const { voice } = combo;
   const all = combo.phrases.map((_, at) => at);
-  let open = failingOf(combo, all, read, pins).failing;
+  const whole = failingOf(combo, all, read, pins);
+  let open = whole.failing;
   const causes: Cause[] = [];
   /** Extra entries and crashes each phrase makes alone, by signature. */
   const alone = all.map(() => new Map<string, number>());
@@ -342,12 +348,17 @@ export const shrink = (combo: Combo, read: Reader, pins: readonly Pinned[] = [])
     const single = places.length === 1 ? alone[places[0]!] : undefined;
     const used = new Set<Failing>();
     const crash = failing.find((f) => f.difference.mismatch === "crash");
+    const rightAlone = !failing.some((f) => f.place !== null || f.difference.mismatch === "crash");
+    const unreached = single && rightAlone && part.phrases[0]?.sorted?.as === "bug" ? places[0] : undefined;
+    /** The combination's own differences the phrase's mark keeps. */
+    const kept: Difference[] = [];
     open = open.filter((seen) => {
       if (seen.place === null) return true;
       const mine =
         failing.find((f) => accountsFor(f, seen)) ?? (places.includes(seen.place) ? crash : undefined);
       if (mine) used.add(mine);
-      return !mine;
+      else if (seen.place === unreached) kept.push(seen.difference);
+      return !mine && seen.place !== unreached;
     });
     // One nobody asked for has no phrase to go by: a part accounts for as many as it makes beyond its phrases' own.
     for (const signature of new Set(failing.filter((f) => f.place === null).map((f) => f.signature))) {
@@ -361,10 +372,12 @@ export const shrink = (combo: Combo, read: Reader, pins: readonly Pinned[] = [])
         used.add(mine);
       }
     }
-    if (!used.size) return;
+    if (!used.size && !kept.length) return;
     const sorted = single && part.phrases[0]?.sorted;
-    const differences = failing.filter((f) => used.has(f)).map((f) => f.difference);
-    causes.push({ ...keyOf(part), line, differences, ...(sorted && { sorted }) });
+    const differences = [...failing.filter((f) => used.has(f)).map((f) => f.difference), ...kept];
+    // What the mark keeps shows where it is still read wrong: in the whole line.
+    const shown = kept.length ? whole.line : line;
+    causes.push({ ...keyOf(part), line: shown, differences, ...(sorted && { sorted }) });
   };
 
   for (let size = 1; size <= all.length; size++)
