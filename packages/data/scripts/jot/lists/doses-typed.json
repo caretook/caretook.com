@@ -114,11 +114,7 @@
           "status": "given",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2208"
-      }
+      ]
     },
     {
       "id": "dt-008",
@@ -134,11 +130,7 @@
           "time": "now"
         }
       ],
-      "reviewed": true,
-      "sorted": {
-        "as": "bug",
-        "item": "B-2208"
-      }
+      "reviewed": true
     },
     {
       "id": "dt-009",
@@ -210,11 +202,7 @@
           "status": "given",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2211"
-      }
+      ]
     },
     {
       "id": "dt-013",
@@ -387,11 +375,7 @@
           "amount": "1 tablet",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2208"
-      }
+      ]
     },
     {
       "id": "dt-023",
@@ -465,11 +449,7 @@
           "time": "now"
         }
       ],
-      "reviewed": true,
-      "sorted": {
-        "as": "bug",
-        "item": "B-2211"
-      }
+      "reviewed": true
     },
     {
       "id": "dt-027",
@@ -715,11 +695,7 @@
             "part": "evening"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2208"
-      }
+      ]
     },
     {
       "id": "dt-040",
@@ -737,11 +713,7 @@
             "at": "13:20"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2208"
-      }
+      ]
     },
     {
       "id": "dt-041",
@@ -826,11 +798,7 @@
             "at": "15:00"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2208"
-      }
+      ]
     },
     {
       "id": "dt-045",
@@ -1308,11 +1276,7 @@
           "status": "given",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2208"
-      }
+      ]
     },
     {
       "id": "dt-070",
@@ -1347,11 +1311,7 @@
           "status": "given",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2208"
-      }
+      ]
     },
     {
       "id": "dt-072",
@@ -1366,11 +1326,7 @@
           "status": "given",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2208"
-      }
+      ]
     },
     {
       "id": "dt-073",
@@ -1405,11 +1361,7 @@
           "status": "given",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2211"
-      }
+      ]
     },
     {
       "id": "dt-075",
@@ -1443,11 +1395,7 @@
           "status": "given",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2211"
-      }
+      ]
     },
     {
       "id": "dt-077",
@@ -1935,11 +1883,7 @@
           "status": "refused",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2208"
-      }
+      ]
     },
     {
       "id": "dt-105",
@@ -2794,11 +2738,7 @@
             "at": "21:10"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2208"
-      }
+      ]
     },
     {
       "id": "dt-151",
@@ -3474,11 +3414,7 @@
           "time": "now"
         }
       ],
-      "reviewed": true,
-      "sorted": {
-        "as": "bug",
-        "item": "B-2208"
-      }
+      "reviewed": true
     },
     {
       "id": "dt-185",
@@ -3516,11 +3452,7 @@
             "at": "12:00"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2211"
-      }
+      ]
     },
     {
       "id": "dt-187",
@@ -5671,11 +5603,7 @@
           "note": "because her legs were huge",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2208"
-      }
+      ]
     },
     {
       "id": "dt-294",
@@ -5732,11 +5660,7 @@
             "part": "night"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2208"
-      }
+      ]
     },
     {
       "id": "dt-297",
@@ -6048,11 +5972,7 @@
           "note": "because she had no pain",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2208"
-      }
+      ]
     },
     {
       "id": "dt-311",

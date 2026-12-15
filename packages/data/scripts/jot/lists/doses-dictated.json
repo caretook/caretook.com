@@ -1080,11 +1080,7 @@
           "note": "with a snack because it upsets her stomach",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2208"
-      }
+      ]
     },
     {
       "id": "dd-057",
@@ -1672,11 +1668,7 @@
           "status": "skipped",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2208"
-      }
+      ]
     },
     {
       "id": "dd-089",
@@ -1691,11 +1683,7 @@
           "status": "skipped",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2211"
-      }
+      ]
     },
     {
       "id": "dd-090",
@@ -3534,11 +3522,7 @@
           "time": "now"
         }
       ],
-      "reviewed": true,
-      "sorted": {
-        "as": "bug",
-        "item": "B-2208"
-      }
+      "reviewed": true
     },
     {
       "id": "dd-185",
@@ -3811,11 +3795,7 @@
           "note": "because we had a long drive",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2208"
-      }
+      ]
     },
     {
       "id": "dd-198",
@@ -6189,11 +6169,7 @@
             "part": "night"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2208"
-      }
+      ]
     },
     {
       "id": "dd-313",
