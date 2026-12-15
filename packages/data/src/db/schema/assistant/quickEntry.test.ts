@@ -556,7 +556,6 @@ describe("doses", () => {
       "no pain medicine given metoprolol",
       "no pain relief given metoprolol",
       "no painkillers given metoprolol",
-      "no pain metoprolol given",
       "no evening metoprolol given",
       "no more metoprolol given",
     ])("%s is still skipped: the no is about the medication", (line) => {

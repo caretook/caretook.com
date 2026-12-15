@@ -1414,11 +1414,7 @@
           "status": "given",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2208"
-      }
+      ]
     },
     {
       "id": "dd-073",
