@@ -1,14 +1,15 @@
+import type { FileStore } from "../files/fileStore";
 import type { SeedEnv, SeedRefusal } from "./seeds/guard";
 
 import { like, sql } from "drizzle-orm";
 import { getDbConfig } from "../config";
 import { isError, newError } from "../errors";
-import type { FileStore } from "../files/fileStore";
 import { fileStore } from "../files/fileStore";
+import { logError } from "../logging";
 import { dbMayFail, getDb } from "./client";
 import { readMarker } from "./environmentMarker";
 import { APP_APPEND_ONLY_TABLES } from "./roles/rolesSql";
-import { recipientDocumentSchema, userSchema } from "./schema";
+import { recipientDocumentSchema, storedFileRemovalSchema, userSchema } from "./schema";
 import { seed } from "./seeds";
 import { SEEDED_DOMAIN } from "./seeds/accounts";
 import { seedRefusal } from "./seeds/guard";
@@ -136,31 +137,37 @@ export const wipeStaging = async () => {
 };
 
 /**
- * Remove every document's stored file and preview from `store` at once, not
- * through the daily purge: the reseed stores the sample files again under
- * the same fixed keys, which a later purge of the old keys would delete. A
- * key that fails to remove is logged and the rest go on. Returns how many
- * keys it removed.
+ * Remove every stored object from `store` at once, before the wipe deletes
+ * the rows naming them: each document's file and preview, and the objects
+ * already queued for removal (the wipe empties that queue too). Not through
+ * the daily purge: the reseed stores the sample files again under the same
+ * fixed keys, which a later purge of the old keys would delete. An object
+ * that fails to go is logged by its key and the rest go on. Returns how many
+ * went, or the error reading the keys.
  */
 export const removeStoredFiles = async (store: FileStore | null) => {
-  const rows = await getDb()
-    .select({ fileKey: recipientDocumentSchema.fileKey, previewKey: recipientDocumentSchema.previewKey })
-    .from(recipientDocumentSchema);
-  const keys = rows.flatMap((r) => (r.previewKey ? [r.fileKey, r.previewKey] : [r.fileKey]));
+  const keys = await dbMayFail(async () => {
+    const db = getDb();
+    const documents = await db
+      .select({ fileKey: recipientDocumentSchema.fileKey, previewKey: recipientDocumentSchema.previewKey })
+      .from(recipientDocumentSchema);
+    const queued = await db.select({ key: storedFileRemovalSchema.storageKey }).from(storedFileRemovalSchema);
+    const all = [...documents.flatMap((r) => [r.fileKey, r.previewKey]), ...queued.map((r) => r.key)];
+    return [...new Set(all.filter((key) => key !== null))];
+  }, "db:reset");
+  if (isError(keys)) return keys;
   if (!keys.length) return 0;
   if (!store) {
-    console.warn(`No file store: ${keys.length} stored file key(s) left in place`);
+    console.warn(`No file store: ${keys.length} stored object(s) left in place`);
     return 0;
   }
   let removed = 0;
   for (const key of keys) {
     try {
       await store.remove(key);
-      removed += 1;
+      removed++;
     } catch (error) {
-      console.warn(
-        `Could not remove stored file ${key}: ${error instanceof Error ? error.message : "unknown error"}`,
-      );
+      logError("reset: a stored object wasn't removed", error, { recordId: key });
     }
   }
   return removed;
@@ -171,7 +178,8 @@ export const resetStaging = async (store: FileStore | null = fileStore()) => {
   const refusal = await refuse();
   if (refusal) return refusal;
   const removed = await removeStoredFiles(store);
-  if (removed) console.log(`Removed ${removed} stored file key(s)`);
+  if (isError(removed)) return removed;
+  if (removed) console.log(`Removed ${removed} stored object(s)`);
   const wiped = await wipeStaging();
   if (isError(wiped)) return wiped;
   console.log(`Emptied ${wiped.tables.length} table(s) and removed ${wiped.seededUsers} seeded user(s)`);

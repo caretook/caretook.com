@@ -10,6 +10,7 @@ import { SYSTEM_USER } from "../constants";
 import { getDb } from "./client";
 import { resetStaging, wipeStaging } from "./resetStaging";
 import { localFileStore, readLocal, writeLocal } from "../files/fileStore";
+import { purge } from "../services/documentPurgeService";
 import { openLinkToken } from "../utils/linkToken";
 import {
   accountSchema,
@@ -21,6 +22,7 @@ import {
   symptomKey,
   symptomTypeId,
   recipientDocumentSchema,
+  storedFileRemovalSchema,
   symptomTypeSchema,
   timelineEntrySchema,
   userSchema,
@@ -185,7 +187,7 @@ describe("resetStaging", () => {
     // each, B-466): ~2 s alone, so the default 5 s is too tight on a busy machine.
   }, 60_000);
 
-  it("removes every document's stored file and preview before the reseed, and carries on past a failure", async () => {
+  it("removes the stored objects at once, past a missing or failing one, and a reseeded key outlives the purge", async () => {
     staging();
     const db = getDb();
     const dir = await mkdtemp(join(tmpdir(), "reset-files-"));
@@ -197,10 +199,17 @@ describe("resetStaging", () => {
         .from(careRecipientSchema)
         .where(eq(careRecipientSchema.groupId, DEV_GROUP_ID));
 
-      const keys = { missing: randomUUID(), photo: randomUUID(), preview: randomUUID(), pdf: randomUUID() };
+      const keys = {
+        photo: randomUUID(),
+        preview: randomUUID(),
+        pdf: randomUUID(),
+        missing: randomUUID(),
+        failing: randomUUID(),
+        queued: randomUUID(),
+      };
       const document = (
         fileKey: string,
-        previewKey: string | null,
+        previewKey: string | null = null,
       ): typeof recipientDocumentSchema.$inferInsert => ({
         id: randomUUID(),
         groupId: DEV_GROUP_ID,
@@ -216,24 +225,35 @@ describe("resetStaging", () => {
         state: "ready",
         ...audits,
       });
-      // The first row's object was never stored: removing it must not stop the rest.
       await db
         .insert(recipientDocumentSchema)
-        .values([document(keys.missing, null), document(keys.photo, keys.preview), document(keys.pdf, null)]);
-      for (const key of [keys.photo, keys.preview, keys.pdf])
-        await writeLocal(dir, key, new Uint8Array([1, 2, 3]));
+        .values([
+          document(keys.photo, keys.preview),
+          document(keys.pdf),
+          document(keys.missing),
+          document(keys.failing),
+        ]);
+      // An object a removed document left queued: the wipe empties the queue, so the reset removes it.
+      await db.insert(storedFileRemovalSchema).values({ storageKey: keys.queued });
+      const stored = [keys.photo, keys.preview, keys.pdf, keys.failing, keys.queued];
+      for (const key of stored) await writeLocal(dir, key, new Uint8Array([1, 2, 3]));
 
+      // `missing` was never stored; `failing` won't go: neither stops the reset.
       const failing = {
         ...store,
         remove: (key: string) =>
-          key === keys.missing ? Promise.reject(new Error("gone")) : store.remove(key),
+          key === keys.failing ? Promise.reject(new Error("store unavailable")) : store.remove(key),
       };
       const res = await resetStaging(failing);
       expect(isError(res) ? res : null).toBeNull();
-      for (const key of [keys.photo, keys.preview, keys.pdf]) expect(await readLocal(dir, key)).toBeNull();
+      for (const key of [keys.photo, keys.preview, keys.pdf, keys.queued])
+        expect(await readLocal(dir, key)).toBeNull();
+      expect(await readLocal(dir, keys.failing)).not.toBeNull();
 
-      // A file stored again under the same key after the reset stays.
+      // The reseed stores a file again under a fixed key: no later purge removes it.
       await writeLocal(dir, keys.photo, new Uint8Array([4, 5, 6]));
+      const purged = await purge({ store, now: Date.now() + 2 * 24 * 60 * 60 * 1000 });
+      expect(isError(purged) ? purged : null).toBeNull();
       expect(await readLocal(dir, keys.photo)).toEqual(new Uint8Array([4, 5, 6]));
     } finally {
       await rm(dir, { recursive: true, force: true });
