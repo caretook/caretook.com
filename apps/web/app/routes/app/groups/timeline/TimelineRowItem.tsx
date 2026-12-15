@@ -61,17 +61,15 @@ type RowItemProps = {
 // One minute tick shared by every row, running while any row is shown: a
 // row's time-based answers (Remind me, a series visit's scope question)
 // follow the clock without its entry changing, and a row renders again only
-// when one of its own answers does.
+// when one of its own answers does. Each answer reads the clock itself, so a
+// row shown between ticks is current from its first render.
 const TICK_MS = 60_000;
 const tickListeners = new Set<() => void>();
 let ticker: ReturnType<typeof setInterval> | undefined;
-let tickNow = Date.now();
 const subscribeTick = (onTick: () => void) => {
   tickListeners.add(onTick);
   if (!ticker) {
-    tickNow = Date.now();
     ticker = setInterval(() => {
-      tickNow = Date.now();
       for (const listener of [...tickListeners]) listener();
     }, TICK_MS);
   }
@@ -82,12 +80,9 @@ const subscribeTick = (onTick: () => void) => {
     ticker = undefined;
   };
 };
-/** The tick's time; with no row subscribed yet, the clock's. */
-const tickTime = () => (ticker ? tickNow : (tickNow = Date.now()));
-
 /** Whether `answer` holds now, kept current by the shared tick: a row renders again only when it flips. */
 const useNowAnswer = (answer: (now: Date) => boolean) => {
-  const read = () => answer(new Date(tickTime()));
+  const read = () => answer(new Date());
   return useSyncExternalStore(subscribeTick, read, read);
 };
 
