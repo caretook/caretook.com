@@ -30,6 +30,7 @@ import { medicationText } from "../../../i18n/en/medicationText";
 import { labelWords } from "../../../i18n/labelWords";
 import { ENGLISH, listWords, type Words } from "../../../i18n/words";
 import { clockText } from "../../../domain/core/clockText";
+import { dateTimeFormat } from "../../../domain/core/dateFormat";
 
 // How medications, their schedules, doses and changes read on screen: the
 // list, the medication page and its history (and later the timeline's rows,
@@ -195,27 +196,16 @@ export const medicationSummaryLine = (
     .filter(Boolean)
     .join(" · ");
 
-const dateFormats = new Map<string, Intl.DateTimeFormat>();
-const dateFormat = (locale: string | undefined) => {
-  const key = locale ?? "";
-  let format = dateFormats.get(key);
-  if (!format) {
-    format = new Intl.DateTimeFormat(locale, {
-      timeZone: "UTC",
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    });
-    dateFormats.set(key, format);
-  }
-  return format;
-};
-
 /** A calendar day ("2026-11-10") as it reads: "Nov 10, 2026". Days have no zone, so none shifts it. */
 export const formatDate = (day: string, locale?: string) => {
   const date = new Date(`${day}T00:00:00Z`);
   if (Number.isNaN(date.getTime())) return day;
-  return dateFormat(locale).format(date);
+  return dateTimeFormat(locale, {
+    timeZone: "UTC",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(date);
 };
 
 /**

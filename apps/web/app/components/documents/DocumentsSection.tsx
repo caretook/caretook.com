@@ -10,11 +10,8 @@ import { useCallback } from "react";
 import { Link } from "react-router";
 import { Button, EmptyState, ICON, List, Section } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { rpc } from "~/lib/core/rpc";
-import { PREVIEW_AAD, open, unwrapFileKey } from "~/lib/documents/documentFile";
-import { groupKeyFor } from "~/lib/documents/groupKey";
 import { useKeptIds } from "~/lib/documents/keptFiles";
-import { keptCopy } from "~/lib/documents/openDocument";
+import { loadPreview } from "~/lib/documents/openDocument";
 import { useWaiting } from "~/lib/documents/uploadOutbox";
 import { RichText } from "~/lib/i18n/RichText";
 import { useText } from "~/lib/i18n/useText";
@@ -46,19 +43,10 @@ export function useThumbnail(document: PreviewDocument & Pick<LocalDocument, "di
  */
 export function usePreviewState(document: PreviewDocument): PreviewState {
   const { id, groupId, previewKey, wrappedKey } = document;
-  const load = useCallback(async () => {
-    if (!previewKey) return null;
-    // A preview this device keeps shows first, with no connection; a kept
-    // copy that won't open is logged by `keptCopy` and the server's is tried.
-    const kept = (await keptCopy(id))?.preview;
-    if (kept) return kept;
-    const [groupKey, links] = await Promise.all([groupKeyFor(groupId), rpc.documents.links({ id })]);
-    if (!links.previewUrl) return null;
-    const response = await fetch(links.previewUrl);
-    if (!response.ok) throw new Error(`The preview's download answered ${response.status}`);
-    const fileKey = await unwrapFileKey(groupKey, wrappedKey, id);
-    return await open(fileKey, new Uint8Array(await response.arrayBuffer()), PREVIEW_AAD(id));
-  }, [id, groupId, previewKey, wrappedKey]);
+  const load = useCallback(
+    () => loadPreview({ id, groupId, previewKey, wrappedKey }),
+    [id, groupId, previewKey, wrappedKey],
+  );
   const state = useBlobUrl(load, `document ${id}`);
   return previewKey ? state : NO_PREVIEW;
 }
