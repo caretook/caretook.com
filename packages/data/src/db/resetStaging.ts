@@ -158,7 +158,9 @@ export const removeStoredFiles = async (store: FileStore | null) => {
       await store.remove(key);
       removed += 1;
     } catch (error) {
-      console.warn(`Could not remove stored file ${key}: ${error instanceof Error ? error.message : error}`);
+      console.warn(
+        `Could not remove stored file ${key}: ${error instanceof Error ? error.message : "unknown error"}`,
+      );
     }
   }
   return removed;

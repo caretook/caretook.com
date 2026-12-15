@@ -198,19 +198,22 @@ describe("resetStaging", () => {
         .where(eq(careRecipientSchema.groupId, DEV_GROUP_ID));
 
       const keys = { missing: randomUUID(), photo: randomUUID(), preview: randomUUID(), pdf: randomUUID() };
-      const document = (fileKey: string, previewKey: string | null) => ({
+      const document = (
+        fileKey: string,
+        previewKey: string | null,
+      ): typeof recipientDocumentSchema.$inferInsert => ({
         id: randomUUID(),
         groupId: DEV_GROUP_ID,
         recipientId: recipient!.id,
-        kind: "directive" as const,
+        kind: "directive",
         name: "Sample pharmacy label",
-        mime: previewKey ? ("image/jpeg" as const) : ("application/pdf" as const),
+        mime: previewKey ? "image/jpeg" : "application/pdf",
         fileBytes: 3,
         previewBytes: previewKey && 3,
         fileKey,
         previewKey,
         wrappedKey: "wrapped-file-key",
-        state: "ready" as const,
+        state: "ready",
         ...audits,
       });
       // The first row's object was never stored: removing it must not stop the rest.
