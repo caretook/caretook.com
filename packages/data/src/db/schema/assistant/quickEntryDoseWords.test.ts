@@ -188,3 +188,57 @@ describe("a name's 's is its is only for the wording, never in a question or bef
     expect(read(line).some((r) => typeof r !== "string")).toBe(false);
   });
 });
+
+describe("beside had or got, one word of a two-word name names it, unless the word is everyday alone", () => {
+  const ER = "bbbbbbbb-0001-4000-8000-000000000001";
+  const PM = "bbbbbbbb-0002-4000-8000-000000000002";
+  const FISH = "bbbbbbbb-0003-4000-8000-000000000003";
+  const MOM = "bbbbbbbb-0004-4000-8000-000000000004";
+  const twoWords: QuickEntryContext = {
+    ...context,
+    medications: [
+      { id: ER, name: "Metformin ER", strength: "500 mg" },
+      { id: PM, name: "Tylenol PM", dose: "2 tablets" },
+      { id: FISH, name: "Fish oil", strength: "1000 mg" },
+      { id: MOM, name: "Milk of Magnesia", dose: "15 ml" },
+    ],
+  };
+  const doses = (line: string) =>
+    parseQuickEntry(line, twoWords).parts.flatMap((part) => {
+      const top = [...part.readings].sort((a, b) => b.confidence - a.confidence)[0]!;
+      const action = top.actions[0];
+      if (action?.type !== "logDose") return [];
+      const at = new Date(action.occurredAt).toLocaleString("en-US", {
+        timeZone: "America/Los_Angeles",
+        hour: "numeric",
+        minute: "2-digit",
+      });
+      return [{ id: action.medicationId, status: action.status, at }];
+    });
+
+  test.each([
+    ["Mom had her metformin", ER],
+    ["had metformin", ER],
+    ["had her metformin at 8", ER],
+    ["had her tylenol", PM],
+    ["had fish oil", FISH],
+    ["got the fish oil", FISH],
+    ["she had her milk of magnesia", MOM],
+    ["had her metformin ER", ER],
+  ])("%s", (line, id) => {
+    expect(doses(line)).toEqual([expect.objectContaining({ id, status: "given" })]);
+  });
+
+  test("had her metformin at seven thirty this morning", () => {
+    expect(doses("Mom had her metformin at seven thirty this morning")).toEqual([
+      { id: ER, status: "given", at: "7:30 AM" },
+    ]);
+  });
+
+  test.each(["had fish for dinner", "had milk", "had some oil", "she had the PM shift", "had her metf"])(
+    "%s",
+    (line) => {
+      expect(doses(line)).toEqual([]);
+    },
+  );
+});

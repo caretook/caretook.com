@@ -2187,9 +2187,29 @@ const saidIs = (tokens: readonly Token[], idx: readonly number[]) =>
   );
 
 /**
+ * Words of a medication's name that are everyday words on their own ("fish" of Fish oil, "milk" of Milk of
+ * Magnesia): beside "had" or "got" they never name it alone. With `EVERYDAY_WORDS`, `OTHER_OBJECTS` and
+ * `FORM_WORDS`, and words under four letters or with a digit ("ER", "PM", "XL", "D3", "81").
+ */
+const EVERYDAY_NAME_WORDS = new Set(
+  (
+    "fish oil cod liver milk salt sugar baby sleep night day morning evening eye eyes ear ears nose skin " +
+    "hair cold cough sinus allergy relief extra strength plus regular original oral release extended " +
+    "delayed chewable children kids adult senior women men mens womens care"
+  ).split(" "),
+);
+
+/** Whether a word of a medication's name names it alone beside "had" or "got": "metformin" of Metformin ER. */
+const nameWordAlone = (w: string) =>
+  w.length >= 4 &&
+  !/\d/.test(w) &&
+  ![EVERYDAY_WORDS, OTHER_OBJECTS, FORM_WORDS, EVERYDAY_NAME_WORDS].some((list) => list.has(w));
+
+/**
  * The words among `idx` that name a known medication beside an everyday wording: its whole name, every word
- * in order ("fish oil", not "fish"), or a brand from its directions; never a prefix or a near miss, which may
- * be a common word ("rest" isn't Restoril, "cola" isn't Colace, "lactose" isn't lactulose).
+ * in order ("fish oil"), a word of its name that isn't an everyday word alone ("metformin" of Metformin ER,
+ * not "fish" of Fish oil), or a brand from its directions; never a prefix or a near miss, which may be a
+ * common word ("rest" isn't Restoril, "cola" isn't Colace, "lactose" isn't lactulose).
  */
 const knownMedicationWords = (
   context: QuickEntryContext,
@@ -2207,7 +2227,8 @@ const knownMedicationWords = (
     const names = wordsOf(med.name);
     const brand = brandNames(med);
     return idx.flatMap((i) => {
-      if (brand.has(word(i))) return [i];
+      const w = word(i);
+      if (brand.has(w) || (names.includes(w) && nameWordAlone(w))) return [i];
       return names.length && names.every((n, d) => word(i + d) === n) ? names.map((_, d) => i + d) : [];
     });
   });
@@ -2351,7 +2372,7 @@ const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
   // The "'s" of "Lisinopril's in", the wording's "is" and not the name's.
   let isSaid: ReadonlySet<number> = new Set();
   // "Mom had a cola", "had fish for dinner": beside "had" or "got" with no wording read, a medication is
-  // named only by its whole name or a brand, as for the wording ("cola" isn't Colace).
+  // named as for the wording (`knownMedicationWords`), never by a prefix or a near miss ("cola" isn't Colace).
   let getting = false;
   if ((!status || doneOnly) && !s.free.some((i) => Object.hasOwn(DOSE_VERBS, s.tokens[i]!.w))) {
     const said = saidWording(s.tokens, s.free, s.context);
