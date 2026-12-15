@@ -48,6 +48,12 @@ describe("a dose taken back by the piece beside it", () => {
     ["she refused again this morning, metformin", [MET, "refused"]],
     ["she declined due to nausea, metformin", [MET, "refused"]],
     ["metformin, after lunch she refused", [MET, "refused"]],
+    // So does any word after it that isn't an everyday thing besides the medication.
+    ["Gave lisinopril, metformin, she simply refused", [LIS, "given"], [MET, "refused"]],
+    ["d: metformin, she refused outright", [MET, "refused"]],
+    ["metformin, she refused flat out", [MET, "refused"]],
+    ["metformin, she completely refused", [MET, "refused"]],
+    ["metformin, she refused zorblatt", [MET, "refused"]],
   ])("%s", (line, ...expected) => {
     expect(doses(line)).toEqual(expected);
   });

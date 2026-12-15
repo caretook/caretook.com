@@ -4193,57 +4193,38 @@ const mayTakeBack = (text: string) =>
       isNegating(t.w) || REFUSING.has(withoutApostrophe(t.w)) || (DOSE_VERBS[t.w] ?? "given") !== "given",
   );
 
-/** Words between a take-back and what it takes back: "didn't want to take her …", "said no to the …". */
-const TAKE_BACK_LINKS = new Set([
-  ...FILLER,
-  ...NEGATION_LEADS,
-  ...NEGATION_LINKS,
+/**
+ * Everyday things besides a medication that a refusal, hold or "no" may be about: meals and drinks, care and
+ * activities. Only these keep a take-back from the dose beside it; any other word lets it through.
+ */
+const OTHER_OBJECTS = new Set([
+  ...["breakfast", "brunch", "lunch", "dinner", "supper", "food", "meal", "meals", "snack", "snacks"],
+  ...["dessert", "soup", "drink", "drinks", "water", "juice", "tea", "coffee", "milk", "fluids"],
+  ...["bath", "shower", "wash", "shave", "haircut", "walk", "nap", "exercise", "exercises", "therapy"],
+  ...["visit", "visitors", "outing", "massage", "help"],
+]);
+
+/** Words between a take-back and its object: "didn't want to eat her …", "said no to the …". */
+const OBJECT_LEADS = new Set([
+  ...["a", "an", "the", "her", "his", "their", "my", "any", "some", "to", "want", "wanted", "eat", "have"],
   ...SAYING,
-  ...CLAUSE_SUBJECTS,
   ...Object.keys(DOSE_VERBS),
-  ...["want", "wanted", "swallow"],
 ]);
 
 /**
- * Words that open a reason, a time or another qualifier after a take-back, not a thing taken back: "she
- * refused because of nausea", "she said no at 9", "refused again today".
+ * Whether a note piece's take-back (`text`, its first refusing, holding or negating word) may be about the
+ * dose beside it: unless the thing it names is one of `OTHER_OBJECTS`, said after it, leads aside ("she
+ * refused lunch", "she said no to the walk"), or opening the piece before it ("lunch she refused").
  */
-const TAKE_BACK_QUALIFIERS = new Set([
-  ...["because", "cause", "cuz", "due", "as", "since", "so", "but", "and", "or", "if", "unless", "though"],
-  ...["after", "before", "when", "while", "until", "till", "then", "with", "without", "at", "on", "in"],
-  ...["for", "from", "by", "during", "again", "earlier", "later", "today", "tonight", "yesterday", "now"],
-  ...["once", "twice", "too", "also", "either", "completely", "totally", "entirely", "still", "just"],
-  ...["anyway", "am", "pm", "morning", "afternoon", "evening", "night", "noon"],
-]);
-const qualifies = (w: string) => TAKE_BACK_QUALIFIERS.has(w) || /^\d/.test(w);
-
-/**
- * Whether each take-back in a note piece (`text`) is about the dose beside it (its words `dose`): the thing
- * it names, links aside, is the dose's words, generic medicine words or a word standing for one, or there is
- * none ("she said no", "she refused it", "it was not given"). The thing is the first word after it, up to a
- * qualifier ("she refused because of nausea", "she refused today"), else the first before it, unless a
- * qualifier opens the piece's words before that ("after lunch she refused"). Take-backs past a qualifier
- * belong to it. "she refused lunch", "lunch she refused" and "she said no to the walk" are about something
- * else.
- */
-const takesBackDose = (text: string, dose: string) => {
-  const all = tokenize(text.slice(kindCue(text)?.length ?? 0)).map((t) => t.w);
-  const first = all.findIndex((w) => mayTakeBack(w));
-  const cut = all.findIndex((w, i) => i > first && qualifies(w));
-  const tokens = cut < 0 ? all : all.slice(0, cut);
-  const names = new Set(tokenize(dose).flatMap((t) => (TAKE_BACK_LINKS.has(t.w) ? [] : [t.w])));
-  /** The dose's (true), something else's (false), or none (undefined): the first word from `i` by `step`. */
-  const named = (i: number, step: number) => {
-    for (let j = i; j >= 0 && j < tokens.length; j += step) {
-      const w = tokens[j]!;
-      if (STANDS_FOR.has(w) || GENERIC_MEDS.has(w) || names.has(w)) return true;
-      if (qualifies(w)) return undefined;
-      if (!TAKE_BACK_LINKS.has(w) && !isNegating(w) && !REFUSING.has(withoutApostrophe(w)))
-        return step < 0 && tokens.slice(0, j).some(qualifies) ? undefined : false;
-    }
-    return undefined;
-  };
-  return tokens.every((w, i) => !mayTakeBack(w) || (named(i + 1, 1) ?? named(i - 1, -1) ?? true));
+const takesBackDose = (text: string) => {
+  const tokens = tokenize(text.slice(kindCue(text)?.length ?? 0)).map((t) => t.w);
+  const at = tokens.findIndex((w) => mayTakeBack(w));
+  let j = at + 1;
+  while (j < tokens.length && (OBJECT_LEADS.has(tokens[j]!) || mayTakeBack(tokens[j]!))) j++;
+  if (OTHER_OBJECTS.has(tokens[j] ?? "")) return false;
+  let k = 0;
+  while (k < at && OBJECT_LEADS.has(tokens[k]!)) k++;
+  return !(k < at && OTHER_OBJECTS.has(tokens[k]!));
 };
 
 /**
@@ -4264,7 +4245,7 @@ const takeBackBeside = (chunk: string, reads: ReadCandidate[], context: QuickEnt
       best(other.part).kind !== "note" ||
       (other.cued && kindCue(other.text)?.kind !== "dose") ||
       !mayTakeBack(other.text) ||
-      !takesBackDose(other.text, dose!.text) ||
+      !takesBackDose(other.text) ||
       tokenize(dose!.text).some((t) => Object.hasOwn(DOSE_VERBS, t.w) || DONE_WORDS.has(t.w))
     )
       continue;
