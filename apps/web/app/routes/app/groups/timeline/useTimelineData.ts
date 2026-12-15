@@ -25,8 +25,8 @@ import { groupLinksByEntry } from "~/lib/providers/entryProviders";
 import { localTimeZone } from "~/lib/core/format";
 import { isLiveEntryKind } from "~/lib/live-notes/liveEntry";
 import { liveDotLabel } from "~/lib/live-notes/liveText";
-import { withMedication } from "~/lib/medications/medicationEntries";
-import { getSync, useLiveQuery } from "~/lib/sync";
+import { medicationIdOf, withMedication } from "~/lib/medications/medicationEntries";
+import { getSync, sameRows, useLiveQuery } from "~/lib/sync";
 import { useLiveDocuments } from "~/lib/live-notes/editors.sync";
 import { passLabel } from "@caretook/data/schema";
 import { useSchedulePasses } from "~/lib/medications/medicationPasses.sync";
@@ -46,6 +46,7 @@ import {
   toLatestVitals,
   toMember,
   toTimelineEntries,
+  toTimelineEntry,
 } from "~/lib/timeline/timeline.sync";
 import { groupByDay } from "~/lib/timeline/timelineDays";
 import { nextLimit, PAGE_SIZE, pageWindow } from "~/lib/core/paging";
@@ -122,6 +123,15 @@ export type TimelineData = {
   } | null;
   /** Paging newer from a jump: there's more above, a page is loading, load the next. */
   newer: { has: boolean; loading: boolean; load: () => void };
+};
+
+/** An entry as last built, with what it was built from (`useTimelineData`). */
+type BuiltEntry = {
+  row: EntryRow;
+  preview: string | null;
+  medicationOf: unknown;
+  passes: unknown;
+  entry: TimelineEntry;
 };
 
 /** A live document's title: its entry's, else its kind ("Note"). */
@@ -312,33 +322,72 @@ export function useTimelineData({
   // A schedule change names the passes it touched.
   const passes = useSchedulePasses(groupId);
 
-  const members = memberRows.map(toMember);
-  const reader = {
-    members: new Map(memberRows.map((m) => [m.user_id, m.name])),
-    meId: userId,
-    roleNames,
-  };
-  const nameOf = (id: string) =>
-    members.find((m) => m.userId === id)?.name ?? words.of(entryMembers)("person.former");
+  const members = useMemo(() => memberRows.map(toMember), [memberRows]);
+  const reader = useMemo(
+    () => ({
+      members: new Map(memberRows.map((m) => [m.user_id, m.name])),
+      meId: userId,
+      roleNames,
+    }),
+    [memberRows, userId, roleNames],
+  );
+  const memberById = useMemo(() => new Map(members.map((m) => [m.userId, m])), [members]);
+  const nameOf = useMemo(() => {
+    const former = words.of(entryMembers)("person.former");
+    return (id: string) => memberById.get(id)?.name ?? former;
+  }, [memberById, words]);
 
   const liveDocuments = useLiveDocuments(groupId, userId, liveTitle(words));
-  const liveLabels = new Map(
-    liveDocuments.map((d) => [
-      d.id,
-      liveDotLabel(
-        d.editors.map((e) => nameOf(e.userId)),
-        words,
+  const liveLabels = useMemo(
+    () =>
+      new Map(
+        liveDocuments.map((d) => [
+          d.id,
+          liveDotLabel(
+            d.editors.map((e) => nameOf(e.userId)),
+            words,
+          ),
+        ]),
       ),
-    ]),
+    [liveDocuments, nameOf, words],
   );
 
-  // A note's or event's text is its live document: its preview is the body.
-  const withPreview = (rows: EntryRow[]) =>
-    toTimelineEntries(rows).map((entry) =>
-      isLiveEntryKind(entry.kind)
-        ? { ...entry, body: previews.get(entry.id) || null }
-        : withMedication(entry, medicationOf, passes),
-    );
+  // A note's or event's text is its live document: its preview is the body. An entry is built
+  // again only when its row's columns, its preview, or (a dose or change, which name a medication) the medication lookup
+  // or the passes differ from last time; the list is the same array while no entry changed.
+  const built = useRef(new Map<string, BuiltEntry>());
+  const shownRef = useRef<TimelineEntry[]>([]);
+  const withPreview = (rows: EntryRow[]) => {
+    const last = built.current;
+    const next = new Map<string, BuiltEntry>();
+    const list: TimelineEntry[] = [];
+    for (const row of rows) {
+      const live = isLiveEntryKind(row.kind);
+      const preview = live ? previews.get(row.id) || null : null;
+      const hit = last.get(row.id);
+      const reuse =
+        hit &&
+        sameRows([hit.row], [row]) &&
+        hit.preview === preview &&
+        (live ||
+          medicationIdOf(hit.entry) === null ||
+          (hit.medicationOf === medicationOf && hit.passes === passes));
+      let entry: TimelineEntry | undefined;
+      if (reuse) entry = hit.entry;
+      else {
+        const base = toTimelineEntry(row);
+        if (base) entry = live ? { ...base, body: preview } : withMedication(base, medicationOf, passes);
+      }
+      if (!entry) continue;
+      next.set(row.id, { row, preview, medicationOf, passes, entry });
+      list.push(entry);
+    }
+    built.current = next;
+    const before = shownRef.current;
+    if (before.length === list.length && before.every((entry, i) => entry === list[i])) return before;
+    shownRef.current = list;
+    return list;
+  };
   // A pass log is never split across pages: one running past the page waits for the next.
   const shown = withPreview(wholeLogsPage(waiting ? held : entries.rows, page.limit, rowPassLogId));
   // The track, and its markers over the same window as the shown entries.
@@ -434,7 +483,7 @@ export function useTimelineData({
     liveDocuments,
     liveLabelOf: (id) => liveLabels.get(id),
     nameOf,
-    imageOf: (id) => members.find((m) => m.userId === id)?.image ?? null,
+    imageOf: (id) => memberById.get(id)?.image ?? null,
     richTextOf: (id) => {
       const row = documentsById.get(id);
       return row ? cachedRichText(row) : null;
