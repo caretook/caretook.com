@@ -3589,6 +3589,8 @@ const ABSENT_WORDS = new Set(["without", "minus", "sans", "free", "deny", "denie
 const DENYING_AFTER = new Set([
   ...["none", "denied", "denies", "absent", "gone", "resolved", "subsided", "cleared"],
 ]);
+/** Words saying a symptom passed, which a negation just before turns round: "not resolved", "hasn't subsided". */
+const PASSED = new Set(["gone", "resolved", "subsided", "cleared"]);
 /** Words that, after a negation, say a symptom wasn't had: "did not occur", "not present". */
 const NOT_HAD = new Set([
   ...[
@@ -3609,12 +3611,16 @@ const NOT_HAD = new Set([
 /**
  * Whether a symptom's own words, from `from` to `to`, take it back: "Nausea
  * did not occur", "Nausea no longer", "Nausea resolved"; not a negation of
- * something else ("Nausea could not eat").
+ * something else ("Nausea could not eat"), nor its passing negated within two
+ * words before ("pain 6 not resolved", "still not cleared", "not yet gone").
  */
 const takenBack = (tokens: readonly Token[], from: number, to: number) => {
-  const word = (k: number) => (k < to ? (tokens[k]?.w ?? "") : "");
+  const word = (k: number) => (k < to && k >= from ? (tokens[k]?.w ?? "") : "");
+  const notPassed = (n: number) =>
+    PASSED.has(word(n)) && [1, 2].some((d) => word(n - d) !== "no" && isNegating(word(n - d)));
   for (let n = from; n < to; n++) {
     const w = word(n);
+    if (notPassed(n)) continue;
     if (DENYING_AFTER.has(w) || (w === "no" && word(n + 1) === "longer")) return true;
     if (isNegating(w) && [1, 2].some((d) => NOT_HAD.has(word(n + d)))) return true;
   }
