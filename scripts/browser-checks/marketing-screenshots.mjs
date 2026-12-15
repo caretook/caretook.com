@@ -29,7 +29,7 @@
 // two in step.
 //
 // The section screens (medications to profile, search; symptoms is the
-// timeline filtered to them) are each one page in Edie's Family, as member@ (an
+// timeline filtered to them) are each one page in All the bells and whistles, as member@ (an
 // owner), once its first item shows. timeline-rows is the timeline as it loads:
 // the Today card collapsed to its line (the run fails unless it shows an
 // overdue count) and member@'s day summaries off; vitals opens the Today card
@@ -77,7 +77,7 @@ const SEARCH = "pressure";
 const BOOKLET_PAGES = "weekly";
 // The margin round the booklet's sheet in its picture (CSS pixels).
 const BOOKLET_MARGIN = 32;
-// A section's screen: its page in Edie's Family, and what shows once its data has synced.
+// A section's screen: its page in All the bells and whistles, and what shows once its data has synced.
 const PAGES = {
   medications: ["medications/schedule", "main li"],
   todos: ["todos", "main li"],
@@ -342,7 +342,7 @@ const savedPrefs = new Map(
 const fullNoteId = psql(
   `SELECT id FROM timeline_entry WHERE group_id = '${GROUP}' AND title = '${FULL_NOTE}' AND deleted_at IS NULL LIMIT 1`,
 );
-// caretaker@ writes the live pictures' note and event. Its entries in Edie's Family
+// caretaker@ writes the live pictures' note and event. Its entries in All the bells and whistles
 // before the run are kept; any other at the end is the run's own, so the cleanup
 // finds one whose id was never read (a step threw between its creation and the read).
 const caretakerId = userId("caretaker@example.com");
@@ -383,7 +383,7 @@ try {
     const m = await openDevice(browser, "timeline-rows");
     const c = await openDevice(browser, "timeline-rows");
     setView("rows");
-    // Straight to Edie's Family's timeline by URL (member@ also has Lou's Family).
+    // Straight to All the bells and whistles's timeline by URL (member@ also has Lou's Family).
     await signIn(m, "member@example.com", PW, { home: true });
     await m.goto(timeline);
     await waitFor(m, rowsShown, { timeout: 45_000 });

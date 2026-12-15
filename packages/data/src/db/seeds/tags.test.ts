@@ -8,7 +8,7 @@ import { MORE_GROUPS, groupId as moreGroupId, seedRows as moreRows } from "./mor
 import { seedRows as providerRows } from "./providers";
 import { SECOND_GROUP_ENTRIES, SECOND_GROUP_ID, entryId as secondEntryId } from "./secondGroup";
 import { seedRows } from "./tags";
-import { TEDDER_GROUP_ID, seedRows as tedderRows } from "./tedderFamily";
+import { BASICS_GROUP_ID, seedRows as basicsRows } from "./basicsGroup";
 import { SEED_ENTRIES, entryId as devEntryId } from "./timelineEntries";
 import { seedRows as todoRows } from "./todos";
 
@@ -18,12 +18,12 @@ const SEED_GROUP_IDS = [
   DEV_GROUP_ID,
   SECOND_GROUP_ID,
   ...MORE_GROUPS.map((_, g) => moreGroupId(g)),
-  TEDDER_GROUP_ID,
+  BASICS_GROUP_ID,
 ];
 
 /** Every live seeded record a tag can go on: its group, by type and id. */
 const seededRecords = () => {
-  const tedder = tedderRows(NOW);
+  const basics = basicsRows(NOW);
   const more = moreRows(NOW);
   const records: Record<TagTarget, Map<string, string>> = {
     entry: new Map([
@@ -31,22 +31,22 @@ const seededRecords = () => {
       ...SECOND_GROUP_ENTRIES.map((_, i) => [secondEntryId(i), SECOND_GROUP_ID] as const),
       ...appointmentRows(NOW).flatMap((g) => g.rows.map((r) => [r.id, r.groupId] as const)),
       ...more.flatMap((g) => g.entries.map((e) => [e.row.id, g.groupId] as const)),
-      ...tedder.entries.map((e) => [e.row.id, TEDDER_GROUP_ID] as const),
-      ...tedder.appointments.map((a) => [a.id, TEDDER_GROUP_ID] as const),
+      ...basics.entries.map((e) => [e.row.id, BASICS_GROUP_ID] as const),
+      ...basics.appointments.map((a) => [a.id, BASICS_GROUP_ID] as const),
     ]),
     todo: new Map([
       ...todoRows(NOW).map((t) => [t.id, t.groupId] as const),
-      ...tedder.todos.map((t) => [t.id, TEDDER_GROUP_ID] as const),
+      ...basics.todos.map((t) => [t.id, BASICS_GROUP_ID] as const),
     ]),
     provider: new Map([
       ...providerRows().flatMap((g) => g.rows.map((r) => [r.id, r.groupId] as const)),
       ...more.map((g) => [g.provider.id, g.groupId] as const),
-      ...tedder.providers.map((p) => [p.id, TEDDER_GROUP_ID] as const),
+      ...basics.providers.map((p) => [p.id, BASICS_GROUP_ID] as const),
     ]),
     medication: new Map([
       ...medicationRows(NOW).flatMap((g) => g.rows.map((r) => [r.id, r.groupId] as const)),
       ...more.map((g) => [g.medication.id, g.groupId] as const),
-      ...tedder.medications.map((m) => [m.row.id, TEDDER_GROUP_ID] as const),
+      ...basics.medications.map((m) => [m.row.id, BASICS_GROUP_ID] as const),
     ]),
   };
   return records;
