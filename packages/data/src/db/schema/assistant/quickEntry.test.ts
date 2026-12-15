@@ -2688,3 +2688,48 @@ test("editDistance counts a swap as one edit", () => {
   expect(editDistance("abc", "abc")).toBe(0);
   expect(editDistance("", "abc")).toBe(3);
 });
+
+describe("doses nobody gave", () => {
+  const DON = "99999999-9999-4999-8999-999999999999";
+  const withDonepezil = {
+    medications: [...context().medications, { id: DON, name: "Donepezil", strength: "5 mg" }],
+  };
+  /** Every dose any reading of the line would log, as medication and status. */
+  const doses = (line: string) =>
+    parse(line, withDonepezil).flatMap((p) =>
+      p.readings
+        .filter((r) => r.kind === "dose")
+        .map((r) => action(r) as { medicationId?: string; status: string })
+        .filter((a) => a.medicationId)
+        .map((a) => [a.medicationId, a.status]),
+    );
+
+  test("a medication's name then 'done' logs that dose given and no other", () => {
+    expect(doses("metoprolol done")).toEqual([[METO, "given"]]);
+    expect(doses("metoprolol, done").filter(([id]) => id !== METO)).toEqual([]);
+    expect(doses("metoprolol refill done")).toEqual([]);
+    // A real misspelling still names it.
+    expect(doses("gave donepazil")).toEqual([[DON, "given"]]);
+  });
+
+  test("nobody or no one giving it logs it skipped", () => {
+    expect(doses("nobody gave her donepezil on tuesday")).toEqual([[DON, "skipped"]]);
+    expect(doses("no one gave the metoprolol")).toEqual([[METO, "skipped"]]);
+  });
+
+  test("a dose turned down in plain words, or only meant, never reads given", () => {
+    for (const line of [
+      "he gave a flat no on the donepezil",
+      "he gave me an earful over the metoprolol",
+      "was going to give him donepezil",
+      "was gonna give him donepezil",
+    ])
+      expect(
+        doses(line).filter(([, status]) => status === "given"),
+        line,
+      ).toEqual([]);
+    expect(doses("was going to give him metoprolol but he was asleep so skipped it")).toEqual([
+      [METO, "skipped"],
+    ]);
+  });
+});

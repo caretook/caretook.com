@@ -1,13 +1,14 @@
 import type { QuickEntryContext, QuickEntryReading } from "./quickEntry";
 
 import { describe, expect, test } from "vitest";
-import { parseQuickEntry } from "./quickEntry";
+import { parseQuickEntry, splitQuickEntry } from "./quickEntry";
 
 // When a line splits at its soft separators (comma, "and", "then", "&", "+"):
 // only when every piece reads clearly as its own log. A mixed line lifts its
 // vitals, said doses and passes, symptoms with a severity, cued pieces and
 // asked-for todos out, and keeps the rest together as one note. Semicolons
-// and new lines always split. The clock is fixed in America/Los_Angeles.
+// and new lines always split; a sentence's end does unless the next sentence
+// only adds to it. The clock is fixed in America/Los_Angeles.
 
 const MET = "11111111-1111-4111-8111-111111111111";
 const LIS = "22222222-2222-4222-8222-222222222222";
@@ -349,5 +350,293 @@ describe("a line that opens with an event is one event", () => {
 
   test("a visit with no provider stays a note", () => {
     expect(read("Visited Mom, she was tired")).toEqual([["note", "Visited Mom, she was tired"]]);
+  });
+});
+
+describe("a full stop, ! or ? ends an entry", () => {
+  /** Each dose part's medication, status and time. */
+  const doses = (line: string) =>
+    parse(line).flatMap((p) => {
+      const a = action(p.readings[0]!);
+      return a.type === "logDose" ? [[a.medicationId, a.status, a.occurredAt]] : [];
+    });
+  const now = NOW.toISOString();
+
+  test.each([
+    [
+      "Metformin held. Gave lisinopril",
+      [
+        [MET, "skipped", now],
+        [LIS, "given", now],
+      ],
+    ],
+    [
+      "Lisinopril given at 6am. Metformin given",
+      [
+        [LIS, "given", "2026-11-19T14:00:00.000Z"],
+        [MET, "given", now],
+      ],
+    ],
+    [
+      "Gave metformin! Skipped lisinopril",
+      [
+        [MET, "given", now],
+        [LIS, "skipped", now],
+      ],
+    ],
+  ])("each sentence keeps its own status and time: %s", (line, expected) => {
+    expect(doses(line)).toEqual(expected);
+  });
+
+  test.each([
+    [
+      "pain 4 left knee. Gave acetaminophen",
+      [
+        ["symptom", "pain 4 left knee"],
+        ["dose", "Gave acetaminophen"],
+      ],
+    ],
+    [
+      "Did she eat? Gave metformin",
+      [
+        ["note", "Did she eat?"],
+        ["dose", "Gave metformin"],
+      ],
+    ],
+    [
+      "temp 99.1. gave metformin",
+      [
+        ["vital", "temp 99.1"],
+        ["dose", "gave metformin"],
+      ],
+    ],
+    [
+      "Saw Dr. Lee. Gave metformin",
+      [
+        ["event", "Saw Dr. Lee"],
+        ["dose", "Gave metformin"],
+      ],
+    ],
+    [
+      "Gave metformin. She napped after.",
+      [
+        ["dose", "Gave metformin"],
+        ["note", "She napped after."],
+      ],
+    ],
+    [
+      "Gave metformin. Skipped it.",
+      [
+        ["dose", "Gave metformin"],
+        ["note", "Skipped it."],
+      ],
+    ],
+    [
+      "bp 120/80; n: skipped metformin. gave lisinopril",
+      [
+        ["vital", "bp 120/80"],
+        ["note", "skipped metformin. gave lisinopril"],
+      ],
+    ],
+    ["She ate well. Then she napped.", [["note", "She ate well. Then she napped."]]],
+  ])("%s", (line, parts) => {
+    expect(read(line)).toEqual(parts);
+  });
+
+  test.each([
+    "Gave metformin at 6 a.m. with toast",
+    "Mrs. Ruiz took metformin",
+    "Gave approx. 2 acetaminophen",
+    "Gave metformin 2 tabs. with toast",
+    "Called J. Ruiz about the refill",
+    "temp 99.1 at noon",
+  ])("not a sentence's end: %s", (line) => {
+    expect(splitQuickEntry(line)).toEqual([line]);
+  });
+
+  test("a sentence that only adds to the dose before stays with it", () => {
+    const parts = parse("Gave metformin. With toast.");
+    expect(parts).toHaveLength(1);
+    expect(action(parts[0]!.readings[0]!)).toMatchObject({
+      type: "logDose",
+      medicationId: MET,
+      status: "given",
+    });
+  });
+});
+
+describe("wave 129 review", () => {
+  test("an amount of time with its 'and' still lets the line split at a new log", () => {
+    const parts = parse("gave metformin an hour and a half ago bp 120/80");
+    expect(parts.map((p) => p.readings[0]!.kind)).toEqual(["dose", "vital"]);
+    const dose = action(parts[0]!.readings[0]!);
+    expect(dose).toMatchObject({
+      type: "logDose",
+      medicationId: MET,
+      status: "given",
+      occurredAt: new Date("2026-11-19T14:30:00Z").toISOString(),
+    });
+    expect(action(parts[1]!.readings[0]!)).toMatchObject({ type: "logVital" });
+  });
+
+  test.each([
+    ["bp 120/80, n: skipped metformin. gave lisinopril", "note", "skipped metformin. gave lisinopril"],
+    ["bp 120/80 and n: skipped metformin. gave lisinopril", "note", "skipped metformin. gave lisinopril"],
+    ["bp 120/80, e: fell in the hall. gave lisinopril", "event", "fell in the hall. gave lisinopril"],
+  ])("%s keeps the cue's rest whole", (line, kind, text) => {
+    expect(read(line)).toEqual([
+      ["vital", "bp 120/80"],
+      [kind, text],
+    ]);
+    expect(parse(line).flatMap((p) => p.readings[0]!.actions.map((a) => a.type))).not.toContain("logDose");
+  });
+
+  test("a long story of sentences parses in near-linear time", () => {
+    const line = "She ate well. ".repeat(300);
+    const empty = { medications: [], providers: [], members: [] };
+    const started = performance.now();
+    const parts = parse(line, empty);
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(parts.map((p) => p.readings[0]!.kind)).toEqual(["note"]);
+  });
+
+  describe("a full stop after a dose's unit", () => {
+    const LAC = "99999999-9999-4999-8999-999999999999";
+    const withLactulose = {
+      medications: [
+        ...context().medications,
+        { id: LAC, name: "Lactulose", strength: "10 g/15 mL", dose: "15 mL" },
+      ],
+    };
+    const doses = (line: string) =>
+      parse(line, withLactulose).map((p) => {
+        const a = action(p.readings[0]!);
+        return a.type === "logDose" ? [a.medicationId, a.amount] : [p.readings[0]!.kind];
+      });
+
+    test.each(["Gave 5 ml. lactulose", "Gave 5 ml. Lactulose", "gave 5ml. lactulose"])(
+      "%s is one dose of 5 ml",
+      (line) => {
+        expect(doses(line)).toEqual([[LAC, expect.stringMatching(/^5 ?ml$/i)]]);
+      },
+    );
+
+    test.each([
+      ["Gave 5 mg. She slept", ["Gave 5 mg", "She slept"]],
+      ["gave lactulose 15ml. she slept", ["gave lactulose 15ml", "she slept"]],
+    ])("%s: words other than a medication's name still end the sentence", (line, parts) => {
+      expect(splitQuickEntry(line)).toEqual(parts);
+    });
+
+    test("a dose's amount ends its sentence before words that aren't a medication", () => {
+      expect(doses("gave lactulose 15ml. she slept")).toEqual([[LAC, "15ml"], ["note"]]);
+    });
+  });
+
+  test.each([
+    "Is metformin done?",
+    "Was metformin done?",
+    "is the metformin done",
+    "metformin done?",
+    "Has metformin been done?",
+    "Did metformin get done?",
+  ])("%s asks, so it logs no dose", (line) => {
+    expect(parse(line).flatMap((p) => p.readings[0]!.actions.map((a) => a.type))).not.toContain("logDose");
+  });
+
+  test("a Med time named after a day and its part keeps its name", () => {
+    const MORNING = "77777777-7777-4777-8777-777777777777";
+    const passes = [
+      { id: MORNING, name: "Morning", time: "08:00", open: 2 },
+      { id: EVENING, name: "Evening", time: "20:00", open: 0 },
+    ];
+    for (const line of ["gave yesterday evening pass", "gave yesterday evening passes"])
+      expect(action(parse(line, { passes })[0]!.readings[0]!)).toMatchObject({
+        type: "givePass",
+        passId: EVENING,
+      });
+  });
+
+  test("a question's '?' stays with it when a sentence follows", () => {
+    const doses = parse("metformin done? gave lisinopril").flatMap((p) =>
+      p.readings[0]!.actions.flatMap((a) => (a.type === "logDose" ? [a.medicationId] : [])),
+    );
+    expect(doses).toEqual([LIS]);
+  });
+
+  test.each(["metformin done tonight", "metformin done tomorrow"])("%s is a plan, no dose", (line) => {
+    expect(parse(line).flatMap((p) => p.readings[0]!.actions.map((a) => a.type))).not.toContain("logDose");
+  });
+
+  test.each(["Will give metformin. Lisinopril too.", "I'll give metformin. Then lisinopril."])(
+    "%s is a plan: no metformin dose",
+    (line) => {
+      const meds = parse(line).flatMap((p) =>
+        p.readings[0]!.actions.flatMap((a) => (a.type === "logDose" ? [a.medicationId] : [])),
+      );
+      expect(meds).not.toContain(MET);
+    },
+  );
+
+  test.each(["metformin done. Not really.", "metformin done. No.", "Metformin done. Nope"])(
+    "%s takes the dose back",
+    (line) => {
+      expect(parse(line).flatMap((p) => p.readings[0]!.actions.map((a) => a.type))).not.toContain("logDose");
+    },
+  );
+});
+
+describe("wave 129 review, round 5", () => {
+  const doses = (line: string) =>
+    parse(line).flatMap((p) =>
+      p.readings[0]!.actions.flatMap((a) => (a.type === "logDose" ? [[a.medicationId, a.status]] : [])),
+    );
+
+  test.each([
+    ["gave metformin a hundred and twenty minutes ago", "2026-11-19T14:00:00.000Z"],
+    ["gave metformin one hundred and five minutes ago", "2026-11-19T14:15:00.000Z"],
+  ])("%s: a spelled count's 'and' before a time unit stays in the amount of time", (line, at) => {
+    const parts = parse(line);
+    expect(parts).toHaveLength(1);
+    expect(action(parts[0]!.readings[0]!)).toMatchObject({
+      type: "logDose",
+      medicationId: MET,
+      status: "given",
+      occurredAt: at,
+    });
+  });
+
+  test.each(["Metformin done. No side effects.", "Metformin done. No issues.", "Metformin done. No nausea."])(
+    "%s: a 'no' about something else keeps the dose and its detail",
+    (line) => {
+      expect(doses(line)).toEqual([[MET, "given"]]);
+      const said = parse(line)
+        .flatMap((p) => p.readings[0]!.actions.map((a) => JSON.stringify(a)))
+        .join(" ");
+      expect(said).toMatch(/No (?:side effects|issues|nausea)/i);
+    },
+  );
+
+  test.each(["Metformin done. No, not yet.", "Metformin done. Didn't."])("%s takes the dose back", (line) => {
+    expect(doses(line)).toEqual([]);
+  });
+
+  test.each(["Need refills: 1. metformin 2. lisinopril", "1. metformin 2. lisinopril"])(
+    "%s: a list's numbers are markers, not sentence ends or amounts",
+    (line) => {
+      expect(doses(line)).toEqual([]);
+      expect(parse(line)).toHaveLength(1);
+    },
+  );
+
+  test.each(["Will gave metformin", "Will administered metformin", "Will took metformin"])(
+    "%s: 'will' before a past-tense verb is a name, not a plan",
+    (line) => {
+      expect(doses(line)).toEqual([[MET, "given"]]);
+    },
+  );
+
+  test("'will' before a base-form verb is still a plan", () => {
+    expect(doses("Will give metformin")).toEqual([]);
   });
 });
