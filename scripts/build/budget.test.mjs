@@ -223,6 +223,27 @@ describe("checkBudget: our own files and text", () => {
   });
 });
 
+describe("checkBudget: lazy-only modules", () => {
+  const tiptap = "/r/node_modules/.pnpm/x/node_modules/@tiptap/core/dist/index.js";
+  const lazy = { lazyOnly: ["@tiptap/", "prosemirror-"] };
+  const withPages = (pages, chunks) => ({
+    groups: { pages },
+    chunks: Object.fromEntries(pages.map((c) => [c, { gzip: 1, modules: chunks[c] ?? [] }])),
+  });
+
+  it("reports the editor in a chunk of a page's first load, naming chunk and module", () => {
+    const v = checkBudget(withPages(["a.js", "b.js"], { "b.js": [tiptap] }), lazy);
+    expect(v).toEqual([{ kind: "lazy", chunk: "b.js", module: tiptap, pattern: "@tiptap/" }]);
+    expect(formatViolation(v[0])).toMatch(/b\.js.*@tiptap\/core/);
+  });
+
+  it("passes the editor only in a dynamically loaded chunk, and yjs in a page", () => {
+    const l = withPages(["a.js"], { "a.js": ["/r/node_modules/.pnpm/y/node_modules/yjs/dist/yjs.mjs"] });
+    l.modules = { "a.js": [], "editor.js": [tiptap] };
+    expect(checkBudget(l, lazy)).toEqual([]);
+  });
+});
+
 describe("packageOf", () => {
   it("names the package, scoped or not, or keeps our own path", () => {
     expect(packageOf("/r/node_modules/.pnpm/p/node_modules/@tiptap/core/dist/a.js")).toBe("@tiptap/core");
@@ -265,6 +286,12 @@ describe("buildListing", () => {
     expect(l.groups.public.toSorted()).toEqual(
       [...base, "assets/m.js", "assets/mh.js", "assets/im.js", "assets/si.js", "assets/ip.js"].toSorted(),
     );
+  });
+
+  it("lists the first load of every route as pages", () => {
+    const l = buildListing({ routeManifest, chunkModules, gzipOf: () => 10 });
+    expect(l.groups.pages).toEqual(expect.arrayContaining(["assets/ah.js", "assets/inv.js", "assets/mh.js", "assets/si.js"]));
+    expect(new Set(l.groups.pages).size).toBe(l.groups.pages.length);
   });
 
   it("refuses a chunk with no module list", () => {
