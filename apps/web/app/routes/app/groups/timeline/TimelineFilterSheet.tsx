@@ -2,19 +2,29 @@ import type { TimelineEntryKind } from "@caretook/data/schema";
 import type { FilterSheetOption, FilterState } from "~/components/ui/filterModel";
 import type { CountQuery, MemberRow } from "~/lib/timeline/timeline.sync";
 import type { Computed } from "~/lib/sync/deviceRow";
+import type { ReactNode } from "react";
 
 import { timelineFilters } from "@caretook/data/i18n";
 import { useState } from "react";
 import { useNavigate } from "react-router";
+import { KindIcon } from "~/components/entry/KindIcon";
+import { MemberAvatar } from "~/components/members";
+import { TagSwatch } from "~/components/tags";
 import { FilterSheet } from "~/components/ui/filters";
-import { ICON_SM, useLatestSearch } from "~/components/ui";
+import { useLatestSearch } from "~/components/ui";
 import { KIND_META } from "~/lib/timeline/entryDisplay";
 import { useGroup } from "~/lib/app-shell/group";
 import { useFilterSectionsOpen } from "~/lib/app-shell/useFilterSectionsOpen";
 import { useGroupTypedNames } from "~/lib/timeline/entryMembers.sync";
 import { availableChoicesQuery, useAvailableChoices } from "~/lib/timeline/filterChoices.sync";
 import { membersQuery } from "~/lib/timeline/timeline.sync";
-import { KIND_SECTION, writeChoices } from "~/lib/timeline/timelineFilterSet";
+import {
+  INVOLVED_SECTION,
+  KIND_SECTION,
+  LOGGED_BY_SECTION,
+  TAG_SECTION,
+  writeChoices,
+} from "~/lib/timeline/timelineFilterSet";
 import { useLiveQuery } from "~/lib/sync";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -23,12 +33,29 @@ import { timelineAnyLabels, timelineFilterSections } from "./timelineFilterSecti
 const NO_COUNT: Computed<{ count: number }>[] = [];
 const NO_MEMBERS: MemberRow[] = [];
 
-/** A kind chip's icon (the row's), while it is off. */
-const kindIcon = (sectionId: string, option: FilterSheetOption) => {
-  if (sectionId !== KIND_SECTION || !(option.id in KIND_META)) return null;
-  const { Icon } = KIND_META[option.id as TimelineEntryKind];
-  return <Icon className={ICON_SM} aria-hidden="true" />;
-};
+/**
+ * A chip's mark, the one its rows show, on or off: a kind's icon in its
+ * accent, a tag's swatch in its color, a person's avatar in their look in
+ * this group (a typed name or a former member neutral).
+ */
+const optionMark =
+  (tags: readonly { id: string; color?: string | null }[]) =>
+  (sectionId: string, option: FilterSheetOption): ReactNode => {
+    if (sectionId === KIND_SECTION)
+      return option.id in KIND_META ? <KindIcon kind={option.id as TimelineEntryKind} size="sm" /> : null;
+    if (sectionId === TAG_SECTION)
+      return <TagSwatch color={tags.find((tag) => tag.id.toLowerCase() === option.id)?.color} />;
+    if ((sectionId === LOGGED_BY_SECTION || sectionId === INVOLVED_SECTION) && option.person)
+      return (
+        <MemberAvatar
+          userId={option.person.id}
+          name={option.person.name}
+          image={option.person.image}
+          size="xs"
+        />
+      );
+    return null;
+  };
 
 /**
  * The Filter button's sheet: the shared `FilterSheet` over the timeline's
@@ -87,7 +114,7 @@ export function TimelineFilterSheet({
       }}
       count={counted?.count ?? 0}
       anyLabels={timelineAnyLabels(words)}
-      optionIcon={kindIcon}
+      optionIcon={optionMark(data.tags)}
       keepOpen={keepOpen}
       onKeepOpenChange={setKeepOpen}
     />

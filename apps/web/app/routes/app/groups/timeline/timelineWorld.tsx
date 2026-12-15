@@ -183,8 +183,9 @@ export const sheetChips = (title: string) => [
 /** The kind chips in the Filter sheet. */
 export const chips = () => sheetChips("Kind");
 export const chip = (label: string) => chips().find((b) => b.textContent?.trim() === label)!;
-/** A sheet chip's label: its last text, after any icon or avatar (whose initials are text too). */
-export const chipLabel = (b: Element) => b.lastChild?.textContent?.trim();
+/** A sheet chip's label: its own text, not an avatar's initials (nor the check after it when on). */
+export const chipLabel = (b: Element) =>
+  [...b.childNodes].find((n) => n.nodeType === Node.TEXT_NODE)?.textContent?.trim();
 /** A section's chip in the Filter sheet, by its label. */
 export const sheetChip = (title: string, label: string) =>
   sheetChips(title).find((b) => chipLabel(b) === label);
