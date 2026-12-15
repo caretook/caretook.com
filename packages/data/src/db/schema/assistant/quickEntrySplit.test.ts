@@ -674,6 +674,10 @@ describe("a skipped or refused dose carries only where the words say so", () => 
     // Not wanting something else refuses no medication.
     ["d: she didn't want breakfast but took metformin", [MET, "given"]],
     ["She didn't want breakfast but took metformin", [MET, "given"]],
+    // A refusal said not to happen, or taken back by a giving verb, refuses nothing.
+    ["d: she didn't say no to metformin but she eventually took it", [MET, "given"]],
+    ["Not that she didn't want the metformin"],
+    ["She said no to the metformin but took it later", [MET, "given"]],
     ["Gave metformin. So no lisinopril for Mom", [MET, "given"]],
     ["Gave metformin. Lisinopril too", [MET, "given"], [LIS, "given"]],
   ])("%s", (line, ...expected) => {
