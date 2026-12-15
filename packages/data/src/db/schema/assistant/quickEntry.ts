@@ -2024,6 +2024,21 @@ const givenInReason = (tokens: readonly Token[], from: number, j: number) => {
     .some((t, i) => REASON_LEADS.has(t.w) || (TIME_LEADS.has(t.w) && timeClauseHolds(tokens, start + i, j)));
 };
 
+/** Base giving verbs that say the dose went down after "did": "she did take it". */
+const DID_GIVING = new Set(["take", "give", "administer"]);
+/** Words that may stand between "did" and its giving verb: "she did eventually take it". */
+const DID_BETWEEN = new Set(["actually", "eventually", "finally", "still", "then", "later"]);
+/**
+ * Whether the word at `j` says, in the past, that the dose went down: "took", "was given", "did take",
+ * "did eventually give". Not "will take", "should take", "did not take", "did she take it". "ended up taking"
+ * isn't one: no giving verb begins its part, so a refusal said after it would be lost.
+ */
+const givenPastAt = (tokens: readonly Token[], j: number) => {
+  const w = (k: number) => tokens[k]?.w ?? "";
+  if (GIVEN_PAST.has(w(j))) return true;
+  return DID_GIVING.has(w(j)) && (w(j - 1) === "did" || (DID_BETWEEN.has(w(j - 1)) && w(j - 2) === "did"));
+};
+
 /**
  * A giving verb after `from` that takes back a refusal ("said no to metformin but took it later"): one that
  * says the dose went down, in the past, isn't negated after the refusal's last word `from` ("but didn't take
@@ -2052,7 +2067,7 @@ const takenAfter = (s: PartState, from: number, names: ReadonlySet<number>) => {
     (j) =>
       j > from &&
       oneMedicationBefore(j) &&
-      GIVEN_PAST.has(w(j)) &&
+      givenPastAt(s.tokens, j) &&
       !notGiving(s.tokens, s.free, j, names) &&
       !s.tokens.slice(Math.max(from + 1, j - 3), j).some((t) => isNegating(t.w)) &&
       !givenInReason(s.tokens, from, j) &&
