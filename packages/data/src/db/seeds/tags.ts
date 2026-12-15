@@ -24,13 +24,13 @@ import {
 import { SEED_GROUPS as PROVIDER_GROUPS } from "./providers";
 import { SECOND_GROUP_ID, entryId as secondEntryId } from "./secondGroup";
 import {
-  TEDDER_APPOINTMENTS,
-  TEDDER_GROUP_ID,
-  TEDDER_MEDICATIONS,
-  TEDDER_PROVIDERS,
-  TEDDER_TODOS,
-  seedRows as tedderRows,
-} from "./tedderFamily";
+  BASICS_APPOINTMENTS,
+  BASICS_GROUP_ID,
+  BASICS_MEDICATIONS,
+  BASICS_PROVIDERS,
+  BASICS_TODOS,
+  seedRows as basicsRows,
+} from "./basicsGroup";
 import { entryId as devEntryId } from "./timelineEntries";
 import { seedRows as todoRows } from "./todos";
 
@@ -141,8 +141,8 @@ export const SECOND_GROUP_TAGS: SeedTag[] = [
   },
 ];
 
-/** Tedder Family's. */
-export const TEDDER_TAGS: SeedTag[] = [
+/** Just the basics's. */
+export const BASICS_TAGS: SeedTag[] = [
   {
     name: "Hearing",
     color: "sky",
@@ -217,7 +217,7 @@ type TagGroup = {
 
 const index = (key: string) => (/^#\d+$/.test(key) ? Number(key.slice(1)) : null);
 
-/** Edie's Family and Lou's Family share their seeds' lookups. */
+/** All the bells and whistles and Lou's Family share their seeds' lookups. */
 const devLike = (
   groupId: string,
   entryIdAt: (i: number) => string,
@@ -251,36 +251,36 @@ const devLike = (
   },
 });
 
-const tedderGroup = (now: number): TagGroup => {
-  const rows = tedderRows(now);
+const basicsGroup = (now: number): TagGroup => {
+  const rows = basicsRows(now);
   const at = <T extends { key: string }>(list: T[], key: string) => {
     const i = list.findIndex((x) => x.key === key);
     return i < 0 ? undefined : i;
   };
   return {
-    groupId: TEDDER_GROUP_ID,
-    author: "tedder@example.com",
-    tags: TEDDER_TAGS,
+    groupId: BASICS_GROUP_ID,
+    author: "basics@example.com",
+    tags: BASICS_TAGS,
     idOf: ({ target, key }) => {
       switch (target) {
         case "entry": {
           if (key.startsWith("event:")) {
-            const i = at(TEDDER_APPOINTMENTS, key.slice("event:".length));
+            const i = at(BASICS_APPOINTMENTS, key.slice("event:".length));
             return i === undefined ? undefined : rows.appointments[i]?.id;
           }
           const i = index(key);
           return i === null ? undefined : rows.entries[i]?.row.id;
         }
         case "todo": {
-          const i = TEDDER_TODOS.findIndex((t) => t.title === key);
+          const i = BASICS_TODOS.findIndex((t) => t.title === key);
           return i < 0 ? undefined : rows.todos[i]?.id;
         }
         case "provider": {
-          const i = at(TEDDER_PROVIDERS, key);
+          const i = at(BASICS_PROVIDERS, key);
           return i === undefined ? undefined : rows.providers[i]?.id;
         }
         case "medication": {
-          const i = at(TEDDER_MEDICATIONS, key);
+          const i = at(BASICS_MEDICATIONS, key);
           return i === undefined ? undefined : rows.medications[i]?.row.id;
         }
       }
@@ -314,7 +314,7 @@ export const tagGroups = (now: number): TagGroup[] => [
   devLike(DEV_GROUP_ID, devEntryId, DEV_FAMILY_TAGS, now),
   devLike(SECOND_GROUP_ID, secondEntryId, SECOND_GROUP_TAGS, now),
   ...moreGroups(),
-  tedderGroup(now),
+  basicsGroup(now),
 ];
 
 /** The seeded tags and links as rows, their author by email. */

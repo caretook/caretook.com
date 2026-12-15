@@ -7,10 +7,14 @@ import { careGroupMemberSchema, careGroupSchema, careRecipientSchema, userSchema
 
 const seedAudits = { createdBy: SYSTEM_USER.id, updatedBy: SYSTEM_USER.id };
 
+// "All the bells and whistles" is one of the two template groups (the other is
+// "Just the basics", in basicsGroup.ts): every feature with at least one good
+// example, sample pictures and documents. Grandma Edie's.
+//
 // Fixed ids keep the seed idempotent and easy to reference in dev.
 export const DEV_GROUP_ID = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c0001";
 export const DEV_RECIPIENT_ID = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c0002";
-export const DEV_GROUP_NAME = "Edie's Family";
+export const DEV_GROUP_NAME = "All the bells and whistles";
 
 // One member per role. admin@example.com (Caretook staff) is deliberately
 // not a member: staff get no access to care data by default.
@@ -35,7 +39,7 @@ export const seed = async () => {
     .values({
       id: DEV_RECIPIENT_ID,
       groupId: DEV_GROUP_ID,
-      name: "Edith Example",
+      name: "Edith Ashgrove",
       preferredName: "Grandma Edie",
       dateOfBirth: "1941-03-14",
       timeZone: "America/Los_Angeles",

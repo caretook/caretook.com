@@ -820,6 +820,18 @@ describe("the docs site's own Vercel deploys", () => {
     expect(JSON.parse(read("apps/web/vercel.json")).git).toEqual({ deploymentEnabled: false });
   });
 
+  it("keep search engines off both staging hosts, and only those", () => {
+    // help-staging is the address (B-2232); docs-staging served staging before the move and stays noindex while it answers.
+    const noindex = config.headers
+      .filter(({ headers }) =>
+        headers.some(({ key, value }) => key === "X-Robots-Tag" && value === "noindex"),
+      )
+      .flatMap(({ has }) =>
+        (has ?? [{ type: "host", value: "*" }]).map(({ type, value }) => `${type}:${value}`),
+      );
+    expect(noindex.sort()).toEqual(["host:docs-staging.caretook.com", "host:help-staging.caretook.com"]);
+  });
+
   it("build with the repo's Node major", () => {
     const docs = JSON.parse(read("apps/docs/package.json"));
     expect(docs.engines.node).toBe(`${read(".nvmrc").trim().split(".")[0]}.x`);

@@ -77,6 +77,10 @@ export const DB_ERRORS = {
   "db:reset:onboarding": {
     message: "Failed to reset the onboarding test account",
   },
+  "db:reset:noFileStore": {
+    message:
+      "Refusing to reset: documents have stored files but no file store is set (BLOB_READ_WRITE_TOKEN)",
+  },
   "db:reset:cycle": {
     message: "Refusing to reset: tables reference each other in a cycle, so there is no safe delete order",
   },
