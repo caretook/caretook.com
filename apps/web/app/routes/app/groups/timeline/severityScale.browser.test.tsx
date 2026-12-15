@@ -158,8 +158,10 @@ describe("the layout and colors", () => {
         const own = rgba(getComputedStyle(box(n)).getPropertyValue("--rating-color"));
         expect(fill(n), `${n} unchosen is a tint`).not.toEqual(own);
         await userEvent.click(number(n));
-        // The fill fades in.
-        await expect.poll(() => fill(n), { message: `${n} chosen fills its color` }).toEqual(own);
+        // The fill and the number's color fade in, not always from the same frame (the fill can land
+        // while the number's fade is still at its start): read both once the box has no fade running.
+        const settled = () => (box(n).getAnimations().length ? "fading" : fill(n));
+        await expect.poll(settled, { message: `${n} chosen fills its color` }).toEqual(own);
         expect(fill(n), `${n} chosen`).not.toEqual(primary);
         expect(contrast(n), `${n} chosen`).toBeGreaterThanOrEqual(4.5);
       }
