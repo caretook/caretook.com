@@ -948,21 +948,21 @@ describe("a dose's amount, time and status past a comma", () => {
       "gave metformin yesterday and lisinopril too, 6am",
       [
         [MET, "given", "1 tablet", null, yesterday],
-        [LIS, "given", "1 tablet", "too", "2026-11-18T14:00:00.000Z"],
+        [LIS, "given", "1 tablet", null, "2026-11-18T14:00:00.000Z"],
       ],
     ],
     [
       "Gave metformin yesterday. Lisinopril too, 6am",
       [
         [MET, "given", "1 tablet", null, yesterday],
-        [LIS, "given", "1 tablet", "too", "2026-11-18T14:00:00.000Z"],
+        [LIS, "given", "1 tablet", null, "2026-11-18T14:00:00.000Z"],
       ],
     ],
     [
       "Refused metformin yesterday. Lisinopril too, she took it",
       [
         [MET, "refused", "1 tablet", null, yesterday],
-        [LIS, "given", "1 tablet", "too", yesterday],
+        [LIS, "given", "1 tablet", null, yesterday],
       ],
     ],
     // A dose given when the one before it in its sentence was takes that one's clock on the day carried;
@@ -971,16 +971,16 @@ describe("a dose's amount, time and status past a comma", () => {
       "gave metformin yesterday. Lisinopril too, 6am and acetaminophen too",
       [
         [MET, "given", "1 tablet", null, yesterday],
-        [LIS, "given", "1 tablet", "too", "2026-11-18T14:00:00.000Z"],
-        [APAP, "given", "2 tablets", "too", "2026-11-18T14:00:00.000Z"],
+        [LIS, "given", "1 tablet", null, "2026-11-18T14:00:00.000Z"],
+        [APAP, "given", "2 tablets", null, "2026-11-18T14:00:00.000Z"],
       ],
     ],
     [
       "gave metformin yesterday. Lisinopril too, 6am and acetaminophen too, 7am",
       [
         [MET, "given", "1 tablet", null, yesterday],
-        [LIS, "given", "1 tablet", "too", "2026-11-18T14:00:00.000Z"],
-        [APAP, "given", "2 tablets", "too", "2026-11-18T15:00:00.000Z"],
+        [LIS, "given", "1 tablet", null, "2026-11-18T14:00:00.000Z"],
+        [APAP, "given", "2 tablets", null, "2026-11-18T15:00:00.000Z"],
       ],
     ],
     // A thousands comma parts no detail: the day still carries.
@@ -988,7 +988,7 @@ describe("a dose's amount, time and status past a comma", () => {
       "gave lisinopril yesterday. Metformin 1,000 mg too",
       [
         [LIS, "given", "1 tablet", null, yesterday],
-        [MET, "given", "1,000 mg", "too", yesterday],
+        [MET, "given", "1,000 mg", null, yesterday],
       ],
     ],
     // A detail with its own day replaces it.
@@ -996,7 +996,7 @@ describe("a dose's amount, time and status past a comma", () => {
       "gave metformin yesterday and lisinopril too, today at 6am",
       [
         [MET, "given", "1 tablet", null, yesterday],
-        [LIS, "given", "1 tablet", "too", sixAm],
+        [LIS, "given", "1 tablet", null, sixAm],
       ],
     ],
     // A dose given when the one before was keeps that time past an amount.
@@ -1004,7 +1004,7 @@ describe("a dose's amount, time and status past a comma", () => {
       "gave metformin yesterday and lisinopril too, 2 tablets",
       [
         [MET, "given", "1 tablet", null, yesterday],
-        [LIS, "given", "2 tablets", "too", yesterday],
+        [LIS, "given", "2 tablets", null, yesterday],
       ],
     ],
     // A detail before any dose changes nothing.
