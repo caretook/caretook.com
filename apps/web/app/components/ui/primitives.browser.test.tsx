@@ -5,6 +5,7 @@ import { render } from "vitest-browser-react";
 import { describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
+import { textContrast } from "../../../test/contrast";
 import { renderInRouter } from "../../../test/device";
 import { found } from "../../../test/found";
 import {
@@ -544,6 +545,20 @@ describe("TabNav pending", () => {
 describe("DateTimeField", () => {
   const ZONE = "America/Los_Angeles";
   const segment = (type: string) => document.querySelector<HTMLElement>(`[data-type="${type}"]`)!;
+  test.each(["light", "dark"] as const)(
+    "cleared date and time segments stay legible on focus in %s",
+    async (theme) => {
+      await renderInRouter(<DateTimeField label="When" timeZone={ZONE} />, { theme });
+      for (const type of ["month", "minute"]) {
+        const part = segment(type);
+        part.focus();
+        await userEvent.keyboard("{Delete}");
+        await expect.poll(() => part.matches("[data-focused][data-placeholder]")).toBe(true);
+        expect(textContrast(part)).toBeGreaterThanOrEqual(4.5);
+      }
+    },
+  );
+
   /** Focus a segment of a field starting at `iso`, press `key`, and return what onChange got. */
   const step = async (iso: string, type: "month" | "year", key: string) => {
     const onChange = vi.fn<(iso: string) => void>();
