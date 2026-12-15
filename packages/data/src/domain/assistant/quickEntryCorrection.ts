@@ -310,6 +310,8 @@ const valuesIn = (run: Run, isMedication: (word: string) => boolean) => {
       !run.stops.has(prev.to - 1)
     )
       values.push({ ...value, kind: "amount" });
+    // "at 7 this evening": the number after "at" is the hour.
+    else if (value.hourWord && words[i - 1] === "at") values.push({ ...value, clock: true, hourWord: false });
     else if (
       value.kind === "number" &&
       words[i - 1] === "at" &&
@@ -365,7 +367,9 @@ const partsOf = (spec: TimeSpec | undefined) => ({
 
 /** Which one part a time put right says alone ("8am", "at 8", "twenty two hundred": hour; "tuesday": day), if one. */
 const partSaid = (words: readonly string[], value: Value): Part | null => {
-  if (value.kind === "number" || value.hour24) return "hour";
+  // A number after "at" is a time ("at 9").
+  if (value.kind === "number" || value.hour24 || (value.kind === "time" && value.n !== undefined))
+    return "hour";
   if (value.kind !== "time") return null;
   const spec = findTime(words.slice(value.from, value.to))?.spec;
   const { day, hour } = partsOf(spec);
@@ -391,11 +395,83 @@ const partIn = (before: readonly Word[], old: Value, part: Part): { from: number
         part === "hour" && sub.length === 1 && /^(?:morning|afternoon|evening|night)$/.test(sub[0]!);
       if (!period && (!found || found.used.size !== sub.length || !said[part] || said[other])) continue;
       const rest = [...words.slice(0, s), ...words.slice(e)].filter((w) => w !== "at" && w !== "on");
-      if (rest.length && partsOf(findTime(rest)?.spec)[other])
+      // "monday morning": a part of day alone is a time of day beside the day.
+      const restPeriod =
+        other === "hour" && rest.length === 1 && /^(?:morning|afternoon|evening|night)$/.test(rest[0]!);
+      if (restPeriod || (rest.length && partsOf(findTime(rest)?.spec)[other]))
         return { from: old.from + s, to: old.from + e };
     }
   }
   return null;
+};
+
+/**
+ * Which half of the day a time said is in, when it says so: its am/pm, an hour on the 24-hour clock
+ * ("19:00", "1900"), or a part of day ("this evening"); null when it doesn't.
+ */
+const meridiemOf = (words: readonly string[]): "am" | "pm" | null => {
+  const only = words.filter((w) => w !== "at" && w !== "on");
+  if (only.length === 1 && /^\d{4}$/.test(only[0]!)) return Number(only[0]!.slice(0, 2)) >= 12 ? "pm" : "am";
+  const spec = findTime(only)?.spec;
+  const clock = spec && "clock" in spec ? spec.clock : undefined;
+  if (clock?.meridiem) return clock.meridiem;
+  if (clock && clock.hour >= 13) return "pm";
+  const period = spec && "period" in spec ? spec.period : undefined;
+  if (period) return period === "morning" ? "am" : "pm";
+  return null;
+};
+
+/** An hour said to put a time right with no am/pm or part of day of its own ("8", "at 9", "8:30", "eight", "today at 8"): its hour. */
+const bareHour = (words: readonly string[], value: Value): number | null => {
+  if (value.hour24 || value.hhmm) return null;
+  if (value.kind === "number" || (value.kind === "time" && value.n !== undefined)) return value.n ?? null;
+  if (value.kind !== "time") return null;
+  const ws = words.slice(value.from, value.to);
+  const spec = findTime(ws)?.spec;
+  if (!spec || !("clock" in spec) || !spec.clock || spec.period) return null;
+  const { hour, meridiem } = spec.clock;
+  // "08:30" and "20:00" are on the 24-hour clock.
+  if (meridiem || hour > 12 || ws.some((w) => /^0\d/.test(w))) return null;
+  return hour;
+};
+
+/**
+ * Which words of a time `old` said before (in `before`) the value `value` (in `words`) puts right, and
+ * what its words need after them: a bare hour keeps the am/pm said before ("7pm, sorry 8" is 8 pm).
+ * Null when it can't be placed: a part said alone that can't be found in a time saying both, or a
+ * bare 12 after an am or pm (noon or midnight).
+ */
+const timeSpan = (
+  before: readonly Word[],
+  old: Value,
+  words: readonly string[],
+  value: Value,
+): { from: number; to: number; suffix: string } | null => {
+  const part = partSaid(words, value);
+  const inner = part && partIn(before, old, part);
+  // An hour on the 24-hour clock puts right only the words after its "at".
+  if (part && !inner && !value.hour24) {
+    const both = partsOf(findTime(before.slice(old.from, old.to).map((w) => w.w))?.spec);
+    if (both.day && both.hour) return null;
+  }
+  const span = inner ?? old;
+  const hour = bareHour(words, value);
+  const meridiem = hour === null ? null : meridiemOf(before.slice(span.from, span.to).map((w) => w.w));
+  if (!meridiem) return { from: span.from, to: span.to, suffix: "" };
+  if (hour === 12) return null;
+  // The am/pm must read with the hour ("today at 8 pm"; not "8 today pm").
+  const said = [...words.slice(value.from, value.to), meridiem];
+  const found = findTime(said);
+  const clock = found && "clock" in found.spec ? found.spec.clock : undefined;
+  if (
+    !found ||
+    !clock ||
+    clock.meridiem !== meridiem ||
+    clock.hour !== hour ||
+    found.used.size !== said.length
+  )
+    return null;
+  return { from: span.from, to: span.to, suffix: ` ${meridiem}` };
 };
 
 type Step = { text: string } | { note: true } | null;
@@ -445,8 +521,19 @@ const correctAt = (
     (marker.names === false && !setOff) ||
     (!!value?.from && plain[value.from - 1] === "no" && !afterRun.stops.has(value.from - 1));
   if (value?.kind === "name" && negated) value = null;
-  // Nothing it could put right ("i mean fair"): the words stay as said.
-  if (!value) return null;
+  if (!value) {
+    // "yesterday morning, I mean evening": a part of day alone may put right the time before, or not; a guess.
+    // Not "no evening dose": the part of day ends its clause.
+    const k = plain.findIndex((w, n) => !FILLERS.has(w) && !markerAt(after, n));
+    const period =
+      k >= 0 &&
+      /^(?:morning|afternoon|evening|night|tonight)$/.test(plain[k]!) &&
+      (k === plain.length - 1 || afterRun.stops.has(k));
+    if (period && valuesIn(runOf(text, before), isMedication).some((v) => v.kind === "time"))
+      return { note: true };
+    // Nothing it could put right ("i mean fair"): the words stay as said.
+    return null;
+  }
   // "at twenty hundred, correction, twenty two hundred": an hour on the 24-hour clock puts right a
   // time; a count said whole ("five hundred") is never put by its first words alone.
   if (value.kind === "number" && plain[value.to] === "hundred") {
@@ -455,7 +542,8 @@ const correctAt = (
     value = { kind: "time", from: value.from, to, clock: true, hour24: true };
   }
   const found = value;
-  const values = valuesIn(runOf(text, before), isMedication);
+  const beforeRun = runOf(text, before);
+  const values = valuesIn(beforeRun, isMedication);
   const fitting = values.filter((v) => fits(v, found));
   // "at 1300, sorry 1200": four digits put right a time, when there is one.
   const candidates =
@@ -481,11 +569,16 @@ const correctAt = (
       statusAt(plain, value.to) > 0 ||
       (timed && !ownTime);
     if (!old || !ends) return null;
-    // A bare number that could be a time or a rating before it is a guess.
-    if (value.kind === "number" && candidates.some((c) => (c.kind === "time") !== (old.kind === "time")))
-      return { note: true };
   }
   if (!old) return { note: true };
+  // A bare number that could be a time or a rating before it is a guess ("pain 3 at 8am, I mean 4"); after
+  // a sure one, only when the time is the nearer ("Her pain is a 5. Pardon me, an 8" is the rating).
+  if (
+    value.kind === "number" &&
+    (marker.strength === "maybe" || old.kind === "time") &&
+    candidates.some((c) => (c.kind === "time") !== (old.kind === "time"))
+  )
+    return { note: true };
   // "lactulose, bound up, sorry lactulose given": the same name again puts nothing right.
   const beforeWords = before.map((w) => w.w);
   const spoken = (ws: readonly string[], v: Value) => ws.slice(v.from, v.to).join(" ");
@@ -507,9 +600,9 @@ const correctAt = (
   if (old.measure && value.measure && old.measure !== value.measure) return { note: true };
   // A bare number puts right only an amount's number: "10 mg, sorry 5" is 5 mg, "two metformin, sorry three" three metformin.
   const numberOnly = value.kind === "number" && old.kind === "amount";
-  // "yesterday at 7am, sorry 8am": a time of day alone puts right only the time of day, a day only the day.
-  const part = old.kind === "time" ? partSaid(plain, value) : null;
-  const span = (part && partIn(before, old, part)) ?? old;
+  const placed = old.kind === "time" ? timeSpan(before, old, plain, value) : { ...old, suffix: "" };
+  if (!placed) return { note: true };
+  const span = placed;
   // "pain 5 this morning, sorry 8am": the number may be a rating or the hour; either way is a guess.
   if (old.hourWord && span.from === old.from) return { note: true };
   // "yesterday at twenty hundred, correction, twenty two hundred": only the hour after its "at".
@@ -531,12 +624,76 @@ const correctAt = (
       ? `${value.n}/10`
       : numberOnly && old.unit
         ? `${value.n}${old.unit}`
-        : lead + text.slice(newWords[0]!.start, newWords.at(-1)!.end) + kept;
+        : lead + text.slice(newWords[0]!.start, newWords.at(-1)!.end) + placed.suffix + kept;
+
+  // The other values the correction carries in its clause ("I mean lisinopril refused", "sorry 4 today"):
+  // each puts right the one of its kind before; one with none before stays where it is said.
+  let clauseEnd = value.to;
+  if (!afterRun.stops.has(value.to - 1))
+    while (clauseEnd < plain.length && !["and", "then", "&", "+"].includes(plain[clauseEnd]!))
+      if (afterRun.stops.has(clauseEnd++)) break;
+  const extras = valuesIn(runOf(text, after.slice(value.to, clauseEnd)), isMedication).map((e) => ({
+    ...e,
+    from: e.from + value.to,
+    to: e.to + value.to,
+  }));
+  const edits = [{ start: oldStart, end: oldEnd, text: replacement }];
+  const removed: { start: number; end: number }[] = [];
+  const used = new Set<Value>([old]);
+  // Only a value in the clause of the one put right ("10 ml of her lactulose, held no wait gave lisinopril"
+  // keeps the lactulose; "donepezil and held no wait gave lisinopril" the donepezil).
+  const sameClause = (c: Value) => {
+    const [from, to] = c.from < old.from ? [c.to - 1, old.from] : [old.to - 1, c.from];
+    for (let k = from; k < to; k++)
+      if (beforeRun.stops.has(k) || ["and", "then", "&", "+"].includes(beforeWords[k + 1] ?? ""))
+        return false;
+    return true;
+  };
+  // Each value said right after it ("lisinopril refused at 9"), until one with nothing of its kind before.
+  let next = value.to;
+  for (const e of extras) {
+    if (plain.slice(next, e.from).some((w) => !["at", "on", "it"].includes(w))) break;
+    // "nine, no wait, ten this morning": a time's other part read with it, when it puts right the whole.
+    if (fits(old, e)) {
+      if (e.from === next && span.from === old.from && span.to === old.to && !placed.suffix) break;
+      // "tuesday 7pm, i mean wednesday 8": two values for the one put right is a guess.
+      return { note: true };
+    }
+    const counterpart = values
+      .filter((c) => !used.has(c) && (c.to <= span.from || c.from >= span.to) && sameClause(c) && fits(c, e))
+      .at(-1);
+    if (!counterpart) break;
+    // A bare number beside another value is a guess at what it puts right.
+    if (e.kind === "number") return { note: true };
+    const where =
+      counterpart.kind === "time" ? timeSpan(before, counterpart, plain, e) : { ...counterpart, suffix: "" };
+    if (!where || (counterpart.hourWord && where.from === counterpart.from)) return { note: true };
+    used.add(counterpart);
+    edits.push({
+      start: before[where.from]!.start,
+      end: before[where.to - 1]!.end,
+      text: text.slice(after[e.from]!.start, after[e.to - 1]!.end) + where.suffix,
+    });
+    // Its "at" or "on" goes with it, and "it" after a status ("refused it").
+    const from = ["at", "on"].includes(plain[e.from - 1] ?? "") ? e.from - 1 : e.from;
+    next = e.kind === "status" && plain[e.to] === "it" ? e.to + 1 : e.to;
+    removed.push({ start: after[from - 1]!.end, end: after[next - 1]!.end });
+  }
+  // "gave metformin 10 mg, I mean lisinopril": an amount said for one medication isn't another's.
+  if (value.kind === "name" && values.some((v) => v.kind === "amount" && !used.has(v) && sameClause(v)))
+    return { note: true };
+
   const between = text.slice(oldEnd, markerStart).replace(TRAILING_FILLERS, "");
-  let rest = text.slice(newWords.at(-1)!.end);
+  let head = text.slice(0, oldEnd + between.length);
+  for (const edit of edits.sort((a, b) => b.start - a.start))
+    head = head.slice(0, edit.start) + edit.text + head.slice(edit.end);
+  const restStart = newWords.at(-1)!.end;
+  let rest = text.slice(restStart);
+  for (const cut of removed.sort((a, b) => b.start - a.start))
+    rest = rest.slice(0, cut.start - restStart) + rest.slice(cut.end - restStart);
   // "she refused it": the dose is the one before.
   if (value.kind === "status") rest = rest.replace(/^\s+it\b/i, "");
-  return { text: text.slice(0, oldStart) + replacement + between + rest };
+  return { text: head + rest };
 };
 
 const MAX_CORRECTIONS = 6;
