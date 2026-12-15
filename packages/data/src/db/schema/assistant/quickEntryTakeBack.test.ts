@@ -54,6 +54,8 @@ describe("a dose taken back by the piece beside it", () => {
     ["metformin, she refused flat out", [MET, "refused"]],
     ["metformin, she completely refused", [MET, "refused"]],
     ["metformin, she refused zorblatt", [MET, "refused"]],
+    // A refusal given back after all is the dose's before it, never the name's after it.
+    ["metformin, she declined but took it later, lisinopril", [MET, "given"], [LIS, "given"]],
   ])("%s", (line, ...expected) => {
     expect(doses(line)).toEqual(expected);
   });
