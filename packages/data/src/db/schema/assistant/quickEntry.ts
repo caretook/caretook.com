@@ -471,8 +471,10 @@ export const opensClause = (
 /** Words in a dose line that aren't the medication's name. */
 const DOSE_FILLER = new Set([
   ...FILLER,
-  // "I administered forty milligrams of furosemide": who gave it is no note.
+  // "I administered forty milligrams of furosemide", "my wife said no to …": who gave or refused it is no note.
   "i",
+  "wife",
+  "husband",
   "dose",
   "doses",
   "med",
@@ -605,6 +607,8 @@ const rawOf = (tokens: readonly Token[], idx: readonly number[]) =>
     .map((i) => tokens[i]!.raw)
     .join(" ")
     .replace(/^[\s,;:\-–]+|[\s,;:\-–]+$/g, "");
+/** A note without the full stop that ended its line ("due to frequent urination."); "5 p.m." keeps its own. */
+const withoutFullStop = (text: string) => text.replace(/(?<=(?:^|\s)[^\s.]+)\.$/u, "");
 const meaningful = (tokens: readonly Token[], idx: readonly number[], filler: ReadonlySet<string> = FILLER) =>
   idx.some((i) => !filler.has(tokens[i]!.w));
 
@@ -2252,12 +2256,22 @@ const saidWording = (tokens: readonly Token[], free: readonly number[], context:
   const open = free.filter((i) => !isNegating(tokens[i]!.w));
   const isSaid = saidIs(tokens, open);
   const known = new Set(knownMedicationWords(context, tokens, open, isSaid));
+  // A comma after a word, or a time phrase taken out after it, breaks the clause there.
+  const breaks = new Set(
+    free.flatMap((i, k) =>
+      /[,;:]$/.test(tokens[i]!.raw) || (k + 1 < free.length && free[k + 1] !== i + 1) ? [k] : [],
+    ),
+  );
   const said = doseWording(
     free.map((i) => tokens[i]!.w),
     free.flatMap((i, k) => (known.has(i) ? [k] : [])),
+    breaks,
   );
   return said && { ...said, used: said.used.map((k) => free[k]!), isSaid };
 };
+
+/** Words that offer a dose, which a refusal after them answers: "offered the acetaminophen and she declined it". */
+const OFFERING = new Set(["offered", "tried"]);
 
 const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
   let status: DoseStatus | null = null;
@@ -2360,9 +2374,12 @@ const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
       } else {
         // "didn't skip" is too unclear to log: the part stays a note.
         if (DOSE_VERBS[w] !== "given") return [];
-        status = "skipped";
+        // "she wouldn't let me give her the metformin": refused, not skipped.
+        const letMe = s.tokens[negation + 1]?.w === "let" && s.tokens[negation + 2]?.w === "me";
+        status = letMe && negation + 3 === i ? "refused" : "skipped";
         negated = true;
         verbUsed.push(...negationWords(s.tokens, s.free, negation, i));
+        if (status === "refused") verbUsed.push(negation + 1, negation + 2);
       }
       break;
     }
@@ -2405,6 +2422,14 @@ const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
     // "never got lisinopril", "didn't get her lisinopril": getting it is what the negation says no to.
     const got = s.free[1];
     if (got === opener + 1 && NEGATED_GETTING.has(s.tokens[got]!.w)) verbUsed.push(got);
+  }
+  // "I offered the acetaminophen and she declined it": the later word says what became of it, the offer
+  // before the medication is its.
+  if (status && status !== "given") {
+    const name = s.free.find((i) => nameWords.has(i));
+    for (const i of s.free)
+      if (OFFERING.has(s.tokens[i]!.w) && name !== undefined && i < name && i < Math.min(...verbUsed))
+        verbUsed.push(i);
   }
   const rest = s.free.filter((i) => !verbUsed.includes(i));
   const amountUsed = findAmount(s.tokens, rest);
@@ -2479,7 +2504,9 @@ const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
       rest.filter((i) => !amountUsed.includes(i) && !m.used.includes(i) && !typedUsed(rank).includes(i)),
       PRONOUNS,
     );
-    const note = meaningful(s.tokens, noteIdx, DOSE_FILLER) ? truncate(rawOf(s.tokens, noteIdx), 500) : null;
+    const note = meaningful(s.tokens, noteIdx, DOSE_FILLER)
+      ? truncate(withoutFullStop(rawOf(s.tokens, noteIdx)), 500)
+      : null;
     const base = negated ? 0.85 : carriedNegation ? 0.75 : status ? 0.9 : carried ? 0.8 : forced ? 0.9 : 0.6;
     const confidence = (forced ? 1 : inClause ? CLAUSE_DOSE : base * m.score) - rank * 0.01;
     const doseOf = (recorded: string | null, score: number, warnings: QuickEntryWarning[]) =>
@@ -4793,6 +4820,58 @@ const joinDoseDetail = (
   };
 };
 
+/** The most words a reason after a dose not given has: "fell asleep early", "the bottle's empty". */
+const MAX_REASON_WORDS = 8;
+
+/**
+ * A piece that says why the dose before it wasn't given, as that dose's note: "No Lipitor last night,
+ * fell asleep early", "no to lactulose yesterday, too sweet". The dose was said refused or skipped, with no
+ * note of its own, and the piece reads only as a note, with no time, take-back or dose words of its own.
+ */
+const joinReason = (
+  entry: ReadCandidate,
+  piece: Candidate,
+  chunk: string,
+  context: QuickEntryContext,
+): ReadCandidate | null => {
+  const action = best(entry.part).actions[0];
+  if (!entry.said || entry.cued || action?.type !== "logDose" || action.status === "given" || action.note)
+    return null;
+  // Only after a comma, and only a dose said in everyday words: a dose verb's line goes on to other things
+  // ("mom refused lisinopril, dad's ankle is swollen").
+  const more = unmask(chunk.slice(entry.end, piece.end));
+  const said = tokenize(entry.text);
+  if (
+    !/^\s*,\s*$/.test(more.slice(0, more.length - piece.text.length)) ||
+    said.some((t) => Object.hasOwn(DOSE_VERBS, t.w) || REFUSING.has(withoutApostrophe(t.w)))
+  )
+    return null;
+  const words = tokenize(piece.text);
+  if (
+    !words.length ||
+    words.length > MAX_REASON_WORDS ||
+    kindCue(piece.text) !== null ||
+    mayTakeBack(piece.text) ||
+    saysDose(piece.text, context) ||
+    saysTime(piece.text) ||
+    best(parsePart(piece.text, context, null).part).kind !== "note"
+  )
+    return null;
+  const note = truncate(withoutFullStop(piece.text), 500);
+  const readings = entry.part.readings.map((r) => {
+    const a = r.actions[0];
+    return a?.type === "logDose" && a.medicationId === action.medicationId && !a.note
+      ? { ...r, actions: [{ ...a, note }] }
+      : r;
+  });
+  return {
+    ...entry,
+    part: { text: `${entry.part.text}${more}`, readings },
+    text: `${entry.text}${more}`,
+    end: piece.end,
+  };
+};
+
 /** A list's conjunction between two pieces, a comma before it or not: "metformin on Monday and lisinopril". */
 const LIST_JOIN = /^\s*,?\s*(?:and(?![\p{L}\p{N}])|[&+])\s*$/iu;
 
@@ -4999,6 +5078,32 @@ const takeBackBeside = (chunk: string, reads: ReadCandidate[], context: QuickEnt
 };
 
 /**
+ * A piece offering a medication ("I offered the acetaminophen") and a piece after it that only refuses ("she
+ * declined it"), both notes on their own: read together, a refusal of that medication stands for both.
+ */
+const offerTakenBack = (chunk: string, reads: ReadCandidate[], context: QuickEntryContext) => {
+  for (let k = 0; k + 1 < reads.length; k++) {
+    const [a, b] = [reads[k]!, reads[k + 1]!];
+    if (
+      a.cued ||
+      b.cued ||
+      best(a.part).kind !== "note" ||
+      best(b.part).kind !== "note" ||
+      !tokenize(a.text).some((t) => OFFERING.has(t.w)) ||
+      !mayTakeBack(b.text) ||
+      !onlyRefuses(b.text) ||
+      !takesBackDose(b.text)
+    )
+      continue;
+    const text = textOf(chunk, [a, b], reads);
+    const read = parsePart(text, context, a.before);
+    const actions = best(read.part).actions;
+    if (actions.length !== 1 || actions[0]?.type !== "logDose" || actions[0].status === "given") continue;
+    reads.splice(k, 2, { ...a, ...read, text, end: b.end, said: true });
+  }
+};
+
+/**
  * A dose beside a note piece that gives it after all: one read as refused or skipped, the piece after it ("she
  * refused metformin and it was given later", "said no to metformin, then took it"), or a bare name the piece
  * refuses first, said before or after it ("lisinopril, she said no but took it", "she said no but took it,
@@ -5050,7 +5155,8 @@ const readChunk = (
     const joined =
       entry &&
       (joinDetail(entry, piece, chunk, context, k === pieces.length - 1) ??
-        joinDoseDetail(entry, piece, chunk, context));
+        joinDoseDetail(entry, piece, chunk, context) ??
+        joinReason(entry, piece, chunk, context));
     if (joined) {
       reads[reads.length - 1] = joined;
       previous = doseStatusOf(joined.part);
@@ -5065,6 +5171,7 @@ const readChunk = (
     saidBefore = said;
   }
   takeBackBeside(chunk, reads, context);
+  offerTakenBack(chunk, reads, context);
   givenAfter(chunk, reads, context);
   const last = reads.at(-1);
   if (!last) return { parts: [], dose: previousDose };
