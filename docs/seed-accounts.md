@@ -49,4 +49,6 @@ The two template groups, which the demo site will copy for each visitor, are:
 
 ## On staging
 
-Seeding staging also makes every real account (any address not at `@example.com`) an owner of every seeded group, so whoever tests staging sees the fictional data without an invite, and moves the seeded accounts to the current `SEED_USER_PASSWORD`.
+Seeding staging also makes every real account (any address not at `@example.com`) an owner of every seeded group, so whoever tests staging sees the fictional data without an invite, and moves the seeded accounts to the current `SEED_USER_PASSWORD` (a hash it can't read is replaced too).
+
+`APP_ENV=demo` (the demo site) seeds `DEMO_ORDER` (`seeds/index.ts`): no staff, onboarding user, invites, access codes, connectors or real owners. It refuses as staging does (a `demo` marker, a secret password, `INVITE_LINK_KEY`) and moves the passwords too.
