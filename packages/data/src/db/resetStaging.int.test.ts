@@ -209,7 +209,7 @@ describe("resetStaging", () => {
         name: "Sample pharmacy label",
         mime: previewKey ? "image/jpeg" : "application/pdf",
         fileBytes: 3,
-        previewBytes: previewKey && 3,
+        previewBytes: previewKey ? 3 : null,
         fileKey,
         previewKey,
         wrappedKey: "wrapped-file-key",
