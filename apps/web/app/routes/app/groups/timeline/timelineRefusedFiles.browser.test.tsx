@@ -91,8 +91,9 @@ const button = (label: string) =>
 const said = (name: string, reason: keyof typeof text.refused) => `${name}: ${text.refused[reason]}`;
 
 describe("a symptom's file the server refused, on its row", () => {
-  test("named with why after the timeline opens; Retry while full stays busy then says why again; with room it uploads that one", async () => {
+  test("named with why after the timeline opens; Retry while full stays busy then says why again, focus left elsewhere staying there; with room it uploads that one", async () => {
     const id = await waitingPhoto(RASH.id, "rash.jpg", "documentService:groupFull");
+    const itch = await waitingPhoto(ITCH.id, "itch.jpg", "documentService:groupFull");
     const { device, store, calls, holdBegin, makeRoom } = await open();
     await expect
       .poll(() => notices().map((n) => n.querySelector("p")?.textContent))
@@ -108,6 +109,13 @@ describe("a symptom's file the server refused, on its row", () => {
     await expect.poll(() => retry.getAttribute("aria-busy")).toBeNull();
     expect(notices()[0]?.querySelector("p")?.textContent).toBe(said("rash.jpg", "groupFull"));
     await expect.poll(() => document.activeElement).toBe(button(RETRY));
+    // Focus moved off it stays off through another file's change.
+    button(RETRY)?.blur();
+    await markRefused(TEST_USER.id, itch, "documentService:notAllowed");
+    await expect
+      .poll(() => rowWith("Fictional itch")?.querySelector("[data-refused-file] p")?.textContent)
+      .toBe(said("itch.jpg", "notAllowed"));
+    expect(document.activeElement).toBe(document.body);
 
     makeRoom();
     await userEvent.click(await found(() => button(RETRY)));
@@ -154,6 +162,8 @@ describe("a symptom's file the server refused, on its row", () => {
     await userEvent.keyboard("{Enter}");
     await expect.poll(notices).toEqual([]);
     await expect.poll(() => document.activeElement).toBe(rashRow());
+    rashRow()?.blur();
+    expect(rashRow()?.hasAttribute("tabindex")).toBe(false);
   });
 
   test("a file still waiting, one on another symptom and one on a note show nothing on this row", async () => {
