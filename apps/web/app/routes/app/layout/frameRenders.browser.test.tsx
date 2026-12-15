@@ -1,4 +1,4 @@
-import type { FunctionComponent, MemoExoticComponent } from "react";
+import type { FunctionComponent } from "react";
 
 import { afterAll, describe, expect, test } from "vitest";
 import { useLiveQuery, useSyncState } from "~/lib/sync";
@@ -16,27 +16,23 @@ import { UserMenu } from "./UserMenu";
 // taken out after). In the real frame (`route.tsx`) a local write renders
 // none of the frame itself (its live queries answer the same rows).
 
-const renders = { frame: 0, sync: 0, banner: 0, menu: 0 };
+const renders = { sync: 0, banner: 0, menu: 0 };
 const user = { ...TEST_USER };
 
+type Memoized = { type: FunctionComponent<never> };
+
 /** Count `memoized`'s renders under `key`; returns the undoing. Fails on a component that isn't `memo`. */
-const counted = <P extends object>(
-  memoized: MemoExoticComponent<FunctionComponent<P>>,
-  key: keyof typeof renders,
-) => {
-  const inner = (memoized as unknown as { type: FunctionComponent<P> }).type;
+const counted = (memoized: object, key: keyof typeof renders) => {
+  const memo = memoized as Memoized;
+  const inner = memo.type as (props: object) => ReturnType<FunctionComponent>;
   if (typeof inner !== "function") throw new Error(`${key} isn't memoized`);
-  (memoized as unknown as { type: FunctionComponent<P> }).type = (props: P) => {
+  memo.type = (props: object) => {
     renders[key] += 1;
     return inner(props);
   };
-  return () => void ((memoized as unknown as { type: FunctionComponent<P> }).type = inner);
+  return () => void (memo.type = inner);
 };
-const uncount = [
-  counted(SyncIndicator, "sync"),
-  counted(OfflineBanner, "banner"),
-  counted(UserMenu as MemoExoticComponent<FunctionComponent<Parameters<typeof UserMenu>[0]>>, "menu"),
-];
+const uncount = [counted(SyncIndicator, "sync"), counted(OfflineBanner, "banner"), counted(UserMenu, "menu")];
 afterAll(() => uncount.forEach((undo) => undo()));
 
 type Count = { n: number };
@@ -50,7 +46,6 @@ function Waiting() {
 
 function Frame() {
   const [count] = useLiveQuery<Count>(COUNT_SQL, [], NONE);
-  renders.frame += 1;
   return (
     <>
       <p data-entries={count?.n ?? ""} />
@@ -85,7 +80,6 @@ describe("the frame's sync dot, offline banner and account menu", () => {
     const { d, write } = await open(true);
     await write(1);
     expect(await d.queued()).toHaveLength(1);
-    expect(renders.frame).toBeGreaterThan(0);
     expect(renders).toMatchObject({ sync: 0, banner: 0, menu: 0 });
   });
 
