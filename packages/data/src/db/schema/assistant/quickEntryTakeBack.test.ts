@@ -42,6 +42,12 @@ describe("a dose taken back by the piece beside it", () => {
     ["metformin, she said no", [MET, "refused"]],
     ["d: she refused, metformin", [MET, "refused"]],
     ["metformin, it was not given", [MET, "skipped"]],
+    // A reason or a time after the refusal is no other thing refused.
+    ["Gave lisinopril, metformin, she refused because of nausea", [LIS, "given"], [MET, "refused"]],
+    ["d: metformin, she refused today", [MET, "refused"]],
+    ["she refused again this morning, metformin", [MET, "refused"]],
+    ["she declined due to nausea, metformin", [MET, "refused"]],
+    ["metformin, after lunch she refused", [MET, "refused"]],
   ])("%s", (line, ...expected) => {
     expect(doses(line)).toEqual(expected);
   });
