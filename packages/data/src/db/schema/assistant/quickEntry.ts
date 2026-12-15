@@ -3867,6 +3867,7 @@ const TAKE_BACK_WORDS = new Set(["it", "that", "longer", ...NEGATION_LEADS, ...N
 /**
  * Whether the rated symptom at `at` in `reads` is taken back by the note piece after it, which says nothing
  * but that: "Headache 6, did not occur", "Headache 6, never mind"; not "Headache 6, the visit didn't happen",
+ * nor a denial negated ("Headache 6, not absent"),
  * nor when a piece not lifted follows, which the negation may be about ("Headache 6, didn't happen, the visit").
  */
 const takenBackAfter = (reads: readonly ReadCandidate[], at: number) => {
@@ -3878,6 +3879,9 @@ const takenBackAfter = (reads: readonly ReadCandidate[], at: number) => {
   const tokens = tokenize(next.text);
   const words = tokens.map((t) => t.w);
   if (["never mind", "nevermind"].includes(words.join(" "))) return true;
+  // A denial negated says the symptom is there: "not absent", "not none", "not denied".
+  const negated = (k: number) => [1, 2].some((d) => k >= d && isNegating(words[k - d]!));
+  if (words.some((w, k) => DENYING_AFTER.has(w) && negated(k))) return false;
   return words.every((w) => isNegating(w) || TAKE_BACK_WORDS.has(w)) && takenBack(tokens, 0, tokens.length);
 };
 

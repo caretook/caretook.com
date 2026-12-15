@@ -1000,6 +1000,9 @@ describe("a rated symptom taken back past a comma", () => {
     ["took metformin Headache 6, could not eat", false],
     ["took metformin Headache 6, metformin did not happen", false],
     ["took metformin Headache 6, not resolved", false],
+    ["took metformin headache 6, not absent", false],
+    ["took metformin pain 6, not none", false],
+    ["took metformin nausea 3, not denied", false],
   ])("%s", (line, takenBack) => {
     const parts = parse(line);
     expect(parts.filter((p) => p.readings[0]!.kind === "dose").map((p) => p.text)).toEqual([
