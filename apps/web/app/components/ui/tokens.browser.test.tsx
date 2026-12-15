@@ -4,7 +4,7 @@ import type { MessageTone } from "./Message";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
-import { textContrast } from "../../../test/contrast";
+import { over, ratio, rgba, surfaceOf, textContrast } from "../../../test/contrast";
 import { renderInRouter } from "../../../test/device";
 import { Badge, ComboBox, Field, LINK, Message, Notice } from "./index";
 
@@ -39,6 +39,30 @@ describe("text-muted and text-faint", () => {
 
 const THEMES = ["light", "dark"] as const;
 const SURFACES = ["bg-base-200", "bg-base-100"] as const;
+test.each(THEMES)("resting field edges stand out on cards and pages in %s", async (theme) => {
+  await renderInRouter(
+    <>
+      {SURFACES.map((surface) => (
+        <div key={surface} className={surface} data-fields="">
+          <input aria-label="Name" className="input" />
+          <textarea aria-label="Notes" className="textarea" />
+          <select aria-label="Type" className="select">
+            <option>One</option>
+          </select>
+        </div>
+      ))}
+    </>,
+    { theme },
+  );
+  for (const field of document.querySelectorAll("[data-fields] > *")) {
+    const style = getComputedStyle(field);
+    expect(parseFloat(style.borderTopWidth)).toBeGreaterThan(0);
+    const edge = over(rgba(style.borderTopColor), surfaceOf(field));
+    const surface = surfaceOf(field.parentElement!);
+    expect(ratio(edge, surface), field.className).toBeGreaterThanOrEqual(3);
+  }
+});
+
 const round = (n: number) => Math.round(n * 100) / 100;
 const box = (sel: string) => document.querySelector<HTMLElement>(sel)!;
 

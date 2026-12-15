@@ -46,7 +46,15 @@
    entry's box is a `textarea` like any other; the notes editor is none, so
    its frame and toolbar take `--color-field` by hand (LiveNotesEditor). */
 :root {
+  --color-field-border: light-dark(oklch(59% 0.02 255), oklch(68% 0.025 270));
   --color-field: light-dark(oklch(94% 0.01 255), oklch(18% 0.018 270));
+}
+/* Change only the resting edge in daisyUI's base layer. Ghost, disabled
+   and validation variants keep their own colours in higher layers. */
+@layer utilities.daisyui.l1.l2.l3 {
+  :is(.input, .select, .textarea):not(:focus-within) {
+    --input-color: var(--color-field-border);
+  }
 }
 :is(.input, .select, .textarea) {
   --color-base-100: var(--color-field);
