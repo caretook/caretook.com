@@ -767,8 +767,60 @@ describe("the day and time carried between sentences", () => {
   });
 
   test.each([
+    [
+      "gave metformin on Mon, lisinopril too",
+      [
+        [MET, monday],
+        [LIS, monday],
+      ],
+    ],
+    [
+      "gave metformin yesterday evening and lisinopril",
+      [
+        [MET, yesterdayEvening],
+        [LIS, yesterdayEvening],
+      ],
+    ],
+    // A piece with its own time or dose verb keeps its own; "then" or a bare comma carries nothing.
+    [
+      "gave metformin on Monday and lisinopril at 6am",
+      [
+        [MET, monday],
+        [LIS, sixAm],
+      ],
+    ],
+    [
+      "gave metformin on Monday and gave lisinopril",
+      [
+        [MET, monday],
+        [LIS, now],
+      ],
+    ],
+    [
+      "gave metformin on Monday then lisinopril",
+      [
+        [MET, monday],
+        [LIS, now],
+      ],
+    ],
+    [
+      "gave metformin on Monday, lisinopril",
+      [
+        [MET, monday],
+        [LIS, now],
+      ],
+    ],
+  ])(
+    "within a sentence, a piece that only adds a dose is given when the dose before was: %s",
+    (line, expected) => {
+      expect(entries(line)).toEqual(expected);
+    },
+  );
+
+  test.each([
     ["Gave metformin. At 6am.", 0, sixAm],
     ["gave metformin on Mon. Lisinopril too", 1, monday],
+    ["gave metformin on Mon, lisinopril too", 1, monday],
   ])("%s: the dose's note alternative has its whole text and time", (line, index, at) => {
     const part = parse(line, withDonepezil)[index]!;
     const note = part.readings.find((r) => r.kind === "note")!;
