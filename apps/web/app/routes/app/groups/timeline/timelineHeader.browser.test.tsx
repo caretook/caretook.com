@@ -230,11 +230,8 @@ describe("a past day's heading (B-999)", () => {
     await expect
       .element(page.getByRole("heading", { level: 3, name: full, exact: true }))
       .toBeInTheDocument();
-    // The copy-link and + labels keep the full label.
+    // The + label keeps the full label.
     const { header } = pastDay();
-    expect(header.querySelector("[data-copy-link] button")?.getAttribute("aria-label")).toBe(
-      `Copy link to ${full}`,
-    );
     expect(plusOf(header)?.getAttribute("aria-label")).toBe(`Add to ${full}`);
 
     const today = page.getByRole("heading", { level: 3, name: "Today", exact: true });

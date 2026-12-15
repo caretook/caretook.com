@@ -8,7 +8,6 @@ export default {
     title: "Cronología",
     back: { today: "Volver a hoy", anotherDay: "Ir a otro día" },
     day: {
-      copyLink: "Copiar el enlace a {{day}}",
       changePeriod: "Cambiar el período de cuidado",
       summary: "Resumen del día: {{summary}}",
     },
