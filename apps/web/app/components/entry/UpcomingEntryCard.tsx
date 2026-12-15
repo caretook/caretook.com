@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { EntryViewProps } from "./TimelineEntryRow";
 
 import { entries } from "@caretook/data/i18n";
+import { memo } from "react";
 import { Link } from "react-router";
 import { Badge, LINK, STATUS_TONE } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -51,9 +52,10 @@ export type UpcomingCardExtras = {
  * card's bottom-right corner, with a `footer` (Call and Directions) on the
  * avatar's left. The whole card opens the entry's page with
  * `openState`. `readOnly` shows the kind and avatar without their filter
- * links, so a tap on the avatar opens the card.
+ * links, so a tap on the avatar opens the card. Memoized: the Planner's
+ * `UpcomingCardItem` hands it the same props while its entry is unchanged.
  */
-export function UpcomingEntryCard({
+export const UpcomingEntryCard = memo(function UpcomingEntryCard({
   entry,
   authorName,
   authorImage,
@@ -169,4 +171,4 @@ export function UpcomingEntryCard({
       </RowEnd>
     </li>
   );
-}
+});
