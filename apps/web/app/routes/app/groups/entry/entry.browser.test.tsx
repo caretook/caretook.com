@@ -154,7 +154,7 @@ const shiftDay = async (steps: number) => {
 };
 
 describe("a note in one tap", () => {
-  test("a draft has the time chip, no Share yet and a ⋯ of Add people alone, and leaving without typing writes nothing; Note opens the draft with the cursor in it, now as its time; the first keystroke saves it and replaces the URL; a title saves", async () => {
+  test("a draft has the time chip, no Share yet and a ⋯ of Manage people alone, and leaving without typing writes nothing; Note opens the draft with the cursor in it, now as its time; the first keystroke saves it and replaces the URL; a title saves", async () => {
     const device = await open(TIMELINE);
     await waitUntil(() => !!addButton());
     const before = await counts(device);
