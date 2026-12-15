@@ -21,6 +21,11 @@
       "source": "/(.*)",
       "has": [{ "type": "host", "value": "help-staging.caretook.com" }],
       "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
+    },
+    {
+      "source": "/(.*)",
+      "has": [{ "type": "host", "value": "docs-staging.caretook.com" }],
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
     }
   ]
 }
