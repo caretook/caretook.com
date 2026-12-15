@@ -643,8 +643,9 @@ export const findTime = (words: readonly string[], { periodAfterDay = false } = 
         take(i, ago.length + 1);
         continue;
       }
+      // "went in 2 days ago": the "in" is the words', the days are ago.
       const ahead = word === "in" ? dayCount(words, i + 1) : null;
-      if (ahead) {
+      if (ahead && words[i + 1 + ahead.length] !== "ago") {
         day = { offset: ahead.days };
         take(i, ahead.length + 1);
         continue;
@@ -660,8 +661,9 @@ export const findTime = (words: readonly string[], { periodAfterDay = false } = 
         continue;
       }
       if (word === "in") {
+        // "went in 15 minutes ago": an amount of time ago, after an "in" of the words'.
         const ahead = duration(words, i + 1);
-        if (ahead) {
+        if (ahead && words[i + 1 + ahead.length] !== "ago") {
           relativeMinutes = ahead.minutes;
           take(i, ahead.length + 1);
           continue;

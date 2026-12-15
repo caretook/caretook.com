@@ -50,11 +50,7 @@
           "status": "given",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2205"
-      }
+      ]
     },
     {
       "id": "dt-004",
@@ -69,11 +65,7 @@
           "status": "given",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2205"
-      }
+      ]
     },
     {
       "id": "dt-005",
@@ -363,11 +355,7 @@
           "amount": "500 mg",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2205"
-      }
+      ]
     },
     {
       "id": "dt-021",
@@ -500,7 +488,7 @@
       ],
       "sorted": {
         "as": "bug",
-        "item": "B-2215"
+        "item": "B-2211"
       }
     },
     {
@@ -962,11 +950,7 @@
           "note": "for ankle swelling",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2205"
-      }
+      ]
     },
     {
       "id": "dt-051",
@@ -3048,11 +3032,7 @@
           "note": "w/ milk",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2205"
-      }
+      ]
     },
     {
       "id": "dt-162",
@@ -4335,11 +4315,7 @@
           "status": "given",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2205"
-      }
+      ]
     },
     {
       "id": "dt-226",
@@ -4388,11 +4364,7 @@
           "status": "given",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2205"
-      }
+      ]
     },
     {
       "id": "dt-229",
@@ -5099,11 +5071,7 @@
             "at": "15:05"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2215"
-      }
+      ]
     },
     {
       "id": "dt-265",
