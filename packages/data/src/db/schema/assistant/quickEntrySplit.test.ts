@@ -663,3 +663,75 @@ describe("a skipped or refused dose carries only where the words say so", () => 
     expect(doses(line)).toEqual(expected);
   });
 });
+
+describe("the day and time carried between sentences", () => {
+  const DON = "44444444-4444-4444-8444-444444444444";
+  const withDonepezil = {
+    medications: [
+      ...context().medications,
+      { id: DON, name: "Donepezil", strength: "5 mg", dose: "1 tablet" },
+    ],
+  };
+  /** Each part's kind, with a dose's medication and time. */
+  const entries = (line: string) =>
+    parse(line, withDonepezil).map((p) => {
+      const a = action(p.readings[0]!);
+      return a.type === "logDose" ? [a.medicationId, a.occurredAt] : [p.readings[0]!.kind];
+    });
+  const monday = "2026-11-16T16:00:00.000Z";
+  const yesterdayEvening = "2026-11-19T03:00:00.000Z";
+  const sixAm = "2026-11-19T14:00:00.000Z";
+  const now = NOW.toISOString();
+
+  test.each([
+    [
+      "gave metformin on Mon. Lisinopril too",
+      [
+        [MET, monday],
+        [LIS, monday],
+      ],
+    ],
+    [
+      "Gave metformin yesterday evening. Also the donepezil.",
+      [
+        [MET, yesterdayEvening],
+        [DON, yesterdayEvening],
+      ],
+    ],
+    [
+      "Gave metformin on Monday. Lisinopril at 6am.",
+      [
+        [MET, monday],
+        [LIS, sixAm],
+      ],
+    ],
+    [
+      "Gave metformin yesterday evening. Gave lisinopril.",
+      [
+        [MET, yesterdayEvening],
+        [LIS, now],
+      ],
+    ],
+  ])("a sentence that only adds a dose is given when the dose before was: %s", (line, expected) => {
+    expect(entries(line)).toEqual(expected);
+  });
+
+  test.each([
+    ["Gave metformin. At 6am.", [[MET, sixAm]]],
+    [
+      "Gave metformin and lisinopril. At 6am.",
+      [
+        [MET, sixAm],
+        [LIS, sixAm],
+      ],
+    ],
+    ["Gave metformin at 8am. At 6am.", [[MET, now], ["note"]]],
+  ])("a sentence that is only a time sets the time of a dose that had none: %s", (line, expected) => {
+    expect(entries(line)).toEqual(expected);
+  });
+
+  test("'N hundred hours' after a verb a span of time follows is how long, not when", () => {
+    const [part] = parse("slept five hundred hours");
+    expect(action(part!.readings[0]!)).toMatchObject({ type: "addNote", occurredAt: now });
+  });
+});

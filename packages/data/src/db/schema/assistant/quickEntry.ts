@@ -3687,13 +3687,85 @@ const SAME_AGAIN = /(?<![\p{L}\p{N}])(?:also|too|either|as well|same (?:for|with
 const passedOn = (dose: DoseStatus | null, chunk: string) =>
   dose === "given" || SAME_AGAIN.test(chunk) ? dose : null;
 
+/** Whether words say a time of their own ("at 6am", "yesterday"). */
+const saysTime = (text: string) => findTime(tokenize(text).map((t) => t.w)) !== null;
+
+/** A sentence's time when it says only that ("At 6am.", "Around noon."): its spec, else null. */
+const onlyTime = (sentence: Sentence) => {
+  const words = tokenize(sentence.chunk).map((t) => t.w);
+  const time = findTime(words);
+  return time && words.every((w, i) => time.used.has(i) || FILLER.has(w)) ? time.spec : null;
+};
+
+/** When a part's best reading happened: its dose's or pass's time, else null. */
+const doseTimeOf = (part: QuickEntryPart | undefined) => {
+  const a = part && best(part).actions[0];
+  return a?.type === "logDose" || a?.type === "givePass" ? a.occurredAt : null;
+};
+
+/** A dose part given at `at` instead, its other readings as they were; `text` as typed, when it grew. */
+const retimed = (part: QuickEntryPart, at: Date, context: QuickEntryContext, text = part.text) => ({
+  text,
+  readings: part.readings.map((r) => {
+    const a = r.actions[0];
+    if (a?.type !== "logDose") return r;
+    const warnings = r.warnings.filter((w) => w.message !== FUTURE_DATE_MESSAGE);
+    return {
+      ...r,
+      actions: [{ ...a, occurredAt: at.toISOString() }],
+      warnings: [...futureWarning(at, context), ...warnings],
+    };
+  }),
+});
+
+/**
+ * A sentence's parts with those that only add a dose to the one before
+ * ("Lisinopril too.", "Also the donepezil."), leading it and saying neither a
+ * dose verb nor a time of their own, given when that dose was (`at`).
+ */
+const carryTime = (parts: readonly QuickEntryPart[], at: string, context: QuickEntryContext) => {
+  const adds = (p: QuickEntryPart) =>
+    best(p).actions[0]?.type === "logDose" && !saysDose(p.text) && !saysTime(p.text);
+  const lead = parts.findIndex((p) => !adds(p));
+  const count = lead < 0 ? parts.length : lead;
+  return parts.map((p, i) => (i < count ? retimed(p, new Date(at), context) : p));
+};
+
+/**
+ * A run's parts with a sentence that is only a time (`spec`) setting the
+ * time of the doses ending it that had none said (given now, no time in
+ * their words), the last one's text told more (`more`); null when the run
+ * ends in no such dose.
+ */
+const refineTime = (
+  run: readonly QuickEntryPart[],
+  spec: TimeSpec,
+  more: string,
+  context: QuickEntryContext,
+) => {
+  const untimed = (p: QuickEntryPart) =>
+    best(p).actions[0]?.type === "logDose" &&
+    doseTimeOf(p) === context.now.toISOString() &&
+    !saysTime(p.text);
+  let from = run.length;
+  while (from > 0 && untimed(run[from - 1]!)) from--;
+  if (from === run.length) return null;
+  const at = timeOf(spec, context).past.at;
+  return run.map((p, i) =>
+    i < from ? p : retimed(p, at, context, i === run.length - 1 ? p.text + more : p.text),
+  );
+};
+
 /**
  * Read a quick-entry line. Each hard chunk is read a sentence at a time, the
  * dose state carried from sentence to sentence (`passedOn`). A sentence that may join the run
  * before it (`mayJoin`) is read with it when that keeps what each logs
  * (`keepsLogs`): a story stays one note, and "Metformin given. With food."
- * one dose. A story's note goes on into a next sentence's leading note. Else
- * a sentence is its own.
+ * one dose. A story's note goes on into a next sentence's leading note. A
+ * sentence that only adds a dose ("Lisinopril too.") is given when the dose
+ * before was (`carryTime`), and one that is only a time ("At 6am.") sets the
+ * time of the dose before when it had none said (`refineTime`), else it is
+ * a note. Else a sentence is its own.
  * A story's sentences are checked a pair at a time and the story read once
  * at its end, so a long one stays near linear (the line is read as typed).
  * Every part has at least one reading (a note); nothing is saved.
@@ -3730,12 +3802,26 @@ export const parseQuickEntry = (text: string, context: QuickEntryContext): Quick
       const whole = readAt(group.from, group.story.to, group.dose).parts;
       return whole.every(addsNothing) ? whole : group.parts;
     };
-    for (const s of sentences) {
+    for (const [k, s] of sentences.entries()) {
       if (!s.candidates.length) continue;
       const into = passedOn(previousDose, s.chunk);
-      const read = readChunk(s, context, into);
+      const alone = readChunk(s, context, into);
       const group = groups.at(-1);
       const end = s.at + s.chunk.length;
+      // The dose before, when its status carries on: a sentence that only adds a dose was given then too.
+      const doseAt = into && doseTimeOf((group?.parts ?? parts).at(-1));
+      const read = doseAt ? { ...alone, parts: carryTime(alone.parts, doseAt, context) } : alone;
+      const timeOnly = group && !group.story && read.parts.every(addsNothing) ? onlyTime(s) : null;
+      if (group && timeOnly) {
+        // "Gave metformin. At 6am.": the time of a dose that had none; else the sentence is a note.
+        const before = sentences[k - 1]!;
+        const more = unmask(chunk.slice(before.at + before.chunk.length, s.at)) + s.chunk;
+        const timed = refineTime(group.parts, timeOnly, more, context);
+        if (timed) {
+          group.parts = timed;
+          continue;
+        }
+      }
       if (group && !group.story && takesBack(s, read.parts)) {
         // "metformin done. Not really.": a short "no" takes back what the run said; read together.
         const whole = readAt(group.from, end, group.dose);
@@ -3754,7 +3840,7 @@ export const parseQuickEntry = (text: string, context: QuickEntryContext): Quick
           previousDose = pair.dose;
           continue;
         }
-      } else if (group && mayJoin(group.parts, s, read.parts)) {
+      } else if (group && !timeOnly && mayJoin(group.parts, s, read.parts)) {
         const joined = chunk.slice(group.from, s.at + s.chunk.length);
         const whole = readChunk({ chunk: joined, candidates: candidates(joined) }, context, group.dose);
         if (keepsLogs(whole.parts, group.parts)) {
