@@ -4,3 +4,4 @@
 #
 # One test per line, three tab-separated fields:
 # <repo-relative test file><TAB><full test name><TAB><backlog item>
+apps/web/app/routes/app/groups/medications/medicationCard.browser.test.tsx	on Schedule the ⋯ menu, Given and an as-needed Log never open it	B-2291
