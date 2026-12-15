@@ -1867,8 +1867,11 @@ const saidNoBecause = (s: PartState, say: number) => {
   const reason = s.tokens.findIndex((t, k) => k >= from && SAID_NO_REASONS.has(t.w));
   return reason >= 0 && qualifiedFrom(s, from, reason, new Set());
 };
-/** Words saying when, after a refusal, that a time phrase leaves: "she said no again", "said no earlier". */
-const SAID_NO_WHEN = new Set(["again", "earlier", "today", "tonight", "yesterday", "anyway"]);
+/**
+ * Words saying when or despite what, after a refusal, that a time phrase leaves: "she said no again", "said no
+ * earlier", "she said no though".
+ */
+const SAID_NO_WHEN = new Set(["again", "earlier", "today", "tonight", "yesterday", "anyway", "though"]);
 
 /**
  * Whether the words from `from` to `stop` are only a time or reason said after a refusal, naming no
@@ -1892,6 +1895,12 @@ const qualifiedFrom = (s: PartState, from: number, stop: number, names: Readonly
   return true;
 };
 
+/**
+ * Words turning against what was said with a medication, before its refusal: "gave lisinopril, metformin but
+ * she said no", "metformin though she refused".
+ */
+const CONTRASTS = new Set(["but", "then", "though", "although", "however", "yet"]);
+
 /** Words that stand for a medication named before them: "metformin, she said no to it". */
 const STANDS_FOR = new Set(["it", "them", "that", "those", "this"]);
 
@@ -1911,9 +1920,11 @@ const endsOnName = (
   if (!(end === stop || (end === stop - 1 && STANDS_FOR.has(s.tokens[end]!.w)))) return false;
   const last = Math.max(-1, ...[...names].filter((k) => k < from));
   const w = (k: number) => s.tokens[k]?.w ?? "";
-  // "metformin too, after lunch she said no": what was said with the name, and when, aside.
+  // "metformin too, after lunch she said no", "metformin but she said no": what was said with the name, a
+  // turn against it, and when, aside.
   const aside = (k: number) =>
     FILLER.has(w(k)) ||
+    CONTRASTS.has(w(k)) ||
     REFUSERS.has(w(k)) ||
     w(k) === "too" ||
     WHEN_LEADS.has(w(k)) ||
@@ -1983,6 +1994,24 @@ const takenAfter = (s: PartState, from: number, names: ReadonlySet<number>) => {
       !(STANDS_FOR.has(w(j + 1)) && TAKEN_AWAY.has(w(j + 2))),
   );
 };
+
+/**
+ * Whether a "said no" after a medication (`names`), and before the giving verb at `verb` with no name after
+ * it, leaves that verb unclear: "metformin she said no, the walk was given" gives no metformin. A giving that
+ * takes the refusal back ("lisinopril, she said no but took it") or names its own ("… gave lisinopril") is
+ * clear.
+ */
+const saidNoBefore = (s: PartState, verb: number, names: ReadonlySet<number>) =>
+  s.free.some(
+    (k) =>
+      k < verb &&
+      SAYING.has(s.tokens[k]!.w) &&
+      s.tokens[k + 1]?.w === "no" &&
+      !negatedAt(s, k) &&
+      [...names].some((n) => n < k) &&
+      ![...names].some((n) => n > k) &&
+      takenAfter(s, k + 1, names) !== verb,
+  );
 
 /** Who may refuse in a piece that says only that: "she said no", "Mom refused it", "pt declined". */
 const REFUSERS = new Set([...CLAUSE_SUBJECTS, "mom", "dad", "patient", "pt", "client"]);
@@ -2093,7 +2122,11 @@ const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
       break;
     }
     if (w in DOSE_VERBS) {
-      if (DOSE_VERBS[w] === "given" && notGiving(s.tokens, s.free, i, nameWords)) {
+      if (
+        DOSE_VERBS[w] === "given" &&
+        (notGiving(s.tokens, s.free, i, nameWords) ||
+          (saidNoBefore(s, i, nameWords) && negationBefore(s.tokens, s.free, i, nameWords) === undefined))
+      ) {
         unclear = true;
         continue;
       }

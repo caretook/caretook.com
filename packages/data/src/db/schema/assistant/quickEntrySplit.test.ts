@@ -693,6 +693,19 @@ describe("a skipped or refused dose carries only where the words say so", () => 
     ["Gave lisinopril. She didn't say no to metformin and never took it", [LIS, "given"], [MET, "skipped"]],
     ["d: metformin, she said no", [MET, "refused"]],
     ["Gave lisinopril and metformin, she said no", [LIS, "given"], [MET, "refused"]],
+    // A turn against it ("but", "though") between the name and its refusal still refuses it.
+    ["Gave lisinopril, metformin but she said no", [LIS, "given"], [MET, "refused"]],
+    ["Gave lisinopril, metformin but then she said no", [LIS, "given"], [MET, "refused"]],
+    ["Gave lisinopril, metformin though she said no", [LIS, "given"], [MET, "refused"]],
+    ["Gave lisinopril, metformin, she said no though", [LIS, "given"], [MET, "refused"]],
+    ["Gave lisinopril, metformin but she didn't want it", [LIS, "given"], [MET, "refused"]],
+    ["Gave lisinopril, metformin but then she declined", [LIS, "given"], [MET, "refused"]],
+    // Not a refusal of something else, nor one said not to happen.
+    ["Gave lisinopril, metformin but the walk she said no to", [LIS, "given"], [MET, "given"]],
+    ["Gave lisinopril, metformin but she didn't say no", [LIS, "given"], [MET, "given"]],
+    // A giving said after the refusal that isn't of the dose leaves it unsaid, never given.
+    ["Metformin she said no, the walk was given"],
+    ["Metformin but she said no, the walk was given"],
     ["d: metformin, didn't want it", [MET, "refused"]],
     ["d: she didn't take it, the metformin", [MET, "refused"]],
     // Or a dose with its own giving words, taken back after it: one dose, refused.
