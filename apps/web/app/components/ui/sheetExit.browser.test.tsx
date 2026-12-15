@@ -62,7 +62,13 @@ function watchExit() {
   return seen;
 }
 
-function DismissHarness({ onChange }: { onChange: (open: boolean, at: number) => void }) {
+function DismissHarness({
+  onChange,
+  placement,
+}: {
+  onChange: (open: boolean, at: number) => void;
+  placement?: "full" | "center";
+}) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -76,6 +82,7 @@ function DismissHarness({ onChange }: { onChange: (open: boolean, at: number) =>
           setOpen(next);
         }}
         title="New symptom"
+        placement={placement}
       >
         <input aria-label="What" />
       </Sheet>
@@ -189,8 +196,11 @@ describe.each(DISMISSALS)("dismissed by $way", ({ act }) => {
   });
 });
 
-test("a sheet exits in 150 ms and a tap during the exit reaches the button under it", async () => {
-  const { screen } = await renderInRouter(<DismissHarness onChange={vi.fn()} />, { width: 800 });
+test("a sheet exits in 150 ms (opening keeps 240), and a tap during the exit reaches the button under it", async () => {
+  // Centred: its card's height follows on `--motion` too, and the hold reads the longest of both.
+  const { screen } = await renderInRouter(<DismissHarness onChange={vi.fn()} placement="center" />, {
+    width: 800,
+  });
   const opener = screen.getByRole("button", { name: "Add symptom" });
   await userEvent.click(opener);
   await expect.element(page.getByRole("dialog", { name: "New symptom" })).toBeVisible();
@@ -199,6 +209,8 @@ test("a sheet exits in 150 ms and a tap during the exit reaches the button under
   await userEvent.keyboard("{Escape}");
   await expect.poll(() => overlay()?.hasAttribute("data-closing")).toBe(true);
   expect(longest(await found(() => overlay()))).toBeCloseTo(0.15, 2);
+  expect(longest(await found(() => panel()))).toBeCloseTo(0.15, 2);
+  // The opener sits under the dimming: the hit test a tap makes finds it, not the sheet or the page body.
   const rect = opener.element().getBoundingClientRect();
   expect(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)).toBe(opener.element());
   await expect.poll(overlay).toBeNull();
