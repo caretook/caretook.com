@@ -105,6 +105,9 @@ export const invitedHere = (role: GroupRole = "caretaker") =>
 export const dismissWelcomeInSettings = () =>
   cacheSettings(TEST_USER.id, { setupDismissed: [TEST_GROUP.id] });
 
+/** Day summaries on (they're off by default), as this device last loaded the settings. Call it before the device opens. */
+export const showDaySummaries = () => cacheSettings(TEST_USER.id, { daySummary: "highlights" });
+
 export const TIMELINE_URL = `/app/groups/${TEST_GROUP.id}/timeline`;
 
 /**

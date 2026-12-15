@@ -45,8 +45,7 @@ export default {
     },
     view: {
       daySummaries: "Resúmenes del día",
-      highlights: { label: "Destacados", description: "Lo que más resalta" },
-      full: { label: "Completo", description: "Todo lo registrado" },
+      on: { label: "Activados", description: "Lo que más resalta cada día" },
       off: { label: "Apagados", description: "Sin resúmenes" },
     },
   },

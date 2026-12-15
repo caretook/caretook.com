@@ -65,7 +65,7 @@ describe("auth", () => {
       providersView: "rows",
       tagsView: "rows",
       easyMode: "full",
-      daySummary: "highlights",
+      daySummary: "off",
       setupDismissed: [],
       groupSetup: {},
       hasContactDetails: false,
@@ -83,7 +83,7 @@ describe("me.updatePreferences", () => {
       providersView: "rows",
       tagsView: "rows",
       easyMode: "full",
-      daySummary: "highlights",
+      daySummary: "off",
     });
     await owner.api.me.updatePreferences({ units: { weight: "kg" } });
     expect((await owner.api.me.get()).units).toEqual({ ...DEFAULT_UNITS, temperature: "c", weight: "kg" });
@@ -102,9 +102,9 @@ describe("me.updatePreferences", () => {
 
   it("saves the day summaries setting", async () => {
     const { owner } = await setup();
-    await owner.api.me.updatePreferences({ daySummary: "off" });
+    await owner.api.me.updatePreferences({ daySummary: "highlights" });
     const me = await owner.api.me.get();
-    expect(me.daySummary).toBe("off");
+    expect(me.daySummary).toBe("highlights");
     expect(me.timelineView).toBe(DEFAULT_TIMELINE_VIEW);
   });
 

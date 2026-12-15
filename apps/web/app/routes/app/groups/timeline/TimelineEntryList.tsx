@@ -132,7 +132,7 @@ export function TimelineEntryList({
   choices = NO_FILTERS,
   search: searching = NO_SEARCH,
   easy = false,
-  summaryMode = "highlights",
+  summaryMode = "off",
   onAddEntry,
 }: {
   data: Pick<
@@ -176,7 +176,7 @@ export function TimelineEntryList({
   search?: { q: string; state: TimelineSearchState };
   /** Easy mode's list (above). */
   easy?: boolean;
-  /** The day summaries' setting: none, highlights (the default) or everything. */
+  /** The day summaries' setting: off (the default) or on (`highlights`). */
   summaryMode?: DaySummaryMode;
   /** The empty Today's "Add an entry" (the full view brings the quick-entry field up). */
   onAddEntry?: () => void;
@@ -422,7 +422,7 @@ export function TimelineEntryList({
               groupId={groupId}
               periods={data.periods}
               easy={easy}
-              summary={summaries && <DaySummaryLine summary={summaries.get(day.key)} mode={summaryMode} />}
+              summary={summaries && <DaySummaryLine summary={summaries.get(day.key)} />}
             />
             {day.entries.length > 0 && (
               <ol

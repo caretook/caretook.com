@@ -40,8 +40,7 @@ export const timelineFilters = defineNamespace("timelineFilters", {
   // The full timeline's View options menu (its title and Layout section are `settings.layout`).
   view: {
     daySummaries: "Day summaries",
-    highlights: { label: "Highlights", description: "What stands out" },
-    full: { label: "Full", description: "Everything logged" },
+    on: { label: "On", description: "What stands out each day" },
     off: { label: "Off", description: "No summaries" },
   },
 });

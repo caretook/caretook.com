@@ -59,17 +59,17 @@ export type SummaryPart = {
 export type SummaryLine = { label: string; parts: SummaryPart[] };
 
 /**
- * `parts` is the full line, `highlights` the parts that stand out (the
- * default line), `lines` the expanded breakdown.
+ * `highlights` the parts that stand out (the day's line), `lines` the
+ * expanded breakdown of everything.
  */
-export type DaySummary = { parts: SummaryPart[]; highlights: SummaryPart[]; lines: SummaryLine[] };
+export type DaySummary = { highlights: SummaryPart[]; lines: SummaryLine[] };
 
 export const ARROW: Record<SummaryDirection, string> = { up: "↑", down: "↓" };
 
 /** Types summarised by a count rather than a trend (no typical range, values often blank). */
 const COUNTED: readonly VitalType[] = ["bowelMovement", "urineOutput"];
 
-const EMPTY: DaySummary = { parts: [], highlights: [], lines: [] };
+const EMPTY: DaySummary = { highlights: [], lines: [] };
 
 /** A symptom this severe (0–10) or worse is a highlight even when it isn't new. */
 export const SEVERE_SYMPTOM = 5;
@@ -309,8 +309,7 @@ export const daySummary = (
     { label: t("summary.lines.events"), parts: events },
     { label: t("summary.lines.loggedBy"), parts: authors },
   ].filter((line) => line.parts.length);
-  const parts = lines.flatMap((l) => l.parts);
-  return { parts, highlights: parts.filter((p) => p.highlight), lines };
+  return { highlights: lines.flatMap((l) => l.parts.filter((p) => p.highlight)), lines };
 };
 
 /**
