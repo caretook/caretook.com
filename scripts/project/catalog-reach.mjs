@@ -38,9 +38,9 @@
 // the catalog or one importing it; uses one other than by reading a string from it or
 // handing it to an instance (`.of(x)`, `useText`, `textOf`), as iterating, spreading,
 // listing, stringifying or snapshotting it, or passing it to a helper, does; or looks a
-// key up by a computed key or a whole subtree (`returnObjects`, `getResourceBundle`, a
-// computed `getResource`, a translator called with a computed key) in its namespace or
-// one it can't tell. A translator is `t`, `x.t`, or a name made by `getFixedT`,
+// key up by a computed key or a whole subtree (`returnObjects`, `getResourceBundle`,
+// `getResource` with a computed key or a literal one that is an added key or above one,
+// a translator called with a computed key) in its namespace or one it can't tell. A translator is `t`, `x.t`, or a name made by `getFixedT`,
 // `.of(x)`, `useText(x)` or `textOf(x)`, here or by a one-expression helper. The CLI
 // reads BASE's texts with git when given BASE; without it, no change counts as only
 // adding keys.
@@ -421,7 +421,7 @@ const REGISTERS = new Set(["useText", "textOf"]);
  * (`chain`: the property path read; `register`: handed to an instance by `.of(x)`,
  * `useText(x)` or `textOf(x)`; `other`: anything else, which may read it whole), and its
  * lookups by a computed key or of a whole subtree (`returnObjects`, `getResourceBundle`,
- * `getResource` with a computed key, a translator called with a computed key: `t`, `x.t`,
+ * `getResource` (`key`: its literal key, if any), a translator called with a computed key: `t`, `x.t`,
  * or one made by `getFixedT`, `.of(x)`, `useText(x)` or `textOf(x)`), each with its
  * namespace when the code spells it (`ns`), the import its translator was made from
  * (`local`), or neither (any namespace).
@@ -442,7 +442,7 @@ export const catalogReads = (ts, source) => {
   }
   /** @type {Map<string, ({ kind: "chain", path: string[] } | { kind: "register" | "other" })[]>} */
   const uses = new Map();
-  /** @type {{ ns?: string | null, local?: string }[]} */
+  /** @type {{ ns?: string | null, local?: string, key?: string }[]} */
   const dynamic = [];
   const nameOf = (callee) =>
     ts.isPropertyAccessExpression(callee)
@@ -586,11 +586,11 @@ export const catalogReads = (ts, source) => {
       const callee = bare(ts, node.expression);
       const name = nameOf(callee);
       const [key] = node.arguments;
-      if (
-        name === "getResourceBundle" ||
-        (name === "getResource" && text(ts, node.arguments[2]) === undefined)
-      )
-        dynamic.push({ ns: text(ts, node.arguments[1]) ?? null });
+      if (name === "getResourceBundle" || name === "getResource") {
+        const ns = text(ts, node.arguments[1]) ?? null;
+        const at = name === "getResource" ? text(ts, node.arguments[2]) : undefined;
+        dynamic.push(at === undefined ? { ns } : { ns, key: at });
+      }
       if (key && text(ts, key) === undefined) {
         let t;
         if (ts.isCallExpression(callee)) t = made(callee);
@@ -982,6 +982,11 @@ const readsWhole = (graph, reached, strings, c) => {
   const spells = (/** @type {string} */ s) =>
     forms.some((k) => s === k || s.endsWith(`.${k}`) || s.endsWith(`:${k}`));
   if (strings.some(spells)) return true;
+  // Whether a literal key reads an added key or a subtree holding one (`body` above an
+  // added `body.one`), matched against each tail of an added path, so the namespace's
+  // `text` wrapper doesn't hide it.
+  const tails = c.added.flatMap((p) => p.map((_, i) => p.slice(i).join(".")));
+  const holdsAdded = (/** @type {string} */ key) => tails.some((k) => k === key || k.startsWith(`${key}.`));
   for (const f of reached) {
     if (CATALOG.test(f)) continue;
     if (graph.deps(f).some((d) => d.reexport && carriers.has(d.file))) return true;
@@ -1008,6 +1013,7 @@ const readsWhole = (graph, reached, strings, c) => {
     }
     for (const d of dynamic) {
       if (d.local === undefined) {
+        if (d.key !== undefined && !holdsAdded(d.key)) continue;
         if (d.ns == null || c.names.includes(d.ns)) return true;
         continue;
       }
