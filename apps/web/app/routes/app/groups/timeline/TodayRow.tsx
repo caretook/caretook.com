@@ -97,20 +97,32 @@ export function TodayRow({
 
   // Whether the one line cuts its content off: measured while it's one line
   // (once open it wraps, so it would always fit), whenever its width changes
-  // and whenever its content does (new readings don't resize it).
+  // and whenever its content does (new readings don't resize it): the second
+  // runs in an effect after paint, with no mutation observer reading layout.
   useEffect(() => {
     const el = line.current;
     if (!el || !canExpand || expanded) return;
-    const measure = () => setOverflows(el.scrollWidth > el.clientWidth);
-    const resized = new ResizeObserver(measure);
-    const changed = new MutationObserver(measure);
+    const resized = new ResizeObserver(() => setOverflows(el.scrollWidth > el.clientWidth));
     resized.observe(el);
-    changed.observe(el, { childList: true, subtree: true, characterData: true });
-    return () => {
-      resized.disconnect();
-      changed.disconnect();
-    };
+    return () => resized.disconnect();
   }, [canExpand, expanded]);
+  // The line's shown content: children are new elements each render, so this runs after every render but
+  // compares the line's text (`textContent`, no layout read) with the text it last measured, and reads
+  // layout only when that changed. Opening the row (or a row that can't expand) forgets it, so folding back
+  // measures again.
+  const measuredText = useRef<string | null>(null);
+  useEffect(() => {
+    const el = line.current;
+    if (!el || !canExpand || expanded) {
+      measuredText.current = null;
+      return;
+    }
+    const text = el.textContent;
+    if (text === measuredText.current) return;
+    measuredText.current = text;
+    const next = el.scrollWidth > el.clientWidth;
+    setOverflows((was) => (was === next ? was : next));
+  }, [canExpand, expanded, children]);
 
   return (
     <li

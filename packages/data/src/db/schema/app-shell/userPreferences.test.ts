@@ -5,6 +5,9 @@ import {
   MAX_GROUP_SETUP,
   mergeGroupSetup,
   resolveGroupSetup,
+  resolveAuthorAvatars,
+  resolveDaySummaryMode,
+  showAuthorAvatars,
   resolveInstallTip,
   DEFAULT_TIMELINE_VIEW,
   resolveProvidersView,
@@ -33,6 +36,19 @@ describe("providersView (B-909)", () => {
   it("leaves the timeline's layout alone", () => {
     expect(resolveTimelineView({ providersView: "cards" })).toBe(DEFAULT_TIMELINE_VIEW);
     expect(resolveTimelineView({ timelineView: "cards", providersView: "rows" })).toBe("cards");
+  });
+});
+
+describe("daySummary", () => {
+  it("reads as off when unset, and as on when stored on or as the old full line", () => {
+    expect(resolveDaySummaryMode(null)).toBe("off");
+    expect(resolveDaySummaryMode({})).toBe("off");
+    expect(resolveDaySummaryMode({ daySummary: "off" })).toBe("off");
+    expect(resolveDaySummaryMode(userPreferencesZSchema.parse({ daySummary: "highlights" }))).toBe(
+      "highlights",
+    );
+    expect(resolveDaySummaryMode(userPreferencesZSchema.parse({ daySummary: "full" }))).toBe("highlights");
+    expect(userPreferencesZSchema.safeParse({ daySummary: "some" }).success).toBe(false);
   });
 });
 
@@ -129,5 +145,22 @@ describe("savedOrDefault", () => {
     expect(savedOrDefault(null)).toBe(DEFAULT_LANGUAGE);
     expect(savedOrDefault({})).toBe(DEFAULT_LANGUAGE);
     expect(savedOrDefault({ language: "xx" } as never)).toBe(DEFAULT_LANGUAGE);
+  });
+});
+
+describe("authorAvatars", () => {
+  it("unset hides them unless two or more authors are filtered; a choice wins either way", () => {
+    for (const authors of [0, 1]) expect(showAuthorAvatars(undefined, authors)).toBe(false);
+    for (const authors of [2, 3]) expect(showAuthorAvatars(undefined, authors)).toBe(true);
+    for (const authors of [0, 1, 2, 3]) {
+      expect(showAuthorAvatars("show", authors)).toBe(true);
+      expect(showAuthorAvatars("hide", authors)).toBe(false);
+    }
+  });
+
+  it("reads an unknown stored value as unset", () => {
+    expect(resolveAuthorAvatars({})).toBeUndefined();
+    expect(resolveAuthorAvatars({ authorAvatars: "hide" })).toBe("hide");
+    expect(resolveAuthorAvatars({ authorAvatars: "sometimes" } as never)).toBeUndefined();
   });
 });

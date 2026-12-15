@@ -26,13 +26,13 @@
   - Uploads run only while open. `client.ts`: database, connector, **lazy**.
     - One user's data per device (owner in localStorage); another's wipes it.
     - A wipe: `disconnectAndClear`, `uploadTries` keys, `VACUUM`, **keeps the IndexedDB file** (a blocked delete blocks sign-ins); OPFS goes. `closeKept` closes without clearing (`caretook:sync-kept`, never another's).
-    - `fetchCredentials` calls `/api/auth/token` (the live session: auth.md). A 401 to it or an upload asks about the session (`askAfterRefusal`): only signed out rechecks.
+    - `fetchCredentials` calls `/api/auth/token` (live session: auth.md). A 401 to it or an upload asks about the session (`askAfterRefusal`): only signed out rechecks.
   - Tile cache: `useRememberedQuery` (memory; `closeSync` clears).
   - `pageCache.ts`: cached pages hold PowerSync's locks: freed on `pagehide`, reload on `pageshow`.
   - `resumeCheck.ts`: shown again, a read failing twice or over 8 s reloads (1/5 min); busy or refused: `stuckDatabase`.
-  - `index.ts`: `getSync`, `closeSync`, `countWaiting` (`ps_crud`), `openSync`, `useLiveQuery` (loader data keeps live rows; one watch per SQL+params), `latestLiveRows` (an open watch's, as `initial`), `useSyncState`.
+  - `index.ts`: `getSync`, `closeSync`, `countWaiting` (`ps_crud`), `openSync`, `useLiveQuery` (loader rows stay live; a watch per SQL+params), `latestLiveRows` (a watch's, as `initial`), `useSyncState(select?)` (shared store).
   - **First sync:** `waitForFirstSync(db)` waits ≤ 1 s for `isFirstSyncDone(db)` (`useFirstSyncDone()`).
-    - A loader whose group isn't on the device throws `notOnDevice(db)`: a 404 after the first sync, else a 503 shown as `FirstSyncPending` (loaders rerun when it lands).
+    - A loader whose group isn't on the device throws `notOnDevice(db)`: a 404 after the first sync, else a 503 shown as `FirstSyncPending` (rerun when it lands).
   - **Session:** `lib/auth/session.ts` `requireSession(request)`: session check, DB open. A confirmed online check records `caretook:session-confirmed:<userId>`. `sessionOutcome` (`sessionRules.ts`):
     - None, 401 or 403 is **signed out**: `endSession()`, then sign-in.
     - **Unsent changes are never wiped unasked** (`localCopyFate`): a session ending with changes waiting keeps the copy for its owner (`closeSync({ keep: true })`; another's open or 30 days wipes it). With none, pending settings stay (`keptChanges.ts`, same terms). Sign-out asks first if any wait. Offline, it wipes, then leaves `caretook:sign-out-pending`, finished before a session check or sign-in: `finishPendingSignOut` ends only the confirmed `session`, else drops the marker.
@@ -41,7 +41,7 @@
     - Else (offline, 5xx, a 429 with a cached user) unknown: the cached user carries on within 3 days of the last confirmed check (`offlineAllowed`), else `/sign-in?reason=offline` **without** wiping.
     - **The device answers first:** confirmed within 15 min returns at once (rechecked after 1 min); a load's first waits ≤ 3 s.
     - /app's `clientMiddleware` runs it per navigation (`sessionContext`).
-  - **Settings cache** (`lib/app-shell/me.ts`, per user, not synced): **change with `saveSettings(userId, change)`** (caches, queues `caretook:settings-pending:<userId>`, calls `updatePreferences`: `"saved"`, `"pending"` offline; other errors drop it). `loadSettings` is cache-first (`settingsPlan`); none waits ≤ 3 s. **The avatar queues apart** (`myAvatar.ts`, `caretook:avatar-pending:<userId>`, `null` clears), never through `updatePreferences`; only a 4xx drops it.
+  - **Settings cache** (`lib/app-shell/me.ts`, per user, not synced): **change with `saveSettings`** (caches, queues `caretook:settings-pending:<userId>`, calls `updatePreferences`: `"saved"`, offline `"pending"`, else dropped). `loadSettings`: cache first (`settingsPlan`), else waits ≤ 3 s. **The avatar queues apart** (`myAvatar.ts`, `caretook:avatar-pending:<userId>`, `null` clears; retried on mount, `online`, tab shown; not `updatePreferences`); only a 4xx drops it.
 - ✅ **Production** (settings in `powersync/service.production.example.yaml`, setup in [`ops/runbook.md`](../../ops/runbook.md)): PowerSync Cloud (US) on Neon's direct URL with `sslmode: verify-full`, as `caretook_replication` (REPLICATION). Client auth: JWKS `<APP_URL>/api/auth/jwks`, audience `POWERSYNC_URL`; no admin token. Deploys push `sync-config.yaml`.
   - **Grants come from `sync-config.yaml`** (`packages/data/src/db/roles/syncConfig.ts`): the replication role's SELECT and the `powersync` publication list exactly the columns the streams read. The parser refuses `*`, unknown columns and functions.
   - **The snapshot runs `SELECT *`**: a synced table lists every column in its stream or is in `REPLICATION_WHOLE_TABLES` (a table-level grant; other columns reach PowerSync's storage only). `roles.int.test.ts` and `rolesSql.test.ts` guard it.

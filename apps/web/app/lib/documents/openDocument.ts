@@ -2,8 +2,15 @@ import type { LocalDocument } from "./documents.sync";
 
 import { rpc } from "../core/rpc";
 import { syncUserId } from "../sync";
-import { openKept, type OpenedFile } from "./deviceFiles";
-import { FILE_AAD, open, sniffType, unwrapFileKey } from "./documentFile";
+import {
+  openKept,
+  openKeptPreview,
+  previewGeneration,
+  rememberedPreview,
+  rememberPreview,
+  type OpenedFile,
+} from "./deviceFiles";
+import { FILE_AAD, PREVIEW_AAD, open, sniffType, unwrapFileKey } from "./documentFile";
 import { groupKeyFor } from "./groupKey";
 
 // Opening a document: a copy this device keeps (or holds waiting to upload)
@@ -65,4 +72,43 @@ async function onlineBytes({
   if (!response.ok) throw new Error(`The file's download answered ${response.status}`);
   const fileKey = await unwrapFileKey(groupKey, wrappedKey, id);
   return open(fileKey, new Uint8Array(await response.arrayBuffer()), FILE_AAD(id));
+}
+
+/**
+ * A document's decrypted preview: the memory cache, then this device's kept
+ * (or waiting) preview, never its file, then the server's. Null when there is
+ * none to show. What it opens is cached in memory by user and id, unless the
+ * device's files were forgotten while it loaded (a sign-out).
+ */
+export async function loadPreview({
+  id,
+  groupId,
+  previewKey,
+  wrappedKey,
+}: Pick<LocalDocument, "id" | "groupId" | "previewKey" | "wrappedKey">) {
+  if (!previewKey) return null;
+  const generation = previewGeneration();
+  const userId = syncUserId();
+  if (userId) {
+    const remembered = rememberedPreview(userId, id);
+    if (remembered) return remembered;
+    // A kept copy that won't open is logged by id and the server's is tried.
+    try {
+      const kept = await openKeptPreview(userId, id);
+      if (kept) {
+        rememberPreview(userId, id, kept, generation);
+        return kept;
+      }
+    } catch (error) {
+      console.error(`Couldn't open document ${id}'s kept copy`, error);
+    }
+  }
+  const [groupKey, links] = await Promise.all([groupKeyFor(groupId), rpc.documents.links({ id })]);
+  if (!links.previewUrl) return null;
+  const response = await fetch(links.previewUrl);
+  if (!response.ok) throw new Error(`The preview's download answered ${response.status}`);
+  const fileKey = await unwrapFileKey(groupKey, wrappedKey, id);
+  const bytes = await open(fileKey, new Uint8Array(await response.arrayBuffer()), PREVIEW_AAD(id));
+  if (userId) rememberPreview(userId, id, bytes, generation);
+  return bytes;
 }

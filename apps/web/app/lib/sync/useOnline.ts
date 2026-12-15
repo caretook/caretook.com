@@ -5,5 +5,5 @@ import { useSyncState } from "./index";
  * the online-only edit controls. False until the connection is known.
  */
 export function useOnline() {
-  return useSyncState()?.connected ?? false;
+  return useSyncState((s) => s.connected) ?? false;
 }

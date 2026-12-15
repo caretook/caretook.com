@@ -93,8 +93,8 @@ describe("the Todos tab's trees", () => {
     // focused, and adds two children with Enter.
     expect(document.querySelector("main [data-todo-quick-add] button")).toBeNull();
     await userEvent.click(page.getByRole("button", { name: "Actions for Get ready for the hospital stay" }));
-    await userEvent.click(page.getByRole("menuitem", { name: "Add subtask" }));
-    const field = page.getByRole("textbox", { name: "New subtask" });
+    await userEvent.click(page.getByRole("menuitem", { name: "Add step" }));
+    const field = page.getByRole("textbox", { name: "New step" });
     await expect.element(field).toHaveFocus();
     expect(rowOf(PARENT)?.contains(field.element())).toBe(true);
     await userEvent.keyboard("Buy the candles{Enter}");
@@ -109,7 +109,7 @@ describe("the Todos tab's trees", () => {
     ).toEqual(["Buy the candles", "Send the invites"]);
     // Its close button (a phone has no Escape) closes it, focus back on the row's ⋯.
     await userEvent.click(
-      page.getByRole("button", { name: "Stop adding subtasks to Get ready for the hospital stay" }),
+      page.getByRole("button", { name: "Stop adding steps to Get ready for the hospital stay" }),
     );
     await expect.element(field).not.toBeInTheDocument();
     await expect

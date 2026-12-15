@@ -44,17 +44,11 @@ describe("todos, counted, in English and Spanish", () => {
   it("says what a delete took: no, one, two and many subtasks", () => {
     const label = (subtasks: number) => both((w) => deletedLabel("Pack <the> bag", subtasks, w));
     expect(label(0)).toEqual(["Deleted: Pack <the> bag", "Se eliminó: Pack <the> bag"]);
-    expect(label(1)).toEqual([
-      "Deleted: Pack <the> bag and 1 subtask",
-      "Se eliminó: Pack <the> bag y 1 subtarea",
-    ]);
-    expect(label(2)).toEqual([
-      "Deleted: Pack <the> bag and 2 subtasks",
-      "Se eliminó: Pack <the> bag y 2 subtareas",
-    ]);
+    expect(label(1)).toEqual(["Deleted: Pack <the> bag and 1 step", "Se eliminó: Pack <the> bag y 1 paso"]);
+    expect(label(2)).toEqual(["Deleted: Pack <the> bag and 2 steps", "Se eliminó: Pack <the> bag y 2 pasos"]);
     expect(label(MANY)).toEqual([
-      "Deleted: Pack <the> bag and 1000000 subtasks",
-      "Se eliminó: Pack <the> bag y 1000000 de subtareas",
+      "Deleted: Pack <the> bag and 1000000 steps",
+      "Se eliminó: Pack <the> bag y 1000000 de pasos",
     ]);
   });
 

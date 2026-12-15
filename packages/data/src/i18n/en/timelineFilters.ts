@@ -24,6 +24,8 @@ export const timelineFilters = defineNamespace("timelineFilters", {
   // The search field, its chip and what the list says about it.
   search: {
     open: "Search entries",
+    // The field's placeholder.
+    placeholder: "Type to search timeline",
     // Easy mode's button word.
     word: "Search",
     chip: "Matching “{{text}}”",
@@ -40,8 +42,10 @@ export const timelineFilters = defineNamespace("timelineFilters", {
   // The full timeline's View options menu (its title and Layout section are `settings.layout`).
   view: {
     daySummaries: "Day summaries",
-    highlights: { label: "Highlights", description: "What stands out" },
-    full: { label: "Full", description: "Everything logged" },
+    on: { label: "On", description: "What stands out each day" },
     off: { label: "Off", description: "No summaries" },
+    authorAvatars: "Author avatars",
+    show: { label: "Show", description: "Who logged each entry" },
+    hide: { label: "Hide", description: "No avatars on the entries" },
   },
 });

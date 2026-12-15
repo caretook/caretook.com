@@ -161,7 +161,7 @@ export function TodoMenu({
         className={`shrink-0 ${className}`}
         data-todo-menu={todo.id}
       >
-        <Ellipsis className="size-4" aria-hidden="true" />
+        <Ellipsis className="size-5" aria-hidden="true" />
       </Menu>
       {message && <Message tone="error">{message}</Message>}
       {manage.sheet}

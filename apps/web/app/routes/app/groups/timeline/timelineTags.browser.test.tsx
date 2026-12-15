@@ -58,6 +58,11 @@ const openMenu = async (text: string) => {
   await userEvent.click(await found(() => actionsOf(text)));
   await waitUntil(() => menuItems().length > 0, "the menu");
 };
+/** Escape, then the menu gone: a closing menu's items stay in the page until its exit ends. */
+const closeMenu = async () => {
+  await userEvent.keyboard("{Escape}");
+  await waitUntil(() => menuItems().length === 0, "the menu to close");
+};
 /** The row's ⋯ → Manage tags: opens the picker. */
 const openPicker = async (text: string) => {
   await openMenu(text);
@@ -223,11 +228,11 @@ describe("quick tags on rows", () => {
       ).toBeNull();
       await openMenu("Walked to the mailbox");
       expect(menuItems()).toEqual(["Print", "Copy link"]);
-      await userEvent.keyboard("{Escape}");
+      await closeMenu();
       for (const text of ["Sore knee", "Lisinopril"]) {
         await openMenu(text);
         expect(menuItems()).toEqual(["Copy link"]);
-        await userEvent.keyboard("{Escape}");
+        await closeMenu();
       }
     });
 });

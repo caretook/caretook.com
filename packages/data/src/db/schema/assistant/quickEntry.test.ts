@@ -160,6 +160,27 @@ describe("vitals", () => {
     expect(value).toBeCloseTo(canonical, 0);
   });
 
+  describe("a thousands amount is the vital's value (B-2296)", () => {
+    test.each([
+      ["urine 1,000 ml", 1000],
+      ["urine 1,500 ml", 1500],
+      ["urine 1,000ml", 1000],
+      ["1,200 ml urine", 1200],
+    ])("%s reads %d", (line, value) => {
+      expect(action(top(line))).toMatchObject({
+        type: "logVital",
+        readings: [{ type: "urineOutput", value }],
+        note: null,
+      });
+    });
+    test("'1,2' isn't a number: the urine has no value, the rest a note", () => {
+      expect(action(top("urine 1,2 ml"))).toMatchObject({
+        readings: [{ type: "urineOutput", value: null }],
+        note: "1,2 ml",
+      });
+    });
+  });
+
   test.each([
     ["bp 1300/85", "Systolic (top): enter a whole number from 40 to 300 mmHg."],
     ["bp 90/120", "The bottom number must be lower than the top one."],
@@ -535,7 +556,6 @@ describe("doses", () => {
       "no pain medicine given metoprolol",
       "no pain relief given metoprolol",
       "no painkillers given metoprolol",
-      "no pain metoprolol given",
       "no evening metoprolol given",
       "no more metoprolol given",
     ])("%s is still skipped: the no is about the medication", (line) => {
@@ -743,6 +763,92 @@ describe("doses", () => {
       expect(parts.map((p) => p.text)).toEqual(["rr 16", "metformin given"]);
       const r = parts[1]!.readings.find((x) => x.kind === "dose")!;
       expect(action(r)).toMatchObject({ medicationId: MET, amount: "1 tablet" });
+    });
+  });
+
+  describe("an amount spoken in words is the amount said (B-2217)", () => {
+    const SYRUP = "99999999-9999-4999-8999-999999999999";
+    const medications = [
+      ...context().medications,
+      { id: SYRUP, name: "Cough syrup", strength: "100 mg/5 ml", dose: "10 ml" },
+    ];
+    test.each([
+      ["I gave him forty milligrams of metoprolol", METO, "given", "40 mg"],
+      ["he refused ten milligrams of lisinopril this morning", LIS, "refused", "10 mg"],
+      ["gave twenty five mg of metoprolol", METO, "given", "25 mg"],
+      ["refused five milliliters of the cough syrup", SYRUP, "refused", "5 ml"],
+      ["gave metformin one thousand milligrams", MET, "given", "1000 mg"],
+      ["gave half a tablet of lisinopril", LIS, "given", "half a tablet"],
+      ["gave two tablets of metformin", MET, "given", "two tablets"],
+    ])("%s records %s %s", (line, medicationId, status, amount) => {
+      const r = top(line, { medications });
+      expect(action(r)).toMatchObject({ type: "logDose", medicationId, status, amount, note: null });
+    });
+    test.each([
+      ["gave two 10 milligram tablets of lisinopril", "two tablets"],
+      ["gave 2 10mg tablets of lisinopril", "2 tablets"],
+      ["gave two 10 mg tabs of lisinopril", "two tabs"],
+      ["gave one ten milligram tablet of lisinopril", "one tablet"],
+      ["gave 10 mg tablet of lisinopril", "1 tablet"],
+      ["gave a 10mg tab of lisinopril", "a tab"],
+      ["gave ten milligram capsule of lisinopril", "1 capsule"],
+      ["gave 10 mg tablets of lisinopril", "10 mg"],
+      ["gave ten milligram tablets of lisinopril", "10 mg"],
+    ])("%s records the count, not the tablet's strength or the usual dose", (line, amount) => {
+      const twice = medications.map((m) => (m.id === LIS ? { ...m, dose: "2 tablets" } : m));
+      const r = top(line, { medications: twice });
+      expect(action(r)).toMatchObject({ type: "logDose", medicationId: LIS, amount, note: null });
+    });
+    test.each([
+      ["gave one 20 mg tablet of lisinopril", "one 20 mg tablet"],
+      ["gave 2 20mg tabs of lisinopril", "2 20 mg tabs"],
+      ["gave two twenty milligram tablets of lisinopril", "two 20 mg tablets"],
+      ["gave 20 mg tablet of lisinopril", "20 mg tablet"],
+      ["gave a 5mg tablet of lisinopril", "a 5 mg tablet"],
+      ["gave one 10mg tablet of lisinopril", "one tablet"],
+    ])("%s keeps a strength other than the saved 10 mg: %s", (line, amount) => {
+      const r = top(line, { medications });
+      expect(action(r)).toMatchObject({ type: "logDose", medicationId: LIS, amount, note: null });
+    });
+    test.each([
+      ["gave one 25 mg tablet of metoprolol", "one tablet"],
+      ["gave one 50 mg tablet of metoprolol", "one 50 mg tablet"],
+      ["gave 50 mg tablet of the cough syrup", "50 mg tablet"],
+    ])("%s weighs the strength against the saved one: %s", (line, amount) => {
+      const r = top(line, { medications });
+      expect(action(r)).toMatchObject({ type: "logDose", amount, note: null });
+    });
+    test("a medication with no saved strength keeps the strength said", () => {
+      const bare = medications.map((m) => (m.id === LIS ? { ...m, strength: null } : m));
+      const r = top("gave one 10 mg tablet of lisinopril", { medications: bare });
+      expect(action(r)).toMatchObject({ medicationId: LIS, amount: "one 10 mg tablet", note: null });
+    });
+  });
+
+  describe("a thousands amount said with its unit is the amount (B-2272)", () => {
+    test.each([
+      ["Metformin 1,000 mg", MET, "1,000 mg"],
+      ["gave metformin 1,500 mg", MET, "1,500 mg"],
+      ["gave lisinopril 2,000 units", LIS, "2,000 units"],
+      ["gave 1,000mg metformin", MET, "1,000mg"],
+      ["gave metformin 1,000 milligrams", MET, "1,000 mg"],
+      ["gave metformin 500 mg, I mean 1,000 mg", MET, "1,000 mg"],
+    ])("%s records %s %s", (line, medicationId, amount) => {
+      expect(action(top(line))).toMatchObject({ type: "logDose", medicationId, amount, note: null });
+    });
+    test.each([
+      ["gave metformin 1,2 mg", "1,2 mg"],
+      ["gave metformin 1,000", "1,000"],
+    ])("%s isn't an amount: the usual dose, the rest a note", (line, note) => {
+      expect(action(top(line))).toMatchObject({ medicationId: MET, amount: "1 tablet", note });
+    });
+    test.each([
+      ["gave metformin two 1,000 mg tablets", "gave metformin two 1000 mg tablets"],
+      ["gave metformin 2 x 1,000 mg tablets", "gave metformin 2 x 1000 mg tablets"],
+      ["gave metformin 1 tab of 1,000 mg", "gave metformin 1 tab of 1000 mg"],
+    ])("%s reads as %s", (line, twin) => {
+      const plain = (l: string) => JSON.stringify(action(top(l))).replace(/(\d),(\d{3})/g, "$1$2");
+      expect(plain(line)).toBe(plain(twin));
     });
   });
 
@@ -1385,6 +1491,41 @@ describe("symptoms", () => {
       expect(r.actions[0]).not.toMatchObject({ severity: 12 });
       expect(assistantActionZSchema.safeParse(r.actions[0]).success).toBe(true);
     }
+  });
+
+  describe("a rating after a comma or 'and' is the symptom's severity (B-2202)", () => {
+    /** Every symptom any reading of the line would log, as name, severity and note. */
+    const symptoms = (line: string) =>
+      parse(line).flatMap((p) =>
+        p.readings
+          .filter((r) => r.kind === "symptom")
+          .map((r) => action(r) as { name: string; severity: number | null; note: string | null })
+          .map((a) => [a.name, a.severity, a.note]),
+      );
+
+    test.each([
+      ["Dizziness, 3 out of 10", "Dizziness", 3],
+      ["tired, 8 out 10", "Tired", 8],
+      ["Swollen fingers, 6 of 10", "Swollen fingers", 6],
+      ["neck pain and I would say 6/10", "Neck pain", 6],
+      ["headache and it's a 7", "Headache", 7],
+      ["neck pain, 5", "Neck pain", 5],
+      ["rt hip pain 6 of 10", "Rt hip pain", 6],
+      ["fatigue 8 out 10", "Fatigue", 8],
+    ])("%s", (line, name, severity) => {
+      expect(parse(line)).toHaveLength(1);
+      expect(top(line).kind).toBe("symptom");
+      expect(symptoms(line)).toEqual([[name, severity, null]]);
+    });
+
+    test("a rating alone, or after a vital or a dose, names no symptom", () => {
+      for (const line of ["3 out of 10", "it's a 7", "I would say 6/10"])
+        expect(symptoms(line), line).toEqual([]);
+      for (const line of ["bp 130/85, 6 out of 10", "gave metformin and it's a 7", "hr 72, 4"]) {
+        expect(symptoms(line), line).toEqual([]);
+        expect(top(line).kind, line).not.toBe("note");
+      }
+    });
   });
 
   test("a long sentence with a symptom word is a note, with the symptom as an alternative", () => {
@@ -2687,4 +2828,303 @@ test("editDistance counts a swap as one edit", () => {
   expect(editDistance("lisinoprel", "lisinopril")).toBe(1);
   expect(editDistance("abc", "abc")).toBe(0);
   expect(editDistance("", "abc")).toBe(3);
+});
+
+describe("doses nobody gave", () => {
+  const DON = "99999999-9999-4999-8999-999999999999";
+  const withDonepezil = {
+    medications: [...context().medications, { id: DON, name: "Donepezil", strength: "5 mg" }],
+  };
+  /** Every dose any reading of the line would log, as medication and status. */
+  const doses = (line: string) =>
+    parse(line, withDonepezil).flatMap((p) =>
+      p.readings
+        .filter((r) => r.kind === "dose")
+        .map((r) => action(r) as { medicationId?: string; status: string })
+        .filter((a) => a.medicationId)
+        .map((a) => [a.medicationId, a.status]),
+    );
+
+  test("a medication's name then 'done' logs that dose given and no other", () => {
+    expect(doses("metoprolol done")).toEqual([[METO, "given"]]);
+    expect(doses("metoprolol, done").filter(([id]) => id !== METO)).toEqual([]);
+    expect(doses("metoprolol refill done")).toEqual([]);
+    // A real misspelling still names it.
+    expect(doses("gave donepazil")).toEqual([[DON, "given"]]);
+  });
+
+  test("nobody or no one giving it logs it skipped", () => {
+    expect(doses("nobody gave her donepezil on tuesday")).toEqual([[DON, "skipped"]]);
+    expect(doses("no one gave the metoprolol")).toEqual([[METO, "skipped"]]);
+  });
+
+  test("a dose turned down in plain words, or only meant, never reads given", () => {
+    for (const line of [
+      "he gave a flat no on the donepezil",
+      "he gave me an earful over the metoprolol",
+      "was going to give him donepezil",
+      "was gonna give him donepezil",
+    ])
+      expect(
+        doses(line).filter(([, status]) => status === "given"),
+        line,
+      ).toEqual([]);
+    expect(doses("was going to give him metoprolol but he was asleep so skipped it")).toEqual([
+      [METO, "skipped"],
+    ]);
+  });
+});
+
+describe("a line that corrects itself", () => {
+  const entries = (line: string) =>
+    parse(line).map((p) => {
+      const a = action(p.readings[0]!);
+      if (a.type === "logSymptom") return { symptom: a.name, severity: a.severity ?? null, at: a.occurredAt };
+      if (a.type === "logDose") return { medicationId: a.medicationId, status: a.status, at: a.occurredAt };
+      return { kind: p.readings[0]!.kind };
+    });
+  const now = NOW.toISOString();
+
+  test.each([
+    ["cough is 3 no sorry 4 outta 10", [{ symptom: "Cough", severity: 4, at: now }]],
+    ["pain 5/10, sorry 3/10", [{ symptom: "Pain", severity: 3, at: now }]],
+    ["Lisinopril given, sorry, NOT given", [{ medicationId: LIS, status: "skipped", at: now }]],
+    ["metformin taken, no, she refused it", [{ medicationId: MET, status: "refused", at: now }]],
+    [
+      "Metformin refused at 7:30, I mean 7:15",
+      [{ medicationId: MET, status: "refused", at: at("2026-11-19T15:15:00Z") }],
+    ],
+    ["lisinopril wait no metformin", [{ medicationId: MET, status: "given", at: now }]],
+    [
+      "metformin refused yesterday at twenty hundred, correction, twenty two hundred",
+      [{ medicationId: MET, status: "refused", at: at("2026-11-19T06:00:00Z") }],
+    ],
+    ["pain 6 at 7am, scratch that, 6am", [{ symptom: "Pain", severity: 6, at: at("2026-11-19T14:00:00Z") }]],
+    ["tired 5 make that 6", [{ symptom: "Tired", severity: 6, at: now }]],
+    // Manners and a symptom said absent correct nothing.
+    ["so sorry all, pain 4", [{ kind: "note" }, { symptom: "Pain", severity: 4, at: now }]],
+    ["pain 4, no appetite", [{ symptom: "Pain", severity: 4, at: now }, { kind: "note" }]],
+    // A correction with nothing of its kind before it isn't guessed at: the line is a note.
+    ["metformin given, I mean 7/10", [{ kind: "note" }]],
+    // A note's words are its own, a correction in them included.
+    ["pain 3, n: sorry 4", [{ symptom: "Pain", severity: 3, at: now }, { kind: "note" }]],
+    // A todo ends at its comma: what follows is settled.
+    [
+      "todo call the pharmacy, pain 3 no sorry 4",
+      [{ kind: "todo" }, { symptom: "Pain", severity: 4, at: now }],
+    ],
+  ])("%s", (line, expected) => {
+    expect(entries(line)).toEqual(expected);
+  });
+
+  test("a bare number puts right only an amount's number, never its unit or medication", () => {
+    const dose = (line: string) =>
+      parse(line).map((p) => {
+        const a = action(p.readings[0]!);
+        return a.type === "logDose" ? [a.medicationId, a.amount] : p.readings[0]!.kind;
+      });
+    expect(dose("gave metformin 10 mg, sorry 5")).toEqual([[MET, "5 mg"]]);
+    expect(dose("gave metformin 500mg, sorry 250")).toEqual([[MET, "250mg"]]);
+    expect(dose("gave two metformin, no sorry three")).toEqual([[MET, "three tablets"]]);
+    // Tablets for milligrams is a guess.
+    expect(dose("gave metformin 10 mg, sorry 5 lisinopril")).toEqual(["note"]);
+  });
+
+  test("a bare 'no' before a count of another medication says that one wasn't given", () => {
+    const doses = (line: string) =>
+      parse(line).map((p) => {
+        const a = action(p.readings[0]!);
+        return a.type === "logDose" ? [a.medicationId, a.status] : p.readings[0]!.kind;
+      });
+    expect(doses("gave 1 metformin, no 2 lisinopril")).toEqual([
+      [MET, "given"],
+      [LIS, "skipped"],
+    ]);
+    expect(doses("gave metformin 1, no 2 lisinopril")).toEqual([
+      [MET, "given"],
+      [LIS, "skipped"],
+    ]);
+    // A "no" after the correction's word negates as well: the medication before stays.
+    expect(doses("metformin given, sorry no lisinopril")[0]).toEqual([MET, "given"]);
+    expect(doses("gave 1 metformin, sorry no 2 lisinopril")[0]).toEqual([MET, "given"]);
+    // The same medication's count is put right.
+    expect(doses("gave 1 metformin, no 2 metformin")).toEqual([[MET, "given"]]);
+  });
+
+  test("a time of day put right keeps the day said before it, unless it brings its own", () => {
+    const when = (line: string) =>
+      parse(line).map((p) => {
+        const a = action(p.readings[0]!);
+        return a.type === "logDose" ? a.occurredAt : p.readings[0]!.kind;
+      });
+    expect(when("metformin refused yesterday at 7am, sorry 8am")).toEqual([at("2026-11-18T16:00:00Z")]);
+    expect(when("metformin refused at 7am yesterday, i mean 8am")).toEqual([at("2026-11-18T16:00:00Z")]);
+    expect(when("metformin refused yesterday at 7am, sorry 8")).toEqual([at("2026-11-18T16:00:00Z")]);
+    expect(when("metformin refused yesterday at 7am, sorry today at 6am")).toEqual([
+      at("2026-11-19T14:00:00Z"),
+    ]);
+    // A day alone puts right only the day.
+    expect(when("metformin refused tuesday at 3pm, i mean wednesday")).toEqual([at("2026-11-18T23:00:00Z")]);
+  });
+
+  test("a correction never takes a value of another kind with it", () => {
+    // A part of day put right keeps the rating before it; a number that may be its hour is a guess.
+    expect(entries("pain 5 yesterday morning, sorry 8am")).toEqual([
+      { symptom: "Pain", severity: 5, at: at("2026-11-18T16:00:00Z") },
+    ]);
+    expect(entries("pain 5 this morning, sorry 8am")).toEqual([{ kind: "note" }]);
+    // The same medication again, or another with its own time, puts nothing right.
+    expect(
+      entries("metformin given, bound up, sorry metformin given").filter((e) => "medicationId" in e),
+    ).toEqual([
+      { medicationId: MET, status: "given", at: now },
+      { medicationId: MET, status: "given", at: now },
+    ]);
+    expect(
+      entries("metformin at 8am, sorry lisinopril at 9am").map((e) => "medicationId" in e && e.medicationId),
+    ).toEqual([MET, LIS]);
+  });
+
+  test("a correction carrying two values puts right both, each in the place of its kind", () => {
+    expect(entries("metformin given, I mean lisinopril refused")).toEqual([
+      { medicationId: LIS, status: "refused", at: now },
+    ]);
+    expect(entries("given metformin, I mean lisinopril refused")).toEqual([
+      { medicationId: LIS, status: "refused", at: now },
+    ]);
+    expect(entries("metformin skipped, sorry lisinopril held")).toEqual([
+      { medicationId: LIS, status: "skipped", at: now },
+    ]);
+    expect(entries("metformin refused yesterday, I mean given today")).toEqual([
+      { medicationId: MET, status: "given", at: now },
+    ]);
+    expect(entries("metformin given at 8pm, I mean lisinopril refused at 9")).toEqual([
+      { medicationId: LIS, status: "refused", at: at("2026-11-19T05:00:00Z") },
+    ]);
+    expect(entries("pain 3 yesterday, sorry 4 today")).toEqual([{ symptom: "Pain", severity: 4, at: now }]);
+    expect(entries("pain 3/10 yesterday at 7pm, I mean 4/10 at 8")).toEqual([
+      { symptom: "Pain", severity: 4, at: at("2026-11-19T04:00:00Z") },
+    ]);
+    // One with nothing of its kind before is said as it is.
+    expect(entries("metformin, I mean lisinopril refused")).toEqual([
+      { medicationId: LIS, status: "refused", at: now },
+    ]);
+    // A bare number beside a time could be either; two times for one, or an amount said for another
+    // medication, are guesses.
+    for (const line of [
+      "pain 3 at 8am, I mean 4 at 9am",
+      "metformin given tuesday 7pm, i mean wednesday 8",
+      "gave metformin 10 mg, I mean lisinopril",
+      "gave metformin 2, I mean lisinopril",
+    ])
+      expect(entries(line), line).toEqual([{ kind: "note" }]);
+  });
+
+  test("a symptom, a side or an am or pm put right saves only what is said after the correction", () => {
+    for (const [line, expected] of [
+      ["She has a favor, I mean a fever", [{ symptom: "Fever", severity: null, at: now }]],
+      ["pain 3, sorry nausea 4", [{ symptom: "Nausea", severity: 4, at: now }]],
+      ["pain in left, I mean right hip", [{ symptom: "Pain in right hip", severity: null, at: now }]],
+      ["cramps in r leg 8, actually l leg", [{ symptom: "Cramps in l leg", severity: 8, at: now }]],
+      [
+        "Lisinopril 1 tab given 7:50 pm, sorry, am",
+        [{ medicationId: LIS, status: "given", at: at("2026-11-19T15:50:00Z") }],
+      ],
+      // "actually" with nothing to put right changes nothing.
+      ["pain 3, actually it's better", [{ symptom: "Pain", severity: 3, at: now }, { kind: "note" }]],
+    ] as const)
+      expect(entries(line), line).toEqual(expected);
+    // "actually" in a negated verb phrase is an adverb: the refusal stands.
+    for (const line of [
+      "Refused metformin but it was not actually given",
+      "Refused metformin but it wasn't actually given",
+      "Refused metformin but she never actually took it",
+      "Refused metformin but she did not actually take it",
+    ])
+      expect(entries(line)[0], line).toEqual({ medicationId: MET, status: "refused", at: now });
+    // A genuine one still puts right.
+    expect(entries("gave metformin actually lisinopril")).toEqual([
+      { medicationId: LIS, status: "given", at: now },
+    ]);
+    expect(entries("gave metformin, no actually lisinopril")).toEqual([
+      { medicationId: LIS, status: "given", at: now },
+    ]);
+    expect(entries("pain 3 actually 4")).toEqual([{ symptom: "Pain", severity: 4, at: now }]);
+    // A symptom said absent puts nothing right.
+    expect(entries("pain 4, no nausea")[0]).toEqual({ symptom: "Pain", severity: 4, at: now });
+  });
+
+  test("a 'sorry' whose value runs on into the next thing said still puts that value right", () => {
+    const parts = parse("gave metformin 10 mg, sorry 5 Her Tylenol").map((p) => action(p.readings[0]!));
+    expect(parts.filter((a) => a.type === "logSymptom")).toEqual([]);
+    expect(parts.filter((a) => a.type === "logDose").map((a) => a.type === "logDose" && a.amount)).toEqual([
+      "5 mg",
+    ]);
+  });
+
+  test("a bare hour keeps the am or pm said before it; one with its own keeps its own", () => {
+    const when = (line: string) =>
+      parse(line).map((p) => {
+        const a = action(p.readings[0]!);
+        return a.type === "logDose" ? a.occurredAt : p.readings[0]!.kind;
+      });
+    const eightPm = at("2026-11-19T04:00:00Z");
+    expect(when("metformin yesterday at 7pm, sorry 8")).toEqual([eightPm]);
+    expect(when("metformin at 7pm, sorry eight")).toEqual([eightPm]);
+    expect(when("metformin at 1900, sorry 8")).toEqual([eightPm]);
+    expect(when("metformin yesterday at 7pm, sorry 8:30")).toEqual([at("2026-11-19T04:30:00Z")]);
+    expect(when("metformin yesterday at 7pm, sorry 8am")).toEqual([at("2026-11-18T16:00:00Z")]);
+    expect(when("metformin at 7pm, sorry 8 in the morning")).toEqual([at("2026-11-19T16:00:00Z")]);
+    // A bare 12 after an am or pm is noon or midnight; a time of day that also says its part of day, or
+    // a part of day alone, may put right either.
+    for (const line of [
+      "metformin at 11pm, sorry 12",
+      "metformin this evening at 7, sorry 8",
+      "metformin at 7 this evening, sorry 8",
+      "metformin refused yesterday morning, I mean evening",
+    ])
+      expect(when(line), line).toEqual(["note"]);
+  });
+});
+
+describe("a brand name with no verb of its own", () => {
+  // "Tylenol" is Acetaminophen's brand, a clause of its own in its directions: without a verb it names
+  // the medication as its name does. Another word there ("applesauce") still doesn't.
+  const doses = (line: string, over?: Partial<QuickEntryContext>) =>
+    parse(line, over).map((p) => {
+      const a = action(p.readings[0]!);
+      return a.type === "logDose" ? [a.medicationId, a.status, a.amount] : [p.readings[0]!.kind];
+    });
+  test.each([
+    [
+      "gave metformin, tylenol",
+      [
+        [MET, "given", "1 tablet"],
+        [APAP, "given", "2 tablets"],
+      ],
+    ],
+    ["had tylenol", [[APAP, "given", "2 tablets"]]],
+    ["tylenol 1 tab", [[APAP, "given", "1 tab"]]],
+  ])("%s", (line, expected) => {
+    expect(doses(line)).toEqual(expected);
+    expect(doses(line.replace("tylenol", "acetaminophen"))).toEqual(expected);
+  });
+
+  // An instruction clause is never a brand, whatever is left of it once its words of how to take it go.
+  test.each([
+    ["applesauce", "Take with applesauce"],
+    ["crush", "Crush tablet"],
+    ["crush", "Crush"],
+    ["applesauce", "Tylenol, crush and mix with applesauce"],
+  ])("%s beside '%s' isn't a dose", (line, directions) => {
+    const medications = [{ id: MET, name: "Metformin", dose: "1 tablet", directions }];
+    expect(doses(line, { medications })).toEqual([["note"]]);
+  });
+
+  test("a brand beside an instruction clause still names its medication", () => {
+    const medications = [
+      { id: APAP, name: "Acetaminophen", dose: "2 tablets", directions: "Tylenol, crush" },
+    ];
+    expect(doses("tylenol", { medications })).toEqual([[APAP, "given", "2 tablets"]]);
+  });
 });

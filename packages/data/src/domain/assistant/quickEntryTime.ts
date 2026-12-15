@@ -1,7 +1,11 @@
+import type { NumberWords } from "./quickEntryNumberWords";
+
 import { addDays, localDate } from "../core/entryTiming";
+import { spelledNumber, spelledUnder100 } from "./quickEntryNumberWords";
 
 // Time phrases in quick entry ("at 8am", "30 min ago", "yesterday 9pm",
-// "last night", "tue 2pm", "nov 20", "the 25th"), found among a line's words and
+// "last night", "tue 2pm", "nov 20", "the 25th", "half past eight", "@ 0830",
+// "tuesday night"), found among a line's words and
 // resolved in the recipient's time zone. Pure and client-safe; the parser
 // (quickEntry.ts) uses it. English only.
 
@@ -99,7 +103,7 @@ const PERIOD_BEGINS: Record<Period, number> = {
 
 const MINUTE_UNITS = new Set(["m", "min", "mins", "minute", "minutes"]);
 const HOUR_UNITS = new Set(["h", "hr", "hrs", "hour", "hours"]);
-const COUNT_WORDS: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, few: 3, couple: 2 };
+const COUNT_WORDS: Record<string, number> = { a: 1, an: 1, few: 3, couple: 2 };
 
 const meridiemOf = (text: string | undefined): "am" | "pm" | undefined => {
   if (!text) return undefined;
@@ -135,46 +139,75 @@ const clockWord = (word: string): Clock | null => {
   return null;
 };
 
-const numberWord = (word: string | undefined): number | null => {
+/** A count at word `i`, in digits or words ("2", "two", "twenty five", "a", "few"), and how many words it took. */
+const countAt = (words: readonly string[], i: number): NumberWords | null => {
+  const word = words[i];
   if (!word) return null;
-  if (/^\d+(\.\d+)?$/.test(word)) return Number(word);
-  return COUNT_WORDS[word] ?? null;
+  if (/^\d+(\.\d+)?$/.test(word)) return { value: Number(word), length: 1 };
+  const spelled = spelledNumber(words, i);
+  if (spelled) return spelled;
+  const count = COUNT_WORDS[word];
+  return count === undefined ? null : { value: count, length: 1 };
 };
+
+/** Minutes in one of a unit word ("min" 1, "hours" 60), or null. */
+const unitMinutes = (word: string | undefined) =>
+  MINUTE_UNITS.has(word ?? "") ? 1 : HOUR_UNITS.has(word ?? "") ? 60 : null;
+
+const andAHalf = (words: readonly string[], k: number) =>
+  words[k] === "and" && words[k + 1] === "a" && words[k + 2] === "half";
+
+type Span = { minutes: number; length: number; perUnit: number };
 
 /** "30min", "2h", "2hrs": a number and a unit in one word. */
-const amountWithUnit = (word: string | undefined): number | null => {
+const amountWithUnit = (word: string | undefined): Span | null => {
   const m = word ? /^(\d+(?:\.\d+)?)([a-z]+)$/.exec(word) : null;
-  if (!m) return null;
-  const n = Number(m[1]);
-  if (MINUTE_UNITS.has(m[2]!)) return n;
-  if (HOUR_UNITS.has(m[2]!)) return n * 60;
-  return null;
+  const perUnit = m ? unitMinutes(m[2]) : null;
+  return perUnit === null ? null : { minutes: Number(m![1]) * perUnit, length: 1, perUnit };
 };
 
-/**
- * A run of words saying how long: "30 min", "2 hours", "an hour", "half an
- * hour", "30min". Returns the minutes and how many words it took, or null.
- */
-const duration = (words: readonly string[], i: number): { minutes: number; length: number } | null => {
+/** One amount of one unit: "30 min", "two hours", "an hour", "one and a half hours", "half an hour", "30min". */
+const oneSpan = (words: readonly string[], i: number): Span | null => {
   const joined = amountWithUnit(words[i]);
-  if (joined !== null) return { minutes: joined, length: 1 };
+  if (joined) return joined;
   if (
     words[i] === "half" &&
     (words[i + 1] === "an" || words[i + 1] === "a") &&
     HOUR_UNITS.has(words[i + 2] ?? "")
   )
-    return { minutes: 30, length: 3 };
+    return { minutes: 30, length: 3, perUnit: 60 };
   // "a few minutes", "a couple of hours"
   let start = i;
   if (words[i] === "a" && (words[i + 1] === "few" || words[i + 1] === "couple")) start = i + 1;
-  const n = numberWord(words[start]);
+  const n = countAt(words, start);
   if (n === null) return null;
-  let unitAt = start + 1;
+  let value = n.value;
+  let unitAt = start + n.length;
+  if (andAHalf(words, unitAt)) {
+    value += 0.5;
+    unitAt += 3;
+  }
   if (words[unitAt] === "of") unitAt++;
-  const unit = words[unitAt] ?? "";
-  if (MINUTE_UNITS.has(unit)) return { minutes: n, length: unitAt - i + 1 };
-  if (HOUR_UNITS.has(unit)) return { minutes: n * 60, length: unitAt - i + 1 };
-  return null;
+  const perUnit = unitMinutes(words[unitAt]);
+  return perUnit === null ? null : { minutes: value * perUnit, length: unitAt - i + 1, perUnit };
+};
+
+/**
+ * A run of words saying how long: "30 min", "2 hours", "an hour", "half an
+ * hour", "30min", "an hour and a half", "an hour and twenty minutes".
+ * Returns the minutes and how many words it took, or null.
+ */
+const duration = (words: readonly string[], i: number): { minutes: number; length: number } | null => {
+  const span = oneSpan(words, i);
+  if (!span) return null;
+  const end = i + span.length;
+  if (andAHalf(words, end)) return { minutes: span.minutes + span.perUnit / 2, length: span.length + 3 };
+  if (words[end] === "and" && span.perUnit === 60) {
+    const more = oneSpan(words, end + 1);
+    if (more && more.perUnit === 1)
+      return { minutes: span.minutes + more.minutes, length: span.length + 1 + more.length };
+  }
+  return span;
 };
 
 const DAY_UNITS = new Set(["d", "day", "days"]);
@@ -183,9 +216,9 @@ const DAY_UNITS = new Set(["d", "day", "days"]);
 const dayCount = (words: readonly string[], i: number): { days: number; length: number } | null => {
   const joined = words[i] ? /^(\d+)d$/.exec(words[i]) : null;
   if (joined) return { days: Number(joined[1]), length: 1 };
-  const n = numberWord(words[i]);
-  if (n === null || !Number.isInteger(n) || !DAY_UNITS.has(words[i + 1] ?? "")) return null;
-  return { days: n, length: 2 };
+  const n = countAt(words, i);
+  if (n === null || !Number.isInteger(n.value) || !DAY_UNITS.has(words[i + n.length] ?? "")) return null;
+  return { days: n.value, length: n.length + 1 };
 };
 
 /** Words after an ordinal that make it a count, not a day of the month ("the 2nd dose"). */
@@ -344,13 +377,230 @@ const ordinalIsADay = (words: readonly string[], at: number, afterOn: boolean) =
   return PERIOD_WORDS.has(next) && at + 1 === words.length - 1;
 };
 
+/** A clock time read from a run of words, and whether it is plainly one with no "at" before it. */
+type ClockRun = { clock: Clock; length: number; sure: boolean };
+
+/** Words after a number that make it a count or an amount, not a clock time ("five to ten minutes"). */
+const NOT_A_CLOCK_AFTER = new Set([
+  ...AMOUNT_UNIT_WORDS,
+  ...MINUTE_UNITS,
+  ...HOUR_UNITS,
+  ...DAY_UNITS,
+  "times",
+  "weeks",
+  "months",
+  "years",
+  "percent",
+  "%",
+  "out",
+]);
+
+/** Words after "at <one word number>" that make it no hour ("at one point", "at one time"). */
+const NOT_AN_HOUR_AFTER = new Set(
+  "point points time stage moment go of or each another more less".split(" "),
+);
+
+/** Verbs that a span of time follows ("slept five hundred hours"): after one, "N hundred hours" is how long, not when. */
+const DURATION_VERBS = new Set(
+  "slept sleep sleeps sleeping napped nap naps napping rested rest resting waited wait waiting lasted lasts stayed worked walked".split(
+    " ",
+  ),
+);
+
+/** Words between such a verb and its span: "slept for about five hundred hours". */
+const SPAN_LEADS = new Set(["for", "about", "around", "almost", "nearly", "over", "like"]);
+
+/** Whether a verb a span of time follows comes before word `j`, past the span's leading words and number words. */
+const afterDurationVerb = (words: readonly string[], j: number) => {
+  let k = j - 1;
+  while (k >= 0 && (SPAN_LEADS.has(words[k]!) || spelledUnder100(words, k))) k--;
+  return DURATION_VERBS.has(words[k] ?? "");
+};
+
+/** Words after a four-digit number that make it a street number ("at 1234 elm st"). */
+const STREET_WORDS = new Set(
+  "st street ave avenue rd road blvd boulevard dr drive ln lane way ct court pl place hwy highway pkwy parkway suite ste apt".split(
+    " ",
+  ),
+);
+
+/** Minutes past or to the hour, as said before "past" or "to". */
+const PART_HOURS: Record<string, number> = { half: 30, quarter: 15 };
+
+/** A whole number at word `j`, in one or two digits or in words ("8", "eight", "twenty five"). */
+const smallNumberAt = (words: readonly string[], j: number): NumberWords | null => {
+  const word = words[j];
+  if (word && /^\d{1,2}$/.test(word)) return { value: Number(word), length: 1 };
+  return spelledUnder100(words, j);
+};
+
+/** A meridiem at word `end` that fits the clock, or none; null when one is said that doesn't fit. */
+const meridiemAfter = (words: readonly string[], end: number, hour: number, minute: number) => {
+  const meridiem = meridiemOf(words[end]);
+  if (!meridiem) return { meridiem: undefined, length: 0 };
+  return validClock(hour, minute, meridiem) ? { meridiem, length: 1 } : null;
+};
+
+/** "half past eight", "a quarter to nine", "ten past 8", "twenty five minutes to seven pm". */
+const pastOrTo = (words: readonly string[], j: number): ClockRun | null => {
+  const k = words[j] === "a" && words[j + 1] === "quarter" ? j + 1 : j;
+  let minutes = PART_HOURS[words[k] ?? ""];
+  let length = 1;
+  if (minutes === undefined) {
+    // A count before "to" is often a range ("one to two tablets"): only fives make a clock.
+    const n = smallNumberAt(words, k);
+    if (!n || n.value < 5 || n.value > 30 || n.value % 5 !== 0) return null;
+    minutes = n.value;
+    length = n.length + (MINUTE_UNITS.has(words[k + n.length] ?? "") ? 1 : 0);
+  }
+  const relation = words[k + length];
+  if (relation !== "past" && (relation !== "to" || minutes === 30)) return null;
+  const hourAt = k + length + 1;
+  const hour = smallNumberAt(words, hourAt);
+  if (!hour || hour.value < 1 || hour.value > 12) return null;
+  let end = hourAt + hour.length;
+  if (NOT_A_CLOCK_AFTER.has(words[end] ?? "")) return null;
+  // An am or pm goes with the hour said ("a quarter to twelve pm" is 11:45 AM), so it is applied before the minutes are taken off.
+  const said = meridiemAfter(words, end, hour.value, 0);
+  if (!said) return null;
+  end += said.length;
+  let clock: Clock;
+  if (relation === "past") {
+    clock = { hour: hour.value, minute: minutes, ...(said.meridiem && { meridiem: said.meridiem }) };
+  } else if (said.meridiem) {
+    const target = (hour.value % 12) + (said.meridiem === "pm" ? 12 : 0);
+    const at = (target * 60 - minutes + 24 * 60) % (24 * 60);
+    const hour24 = Math.floor(at / 60);
+    clock = { hour: hour24 % 12 || 12, minute: at % 60, meridiem: hour24 < 12 ? "am" : "pm" };
+  } else {
+    clock = { hour: hour.value === 1 ? 12 : hour.value - 1, minute: 60 - minutes };
+  }
+  // Digits on both sides of "to" are a range ("pain 5 to 10") unless an am or pm or "at" makes them a time.
+  const range = relation === "to" && /^\d+$/.test(words[k] ?? "") && /^\d+$/.test(words[hourAt] ?? "");
+  return {
+    clock,
+    length: end - j,
+    sure: !range || !!said.meridiem,
+  };
+};
+
+/**
+ * A clock time in words, hour first: "eight o'clock", "eight forty", "ten
+ * thirty pm", "seven oh five", "twenty one thirty", "twenty one hundred",
+ * "oh eight hundred hours". A bare hour, an hour and minutes with no am or
+ * pm, or "N hundred" without "hours" needs "at" before it (not `sure`).
+ */
+const spelledClock = (words: readonly string[], j: number): ClockRun | null => {
+  const after = (words[j] === "oh" || words[j] === "zero") && spelledUnder100(words, j + 1);
+  const padded = !!after && after.value >= 1 && after.value <= 9 && after.length === 1;
+  const k = padded ? j + 1 : j;
+  const hour = spelledUnder100(words, k);
+  if (!hour || hour.value > 23) return null;
+  let end = k + hour.length;
+  let minute = 0;
+  let sure = false;
+  let twentyFour = padded;
+  let bare = false;
+  const next = words[end];
+  if (next === "o'clock") {
+    if (hour.value < 1 || hour.value > 12) return null;
+    end++;
+    sure = true;
+  } else if (next === "hundred") {
+    end++;
+    twentyFour = true;
+    // A spelled "N hundred" is a count ("five hundred milligrams") unless "at" leads it or "hours" follows,
+    // but not after a verb a span of time follows ("slept five hundred hours").
+    if ((words[end] === "hours" || words[end] === "hrs") && !afterDurationVerb(words, j)) {
+      end++;
+      sure = true;
+    }
+  } else if (next === "oh" || next === "o") {
+    const n = spelledUnder100(words, end + 1);
+    if (!n || n.value < 1 || n.value > 9) return null;
+    minute = n.value;
+    end += 2;
+  } else {
+    const n = spelledUnder100(words, end);
+    if (n && n.value >= 10 && n.value <= 59) {
+      minute = n.value;
+      end += n.length;
+    } else bare = true;
+  }
+  if (bare && (hour.value < 1 || hour.value > 12 || NOT_AN_HOUR_AFTER.has(words[end] ?? ""))) return null;
+  if (!twentyFour && hour.value === 0) return null;
+  if (NOT_A_CLOCK_AFTER.has(words[end] ?? "")) return null;
+  const said = twentyFour
+    ? { meridiem: undefined, length: 0 }
+    : meridiemAfter(words, end, hour.value, minute);
+  if (!said || !validClock(hour.value, minute, said.meridiem)) return null;
+  end += said.length;
+  // On the 24-hour clock, a morning hour is said as it is ("oh eight hundred" is 8 AM).
+  const meridiem = said.meridiem ?? (twentyFour && hour.value >= 1 && hour.value <= 11 ? "am" : undefined);
+  return {
+    clock: { hour: hour.value, minute, ...(meridiem && { meridiem }) },
+    length: end - j,
+    sure: sure || !!said.meridiem,
+  };
+};
+
+/**
+ * A 24-hour time in four digits ("0830", "2130", "1400 hours"), read only
+ * after "at" or "@". A zero-padded hour is always one; another is no time
+ * before an amount's unit or a street's word ("at 1234 elm st").
+ */
+const fourDigitClock = (first: string, words: readonly string[], j: number): ClockRun | null => {
+  const m = /^(\d{2})(\d{2})$/.exec(first);
+  if (!m) return null;
+  const hour = Number(m[1]);
+  const minute = Number(m[2]);
+  if (!validClock(hour, minute)) return null;
+  const padded = m[1]!.startsWith("0");
+  if (!padded && words.slice(j + 1, j + 4).some((w) => STREET_WORDS.has(w))) return null;
+  const hours = ["hours", "hrs", "h"].includes(words[j + 1] ?? "") ? 1 : 0;
+  if (!hours && NOT_A_CLOCK_AFTER.has(words[j + 1] ?? "")) return null;
+  // Four digits are always the 24-hour clock, whatever part of the day is said: 0100 to 1159 is the
+  // morning, 12xx noon's hour (00xx is the midnight hour, which no part of the day moves).
+  const meridiem = hour >= 1 && hour <= 11 ? ("am" as const) : hour === 12 ? ("pm" as const) : undefined;
+  return {
+    clock: { hour, minute, ...(meridiem && { meridiem }) },
+    length: 1 + hours,
+    sure: false,
+  };
+};
+
+/** How many words lead a clock time at word `i`: "at", "@", "at around", "at about"; 0 when none. */
+const clockLead = (words: readonly string[], i: number) => {
+  if (words[i] !== "at" && words[i] !== "@") return 0;
+  return words[i + 1] === "around" || words[i + 1] === "about" ? 2 : 1;
+};
+
+/** Words before a time that only say it is roughly then. */
+const ROUGHLY = new Set(["around", "about", "approximately", "approx", "roughly", "~"]);
+
+/** Words after a day that keep its part of the day for a Med time's name ("yesterday evening meds"). */
+const PASS_NOUNS = new Set(
+  "meds med medication medications medicine medicines pill pills tablets dose doses round rounds routine pass passes".split(
+    " ",
+  ),
+);
+
+/** A day word without its possessive ("yesterday's", "tuesday's"); "sun's" and "sat's" stay as they are. */
+const dayWordOf = (word: string | undefined) => {
+  if (!word) return word;
+  const bare = word.replace(/['’]s$/, "");
+  return AMBIGUOUS_DAYS.has(bare) ? word : bare;
+};
+
 /**
  * The time phrase among `words` (lowercase, punctuation trimmed), if any:
  * the first of each part (a day, a time of day, minutes ago or ahead) is
- * kept, and the words they took are reported so the parser skips them. With
- * `periodAfterDay`, a bare part of day after "tomorrow" or a weekday not
- * marked "last" is that part of the day ("tomorrow morning", "next friday
- * morning"); only a line asking for something reads it so.
+ * kept, and the words they took are reported so the parser skips them. A
+ * bare part of day after "yesterday" or a weekday not marked "next" is that
+ * part of the day ("yesterday morning", "tuesday night"), unless a Med time's
+ * word follows it ("yesterday evening meds"). With `periodAfterDay`, so it is
+ * after "tomorrow" and "next <weekday>" ("tomorrow morning", "next friday
+ * morning"); only a line asking for something reads those so.
  */
 export const findTime = (words: readonly string[], { periodAfterDay = false } = {}): FoundTime | null => {
   const used = new Set<number>();
@@ -361,15 +611,27 @@ export const findTime = (words: readonly string[], { periodAfterDay = false } = 
   const take = (from: number, length: number) => {
     for (let k = from; k < from + length; k++) used.add(k);
   };
-  const takePeriodAt = (j: number) => {
+  const takePeriodAt = (j: number, always: boolean) => {
     const word = words[j];
-    if (!periodAfterDay || period || !word || !PERIOD_WORDS.has(word)) return;
+    if ((!periodAfterDay && !always) || period || !word || !PERIOD_WORDS.has(word)) return;
+    if (PASS_NOUNS.has(words[j + 1] ?? "")) return;
     period = word as Period;
     take(j, 1);
   };
 
+  // Where the clock time and the amount of time begin, so a word saying "roughly" before them goes with them.
+  let clockAt: number | undefined;
+  let spanAt: number | undefined;
+  let last = -1;
+  const mark = () => {
+    if (clock && clockAt === undefined) clockAt = last;
+    if (relativeMinutes !== undefined && spanAt === undefined) spanAt = last;
+  };
+
   for (let i = 0; i < words.length; i++) {
     if (used.has(i)) continue;
+    mark();
+    last = i;
     const word = words[i]!;
     const next = words[i + 1];
 
@@ -413,29 +675,31 @@ export const findTime = (words: readonly string[], { periodAfterDay = false } = 
     }
 
     if (!day) {
-      if (word === "today") {
+      const dayWord = dayWordOf(word)!;
+      if (dayWord === "today") {
         day = { offset: 0 };
         take(i, 1);
         continue;
       }
-      if (word === "tonight") {
+      if (dayWord === "tonight") {
         day = { offset: 0 };
         period = period ?? "night";
         take(i, 1);
         continue;
       }
-      if (["tomorrow", "tmrw", "tmr", "tomorow"].includes(word)) {
+      if (["tomorrow", "tmrw", "tmr", "tomorow"].includes(dayWord)) {
         day = { offset: 1 };
         take(i, 1);
-        takePeriodAt(i + 1);
+        takePeriodAt(i + 1, false);
         continue;
       }
-      if (["yesterday", "yday", "yest"].includes(word)) {
+      if (["yesterday", "yday", "yest"].includes(dayWord)) {
         day = { offset: -1 };
         take(i, 1);
+        takePeriodAt(i + 1, true);
         continue;
       }
-      if (word === "last" && next === "night") {
+      if (word === "last" && dayWordOf(next) === "night") {
         day = { offset: -1 };
         period = "night";
         take(i, 2);
@@ -448,11 +712,13 @@ export const findTime = (words: readonly string[], { periodAfterDay = false } = 
         continue;
       }
       const modifier = word === "next" || word === "last" || word === "this" ? word : undefined;
-      const dayWord = modifier ? next : word;
-      if (dayWord && dayWord in WEEKDAYS && !notAWeekday(words, modifier ? i + 1 : i)) {
-        day = { weekday: WEEKDAYS[dayWord]!, ...(modifier && { modifier }) };
+      const weekday = modifier ? dayWordOf(next) : dayWord;
+      if (weekday && weekday in WEEKDAYS && !notAWeekday(words, modifier ? i + 1 : i)) {
+        day = { weekday: WEEKDAYS[weekday]!, ...(modifier && { modifier }) };
         take(i, modifier ? 2 : 1);
-        if (modifier !== "last") takePeriodAt(i + (modifier ? 2 : 1));
+        // "on tuesday": the "on" goes with the day.
+        if (!modifier && words[i - 1] === "on" && !used.has(i - 1)) take(i - 1, 1);
+        takePeriodAt(i + (modifier ? 2 : 1), modifier !== "next");
         continue;
       }
       // "nov 20", "november 20th", "20 nov"
@@ -499,9 +765,11 @@ export const findTime = (words: readonly string[], { periodAfterDay = false } = 
     }
 
     if (!clock) {
-      // "at 8am", "at 8:30", "8 am", "at 8" (a bare hour needs "at"), "8am"
-      const at = word === "at" ? 1 : 0;
-      const first = words[i + at];
+      // "at 8am", "at 8:30", "8 am", "at 8" (a bare hour needs "at"), "8am", "@ 0830", "@0830"
+      const joined = /^@(\d.*)$/.exec(word)?.[1];
+      const at = joined ? 0 : clockLead(words, i);
+      const led = at > 0 || joined !== undefined;
+      const first = joined ?? words[i + at];
       const one = first ? clockWord(first) : null;
       if (one) {
         clock = one;
@@ -517,6 +785,15 @@ export const findTime = (words: readonly string[], { periodAfterDay = false } = 
         if (words[i + at + 1] === "o'clock") take(i + at + 1, 1);
         continue;
       }
+      // "half past eight", "eight forty", "at twenty one hundred", "at 0830"
+      const run =
+        (joined ? null : (pastOrTo(words, i + at) ?? spelledClock(words, i + at))) ??
+        (led && first ? fourDigitClock(first, words, i + at) : null);
+      if (run && (run.sure || led)) {
+        clock = run.clock;
+        take(i, at + run.length);
+        continue;
+      }
       if (first && /^\d{1,2}$/.test(first)) {
         const hour = Number(first);
         const m = meridiemOf(words[i + at + 1]);
@@ -525,14 +802,14 @@ export const findTime = (words: readonly string[], { periodAfterDay = false } = 
           take(i, at + 2);
           continue;
         }
-        if (at && words[i + 2] === "o'clock" && validClock(hour, 0)) {
+        if (led && words[i + at + 1] === "o'clock" && validClock(hour, 0)) {
           clock = { hour, minute: 0 };
-          take(i, 3);
+          take(i, at + 2);
           continue;
         }
-        if (at && validClock(hour, 0)) {
+        if (led && validClock(hour, 0)) {
           clock = { hour, minute: 0 };
-          take(i, 2);
+          take(i, at + 1);
           continue;
         }
       }
@@ -554,6 +831,11 @@ export const findTime = (words: readonly string[], { periodAfterDay = false } = 
       continue;
     }
   }
+
+  mark();
+  // "around seven pm", "about an hour ago"
+  for (const at of [clockAt, spanAt])
+    if (at !== undefined && ROUGHLY.has(words[at - 1] ?? "") && !used.has(at - 1)) take(at - 1, 1);
 
   if (relativeMinutes !== undefined && !day && !clock) return { spec: { relativeMinutes }, used };
   if (!day && !clock && !period) return null;
@@ -622,7 +904,8 @@ export const wallTime = (date: string, hour: number, minute: number, timeZone: s
 
 /** 24-hour hours for a clock: am/pm as said or as its period implies, else 1–6 are afternoon, 7–11 morning. */
 const hour24 = ({ hour, meridiem }: Clock, period?: Period) => {
-  if (hour > 12) return hour;
+  // Hour 0 is only ever said on the 24-hour clock ("0030"): no period moves it.
+  if (hour > 12 || hour === 0) return hour;
   const pm = meridiem ?? (period === "morning" ? "am" : period ? "pm" : undefined);
   if (pm === "am") return hour === 12 ? 0 : hour;
   if (pm === "pm") return hour === 12 ? 12 : hour + 12;

@@ -1,6 +1,6 @@
 import { frame } from "@caretook/data/i18n";
 import { CloudOff } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { Notice } from "~/components/ui";
 import { useBrowserOnline } from "~/lib/app-shell/useBrowserOnline";
 import { useText } from "~/lib/i18n/useText";
@@ -53,12 +53,13 @@ export const DEV_UNREACHABLE_GRACE_MS = 90_000;
  * last rows scroll clear of it, and a toast sits just above it (B-1575). Its
  * layer (`z-30`) stays under the header, the tab bar and the corner Jot button
  * (`z-40`) and sheets (`z-50`). The live region stays mounted and only its
- * content changes, so going offline is announced once.
+ * content changes, so going offline is announced once. Memoized: the frame
+ * rendering doesn't render it again.
  */
-export function OfflineBanner() {
+export const OfflineBanner = memo(function OfflineBanner() {
   const t = useText(frame);
-  const state = useSyncState();
-  const offline = useOfflineAfterGrace(!!state && !state.connected, useBrowserOnline());
+  const connected = useSyncState((s) => s.connected);
+  const offline = useOfflineAfterGrace(connected === false, useBrowserOnline());
   return (
     <div
       ref={followHeight}
@@ -79,7 +80,7 @@ export function OfflineBanner() {
       )}
     </div>
   );
-}
+});
 
 /**
  * The strip's height, as `--offline-height` on the root, through every resize

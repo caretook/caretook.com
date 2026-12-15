@@ -26,6 +26,7 @@ import { plannerReturnState } from "~/lib/appointments/plannerReturn";
 import { renderWithDevice } from "../../../../../test/device";
 import { found, waitUntil } from "../../../../../test/found";
 import { fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
+import { getByCss } from "../../../../../test/locators";
 import { PROBE } from "../../../../../test/probe";
 import { closeSheet, openPeople, openSection } from "../providers/providerWorld";
 import * as entryRoute from "./route";
@@ -135,7 +136,10 @@ const ROUTES: DeviceRoute[] = [
   },
 ];
 
-const TITLE = () => document.querySelector<HTMLInputElement>("main header input");
+const TITLE_FIELD = 'main header [data-region="title"] input';
+const PLACE_FIELD = "main header [data-place] input";
+const TITLE = () => document.querySelector<HTMLInputElement>(TITLE_FIELD);
+const PLACE = () => document.querySelector<HTMLInputElement>(PLACE_FIELD);
 const EDITOR = () => document.querySelector<HTMLElement>("main .ProseMirror");
 const FIELD = () => document.querySelector<HTMLInputElement>("[data-sheet=panel] input");
 const ASKED = () => document.querySelector("dialog[open]");
@@ -146,6 +150,15 @@ const chips = () =>
   [...document.querySelectorAll('main header [data-region="with"] li[data-chip]')].map((li) =>
     li.textContent.trim(),
   );
+
+/**
+ * Type over one of the header's fields and commit it. By its selector, not its element: `userEvent`
+ * names an element by its placeholder, and a field's changes when the page takes the stored entry.
+ */
+const fill = async (field: string, text: string) => {
+  await userEvent.fill(getByCss(field), text);
+  await userEvent.keyboard("{Enter}");
+};
 
 /** Take the draft's provider off in the People sheet, and close it. */
 const dropProvider = async () => {
@@ -191,7 +204,7 @@ const typed = async (
     await write.wait();
     return real(run, config);
   });
-  await userEvent.fill(await found(TITLE), title);
+  await userEvent.fill(getByCss(TITLE_FIELD), title);
   return { device, write };
 };
 /** The same, its save begun and held. */
@@ -417,7 +430,7 @@ describe("Back to the draft's URL after such a navigation", () => {
     await at(device, appUrls.entry(TEST_GROUP.id, event!.id));
     await expect.poll(() => TITLE()?.value).toBe("Checkup");
     await expect.poll(chips).toEqual(["Dr. Elena Alvarez"]);
-    await userEvent.fill(await found(TITLE), "Yearly checkup");
+    await userEvent.fill(getByCss(TITLE_FIELD), "Yearly checkup");
     await userEvent.keyboard("{Tab}");
     await expect.poll(() => entries(device)).toEqual([{ id: event!.id, title: "Yearly checkup" }]);
     expect(await device.query("SELECT id FROM note_document")).toHaveLength(1);
@@ -439,11 +452,6 @@ describe("Back to Jot's draft while its first save runs", () => {
     device.query<{ id: string; title: string; place: string | null; series_id: string | null }>(
       "SELECT id, title, place, series_id FROM timeline_entry ORDER BY occurred_at",
     );
-  const PLACE = () => document.querySelector<HTMLInputElement>("main header [data-place] input");
-  const fill = async (field: () => HTMLInputElement | null, text: string) => {
-    await userEvent.fill(await found(field), text);
-    await userEvent.keyboard("{Enter}");
-  };
   const repeatWeekly = async () => {
     await userEvent.click(
       await found(() => document.querySelector<HTMLElement>("main [data-repeat-button]")),
@@ -494,12 +502,12 @@ describe("Back to Jot's draft while its first save runs", () => {
   };
   const documents = (device: Device, id: string) =>
     device.query("SELECT id FROM note_document WHERE id = ?", [id]);
-  const titled = () => fill(TITLE, "Checkup");
+  const titled = () => fill(TITLE_FIELD, "Checkup");
 
   test("a title and text typed", async () => {
     const said = vi.spyOn(console, "error");
     const made = await back(titled);
-    await fill(TITLE, "Yearly checkup");
+    await fill(TITLE_FIELD, "Yearly checkup");
     await userEvent.click(await found(EDITOR));
     await userEvent.keyboard("Bring the folder");
     const saved = await released(made);
@@ -518,8 +526,8 @@ describe("Back to Jot's draft while its first save runs", () => {
   test("a provider dropped, a place typed, then a title: the event has both, without them", async () => {
     const made = await back(titled);
     await dropProvider();
-    await fill(PLACE, "12 Elm St");
-    await fill(TITLE, "Yearly checkup");
+    await fill(PLACE_FIELD, "12 Elm St");
+    await fill(TITLE_FIELD, "Yearly checkup");
     expect(await released(made)).toEqual([
       { id: made.id, title: "Yearly checkup", place: "12 Elm St", series_id: null },
     ]);
@@ -530,7 +538,7 @@ describe("Back to Jot's draft while its first save runs", () => {
     const title = "Yearly checkup";
     const made = await back(titled);
     await repeatWeekly();
-    await fill(TITLE, title);
+    await fill(TITLE_FIELD, title);
     made.write.open();
     const series = () => made.device.query<{ id: string }>("SELECT id FROM appointment_series");
     await expect.poll(async () => (await series()).length).toBe(1);
@@ -549,7 +557,7 @@ describe("Back to Jot's draft while its first save runs", () => {
       await titled();
     });
     await repeatWeekly();
-    await fill(TITLE, "Yearly checkup");
+    await fill(TITLE_FIELD, "Yearly checkup");
     const [event] = await released(made);
     const series = await made.device.query<{ id: string }>("SELECT id FROM appointment_series");
     expect(series).toHaveLength(1);
@@ -563,7 +571,7 @@ describe("Back to Jot's draft while its first save runs", () => {
       await userEvent.click(await found(EDITOR));
       await userEvent.keyboard("Bring");
     }, true);
-    await fill(TITLE, "Yearly checkup");
+    await fill(TITLE_FIELD, "Yearly checkup");
     expect(await released(made)).toMatchObject([{ id: made.id, title: "Yearly checkup" }]);
     expect(await documents(made.device, made.id)).toHaveLength(1);
     await expect.poll(chips).toEqual(["Dr. Elena Alvarez"]);
@@ -584,16 +592,11 @@ describe("a change made while the draft's first save is held", () => {
   };
   const HELD = { place: "12 Elm St", title: "Long haircut" };
   const rows = (device: Device) => device.query<Row>("SELECT * FROM timeline_entry ORDER BY occurred_at");
-  const PLACE = () => document.querySelector<HTMLInputElement>("main header [data-place] input");
   const WHEN = () => document.querySelector<HTMLElement>('[role=dialog][aria-label="When it happened"]');
   const button = (text: string) =>
     [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === text);
-  const fill = async (field: () => HTMLInputElement | null, text: string) => {
-    await userEvent.fill(await found(field), text);
-    await userEvent.keyboard("{Enter}");
-  };
-  const title = (text: string) => fill(TITLE, text);
-  const place = (text: string) => fill(PLACE, text);
+  const title = (text: string) => fill(TITLE_FIELD, text);
+  const place = (text: string) => fill(PLACE_FIELD, text);
   const schedule = async (edit: () => Promise<unknown>) => {
     await userEvent.click(page.getByRole("button", { name: "Change when it happened" }));
     await found(WHEN);
@@ -680,6 +683,12 @@ describe("a change made while the draft's first save is held", () => {
     expect(await written(made.device)).toEqual(then("place", "title"));
     await expect.poll(() => PLACE()?.value).toBe(HELD.place);
     await expect.poll(() => TITLE()?.value).toBe(HELD.title);
+  });
+
+  test("a title cleared: the kind's own", async () => {
+    const made = await saving();
+    await title("");
+    expect(await released(made)).toMatchObject({ title: "Event" });
   });
 
   test("a place typed and emptied again: none, and no more written", async () => {
@@ -803,6 +812,12 @@ describe("a change made while the draft's first save is held", () => {
   });
 
   describe("with a provider on the draft", () => {
+    test("its opening title typed back: that title", async () => {
+      const made = await saving(jot, "Checkup");
+      await title("Dr. Elena Alvarez");
+      expect(await released(made)).toMatchObject({ title: "Dr. Elena Alvarez" });
+    });
+
     test("while its row is written", async () => {
       const made = await saving(jot, "Checkup");
       await place(HELD.place);
@@ -933,7 +948,7 @@ describe("a save ending between a step back and its popstate, in the browser's o
       await write.wait();
       return real(run, config);
     });
-    await userEvent.fill(await found(TITLE), "Haircut");
+    await userEvent.fill(getByCss(TITLE_FIELD), "Haircut");
     await userEvent.keyboard("{Tab}");
     await write.begun();
     const realGo = window.history.go.bind(window.history);

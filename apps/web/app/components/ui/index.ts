@@ -50,7 +50,7 @@ export { ComboBox } from "./ComboBox";
 export type { ComboBoxOption, ComboBoxSection } from "./ComboBox";
 export { Highlight, MARK_CLASS } from "./Highlight";
 export { ViaTag } from "./ViaTag";
-export { useLatestSearch } from "./useLatestSearch";
+export { useLatestSearch, useLatestSearchFrom } from "./useLatestSearch";
 export { afterMenuCloses, useShowModal } from "./useShowModal";
 /** A press that ignores the rest of a double click or a held Enter begun elsewhere. */
 export { ownPress } from "./ownPress";
@@ -110,7 +110,7 @@ export { navLinkClass } from "./styles";
 // The chosen colors' classes and the icons' glyphs.
 export { avatarColorClass, avatarIconGlyph } from "./avatarLook";
 // Every list page's search and filter bar.
-export { SEARCH_PLACEHOLDER, SearchFilterBar } from "./SearchFilterBar";
+export { SearchFilterBar } from "./SearchFilterBar";
 export type { SearchFilterBarProps } from "./SearchFilterBar";
 // The shared toast queue (B-669); the region mounts once in the /app layout.
 export { ToastRegion } from "./Toast";

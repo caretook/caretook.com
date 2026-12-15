@@ -7,7 +7,7 @@
       { "match": "^packages/data/(scripts|src)/.*seed", "flags": "i", "why": "seeds" },
       { "match": "^powersync/sync-config\\.yaml$", "why": "the sync config" },
       { "match": "^pnpm-lock\\.yaml$", "why": "the lockfile" },
-      { "match": "(^|/)package\\.json$", "why": "a package.json" },
+      { "match": "^(?!apps/docs/)(.*/)?package\\.json$", "why": "a package.json" },
       { "match": "^vitest\\.config\\.ts$", "why": "the Vitest config" },
       {
         "match": "^\\.github/(workflows/(ci|chromium-image)\\.yml$|actions/)",

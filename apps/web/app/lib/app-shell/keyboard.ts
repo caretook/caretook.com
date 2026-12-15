@@ -86,15 +86,18 @@ export function useKeyboardOpen(): boolean {
         }),
       );
     };
-    const onFocusIn = (event: FocusEvent) => {
-      focused = isTextEntry(event.target as Element | null);
+    // A fine pointer never has a keyboard, and a move between controls that
+    // take no typing changes nothing: neither reads the screen.
+    const onFocusChange = (next: boolean) => {
+      const was = focused;
+      focused = next;
+      if (!coarse?.matches || (was === next && !next)) return;
       update();
     };
+    const onFocusIn = (event: FocusEvent) => onFocusChange(isTextEntry(event.target as Element | null));
     // While focus moves between fields, `relatedTarget` is the next one.
-    const onFocusOut = (event: FocusEvent) => {
-      focused = isTextEntry(event.relatedTarget as Element | null);
-      update();
-    };
+    const onFocusOut = (event: FocusEvent) =>
+      onFocusChange(isTextEntry(event.relatedTarget as Element | null));
     update();
     document.addEventListener("focusin", onFocusIn);
     document.addEventListener("focusout", onFocusOut);

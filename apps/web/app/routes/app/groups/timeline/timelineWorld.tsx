@@ -1,5 +1,6 @@
 import type { Fixture, GroupRole } from "../../../../../test/fixtures";
 import type { DeviceOptions, DeviceRoute } from "../../../../../test/device";
+import type { AuthorAvatars } from "@caretook/data/schema";
 
 import { useNavigate, useParams } from "react-router";
 import { userEvent } from "vitest/browser";
@@ -105,6 +106,17 @@ export const invitedHere = (role: GroupRole = "caretaker") =>
 export const dismissWelcomeInSettings = () =>
   cacheSettings(TEST_USER.id, { setupDismissed: [TEST_GROUP.id] });
 
+/** Day summaries on (they're off by default), as this device last loaded the settings. Call it before the device opens. */
+export const showDaySummaries = () => cacheSettings(TEST_USER.id, { daySummary: "highlights" });
+
+/**
+ * The rows' author avatars as chosen in View options (unset, they're off but
+ * for a filter by two or more authors), as this device last loaded the
+ * settings. Call it before the device opens.
+ */
+export const chooseAuthorAvatars = (choice: AuthorAvatars = "show") =>
+  cacheSettings(TEST_USER.id, { authorAvatars: choice });
+
 export const TIMELINE_URL = `/app/groups/${TEST_GROUP.id}/timeline`;
 
 /**
@@ -180,8 +192,9 @@ export const sheetChips = (title: string) => [
 /** The kind chips in the Filter sheet. */
 export const chips = () => sheetChips("Kind");
 export const chip = (label: string) => chips().find((b) => b.textContent?.trim() === label)!;
-/** A sheet chip's label: its last text, after any icon or avatar (whose initials are text too). */
-export const chipLabel = (b: Element) => b.lastChild?.textContent?.trim();
+/** A sheet chip's label: its own text, not an avatar's initials (nor the check after it when on). */
+export const chipLabel = (b: Element) =>
+  [...b.childNodes].find((n) => n.nodeType === Node.TEXT_NODE)?.textContent?.trim();
 /** A section's chip in the Filter sheet, by its label. */
 export const sheetChip = (title: string, label: string) =>
   sheetChips(title).find((b) => chipLabel(b) === label);
@@ -243,7 +256,7 @@ export const button = (text: string) =>
   [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === text);
 export const view = () => document.querySelector("ol")?.dataset.view;
 
-/** Open the header's View options menu (layout, day summaries). */
+/** Open the header's View options menu (layout, day summaries, author avatars). */
 export const openViewOptions = async () => {
   await userEvent.click(
     await found(() => document.querySelector<HTMLElement>('button[aria-label="View options"]')),

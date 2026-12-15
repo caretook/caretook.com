@@ -5,6 +5,7 @@ import type { ShouldRevalidateFunctionArgs } from "react-router";
 
 import { useState } from "react";
 import { useLocation } from "react-router";
+import { useMemberLookOf } from "~/lib/care-groups/useMemberLooks";
 import { OlderEntries, ShowOnlyContext } from "~/components/entry";
 import { getGroup } from "~/lib/app-shell/group";
 import { pageTitle } from "~/lib/app-shell/pageTitle";
@@ -64,7 +65,13 @@ export default function PastEvents({ loaderData, params }: Route.ComponentProps)
   const urlQuery = plannerQueryOf(useLocation().search);
   const [text, setText] = useState(urlQuery);
   const data = usePastEvents({ groupId, authors, tags, q: text, initial: loaderData });
-  const person = (userId: string) => ({ userId, name: data.nameOf(userId), image: data.imageOf(userId) });
+  const lookOf = useMemberLookOf();
+  const person = (userId: string) => ({
+    userId,
+    name: data.nameOf(userId),
+    image: data.imageOf(userId),
+    look: lookOf(userId),
+  });
   const chosen = authors.map(person);
   const names = (named: readonly { name: string }[]) =>
     named.length

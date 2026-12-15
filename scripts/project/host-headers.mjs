@@ -1,4 +1,4 @@
-// Preloaded by serve.sh --built (node --import): the check build's server adds
+// Preloaded by serve.sh --built and web-built.sh (node --import): the built server adds
 // the host's headers (apps/web/vercel.json) to every response that lacks them,
 // as the host does for files it serves itself: prerendered marketing pages,
 // assets and public/. The app's own responses already carry the full set,

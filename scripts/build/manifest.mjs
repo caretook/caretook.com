@@ -90,6 +90,8 @@ export function buildListing({ routeManifest, chunkModules, textImporters = {}, 
     home: routes["routes/marketing/home/route"] ? load("routes/marketing/home/route") : [],
     "sign-in": routes["routes/sign-in"] ? load("routes/sign-in") : [],
     public: unique(publicRoutes.flatMap(load)),
+    // The first load of every page: what a visit to any route loads.
+    pages: unique(Object.keys(routes).flatMap(load)),
   };
   const chunks = {};
   for (const chunk of unique(Object.values(groups).flat())) {

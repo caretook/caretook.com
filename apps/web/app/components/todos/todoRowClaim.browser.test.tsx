@@ -258,26 +258,31 @@ describe("a row", () => {
     ["open, its I'll take it", {}, "[data-claim]"],
     ["taken by me, my chip", { assigneeId: TEST_USER.id, claimed: 1 }, "[data-chip]"],
     ["Judy's, her avatar", { assigneeId: id(1) }, "[data-todo-assignee]"],
-  ])(
-    "%s sits at the row's bottom right, under the ⋯ and after the title, due line and tags",
-    async (_, who, css) => {
-      await show("list", { ...who, tags: [{ id: id(20), name: "Errands" }] });
-      const row = await found(() => ROW());
-      const end = await found(() => row.querySelector<HTMLElement>(css));
-      const parts = ["[data-todo-title]", "[data-todo-due]", "[data-tag-chip]", "[data-todo-menu]"].map(
-        (p) => {
-          const el = row.querySelector(p);
-          if (!el) throw new Error(`the row lacks ${p}`);
-          return el.getBoundingClientRect();
-        },
-      );
-      const e = end.getBoundingClientRect();
+  ])("%s sits at the row's bottom right, under the ⋯", async (_, who, css) => {
+    await show("list", { ...who, tags: [{ id: id(20), name: "Errands" }] });
+    const row = await found(() => ROW());
+    const end = await found(() => row.querySelector<HTMLElement>(css));
+    const parts = ["[data-todo-title]", "[data-todo-due]", "[data-tag-chip]", "[data-todo-menu]"].map((p) => {
+      const el = row.querySelector(p);
+      if (!el) throw new Error(`the row lacks ${p}`);
+      return el.getBoundingClientRect();
+    });
+    const e = end.getBoundingClientRect();
+    const m = parts[3]!;
+    const text = parts.slice(0, 3);
+    if (css === "[data-todo-assignee]") {
+      // A lone avatar: under the ⋯ (clear of it), centred on it, beside the
+      // text (right of it), and the row's lowest part.
+      expect(e.top).toBeGreaterThanOrEqual(m.bottom - 0.5);
+      expect(e.left + e.width / 2).toBeCloseTo(m.left + m.width / 2, 0);
+      for (const r of text) expect(r.right).toBeLessThanOrEqual(e.left + 0.5);
+      for (const r of parts) expect(r.bottom).toBeLessThanOrEqual(e.bottom + 0.5);
+    } else {
+      // A claim control: its own line under the title, due line, tags and ⋯.
       for (const r of parts) expect(r.bottom).toBeLessThanOrEqual(e.top + 0.5);
-      // Right-aligned under the ⋯ (at the row's right edge), inset 4px; a lone avatar centred under it.
-      const m = parts[3]!;
-      expect(m.right).toBeCloseTo(row.getBoundingClientRect().right, 0);
       expect(e.right).toBeCloseTo(m.right - 4, 0);
-      if (css === "[data-todo-assignee]") expect(e.left + e.width / 2).toBeCloseTo(m.left + m.width / 2, 0);
-    },
-  );
+    }
+    // The ⋯ in the row's padding (`-me-2`): its dots as far from the right edge as the tick from the left.
+    expect(m.right).toBeCloseTo(row.getBoundingClientRect().right + 8, 0);
+  });
 });

@@ -24,20 +24,21 @@ import { pickTime } from "../../../test/timeSelect";
 // A sheet closes the way it opened: a dismissal plays the
 // exit and then tells the caller; a navigation that changes the path is held
 // for the exit; a search-only change and reduced motion hold nothing. It only
-// fades, on the kit's 240 ms; the panel doesn't move (B-613).
+// fades, in 150 ms (opening takes 240); the panel doesn't move (B-613). While
+// it closes it takes no taps.
 
 const devtools = () => cdp() as unknown as { send: (method: string, params: object) => Promise<unknown> };
 const reduceMotion = () =>
   devtools().send("Emulation.setEmulatedMedia", {
     features: [{ name: "prefers-reduced-motion", value: "reduce" }],
   });
-// The exit's timing is what this file measures: the real 240 ms.
+// The exit's timing is what this file measures: the real 150 ms.
 beforeEach(realMotion);
 afterEach(async () => {
   await devtools().send("Emulation.setEmulatedMedia", { features: [] });
 });
 
-const MOTION_MS = 240;
+const MOTION_MS = 150;
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 const overlay = () => document.querySelector<HTMLElement>('[data-sheet="overlay"]');
 const panel = () => document.querySelector<HTMLElement>('[data-sheet="panel"]');
@@ -61,7 +62,13 @@ function watchExit() {
   return seen;
 }
 
-function DismissHarness({ onChange }: { onChange: (open: boolean, at: number) => void }) {
+function DismissHarness({
+  onChange,
+  placement,
+}: {
+  onChange: (open: boolean, at: number) => void;
+  placement?: "full" | "center";
+}) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -75,6 +82,7 @@ function DismissHarness({ onChange }: { onChange: (open: boolean, at: number) =>
           setOpen(next);
         }}
         title="New symptom"
+        placement={placement}
       >
         <input aria-label="What" />
       </Sheet>
@@ -186,6 +194,53 @@ describe.each(DISMISSALS)("dismissed by $way", ({ act }) => {
     expect(waited).toBeLessThanOrEqual(MOTION_MS + 100);
     await expect.poll(() => document.activeElement).toBe(opener.element());
   });
+});
+
+test("a sheet opens with motion and exits in 150 ms, quicker than it opened", async () => {
+  // Centred: its card's height follows on `--motion` too, and the hold reads the longest of both.
+  const { screen } = await renderInRouter(<DismissHarness onChange={vi.fn()} placement="center" />, {
+    width: 800,
+  });
+  await userEvent.click(screen.getByRole("button", { name: "Add symptom" }));
+  await expect.element(page.getByRole("dialog", { name: "New symptom" })).toBeVisible();
+  await expect.poll(() => getComputedStyle(overlay()!).opacity).toBe("1");
+  const opening = longest(await found(() => overlay()));
+  expect(opening).toBeGreaterThan(0);
+  await userEvent.keyboard("{Escape}");
+  await expect.poll(() => overlay()?.hasAttribute("data-closing")).toBe(true);
+  expect(longest(await found(() => overlay()))).toBeCloseTo(0.15, 2);
+  expect(longest(await found(() => panel()))).toBeCloseTo(0.15, 2);
+  expect(longest(await found(() => overlay()))).toBeLessThan(opening);
+  await expect.poll(overlay).toBeNull();
+});
+
+test("a tap during the exit reaches the button under the sheet", async () => {
+  // The exit runs long here so the tap lands inside it on a busy runner too: what's proven is that the
+  // closing sheet lets the tap through, not how long it takes.
+  const slowExit = document.createElement("style");
+  slowExit.textContent = ":root:root { --motion-exit: 800ms; }";
+  document.head.append(slowExit);
+  try {
+    const { screen } = await renderInRouter(<DismissHarness onChange={vi.fn()} placement="center" />, {
+      width: 800,
+    });
+    const opener = screen.getByRole("button", { name: "Add symptom" });
+    await userEvent.click(opener);
+    await expect.element(page.getByRole("dialog", { name: "New symptom" })).toBeVisible();
+    await expect.poll(() => getComputedStyle(overlay()!).opacity).toBe("1");
+    const taps: boolean[] = [];
+    opener
+      .element()
+      .addEventListener("click", () => taps.push(overlay()?.hasAttribute("data-closing") ?? false));
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => overlay()?.hasAttribute("data-closing")).toBe(true);
+    // A real tap at the opener's centre, under the dimming (`force`: no waiting for the sheet to go).
+    await userEvent.click(opener, { force: true });
+    expect(taps).toEqual([true]);
+    await expect.poll(overlay).toBeNull();
+  } finally {
+    slowExit.remove();
+  }
 });
 
 test("Escape works at once in a sheet that opens right after a dialog closes (B-1976)", async () => {

@@ -185,7 +185,7 @@ export function MedicationStatusActions({
           shape="square"
           className="shrink-0"
         >
-          <Ellipsis className="size-4" aria-hidden="true" />
+          <Ellipsis className="size-5" aria-hidden="true" />
         </Menu>
       ) : (
         <section aria-labelledby="medication-status-heading" className="space-y-2" data-status-actions>

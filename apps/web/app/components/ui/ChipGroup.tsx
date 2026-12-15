@@ -59,6 +59,7 @@ export function ChipGroup(props: Props) {
           >
             {chip.leading}
             {chip.label}
+            {chip.trailing}
           </button>
         </li>
       ))}

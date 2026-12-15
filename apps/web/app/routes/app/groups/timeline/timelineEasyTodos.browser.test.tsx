@@ -198,7 +198,9 @@ describe("My todos in easy mode", () => {
     const parent = card()!.querySelector<HTMLElement>(`[data-todo="${BIRTHDAY}"]`)!;
     expect(parent.dataset.todoLook).toBe("context");
     expect(parent.className).toContain("opacity-60");
-    expect(parent.querySelector("input")).toBeNull();
+    // No tick of its own: a greyed, inert box the guide line drops from.
+    expect(parent.querySelector("[data-todo-tick]")).toBeNull();
+    expect(parent.querySelector<HTMLInputElement>("[data-todo-place-tick]")?.disabled).toBe(true);
     expect(parent.querySelector("a")?.getAttribute("href")).toBe(
       `/app/groups/${TEST_GROUP.id}/todos/${BIRTHDAY}`,
     );
@@ -211,9 +213,7 @@ describe("My todos in easy mode", () => {
     const readyRow = card()!.querySelector(`[data-todo="${READY}"]`);
     await expect.poll(() => readyRow?.querySelector("[data-todo-progress]")?.textContent).toBe("0 of 1 done");
     await expect
-      .element(
-        page.getByRole("checkbox", { name: "“Get ready for the hospital stay”: 0 of 1 subtasks done" }),
-      )
+      .element(page.getByRole("checkbox", { name: "“Get ready for the hospital stay”: 0 of 1 steps done" }))
       .toBeDisabled();
 
     await userEvent.click(cakeTick);

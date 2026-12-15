@@ -12,7 +12,7 @@ export const filterName = {
   show: "Show",
   author: "By",
   assignee: "Assigned to",
-  subtasks: "Subtasks",
+  subtasks: "Steps",
   others: "Also on",
 } as const;
 

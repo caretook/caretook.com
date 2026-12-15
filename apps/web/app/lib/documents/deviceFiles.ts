@@ -287,6 +287,51 @@ export const openKept = async (userId: string, id: string): Promise<OpenedFile |
   };
 };
 
+/**
+ * `userId`'s kept or waiting file `id`'s preview only: decrypted, or null
+ * when this device has no such record or it has no preview. Never opens the
+ * file. Throws when the preview doesn't open.
+ */
+export const openKeptPreview = async (userId: string, id: string) => {
+  const record = (await kept(userId, id)) ?? (await getOne<WaitingFile>(WAITING, userId, id));
+  if (!record?.preview) return null;
+  const fileKey = await openKey(await ready(), record);
+  return open(fileKey, record.preview, PREVIEW_AAD(id));
+};
+
+/** The most decrypted previews held in memory. */
+export const PREVIEW_CACHE_MAX = 200;
+// Decrypted previews by user and document id, oldest first. Memory only.
+const previews = new Map<string, Uint8Array<ArrayBuffer>>();
+const previewKeyOf = (userId: string, id: string) => JSON.stringify([userId, id]);
+
+/** The preview of `userId`'s document `id` opened before, from memory, or undefined. */
+export const rememberedPreview = (userId: string, id: string) => previews.get(previewKeyOf(userId, id));
+
+// Bumped by each `forgetDeviceFiles`, so a preview opened across one isn't held after it.
+let previewsGeneration = 0;
+
+/** The previews' generation now: a load notes it as it starts, for `rememberPreview`. */
+export const previewGeneration = () => previewsGeneration;
+
+/**
+ * Hold `bytes` as `userId`'s document `id`'s preview, unless the device's
+ * files were forgotten since `generation` (the load began before a sign-out);
+ * the oldest go past `PREVIEW_CACHE_MAX`.
+ */
+export const rememberPreview = (
+  userId: string,
+  id: string,
+  bytes: Uint8Array<ArrayBuffer>,
+  generation: number,
+) => {
+  if (generation !== previewsGeneration) return;
+  const key = previewKeyOf(userId, id);
+  previews.delete(key);
+  previews.set(key, bytes);
+  while (previews.size > PREVIEW_CACHE_MAX) previews.delete(previews.keys().next().value!);
+};
+
 /** How many wipes have begun so far: an outbox add notes it as it starts, for `wait`'s `since`. */
 export const wipesBegun = () => wipes.length;
 
@@ -442,6 +487,8 @@ export const markBegun = (userId: string, id: string, begun: NonNullable<Waiting
  * there's nothing to forget.
  */
 export const forgetDeviceFiles = ({ keepWaiting }: { keepWaiting?: true | { of: string } } = {}) => {
+  previewsGeneration += 1;
+  previews.clear();
   if (typeof indexedDB === "undefined") return Promise.resolve();
   wipes.push((userId) => keepWaiting === true || keepWaiting?.of === userId);
   const run = wiped
