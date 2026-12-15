@@ -3679,13 +3679,22 @@ const keepsLogs = (whole: readonly QuickEntryPart[], run: readonly QuickEntryPar
 const SAME_AGAIN = /(?<![\p{L}\p{N}])(?:also|too|either|as well|same (?:for|with))(?![\p{L}\p{N}])/iu;
 
 /**
+ * A short sentence that opens with a list's conjunction goes on with the list before it: "And lisinopril.",
+ * "& 2 tabs of lisinopril". One that goes on with a subject is a clause of its own: "and that's her lactulose
+ * all finished".
+ */
+const LIST_GOES_ON =
+  /^\s*(?:(?:and|plus|or|nor)(?![\p{L}\p{N}])|[&+])(?!\s+(?:that|this|it|i|she|he|they|we|you|then|so)(?:['’]\p{L}+)?(?![\p{L}\p{N}]))(?:\s+[^\s]+){1,5}\s*$/iu;
+
+/**
  * The dose state a sentence (`chunk`) takes from the one before, past a
  * semicolon, a new line or a full stop: a given one; a skipped or refused one
- * only when the sentence says it's the same again ("also", "too"). Else a
+ * only when the sentence says it's the same again ("also", "too") or goes on
+ * with a list's conjunction ("refused metformin\nand lisinopril"). Else a
  * medication named after it ("mom refused lisinopril; metformin") reads as given.
  */
 const passedOn = (dose: DoseStatus | null, chunk: string) =>
-  dose === "given" || SAME_AGAIN.test(chunk) ? dose : null;
+  dose === "given" || SAME_AGAIN.test(chunk) || LIST_GOES_ON.test(chunk) ? dose : null;
 
 /** Whether words say a time of their own ("at 6am", "yesterday"). */
 const saysTime = (text: string) => findTime(tokenize(text).map((t) => t.w)) !== null;

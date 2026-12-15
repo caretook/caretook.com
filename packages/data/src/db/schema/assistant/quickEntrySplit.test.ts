@@ -655,6 +655,13 @@ describe("a skipped or refused dose carries only where the words say so", () => 
     ["Metformin missed. Lisinopril", [MET, "skipped"], [LIS, "given"]],
     // Unless the next says it's the same again.
     ["refused metformin; also lisinopril", [MET, "refused"], [LIS, "refused"]],
+    // Or it goes on with a list's conjunction.
+    ["refused metformin\nand lisinopril", [MET, "refused"], [LIS, "refused"]],
+    ["Refused metformin. And lisinopril.", [MET, "refused"], [LIS, "refused"]],
+    ["held metformin\n& lisinopril", [MET, "skipped"], [LIS, "skipped"]],
+    ["held metformin; plus lisinopril", [MET, "skipped"], [LIS, "skipped"]],
+    // A clause after the conjunction is its own: no refused lisinopril.
+    ["Refused metformin. and that's her lisinopril all finished", [MET, "refused"]],
     // Within a chunk, a list under one verb carries; a piece with its own words for given doesn't.
     ["refused lisinopril and metformin", [LIS, "refused"], [MET, "refused"]],
     ["held metformin + mom had her lisinopril this morning", [MET, "skipped"], [LIS, "given"]],
