@@ -1242,7 +1242,7 @@ const strengthMeasure = (words: readonly string[]) => {
   const spoken = spelledNumber(number, 0);
   const value =
     number.length === 1 && /^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(number[0]!)
-      ? Number(number[0].replace(/,/g, ""))
+      ? Number(number[0]!.replace(/,/g, ""))
       : spoken?.length === number.length
         ? spoken.value
         : null;
