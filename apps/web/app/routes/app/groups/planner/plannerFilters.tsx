@@ -8,6 +8,8 @@ import type { Words } from "@caretook/data/i18n";
 
 import { common, labelWords, planner } from "@caretook/data/i18n";
 import { filterName } from "@caretook/data/labels/filters";
+import { TAG_PARAM } from "@caretook/data/schema";
+import { tagOptionMark } from "~/components/tags";
 import { AvatarStack } from "~/components/ui";
 import { formatList } from "~/lib/core/format";
 import { activeWords } from "~/lib/i18n/useWords";
@@ -31,7 +33,7 @@ import { setTagsTabQuery, TAGS_KIND_SPEC, tagsKindSheetSection, tagsKindState } 
 // avatar). Past: By (any of the authors), and the tags carried from
 // Upcoming as one chip. Tags: Show (the kind of record). Todos: its own (`todos/TodoFilters`).
 
-type Named = { id: string; name: string };
+type Named = { id: string; name: string; color?: string | null };
 
 export type PlannerAuthor = {
   userId: string;
@@ -115,6 +117,7 @@ export const upcomingFilterBar = (
       count,
       noun: "items",
       extra: authorsChip(authors, words),
+      optionIcon: tagOptionMark(TAG_PARAM, tags),
     },
     words,
   );
