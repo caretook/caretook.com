@@ -21,16 +21,11 @@ import { createProvider, importProviders } from "~/lib/providers/providers.sync"
 import { useOnline } from "~/lib/sync/useOnline";
 import { MentionTargets } from "./MentionChip";
 import { MentionPopup, mentionOptionId } from "./MentionPopup";
+import { BAR, BOX, ROUNDED, TEXT_ROOM } from "./noteFrame";
 import { NoteFullScreen } from "./NoteFullScreen";
 import { NotePhoto, NotePhotoOwner } from "./NotePhoto";
 import { ProviderMention, useMentionPopup } from "./useMentionPopup";
 import { NOTE_FRAGMENT, NOTE_PHOTO_NODE } from "@caretook/data/domain";
-
-/** The bar above the text: the toolbar, and the full-screen button. */
-const BAR = "border-base-300 bg-(--color-field)/95 sticky z-10 border-b p-1 backdrop-blur";
-
-/** On the page: the bar's corners, and it sticks under the /app header (full screen fills the screen, square, at its top). */
-const ROUNDED = "rounded-t-box top-(--app-header-h)";
 
 /** Full screen: the bar clear of a notch (top and sides), the text clear of the sides and home bar. */
 const SAFE_BAR =
@@ -196,13 +191,28 @@ export function LiveNotesEditor({
         role: "textbox",
         ...(canWriteRef.current ? {} : { "aria-readonly": "true" }),
         // Plain by CSS, from the frame: these are read only on an editor update, and the role is live.
-        class:
-          "live-notes min-h-[50vh] px-4 py-3 outline-none in-data-note-plain:min-h-0 in-data-note-plain:p-0",
+        class: `live-notes ${TEXT_ROOM} outline-none`,
       }),
     },
   });
 
-  useImperativeHandle(ref, () => ({ focus: () => void editor?.commands.focus() }), [editor]);
+  // A focus asked for before the editor is made (its code just arrived) waits for it.
+  const wantsFocus = useRef(false);
+  useImperativeHandle(
+    ref,
+    () => ({
+      focus: () => {
+        if (editor) editor.commands.focus();
+        else wantsFocus.current = true;
+      },
+    }),
+    [editor],
+  );
+  useEffect(() => {
+    if (!editor || !wantsFocus.current) return;
+    wantsFocus.current = false;
+    editor.commands.focus();
+  }, [editor]);
 
   useEffect(() => {
     canWriteRef.current = canWrite;
@@ -243,11 +253,7 @@ export function LiveNotesEditor({
   );
   const frame = (
     <div
-      className={
-        plain
-          ? undefined
-          : `bg-(--color-field) ${full ? "min-h-0 flex-1 overflow-y-auto" : "rounded-box border-base-300 border"}`
-      }
+      className={plain ? undefined : full ? "bg-(--color-field) min-h-0 flex-1 overflow-y-auto" : BOX}
       data-note-plain={plain ? "" : undefined}
     >
       {fullScreen && full ? (
