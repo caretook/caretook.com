@@ -4327,15 +4327,66 @@ const refineTime = (
 const namesMedicationWord = (context: QuickEntryContext) => (word: string) =>
   matchMedications(context, [{ raw: word, w: word }], [0]).length > 0;
 
+/** Where a part may open with a kind cue: after a mark, "and", "then", "&" or "+". */
+const CUE_OPENING = /(?:[,.;!?\n]|\band\b|\bthen\b|[&+])\s*/gi;
+
+/** A line's spans, each cued (from its cue to where the cue's part ends) or not. */
+type Span = { from: number; to: number; cue?: ActionKind };
+
+/**
+ * A line cut where kind cues begin. A note or event goes on to its hard chunk's end, a todo to its
+ * comma, and any other cue's part ("d: …") to the next soft cut.
+ */
+const spansOf = (text: string): Span[] => {
+  const spans: Span[] = [];
+  let plain = 0;
+  const opening = new RegExp(CUE_OPENING.source, "gi");
+  for (let at: number | null = 0; at !== null && at < text.length;) {
+    const cue = kindCue(text.slice(at))?.kind;
+    if (cue) {
+      const ends = cue === "note" || cue === "event" ? /[;\n]/g : cue === "todo" ? /[,;\n]/g : opening;
+      ends.lastIndex = at + kindCue(text.slice(at))!.length;
+      const to = ends.exec(text)?.index ?? text.length;
+      if (at > plain) spans.push({ from: plain, to: at });
+      spans.push({ from: at, to, cue });
+      plain = to;
+    }
+    opening.lastIndex = Math.max(at + 1, plain);
+    const next = opening.exec(text);
+    at = next ? next.index + next[0].length : null;
+  }
+  if (plain < text.length) spans.push({ from: plain, to: text.length });
+  return spans;
+};
+
 /**
  * The line with its self-corrections settled ("pain 3 no sorry 4": pain 4), or null when one
- * can't be placed. A line asked to be a note, event or todo, or adding a medication or provider,
- * keeps its words.
+ * can't be placed. A line opening with a note or event cue, or adding a medication or provider,
+ * keeps its words. Elsewhere a correction is settled only within the stretch between two cued
+ * parts, never across one: a note's, event's or todo's words are its own ("pain 3, n: sorry 4"),
+ * and a dose, symptom or vital part later in the line that corrects itself leaves the line a note.
  */
 const settledLine = (text: string, context: QuickEntryContext) => {
   const cue = kindCue(text)?.kind;
-  if (cue === "note" || cue === "event" || cue === "todo" || keepsNewItemLine(text.trim())) return text;
-  return settleCorrections(text, namesMedicationWord(context));
+  if (cue === "note" || cue === "event" || keepsNewItemLine(text.trim())) return text;
+  const isMedication = namesMedicationWord(context);
+  const said: string[] = [];
+  const settled: string[] = [];
+  for (const { from, to, cue: kind } of spansOf(text)) {
+    const words = text.slice(from, to);
+    const plain = !kind || (from === 0 && kind !== "todo");
+    const ownWords = kind === "note" || kind === "event" || kind === "todo";
+    const own = ownWords ? words : settleCorrections(words, isMedication);
+    if (own === null || (!plain && own !== words)) return null;
+    // "pain 3, d: metformin 10 mg, sorry 5": a correction reaching into the part before is a guess.
+    const k = said.length;
+    const reaches =
+      !ownWords && k > 0 && settleCorrections(said[k - 1]! + words, isMedication) !== settled[k - 1]! + own;
+    if (reaches) return null;
+    said.push(words);
+    settled.push(own);
+  }
+  return settled.join("");
 };
 
 /** The whole line as one note and nothing else. */
