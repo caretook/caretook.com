@@ -252,7 +252,7 @@ describe("resetStaging", () => {
 
       // The reseed stores a file again under a fixed key: no later purge removes it.
       await writeLocal(dir, keys.photo, new Uint8Array([4, 5, 6]));
-      const purged = await purge({ store, now: Date.now() + 2 * 24 * 60 * 60 * 1000 });
+      const purged = await purge({ store, now: Date.parse("2999-01-01T00:00:00Z") });
       expect(isError(purged) ? purged : null).toBeNull();
       expect(await readLocal(dir, keys.photo)).toEqual(new Uint8Array([4, 5, 6]));
     } finally {
