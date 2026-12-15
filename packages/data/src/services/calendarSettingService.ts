@@ -4,14 +4,16 @@ import type { MemberCalendarSetting, ReminderLead, ShareLevel, Tx } from "../db"
 import type { Language } from "../db/schema";
 import type { ServiceContext } from "./types";
 
+import { and, inArray, like, sql } from "drizzle-orm";
 import { isOwnerRole, SYSTEM_USER } from "../constants";
-import { withTransaction } from "../db";
+import { dbMayFail, txOrDb, withTransaction } from "../db";
 import {
   calendarSettingsChangeZSchema,
   DEFAULT_REMINDER_LEADS,
   DETAILS_CONSENT_VERSION,
   hasDetailsConsent,
   DEFAULT_LANGUAGE,
+  notificationOutboxSchema as outbox,
   savedOrDefault,
   shareLevel,
 } from "../db/schema";
@@ -103,6 +105,45 @@ const toView = (
   };
 };
 
+/**
+ * The reminder emails queued for `userId` in `groupId` (every member's there
+ * with no `userId`) that haven't gone, stopped in `tx`, with the change that
+ * ends them (leaving, consent withdrawn, reminders off, details kept in): a
+ * waiting one, a failed send's retry included, is skipped (`remindersStopped`)
+ * with its body emptied; one being sent expires now, so a send under way is
+ * recorded and delivery, which reads each row again just before its send,
+ * starts no other. Reminders are keyed `reminder:<user>:<group>:…`.
+ */
+const stopQueuedReminders = async (tx: Tx, groupId: string, userId?: string) => {
+  const done = await dbMayFail(async () => {
+    const pending = sql`${outbox.status} = 'pending'`;
+    // One statement for both statuses: Postgres rechecks a row it waited for,
+    // so one claimed meanwhile isn't missed.
+    await txOrDb(tx)
+      .update(outbox)
+      .set({
+        status: sql`CASE WHEN ${pending} THEN 'skipped' ELSE ${outbox.status} END`,
+        lastError: sql`CASE WHEN ${pending} THEN 'remindersStopped' ELSE ${outbox.lastError} END`,
+        // The purge goes by `sent_at`, so a skipped row needs one.
+        sentAt: sql`CASE WHEN ${pending} THEN now() ELSE ${outbox.sentAt} END`,
+        html: sql`CASE WHEN ${pending} THEN '' ELSE ${outbox.html} END`,
+        text: sql`CASE WHEN ${pending} THEN '' ELSE ${outbox.text} END`,
+        // LEAST ignores a null: an earlier expiry stays.
+        expiresAt: sql`CASE WHEN ${pending} THEN ${outbox.expiresAt} ELSE LEAST(${outbox.expiresAt}, now()) END`,
+        updatedBy: SYSTEM_USER.id,
+        updatedAt: sql`now()`,
+      })
+      .where(
+        and(
+          inArray(outbox.status, ["pending", "sending"]),
+          like(outbox.idempotencyKey, `reminder:${userId ?? "%"}:${groupId}:%`),
+        ),
+      );
+    return true;
+  }, "calendarSettingService:stopReminders");
+  return isError(done) ? done : null;
+};
+
 const read = async (ctx: ServiceContext, groupId: string, tx?: Tx) => {
   const role = await roleIn(ctx, groupId, tx);
   if (isError(role)) return role;
@@ -188,6 +229,11 @@ export const update = (
       const queued = await enqueueCalendarPush(tx, { memberId: userId, inGroup: groupId }, "consent");
       if (queued) return queued;
     }
+    // Reminders off, or details withdrawn: what's queued (details or not) doesn't go.
+    if (change.remindersOn === false || change.detailsConsent === false) {
+      const stopped = await stopQueuedReminders(tx, groupId, userId);
+      if (stopped) return stopped;
+    }
     return toView(groupId, role, row, allows);
   }, ctx);
 
@@ -213,15 +259,24 @@ export const setDetailsAllowed = (ctx: ServiceContext, groupId: string, allowed:
     // Everyone's level may change: every Google calendar in the group is rewritten.
     const queued = await enqueueCalendarPush(tx, { groupId }, "consent");
     if (queued) return queued;
+    // Details kept in: no member's queued reminder goes, a detailed one included.
+    if (!allowed) {
+      const stopped = await stopQueuedReminders(tx, groupId);
+      if (stopped) return stopped;
+    }
     return { groupId, detailsOutsideAllowed: updated[0]?.detailsOutsideAllowed ?? allowed };
   }, ctx);
 
 /**
  * A member leaving or removed: their settings (the feed with them) and
- * reminder overrides in `groupId` go, in the removal's transaction.
+ * reminder overrides in `groupId` go, and their queued reminders stop, in the
+ * removal's transaction.
  */
-export const removeForMember = (tx: Tx, groupId: string, userId: string) =>
-  memberCalendarSettingModel.removeForMember(tx, groupId, userId);
+export const removeForMember = async (tx: Tx, groupId: string, userId: string) => {
+  const removed = await memberCalendarSettingModel.removeForMember(tx, groupId, userId);
+  if (removed) return removed;
+  return stopQueuedReminders(tx, groupId, userId);
+};
 
 /**
  * The one-click unsubscribe token in a member's reminder emails for
@@ -272,5 +327,8 @@ export const unsubscribeReminders = (token: string) =>
       });
       if (isError(updated)) return updated;
     }
+    // What's queued stops too, a failed send's retry included.
+    const stopped = await stopQueuedReminders(tx, target.groupId, target.userId);
+    if (stopped) return stopped;
     return { groupId: target.groupId, remindersOn: false as const };
   });

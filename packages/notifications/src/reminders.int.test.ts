@@ -1,4 +1,4 @@
-import type { OutgoingMessage } from "./senders";
+import type { OutgoingMessage, Sender } from "./senders";
 
 import {
   appSettingSchema,
@@ -19,10 +19,10 @@ import {
 import { calendar, emails } from "@caretook/data/i18n/server";
 import { DETAILS_CONSENT_VERSION, memberCalendarSettingSchema } from "@caretook/data/schema";
 import { randomUUID } from "node:crypto";
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createGroup, createUser, ok, system } from "../../data/test/fixtures";
-import { deliverDue } from "./outbox";
+import { deliverDue, notify } from "./outbox";
 import { handleReminderUnsubscribe, sweepReminders } from "./reminders";
 import { createMemorySender } from "./senders";
 import { addDays, dayInZone, zonedInstant } from "@caretook/data/domain";
@@ -424,5 +424,106 @@ describe("sweepReminders", { timeout: 30_000 }, () => {
     const { sent } = await sweep(HOUR_BEFORE);
     expect(to(sent, ana.user.email)).toHaveLength(1);
     expect(to(sent, ben.user.email)).toEqual([]);
+  });
+});
+
+// A detailed reminder whose first send failed is retried for a while: by then
+// its member may have lost access, consent or their reminders, or the owners
+// may have kept details in. The retry must not send it.
+describe("a queued reminder after its member's access or consent ends", { timeout: 30_000 }, () => {
+  type World = Awaited<ReturnType<typeof setup>>;
+  const revocations: [string, (w: World) => Promise<unknown>][] = [
+    ["leaves the group", (w) => careGroupMemberService.leave(w.ben.ctx, w.group.id)],
+    [
+      "withdraws details consent",
+      (w) => calendarSettingService.update(w.ben.ctx, w.group.id, { detailsConsent: false }),
+    ],
+    [
+      "turns reminders off",
+      (w) => calendarSettingService.update(w.ben.ctx, w.group.id, { remindersOn: false }),
+    ],
+    [
+      "unsubscribes",
+      (w) =>
+        calendarSettingService.unsubscribeReminders(
+          calendarSettingService.unsubscribeToken(w.ben.user.id, w.group.id)!,
+        ),
+    ],
+    [
+      "has details turned off by an owner",
+      (w) => calendarSettingService.setDetailsAllowed(w.ana.ctx, w.group.id, false),
+    ],
+  ];
+
+  /** Ben's detailed 1 h reminder, queued and failed once: the row's id. */
+  const failedOnce = async (w: World) => {
+    await w.remindersOn(w.ben, {
+      reminderLeads: [60],
+      detailsConsent: true,
+      detailsConsentVersion: DETAILS_CONSENT_VERSION,
+    });
+    await w.addAppointment();
+    const res = await sweepReminders(HOUR_BEFORE, { deliver: false });
+    if (isError(res)) throw new Error(String(res.code));
+    const rows = await getDb().select().from(outbox).where(inArray(outbox.id, res.ids));
+    const id = rows.find((row) => row.recipient === w.ben.user.email)!.id;
+    const failing = createMemorySender({ fail: () => true });
+    ok(await deliverDue({ ids: [id], sender: failing }));
+    expect(failing.sent).toEqual([]);
+    return id;
+  };
+
+  const retryNow = (id: string) =>
+    getDb()
+      .update(outbox)
+      .set({ nextAttemptAt: sql`now()` })
+      .where(eq(outbox.id, id));
+
+  it.each(revocations)("sends nothing once the member %s", async (_, revoke) => {
+    const w = await setup();
+    const id = await failedOnce(w);
+    const [queued] = await getDb().select().from(outbox).where(eq(outbox.id, id));
+    expect(queued?.status).toBe("pending");
+    expect(queued?.text).toContain("Riverside Clinic");
+
+    ok(await revoke(w));
+    await retryNow(id);
+    const sender = createMemorySender();
+    ok(await deliverDue({ ids: [id], sender }));
+    expect(sender.sent).toEqual([]);
+    const [row] = await getDb().select().from(outbox).where(eq(outbox.id, id));
+    expect(row?.status).toBe("skipped");
+    expect(row?.text).not.toContain("Riverside Clinic");
+  });
+
+  it("sends nothing claimed in the same sweep once it's revoked mid-sweep", async () => {
+    const w = await setup();
+    const id = await failedOnce(w);
+    // An unrelated message claimed first: while it goes out, the member withdraws consent.
+    const first = ok(
+      await notify("testMessage", {
+        to: w.ana.user.email,
+        data: { name: "Ana", message: "First in line" },
+        idempotencyKey: `test:${randomUUID()}`,
+        deliver: false,
+      }),
+    );
+    await getDb()
+      .update(outbox)
+      .set({ nextAttemptAt: sql`now() - interval '1 hour'` })
+      .where(eq(outbox.id, first.id));
+    await retryNow(id);
+    const memory = createMemorySender();
+    const sender: Sender = {
+      name: "memory",
+      send: async (message) => {
+        if (message.to === w.ana.user.email)
+          ok(await calendarSettingService.update(w.ben.ctx, w.group.id, { detailsConsent: false }));
+        return memory.send(message);
+      },
+    };
+    ok(await deliverDue({ ids: [first.id, id], sender }));
+    expect(to(memory.sent, w.ben.user.email)).toEqual([]);
+    expect(to(memory.sent, w.ana.user.email)).toHaveLength(1);
   });
 });
