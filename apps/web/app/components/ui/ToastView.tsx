@@ -77,9 +77,14 @@ export const ToastRegionView = memo(function ToastRegionView() {
 function stackRegion(region: HTMLDivElement | null) {
   if (!region) return;
   const root = document.documentElement;
-  // The observer's own size (the content box, which leaves out the padding), so
-  // nothing reads style or layout; the first callback, on observe, sets the first value.
-  let written = "";
+  // Later values come from the observer's own size (the content box, which leaves out the padding), so
+  // no change reads style or layout. Its first callback only arrives after the next frame, though, and
+  // a sheet needs its end room in the frame the toast shows: so the one read is here, as the region
+  // mounts, never on a change.
+  const { paddingTop, paddingBottom } = getComputedStyle(region);
+  const first = region.getBoundingClientRect().height - parseFloat(paddingTop) - parseFloat(paddingBottom);
+  let written = `${first}px`;
+  root.style.setProperty("--toast-height", written);
   const observer = new ResizeObserver(([entry]) => {
     if (!entry) return;
     const height = entry.contentBoxSize?.[0]?.blockSize ?? entry.contentRect.height;
