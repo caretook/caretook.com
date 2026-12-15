@@ -169,6 +169,8 @@ export const profilePages = defineNamespace("profilePages", {
       saved: "Saved on this device. It will upload when you're back online.",
       remove: "Remove",
       removeLabel: "Remove {{name}}",
+      // A refused file's notice: its name, then why.
+      refusedFile: "{{name}}: {{reason}}",
       refused: {
         groupFull: "Not uploaded: this care group's storage is full.",
         personFull: "Not uploaded: you've used all your storage.",

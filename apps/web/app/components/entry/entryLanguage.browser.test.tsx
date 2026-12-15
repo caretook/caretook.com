@@ -2,7 +2,13 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import { found, waitUntil } from "../../../test/found";
 import { applyLanguage } from "../../lib/i18n/language";
-import { openTimeline, PRIMARY_VISIT, rows, rowWith } from "../../routes/app/groups/timeline/timelineWorld";
+import {
+  chooseAuthorAvatars,
+  openTimeline,
+  PRIMARY_VISIT,
+  rows,
+  rowWith,
+} from "../../routes/app/groups/timeline/timelineWorld";
 import { entryDeletedLabel } from "./useEntryRemoval";
 
 // The shared row in another language, and following a switch in place. The
@@ -14,6 +20,9 @@ afterEach(() => applyLanguage("en"));
 const visit = () => found(() => rowWith(PRIMARY_VISIT.row.title as string));
 const withLine = (li: HTMLElement) =>
   li.querySelector("[data-with] > [aria-hidden]")?.textContent?.replace(/\s+/g, " ");
+
+// The rows' author avatars on (unset, they're off): these tests read them.
+beforeEach(() => chooseAuthorAvatars());
 
 describe("a row in Spanish", () => {
   test("its kind, its with line, its filters and its menu switch in place", async () => {

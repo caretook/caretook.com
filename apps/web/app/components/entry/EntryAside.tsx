@@ -81,14 +81,15 @@ const ASIDE_CLASS = "col-start-3 row-start-1 flex w-8 shrink-0 justify-center";
  * avatar at its bottom right (`RowEnd`, as on the Planner's cards), on a line
  * of its own under the text and the ⋯. `plain` (easy mode, away from the
  * timeline): the avatar isn't a filter ("By <name>" to a screen reader), so
- * a tap on it opens the row.
+ * a tap on it opens the row. With no `author` (the timeline's avatars
+ * hidden), there's no avatar and no line for it.
  */
 export function EntryAside({
   author,
   plain,
   ...menu
 }: Omit<EntryMenuProps, "hitArea"> & {
-  author: { userId: string; name: string; image?: string | null };
+  author?: { userId: string; name: string; image?: string | null };
   plain?: boolean;
 }) {
   const t = useText(entries);
@@ -97,21 +98,23 @@ export function EntryAside({
       <div className={ASIDE_CLASS} data-entry-aside="">
         <EntryMenu {...menu} hitArea />
       </div>
-      <RowEnd
-        className="col-start-2 col-end-[-1] row-start-2"
-        author={
-          plain ? (
-            <AuthorCircle
-              userId={author.userId}
-              name={author.name}
-              image={author.image}
-              label={t("row.by", { name: author.name })}
-            />
-          ) : (
-            <AuthorFilterLink userId={author.userId} name={author.name} image={author.image} circle />
-          )
-        }
-      />
+      {author && (
+        <RowEnd
+          className="col-start-2 col-end-[-1] row-start-2"
+          author={
+            plain ? (
+              <AuthorCircle
+                userId={author.userId}
+                name={author.name}
+                image={author.image}
+                label={t("row.by", { name: author.name })}
+              />
+            ) : (
+              <AuthorFilterLink userId={author.userId} name={author.name} image={author.image} circle />
+            )
+          }
+        />
+      )}
     </>
   );
 }

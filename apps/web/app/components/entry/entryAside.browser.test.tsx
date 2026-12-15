@@ -1,8 +1,9 @@
-import { describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { found, waitUntil } from "../../../test/found";
 import { at, fx, medicationPass, newId, recordTag, tag } from "../../../test/fixtures";
 import {
+  chooseAuthorAvatars,
   chooseEasyMode,
   frames,
   LONG_TEXT,
@@ -146,6 +147,9 @@ const expectMenuTopAvatarBottom = async (li: HTMLElement) => {
   ] as const)
     expect({ dx, dy, reaches: reaches(menu, cx + dx, cy + dy) }).toEqual({ dx, dy, reaches: true });
 };
+
+// The rows' author avatars on (unset, they're off): these tests read them.
+beforeEach(() => chooseAuthorAvatars());
 
 describe("the ⋯ at the top right, the avatar at the bottom right", () => {
   test("in both looks, on entries and pass logs alike", async () => {

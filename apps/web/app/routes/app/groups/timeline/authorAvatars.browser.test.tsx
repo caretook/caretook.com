@@ -3,7 +3,15 @@ import { userEvent } from "vitest/browser";
 import { at, fx, medicationPass, newId } from "../../../../../test/fixtures";
 import { found, fixClock, stopsMoving, waitUntil } from "../../../../../test/found";
 import { laTime, NOW, openPlanner, PLANNER_URL } from "../planner/plannerWorld";
-import { chooseEasyMode, openTimeline, rowWith, setView } from "./timelineWorld";
+import {
+  chooseAuthorAvatars,
+  chooseEasyMode,
+  chooseViewOption,
+  openTimeline,
+  rows,
+  rowWith,
+  setView,
+} from "./timelineWorld";
 
 // Authors on the Timeline and Planner wear their member look: rows, pass rows,
 // the easy and read-only circles, the filter chip and the tooltip. The filter
@@ -33,6 +41,8 @@ const expectRosa = (avatar: HTMLElement | null | undefined) => {
 };
 
 describe("on the Timeline", () => {
+  beforeEach(() => chooseAuthorAvatars());
+
   test("rows, pass rows and cards show the author's look as their filter link; a former member stays neutral", async () => {
     const pass = medicationPass({ name: "Morning", time: "08:00" });
     const medication = fx.medication({ name: "Lisinopril" });
@@ -120,6 +130,66 @@ describe("on the Timeline", () => {
     expectRosa(avatarIn(tip));
     expect(tip.textContent).toContain("Rosa Delgado");
     await userEvent.unhover(link);
+  });
+});
+
+describe("the author avatars setting", () => {
+  /** How many entry rows (not pass logs) show an author. */
+  const avatars = () =>
+    rows().filter((li) => li.dataset.passLog === undefined && li.querySelector("a[data-author]")).length;
+  const passLog = () => {
+    const pass = medicationPass({ name: "Morning", time: "08:00" });
+    const medication = fx.medication({ name: "Lisinopril" });
+    const logId = newId();
+    const dose = fx.dose({
+      medicationId: medication.id,
+      createdBy: ROSA_ID,
+      occurredAt: minutesAgo(2),
+      details: JSON.stringify({
+        medicationId: medication.id,
+        status: "given",
+        amount: "1 tablet",
+        passId: pass.id,
+        passLogId: logId,
+      }),
+    });
+    return { logId, fixtures: [pass, medication, dose] };
+  };
+
+  test("unset: no avatar and no line for it on a row; a pass log keeps its", async () => {
+    const round = passLog();
+    await openTimeline({ fixtures: [PEOPLE, NOTES, round.fixtures] });
+    const row = await found(() => rowWith("Rosa's walk note"));
+    await found(() => document.querySelector(`[data-pass-log="${round.logId}"] a[data-author="${ROSA_ID}"]`));
+    expect(row.querySelector("[data-author]")).toBeNull();
+    expect(row.querySelector("[data-row-end]")).toBeNull();
+    expect(avatars()).toBe(0);
+  });
+
+  test("filtered by two authors, each row shows its author", async () => {
+    await openTimeline({ fixtures: [PEOPLE, NOTES], query: `?author=${ROSA_ID}&author=${IVO_ID}` });
+    await waitUntil(() => rows().length === 2, "the two authors' rows");
+    await waitUntil(() => avatars() === 2, "both rows' avatars");
+    expect(rowWith("Ivo's lunch note")?.querySelector("a[data-author]")?.getAttribute("data-author")).toBe(
+      IVO_ID,
+    );
+  });
+
+  test("View options' Show and Hide switch them", async () => {
+    await openTimeline({ fixtures: [PEOPLE, NOTES] });
+    await waitUntil(() => rows().length === 3, "rows");
+    expect(avatars()).toBe(0);
+    await chooseViewOption("Show");
+    await waitUntil(() => avatars() === 3, "every row's avatar");
+    await chooseViewOption("Hide");
+    await waitUntil(() => avatars() === 0, "no avatars");
+  });
+
+  test("a Hide chosen earlier wins over the two-author filter", async () => {
+    chooseAuthorAvatars("hide");
+    await openTimeline({ fixtures: [PEOPLE, NOTES], query: `?author=${ROSA_ID}&author=${IVO_ID}` });
+    await waitUntil(() => rows().length === 2, "the two authors' rows");
+    expect(avatars()).toBe(0);
   });
 });
 

@@ -51,6 +51,8 @@ type RowItemProps = {
   richText?: NoteBlock[] | null;
   marks?: ParsedSearch;
   easy: boolean;
+  /** The timeline's author avatars are off. */
+  authorHidden: boolean;
   openTodos?: number;
   /** Its files: the files mark, when there are any. */
   fileCount?: number;

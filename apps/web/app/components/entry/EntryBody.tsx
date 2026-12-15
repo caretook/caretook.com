@@ -43,7 +43,8 @@ export function PeopleLine({ text, ranges }: { text: string; ranges?: readonly H
  * Type 2 diabetes" and its before → after lines; a deleted one's "Removed
  * medication changed" or "Removed condition changed"), its vital readings, who it was
  * with (linked providers), its people (the timeline's line), a dose's or stop's note, and its text, in that order. The first of those can share a line
- * with `aside` (the card's live dot and time); `footer` comes last. Rows clamp
+ * with `aside` (the card's live dot and time), and `underLead` is the line right
+ * under it (a row's time in the entry's own zone); `footer` comes last. Rows clamp
  * the text to two lines (`clamp`, with "More"); cards show all of it, a
  * note's or event's with its formatting when given its `richText`.
  *
@@ -59,6 +60,7 @@ export function EntryBody({
   people,
   richText,
   aside,
+  underLead,
   footer,
   search,
   className = "",
@@ -72,6 +74,8 @@ export function EntryBody({
   /** A note's or event's document blocks (`noteRichText`): shown formatted unless clamped. */
   richText?: readonly NoteBlock[] | null;
   aside?: ReactNode;
+  /** The line directly under the first one, before the rest. */
+  underLead?: ReactNode;
   footer?: ReactNode;
   /** The search to mark (the timeline's or the search page's `q`, parsed). */
   search?: ParsedSearch;
@@ -164,6 +168,7 @@ export function EntryBody({
       ) : (
         lead
       )}
+      {underLead}
       {rest}
       {footer}
     </div>

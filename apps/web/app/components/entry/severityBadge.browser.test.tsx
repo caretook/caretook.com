@@ -49,7 +49,7 @@ describe("the compact badge in a day's summary", () => {
         {[unrated, rated].map((part) => (
           <DaySummaryLine
             key={part.text}
-            summary={{ parts: [part], highlights: [part], lines: [{ label: "Symptoms", parts: [part] }] }}
+            summary={{ highlights: [part], lines: [{ label: "Symptoms", parts: [part] }] }}
           />
         ))}
       </>,

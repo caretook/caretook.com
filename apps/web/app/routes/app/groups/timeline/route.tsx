@@ -21,7 +21,13 @@ import { filteredCountQuery, readRows } from "~/lib/timeline/timeline.sync";
 import { findPeriodChoice } from "~/lib/care-periods/periodSearch";
 import { tagsQuery } from "~/lib/tags/tags.sync";
 import { parseFilters, readDay } from "~/lib/timeline/timelineFilters";
-import { choicePeriod, queryChoices, readChoices, TAG_SECTION } from "~/lib/timeline/timelineFilterSet";
+import {
+  choicePeriod,
+  LOGGED_BY_SECTION,
+  queryChoices,
+  readChoices,
+  TAG_SECTION,
+} from "~/lib/timeline/timelineFilterSet";
 import { choicesCondition } from "~/lib/timeline/timelineFilterQuery.sync";
 import { jumpBound } from "~/lib/timeline/timelineJump";
 import { localTimeZone } from "~/lib/core/format";
@@ -42,6 +48,7 @@ import { settledSearchIndexStatus, useSearchIndexStatus } from "./useSearchIndex
 import { useTimelineData } from "./useTimelineData";
 import { useTimelineView } from "./useTimelineView";
 import { useDaySummaryMode } from "./useDaySummaryMode";
+import { useAuthorAvatars } from "./useAuthorAvatars";
 import { useEasyMode } from "~/lib/assistant/useEasyMode";
 import { openQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { EasyTimeline } from "./EasyTimeline";
@@ -216,6 +223,11 @@ export default function Timeline({ loaderData, params }: Route.ComponentProps) {
     );
   const [view, setView] = useTimelineView(userId, settings.timelineView);
   const [summaryMode, setSummaryMode] = useDaySummaryMode(userId, settings.daySummary);
+  const [authorAvatars, setAuthorAvatars] = useAuthorAvatars(
+    userId,
+    settings.authorAvatars,
+    loaderData.choices.chosen[LOGGED_BY_SECTION]?.length ?? 0,
+  );
 
   const sheets = (
     <>
@@ -248,6 +260,8 @@ export default function Timeline({ loaderData, params }: Route.ComponentProps) {
               onViewChange={setView}
               summaryMode={summaryMode}
               onSummaryModeChange={setSummaryMode}
+              authorAvatars={authorAvatars}
+              onAuthorAvatarsChange={setAuthorAvatars}
             />
           )
         }
@@ -298,6 +312,7 @@ export default function Timeline({ loaderData, params }: Route.ComponentProps) {
           data={data}
           view={view}
           summaryMode={summaryMode}
+          authorAvatars={authorAvatars}
           units={units}
           groupId={groupId}
           canWrite={canWrite}
