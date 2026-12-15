@@ -125,14 +125,55 @@ export type TimelineData = {
   newer: { has: boolean; loading: boolean; load: () => void };
 };
 
-/** An entry as last built, with what it was built from (`useTimelineData`). */
-type BuiltEntry = {
-  row: EntryRow;
-  preview: string | null;
-  medicationOf: unknown;
-  passes: unknown;
-  entry: TimelineEntry;
-};
+/**
+ * The timeline's entries, built from rows and kept by id: an entry is built
+ * again only when its row's columns, its preview, or (a dose or change, which
+ * name a medication) the medication lookup or the passes differ from last
+ * time, and the list is the same array while no entry in it changed.
+ */
+class EntryCache {
+  private built = new Map<
+    string,
+    { row: EntryRow; preview: string | null; medicationOf: unknown; passes: unknown; entry: TimelineEntry }
+  >();
+  private list: TimelineEntry[] = [];
+
+  build(
+    rows: EntryRow[],
+    previews: Map<string, string>,
+    medicationOf: Parameters<typeof withMedication>[1],
+    passes: Parameters<typeof withMedication>[2],
+  ): TimelineEntry[] {
+    const next: typeof this.built = new Map();
+    const list: TimelineEntry[] = [];
+    for (const row of rows) {
+      const live = isLiveEntryKind(row.kind);
+      const preview = live ? previews.get(row.id) || null : null;
+      const hit = this.built.get(row.id);
+      const reuse =
+        hit &&
+        sameRows([hit.row], [row]) &&
+        hit.preview === preview &&
+        (live ||
+          medicationIdOf(hit.entry) === null ||
+          (hit.medicationOf === medicationOf && hit.passes === passes));
+      let entry: TimelineEntry | undefined;
+      if (reuse) entry = hit.entry;
+      else {
+        const base = toTimelineEntry(row);
+        if (base) entry = live ? { ...base, body: preview } : withMedication(base, medicationOf, passes);
+      }
+      if (!entry) continue;
+      next.set(row.id, { row, preview, medicationOf, passes, entry });
+      list.push(entry);
+    }
+    this.built = next;
+    const before = this.list;
+    if (before.length === list.length && before.every((entry, i) => entry === list[i])) return before;
+    this.list = list;
+    return list;
+  }
+}
 
 /** A live document's title: its entry's, else its kind ("Note"). */
 const liveTitle = (words: Words) => (row: { kind: string; title: string | null }) =>
@@ -352,44 +393,15 @@ export function useTimelineData({
     [liveDocuments, nameOf, words],
   );
 
-  // A note's or event's text is its live document: its preview is the body. An entry is built
-  // again only when its row's columns, its preview, or (a dose or change, which name a medication) the medication lookup
-  // or the passes differ from last time; the list is the same array while no entry changed.
-  const built = useRef(new Map<string, BuiltEntry>());
-  const shownRef = useRef<TimelineEntry[]>([]);
-  const withPreview = (rows: EntryRow[]) => {
-    const last = built.current;
-    const next = new Map<string, BuiltEntry>();
-    const list: TimelineEntry[] = [];
-    for (const row of rows) {
-      const live = isLiveEntryKind(row.kind);
-      const preview = live ? previews.get(row.id) || null : null;
-      const hit = last.get(row.id);
-      const reuse =
-        hit &&
-        sameRows([hit.row], [row]) &&
-        hit.preview === preview &&
-        (live ||
-          medicationIdOf(hit.entry) === null ||
-          (hit.medicationOf === medicationOf && hit.passes === passes));
-      let entry: TimelineEntry | undefined;
-      if (reuse) entry = hit.entry;
-      else {
-        const base = toTimelineEntry(row);
-        if (base) entry = live ? { ...base, body: preview } : withMedication(base, medicationOf, passes);
-      }
-      if (!entry) continue;
-      next.set(row.id, { row, preview, medicationOf, passes, entry });
-      list.push(entry);
-    }
-    built.current = next;
-    const before = shownRef.current;
-    if (before.length === list.length && before.every((entry, i) => entry === list[i])) return before;
-    shownRef.current = list;
-    return list;
-  };
+  // A note's or event's text is its live document: its preview is the body.
+  const [entryCache] = useState(() => new EntryCache());
+  const shown = entryCache.build(
+    wholeLogsPage(waiting ? held : entries.rows, page.limit, rowPassLogId),
+    previews,
+    medicationOf,
+    passes,
+  );
   // A pass log is never split across pages: one running past the page waits for the next.
-  const shown = withPreview(wholeLogsPage(waiting ? held : entries.rows, page.limit, rowPassLogId));
   // The track, and its markers over the same window as the shown entries.
   const periods = useTimelinePeriods(groupId, initial);
   const markers = periodMarkers(periods.spans, {
