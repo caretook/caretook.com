@@ -30,7 +30,7 @@ Rules, tests: [components](components.md).
 - `UserAvatar` `look` beats `image`; `AvatarSpace`: empty.
 - `Field` gives its control `id`, `aria-invalid`, `aria-describedby`; a `warning` line (not invalid) if no error. `kind` (`input`, `select`, `textarea`): `<kind> w-full`, `<kind>-error` on error (`fieldControlClass`).
 - **Required fields pass `required`** (`Field`, `ChoiceGroup`, `CheckField`, `DateTimeField`, `TimeSelect`): an `aria-hidden` `*` after the label (`text-error-ink`), `aria-required`, no native `required` (`CheckField` `nativeRequired`: consent boxes). No "(optional)".
-- `CheckField`, `ToggleField` (input props, `label`, `help?`, `error?`): a native checkbox (toggle: `role="switch"`), label beside, help and error describe it; `aria-label` replaces the label.
+- `CheckField`, `ToggleField` (input props, `label`, `help?`, `error?`): a native checkbox (toggle: `role="switch"`), label beside, help and error describe it; `aria-label` replaces the label. `ChoiceGroup` `help?`: under its label.
 - `Card` (`{ id?, title?, headingId?, actions? }`): `base-100`; titled, a `section` named by its `h2` (`TITLE_SECTION`), `data-section`, `actions` by the title.
 - `List` (`{ label? }`): a `ul` box with dividers. `ListRow` (`{ to?, trailing? }`, `data-*` on the `li`): with `to` one stretched link, `trailing` controls above it; for `href` or `state`, hand-write it.
 - `DetailHeader`: `icon`, `tone` (`primary`, `neutral`, `muted`) or `media`; `title` the `h1` (`titleProps`; `min-w-0`, wraps beside the actions, which are Edit and a ⋯); `badges` (`STATUS_TONE`), `details` (`detailsProps`), `editors`, `actions`: each a `data-region`, empty: nothing.
@@ -56,5 +56,5 @@ Rules, tests: [components](components.md).
 
 ## Bands
 
-- `Page bands` is a `main[data-bands]` with no column; every child is a `Section`: a full-width band, alternating `base-200`/`base-100` (CSS), a `base-300` rule above all but the first, `py-6`, an inner `max-w-2xl px-4` column. A `Section` takes `title` (an `h2`: a named `section`), `id` (`data-section`), `actions`, `description`, `aria-label`.
+- `Page bands` is a `main[data-bands]` with no column; every child is a `Section`: a full-width band, alternating `base-200`/`base-100`, a `base-300` rule between, `py-6`, an inner `max-w-2xl px-4` column. A `Section`: `title` (an `h2`), `id` (`data-section`), `actions`, `description`, `aria-label`.
 - **Banded pages:** medication, provider, care period, to-do, profile. The first band holds the `BackLink` and the `DetailHeader`; **each part component is the `Section` itself**, never wrapped, with its role checks and hooks. No cards in a band. Parts shared with unbanded pages take `band` (`LinkedTodos`, `AllergiesRegion`). Tests read bands with `test/bands.ts`.
