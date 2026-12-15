@@ -9,7 +9,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { KindIcon } from "~/components/entry/KindIcon";
 import { MemberAvatar } from "~/components/members";
-import { TagSwatch } from "~/components/tags";
+import { tagOptionMark } from "~/components/tags";
 import { FilterSheet } from "~/components/ui/filters";
 import { useLatestSearch } from "~/components/ui";
 import { KIND_META } from "~/lib/timeline/entryDisplay";
@@ -43,8 +43,7 @@ const optionMark =
   (sectionId: string, option: FilterSheetOption): ReactNode => {
     if (sectionId === KIND_SECTION)
       return option.id in KIND_META ? <KindIcon kind={option.id as TimelineEntryKind} size="sm" /> : null;
-    if (sectionId === TAG_SECTION)
-      return <TagSwatch color={tags.find((tag) => tag.id.toLowerCase() === option.id)?.color} />;
+    if (sectionId === TAG_SECTION) return tagOptionMark(TAG_SECTION, tags)(sectionId, option);
     if ((sectionId === LOGGED_BY_SECTION || sectionId === INVOLVED_SECTION) && option.person)
       return (
         <MemberAvatar

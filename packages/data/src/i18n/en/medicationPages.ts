@@ -23,6 +23,7 @@ export const medicationPages = defineNamespace("medicationPages", {
   },
   list: {
     search: "Search medications",
+    placeholder: "Type to search medications",
     filter: "Filter medications",
     status: "Status",
     type: "Type",

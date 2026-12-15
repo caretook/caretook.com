@@ -144,6 +144,11 @@ export default {
     list: { upcoming: "Próximos", past: "Eventos pasados" },
     filters: {
       search: "Buscar en el Planificador",
+      placeholder: {
+        upcoming: "Escribe para buscar en Próximos",
+        past: "Escribe para buscar eventos pasados",
+        tags: "Escribe para buscar etiquetas",
+      },
       upcoming: "Filtrar el Planificador",
       past: "Filtrar eventos pasados",
       tags: "Filtrar etiquetas",

@@ -12,6 +12,7 @@ export default {
     },
     filters: {
       search: "Buscar tareas",
+      placeholder: "Escribe para buscar tareas",
       label: "Filtrar tareas",
     },
     sheet: {
