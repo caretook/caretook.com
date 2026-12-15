@@ -1,3 +1,7 @@
+import { randomUUID } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
@@ -5,15 +9,18 @@ import { isError } from "../errors";
 import { SYSTEM_USER } from "../constants";
 import { getDb } from "./client";
 import { resetStaging, wipeStaging } from "./resetStaging";
+import { localFileStore, readLocal, writeLocal } from "../files/fileStore";
 import { openLinkToken } from "../utils/linkToken";
 import {
   accountSchema,
   careGroupInviteSchema,
   careGroupMemberSchema,
   careGroupSchema,
+  careRecipientSchema,
   DEFAULT_SYMPTOMS,
   symptomKey,
   symptomTypeId,
+  recipientDocumentSchema,
   symptomTypeSchema,
   timelineEntrySchema,
   userSchema,
@@ -176,5 +183,57 @@ describe("resetStaging", () => {
     expect(new Set(memberships.map((m) => m.role))).toEqual(new Set(["owner"]));
     // The wipe of earlier files' rows (above), then two whole seeds (one scrypt hash and one verify
     // each, B-466): ~2 s alone, so the default 5 s is too tight on a busy machine.
+  }, 60_000);
+
+  it("removes every document's stored file and preview before the reseed, and carries on past a failure", async () => {
+    staging();
+    const db = getDb();
+    const dir = await mkdtemp(join(tmpdir(), "reset-files-"));
+    try {
+      const store = localFileStore(dir, { INVITE_LINK_KEY: "a-fictional-invite-link-key" })!;
+      expect(isError(await resetStaging(store))).toBe(false);
+      const [recipient] = await db
+        .select({ id: careRecipientSchema.id })
+        .from(careRecipientSchema)
+        .where(eq(careRecipientSchema.groupId, DEV_GROUP_ID));
+
+      const keys = { missing: randomUUID(), photo: randomUUID(), preview: randomUUID(), pdf: randomUUID() };
+      const document = (fileKey: string, previewKey: string | null) => ({
+        id: randomUUID(),
+        groupId: DEV_GROUP_ID,
+        recipientId: recipient!.id,
+        kind: "directive" as const,
+        name: "Sample pharmacy label",
+        mime: previewKey ? ("image/jpeg" as const) : ("application/pdf" as const),
+        fileBytes: 3,
+        previewBytes: previewKey && 3,
+        fileKey,
+        previewKey,
+        wrappedKey: "wrapped-file-key",
+        state: "ready" as const,
+        ...audits,
+      });
+      // The first row's object was never stored: removing it must not stop the rest.
+      await db
+        .insert(recipientDocumentSchema)
+        .values([document(keys.missing, null), document(keys.photo, keys.preview), document(keys.pdf, null)]);
+      for (const key of [keys.photo, keys.preview, keys.pdf])
+        await writeLocal(dir, key, new Uint8Array([1, 2, 3]));
+
+      const failing = {
+        ...store,
+        remove: (key: string) =>
+          key === keys.missing ? Promise.reject(new Error("gone")) : store.remove(key),
+      };
+      const res = await resetStaging(failing);
+      expect(isError(res) ? res : null).toBeNull();
+      for (const key of [keys.photo, keys.preview, keys.pdf]) expect(await readLocal(dir, key)).toBeNull();
+
+      // A file stored again under the same key after the reset stays.
+      await writeLocal(dir, keys.photo, new Uint8Array([4, 5, 6]));
+      expect(await readLocal(dir, keys.photo)).toEqual(new Uint8Array([4, 5, 6]));
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   }, 60_000);
 });
