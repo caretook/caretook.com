@@ -722,7 +722,7 @@ describe("a skipped or refused dose carries only where the words say so", () => 
     ["Gave metformin at 6am. Refused second dose of metformin.", [MET, "given"], [MET, "refused"]],
     // One with its own words for given keeps them.
     ["She refused lunch, gave metformin", [MET, "given"]],
-    ["Gave metformin. So no lisinopril for Mom", [MET, "given"]],
+    ["Gave metformin. So no lisinopril for Mom", [MET, "given"], [LIS, "skipped"]],
     ["Gave metformin. Lisinopril too", [MET, "given"], [LIS, "given"]],
   ])("%s", (line, ...expected) => {
     expect(doses(line)).toEqual(expected);
@@ -1023,7 +1023,7 @@ describe("a rated symptom taken back past a comma", () => {
     ["took metformin headache 6, didn't happen", true],
     ["took metformin Headache 6, never mind", true],
     ["took metformin Headache 6, could not eat", false],
-    ["took metformin Headache 6, metformin did not happen", false],
+    ["took metformin Headache 6, the walk did not happen", false],
     ["took metformin Headache 6, not resolved", false],
     ["took metformin headache 6, not absent", false],
     ["took metformin pain 6, not none", false],
