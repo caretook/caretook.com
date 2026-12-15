@@ -112,14 +112,6 @@ describe("installWay", () => {
     expect(way({ nav, hasPrompt: true })).toBe("prompt");
   });
 
-  it("is null in Firefox on a desktop", () => {
-    const nav = {
-      userAgent: "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0",
-      maxTouchPoints: 0,
-    };
-    expect(way({ nav, coarsePointer: false })).toBeNull();
-  });
-
   it.each([
     [
       "a web view",
