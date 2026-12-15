@@ -4953,6 +4953,23 @@ const onDoseDay = (
 };
 
 /**
+ * The count a piece says when it only says a dose's amount again: a number word or digit, "whole" or "full"
+ * if it likes, and what the dose comes as ("two whole tabs", "2 tabs", "one tablet"); else null.
+ */
+const restatedCount = (text: string) => {
+  const words = tokenize(text).map((t) => t.w);
+  const [count, ...rest] = words;
+  const form = rest.at(-1);
+  const value = count === undefined ? null : countValue(count);
+  const shape =
+    rest.length >= 1 &&
+    rest.length <= 2 &&
+    DOSE_FORM_WORDS.has(form!) &&
+    (rest.length === 1 || rest[0] === "whole" || rest[0] === "full");
+  return shape && isCount(value) ? value : null;
+};
+
+/**
  * The dose a piece that only tells more of it (`doseDetailOf`) makes with the
  * dose read before it in its chunk, else none: "Donepezil given, ten
  * milligrams", "Furosemide refused, 8:10 AM", "Metformin, she took it". The
@@ -4968,7 +4985,20 @@ const joinDoseDetail = (
 ): ReadCandidate | null => {
   const action = best(entry.part).actions[0];
   if (action?.type !== "logDose") return null;
-  const detail = doseDetailOf(piece.text);
+  // "2 of the lasix, two whole tabs": the amount said again joins its dose as it is; a different one doesn't.
+  const restated = restatedCount(piece.text);
+  if (restated !== null && action.amount && countValue(action.amount.split(" ")[0]!) === restated) {
+    const more = unmask(chunk.slice(entry.end, piece.end));
+    return {
+      ...entry,
+      part: { ...entry.part, text: `${entry.part.text}${more}` },
+      text: `${entry.text}${more}`,
+      end: piece.end,
+    };
+  }
+  // "two whole tabs" reads as "two tabs" once it only says the amount.
+  const plain = (text: string) => (restated === null ? text : text.replace(/\b(?:whole|full)\s+/i, ""));
+  const detail = doseDetailOf(plain(piece.text));
   if (!detail) return null;
   const tokens = tokenize(entry.text);
   const said = findTime(tokens.map((t) => t.w))?.spec ?? null;
@@ -4982,7 +5012,7 @@ const joinDoseDetail = (
   )
     return null;
   const more = unmask(chunk.slice(entry.end, piece.end));
-  const reread = parsePart(`${entry.part.text}${more}`, context, entry.before);
+  const reread = parsePart(`${entry.part.text}${plain(more)}`, context, entry.before);
   const joined = best(reread.part).actions[0];
   if (joined?.type !== "logDose" || joined.medicationId !== action.medicationId) return null;
   // A detail with no time keeps the dose's, which may be the one before's ("… and lisinopril too, 2 tablets").
@@ -5002,7 +5032,7 @@ const joinDoseDetail = (
   return {
     ...entry,
     ...read,
-    part: { ...read.part, readings },
+    part: { ...read.part, text: `${entry.part.text}${more}`, readings },
     text,
     end: piece.end,
     said: entry.said || saysDose(text, context),
