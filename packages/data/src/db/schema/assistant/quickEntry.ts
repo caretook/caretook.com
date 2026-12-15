@@ -572,7 +572,45 @@ const LEADING_SYMPTOM_FILLER = new Set([
   "said",
   "seems",
   "seemed",
+  // Who it is about, and their possessive ("mom's", "the wife's"; "she's" is her being).
+  ...[
+    ...["mom", "dad", "mother", "father", "wife", "husband", "gran", "grandma", "grandpa", "nana"],
+    ...["client", "patient", "pt", "resident", "she", "he"],
+  ].flatMap((who) => [who, `${who}'s`, `${who}’s`, `${who}s`]),
+  "are",
+  "were",
+  "got",
+  "tells",
+  "told",
+  "me",
+  "rates",
+  "scores",
 ]);
+
+/** The words that end a symptom's name before its rating or after it: "fatigue is an 8", "swelling noted". */
+const TRAILING_SYMPTOM_FILLER = new Set([
+  ...["level", "of", "is", "was", "are", "were", "been", "has", "at", "-", ":", "=", "noted", "observed"],
+]);
+
+/**
+ * A symptom's own word said as how the person is ("nauseous", "coughing"): the symptom's name. Only a name
+ * that is the word alone; "itchy scalp" keeps its words.
+ */
+const SYMPTOM_FORMS: Record<string, string> = {
+  nauseous: "Nausea",
+  nauseated: "Nausea",
+  dizzy: "Dizziness",
+  fatigued: "Fatigue",
+  tired: "Fatigue",
+  coughing: "Cough",
+  confused: "Confusion",
+  agitated: "Agitation",
+  constipated: "Constipation",
+  itchy: "Itching",
+  lethargic: "Lethargy",
+  swollen: "Swelling",
+  "short of breath": "Shortness of breath",
+};
 
 const tokenize = (text: string): Token[] => {
   const normalized = text
@@ -2933,10 +2971,21 @@ const hasSymptomWord = (tokens: readonly Token[], idx: readonly number[]) => {
   );
 };
 
+/** "PT" in capitals is physical therapy, never "pt" for the patient. */
+const isFiller = (token: Token, filler: ReadonlySet<string>) =>
+  filler.has(token.w) && !(token.w === "pt" && /^\W*PT\b/.test(token.raw));
+
 const stripLeading = (tokens: readonly Token[], idx: number[], filler: ReadonlySet<string>) => {
   let k = 0;
-  while (k < idx.length && filler.has(tokens[idx[k]!]!.w)) k++;
+  while (k < idx.length && isFiller(tokens[idx[k]!]!, filler)) k++;
   return idx.slice(k);
+};
+
+/** Without the words that end a name before what follows it: "fatigue is an", "swelling noted". */
+const stripTrailing = (tokens: readonly Token[], idx: number[]) => {
+  let k = idx.length;
+  while (k > 0 && TRAILING_SYMPTOM_FILLER.has(tokens[idx[k - 1]!]!.w)) k--;
+  return idx.slice(0, k);
 };
 
 /** A number before one of these is an amount or a length, not a severity. */
@@ -2983,8 +3032,12 @@ const takenFor = (s: PartState, idx: readonly number[]) => {
 const symptomReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
   const at = s.time.past.at;
   // The catalog's spelling for a name it has (same key: case and spaces), else the words as typed.
+  // A symptom's word said as how the person is ("nauseous") is the symptom's own name.
   const named = (name: string) => {
-    const typed = capitalize(truncate(name, TIMELINE_LIMITS.symptomName));
+    const words = withoutFullStop(name);
+    const typed = capitalize(
+      truncate(SYMPTOM_FORMS[words.toLocaleLowerCase("en-US")] ?? words, TIMELINE_LIMITS.symptomName),
+    );
     return similarSymptoms(typed, s.context.symptoms ?? []).exact?.name ?? typed;
   };
   const make = (name: string, severity: number | null, note: string | null, confidence: number) =>
@@ -3047,8 +3100,7 @@ const symptomReadings = (s: PartState, forced: boolean): QuickEntryReading[] => 
     // "pain level 6", "pain of 6", "headache, it's a 7", "pain about 3/10"
     while (
       before.length &&
-      (["level", "of", "is", "at", "-", ":", "="].includes(s.tokens[before.at(-1)!]!.w) ||
-        isRatingLead(s.tokens[before.at(-1)!]!.w))
+      (TRAILING_SYMPTOM_FILLER.has(s.tokens[before.at(-1)!]!.w) || isRatingLead(s.tokens[before.at(-1)!]!.w))
     )
       before = before.slice(0, -1);
     const after = free.filter((k) => k >= end);
@@ -3084,7 +3136,7 @@ const symptomReadings = (s: PartState, forced: boolean): QuickEntryReading[] => 
 
   // No severity: a short complaint ("dizzy", "nausea after lunch").
   if (free.length < s.free.length) return [];
-  const idx = stripLeading(s.tokens, free, LEADING_SYMPTOM_FILLER);
+  const idx = stripTrailing(s.tokens, stripLeading(s.tokens, free, LEADING_SYMPTOM_FILLER));
   if (!meaningful(s.tokens, idx)) return [];
   const word = hasSymptomWord(s.tokens, idx);
   if (!word && !forced) return [];
