@@ -205,9 +205,15 @@ export const TimelineEntryRow = memo(function TimelineEntryRow({
             <EntryTime entry={entry} elsewhere={elsewhere} />
           </>
         }
+        underLead={
+          otherZone && (
+            <p className="text-faint text-xs" data-other-zone="">
+              {otherZone}
+            </p>
+          )
+        }
         footer={
           <>
-            {otherZone && <p className="text-faint text-xs">{otherZone}</p>}
             {cancelled && <CancelledBadge label={cancelled} />}
             {entry.via && (
               <p className="inline-block">
