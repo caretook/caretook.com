@@ -705,6 +705,8 @@ describe("a skipped or refused dose carries only where the words say so", () => 
       [LIS, "given"],
       [LIS, "refused"],
     ],
+    // So is one naming a dose of its own ("second dose"): only a plain refusal of the medication puts it right.
+    ["Gave metformin at 6am. Refused second dose of metformin.", [MET, "given"], [MET, "refused"]],
     // One with its own words for given keeps them.
     ["She refused lunch, gave metformin", [MET, "given"]],
     ["Gave metformin. So no lisinopril for Mom", [MET, "given"]],
