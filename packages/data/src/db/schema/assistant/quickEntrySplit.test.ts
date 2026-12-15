@@ -940,12 +940,30 @@ describe("a dose's amount, time and status past a comma", () => {
         [LIS, "given", "1 tablet", "too", yesterday],
       ],
     ],
+    // A dose given when the one before it in its sentence was takes that one's clock on the day carried;
+    // one with its own time keeps its own.
+    [
+      "gave metformin yesterday. Lisinopril too, 6am and acetaminophen too",
+      [
+        [MET, "given", "1 tablet", null, yesterday],
+        [LIS, "given", "1 tablet", "too", "2026-11-18T14:00:00.000Z"],
+        [APAP, "given", "2 tablets", "too", "2026-11-18T14:00:00.000Z"],
+      ],
+    ],
+    [
+      "gave metformin yesterday. Lisinopril too, 6am and acetaminophen too, 7am",
+      [
+        [MET, "given", "1 tablet", null, yesterday],
+        [LIS, "given", "1 tablet", "too", "2026-11-18T14:00:00.000Z"],
+        [APAP, "given", "2 tablets", "too", "2026-11-18T15:00:00.000Z"],
+      ],
+    ],
     // A thousands comma parts no detail: the day still carries.
     [
       "gave lisinopril yesterday. Metformin 1,000 mg too",
       [
         [LIS, "given", "1 tablet", null, yesterday],
-        [MET, "given", "1 tablet", "1,000 mg too", yesterday],
+        [MET, "given", "1,000 mg", "too", yesterday],
       ],
     ],
     // A detail with its own day replaces it.
@@ -968,5 +986,70 @@ describe("a dose's amount, time and status past a comma", () => {
     ["7:10 AM, metformin given", [["note"], [MET, "given", "1 tablet", null, now]]],
   ])("%s", (line, expected) => {
     expect(entries(line)).toEqual(expected);
+  });
+});
+
+describe("a rated symptom taken back past a comma", () => {
+  // A piece that only negates the rated symptom before it takes it back: the
+  // dose is still logged, the symptom is not. A negation of something else
+  // leaves the symptom logged.
+  test.each([
+    ["took metformin Headache 6, did not occur", true],
+    ["took metformin headache 6, didn't happen", true],
+    ["took metformin Headache 6, never mind", true],
+    ["took metformin Headache 6, could not eat", false],
+    ["took metformin Headache 6, metformin did not happen", false],
+    ["took metformin Headache 6, not resolved", false],
+    ["took metformin headache 6, not absent", false],
+    ["took metformin pain 6, not none", false],
+    ["took metformin nausea 3, not denied", false],
+  ])("%s", (line, takenBack) => {
+    const parts = parse(line);
+    expect(parts.filter((p) => p.readings[0]!.kind === "dose").map((p) => p.text)).toEqual([
+      "took metformin",
+    ]);
+    expect(parts.some((p) => p.readings[0]!.kind === "symptom")).toBe(!takenBack);
+  });
+});
+
+describe("a brand name beside another medication", () => {
+  // "Tylenol" names Acetaminophen through its directions: beside another
+  // medication's name the line splits as it does with "acetaminophen", each
+  // dose with its own status, and a "no" before it is its own, not the next
+  // verb's.
+  const doses = (line: string) =>
+    parse(line).map((p) => {
+      const a = action(p.readings[0]!);
+      return a.type === "logDose" ? [a.medicationId, a.status] : [p.readings[0]!.kind];
+    });
+  test.each([
+    [
+      "refused metformin given tylenol and lisinopril",
+      [
+        [MET, "refused"],
+        [APAP, "given"],
+        [LIS, "given"],
+      ],
+    ],
+    [
+      "refused metformin given TYLENOL and lisinopril",
+      [
+        [MET, "refused"],
+        [APAP, "given"],
+        [LIS, "given"],
+      ],
+    ],
+    [
+      "Tylenol given metformin refused",
+      [
+        [APAP, "given"],
+        [MET, "refused"],
+      ],
+    ],
+    ["no tylenol 2 tabs gave metformin", [["note"], [MET, "given"]]],
+    ["no tylenol but metformin was given", [["note"], [MET, "given"]]],
+  ])("%s", (line, expected) => {
+    expect(doses(line)).toEqual(expected);
+    expect(doses(line.replace(/tylenol/i, "acetaminophen"))).toEqual(expected);
   });
 });
