@@ -3798,6 +3798,28 @@ const addsToTime = (said: TimeSpec | null, more: TimeSpec) => {
 };
 
 /**
+ * Whether words count a medication beside its name ("gave 2 metformin",
+ * "metformin x2"), which `typedBeside` makes the dose's amount: a count
+ * before the name (a link like "of" between) or after it, not its saved strength.
+ */
+const countsBeside = (tokens: readonly Token[], medicationId: string, context: QuickEntryContext) => {
+  const all = tokens.map((_, i) => i);
+  const match = matchMedications(context, tokens, all).find((m) => m.item.id === medicationId);
+  if (!match) return false;
+  const strengths = (match.item.strength?.match(/\d+(?:\.\d+)?/g) ?? []).map(Number);
+  const counts = (k: number) => {
+    const w = tokens[k]?.w ?? "";
+    const value = countValue(/^[x×](\d+(?:\.\d+)?)$/.exec(w)?.[1] ?? w);
+    return !match.used.includes(k) && isCount(value) && !strengths.includes(value);
+  };
+  return match.used.some((u) => {
+    let k = u - 1;
+    while (k > u - 3 && COUNT_LINKS.has(tokens[k]?.w ?? "")) k--;
+    return counts(k) || counts(u + 1);
+  });
+};
+
+/**
  * The dose a piece that only tells more of it (`doseDetailOf`) makes with the
  * dose read before it in its chunk, else none: "Donepezil given, ten
  * milligrams", "Furosemide refused, 8:10 AM", "Metformin, she took it". The
@@ -3821,13 +3843,18 @@ const joinDoseDetail = (
   if (
     (detail.time && !addsToTime(said, detail.time)) ||
     (detail.status && saysDose(entry.text)) ||
-    (detail.amount && findAmount(tokens, all).length > 0)
+    (detail.amount &&
+      (findAmount(tokens, all).length > 0 || countsBeside(tokens, action.medicationId, context)))
   )
     return null;
   const more = unmask(chunk.slice(entry.end, piece.end));
-  const read = parsePart(`${entry.part.text}${more}`, context, entry.before);
-  const joined = best(read.part).actions[0];
+  const reread = parsePart(`${entry.part.text}${more}`, context, entry.before);
+  const joined = best(reread.part).actions[0];
   if (joined?.type !== "logDose" || joined.medicationId !== action.medicationId) return null;
+  // A detail with no time keeps the dose's, which may be the one before's ("… and lisinopril too, 2 tablets").
+  const read = detail.time
+    ? reread
+    : { ...reread, part: retimed(reread.part, new Date(action.occurredAt), context) };
   // The dose's note is the one its own words make: the detail's other words ("pt", "it was") add none.
   const readings = read.part.readings.map((r) => {
     const a = r.actions[0];
