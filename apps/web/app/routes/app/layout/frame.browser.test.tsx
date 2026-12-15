@@ -583,7 +583,7 @@ describe("the floating tab bar", () => {
       expect(onPill).toBeGreaterThanOrEqual(3);
       // A tint, not solid primary.
       const alpha = rgba(getComputedStyle(pill).backgroundColor)[3];
-      expect(alpha).toBeCloseTo(theme === "light" ? 0.16 : 0.34, 1);
+      expect(alpha).toBeCloseTo(theme === "light" ? 0.2 : 0.4, 2);
     },
   );
 });
