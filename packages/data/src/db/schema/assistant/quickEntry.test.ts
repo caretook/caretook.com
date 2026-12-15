@@ -2937,4 +2937,63 @@ describe("a line that corrects itself", () => {
       entries("metformin at 8am, sorry lisinopril at 9am").map((e) => "medicationId" in e && e.medicationId),
     ).toEqual([MET, LIS]);
   });
+
+  test("a correction carrying two values puts right both, each in the place of its kind", () => {
+    expect(entries("metformin given, I mean lisinopril refused")).toEqual([
+      { medicationId: LIS, status: "refused", at: now },
+    ]);
+    expect(entries("given metformin, I mean lisinopril refused")).toEqual([
+      { medicationId: LIS, status: "refused", at: now },
+    ]);
+    expect(entries("metformin skipped, sorry lisinopril held")).toEqual([
+      { medicationId: LIS, status: "skipped", at: now },
+    ]);
+    expect(entries("metformin refused yesterday, I mean given today")).toEqual([
+      { medicationId: MET, status: "given", at: now },
+    ]);
+    expect(entries("metformin given at 8pm, I mean lisinopril refused at 9")).toEqual([
+      { medicationId: LIS, status: "refused", at: at("2026-11-19T05:00:00Z") },
+    ]);
+    expect(entries("pain 3 yesterday, sorry 4 today")).toEqual([{ symptom: "Pain", severity: 4, at: now }]);
+    expect(entries("pain 3/10 yesterday at 7pm, I mean 4/10 at 8")).toEqual([
+      { symptom: "Pain", severity: 4, at: at("2026-11-19T04:00:00Z") },
+    ]);
+    // One with nothing of its kind before is said as it is.
+    expect(entries("metformin, I mean lisinopril refused")).toEqual([
+      { medicationId: LIS, status: "refused", at: now },
+    ]);
+    // A bare number beside a time could be either; two times for one, or an amount said for another
+    // medication, are guesses.
+    for (const line of [
+      "pain 3 at 8am, I mean 4 at 9am",
+      "metformin given tuesday 7pm, i mean wednesday 8",
+      "gave metformin 10 mg, I mean lisinopril",
+      "gave metformin 2, I mean lisinopril",
+    ])
+      expect(entries(line), line).toEqual([{ kind: "note" }]);
+  });
+
+  test("a bare hour keeps the am or pm said before it; one with its own keeps its own", () => {
+    const when = (line: string) =>
+      parse(line).map((p) => {
+        const a = action(p.readings[0]!);
+        return a.type === "logDose" ? a.occurredAt : p.readings[0]!.kind;
+      });
+    const eightPm = at("2026-11-19T04:00:00Z");
+    expect(when("metformin yesterday at 7pm, sorry 8")).toEqual([eightPm]);
+    expect(when("metformin at 7pm, sorry eight")).toEqual([eightPm]);
+    expect(when("metformin at 1900, sorry 8")).toEqual([eightPm]);
+    expect(when("metformin yesterday at 7pm, sorry 8:30")).toEqual([at("2026-11-19T04:30:00Z")]);
+    expect(when("metformin yesterday at 7pm, sorry 8am")).toEqual([at("2026-11-18T16:00:00Z")]);
+    expect(when("metformin at 7pm, sorry 8 in the morning")).toEqual([at("2026-11-19T16:00:00Z")]);
+    // A bare 12 after an am or pm is noon or midnight; a time of day that also says its part of day, or
+    // a part of day alone, may put right either.
+    for (const line of [
+      "metformin at 11pm, sorry 12",
+      "metformin this evening at 7, sorry 8",
+      "metformin at 7 this evening, sorry 8",
+      "metformin refused yesterday morning, I mean evening",
+    ])
+      expect(when(line), line).toEqual(["note"]);
+  });
 });
