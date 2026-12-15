@@ -10,7 +10,9 @@
 #
 # Secrets (the `staging` environment's):
 #   DATABASE_URL, SEED_USER_PASSWORD, INVITE_LINK_KEY (the server's own, so
-#   the seeded link invite opens there; the seed refuses staging without it)
+#   the seeded link invite opens there; the seed refuses staging without it),
+#   BLOB_READ_WRITE_TOKEN (the documents' file store: the reset removes every
+#   stored object before the wipe, and refuses when there are some and no store)
 name: Reset staging
 
 on:
@@ -52,4 +54,5 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           SEED_USER_PASSWORD: ${{ secrets.SEED_USER_PASSWORD }}
           INVITE_LINK_KEY: ${{ secrets.INVITE_LINK_KEY }}
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
         run: pnpm datastore:reset:staging

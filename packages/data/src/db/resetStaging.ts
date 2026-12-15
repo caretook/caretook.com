@@ -142,8 +142,9 @@ export const wipeStaging = async () => {
  * already queued for removal (the wipe empties that queue too). Not through
  * the daily purge: the reseed stores the sample files again under the same
  * fixed keys, which a later purge of the old keys would delete. An object
- * that fails to go is logged by its key and the rest go on. Returns how many
- * went, or the error reading the keys.
+ * that fails to go is logged by its key and the rest go on. With objects to
+ * remove and no store it refuses, so the wipe never orphans them. Returns
+ * how many went, or the error.
  */
 export const removeStoredFiles = async (store: FileStore | null) => {
   const keys = await dbMayFail(async () => {
@@ -157,10 +158,7 @@ export const removeStoredFiles = async (store: FileStore | null) => {
   }, "db:reset");
   if (isError(keys)) return keys;
   if (!keys.length) return 0;
-  if (!store) {
-    console.warn(`No file store: ${keys.length} stored object(s) left in place`);
-    return 0;
-  }
+  if (!store) return newError({ code: "db:reset:noFileStore" });
   let removed = 0;
   for (const key of keys) {
     try {

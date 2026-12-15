@@ -3,12 +3,13 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
-import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { isError } from "../errors";
 import { SYSTEM_USER } from "../constants";
 import { getDb } from "./client";
 import { resetStaging, wipeStaging } from "./resetStaging";
+import type { LocalFileStore } from "../files/fileStore";
 import { localFileStore, readLocal, writeLocal } from "../files/fileStore";
 import { purge } from "../services/documentPurgeService";
 import { openLinkToken } from "../utils/linkToken";
@@ -47,7 +48,41 @@ const staging = () => {
 const emails = async () =>
   (await getDb().select({ email: userSchema.email }).from(userSchema)).map((u) => u.email);
 
+/** A ready document of the seeded group's person, its file (and preview) under the given keys. */
+const document = async (
+  fileKey: string,
+  previewKey: string | null = null,
+): Promise<typeof recipientDocumentSchema.$inferInsert> => {
+  const [recipient] = await getDb()
+    .select({ id: careRecipientSchema.id })
+    .from(careRecipientSchema)
+    .where(eq(careRecipientSchema.groupId, DEV_GROUP_ID));
+  return {
+    id: randomUUID(),
+    groupId: DEV_GROUP_ID,
+    recipientId: recipient!.id,
+    kind: "directive",
+    name: "Sample pharmacy label",
+    mime: previewKey ? "image/jpeg" : "application/pdf",
+    fileBytes: 3,
+    previewBytes: previewKey ? 3 : null,
+    fileKey,
+    previewKey,
+    wrappedKey: "wrapped-file-key",
+    state: "ready",
+    ...audits,
+  };
+};
+
 describe("resetStaging", () => {
+  // The local file store, over a folder of this file's own.
+  let dir = "";
+  let store: LocalFileStore;
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), "reset-files-"));
+    store = localFileStore(dir, { INVITE_LINK_KEY: "a-fictional-invite-link-key" })!;
+  });
+
   afterEach(() => {
     vi.unstubAllEnvs();
   });
@@ -62,6 +97,7 @@ describe("resetStaging", () => {
     await wipeStaging();
     await getDb().delete(userSchema).where(eq(userSchema.email, REAL_EMAIL));
     vi.unstubAllEnvs();
+    await rm(dir, { recursive: true, force: true });
   }, 60_000);
 
   it("refuses anywhere but staging, before anything is deleted", async () => {
@@ -114,7 +150,7 @@ describe("resetStaging", () => {
       .insert(careGroupMemberSchema)
       .values({ groupId: own!.id, userId: real!.id, role: "owner", ...audits });
 
-    const res = await resetStaging();
+    const res = await resetStaging(store);
     expect(isError(res) ? res : null).toBeNull();
 
     // The real sign-in is intact, staff role and password account included.
@@ -190,73 +226,76 @@ describe("resetStaging", () => {
   it("removes the stored objects at once, past a missing or failing one, and a reseeded key outlives the purge", async () => {
     staging();
     const db = getDb();
-    const dir = await mkdtemp(join(tmpdir(), "reset-files-"));
-    try {
-      const store = localFileStore(dir, { INVITE_LINK_KEY: "a-fictional-invite-link-key" })!;
-      expect(isError(await resetStaging(store))).toBe(false);
-      const [recipient] = await db
-        .select({ id: careRecipientSchema.id })
-        .from(careRecipientSchema)
-        .where(eq(careRecipientSchema.groupId, DEV_GROUP_ID));
+    expect(isError(await resetStaging(store))).toBe(false);
 
-      const keys = {
-        photo: randomUUID(),
-        preview: randomUUID(),
-        pdf: randomUUID(),
-        missing: randomUUID(),
-        failing: randomUUID(),
-        queued: randomUUID(),
-      };
-      const document = (
-        fileKey: string,
-        previewKey: string | null = null,
-      ): typeof recipientDocumentSchema.$inferInsert => ({
-        id: randomUUID(),
-        groupId: DEV_GROUP_ID,
-        recipientId: recipient!.id,
-        kind: "directive",
-        name: "Sample pharmacy label",
-        mime: previewKey ? "image/jpeg" : "application/pdf",
-        fileBytes: 3,
-        previewBytes: previewKey ? 3 : null,
-        fileKey,
-        previewKey,
-        wrappedKey: "wrapped-file-key",
-        state: "ready",
-        ...audits,
-      });
-      await db
-        .insert(recipientDocumentSchema)
-        .values([
-          document(keys.photo, keys.preview),
-          document(keys.pdf),
-          document(keys.missing),
-          document(keys.failing),
-        ]);
-      // An object a removed document left queued: the wipe empties the queue, so the reset removes it.
-      await db.insert(storedFileRemovalSchema).values({ storageKey: keys.queued });
-      const stored = [keys.photo, keys.preview, keys.pdf, keys.failing, keys.queued];
-      for (const key of stored) await writeLocal(dir, key, new Uint8Array([1, 2, 3]));
+    const keys = {
+      photo: randomUUID(),
+      preview: randomUUID(),
+      pdf: randomUUID(),
+      missing: randomUUID(),
+      failing: randomUUID(),
+      queued: randomUUID(),
+    };
+    await db
+      .insert(recipientDocumentSchema)
+      .values([
+        await document(keys.photo, keys.preview),
+        await document(keys.pdf),
+        await document(keys.missing),
+        await document(keys.failing),
+      ]);
+    // An object a removed document left queued: the wipe empties the queue, so the reset removes it.
+    await db.insert(storedFileRemovalSchema).values({ storageKey: keys.queued });
+    const stored = [keys.photo, keys.preview, keys.pdf, keys.failing, keys.queued];
+    for (const key of stored) await writeLocal(dir, key, new Uint8Array([1, 2, 3]));
 
-      // `missing` was never stored; `failing` won't go: neither stops the reset.
-      const failing = {
-        ...store,
-        remove: (key: string) =>
-          key === keys.failing ? Promise.reject(new Error("store unavailable")) : store.remove(key),
-      };
-      const res = await resetStaging(failing);
-      expect(isError(res) ? res : null).toBeNull();
-      for (const key of [keys.photo, keys.preview, keys.pdf, keys.queued])
-        expect(await readLocal(dir, key)).toBeNull();
-      expect(await readLocal(dir, keys.failing)).not.toBeNull();
+    // `missing` was never stored; `failing` won't go: neither stops the reset.
+    const failing = {
+      ...store,
+      remove: (key: string) =>
+        key === keys.failing ? Promise.reject(new Error("store unavailable")) : store.remove(key),
+    };
+    const res = await resetStaging(failing);
+    expect(isError(res) ? res : null).toBeNull();
+    for (const key of [keys.photo, keys.preview, keys.pdf, keys.queued])
+      expect(await readLocal(dir, key)).toBeNull();
+    expect(await readLocal(dir, keys.failing)).not.toBeNull();
 
-      // The reseed stores a file again under a fixed key: no later purge removes it.
-      await writeLocal(dir, keys.photo, new Uint8Array([4, 5, 6]));
-      const purged = await purge({ store, now: Date.parse("2999-01-01T00:00:00Z") });
-      expect(isError(purged) ? purged : null).toBeNull();
-      expect(await readLocal(dir, keys.photo)).toEqual(new Uint8Array([4, 5, 6]));
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
+    // The reseed stores a file again under a fixed key: no later purge removes it.
+    await writeLocal(dir, keys.photo, new Uint8Array([4, 5, 6]));
+    const purged = await purge({ store, now: Date.parse("2999-01-01T00:00:00Z") });
+    expect(isError(purged) ? purged : null).toBeNull();
+    expect(await readLocal(dir, keys.photo)).toEqual(new Uint8Array([4, 5, 6]));
+  }, 60_000);
+
+  it("without a file store, refuses while objects are stored, before anything is deleted, and resets once none are", async () => {
+    staging();
+    const db = getDb();
+    expect(isError(await resetStaging(store))).toBe(false);
+    const queued = randomUUID();
+    const [row] = await db
+      .insert(recipientDocumentSchema)
+      .values(await document(randomUUID()))
+      .returning({ id: recipientDocumentSchema.id });
+    await db.insert(storedFileRemovalSchema).values({ storageKey: queued });
+
+    const refused = await resetStaging(null);
+    expect(isError(refused) && refused.code).toBe("db:reset:noFileStore");
+    const documents = await db
+      .select({ id: recipientDocumentSchema.id })
+      .from(recipientDocumentSchema)
+      .where(eq(recipientDocumentSchema.id, row!.id));
+    expect(documents).toHaveLength(1);
+    const queue = await db
+      .select()
+      .from(storedFileRemovalSchema)
+      .where(eq(storedFileRemovalSchema.storageKey, queued));
+    expect(queue).toHaveLength(1);
+
+    // Nothing stored, nothing to orphan: the reset runs without a store.
+    await db.delete(recipientDocumentSchema);
+    await db.delete(storedFileRemovalSchema);
+    const res = await resetStaging(null);
+    expect(isError(res) ? res : null).toBeNull();
   }, 60_000);
 });
