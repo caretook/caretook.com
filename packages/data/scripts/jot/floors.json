@@ -13,31 +13,31 @@
   },
   "symptoms-dictated": {
     "version": 1,
-    "bare": 9.2
+    "bare": 13.6
   },
   "symptoms-typed": {
     "version": 1,
-    "bare": 27.9
+    "bare": 35.7
   },
   "typed": {
-    "2": 10.9,
-    "3": 2.5,
-    "4": 0.6,
+    "2": 14.2,
+    "3": 3.7,
+    "4": 1,
     "versions": {
       "doses-typed": 1,
       "known": 1,
       "symptoms-typed": 1
     },
-    "joining": 90
+    "joining": 91.2
   },
   "dictated": {
-    "2": 4.8,
-    "3": 0.6,
+    "2": 5.7,
+    "3": 0.9,
     "4": 0.2,
     "versions": {
       "doses-dictated": 1,
       "symptoms-dictated": 1
     },
-    "joining": 87.6
+    "joining": 87.7
   }
 }
