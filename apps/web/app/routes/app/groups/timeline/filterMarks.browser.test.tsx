@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
-import { at, fx, recordTag, tag } from "../../../../../test/fixtures";
+import { fx, hoursAgo, recordTag, tag } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
 import { chipLabel, iconOf, openFilters, openTimeline, rowWith, unfold } from "./timelineWorld";
 
@@ -15,9 +15,8 @@ const ROSA = fx.user({ id: ROSA_ID, name: "Rosa Delgado", avatarColor: "jade" })
 const IVO = fx.user({ id: IVO_ID, name: "Ivo Marsh" });
 const URGENT = tag("Urgent", { color: "coral" });
 const KNEE = tag("Knee", { color: "moss" });
-const minutesAgo = (m: number) => at(new Date(Date.now() - m * 60_000));
-const WALK = fx.note({ occurredAt: minutesAgo(5), createdBy: ROSA_ID, text: "Rosa's walk note" });
-const LUNCH = fx.note({ occurredAt: minutesAgo(10), createdBy: IVO_ID, text: "Ivo's lunch note" });
+const WALK = fx.note({ occurredAt: hoursAgo(1), createdBy: ROSA_ID, text: "Rosa's walk note" });
+const LUNCH = fx.note({ occurredAt: hoursAgo(2), createdBy: IVO_ID, text: "Ivo's lunch note" });
 const FIXTURES = [
   ROSA,
   fx.member({ userId: ROSA_ID }),
@@ -56,11 +55,8 @@ describe("the Filter sheet's marks", () => {
     await userEvent.click(notes);
     const rosa = await found(() => chipIn("author", "Rosa Delgado"));
     await userEvent.click(rosa);
-    const urgent = await found(() => chipIn("tag", "Urgent"));
-    await userEvent.click(urgent);
     await waitUntil(() => isOn(chipIn("kind", "Notes")), "Notes on");
     await waitUntil(() => isOn(chipIn("author", "Rosa Delgado")), "Rosa on");
-    await waitUntil(() => isOn(chipIn("tag", "Urgent")), "Urgent on");
 
     // Kinds: the row's icon in the row's accent, on and off.
     const otherKind = [
@@ -68,6 +64,7 @@ describe("the Filter sheet's marks", () => {
     ].find((b) => b !== chipIn("kind", "Notes"));
     expect(isOff(otherKind)).toBe(true);
     const onIcon = chipIn("kind", "Notes")?.querySelector("[data-icon-chip]");
+    expect(fill(noteIcon)).not.toBe("rgba(0, 0, 0, 0)");
     expect(fill(onIcon)).toBe(fill(noteIcon));
     expect(otherKind?.querySelector("[data-icon-chip]")).not.toBeNull();
 
@@ -83,6 +80,8 @@ describe("the Filter sheet's marks", () => {
     );
 
     // Tags: each tag's swatch in its color.
+    await userEvent.click(await found(() => chipIn("tag", "Urgent")));
+    await waitUntil(() => isOn(chipIn("tag", "Urgent")), "Urgent on");
     expect(chipIn("tag", "Urgent")?.querySelector<HTMLElement>("[data-tag-swatch]")?.dataset.tagSwatch).toBe(
       "coral",
     );
