@@ -1387,6 +1387,41 @@ describe("symptoms", () => {
     }
   });
 
+  describe("a rating after a comma or 'and' is the symptom's severity (B-2202)", () => {
+    /** Every symptom any reading of the line would log, as name, severity and note. */
+    const symptoms = (line: string) =>
+      parse(line).flatMap((p) =>
+        p.readings
+          .filter((r) => r.kind === "symptom")
+          .map((r) => action(r) as { name: string; severity: number | null; note: string | null })
+          .map((a) => [a.name, a.severity, a.note]),
+      );
+
+    test.each([
+      ["Dizziness, 3 out of 10", "Dizziness", 3],
+      ["tired, 8 out 10", "Tired", 8],
+      ["Swollen fingers, 6 of 10", "Swollen fingers", 6],
+      ["neck pain and I would say 6/10", "Neck pain", 6],
+      ["headache and it's a 7", "Headache", 7],
+      ["neck pain, 5", "Neck pain", 5],
+      ["rt hip pain 6 of 10", "Rt hip pain", 6],
+      ["fatigue 8 out 10", "Fatigue", 8],
+    ])("%s", (line, name, severity) => {
+      expect(parse(line)).toHaveLength(1);
+      expect(top(line).kind).toBe("symptom");
+      expect(symptoms(line)).toEqual([[name, severity, null]]);
+    });
+
+    test("a rating alone, or after a vital or a dose, names no symptom", () => {
+      for (const line of ["3 out of 10", "it's a 7", "I would say 6/10"])
+        expect(symptoms(line), line).toEqual([]);
+      for (const line of ["bp 130/85, 6 out of 10", "gave metformin and it's a 7", "hr 72, 4"]) {
+        expect(symptoms(line), line).toEqual([]);
+        expect(top(line).kind, line).not.toBe("note");
+      }
+    });
+  });
+
   test("a long sentence with a symptom word is a note, with the symptom as an alternative", () => {
     const readings = parse("she said her knee was sore after the long walk to the shops")[0]!.readings;
     expect(readings[0]!.kind).toBe("note");
