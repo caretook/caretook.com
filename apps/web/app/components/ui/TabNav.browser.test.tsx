@@ -4,6 +4,7 @@ import { useNavigate } from "react-router";
 import { afterEach, describe, expect, test } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 
+import { rgba } from "../../../test/contrast";
 import { renderInRouter } from "../../../test/device";
 import { FormTabs, TabNav } from "./index";
 
@@ -203,6 +204,28 @@ describe("TabNav", () => {
   const EIGHT = Array.from({ length: 8 }, (_, i) => `Section ${i + 1}`);
 
   describe.each(KINDS)("$kind's pill", ({ kind, Tabs, bar }) => {
+    test.each(["light", "dark"] as const)(
+      "marks selection with a tint and heavier text in %s",
+      async (theme) => {
+        await renderInRouter(<Tabs names={THREE} />, { url: "/s/1", theme });
+        const style = getComputedStyle(pillIn(bar()));
+        expect(style.borderTopWidth).toBe("0px");
+        expect(rgba(style.backgroundColor)[3]).toBeCloseTo(theme === "light" ? 0.2 : 0.4, 2);
+        expect(getComputedStyle(currentIn(bar())).fontWeight).toBe("600");
+        await userEvent.tab();
+        expect(currentIn(bar()).matches(":focus-visible")).toBe(true);
+        expect(getComputedStyle(currentIn(bar())).outlineStyle).toBe("solid");
+      },
+    );
+
+    test("shows a selection border in forced colors", async () => {
+      await devtools().send("Emulation.setEmulatedMedia", {
+        features: [{ name: "forced-colors", value: "active" }],
+      });
+      await renderInRouter(<Tabs names={THREE} />, { url: "/s/1" });
+      expect(getComputedStyle(pillIn(bar())).borderTopWidth).toBe("2px");
+    });
+
     const expectInset = async () => {
       await settled(bar());
       const p = pillIn(bar()).getBoundingClientRect();
@@ -230,6 +253,14 @@ describe("TabNav", () => {
       // Frozen at its start, the slide stands where the pill was.
       const pill = pillIn(bar());
       expect(getComputedStyle(pill).animationName).toBe("tab-pill");
+      for (const index of [0, 2]) {
+        const label = getComputedStyle(tabAt(index).element());
+        expect(label.transitionProperty).toContain("font-weight");
+        expect(label.transitionDuration.split(",")[0]).toBe(getComputedStyle(pill).animationDuration);
+        expect(
+          label.transitionTimingFunction.startsWith(getComputedStyle(pill).animationTimingFunction),
+        ).toBe(true);
+      }
       const [slide] = pill.getAnimations();
       if (slide) {
         slide.pause();
@@ -266,6 +297,7 @@ describe("TabNav", () => {
       await tap(2);
       const style = getComputedStyle(pillIn(bar()));
       expect(style.animationName).toBe("none");
+      expect(parseFloat(getComputedStyle(currentIn(bar())).transitionDuration)).toBe(0);
       expect(parseFloat(style.transitionDuration)).toBe(0);
       await expectInset();
     });
