@@ -940,6 +940,24 @@ describe("a dose's amount, time and status past a comma", () => {
         [LIS, "given", "1 tablet", "too", yesterday],
       ],
     ],
+    // A dose given when the one before it in its sentence was takes that one's clock on the day carried;
+    // one with its own time keeps its own.
+    [
+      "gave metformin yesterday. Lisinopril too, 6am and acetaminophen too",
+      [
+        [MET, "given", "1 tablet", null, yesterday],
+        [LIS, "given", "1 tablet", "too", "2026-11-18T14:00:00.000Z"],
+        [APAP, "given", "2 tablets", "too", "2026-11-18T14:00:00.000Z"],
+      ],
+    ],
+    [
+      "gave metformin yesterday. Lisinopril too, 6am and acetaminophen too, 7am",
+      [
+        [MET, "given", "1 tablet", null, yesterday],
+        [LIS, "given", "1 tablet", "too", "2026-11-18T14:00:00.000Z"],
+        [APAP, "given", "2 tablets", "too", "2026-11-18T15:00:00.000Z"],
+      ],
+    ],
     // A thousands comma parts no detail: the day still carries.
     [
       "gave lisinopril yesterday. Metformin 1,000 mg too",
