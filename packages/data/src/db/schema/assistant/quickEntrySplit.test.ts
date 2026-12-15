@@ -399,7 +399,7 @@ describe("a full stop, ! or ? ends an entry", () => {
     [
       "Did she eat? Gave metformin",
       [
-        ["note", "Did she eat"],
+        ["note", "Did she eat?"],
         ["dose", "Gave metformin"],
       ],
     ],
@@ -532,4 +532,56 @@ describe("wave 129 review", () => {
       expect(doses("gave lactulose 15ml. she slept")).toEqual([[LAC, "15ml"], ["note"]]);
     });
   });
+
+  test.each([
+    "Is metformin done?",
+    "Was metformin done?",
+    "is the metformin done",
+    "metformin done?",
+    "Has metformin been done?",
+    "Did metformin get done?",
+  ])("%s asks, so it logs no dose", (line) => {
+    expect(parse(line).flatMap((p) => p.readings[0]!.actions.map((a) => a.type))).not.toContain("logDose");
+  });
+
+  test("a Med time named after a day and its part keeps its name", () => {
+    const MORNING = "77777777-7777-4777-8777-777777777777";
+    const passes = [
+      { id: MORNING, name: "Morning", time: "08:00", open: 2 },
+      { id: EVENING, name: "Evening", time: "20:00", open: 0 },
+    ];
+    for (const line of ["gave yesterday evening pass", "gave yesterday evening passes"])
+      expect(action(parse(line, { passes })[0]!.readings[0]!)).toMatchObject({
+        type: "givePass",
+        passId: EVENING,
+      });
+  });
+
+  test("a question's '?' stays with it when a sentence follows", () => {
+    const doses = parse("metformin done? gave lisinopril").flatMap((p) =>
+      p.readings[0]!.actions.flatMap((a) => (a.type === "logDose" ? [a.medicationId] : [])),
+    );
+    expect(doses).toEqual([LIS]);
+  });
+
+  test.each(["metformin done tonight", "metformin done tomorrow"])("%s is a plan, no dose", (line) => {
+    expect(parse(line).flatMap((p) => p.readings[0]!.actions.map((a) => a.type))).not.toContain("logDose");
+  });
+
+  test.each(["Will give metformin. Lisinopril too.", "I'll give metformin. Then lisinopril."])(
+    "%s is a plan: no metformin dose",
+    (line) => {
+      const meds = parse(line).flatMap((p) =>
+        p.readings[0]!.actions.flatMap((a) => (a.type === "logDose" ? [a.medicationId] : [])),
+      );
+      expect(meds).not.toContain(MET);
+    },
+  );
+
+  test.each(["metformin done. Not really.", "metformin done. No.", "Metformin done. Nope"])(
+    "%s takes the dose back",
+    (line) => {
+      expect(parse(line).flatMap((p) => p.readings[0]!.actions.map((a) => a.type))).not.toContain("logDose");
+    },
+  );
 });

@@ -1504,12 +1504,17 @@ const INTENT_LEADS = new Set([
 const INTENT_WORDS = new Set(["gonna", "wanna"]);
 /** Words that say a dose went down only after its name alone: "metformin done", not "metformin refill done". */
 const DONE_WORDS = new Set(["done"]);
+/** Words that open a question ("is metformin done?"), which never says a dose went down. */
+const QUESTION_OPENERS = new Set("is was are were has have had did does do".split(" "));
+/** Whether the words ask rather than tell: a trailing "?" or a question's opening word. */
+const asksQuestion = (tokens: readonly Token[]) =>
+  /\?$/.test(tokens.at(-1)?.raw ?? "") || QUESTION_OPENERS.has(tokens[0]?.w ?? "");
 /** Who a dose was given to that isn't the person cared for: "she gave me…", "gave us…". */
 const GIVEN_TO_WRITER = new Set(["me", "us"]);
 
 /**
  * Whether a giving verb at `verb` doesn't say the dose went down: meant but
- * not done ("was going to give", "gonna give"), given to the writer ("she
+ * not done ("was going to give", "gonna give", "will give", "I'll give"), given to the writer ("she
  * gave me grief over…"), or a "no" between it and the medication ("gave a
  * firm no on…", "gave no…").
  */
@@ -1522,6 +1527,7 @@ const notGiving = (
   const before = tokens[verb - 1]?.w ?? "";
   if (INTENT_WORDS.has(before) || (before === "to" && INTENT_LEADS.has(tokens[verb - 2]?.w ?? "")))
     return true;
+  if ([before, tokens[verb - 2]?.w ?? ""].some((w) => FUTURE_WORDS.has(w) || /['’]ll$/.test(w))) return true;
   if (GIVEN_TO_WRITER.has(tokens[verb + 1]?.w ?? "")) return true;
   const name = free.find((i) => i > verb && names.has(i));
   return name !== undefined && free.some((i) => i > verb && i < name && isNegating(tokens[i]!.w));
@@ -1561,7 +1567,7 @@ const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
       }
     }
     if (DONE_WORDS.has(w) && i === s.free.at(-1)) {
-      if (negationBefore(s.tokens, s.free, i, nameWords) !== undefined) return [];
+      if (negationBefore(s.tokens, s.free, i, nameWords) !== undefined || asksQuestion(s.tokens)) return [];
       status = "given";
       doneOnly = true;
       verbUsed.push(i);
@@ -1617,7 +1623,8 @@ const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
   if (!status && !forced && !sureName) return [];
   // A line that is only a medication's name (and maybe an amount) is a dose too.
   const nameOnly = sureName && nameIdx.every((i) => matches[0]!.used.includes(i) || typedUsed(0).includes(i));
-  if (doneOnly && !nameOnly) return [];
+  // "metformin done tonight" is a plan, not a dose that went down.
+  if (doneOnly && (!nameOnly || futureWarning(s.time.past.at, s.context).length)) return [];
   // Only a carried "given" can be negated, and only over a bare name ("no lisinopril side effects" is a note).
   if (carriedNegation && (!nameOnly || (s.previousDose ?? (forced ? "given" : null)) !== "given")) return [];
   const inherited = carriedNegation ? "skipped" : (status ?? s.previousDose);
@@ -2876,7 +2883,10 @@ const WHOLE_CUES = new Set(["note", "event"]);
 const sentencesOf = (chunk: string, namesMedication?: (rest: string) => boolean): Sentence[] => {
   const sentences: Sentence[] = [];
   const ends = (text: string, end: RegExpExecArray) => endsSentence(text, end, namesMedication);
-  for (const { text, start } of piecesOf(chunk, 0, SENTENCE_END, ends)) {
+  for (const piece of piecesOf(chunk, 0, SENTENCE_END, ends)) {
+    const { start } = piece;
+    // A question keeps its "?" (the words read it as asking: "metformin done? gave lisinopril").
+    const text = chunk.charAt(start + piece.text.length) === "?" ? `${piece.text}?` : piece.text;
     if (!text) continue;
     const cue = kindCue(text)?.kind;
     if (cue === "note" || cue === "event") return [...sentences, sentence(chunk.slice(start).trim(), start)];
@@ -3486,6 +3496,16 @@ const mayJoin = (run: readonly QuickEntryPart[], sentence: Sentence, read: reado
       !saysDose(sentence.chunk) &&
       tokenize(sentence.chunk).length <= DETAIL_WORDS));
 
+/** Whether a sentence only says no ("No.", "Not really.", "Nope"): it logs nothing and opens with a negation. */
+const takesBack = (sentence: Sentence, read: readonly QuickEntryPart[]) => {
+  const tokens = tokenize(sentence.chunk);
+  return (
+    read.every(addsNothing) &&
+    tokens.length <= DETAIL_WORDS &&
+    (isNegating(tokens[0]?.w ?? "") || tokens[0]?.w === "nope")
+  );
+};
+
 /**
  * Whether reading a run with a sentence that logs nothing (`whole`) keeps the
  * run's parts (`run`): as many, logging the same entries in order at the same
@@ -3544,6 +3564,13 @@ export const parseQuickEntry = (text: string, context: QuickEntryContext): Quick
       const read = readChunk(s, context, previousDose);
       const group = groups.at(-1);
       const end = s.at + s.chunk.length;
+      if (group && !group.story && takesBack(s, read.parts)) {
+        // "metformin done. Not really.": a short "no" takes back what the run said; read together.
+        const whole = readAt(group.from, end, group.dose);
+        group.parts = whole.parts;
+        previousDose = whole.dose;
+        continue;
+      }
       if (group && group.parts.every(addsNothing) && read.parts.every(addsNothing)) {
         // A story going on: the sentence before and this one must still read as notes together.
         const last = group.story?.last ?? group.from;

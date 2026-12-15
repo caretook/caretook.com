@@ -559,7 +559,7 @@ const ROUGHLY = new Set(["around", "about", "approximately", "approx", "roughly"
 
 /** Words after a day that keep its part of the day for a Med time's name ("yesterday evening meds"). */
 const PASS_NOUNS = new Set(
-  "meds med medication medications medicine medicines pill pills tablets dose doses round rounds routine".split(
+  "meds med medication medications medicine medicines pill pills tablets dose doses round rounds routine pass passes".split(
     " ",
   ),
 );
