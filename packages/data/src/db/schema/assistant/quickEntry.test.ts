@@ -2848,6 +2848,10 @@ describe("a line that corrects itself", () => {
       [{ medicationId: MET, status: "refused", at: at("2026-11-19T15:15:00Z") }],
     ],
     ["lisinopril wait no metformin", [{ medicationId: MET, status: "given", at: now }]],
+    [
+      "metformin refused yesterday at twenty hundred, correction, twenty two hundred",
+      [{ medicationId: MET, status: "refused", at: at("2026-11-19T06:00:00Z") }],
+    ],
     ["pain 6 at 7am, scratch that, 6am", [{ symptom: "Pain", severity: 6, at: at("2026-11-19T14:00:00Z") }]],
     ["tired 5 make that 6", [{ symptom: "Tired", severity: 6, at: now }]],
     // Manners and a symptom said absent correct nothing.
@@ -2855,7 +2859,27 @@ describe("a line that corrects itself", () => {
     ["pain 4, no appetite", [{ symptom: "Pain", severity: 4, at: now }, { kind: "note" }]],
     // A correction with nothing of its kind before it isn't guessed at: the line is a note.
     ["metformin given, I mean 7/10", [{ kind: "note" }]],
+    // A note's words are its own, a correction in them included.
+    ["pain 3, n: sorry 4", [{ symptom: "Pain", severity: 3, at: now }, { kind: "note" }]],
+    // A todo ends at its comma: what follows is settled.
+    [
+      "todo call the pharmacy, pain 3 no sorry 4",
+      [{ kind: "todo" }, { symptom: "Pain", severity: 4, at: now }],
+    ],
   ])("%s", (line, expected) => {
     expect(entries(line)).toEqual(expected);
+  });
+
+  test("a bare number puts right only an amount's number, never its unit or medication", () => {
+    const dose = (line: string) =>
+      parse(line).map((p) => {
+        const a = action(p.readings[0]!);
+        return a.type === "logDose" ? [a.medicationId, a.amount] : p.readings[0]!.kind;
+      });
+    expect(dose("gave metformin 10 mg, sorry 5")).toEqual([[MET, "5 mg"]]);
+    expect(dose("gave metformin 500mg, sorry 250")).toEqual([[MET, "250mg"]]);
+    expect(dose("gave two metformin, no sorry three")).toEqual([[MET, "three tablets"]]);
+    // Tablets for milligrams is a guess.
+    expect(dose("gave metformin 10 mg, sorry 5 lisinopril")).toEqual(["note"]);
   });
 });
