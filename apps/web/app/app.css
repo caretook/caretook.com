@@ -627,6 +627,7 @@ body:has([data-sheet="overlay"]) [data-toast-region] {
 :root {
   --motion-fast: 120ms;
   --motion: 240ms;
+  --motion-exit: 150ms;
   --motion-ease: cubic-bezier(0.2, 0, 0, 1);
 }
 
@@ -773,6 +774,11 @@ button.btn[aria-disabled="true"]:not(:disabled) {
     &[data-exiting] {
       opacity: 0;
     }
+    /* Closing is quicker than opening, and takes no taps: one reaches what's under it. */
+    &[data-exiting] {
+      transition-duration: var(--motion-exit);
+      pointer-events: none;
+    }
     /* React Aria's inline hiding until the panel is placed: no fade to it. It
        cancels such a fade on reveal, and a close waiting on that one would
        never unmount, leaving an invisible panel that takes taps (B-547). */
@@ -868,7 +874,10 @@ button.btn[aria-disabled="true"]:not(:disabled) {
   [data-sheet="overlay"]:is([data-entering], [data-exiting], [data-closing]) {
     opacity: 0;
   }
-  [data-sheet][data-closing] {
+  [data-sheet="overlay"]:is([data-exiting], [data-closing]) {
+    transition-duration: var(--motion-exit);
+  }
+  [data-sheet]:is([data-exiting], [data-closing]) {
     pointer-events: none;
   }
 }
