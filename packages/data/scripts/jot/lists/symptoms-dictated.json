@@ -292,11 +292,7 @@
           "name": ["Cough", "Coughing"],
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2194"
-      }
+      ]
     },
     {
       "id": "sd-016",
@@ -330,11 +326,7 @@
           "note": "both ankles",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2194"
-      }
+      ]
     },
     {
       "id": "sd-018",
@@ -1943,11 +1935,7 @@
           "name": ["Itching", "Itchy", "Itchiness"],
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2194"
-      }
+      ]
     },
     {
       "id": "sd-100",
@@ -2552,11 +2540,7 @@
             "day": "2026-11-15"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2194"
-      }
+      ]
     },
     {
       "id": "sd-131",
@@ -3103,11 +3087,7 @@
             "at": "12:30"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2194"
-      }
+      ]
     },
     {
       "id": "sd-159",
@@ -4150,11 +4130,7 @@
           "name": ["Constipation", "Constipated"],
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2194"
-      }
+      ]
     },
     {
       "id": "sd-212",
@@ -4698,11 +4674,7 @@
           "name": ["Nausea", "Nauseous"],
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2194"
-      }
+      ]
     },
     {
       "id": "sd-240",
@@ -5253,11 +5225,7 @@
           "name": "Wheezing",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2194"
-      }
+      ]
     },
     {
       "id": "sd-268",
@@ -5846,11 +5814,7 @@
           "note": "right thigh",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2194"
-      }
+      ]
     },
     {
       "id": "sd-298",
@@ -5867,11 +5831,7 @@
             "part": "afternoon"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2194"
-      }
+      ]
     },
     {
       "id": "sd-299",
@@ -6359,11 +6319,7 @@
           "name": "Fever",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2194"
-      }
+      ]
     },
     {
       "id": "sd-324",

@@ -5178,7 +5178,7 @@ const RATING_TALK = new Set([
   ...TELLING,
   ...PROSE_LEADS,
   ...["give", "gave", "goes", "at", "put", "putting", "write", "writing", "im", "reckons", "calling", "yes"],
-  ...["picked", "landed", "on", "her", "him", "his", "number", "they", "we", "called"],
+  ...["picked", "landed", "on", "her", "him", "his", "number", "they", "we", "called", "forth", "back"],
 ]);
 
 /** The severity a piece of only rating talk gives ("shes at a 6", "he told me 7 out of 10"), else none. */
@@ -5244,14 +5244,10 @@ const ratingAfter = (reads: ReadCandidate[], context: QuickEntryContext) => {
     }
     const rating = symptomOf(piece);
     if (rating?.severity == null) continue;
+    // Its name only words of the rating's telling ("Goes", "She reckons", "So im putting"); a misspelt name
+    // ("sweling 6/10") or one with no stem ("shortness of breath at 4/10") is a symptom of its own.
     const name = tokenize(rating.name);
-    if (
-      hasSymptomWord(
-        name,
-        name.map((_, i) => i),
-      )
-    )
-      continue;
+    if (!name.every((t) => RATING_TALK.has(t.w) || RATING_TALK.has(withoutApostrophe(t.w)))) continue;
     if (similarSymptoms(rating.name, context.symptoms ?? []).exact) continue;
     const named = before && symptomOf(before)!;
     if (!before || !named || (named.severity !== null && named.severity !== rating.severity)) continue;
@@ -6092,10 +6088,12 @@ const readChunk = (
   for (const r of prose) if (reads.includes(r)) lifted.add(r);
   const dropped = besideDose(chunk, reads, lifted, context);
   const notes = reads.filter((r) => !r.cued && best(r.part).kind === "note");
+  // Beside a dose too: what tells of the dose has joined its note (`besideDose`).
+  const symptomOf = (r: ReadCandidate) => best(r.part).actions[0]?.type === "logSymptom";
   if (
     rambling &&
-    lifted.size > 0 &&
-    [...lifted].every((r) => best(r.part).actions[0]?.type === "logSymptom") &&
+    [...lifted].some(symptomOf) &&
+    [...lifted].every((r) => symptomOf(r) || doseKey(r) !== null) &&
     !notes.some((r) => CARE_WORDS.test(r.text))
   )
     for (const r of notes) if (!lifted.has(r)) dropped.add(r);
