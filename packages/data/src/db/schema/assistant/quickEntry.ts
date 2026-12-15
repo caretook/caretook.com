@@ -3420,7 +3420,8 @@ const REASON_WORDS = new Set(["for", "because"]);
  * the nearest earlier anchor to the cut must read as that vital, dose, Med
  * time said given (its phrase alone) or rated symptom with no word left for
  * its note and no time, and hold no reason word ("for", "because", "due to"),
- * negation or plan.
+ * negation or plan; nor may the symptom's own words take it back ("pain 6
+ * resolved").
  */
 const symptomAnchors = (tokens: readonly Token[], context: QuickEntryContext, others: readonly number[]) => {
   if (!others.length) return [];
@@ -3482,6 +3483,8 @@ const symptomAnchors = (tokens: readonly Token[], context: QuickEntryContext, ot
     );
     if (reason || between.some((w) => FUTURE_WORDS.has(w) || PHRASE_ENDS.has(w))) continue;
     if (!readsWhole(before, start)) continue;
+    // Its own words may take it back: "pain 6 resolved".
+    if (takenBack(tokens, end, Math.min(tokens.length, ...others.filter((a) => a > start)))) continue;
     cuts.push(start);
     i = end - 1;
   }
@@ -3493,6 +3496,42 @@ const NO_SENTENCE_START = new Set(["i"]);
 
 /** Words saying a symptom was absent, kept with the log before it: "took metformin without Nausea". */
 const ABSENT_WORDS = new Set(["without", "minus", "sans", "free", "deny", "denies", "denied", "denying"]);
+/** Words after a symptom saying it wasn't had: "Nausea none", "Nausea resolved". */
+const DENYING_AFTER = new Set([
+  ...["none", "denied", "denies", "absent", "gone", "resolved", "subsided", "cleared"],
+]);
+/** Words that, after a negation, say a symptom wasn't had: "did not occur", "not present". */
+const NOT_HAD = new Set([
+  ...[
+    "occur",
+    "occurred",
+    "occurring",
+    "happen",
+    "happened",
+    "present",
+    "there",
+    "noted",
+    "seen",
+    "observed",
+  ],
+  ...["return", "returned", "recur", "recurred"],
+]);
+
+/**
+ * Whether a symptom's own words, from `from` to `to`, take it back: "Nausea
+ * did not occur", "Nausea no longer", "Nausea resolved"; not a negation of
+ * something else ("Nausea could not eat").
+ */
+const takenBack = (tokens: readonly Token[], from: number, to: number) => {
+  const word = (k: number) => (k < to ? (tokens[k]?.w ?? "") : "");
+  for (let n = from; n < to; n++) {
+    const w = word(n);
+    if (DENYING_AFTER.has(w) || (w === "no" && word(n + 1) === "longer")) return true;
+    if (isNegating(w) && [1, 2].some((d) => NOT_HAD.has(word(n + d)))) return true;
+  }
+  return false;
+};
+
 /** Words saying a symptom is guarded against, not had: "to prevent Nausea", "against Nausea", "in case of Nausea". */
 const PREVENTING_WORDS = new Set(["prevent", "preventing", "avoid", "avoiding", "against", "stop", "case"]);
 
@@ -3504,7 +3543,8 @@ const PREVENTING_WORDS = new Set(["prevent", "preventing", "avoid", "avoiding", 
  * word, an incident or a catalog name), not after a small or linking word
  * ("for Headache", "no Pain", "without Nausea", "denies Nausea"), nor within
  * three words of a word saying it was absent or guarded against ("without any
- * Nausea", "to prevent Nausea"). The words
+ * Nausea", "to prevent Nausea"), nor where its own words take it back ("Nausea
+ * did not occur", "Nausea resolved"). The words
  * from the nearest earlier anchor in `others` (else the line's start) to it
  * must read as a dose, vital, Med time or symptom, and the words from it to
  * the next anchor as a symptom. Capitalised words just before it the log's
@@ -3558,6 +3598,7 @@ const sentenceSymptomAnchors = (
     if (linking(word(at - 1))) return false;
     const head = reads(before, at);
     if (!head || !LOGS.has(head.type) || (bare && "note" in head && head.note)) return false;
+    if (takenBack(tokens, at + 1, next)) return false;
     return reads(at, next)?.type === "logSymptom";
   };
   const cuts: number[] = [];
