@@ -1,13 +1,14 @@
 import type { QuickEntryContext, QuickEntryReading } from "./quickEntry";
 
 import { describe, expect, test } from "vitest";
-import { parseQuickEntry } from "./quickEntry";
+import { parseQuickEntry, splitQuickEntry } from "./quickEntry";
 
 // When a line splits at its soft separators (comma, "and", "then", "&", "+"):
 // only when every piece reads clearly as its own log. A mixed line lifts its
 // vitals, said doses and passes, symptoms with a severity, cued pieces and
 // asked-for todos out, and keeps the rest together as one note. Semicolons
-// and new lines always split. The clock is fixed in America/Los_Angeles.
+// and new lines always split; a sentence's end does unless the next sentence
+// only adds to it. The clock is fixed in America/Los_Angeles.
 
 const MET = "11111111-1111-4111-8111-111111111111";
 const LIS = "22222222-2222-4222-8222-222222222222";
@@ -349,5 +350,117 @@ describe("a line that opens with an event is one event", () => {
 
   test("a visit with no provider stays a note", () => {
     expect(read("Visited Mom, she was tired")).toEqual([["note", "Visited Mom, she was tired"]]);
+  });
+});
+
+describe("a full stop, ! or ? ends an entry", () => {
+  /** Each dose part's medication, status and time. */
+  const doses = (line: string) =>
+    parse(line).flatMap((p) => {
+      const a = action(p.readings[0]!);
+      return a.type === "logDose" ? [[a.medicationId, a.status, a.occurredAt]] : [];
+    });
+  const now = NOW.toISOString();
+
+  test.each([
+    [
+      "Metformin held. Gave lisinopril",
+      [
+        [MET, "skipped", now],
+        [LIS, "given", now],
+      ],
+    ],
+    [
+      "Lisinopril given at 6am. Metformin given",
+      [
+        [LIS, "given", "2026-11-19T14:00:00.000Z"],
+        [MET, "given", now],
+      ],
+    ],
+    [
+      "Gave metformin! Skipped lisinopril",
+      [
+        [MET, "given", now],
+        [LIS, "skipped", now],
+      ],
+    ],
+  ])("each sentence keeps its own status and time: %s", (line, expected) => {
+    expect(doses(line)).toEqual(expected);
+  });
+
+  test.each([
+    [
+      "pain 4 left knee. Gave acetaminophen",
+      [
+        ["symptom", "pain 4 left knee"],
+        ["dose", "Gave acetaminophen"],
+      ],
+    ],
+    [
+      "Did she eat? Gave metformin",
+      [
+        ["note", "Did she eat"],
+        ["dose", "Gave metformin"],
+      ],
+    ],
+    [
+      "temp 99.1. gave metformin",
+      [
+        ["vital", "temp 99.1"],
+        ["dose", "gave metformin"],
+      ],
+    ],
+    [
+      "Saw Dr. Lee. Gave metformin",
+      [
+        ["event", "Saw Dr. Lee"],
+        ["dose", "Gave metformin"],
+      ],
+    ],
+    [
+      "Gave metformin. She napped after.",
+      [
+        ["dose", "Gave metformin"],
+        ["note", "She napped after."],
+      ],
+    ],
+    [
+      "Gave metformin. Skipped it.",
+      [
+        ["dose", "Gave metformin"],
+        ["note", "Skipped it."],
+      ],
+    ],
+    [
+      "bp 120/80; n: skipped metformin. gave lisinopril",
+      [
+        ["vital", "bp 120/80"],
+        ["note", "skipped metformin. gave lisinopril"],
+      ],
+    ],
+    ["She ate well. Then she napped.", [["note", "She ate well. Then she napped."]]],
+  ])("%s", (line, parts) => {
+    expect(read(line)).toEqual(parts);
+  });
+
+  test.each([
+    "Gave metformin at 6 a.m. with toast",
+    "Mrs. Ruiz took metformin",
+    "Gave approx. 2 acetaminophen",
+    "Gave metformin 2 tabs. with toast",
+    "Called J. Ruiz about the refill",
+    "temp 99.1 at noon",
+  ])("not a sentence's end: %s", (line) => {
+    expect(splitQuickEntry(line)).toEqual([line]);
+  });
+
+  test("a sentence that only adds to the dose before stays with it", () => {
+    const parts = parse("Gave metformin. With toast.");
+    expect(parts).toHaveLength(1);
+    expect(action(parts[0]!.readings[0]!)).toMatchObject({
+      type: "logDose",
+      medicationId: MET,
+      status: "given",
+    });
   });
 });
