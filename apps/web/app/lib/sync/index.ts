@@ -609,7 +609,7 @@ const createSyncStore = (source: Promise<SyncDb>): SyncStore => {
           { signal: controller.signal, throttleMs: 30 },
         );
       },
-      () => undefined,
+      (error: unknown) => console.error("Couldn't open the local database for the sync status", error),
     );
   };
   return {

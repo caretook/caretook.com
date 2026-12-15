@@ -308,8 +308,24 @@ const previewKeyOf = (userId: string, id: string) => JSON.stringify([userId, id]
 /** The preview of `userId`'s document `id` opened before, from memory, or undefined. */
 export const rememberedPreview = (userId: string, id: string) => previews.get(previewKeyOf(userId, id));
 
-/** Hold `bytes` as `userId`'s document `id`'s preview; the oldest go past `PREVIEW_CACHE_MAX`. */
-export const rememberPreview = (userId: string, id: string, bytes: Uint8Array<ArrayBuffer>) => {
+// Bumped by each `forgetDeviceFiles`, so a preview opened across one isn't held after it.
+let previewsGeneration = 0;
+
+/** The previews' generation now: a load notes it as it starts, for `rememberPreview`. */
+export const previewGeneration = () => previewsGeneration;
+
+/**
+ * Hold `bytes` as `userId`'s document `id`'s preview, unless the device's
+ * files were forgotten since `generation` (the load began before a sign-out);
+ * the oldest go past `PREVIEW_CACHE_MAX`.
+ */
+export const rememberPreview = (
+  userId: string,
+  id: string,
+  bytes: Uint8Array<ArrayBuffer>,
+  generation: number,
+) => {
+  if (generation !== previewsGeneration) return;
   const key = previewKeyOf(userId, id);
   previews.delete(key);
   previews.set(key, bytes);
@@ -471,6 +487,7 @@ export const markBegun = (userId: string, id: string, begun: NonNullable<Waiting
  * there's nothing to forget.
  */
 export const forgetDeviceFiles = ({ keepWaiting }: { keepWaiting?: true | { of: string } } = {}) => {
+  previewsGeneration += 1;
   previews.clear();
   if (typeof indexedDB === "undefined") return Promise.resolve();
   wipes.push((userId) => keepWaiting === true || keepWaiting?.of === userId);
