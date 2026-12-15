@@ -2039,11 +2039,27 @@ const givenPastAt = (tokens: readonly Token[], j: number) => {
   return DID_GIVING.has(w(j)) && (w(j - 1) === "did" || (DID_BETWEEN.has(w(j - 1)) && w(j - 2) === "did"));
 };
 
+/** Words that say a giving only may have happened, ought to have or is hoped for: "she might have taken it". */
+const UNSURE_GIVING = new Set([
+  ...["might", "may", "could", "should", "would", "must", "ought", "supposed", "meant", "going"],
+  ...["hope", "hoped", "hoping", "hopefully", "maybe", "perhaps", "probably", "possibly", "if"],
+  ...["mightve", "couldve", "shouldve", "wouldve", "mustve"],
+]);
+/**
+ * Whether the giving at `j` is said as unsure, in its own clause after the refusal's word `from`: "refused
+ * metformin but she might have taken it", "… but hopefully she took it".
+ */
+const unsureGiving = (tokens: readonly Token[], from: number, j: number) => {
+  const turns = tokens.map((t, k) => (k > from && k < j && CLAUSE_TURNS.has(t.w) ? k : from));
+  return tokens.slice(Math.max(from, ...turns) + 1, j).some((t) => UNSURE_GIVING.has(withoutApostrophe(t.w)));
+};
+
 /**
  * A giving verb after `from` that takes back a refusal ("said no to metformin but took it later"): one that
  * says the dose went down, in the past, isn't negated after the refusal's last word `from` ("but didn't take
  * it", "it was not given", "never took it"), gives no reason in its own clause ("because it was given late";
- * one for the refusal before a "but", "then" or "so" doesn't count) and names no other medication after it.
+ * one for the refusal before a "but", "then" or "so" doesn't count), isn't said as unsure ("might have
+ * taken it", "hopefully she took it") and names no other medication after it.
  * The names before it, past any giving said before the refusal, are all one medication's: "lisinopril refused
  * she said no to metformin but took it later" takes back neither refusal ("lactulose given, she said no to
  * metformin but took it later" may). It gives the same dose: a word standing for it beside the verb ("took
@@ -2071,6 +2087,7 @@ const takenAfter = (s: PartState, from: number, names: ReadonlySet<number>) => {
       !notGiving(s.tokens, s.free, j, names) &&
       !s.tokens.slice(Math.max(from + 1, j - 3), j).some((t) => isNegating(t.w)) &&
       !givenInReason(s.tokens, from, j) &&
+      !unsureGiving(s.tokens, from, j) &&
       [...names].every((k) => k < j || nameOf(j).has(w(k))) &&
       (s.tokens.slice(Math.max(0, j - 2), j + 3).some((t) => STANDS_FOR.has(t.w)) ||
         standsBefore(s.tokens, j) ||
