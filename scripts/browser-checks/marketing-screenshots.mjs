@@ -32,8 +32,9 @@
 // timeline filtered to them) are each one page in Edie's Family, as member@ (an
 // owner), once its first item shows. timeline-rows is the timeline as it loads:
 // the Today card collapsed to its line (the run fails unless it shows an
-// overdue count) and member@'s day summaries off; vitals opens the Today card,
-// day summaries as seeded. note-full is a seeded note on its
+// overdue count) and member@'s day summaries off; vitals opens the Today card
+// with member@'s day summaries set to highlights (off is the default now), then
+// back as saved. note-full is a seeded note on its
 // full-screen entry page. The booklet is its weekly dose chart's print preview
 // on a desktop screen (print media: black on white in both themes); quick-entry is Jot's sheet with a line typed, never
 // saved; easy-mode is the timeline as easyhelper@ and members the timeline as
@@ -355,7 +356,7 @@ const prefer = (id, prefs) =>
     `UPDATE "user" SET preferences = coalesce(preferences, '{}'::jsonb) || '${JSON.stringify(prefs)}'::jsonb WHERE id = '${id}'`,
   );
 const setView = (view) => prefer(memberId, { timelineView: view });
-// member@'s day summaries: off, or back to as saved.
+// member@'s day summaries: off, highlights, or back to as saved.
 const savedSummary = psql(`SELECT preferences->>'daySummary' FROM "user" WHERE id = '${memberId}'`);
 const setSummaries = (off) =>
   off || !savedSummary
@@ -363,6 +364,7 @@ const setSummaries = (off) =>
         `UPDATE "user" SET preferences = ${off ? `coalesce(preferences, '{}'::jsonb) || '{"daySummary": "off"}'::jsonb` : `preferences - 'daySummary'`} WHERE id = '${memberId}'`,
       )
     : prefer(memberId, { daySummary: savedSummary });
+const setHighlights = () => prefer(memberId, { daySummary: "highlights" });
 // Soft-deletes the run's own entries (the browser closed first, so no device uploads one after).
 const cleanUp = () => {
   const made = [noteId, eventId, ...caretakerEntries().filter((id) => !entriesBefore.has(id))];
@@ -393,18 +395,22 @@ try {
       .then(() => true)
       .catch(() => false);
 
-    // vitals: the Today card opened (and closed after), day summaries as seeded.
+    // vitals: the Today card opened (and closed after), day summaries on (highlights).
     if (wanted("vitals")) {
+      setHighlights();
       for (const theme of ["light", "dark"]) {
         await scheme(m, theme);
         await m.goto(timeline);
         await waitFor(m, rowsShown, { timeout: 30_000 });
+        // Settings load from the device's copy first, then the server's: wait for the change.
+        await m.locator("main [data-day-summary]").first().waitFor({ timeout: 30_000 });
         const collapsed = (await m.locator(`${TODAY}[data-collapsed]`).count()) > 0;
         if (collapsed) await m.locator("main [data-today-toggle]").click();
         await m.locator('main [data-today-row="vitals"]').first().waitFor({ timeout: 5000 });
         await shoot(m, "vitals", theme);
         if (collapsed) await m.locator("main [data-today-toggle]").click();
       }
+      setSummaries(false);
     }
 
     // timeline-rows: the timeline as it loads, the Today card collapsed to a
