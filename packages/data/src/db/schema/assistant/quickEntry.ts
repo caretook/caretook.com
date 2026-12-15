@@ -5212,6 +5212,34 @@ const takenBackLater = (parts: readonly QuickEntryPart[], context: QuickEntryCon
     }
     const given = j >= 0 ? best(out[j]!).actions[0] : undefined;
     if (given?.type !== "logDose" || given.status !== "given") continue;
+    // Only a plain refusal after a plain giving of the medication puts it right: any other word ("second
+    // dose", "again", "another", "the evening one") may name a dose of its own, so both stay. The giving may
+    // say when.
+    const plain = (text: string, timed: boolean) => {
+      const tokens = tokenize(text.slice(kindCue(text)?.length ?? 0));
+      const time = timed ? findTime(tokens.map((t) => t.w))?.used : undefined;
+      return tokens.every(
+        (t, k) =>
+          time?.has(k) ||
+          ["at", "on"].includes(t.w) ||
+          DONE_WORDS.has(t.w) ||
+          mayTakeBack(t.w) ||
+          REFUSERS.has(t.w) ||
+          OBJECT_LEADS.has(t.w) ||
+          STANDS_FOR.has(t.w) ||
+          matchMedications(context, [t], [0]).some((m) => m.item.id === later.medicationId),
+      );
+    };
+    // The refusal says it in its own words (not a carried state: "Refused metformin, lisinopril"); a note
+    // before it may hold them ("Another metformin refused", "not hungry, gave lisinopril, another lisinopril
+    // refused": the rest of a mixed line is one note at its first piece's place), so both stay.
+    if (
+      !plain(out[i]!.text, false) ||
+      !tokenize(out[i]!.text).some((t) => mayTakeBack(t.w)) ||
+      !plain(out[j]!.text, true) ||
+      out.slice(0, i).some(addsNothing)
+    )
+      continue;
     if (given.occurredAt !== later.occurredAt) {
       const day = (at: string) => localDate(at, context.timeZone);
       if (saysTime(out[i]!.text) || day(given.occurredAt) !== day(later.occurredAt)) continue;
