@@ -424,6 +424,18 @@ describe("two dictated things with nothing between them", () => {
     "gave metformin against Nausea",
     "took metformin Without Nausea",
     "took metformin Without Chest Pain",
+    // Its own words may take it back.
+    "took metformin Nausea did not occur",
+    "took metformin Nausea didn't happen",
+    "took metformin Nausea not present",
+    "took metformin Nausea none",
+    "took metformin Nausea denied",
+    "took metformin Nausea absent",
+    "took metformin Nausea gone",
+    "took metformin Nausea resolved",
+    "gave metformin gave lisinopril Chest Pain no longer",
+    "metformin given lisinopril held Headache 6 did not occur",
+    "took metformin headache 6 resolved",
     // Words after it may take it back.
     "gave tylenol Tingling in the right arm, um, no, the right leg",
   ])("%s logs no symptom", (line) => {
@@ -483,5 +495,11 @@ describe("two dictated things with nothing between them", () => {
     const doses = parse("gave metformin skipped Nausea").filter((p) => p.readings[0]!.kind !== "symptom");
     expect(doses.map((p) => p.text)).toEqual(["gave metformin skipped"]);
     expect(action(doses[0]!.readings[0]!)).toMatchObject({ type: "logDose", medicationId: MET });
+  });
+  test("a symptom whose words hold a negation of their own still cuts", () => {
+    expect(read("took metformin Nausea could not eat")).toEqual([
+      ["dose", "took metformin"],
+      ["symptom", "Nausea could not eat"],
+    ]);
   });
 });
