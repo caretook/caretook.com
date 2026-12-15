@@ -4586,6 +4586,25 @@ const onlyRefuses = (text: string) =>
   );
 
 /**
+ * Whether the piece at `k` gives the bare dose read as given just before it, read together ("metformin, she
+ * refused but took it later"): a given dose of that medication.
+ */
+const givesBefore = (chunk: string, reads: ReadCandidate[], k: number, context: QuickEntryContext) => {
+  const [before, piece] = [reads[k - 1], reads[k]!];
+  const was = before && doseStatusOf(before.part) === "given" && best(before.part).actions[0];
+  if (!was || was.type !== "logDose" || tokenize(before.text).some((t) => Object.hasOwn(DOSE_VERBS, t.w)))
+    return false;
+  const actions = best(parsePart(textOf(chunk, [before, piece], reads), context, before.before).part).actions;
+  const top = actions[0];
+  return (
+    actions.length === 1 &&
+    top?.type === "logDose" &&
+    top.status === "given" &&
+    top.medicationId === was.medicationId
+  );
+};
+
+/**
  * A dose read as given, beside a note piece that takes it back ("metformin, she said no", "she didn't say
  * no to metformin and it was not given", "she didn't take it, the metformin"): read together, a refusal or
  * skip of the same medication stands for both. A dose with its own words for given is taken back only by a
@@ -4614,6 +4633,9 @@ const takeBackBeside = (chunk: string, reads: ReadCandidate[], context: QuickEnt
     const gives = (r: ReadCandidate | undefined) =>
       !!r && best(r.part).kind === "note" && tokenize(r.text).some((t) => DOSE_VERBS[t.w] === "given");
     if (owned && (other === a || !onlyRefuses(b.text) || gives(b) || gives(next))) continue;
+    // A take-back that gives the bare dose before it after all, read with it, is that dose's
+    // ("metformin, she refused but took it later, lisinopril"), not the bare name's after it.
+    if (!owned && other === a && givesBefore(chunk, reads, k, context)) continue;
     const text = textOf(chunk, [a, b], reads);
     // A dose with its own words for given, taken back after it ("gave lisinopril, she said no"): read
     // without them, the dose readings stand; the others are the words as typed.
