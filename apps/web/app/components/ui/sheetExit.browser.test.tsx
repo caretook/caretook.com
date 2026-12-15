@@ -198,7 +198,7 @@ test("a sheet exits in 150 ms and a tap during the exit reaches the button under
   expect(longest(await found(() => overlay()))).toBeCloseTo(0.24, 2);
   await userEvent.keyboard("{Escape}");
   await expect.poll(() => overlay()?.hasAttribute("data-closing")).toBe(true);
-  expect(longest(overlay()!)).toBeCloseTo(0.15, 2);
+  expect(longest(await found(() => overlay()))).toBeCloseTo(0.15, 2);
   const rect = opener.element().getBoundingClientRect();
   expect(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)).toBe(opener.element());
   await expect.poll(overlay).toBeNull();
