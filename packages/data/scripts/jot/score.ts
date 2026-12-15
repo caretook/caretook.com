@@ -460,7 +460,11 @@ export type Pass = "bare" | "fixed" | "random" | "pinned";
 export type ComboKey = { phrases: string[]; separators: string[] };
 export const comboId = ({ phrases }: Pick<ComboKey, "phrases">) => phrases.join(" + ");
 
-/** The smallest part of a combination that fails in some way by itself, down to one phrase. */
+/**
+ * The smallest part of a combination that fails in some way by itself, down
+ * to one phrase; or a phrase sorted as a bug that reads right alone and not
+ * in the combination, whose line is then the combination's.
+ */
 export type Cause = ComboKey & {
   line: string;
   /** What it accounts for of the combination's failure, as the part itself fails. */
@@ -588,6 +592,8 @@ export type Summary = {
   randomProblems: Problem[];
   /** Phrases that read right now and pinned combinations whose joining does: their sorting can go. */
   fixed: { id: string; line: string; item?: string; pinned?: true }[];
+  /** Phrases sorted as a bug that read right alone but not in counted combinations: their sorting stays. */
+  unreached: { id: string; line: string; item: string; lines: number; example: string }[];
   questions: { id: string; line: string; ask: string }[];
 };
 
@@ -714,6 +720,11 @@ export const summarize = (
 ): Summary => {
   const bare = results.filter((r) => r.pass === "bare");
   const random = results.filter((r) => r.pass === "random");
+  /** The failures counted combinations put down to one phrase, by its id. */
+  const failsIn = new Map<string, Cause[]>();
+  for (const { causes } of [...results.filter((r) => r.pass === "fixed"), ...pins])
+    for (const cause of causes ?? [])
+      if (!isJoining(cause)) failsIn.set(comboId(cause), [...(failsIn.get(comboId(cause)) ?? []), cause]);
   return {
     lists: lists.map((list) => {
       const mine = bare.filter((r) => r.list === list.name);
@@ -730,7 +741,9 @@ export const summarize = (
     randomProblems: problemsOf(random, pins),
     fixed: [
       ...bare.flatMap(({ id, line, sorted, differences }) =>
-        sorted?.as === "bug" && !differences.length ? [{ id, line, item: sorted.item }] : [],
+        sorted?.as === "bug" && !differences.length && !failsIn.has(id)
+          ? [{ id, line, item: sorted.item }]
+          : [],
       ),
       ...pins.flatMap(({ id, line, sorted, fixed }) =>
         sorted && sorted.as !== "question" && fixed
@@ -738,6 +751,12 @@ export const summarize = (
           : [],
       ),
     ],
+    unreached: bare.flatMap(({ id, line, sorted, differences }) => {
+      const combined = failsIn.get(id);
+      return sorted?.as === "bug" && !differences.length && combined
+        ? [{ id, line, item: sorted.item, lines: combined.length, example: combined[0]!.line }]
+        : [];
+    }),
     questions: [...bare, ...pins].flatMap(({ id, line, sorted }) =>
       sorted?.as === "question" ? [{ id, line, ask: sorted.ask }] : [],
     ),
