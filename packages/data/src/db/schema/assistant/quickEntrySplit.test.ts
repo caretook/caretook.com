@@ -766,6 +766,16 @@ describe("the day and time carried between sentences", () => {
     expect(entries(line)).toEqual(expected);
   });
 
+  test.each([
+    ["Gave metformin. At 6am.", 0, sixAm],
+    ["gave metformin on Mon. Lisinopril too", 1, monday],
+  ])("%s: the dose's note alternative has its whole text and time", (line, index, at) => {
+    const part = parse(line, withDonepezil)[index]!;
+    const note = part.readings.find((r) => r.kind === "note")!;
+    expect(noteText(note)).toBe(part.text);
+    expect(action(note)).toMatchObject({ occurredAt: at });
+  });
+
   test("'N hundred hours' after a verb a span of time follows is how long, not when", () => {
     const [part] = parse("slept five hundred hours");
     expect(action(part!.readings[0]!)).toMatchObject({ type: "addNote", occurredAt: now });
