@@ -3,7 +3,7 @@ import type { RefObject } from "react";
 import type { Accent } from "./accents";
 
 import { CircleAlert } from "lucide-react";
-import { useLayoutEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { accentClass } from "./accents";
 
 // The one tabs look, shared by `TabNav` (page tabs: links in a nav) and
@@ -133,15 +133,18 @@ const pills = new Map<string, { index: number; from: number; started: number; le
 const HANDOVER = 200;
 
 /**
- * The bar's layout: the current tab kept in view, and its pill slid there from
- * the tab that was current. The places are kept by `label`, not in the
+ * The bar's layout: the current tab kept in view (after paint), and its pill
+ * slid there (before paint) from the tab that was current. The places are kept by `label`, not in the
  * component: a page whose tabs are separate routes (the planner) mounts a new
  * bar on each, mid-slide, and that bar carries the slide on.
  */
 export function useTabBar(bar: RefObject<HTMLElement | null>, index: number, label: string) {
+  // After paint, when layout is done and its reads are cheap.
+  useEffect(() => {
+    keepTabInView(bar.current, index);
+  }, [bar, index, label]);
   useLayoutEffect(() => {
     const el = bar.current;
-    keepTabInView(el, index);
     const now = performance.now();
     const last = pills.get(label);
     const recent = last && now - last.left < HANDOVER ? last : undefined;

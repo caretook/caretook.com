@@ -3,7 +3,6 @@ import type { AvatarChoice } from "@caretook/data/schema";
 import { ORPCError } from "@orpc/client";
 import { NO_AVATAR_CHOICE, readAvatarChoice } from "@caretook/data/schema";
 import { useEffect, useSyncExternalStore } from "react";
-import { useLocation } from "react-router";
 import { NETWORK_ANSWER_MS, withTimeout } from "../auth/sessionRules";
 import { rpc } from "../core/rpc";
 
@@ -16,7 +15,9 @@ import { rpc } from "../core/rpc";
 // strict, and a refusal there drops the whole queued batch. Sends run one at a
 // time, so the server ends on the latest choice. Only a real refusal drops a
 // pending choice; a lost connection, a lost session or a server error keeps it
-// for the next save, navigation or reconnect.
+// for the next save, or for the next time the account's avatar is shown, the
+// device comes back online or the member returns to the tab (`watchMyAvatar`).
+// A navigation asks nothing: the header's menu stays as it is between pages.
 
 const CACHE_PREFIX = "caretook:avatar:";
 const PENDING_PREFIX = "caretook:avatar-pending:";
@@ -163,20 +164,32 @@ const refresh = async (userId: string) => {
     if (readChoiceAt(sentKey(userId))) writeStored(sentKey(userId), answer);
     publish();
   } catch {
-    // Offline or signed out: the next navigation or reconnect asks again.
+    // Offline or signed out: coming back online or to the tab asks again.
     asked.delete(userId);
   }
 };
 
+/**
+ * Send what's pending and read the server's copy now, then again whenever the
+ * device comes back online or the tab becomes visible; returns the undoing.
+ */
+export const watchMyAvatar = (userId: string) => {
+  const retry = () => void refresh(userId);
+  const shown = () => {
+    if (document.visibilityState === "visible") retry();
+  };
+  retry();
+  window.addEventListener("online", retry);
+  document.addEventListener("visibilitychange", shown);
+  return () => {
+    window.removeEventListener("online", retry);
+    document.removeEventListener("visibilitychange", shown);
+  };
+};
+
 /** The member's choice, live: from this device at once, then the server's. */
 export const useMyAvatar = (userId: string): AvatarChoice => {
-  const { key } = useLocation();
-  useEffect(() => {
-    const retry = () => void refresh(userId);
-    retry();
-    window.addEventListener("online", retry);
-    return () => window.removeEventListener("online", retry);
-  }, [userId, key]);
+  useEffect(() => watchMyAvatar(userId), [userId]);
   return useSyncExternalStore(
     subscribe,
     () => snapshot(userId),

@@ -139,6 +139,7 @@ beforeAll(() => {
     "index-reach.mjs",
     "same-code.mjs",
     "changed-files.mjs",
+    "int-bound.mjs",
   ])
     copyFileSync(join(HERE, f), join(root, "scripts/project", f));
 });
@@ -744,6 +745,65 @@ else if (mode !== "--probe") console.log(process.env.STUB_REACH + readFileSync(r
       "exec vitest run --changed base --passWithNoTests --project integration",
     );
     expect(r.err).toMatch(/Not narrowed .*a require\(\) import in x\.ts/);
+  });
+});
+
+describe("check-body.sh bounds the related integration tests, nearest the change first (B-2317)", () => {
+  const LIB = "apps/web/app/lib";
+  const DIFF = `${LIB}/rules.ts,${LIB}/x.int.test.ts`;
+  const RELATED = [
+    "apps/server/a.int.test.ts",
+    `${LIB}/rules.int.test.ts`,
+    `${LIB}/x.int.test.ts`,
+    "apps/server/b.int.test.ts",
+  ].join();
+  const integration = (r) => runs(r).filter((c) => c.includes("--project integration"));
+
+  it("a quick check past the bound runs the changed test and the nearest by name, and names the rest", () => {
+    const r = body(["quick", "base"], "", {
+      STUB_DIFF: DIFF,
+      STUB_RELATED: RELATED,
+      CARETOOK_CHECK_INT_BOUND: "2",
+    });
+    expect(r.status).toBe(0);
+    expect(integration(r)).toEqual([
+      `exec vitest run --project integration ${LIB}/x.int.test.ts ${LIB}/rules.int.test.ts`,
+    ]);
+    expect(r.out).toMatch(/relates 4 integration tests, past the bound of 2 .*runs 2 of them/);
+    expect(r.out).toMatch(
+      /leaves these 2 to the landing's CI tier:\n {2}apps\/server\/a\.int\.test\.ts\n {2}apps\/server\/b\.int\.test\.ts\n/,
+    );
+  });
+
+  it("a slice check past the bound runs the kept ones with its own files, in one run", () => {
+    const r = body(["slice", "base"], "", {
+      STUB_DIFF: DIFF,
+      STUB_RELATED: RELATED,
+      CARETOOK_CHECK_INT_BOUND: "2",
+    });
+    expect(r.status).toBe(0);
+    expect(integration(r)).toEqual([
+      `exec vitest run --project integration ${LIB}/x.int.test.ts ${LIB}/rules.int.test.ts`,
+    ]);
+    expect(r.out).toMatch(/leaves these 2/);
+  });
+
+  it("never drops a changed test file, even past a bound of 0", () => {
+    const r = body(["quick", "base"], "", {
+      STUB_DIFF: DIFF,
+      STUB_RELATED: RELATED,
+      CARETOOK_CHECK_INT_BOUND: "0",
+    });
+    expect(integration(r)).toEqual([`exec vitest run --project integration ${LIB}/x.int.test.ts`]);
+    expect(r.out).toMatch(/leaves these 3/);
+  });
+
+  it("within the bound, the check runs as it did and says nothing of it", () => {
+    const r = body(["quick", "base"], "", { STUB_DIFF: DIFF, STUB_RELATED: RELATED });
+    expect(integration(r)).toEqual([
+      "exec vitest run --changed base --passWithNoTests --project integration",
+    ]);
+    expect(r.out).not.toMatch(/past the bound/);
   });
 });
 

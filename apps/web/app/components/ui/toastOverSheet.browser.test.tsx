@@ -295,6 +295,10 @@ describe("a toast over a sheet", () => {
     async (bar) => {
       await open("full", "open", { lines: 60, bar });
       const el = await found(panel);
+      // The end room is written by the stack's resize observer, a frame after the toast shows.
+      await expect
+        .poll(() => parseFloat(document.documentElement.style.getPropertyValue("--toast-height")))
+        .toBeGreaterThan(0);
       el.scrollTop = el.scrollHeight;
       const last = sheet().getByRole("button", { name: "Delete" }).element().getBoundingClientRect();
       const box = (await found(() => document.querySelector("[data-toast]"))).getBoundingClientRect();

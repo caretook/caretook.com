@@ -1,7 +1,12 @@
 import type { FunctionComponent } from "react";
 
+import { Link } from "react-router";
 import { afterAll, describe, expect, test } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { saveMyAvatar } from "~/lib/app-shell/myAvatar";
+import { appUrls } from "~/lib/app-shell/appUrls";
 import { useLiveQuery, useSyncState } from "~/lib/sync";
+import { apiCalls } from "../../../../test/api";
 import { renderWithDevice } from "../../../../test/device";
 import { TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../../test/fixtures";
 import { OfflineBanner } from "./OfflineBanner";
@@ -13,7 +18,8 @@ import { UserMenu } from "./UserMenu";
 // the /app frame gives, and renders itself on every write to the entries (a
 // live query), as the frame does on a page's write steps. Each is counted
 // at its own render, through a counting wrapper put in its `memo` (and
-// taken out after). In the real frame (`route.tsx`) a local write renders
+// taken out after). A link moves between two pages under the stand-in, as
+// the frame stays across a navigation. In the real frame (`route.tsx`) a local write renders
 // none of the frame itself (its live queries answer the same rows).
 
 const renders = { sync: 0, banner: 0, menu: 0 };
@@ -53,12 +59,18 @@ function Frame() {
       <SyncIndicator />
       <OfflineBanner />
       <UserMenu user={user} easy={null} severalGroups={false} />
+      <Link to={appUrls.search(TEST_GROUP.id)}>Fictional next page</Link>
     </>
   );
 }
 
-const open = async (connected: boolean) => {
-  const d = await renderWithDevice({ element: <Frame />, connected });
+const open = async (connected: boolean, api?: Record<string, (input: unknown) => unknown>) => {
+  const d = await renderWithDevice({
+    element: <Frame />,
+    url: appUrls.timeline(TEST_GROUP.id),
+    connected,
+    api,
+  });
   // A Jot-style local write: a note on the timeline, queued for upload.
   const write = async (n: number) => {
     await d.db.powersync.execute(
@@ -90,5 +102,33 @@ describe("the frame's sync dot, offline banner and account menu", () => {
     await write(2);
     await expect.poll(() => renders.sync).toBe(2);
     expect(renders).toMatchObject({ banner: 0, menu: 0 });
+  });
+});
+
+describe("the account menu across a navigation", () => {
+  /** A server error, as the API sends one: the choice stays pending. */
+  const serverError = () =>
+    Response.json(
+      { json: { defined: false, code: "INTERNAL_SERVER_ERROR", status: 500, message: "Fictional outage" } },
+      { status: 500 },
+    );
+  const avatar = () => document.querySelector("[data-avatar-color]");
+
+  test("renders it 0 times and sends nothing; the avatar still follows the member's choice", async () => {
+    const calls = apiCalls();
+    const { d } = await open(true, calls.record({ "me.setAvatar": serverError }));
+    expect(await saveMyAvatar(TEST_USER.id, { color: "jade", icon: null })).toBe("pending");
+    await expect.poll(() => avatar()?.getAttribute("data-avatar-color")).toBe("jade");
+    await d.settle();
+    renders.menu = 0;
+
+    await userEvent.click(page.getByRole("link", { name: "Fictional next page" }));
+    await expect.poll(() => d.location()).toBe(appUrls.search(TEST_GROUP.id));
+    await d.settle();
+    expect(renders.menu).toBe(0);
+    expect(calls.of("me.setAvatar")).toHaveLength(1);
+
+    await saveMyAvatar(TEST_USER.id, { color: "rose", icon: null });
+    await expect.poll(() => avatar()?.getAttribute("data-avatar-color")).toBe("rose");
   });
 });

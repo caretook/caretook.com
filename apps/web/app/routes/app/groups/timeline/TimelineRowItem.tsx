@@ -150,7 +150,7 @@ function RowItem({
   );
 }
 
-/** Two props the same: the same value, or objects (an entry the list read again) with the same contents. */
+/** Two list props the same: the same value, or arrays (rebuilt per row) with the same contents. */
 const sameValue = (a: unknown, b: unknown) =>
   Object.is(a, b) ||
   (typeof a === "object" &&
@@ -159,13 +159,17 @@ const sameValue = (a: unknown, b: unknown) =>
     b !== null &&
     JSON.stringify(a) === JSON.stringify(b));
 
+/** Props rebuilt for every row when their tables change, compared by what they hold. */
+const BY_CONTENT = new Set<keyof RowItemProps>(["tags", "providers"]);
+
 /**
- * Whether a row's props show the same: the list reads its entries, tags and
- * providers again on every change to their tables, as new objects, so they
- * are compared by what they hold.
+ * Whether a row's props show the same: the entry by identity (the list keeps
+ * an entry's object while it is unchanged), the tag and provider lists by
+ * what they hold, the rest as they are.
  */
 export const sameRowProps = (before: RowItemProps, after: RowItemProps) =>
-  (Object.keys(after) as (keyof RowItemProps)[]).every((key) => sameValue(before[key], after[key])) &&
-  Object.keys(before).length === Object.keys(after).length;
+  (Object.keys(after) as (keyof RowItemProps)[]).every((key) =>
+    BY_CONTENT.has(key) ? sameValue(before[key], after[key]) : Object.is(before[key], after[key]),
+  ) && Object.keys(before).length === Object.keys(after).length;
 
 export const TimelineRowItem = memo(RowItem, sameRowProps);

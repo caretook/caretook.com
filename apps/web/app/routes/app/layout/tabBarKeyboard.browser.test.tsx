@@ -3,6 +3,9 @@ import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { createRoutesStub, useLocation } from "react-router";
 import { TEST_GROUP } from "../../../../test/fixtures";
+import { TabNav } from "~/components/ui";
+import { renderInRouter } from "../../../../test/device";
+import { useLayoutEffect } from "react";
 import { useKeyboardOpen } from "~/lib/app-shell/keyboard";
 import { JOT } from "~/components/quick-entry/quickEntryCopy";
 import { TabBar } from "./SectionNav";
@@ -88,6 +91,25 @@ describe("useKeyboardOpen", () => {
     await expect.poll(keyboard).toBe("closed");
   });
 
+  test("a fine pointer reads no viewport height on focus, and the hook stays closed", async () => {
+    fakePhone({ coarse: false });
+    let reads = 0;
+    Object.defineProperty(viewport, "height", {
+      configurable: true,
+      get: () => {
+        // Only the hook's reads count (React Aria reads the height on focus too).
+        if (new Error().stack?.includes("/app-shell/keyboard")) reads += 1;
+        return FULL;
+      },
+    });
+    await render(<Probe />);
+    const mounted = reads;
+    await userEvent.click(page.getByRole("textbox", { name: "Note" }));
+    await userEvent.click(page.getByRole("button", { name: "Elsewhere" }));
+    expect(reads).toBe(mounted);
+    expect(keyboard()).toBe("closed");
+  });
+
   test("a checkbox never counts (a fine pointer is keyboard.test.ts)", async () => {
     fakePhone();
     await render(<Probe />);
@@ -150,5 +172,52 @@ describe("the tab bar", () => {
     await expect.poll(() => bar()?.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight);
     await expect.element(page.getByRole("navigation", { name: "Group sections" })).toBeVisible();
     await expect.element(page.getByRole("button", { name: JOT, exact: true })).toBeVisible();
+  });
+});
+
+describe("the tab bar's scroll into view", () => {
+  test("a tab out of a narrow strip's view scrolls in after paint, and mounting reads no layout before it", async () => {
+    const names = ["scrollWidth", "clientWidth", "offsetLeft", "offsetWidth"] as const;
+    const reads = { before: 0, after: 0 };
+    let painted = false;
+    const spies = names.map((name) => {
+      const proto = [HTMLElement.prototype, Element.prototype].find((p) =>
+        Object.getOwnPropertyDescriptor(p, name),
+      )!;
+      const own = Object.getOwnPropertyDescriptor(proto, name)!;
+      Object.defineProperty(proto, name, {
+        configurable: true,
+        get(this: HTMLElement) {
+          if (this.closest("nav[aria-label='Strip tabs']")) reads[painted ? "after" : "before"] += 1;
+          return own.get!.call(this) as number;
+        },
+      });
+      return () => Object.defineProperty(proto, name, own);
+    });
+    function AfterBar() {
+      // Runs in the commit, after the bar's own layout effect: later reads are passive effects.
+      useLayoutEffect(() => {
+        painted = true;
+      }, []);
+      return null;
+    }
+    try {
+      const tabs = ["One", "Two", "Three", "Four", "Five", "Six"].map((label) => ({
+        label: label + " tab long enough",
+        to: "/t/" + label,
+      }));
+      await renderInRouter(
+        <div style={{ width: 200 }}>
+          <TabNav label="Strip tabs" tabs={tabs} />
+          <AfterBar />
+        </div>,
+        { url: "/t/Six" },
+      );
+      expect(reads.before).toBe(0);
+      const strip = document.querySelector<HTMLElement>("nav[aria-label='Strip tabs']")!;
+      await expect.poll(() => strip.scrollLeft).toBeGreaterThan(0);
+    } finally {
+      spies.forEach((undo) => undo());
+    }
   });
 });
