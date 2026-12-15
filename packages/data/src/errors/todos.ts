@@ -37,15 +37,15 @@ export const TODOS_ERRORS = {
   },
   "todoService:badParent": {
     message:
-      "A subtask's parent must be a live todo in this care group that doesn't repeat, at most 3 levels deep",
+      "A step must belong to a live todo in this care group that doesn't repeat, at most 3 levels deep",
     statusCode: 400,
   },
   "todoService:repeatWithSubtasks": {
-    message: "A subtask, or a todo with subtasks, can't repeat",
+    message: "A step, or a todo with steps, can't repeat",
     statusCode: 400,
   },
   "todoService:openSubtasks": {
-    message: "This todo is done when its subtasks are. Tick those first.",
+    message: "This todo is done when its steps are. Tick those first.",
     statusCode: 409,
   },
   "todoService:taken": {

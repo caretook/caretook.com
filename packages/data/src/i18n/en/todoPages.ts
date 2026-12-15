@@ -70,10 +70,10 @@ export const todoPages = defineNamespace("todoPages", {
     status: {
       title: "Status",
       // `count` is how many subtasks it has.
-      waiting_one: "{{done}} of {{count}} subtasks done. It's done when they are.",
-      waiting_other: "{{done}} of {{count}} subtasks done. It's done when they are.",
+      waiting_one: "{{done}} of {{count}} steps done. It's done when they are.",
+      waiting_other: "{{done}} of {{count}} steps done. It's done when they are.",
     },
-    subtasks: "Subtasks",
+    subtasks: "Steps",
     notes: {
       title: "Notes",
       writer: "Shared with the care group: what the pharmacy said, numbers, what's left to do.",

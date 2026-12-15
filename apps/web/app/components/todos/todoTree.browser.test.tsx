@@ -103,16 +103,16 @@ describe("the todo tree", () => {
     await show({ adding: true });
     await expect.element(rowOf(MOVE)).toBeVisible();
     expect(addButtons()).toHaveLength(0);
-    expect(await menuItems("Pack the kitchen")).toContain("Add subtask");
+    expect(await menuItems("Pack the kitchen")).toContain("Add step");
     // The third level is the deepest: no subtask goes under it.
-    expect(await menuItems("Buy packing tape")).not.toContain("Add subtask");
+    expect(await menuItems("Buy packing tape")).not.toContain("Add step");
   });
 
   test("with adding, a context row gets no ⋯", async () => {
     await show({ adding: true, matches: (t) => t.id === PACK });
     await expect.element(rowOf(PACK)).toBeVisible();
     expect(rowOf(MOVE).element().querySelector("[data-todo-menu]")).toBeNull();
-    expect(await menuItems("Pack the kitchen")).toContain("Add subtask");
+    expect(await menuItems("Pack the kitchen")).toContain("Add step");
   });
 
   test("with adding, a viewer gets no quick add and no ⋯", async () => {

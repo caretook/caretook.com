@@ -260,7 +260,7 @@ describe("todoService: the rollup and the cascading delete", () => {
       expect(codeOf(await todoService.complete(who.ctx, top.id))).toBe("todoService:openSubtasks");
     expect(await stateOf(u.owner.ctx, top.id)).toMatchObject({ done: false });
 
-    // Its subtasks done, the parent stays open; a hand tick goes through.
+    // Its steps done, the parent stays open; a hand tick goes through.
     ok(await todoService.complete(u.caretaker.ctx, open.id));
     expect(await stateOf(u.owner.ctx, top.id)).toMatchObject({ done: false });
     ok(await todoService.complete(u.viewer.ctx, top.id));

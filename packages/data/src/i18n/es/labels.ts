@@ -309,7 +309,7 @@ export default {
       show: "Mostrar",
       author: "Por",
       assignee: "Asignada a",
-      subtasks: "Subtareas",
+      subtasks: "Pasos",
       others: "También activos",
     },
     filterAny: {

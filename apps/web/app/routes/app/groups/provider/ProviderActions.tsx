@@ -72,7 +72,7 @@ export function ProviderActions({
           className="shrink-0"
           data-provider-actions=""
         >
-          <Ellipsis className="size-4" aria-hidden="true" />
+          <Ellipsis className="size-5" aria-hidden="true" />
         </Menu>
       )}
       {manage.sheet}
