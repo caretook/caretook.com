@@ -62,13 +62,17 @@ export function FileNotice({
 /**
  * Focus on the row itself: its open link, never another link on it (a
  * viewer's row starts with the kind icon's filter link); with none, the row,
- * made focusable for it.
+ * made focusable for it until it loses focus.
  */
 const focusRow = (row: HTMLElement | null) => {
   const open = row?.querySelector<HTMLElement>(":scope > [data-entry-open]");
   if (open) return open.focus({ preventScroll: true });
-  row?.setAttribute("tabindex", "-1");
-  row?.focus({ preventScroll: true });
+  if (!row) return;
+  if (!row.hasAttribute("tabindex")) {
+    row.setAttribute("tabindex", "-1");
+    row.addEventListener("blur", () => row.removeAttribute("tabindex"), { once: true });
+  }
+  row.focus({ preventScroll: true });
 };
 
 /**
@@ -81,10 +85,11 @@ const focusRow = (row: HTMLElement | null) => {
  * notice's id on each press.
  */
 export function usePressedFocus(busy: ReadonlyMap<string, boolean> | undefined, hook: string) {
-  const pressed = useRef<{ id: string; row: HTMLElement | null } | null>(null);
+  // `handed`: focus was given back to the notice once; found off it later, it was moved away.
+  const pressed = useRef<{ id: string; row: HTMLElement | null; handed: boolean } | null>(null);
   const press = (id: string, e: MouseEvent<HTMLElement>) => {
     const had = document.activeElement === e.currentTarget;
-    pressed.current = had ? { id, row: e.currentTarget.closest("li") } : null;
+    pressed.current = had ? { id, row: e.currentTarget.closest("li"), handed: false } : null;
   };
   useLayoutEffect(() => {
     const was = pressed.current;
@@ -98,8 +103,13 @@ export function usePressedFocus(busy: ReadonlyMap<string, boolean> | undefined, 
       if (!notice?.contains(active)) pressed.current = null;
       return;
     }
-    // Still there: its first button, the press kept so that its going later still hands focus to the row.
-    if (notice) return void notice.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
+    if (notice) {
+      // Given back before and now on the page: moved there, so it stays.
+      if (was.handed) return void (pressed.current = null);
+      // Still there: its first button, the press kept so that its going later still hands focus to the row.
+      was.handed = true;
+      return void notice.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
+    }
     pressed.current = null;
     focusRow(was.row);
   }, [busy, hook]);

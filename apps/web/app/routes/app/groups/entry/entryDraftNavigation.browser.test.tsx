@@ -685,6 +685,12 @@ describe("a change made while the draft's first save is held", () => {
     await expect.poll(() => TITLE()?.value).toBe(HELD.title);
   });
 
+  test("a title cleared: the kind's own", async () => {
+    const made = await saving();
+    await title("");
+    expect(await released(made)).toMatchObject({ title: "Event" });
+  });
+
   test("a place typed and emptied again: none, and no more written", async () => {
     const made = await saving();
     await place(HELD.place);
@@ -806,6 +812,12 @@ describe("a change made while the draft's first save is held", () => {
   });
 
   describe("with a provider on the draft", () => {
+    test("its opening title typed back: that title", async () => {
+      const made = await saving(jot, "Checkup");
+      await title("Dr. Elena Alvarez");
+      expect(await released(made)).toMatchObject({ title: "Dr. Elena Alvarez" });
+    });
+
     test("while its row is written", async () => {
       const made = await saving(jot, "Checkup");
       await place(HELD.place);
