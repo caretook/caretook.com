@@ -1,6 +1,6 @@
-import type { DoseStatus } from "../medications/medication";
+import type { DoseStatus } from "../../db/schema/medications/medication";
 
-import { spelledNumber } from "../../../domain/assistant/quickEntryNumberWords";
+import { spelledNumber } from "./quickEntryNumberWords";
 
 // Everyday wordings for a dose that need a medication named beside them: "had her metformin", "the
 // latanoprost drops are in", "please record a dose of donepezil". Unlike the dose verbs ("gave", "took"),
@@ -57,7 +57,20 @@ const ONE_DOSE = new Set(["a", "one"]);
 const THAT_WAS: readonly (readonly string[])[] = [["that", "was"], ["that's"], ["thats"]];
 
 /** Words that may stand between a wording and the medication after it: whose it is and how much. */
-const DETERMINERS = new Set(["her", "his", "the", "a", "an", "my", "their", "your", "our", "this", "that", "some"]);
+const DETERMINERS = new Set([
+  "her",
+  "his",
+  "the",
+  "a",
+  "an",
+  "my",
+  "their",
+  "your",
+  "our",
+  "this",
+  "that",
+  "some",
+]);
 const AMOUNT_WORDS = new Set(["half", "of", "x", "single", "whole", "full", "usual", "and"]);
 const UNITS =
   /^(tablets?|tabs?|capsules?|caps?|pills?|mg|mcg|g|ml|mls|mils|cc|milligrams?|micrograms?|grams?|millilit(?:er|re)s?|units?|puffs?|drops?|gtts?|patch(es)?|sprays?|teaspoons?|tsp|tablespoons?|tbsp|sachets?|doses?)$/;

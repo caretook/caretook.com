@@ -2,7 +2,7 @@ import type { QuickEntryContext } from "./quickEntry";
 
 import { describe, expect, test } from "vitest";
 import { parseQuickEntry } from "./quickEntry";
-import { doseWording } from "./quickEntryDoseWords";
+import { doseWording } from "../../../domain/assistant/quickEntryDoseWords";
 
 // Everyday dose wordings ("had", "got", "is in", "record a dose of", …), read only beside a known
 // medication. The cast is made up. The clock is Thursday, Nov 19, 2026, 15:20 in Los Angeles.

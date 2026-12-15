@@ -19,7 +19,7 @@ import { findVocabulary, vocabularyWord } from "../../../domain/assistant/quickE
 import { fieldsFor, isOverCut, truncate } from "../../../domain/assistant/quickEntryFields";
 import { readRepeat } from "../../../domain/assistant/quickEntryRepeat";
 import { keepsNewItemLine, readNewItem } from "./quickEntryNewItem";
-import { doseWording } from "./quickEntryDoseWords";
+import { doseWording } from "../../../domain/assistant/quickEntryDoseWords";
 import { IMPLYING_UNITS, UNIT_WORDS, VITAL_WORDS } from "../../../domain/assistant/quickEntryVitalWords";
 import { spelledNumber } from "../../../domain/assistant/quickEntryNumberWords";
 import { settleCorrections } from "../../../domain/assistant/quickEntryCorrection";
