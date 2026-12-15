@@ -1137,12 +1137,23 @@ describe("a refusal and a given said of one dose settle by what was said last", 
     ["She said no to metformin because of nausea but took it later", [[MET, "given"]]],
     ["refused metformin due to nausea but took it later", [[MET, "given"]]],
     ["declined metformin since she felt sick, then took it", [[MET, "given"]]],
+    // A passive giving, with helpers and when between: "it has been given", "it was eventually given".
+    ["She said no to metformin but it has been given", [[MET, "given"]]],
+    ["She said no to metformin but it was eventually given", [[MET, "given"]]],
+    ["She said no to metformin but it has now been given", [[MET, "given"]]],
+    ["she declined metformin but it was finally given", [[MET, "given"]]],
     // A giving inside a reason or condition, taken elsewhere or not yet done gives nothing.
     ["held metformin because it was given late", [[MET, "skipped"]]],
     ["refused metformin but took it back to the pharmacy", [[MET, "refused"]]],
     ["refused metformin, try to give it later", [[MET, "refused"], ["note"]]],
     // Still refused when the giving is negated.
     ["she refused metformin and it was not given", [[MET, "refused"], ["note"]]],
+    ["She said no to metformin but it has never been given", [[MET, "refused"]]],
+    ["She said no to metformin but it has not been given", [[MET, "refused"]]],
+    ["She said no to metformin but it was eventually not given", [[MET, "refused"]]],
+    ["She said no to metformin but it should have been given", [[MET, "refused"]]],
+    ["She said no to metformin but it was supposed to be given", [[MET, "refused"]]],
+    ["She said no to metformin but it was eventually given back", [[MET, "refused"]]],
     // A giving after one medication's refusal takes back no other's said before it.
     ["lisinopril refused she said no to metformin but took it later", [[LIS, "refused"]]],
     ["skipped lisinopril she said no to metformin but took it later", [[LIS, "skipped"]]],
@@ -1154,6 +1165,7 @@ describe("a refusal and a given said of one dose settle by what was said last", 
     ["lisinopril she said no to metformin but took it later", [[LIS, "refused"]]],
     ["lisinopril she didn't want metformin but took it later", [[LIS, "refused"]]],
     ["lisinopril refused metformin but took it later", [[LIS, "refused"]]],
+    ["lisinopril refused she said no to metformin but it has been given", [[LIS, "refused"]]],
     // Its own refusal said again still takes back.
     ["metformin refused she said no to metformin but took it later", [[MET, "given"]]],
     // A dose given before the refusal stays given.

@@ -1942,6 +1942,21 @@ const GIVEN_PAST = new Set(["gave", "given", "took", "taken", "administered"]);
 const REASON_LEADS = new Set(["because", "since", "as", "if", "unless", "until", "cause", "cuz"]);
 /** Words turning to a new clause, past a reason for the refusal: "said no because of nausea but took it later". */
 const CLAUSE_TURNS = new Set(["but", "then", "so"]);
+/**
+ * Words that may stand between a word standing for the dose and its giving verb, besides the two before it:
+ * helpers and when ("it has been given", "it was eventually given"). A negation or a modal is not one ("it has
+ * never been given", "it should have been given").
+ */
+const GIVEN_BETWEEN = new Set([
+  ...["was", "were", "is", "has", "have", "had", "been", "got", "gets"],
+  ...["eventually", "finally", "later", "then", "actually", "ultimately", "now", "already", "still"],
+]);
+/** Whether a word standing for the dose comes before the giving verb at `j`, past only `GIVEN_BETWEEN`. */
+const standsBefore = (tokens: readonly Token[], j: number) => {
+  let k = j - 1;
+  while (k >= 0 && GIVEN_BETWEEN.has(tokens[k]!.w)) k--;
+  return STANDS_FOR.has(tokens[k]?.w ?? "");
+};
 /** Words after "took it" that take it somewhere else: "took it back to the pharmacy". */
 const TAKEN_AWAY = new Set(["back", "away", "off", "out", "apart"]);
 
@@ -1963,7 +1978,7 @@ const givenInReason = (tokens: readonly Token[], from: number, j: number) => {
  * The names before it, past any giving said before the refusal, are all one medication's: "lisinopril refused
  * she said no to metformin but took it later" takes back neither refusal ("lactulose given, she said no to
  * metformin but took it later" may). It gives the same dose: a word standing for it beside the verb ("took
- * it", "it was given"), or its name again; not "gave his tiredness a seven", "took one of the Lasix tablets",
+ * it", "it was given", "it has eventually been given"), or its name again; not "gave his tiredness a seven", "took one of the Lasix tablets",
  * "took it back".
  * Its index, else undefined.
  */
@@ -1989,6 +2004,7 @@ const takenAfter = (s: PartState, from: number, names: ReadonlySet<number>) => {
       !givenInReason(s.tokens, from, j) &&
       [...names].every((k) => k < j || nameOf(j).has(w(k))) &&
       (s.tokens.slice(Math.max(0, j - 2), j + 3).some((t) => STANDS_FOR.has(t.w)) ||
+        standsBefore(s.tokens, j) ||
         [...names].some((k) => k > j)) &&
       !TAKEN_AWAY.has(w(j + 1)) &&
       !(STANDS_FOR.has(w(j + 1)) && TAKEN_AWAY.has(w(j + 2))),
