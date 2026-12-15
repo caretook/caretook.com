@@ -1960,14 +1960,68 @@ const standsBefore = (tokens: readonly Token[], j: number) => {
 /** Words after "took it" that take it somewhere else: "took it back to the pharmacy". */
 const TAKEN_AWAY = new Set(["back", "away", "off", "out", "apart"]);
 
+/** Words opening a clause about when: "held metformin after it was given at 6am" gives nothing. */
+const TIME_LEADS = new Set([
+  "after",
+  "once",
+  "when",
+  "whenever",
+  "while",
+  "before",
+  "following",
+  "upon",
+  "till",
+]);
+/** Words before "while" that make it a stretch of time, not a clause: "after a while she took it". */
+const WHILE_NOUN = new Set(["a", "little", "short"]);
+/** Who a clause may be about: "once she calmed down she took it". */
+const CLAUSE_PEOPLE = new Set([...CLAUSE_SUBJECTS, "mom", "dad", "patient", "pt", "client"]);
+/** Who or what a clause may be about: "after lunch she took it", "after lunch it was given". */
+const CLAUSE_STARTS = new Set([...CLAUSE_PEOPLE, ...STANDS_FOR]);
+/** Words for a meal or a stretch of time a time word may open: "but after lunch took it". */
+const TIME_PHRASE = new Set([
+  ...FILLER,
+  ...OTHER_OBJECTS,
+  ...["while", "bit", "hour", "hours", "minute", "minutes", "few", "some", "time", "noon", "bed", "bedtime"],
+  ...["morning", "afternoon", "evening", "night", "coaxing", "encouragement"],
+]);
+/** Words that report a giving rather than tell it: "held metformin after she said she took it". */
+const REPORTING = new Set([...SAYING, "told", "tells", "thought", "think", "heard", "claimed", "claims"]);
+
 /**
- * Whether a reason or condition opens before the giving verb at `j` in its own clause, after the last turn
- * past the refusal's word `from`: "held metformin because it was given late"; not "said no to metformin
- * because of nausea but took it later".
+ * Whether a time word at `t` opens a clause holding the giving verb at `j`, said before the refusal's turn
+ * back: "after it was given", "once given", "after the dose was given", "when mom gave it". Not when only a
+ * meal or a stretch of time comes between ("after lunch took it"), who or what the giving is about follows
+ * past one ("after lunch she took it", "after dinner it was given"), or one person's own clause ends before
+ * them again ("once she calmed down she took it"; not "after she said she took it").
+ */
+const timeClauseHolds = (tokens: readonly Token[], t: number, j: number) => {
+  if (tokens[t]!.w === "while" && WHILE_NOUN.has(tokens[t - 1]?.w ?? "")) return false;
+  const k = t + 1;
+  if (k >= j) return true;
+  const between = tokens.slice(k, j).map((u) => u.w);
+  if (!CLAUSE_STARTS.has(tokens[k]!.w))
+    return !between.every((w) => TIME_PHRASE.has(w)) && !between.slice(1).some((w) => CLAUSE_STARTS.has(w));
+  const who = tokens[k]!.w;
+  return !(
+    CLAUSE_PEOPLE.has(who) &&
+    between.lastIndexOf(who) > 1 &&
+    !between.some((w) => REPORTING.has(w) || GIVEN_PAST.has(w) || w in DOSE_VERBS)
+  );
+};
+
+/**
+ * Whether a reason, condition or time opens before the giving verb at `j` in its own clause, after the last
+ * turn past the refusal's word `from`: "held metformin because it was given late", "held metformin after it
+ * was given at 6am"; not "said no to metformin because of nausea but took it later", "… but after lunch she
+ * took it".
  */
 const givenInReason = (tokens: readonly Token[], from: number, j: number) => {
   const turns = tokens.map((t, k) => (k > from && k < j && CLAUSE_TURNS.has(t.w) ? k : from));
-  return tokens.slice(Math.max(from, ...turns) + 1, j).some((t) => REASON_LEADS.has(t.w));
+  const start = Math.max(from, ...turns) + 1;
+  return tokens
+    .slice(start, j)
+    .some((t, i) => REASON_LEADS.has(t.w) || (TIME_LEADS.has(t.w) && timeClauseHolds(tokens, start + i, j)));
 };
 
 /**
