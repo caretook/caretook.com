@@ -11,8 +11,25 @@ import { findTime } from "./quickEntryTime";
 type Kind = "severity" | "amount" | "time" | "number" | "status" | "name";
 
 type Word = { w: string; start: number; end: number };
-/** `hhmm`: four digits that read as a 24-hour time ("1200"). */
-type Value = { kind: Kind; from: number; to: number; n?: number; clock?: boolean; hhmm?: boolean };
+/**
+ * `hhmm`: four digits that read as a 24-hour time ("1200"). An amount's number
+ * ends at `numberTo` before its unit or medication ("10 mg", "two metformin"),
+ * or is run together with its `unit` ("500mg").
+ */
+type Value = {
+  kind: Kind;
+  from: number;
+  to: number;
+  n?: number;
+  clock?: boolean;
+  hhmm?: boolean;
+  numberTo?: number;
+  unit?: string;
+  /** What an amount counts: a unit ("10 mg", "500mg") or a medication ("two metformin"). */
+  measure?: "unit" | "name";
+  /** An hour on the 24-hour clock said in words ("twenty two hundred"), which needs its "at". */
+  hour24?: boolean;
+};
 
 /**
  * How sure a phrase is to take back what came before. Either way only a
@@ -213,16 +230,23 @@ const valueAt = ({ words, stops }: Run, i: number, isMedication: (word: string) 
     return { kind: "severity", from: i, to: i + 1, n: Number(w.split("/")[0]) };
   const joined = /^(\d+(?:\.\d+)?)([a-z]+)$/.exec(w);
   if (joined && (UNITS.has(joined[2]!) || joined[2]!.startsWith("tab")))
-    return { kind: "amount", from: i, to: i + 1, n: Number(joined[1]) };
+    return { kind: "amount", from: i, to: i + 1, n: Number(joined[1]), unit: joined[2]!, measure: "unit" };
   const time = findTime(words.slice(i));
   const number = numberAt(words, i);
   if (number && !stops.has(i + number.length - 1)) {
     const after = i + number.length;
     const tens = ofTen(words, after);
     if (tens) return { kind: "severity", from: i, to: after + tens, n: number.n };
-    if (UNITS.has(words[after] ?? "")) return { kind: "amount", from: i, to: after + 1, n: number.n };
-    if (words[after] && isMedication(words[after]))
-      return { kind: "amount", from: i, to: after + 1, n: number.n };
+    const next = words[after];
+    if (next && (UNITS.has(next) || isMedication(next)))
+      return {
+        kind: "amount",
+        from: i,
+        to: after + 1,
+        n: number.n,
+        numberTo: after,
+        measure: UNITS.has(next) ? "unit" : "name",
+      };
   }
   if (time) {
     // The words the time took from here on, unbroken ("ten this morning" takes "ten" too).
@@ -366,6 +390,13 @@ const correctAt = (
   if (value?.kind === "name" && marker.names === false && !setOff) value = null;
   // Nothing it could put right ("i mean fair"): the words stay as said.
   if (!value) return null;
+  // "at twenty hundred, correction, twenty two hundred": an hour on the 24-hour clock puts right a
+  // time; a count said whole ("five hundred") is never put by its first words alone.
+  if (value.kind === "number" && plain[value.to] === "hundred") {
+    if (value.n! > 23) return { note: true };
+    const to = value.to + 1 + (plain[value.to + 1] === "hours" ? 1 : 0);
+    value = { kind: "time", from: value.from, to, clock: true, hour24: true };
+  }
   const found = value;
   const fitting = valuesIn(runOf(text, before), isMedication).filter((v) => fits(v, found));
   // "at 1300, sorry 1200": four digits put right a time, when there is one.
@@ -392,15 +423,30 @@ const correctAt = (
       return { note: true };
   }
   if (!old) return { note: true };
-  const oldWords = before.slice(old.from, old.to);
+  // "10 mg, sorry 5 Atorvastatin": a count of tablets for a weight, or the other way, is a guess.
+  if (old.measure && value.measure && old.measure !== value.measure) return { note: true };
+  // A bare number puts right only an amount's number: "10 mg, sorry 5" is 5 mg, "two metformin, sorry three" three metformin.
+  const numberOnly = value.kind === "number" && old.kind === "amount";
+  // "yesterday at twenty hundred, correction, twenty two hundred": only the hour after its "at".
+  let atWord = -1;
+  if (value.hour24)
+    for (let k = Math.max(0, old.from - 1); k < old.to; k++) if (before[k]!.w === "at") atWord = k;
+  const oldFrom = Math.max(old.from, atWord + 1);
+  const lead = value.hour24 && atWord < 0 ? "at " : "";
+  const oldWords = before.slice(oldFrom, numberOnly && old.numberTo ? old.numberTo : old.to);
+  const kept = numberOnly && old.numberTo ? text.slice(oldWords.at(-1)!.end, before[old.to - 1]!.end) : "";
   // "at nine, no, at 10": one "at".
   const said = before[old.from - 1]?.w === "at" && plain[value.from] === "at" ? value.from + 1 : value.from;
   const newWords = after.slice(said, value.to);
   const oldStart = oldWords[0]!.start;
-  const oldEnd = oldWords.at(-1)!.end;
+  const oldEnd = before[old.to - 1]!.end;
   // A rating is put as one ("4 outta 10": 4/10), so the words around it stay out of its name and note.
   const replacement =
-    value.kind === "severity" ? `${value.n}/10` : text.slice(newWords[0]!.start, newWords.at(-1)!.end);
+    value.kind === "severity"
+      ? `${value.n}/10`
+      : numberOnly && old.unit
+        ? `${value.n}${old.unit}`
+        : lead + text.slice(newWords[0]!.start, newWords.at(-1)!.end) + kept;
   const between = text.slice(oldEnd, markerStart).replace(TRAILING_FILLERS, "");
   let rest = text.slice(newWords.at(-1)!.end);
   // "she refused it": the dose is the one before.
