@@ -7,3 +7,4 @@
 apps/web/app/components/ui/Toast.browser.test.tsx	the room a toast takes at the page's end at 420 px, tab bar true: scrolled to its end, the last control is wholly above the toast	B-2325
 apps/web/app/lib/documents/uploadOutbox.browser.test.tsx	the outbox a database closed as a drain reads whether its confirmed row arrived: nothing said, the file kept, the next sign-in's drain runs (B-2167)	B-2334
 apps/web/app/lib/documents/uploadOutbox.browser.test.tsx	the outbox a read failing while the database is open still warns	B-2335
+packages/notifications/src/reminders.int.test.ts	a queued reminder after its member's access or consent ends sends nothing claimed in the same sweep once it's revoked mid-sweep	B-2366
