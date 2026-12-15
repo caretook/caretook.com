@@ -1,11 +1,11 @@
 {
   "doses-dictated": {
     "version": 1,
-    "bare": 19
+    "bare": 20.8
   },
   "doses-typed": {
     "version": 1,
-    "bare": 22.3
+    "bare": 23.2
   },
   "known": {
     "version": 1,
@@ -20,7 +20,7 @@
     "bare": 21.4
   },
   "typed": {
-    "2": 5.7,
+    "2": 5.9,
     "3": 0.8,
     "4": 0.2,
     "versions": {
@@ -28,12 +28,12 @@
       "known": 1,
       "symptoms-typed": 1
     },
-    "joining": 88.4
+    "joining": 89
   },
   "dictated": {
-    "2": 2,
+    "2": 2.5,
     "3": 0.1,
-    "4": 0,
+    "4": 0.1,
     "versions": {
       "doses-dictated": 1,
       "symptoms-dictated": 1
