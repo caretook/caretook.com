@@ -458,10 +458,12 @@ const pastOrTo = (words: readonly string[], j: number): ClockRun | null => {
   } else {
     clock = { hour: hour.value === 1 ? 12 : hour.value - 1, minute: 60 - minutes };
   }
+  // Digits on both sides of "to" are a range ("pain 5 to 10") unless an am or pm or "at" makes them a time.
+  const range = relation === "to" && /^\d+$/.test(words[k] ?? "") && /^\d+$/.test(words[hourAt] ?? "");
   return {
     clock,
     length: end - j,
-    sure: true,
+    sure: !range || !!said.meridiem,
   };
 };
 
@@ -536,10 +538,11 @@ const fourDigitClock = (first: string, words: readonly string[], j: number): Clo
   if (!padded && words.slice(j + 1, j + 4).some((w) => STREET_WORDS.has(w))) return null;
   const hours = ["hours", "hrs", "h"].includes(words[j + 1] ?? "") ? 1 : 0;
   if (!hours && NOT_A_CLOCK_AFTER.has(words[j + 1] ?? "")) return null;
-  // Four digits are always the 24-hour clock: 0000 to 1159 is the morning (00xx is the midnight hour).
-  const morning = hour >= 1 && hour <= 11;
+  // Four digits are always the 24-hour clock, whatever part of the day is said: 0100 to 1159 is the
+  // morning, 12xx noon's hour (00xx is the midnight hour, which no part of the day moves).
+  const meridiem = hour >= 1 && hour <= 11 ? ("am" as const) : hour === 12 ? ("pm" as const) : undefined;
   return {
-    clock: { hour, minute, ...(morning && { meridiem: "am" as const }) },
+    clock: { hour, minute, ...(meridiem && { meridiem }) },
     length: 1 + hours,
     sure: false,
   };
@@ -880,7 +883,8 @@ export const wallTime = (date: string, hour: number, minute: number, timeZone: s
 
 /** 24-hour hours for a clock: am/pm as said or as its period implies, else 1–6 are afternoon, 7–11 morning. */
 const hour24 = ({ hour, meridiem }: Clock, period?: Period) => {
-  if (hour > 12) return hour;
+  // Hour 0 is only ever said on the 24-hour clock ("0030"): no period moves it.
+  if (hour > 12 || hour === 0) return hour;
   const pm = meridiem ?? (period === "morning" ? "am" : period ? "pm" : undefined);
   if (pm === "am") return hour === 12 ? 0 : hour;
   if (pm === "pm") return hour === 12 ? 12 : hour + 12;
