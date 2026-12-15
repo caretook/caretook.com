@@ -19,6 +19,13 @@ import { findVocabulary, vocabularyWord } from "../../../domain/assistant/quickE
 import { fieldsFor, isOverCut, truncate } from "../../../domain/assistant/quickEntryFields";
 import { readRepeat } from "../../../domain/assistant/quickEntryRepeat";
 import { keepsNewItemLine, readNewItem } from "./quickEntryNewItem";
+import {
+  AMOUNT_UNITS,
+  COMPLETION_SUBJECTS,
+  GETTING_WORDS,
+  IS_IN,
+  doseWording,
+} from "../../../domain/assistant/quickEntryDoseWords";
 import { IMPLYING_UNITS, UNIT_WORDS, VITAL_WORDS } from "../../../domain/assistant/quickEntryVitalWords";
 import { spelledNumber } from "../../../domain/assistant/quickEntryNumberWords";
 import { settleCorrections } from "../../../domain/assistant/quickEntryCorrection";
@@ -1043,11 +1050,15 @@ const EVERYDAY_WORDS = new Set([
   "war",
 ]);
 
-/** How well `tokens` (by index) name a medication: 1 exact, 0.9 a prefix … 0.8 a brand word, 0.7 a near miss, 0 none. */
+/**
+ * How well `tokens` (by index) name a medication: 1 exact, 0.9 a prefix … 0.8 a brand word, 0.7 a near miss,
+ * 0 none. The words at `isSaid` end in an "'s" that is a dose wording's "is" (`saidIs`), not the name's.
+ */
 const matchMedication = (
   med: QuickEntryMedication,
   tokens: readonly Token[],
   idx: readonly number[],
+  isSaid: ReadonlySet<number> = new Set(),
 ): NameMatch<QuickEntryMedication> | null => {
   const nameWords = wordsOf(med.name);
   if (!nameWords.length) return null;
@@ -1055,7 +1066,7 @@ const matchMedication = (
   let best = 0;
   const used = new Set<number>();
   for (const i of idx) {
-    const words = wordsOf(tokens[i]!.w);
+    const words = wordsOf(isSaid.has(i) ? tokens[i]!.w.slice(0, -2) : tokens[i]!.w);
     if (words.length !== 1) continue;
     const t = words[0]!;
     if (t.length < 3 || /^\d/.test(t)) continue;
@@ -1078,9 +1089,14 @@ const matchMedication = (
   return best > 0 ? { item: med, score: best, used: [...used] } : null;
 };
 
-const matchMedications = (context: QuickEntryContext, tokens: readonly Token[], idx: readonly number[]) =>
+const matchMedications = (
+  context: QuickEntryContext,
+  tokens: readonly Token[],
+  idx: readonly number[],
+  isSaid: ReadonlySet<number> = new Set(),
+) =>
   context.medications
-    .map((m) => matchMedication(m, tokens, idx))
+    .map((m) => matchMedication(m, tokens, idx, isSaid))
     .filter((m): m is NameMatch<QuickEntryMedication> => !!m)
     .sort((a, b) => b.score - a.score || a.item.name.localeCompare(b.item.name))
     .filter((m, _, all) => m.score >= all[0]!.score - 0.15)
@@ -1259,9 +1275,6 @@ const vitalReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
   ];
 };
 
-/** The amount in a dose line: "2 tablets", "500 mg", "half a tablet", "10ml", "forty milligrams". */
-const AMOUNT_UNITS =
-  /^(tablets?|tabs?|capsules?|caps?|pills?|mg|mcg|g|ml|mls|cc|milligrams?|micrograms?|grams?|millilit(?:er|re)s?|units?|puffs?|drops?|patch(es)?|sprays?|teaspoons?|tsp|tablespoons?|tbsp|sachets?|doses?|inhalations?)$/;
 const TABLET_WORDS = /^(tablets?|tabs?|capsules?|caps?|pills?)$/;
 /** A measure's name spoken in full, which the record writes short. */
 const SPOKEN_MEASURE = /^(milligrams?|micrograms?|grams?|millilit(?:er|re)s?)$/;
@@ -2157,6 +2170,95 @@ const refusedAfter = (s: PartState, verb: number, names: ReadonlySet<number>) =>
   return fits ? said : undefined;
 };
 
+/**
+ * "Lisinopril's in", "Lasix's done": the words among `idx` whose "'s" is the "is" of the "in" or "done" after
+ * them, the tokenizer keeping "lisinopril's" one word; never in a question ("Lisinopril's in?") nor before
+ * "with" ("Lasix's done with").
+ */
+const saidIs = (tokens: readonly Token[], idx: readonly number[]) =>
+  new Set(
+    idx.filter(
+      (i) =>
+        /['’]s$/.test(tokens[i]!.w) &&
+        IS_IN.has(tokens[i + 1]?.w ?? "") &&
+        tokens[i + 2]?.w !== "with" &&
+        !tokens.slice(i).some((t) => t.raw.includes("?")),
+    ),
+  );
+
+/**
+ * Words of a medication's name that are everyday words on their own ("fish" of Fish oil, "milk" of Milk of
+ * Magnesia): beside "had" or "got" they never name it alone. With `EVERYDAY_WORDS`, `OTHER_OBJECTS` and
+ * `FORM_WORDS`, and words under four letters or with a digit ("ER", "PM", "XL", "D3", "81").
+ */
+const EVERYDAY_NAME_WORDS = new Set(
+  (
+    "fish oil cod liver milk salt sugar baby sleep night day morning evening eye eyes ear ears nose skin " +
+    "hair cold cough sinus allergy relief extra strength plus regular original oral release extended " +
+    "delayed chewable children kids adult senior women men mens womens care"
+  ).split(" "),
+);
+
+/** Whether a word of a medication's name names it alone beside "had" or "got": "metformin" of Metformin ER. */
+const nameWordAlone = (w: string) =>
+  w.length >= 4 &&
+  !/\d/.test(w) &&
+  ![EVERYDAY_WORDS, OTHER_OBJECTS, FORM_WORDS, EVERYDAY_NAME_WORDS].some((list) => list.has(w));
+
+/**
+ * The words among `idx` that name a known medication beside an everyday wording: its whole name, every word
+ * in order ("fish oil"), a word of its name that isn't an everyday word alone ("metformin" of Metformin ER,
+ * not "fish" of Fish oil), or a brand from its directions; never a prefix or a near miss, which may be a
+ * common word ("rest" isn't Restoril, "cola" isn't Colace, "lactose" isn't lactulose).
+ */
+const knownMedicationWords = (
+  context: QuickEntryContext,
+  tokens: readonly Token[],
+  idx: readonly number[],
+  isSaid: ReadonlySet<number>,
+) => {
+  const open = new Set(idx);
+  const word = (i: number) => {
+    if (!open.has(i)) return "";
+    const words = wordsOf(isSaid.has(i) ? tokens[i]!.w.slice(0, -2) : tokens[i]!.w);
+    return words.length === 1 ? words[0]! : "";
+  };
+  return context.medications.flatMap((med) => {
+    const names = wordsOf(med.name);
+    const brand = brandNames(med);
+    return idx.flatMap((i) => {
+      const w = word(i);
+      if (brand.has(w) || (names.includes(w) && nameWordAlone(w))) return [i];
+      return names.length && names.every((n, d) => word(i + d) === n) ? names.map((_, d) => i + d) : [];
+    });
+  });
+};
+
+/**
+ * Whether the words ask rather than tell (`asksQuestion`), where an opening "had" asks only before who it
+ * asks about ("had she had her metformin?"): "had her metformin" tells.
+ */
+const asksWording = (tokens: readonly Token[]) =>
+  tokens[0]?.w === "had" && !/\?$/.test(tokens.at(-1)?.raw ?? "")
+    ? CLAUSE_PEOPLE.has(tokens[1]?.w ?? "") || tokens[1]?.w === "you"
+    : asksQuestion(tokens);
+
+/**
+ * The everyday wording of a dose among the `free` words (`doseWording`), its words' indices those of
+ * `tokens`: asked only beside a known medication's name, never in a question.
+ */
+const saidWording = (tokens: readonly Token[], free: readonly number[], context: QuickEntryContext) => {
+  if (asksWording(tokens)) return undefined;
+  const open = free.filter((i) => !isNegating(tokens[i]!.w));
+  const isSaid = saidIs(tokens, open);
+  const known = new Set(knownMedicationWords(context, tokens, open, isSaid));
+  const said = doseWording(
+    free.map((i) => tokens[i]!.w),
+    free.flatMap((i, k) => (known.has(i) ? [k] : [])),
+  );
+  return said && { ...said, used: said.used.map((k) => free[k]!), isSaid };
+};
+
 const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
   let status: DoseStatus | null = null;
   let negated = false;
@@ -2265,6 +2367,35 @@ const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
       break;
     }
   }
+  // "had her metformin", "the latanoprost drops are in": everyday wording, read only beside a known
+  // medication's name and when no dose verb says more. A negation before "had" or "got" skips the dose.
+  // The "'s" of "Lisinopril's in", the wording's "is" and not the name's.
+  let isSaid: ReadonlySet<number> = new Set();
+  // "Mom had a cola", "had fish for dinner": beside "had" or "got" with no wording read, a medication is
+  // named as for the wording (`knownMedicationWords`), never by a prefix or a near miss ("cola" isn't Colace).
+  let getting = false;
+  if ((!status || doneOnly) && !s.free.some((i) => Object.hasOwn(DOSE_VERBS, s.tokens[i]!.w))) {
+    const said = saidWording(s.tokens, s.free, s.context);
+    getting = !said && !status && s.free.some((i) => GETTING_WORDS.has(s.tokens[i]!.w));
+    if (said) {
+      isSaid = said.isSaid;
+      const at = Math.min(...said.used);
+      const negation = negationBefore(s.tokens, s.free, at, nameWords);
+      const phrase =
+        (negation !== undefined && symptomPhrase(s.tokens, s.free, s.context.medications, negation, at)) ||
+        [];
+      // As with a carried negation, a brand alone isn't named surely enough to skip ("never got tylenol").
+      const named = (matchMedications(s.context, s.tokens, [...nameWords])[0]?.score ?? 0) >= 0.85;
+      if (negation === undefined || phrase.length || (said.negatable && named)) {
+        verbUsed.length = 0;
+        doneOnly = false;
+        otherPhrase = phrase;
+        status = negation === undefined || phrase.length ? said.status : "skipped";
+        negated = status === "skipped";
+        verbUsed.push(...(negated ? negationWords(s.tokens, s.free, negation!, at) : []), ...said.used);
+      } else if (!said.negatable) return [];
+    }
+  }
   if (unclear && !status) return [];
   // "gave tylenol and not metoprolol": the negating word opens a part with no verb.
   const opener = s.free[0];
@@ -2280,7 +2411,11 @@ const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
   const nameIdx = rest.filter(
     (i) => !amountUsed.includes(i) && !DOSE_FILLER.has(s.tokens[i]!.w) && !otherPhrase.includes(i),
   );
-  const named = matchMedications(s.context, s.tokens, nameIdx);
+  const named = matchMedications(s.context, s.tokens, nameIdx, isSaid);
+  if (getting && !carriedNegation && named.length) {
+    const known = new Set(knownMedicationWords(s.context, s.tokens, nameIdx, isSaid));
+    if (!named[0]!.used.every((i) => known.has(i))) return [];
+  }
   const page = named.length ? null : pageDose(s, nameIdx, { said: !!status || forced, amountUsed });
   const matches = page ? [page.match] : named;
   if (!matches.length) return [];
@@ -3732,10 +3867,21 @@ const doseStatusOf = (part: QuickEntryPart): DoseStatus | null => {
   return top?.type === "logDose" ? top.status : top?.type === "givePass" ? "given" : null;
 };
 
-/** Whether the words say what became of a dose: a dose verb, a refusing word or a `d:` cue. */
-const saysDose = (text: string) =>
-  kindCue(text)?.kind === "dose" ||
-  tokenize(text).some((t) => Object.hasOwn(DOSE_VERBS, t.w) || REFUSING.has(withoutApostrophe(t.w)));
+/**
+ * Whether the words say what became of a dose: a dose verb, a refusing word, a `d:` cue, or everyday wording
+ * beside a known medication ("had her metformin").
+ */
+const saysDose = (text: string, context: QuickEntryContext) => {
+  if (kindCue(text)?.kind === "dose") return true;
+  const tokens = tokenize(text);
+  if (tokens.some((t) => Object.hasOwn(DOSE_VERBS, t.w) || REFUSING.has(withoutApostrophe(t.w)))) return true;
+  const time = findTime(tokens.map((t) => t.w));
+  return !!saidWording(
+    tokens,
+    tokens.map((_, i) => i).filter((i) => !time?.used.has(i)),
+    context,
+  );
+};
 
 /** Words before a dose verb that make it a plan or an instruction, not a dose: "will give", "to hold". */
 const FUTURE_WORDS = new Set(["will", "gonna", "shall"]);
@@ -3768,13 +3914,11 @@ const AMOUNT_LEADS = new Set(["a", "an", "of", "half"]);
 const LIST_WORDS = new Set(["and", "or", "nor", "&", "+"]);
 /** Helpers between a medication and its verb: "metformin was given", "lactulose has been administered". */
 const PASSIVE_HELPERS = new Set(["was", "were", "is", "has", "had", "been", "got"]);
-/**
- * Who a dose said with "had" or "got" went to, before the word, compared with the apostrophe removed: "she's
- * had", "mom had", "the client has had".
- */
-const COMPLETION_SUBJECTS = new Set([
-  ...["she", "he", "they", "i", "we", "shes", "hes", "theyve", "ive", "weve", "shed", "hed", "theyd"],
-  ...["mom", "dad", "pt", "patient", "client", "resident", "the", "has", "have"],
+
+/** Words linking a symptom to the dose said after it, which keep them one: "sore back so she had tylenol". */
+const SYMPTOM_LINKS = new Set([
+  ...["so", "because", "cause", "cuz", "since", "and", "then", "but", "after", "before", "when", "while"],
+  ...["as", "with", "for", "from", "until", "till"],
 ]);
 
 /**
@@ -3905,7 +4049,12 @@ const doseAnchors = (tokens: readonly Token[], context: QuickEntryContext) => {
         // had half a tablet of furosemide").
         let start = i;
         while (start > i - 3 && COMPLETION_SUBJECTS.has(withoutApostrophe(word(start - 1)))) start--;
-        if (all.slice(0, start).some((k) => isName(k) && !oneMedication(k, name))) add(i, name, start);
+        // So they do after a symptom said with no link to them: "constipated she's had two tabs of
+        // atorvastatin", not "sore back so she had her tylenol".
+        const afterSymptom =
+          start > 0 && !SYMPTOM_LINKS.has(word(start - 1)) && hasSymptomWord(tokens, all.slice(0, start));
+        if (afterSymptom || all.slice(0, start).some((k) => isName(k) && !oneMedication(k, name)))
+          add(i, name, start);
       }
     }
     const forward =
@@ -4554,7 +4703,8 @@ const countsBeside = (tokens: readonly Token[], medicationId: string, context: Q
   const match = matchMedications(context, tokens, free).find((m) => m.item.id === medicationId);
   if (!match) return false;
   const open = (k: number) => free.includes(k);
-  return !!typedBeside(tokens, open, match, { wantCount: true, verb: saysDose(rawOf(tokens, free)) }).count;
+  return !!typedBeside(tokens, open, match, { wantCount: true, verb: saysDose(rawOf(tokens, free), context) })
+    .count;
 };
 
 /**
@@ -4613,7 +4763,7 @@ const joinDoseDetail = (
   const all = tokens.map((_, i) => i);
   if (
     (detail.time && !addsToTime(said, detail.time)) ||
-    (detail.status && saysDose(entry.text)) ||
+    (detail.status && saysDose(entry.text, context)) ||
     (detail.amount &&
       (findAmount(tokens, all).length > 0 || countsBeside(tokens, action.medicationId, context)))
   )
@@ -4639,7 +4789,7 @@ const joinDoseDetail = (
     part: { ...read.part, readings },
     text,
     end: piece.end,
-    said: entry.said || saysDose(text),
+    said: entry.said || saysDose(text, context),
   };
 };
 
@@ -4672,7 +4822,7 @@ const withTimeBefore = (
     words.length <= ADDED_DOSE_WORDS &&
     !OWN_SUBJECT.test(piece.text) &&
     !words.some(isNegating) &&
-    !saysDose(piece.text) &&
+    !saysDose(piece.text, context) &&
     !saysTime(piece.text);
   if (!adds) return read;
   const between = unmask(chunk.slice(entry.end, piece.start));
@@ -4909,7 +5059,7 @@ const readChunk = (
     }
     const read = withTimeBefore(entry, piece, chunk, parsePart(piece.text, context, previous), context);
     const status = doseStatusOf(read.part);
-    const said = status !== null && (saysDose(piece.text) || (saidBefore && previous !== null));
+    const said = status !== null && (saysDose(piece.text, context) || (saidBefore && previous !== null));
     reads.push({ ...piece, ...read, said, cued: kindCue(piece.text) !== null, before: previous });
     previous = status;
     saidBefore = said;
@@ -5001,7 +5151,7 @@ const mayJoin = (
   read.every(addsNothing) &&
   (run.every(addsNothing) ||
     (!OWN_SUBJECT.test(sentence.chunk) &&
-      !saysDose(sentence.chunk) &&
+      !saysDose(sentence.chunk, context) &&
       !(opensNegated(sentence) && mentionsMedication(sentence, context)) &&
       tokenize(sentence.chunk).length <= DETAIL_WORDS));
 
@@ -5121,7 +5271,7 @@ const carryTime = (parts: readonly QuickEntryPart[], at: string, context: QuickE
     });
     return (
       best(p).actions[0]?.type === "logDose" &&
-      !saysDose(own) &&
+      !saysDose(own, context) &&
       (!saysTime(own) || dayless(timeIn(own))) &&
       detailsAdd
     );
