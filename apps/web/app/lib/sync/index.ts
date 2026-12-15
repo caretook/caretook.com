@@ -659,20 +659,24 @@ const sameSelected = (a: unknown, b: unknown): boolean => {
 };
 
 /**
- * A reader's selection, kept between renders: the same state gives the same
- * value, and a new state whose selection is `sameSelected` as the last gives
- * the last (so the reader doesn't re-render).
+ * A reader's selection, kept between renders: the same state and selector
+ * give the same value, and a selection `sameSelected` as the last gives the
+ * last (so the reader doesn't re-render). A reader switching selectors (one
+ * named function for another) gets the new one's at once, not after the next
+ * state change.
  */
 const selectionCache = <T>() => {
   let read = false;
   let lastState: SyncState | null = null;
+  let lastSelect: ((s: SyncState) => T) | undefined;
   let value: T | null = null;
   return (s: SyncState | null, select: ((s: SyncState) => T) | undefined): T | null => {
-    if (read && s === lastState) return value;
+    if (read && s === lastState && select === lastSelect) return value;
     const next = s === null ? null : select ? select(s) : (s as T);
     if (!read || !sameSelected(value, next)) value = next;
     read = true;
     lastState = s;
+    lastSelect = select;
     return value;
   };
 };
