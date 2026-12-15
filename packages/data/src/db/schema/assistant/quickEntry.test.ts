@@ -2882,4 +2882,36 @@ describe("a line that corrects itself", () => {
     // Tablets for milligrams is a guess.
     expect(dose("gave metformin 10 mg, sorry 5 lisinopril")).toEqual(["note"]);
   });
+
+  test("a bare 'no' before a count of another medication says that one wasn't given", () => {
+    const doses = (line: string) =>
+      parse(line).map((p) => {
+        const a = action(p.readings[0]!);
+        return a.type === "logDose" ? [a.medicationId, a.status] : p.readings[0]!.kind;
+      });
+    expect(doses("gave 1 metformin, no 2 lisinopril")).toEqual([
+      [MET, "given"],
+      [LIS, "skipped"],
+    ]);
+    expect(doses("gave metformin 1, no 2 lisinopril")).toEqual([
+      [MET, "given"],
+      [LIS, "skipped"],
+    ]);
+    // The same medication's count is put right.
+    expect(doses("gave 1 metformin, no 2 metformin")).toEqual([[MET, "given"]]);
+  });
+
+  test("a time of day put right keeps the day said before it, unless it brings its own", () => {
+    const when = (line: string) =>
+      parse(line).map((p) => {
+        const a = action(p.readings[0]!);
+        return a.type === "logDose" ? a.occurredAt : p.readings[0]!.kind;
+      });
+    expect(when("metformin refused yesterday at 7am, sorry 8am")).toEqual([at("2026-11-18T16:00:00Z")]);
+    expect(when("metformin refused at 7am yesterday, i mean 8am")).toEqual([at("2026-11-18T16:00:00Z")]);
+    expect(when("metformin refused yesterday at 7am, sorry 8")).toEqual([at("2026-11-18T16:00:00Z")]);
+    expect(when("metformin refused yesterday at 7am, sorry today at 6am")).toEqual([
+      at("2026-11-19T14:00:00Z"),
+    ]);
+  });
 });

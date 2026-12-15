@@ -345,6 +345,36 @@ const sentenceStart = (text: string, at: number, back = 0) => {
   return starts[Math.max(0, starts.length - 1 - back)]!;
 };
 
+/** Whether a time put right says a time of day and no day ("8am", "at 8", "twenty two hundred"). */
+const saysClockOnly = (words: readonly string[], value: Value) => {
+  if (value.kind === "number" || value.hour24) return true;
+  if (value.kind !== "time") return false;
+  const spec = findTime(words.slice(value.from, value.to))?.spec;
+  return !!spec && "clock" in spec && !!spec.clock && !spec.day;
+};
+
+/**
+ * Where in a time said before (`old`, in `before`) its time of day is, when it also says a day
+ * ("yesterday at 7am": "7am"; "7am on Tuesday": "7am"); null when it says no day.
+ */
+const clockIn = (before: readonly Word[], old: Value): { from: number; to: number } | null => {
+  const words = before.slice(old.from, old.to).map((w) => w.w);
+  for (let s = 0; s < words.length; s++) {
+    if (words[s] === "at" || words[s] === "on") continue;
+    for (let e = words.length; e > s; e--) {
+      const sub = words.slice(s, e);
+      const found = findTime(sub);
+      const spec = found?.spec;
+      if (!found || found.used.size !== sub.length || !spec || !("clock" in spec) || !spec.clock || spec.day)
+        continue;
+      const rest = [...words.slice(0, s), ...words.slice(e)].filter((w) => w !== "at");
+      const day = rest.length ? findTime(rest)?.spec : undefined;
+      if (day && "day" in day && day.day) return { from: old.from + s, to: old.from + e };
+    }
+  }
+  return null;
+};
+
 type Step = { text: string } | { note: true } | null;
 
 /**
@@ -423,23 +453,39 @@ const correctAt = (
       return { note: true };
   }
   if (!old) return { note: true };
+  // "gave 1 metformin, no 2 lisinopril": a bare "no" before another medication's count says none was given.
+  if (marker.names === false && !setOff && value.measure === "name") {
+    const named = (from: number, to: number, ws: readonly string[]) =>
+      ws.slice(from, to).findLast((w) => w.length >= 3 && isMedication(w));
+    if (
+      named(value.from, value.to, plain) !==
+      named(
+        0,
+        old.to,
+        before.map((w) => w.w),
+      )
+    )
+      return null;
+  }
   // "10 mg, sorry 5 Atorvastatin": a count of tablets for a weight, or the other way, is a guess.
   if (old.measure && value.measure && old.measure !== value.measure) return { note: true };
   // A bare number puts right only an amount's number: "10 mg, sorry 5" is 5 mg, "two metformin, sorry three" three metformin.
   const numberOnly = value.kind === "number" && old.kind === "amount";
+  // "yesterday at 7am, sorry 8am": a time of day alone puts right only the time of day, not the day.
+  const span = old.kind === "time" && saysClockOnly(plain, value) ? (clockIn(before, old) ?? old) : old;
   // "yesterday at twenty hundred, correction, twenty two hundred": only the hour after its "at".
   let atWord = -1;
   if (value.hour24)
-    for (let k = Math.max(0, old.from - 1); k < old.to; k++) if (before[k]!.w === "at") atWord = k;
-  const oldFrom = Math.max(old.from, atWord + 1);
+    for (let k = Math.max(0, span.from - 1); k < span.to; k++) if (before[k]!.w === "at") atWord = k;
+  const oldFrom = Math.max(span.from, atWord + 1);
   const lead = value.hour24 && atWord < 0 ? "at " : "";
-  const oldWords = before.slice(oldFrom, numberOnly && old.numberTo ? old.numberTo : old.to);
+  const oldWords = before.slice(oldFrom, numberOnly && old.numberTo ? old.numberTo : span.to);
   const kept = numberOnly && old.numberTo ? text.slice(oldWords.at(-1)!.end, before[old.to - 1]!.end) : "";
   // "at nine, no, at 10": one "at".
-  const said = before[old.from - 1]?.w === "at" && plain[value.from] === "at" ? value.from + 1 : value.from;
+  const said = before[span.from - 1]?.w === "at" && plain[value.from] === "at" ? value.from + 1 : value.from;
   const newWords = after.slice(said, value.to);
   const oldStart = oldWords[0]!.start;
-  const oldEnd = before[old.to - 1]!.end;
+  const oldEnd = before[span.to - 1]!.end;
   // A rating is put as one ("4 outta 10": 4/10), so the words around it stay out of its name and note.
   const replacement =
     value.kind === "severity"
