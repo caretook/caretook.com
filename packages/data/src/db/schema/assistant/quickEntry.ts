@@ -1903,6 +1903,15 @@ const symptomReadings = (s: PartState, forced: boolean): QuickEntryReading[] => 
     );
 
   const free = s.free.filter((i) => !s.claimed.has(i));
+  // Only a rating ("3 out of 10", "it's a 7"): no symptom is named by its words.
+  if (
+    !forced &&
+    ratingOf(
+      free.map((i) => s.tokens[i]!),
+      true,
+    ) !== undefined
+  )
+    return [];
 
   // An incident ("fell in the bathroom"): the symptom by its canonical name,
   // no severity, the words after it as the note. A visit to a named provider
@@ -1923,20 +1932,27 @@ const symptomReadings = (s: PartState, forced: boolean): QuickEntryReading[] => 
   }
 
   if (free.some((i) => s.tokens[i]!.w in DOSE_VERBS)) return [];
-  // A severity: "6", "6/10", "6 out of 10".
+  // A severity: "6", "6/10", "6 out of 10", "6 of 10"; a scale's own number ("out of 10") is none.
+  let scale = -1;
   for (const [pos, i] of free.entries()) {
     const w = s.tokens[i]!.w;
-    if (NOT_SEVERITY_AFTER.test(s.tokens[i + 1]?.w ?? "")) continue;
-    const outOf = s.tokens[i + 1]?.w === "out" && s.tokens[i + 2]?.w === "of" && s.tokens[i + 3]?.w === "10";
-    const m = /^(\d{1,2})(?:\/10)?$/.exec(w);
-    if (!m || Number(m[1]) > TIMELINE_LIMITS.severityMax) continue;
-    const severity = Number(m[1]);
-    const explicit = w.includes("/") || outOf;
+    const end = i < scale ? undefined : severityAt(s.tokens, i);
+    if (end === undefined) continue;
+    scale = end;
+    const severity = Number(/^\d+/.exec(w)![0]);
+    const explicit = w.includes("/") || end > i + 1;
     let before = stripLeading(s.tokens, free.slice(0, pos), LEADING_SYMPTOM_FILLER);
-    // "pain level 6", "pain of 6"
-    while (before.length && ["level", "of", "is", "at", "-", ":", "="].includes(s.tokens[before.at(-1)!]!.w))
+    const led = before.length > 0;
+    // "pain level 6", "pain of 6", "headache, it's a 7", "pain about 3/10"
+    while (
+      before.length &&
+      (["level", "of", "is", "at", "-", ":", "="].includes(s.tokens[before.at(-1)!]!.w) ||
+        isRatingLead(s.tokens[before.at(-1)!]!.w))
+    )
       before = before.slice(0, -1);
-    const after = free.slice(pos + 1 + (outOf ? 3 : 0));
+    const after = free.filter((k) => k >= end);
+    // "I'd say 5/10 if you want a number": a rating's lead words, and no symptom after it either.
+    if (led && !before.length && !hasSymptomWord(s.tokens, after)) continue;
     if (before.length) {
       // "not 2 tylenol": a negating word is no symptom's name either.
       if (!forced && (before.every((k) => isNegating(s.tokens[k]!.w)) || onlyMedicationWords(s, before)))
@@ -3189,15 +3205,41 @@ const medTimeAnchors = (tokens: readonly Token[], context: QuickEntryContext, ot
 
 /**
  * The end (exclusive) of a severity starting at token `i`: a number up to the
- * scale's top, "N/10" or "N out of 10"; none before a unit or count word
- * ("2 tablets", "3 days").
+ * scale's top, "N/10" or "N out of 10" (or "out 10", "of 10"); none before a
+ * unit or count word ("2 tablets", "3 days").
  */
 const severityAt = (tokens: readonly Token[], i: number) => {
   const m = /^(\d{1,2})(?:\/10)?$/.exec(tokens[i]?.w ?? "");
   if (!m || Number(m[1]) > TIMELINE_LIMITS.severityMax) return undefined;
   if (NOT_SEVERITY_AFTER.test(tokens[i + 1]?.w ?? "")) return undefined;
-  const outOf = tokens[i + 1]?.w === "out" && tokens[i + 2]?.w === "of" && tokens[i + 3]?.w === "10";
-  return outOf ? i + 4 : i + 1;
+  const word = (k: number) => tokens[i + k]?.w;
+  if (word(1) === "out" && word(2) === "of" && word(3) === "10") return i + 4;
+  return (word(1) === "out" || word(1) === "of") && word(2) === "10" ? i + 3 : i + 1;
+};
+
+/**
+ * Words that lead into a rating and name nothing, compared with the apostrophe
+ * removed: "I would say 6/10", "it's a 7", "call it a 4", "she's about a 5".
+ */
+const RATING_LEADS = new Set([
+  ...["i", "id", "would", "say", "says", "said", "call", "rate", "rated", "it", "its", "that", "thats"],
+  ...["she", "shes", "he", "hes", "is", "was", "a", "an"],
+  ...["about", "around", "maybe", "like", "roughly", "approx", "approximately", "probably"],
+]);
+const isRatingLead = (w: string) => RATING_LEADS.has(withoutApostrophe(w));
+
+/**
+ * The severity words that are only a rating say ("3 out of 10", "8 out 10",
+ * "I would say 6/10", "it's a 7"), else none; a number with no scale or lead
+ * word ("5") is one only at the end of the line (`atEnd`).
+ */
+const ratingOf = (tokens: readonly Token[], atEnd: boolean) => {
+  let i = 0;
+  while (i < tokens.length && isRatingLead(tokens[i]!.w)) i++;
+  const end = severityAt(tokens, i);
+  if (end !== tokens.length || !(atEnd || i > 0 || end > i + 1 || tokens[i]!.w.includes("/")))
+    return undefined;
+  return Number(/^\d+/.exec(tokens[i]!.w)![0]);
 };
 
 /** Words between a symptom's name and its severity: "pain level 6", "pain is 6". */
@@ -3449,9 +3491,49 @@ const eventPart = (
   };
 };
 
+/** How sure a symptom rated by a piece after it is, as one rated in its own words. */
+const RATED_SYMPTOM = 0.85;
+
+/**
+ * The entry a piece that only tells more of it (a detail) makes with the
+ * entry read before it in its chunk, else none: a rating (`ratingOf`; a bare
+ * number only when `atEnd`) after a symptom with no severity rates it, the
+ * symptom's words and time unchanged, the other readings those of the joined
+ * text ("Dizziness, 3 out of 10", "fell, 3 out of 10"). After anything else
+ * (a vital, a dose, a rated symptom) it joins nothing.
+ */
+const joinDetail = (
+  entry: ReadCandidate,
+  piece: Candidate,
+  chunk: string,
+  context: QuickEntryContext,
+  atEnd: boolean,
+): ReadCandidate | null => {
+  const severity = ratingOf(tokenize(piece.text), atEnd);
+  if (severity === undefined) return null;
+  const top = best(entry.part);
+  const action = top.actions[0];
+  if (action?.type !== "logSymptom" || action.severity !== null) return null;
+  const more = unmask(chunk.slice(entry.end, piece.end));
+  const read = parsePart(`${entry.part.text}${more}`, context, null);
+  const rated: QuickEntryReading = {
+    ...top,
+    actions: [{ ...action, severity }],
+    confidence: Math.max(top.confidence, RATED_SYMPTOM),
+  };
+  const others = read.part.readings.filter((r) => r.kind !== "symptom");
+  return {
+    ...entry,
+    text: `${entry.text}${more}`,
+    end: piece.end,
+    part: { text: read.part.text, readings: [rated, ...others] },
+  };
+};
+
 /**
  * Read a hard chunk: each candidate, cut where a new log begins (`segments`),
- * left to right (a bare name after a dose is a dose too, as ever). A first candidate that is an event, with only
+ * left to right (a bare name after a dose is a dose too, as ever); a detail
+ * joins the entry before it (`joinDetail`). A first candidate that is an event, with only
  * notes and bare symptoms after it, makes the chunk one event. Else every
  * candidate reading clearly (its best reading isn't a note, or it has a cue)
  * keeps them split. Otherwise the lifted ones keep their parts and the rest
@@ -3471,7 +3553,13 @@ const readChunk = (
   let previous = previousDose;
   // A state carried into the chunk was said (or all split).
   let saidBefore = previousDose !== null;
-  for (const piece of pieces) {
+  for (const [k, piece] of pieces.entries()) {
+    const entry = reads.at(-1);
+    const joined = entry && joinDetail(entry, piece, chunk, context, k === pieces.length - 1);
+    if (joined) {
+      reads[reads.length - 1] = joined;
+      continue;
+    }
     const read = parsePart(piece.text, context, previous);
     const status = doseStatusOf(read.part);
     const said = status !== null && (saysDose(piece.text) || (saidBefore && previous !== null));
