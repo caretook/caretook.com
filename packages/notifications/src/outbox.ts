@@ -298,6 +298,23 @@ const expiredBy = (row: typeof outbox.$inferSelect, at: number) =>
   row.expiresAt !== null && new Date(row.expiresAt).getTime() <= at;
 
 /**
+ * A claimed row as it is now, or null once it is gone or no longer `sending`.
+ * `dead`: its text was emptied or its expiry has passed (a revoked reminder
+ * expires at once), by the database's clock, which a server's may run behind.
+ */
+const readAgain = (id: string) =>
+  dbMayFail(async () => {
+    const [found] = await getDb()
+      .select({
+        row: outbox,
+        dead: sql<boolean>`(${outbox.text} = '' OR coalesce(${outbox.expiresAt} <= now(), false))`,
+      })
+      .from(outbox)
+      .where(and(eq(outbox.id, id), eq(outbox.status, "sending")));
+    return found ?? null;
+  }, "notify:deliver");
+
+/**
  * Claim due rows (pending and due, or stuck in `sending`) with
  * `FOR UPDATE SKIP LOCKED`, so concurrent sweeps never take the same row,
  * and mark them `sending` in the same statement.
@@ -338,9 +355,10 @@ const claim = (limit: number, ids?: readonly string[]) => {
  * Send what's due: up to `limit` rows (or just `ids`), each once. A failure
  * goes back to pending with exponential backoff, and is marked failed after
  * MAX_ATTEMPTS. A row to a suppressed address is skipped (`suppressed`)
- * unless its notification is in SUPPRESSION_EXEMPT. A row past its expiry is
- * skipped (`expired`) without calling the sender, checked right before its
- * send, and so is a failed one whose next try would fall at or after it.
+ * unless its notification is in SUPPRESSION_EXEMPT. Each row is read again
+ * right before its send: one gone or no longer `sending` is left alone, and one
+ * emptied or past its expiry is skipped (`expired`) without calling the
+ * sender. So is a failed one whose next try would fall at or after its expiry.
  */
 export const deliverDue = async ({
   limit = BATCH_LIMIT,
@@ -377,17 +395,23 @@ export const deliverDue = async ({
   for (const row of claimed) {
     let result: Awaited<ReturnType<Sender["send"]>>;
     try {
-      if (expiredBy(row, Date.now())) {
+      const current = await readAgain(row.id);
+      if (current === null) continue;
+      if (isError(current)) {
+        // Unknown whether it may still go: try again later rather than risk it.
+        logError("mail: couldn't read a message again", current, { recordId: row.id });
+        result = { status: "error", error: "Couldn't read the message again" };
+      } else if (current.dead) {
         result = { status: "skipped", reason: EXPIRED_ERROR };
       } else if (exempt(row.name)) {
-        result = await via.send(messageOf(row, config));
+        result = await via.send(messageOf(current.row, config));
       } else if (isError(suppressed)) {
         // Unknown whether it's suppressed: try again later rather than risk it.
         result = { status: "error", error: "Couldn't read the email suppressions" };
       } else if (suppressed.has(row.recipient.trim().toLowerCase())) {
         result = { status: "skipped", reason: SUPPRESSED_ERROR };
       } else {
-        result = await via.send(messageOf(row, config));
+        result = await via.send(messageOf(current.row, config));
       }
     } catch (error) {
       result = { status: "error", error: errorText(error) };
