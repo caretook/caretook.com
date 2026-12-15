@@ -1618,7 +1618,13 @@ const typedBeside = (
     for (const u of naming) {
       const links: number[] = [];
       let k = u - 1 - nameNumbers(m.item, tokens, u, -1, open).length;
-      while (links.length < 2 && open(k) && COUNT_LINKS.has(tokens[k]!.w)) links.push(k--);
+      // "2 of the lasix": "the" links a count only after "of".
+      while (
+        links.length < 2 &&
+        open(k) &&
+        (COUNT_LINKS.has(tokens[k]!.w) || (tokens[k]!.w === "the" && tokens[k - 1]?.w === "of"))
+      )
+        links.push(k--);
       if (open(k) && !isRating(tokens, k)) counted(k, tokens[k]!.w, links);
     }
   for (const u of naming) strength.push(...nameNumbers(m.item, tokens, u, -1, open));
@@ -2270,8 +2276,90 @@ const saidWording = (tokens: readonly Token[], free: readonly number[], context:
   return said && { ...said, used: said.used.map((k) => free[k]!), isSaid };
 };
 
+/**
+ * The dose readings of a medication with only details beside it ("Metformin with food"): said as surely as
+ * with a verb, so a mixed line lifts them as it does a said dose.
+ */
+const DETAILED_DOSES = new WeakSet<QuickEntryReading>();
+const markDetailed = (detailed: boolean, read: QuickEntryReading) => {
+  if (detailed) DETAILED_DOSES.add(read);
+  return read;
+};
+
 /** Words that offer a dose, which a refusal after them answers: "offered the acetaminophen and she declined it". */
 const OFFERING = new Set(["offered", "tried"]);
+
+/** How a medication went in, said beside its name: "Atorvastatin, PO", "prn acetaminophen". */
+const ROUTE_WORDS = new Set(
+  "po p.o p.o. orally oral sl sublingual prn topically topical subq sc im pr".split(" "),
+);
+
+/** What a dose comes as, said beside its name: "latanoprost drops", "donepezil 1 tab". */
+const DOSE_FORM_WORDS = new Set([
+  ...FORM_WORDS,
+  ...(
+    "tab tabs tablet tablets capsule capsules cap caps pill pills dose doses med meds medication medicine " +
+    "spoonful spoonfuls"
+  ).split(" "),
+]);
+
+/** Whose dose it was, or an article: "moms lipitor", "her tylenol", "the lasix". */
+const OWNER =
+  /^(?:her|his|their|my|our|the|a|an|this|mom|mum|mother|dad|father|grandma|grandpa|gran|grans|nana|papa|pt|patient|client)(?:['’]?s)?$/;
+
+/** Words that open what a dose was taken with or for: "with food", "w/ milk", "for knee pain". */
+const DETAIL_CLAUSE = new Set(["with", "w/", "for"]);
+
+/** The most words a "with" or "for" detail of a dose has: "w/ sips of water", "for shortness of breath". */
+const MAX_DETAIL_CLAUSE = 6;
+
+/** Words that make a "for" or "with" detail a plan or an errand, not a dose: "lipitor for refill". */
+const PLAN_DETAIL_WORDS = new Set(
+  "later refill refills pharmacy order ordered pickup pick tomorrow tonight next week month need needs".split(
+    " ",
+  ),
+);
+
+/**
+ * Whether the words beside a medication's name (`left`, its name's at `name`) are only details of a dose:
+ * a route ("PO", "by mouth"), its form ("drops", "tab"), whose it was ("moms", "her"), and last a clause
+ * of what it was taken with or for ("with food", "for knee pain"). The words that make no note
+ * (`quiet`: all but the clause, and a "for" clause that only says who it was for); else null.
+ */
+const doseDetails = (
+  tokens: readonly Token[],
+  left: readonly number[],
+  name: readonly number[],
+  otherNames: ReadonlySet<number>,
+) => {
+  const quiet: number[] = [];
+  const after = Math.max(...name);
+  for (let k = 0; k < left.length; k++) {
+    const i = left[k]!;
+    const w = tokens[i]!.w;
+    if (DETAIL_CLAUSE.has(w) && i > after) {
+      const clause = left.slice(k);
+      const words = clause.slice(1);
+      if (
+        !words.length ||
+        words.length > MAX_DETAIL_CLAUSE ||
+        clause.some((j, d) => j !== i + d || otherNames.has(j)) ||
+        words.some((j) => PLAN_DETAIL_WORDS.has(tokens[j]!.w))
+      )
+        return null;
+      if (w === "for" && words.every((j) => OWNER.test(tokens[j]!.w))) quiet.push(...clause);
+      return { quiet };
+    }
+    if (w === "by" && tokens[i + 1]?.w === "mouth" && left[k + 1] === i + 1) {
+      quiet.push(i, i + 1);
+      k++;
+      continue;
+    }
+    if (!ROUTE_WORDS.has(w) && !DOSE_FORM_WORDS.has(w) && !OWNER.test(w)) return null;
+    quiet.push(i);
+  }
+  return { quiet };
+};
 
 const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
   let status: DoseStatus | null = null;
@@ -2465,6 +2553,24 @@ const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
   if (!status && !forced && !sureName) return [];
   // A line that is only a medication's name (and maybe an amount) is a dose too.
   const nameOnly = sureName && nameIdx.every((i) => matches[0]!.used.includes(i) || typedUsed(0).includes(i));
+  // "Metformin with food", "Atorvastatin, PO", "moms lipitor": a medication with only details beside it is a
+  // dose said as surely as with a verb, what it was with or for its note. It is named as for everyday wording,
+  // never by a prefix or a near miss: "rest for an hour" isn't Restoril, "fish with dinner" isn't Fish oil.
+  const knownName = () => {
+    const known = new Set(knownMedicationWords(s.context, s.tokens, nameIdx, isSaid));
+    return matches[0]!.used.every((i) => known.has(i));
+  };
+  const details =
+    !status && !forced && !carriedNegation && sureName && !nameOnly && knownName()
+      ? doseDetails(
+          s.tokens,
+          rest.filter(
+            (i) => !amountUsed.includes(i) && !matches[0]!.used.includes(i) && !typedUsed(0).includes(i),
+          ),
+          matches[0]!.used,
+          new Set(matches.slice(1).flatMap((m) => m.used)),
+        )
+      : null;
   // "metformin done tonight" is a plan, not a dose that went down.
   if (doneOnly && (!nameOnly || futureWarning(s.time.past.at, s.context).length)) return [];
   // Only a carried "given" can be negated, and only over a bare name ("no lisinopril side effects" is a note).
@@ -2489,7 +2595,9 @@ const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
       ? null
       : s.previousDose;
   const inherited = carriedNegation ? "skipped" : (status ?? carried);
-  if (!inherited && !forced && !nameOnly) return [];
+  if (!inherited && !forced && !nameOnly && !details) return [];
+  // "metformin tomorrow at 8": a medication with no word of a dose, at a time still ahead, is a plan.
+  if (!inherited && !forced && futureWarning(s.time.past.at, s.context).length) return [];
   for (const i of [...verbUsed, ...amountUsed, ...matches[0]!.used, ...typedUsed(0)]) s.claimed.add(i);
   const at = s.time.past.at;
   // "after she took tylenol": the dose is in a clause that opens the line, so the note leads.
@@ -2501,27 +2609,46 @@ const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
     const amount = amountUsed.length ? typedAmount(s.tokens, amountUsed, m.item) : null;
     const noteIdx = stripLeading(
       s.tokens,
-      rest.filter((i) => !amountUsed.includes(i) && !m.used.includes(i) && !typedUsed(rank).includes(i)),
+      rest.filter(
+        (i) =>
+          !amountUsed.includes(i) &&
+          !m.used.includes(i) &&
+          !typedUsed(rank).includes(i) &&
+          !details?.quiet.includes(i),
+      ),
       PRONOUNS,
     );
     const note = meaningful(s.tokens, noteIdx, DOSE_FILLER)
       ? truncate(withoutFullStop(rawOf(s.tokens, noteIdx)), 500)
       : null;
-    const base = negated ? 0.85 : carriedNegation ? 0.75 : status ? 0.9 : carried ? 0.8 : forced ? 0.9 : 0.6;
+    const base = negated
+      ? 0.85
+      : carriedNegation
+        ? 0.75
+        : status || details
+          ? 0.9
+          : carried
+            ? 0.8
+            : forced
+              ? 0.9
+              : 0.6;
     const confidence = (forced ? 1 : inClause ? CLAUSE_DOSE : base * m.score) - rank * 0.01;
     const doseOf = (recorded: string | null, score: number, warnings: QuickEntryWarning[]) =>
-      reading(
-        "dose",
-        {
-          type: "logDose",
-          medicationId: m.item.id,
-          status: inherited ?? "given",
-          amount: recorded,
-          note,
-          occurredAt: at.toISOString(),
-        },
-        score,
-        warnings,
+      markDetailed(
+        !!details,
+        reading(
+          "dose",
+          {
+            type: "logDose",
+            medicationId: m.item.id,
+            status: inherited ?? "given",
+            amount: recorded,
+            note,
+            occurredAt: at.toISOString(),
+          },
+          score,
+          warnings,
+        ),
       );
     const said = amount ?? typed[rank]!.count?.amount ?? typed[rank]!.partAmount;
     // "lisinopril 10" at 10 mg with a usual 2 tablets: one tablet or the usual two? The caretaker says.
@@ -2684,6 +2811,35 @@ const onlyMedicationWords = (s: PartState, idx: readonly number[]) => {
   );
 };
 
+/** Words between a medication and the time it was given: "lipitor was around 10". */
+const GIVEN_AT_LINKS = new Set(["was", "is", "at", "around", "about", "by", "@"]);
+
+/**
+ * Whether the number at `i` is about a medication, never a severity: its count, with the links and whose it
+ * was between ("2 of the lasix", "1 lasix"), or the time it was given ("lipitor was around 10").
+ */
+const aboutMedication = (s: PartState, i: number) => {
+  const word = (k: number) => s.tokens[k]?.w ?? "";
+  const known = new Set(knownMedicationWords(s.context, s.tokens, s.free, new Set()));
+  const names = (k: number) => known.has(k);
+  let k = i + 1;
+  while (k <= i + 2 && (COUNT_LINKS.has(word(k)) || OWNER.test(word(k)))) k++;
+  if (names(k)) return true;
+  k = i - 1;
+  while (k >= i - 3 && GIVEN_AT_LINKS.has(word(k))) k--;
+  return k < i - 1 && names(k);
+};
+
+/**
+ * Whether the symptom words among `idx` all follow a "for" after a medication: what it was taken for
+ * ("Furosemide for ankle swelling"), not a symptom of its own.
+ */
+const takenFor = (s: PartState, idx: readonly number[]) => {
+  const known = new Set(knownMedicationWords(s.context, s.tokens, idx, new Set()));
+  const at = idx.findIndex((i, k) => s.tokens[i]!.w === "for" && idx.slice(0, k).some((j) => known.has(j)));
+  return at > 0 && !hasSymptomWord(s.tokens, idx.slice(0, at));
+};
+
 const symptomReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
   const at = s.time.past.at;
   // The catalog's spelling for a name it has (same key: case and spaces), else the words as typed.
@@ -2741,6 +2897,8 @@ const symptomReadings = (s: PartState, forced: boolean): QuickEntryReading[] => 
     const w = s.tokens[i]!.w;
     const end = i < scale ? undefined : severityAt(s.tokens, i);
     if (end === undefined) continue;
+    // "right so 2 of the lasix": a number about a medication rates nothing, unless a symptom is named before it.
+    if (aboutMedication(s, i) && !hasSymptomWord(s.tokens, free.slice(0, pos))) continue;
     scale = end;
     const severity = Number(/^\d+/.exec(w)![0]);
     const explicit = w.includes("/") || end > i + 1;
@@ -2790,6 +2948,7 @@ const symptomReadings = (s: PartState, forced: boolean): QuickEntryReading[] => 
   if (!meaningful(s.tokens, idx)) return [];
   const word = hasSymptomWord(s.tokens, idx);
   if (!word && !forced) return [];
+  if (!forced && takenFor(s, idx)) return [];
   const short = idx.length <= 5;
   // Its passing negated is said of it, not its name: "Nausea not gone".
   const tail = passingNegatedAt(s.tokens, idx);
@@ -4700,9 +4859,35 @@ const doseDetailOf = (text: string) => {
   const statusWord = (w: string) =>
     Object.hasOwn(DOSE_VERBS, w) || DONE_WORDS.has(w) || REFUSING.has(withoutApostrophe(w)) || isNegating(w);
   const status = left.filter((i) => statusWord(tokens[i]!.w));
-  if (left.some((i) => !status.includes(i) && !DOSE_DETAIL_FILLER.has(tokens[i]!.w))) return null;
-  const detail = { time: time?.spec ?? null, amount: amount.length > 0, status: status.length > 0 };
-  return detail.time || detail.amount || detail.status ? detail : null;
+  // "PO", "by mouth": how it went in, which tells no more than that it did.
+  const route = left.filter(
+    (i) =>
+      ROUTE_WORDS.has(tokens[i]!.w) ||
+      (tokens[i]!.w === "by" && tokens[i + 1]?.w === "mouth") ||
+      (tokens[i]!.w === "mouth" && tokens[i - 1]?.w === "by"),
+  );
+  // "with milk", "for knee pain": what it was taken with or for, the whole piece.
+  const clause =
+    !time &&
+    !amount.length &&
+    !!tokens.length &&
+    DETAIL_CLAUSE.has(tokens[0]!.w) &&
+    tokens.length > 1 &&
+    tokens.length <= MAX_DETAIL_CLAUSE + 1 &&
+    !tokens.some((t) => PLAN_DETAIL_WORDS.has(t.w) || statusWord(t.w));
+  if (
+    !clause &&
+    left.some((i) => !status.includes(i) && !route.includes(i) && !DOSE_DETAIL_FILLER.has(tokens[i]!.w))
+  )
+    return null;
+  const detail = {
+    time: time?.spec ?? null,
+    amount: amount.length > 0,
+    status: status.length > 0,
+    route: route.length > 0,
+    clause,
+  };
+  return detail.time || detail.amount || detail.status || detail.route || detail.clause ? detail : null;
 };
 
 /** What a time says: an amount of time ago, or which of a day, a clock time and a part of the day. */
@@ -4768,6 +4953,23 @@ const onDoseDay = (
 };
 
 /**
+ * The count a piece says when it only says a dose's amount again: a number word or digit, "whole" or "full"
+ * if it likes, and what the dose comes as ("two whole tabs", "2 tabs", "one tablet"); else null.
+ */
+const restatedCount = (text: string) => {
+  const words = tokenize(text).map((t) => t.w);
+  const [count, ...rest] = words;
+  const form = rest.at(-1);
+  const value = count === undefined ? null : countValue(count);
+  const shape =
+    rest.length >= 1 &&
+    rest.length <= 2 &&
+    DOSE_FORM_WORDS.has(form!) &&
+    (rest.length === 1 || rest[0] === "whole" || rest[0] === "full");
+  return shape && isCount(value) ? value : null;
+};
+
+/**
  * The dose a piece that only tells more of it (`doseDetailOf`) makes with the
  * dose read before it in its chunk, else none: "Donepezil given, ten
  * milligrams", "Furosemide refused, 8:10 AM", "Metformin, she took it". The
@@ -4783,7 +4985,20 @@ const joinDoseDetail = (
 ): ReadCandidate | null => {
   const action = best(entry.part).actions[0];
   if (action?.type !== "logDose") return null;
-  const detail = doseDetailOf(piece.text);
+  // "2 of the lasix, two whole tabs": the amount said again joins its dose as it is; a different one doesn't.
+  const restated = restatedCount(piece.text);
+  if (restated !== null && action.amount && countValue(action.amount.split(" ")[0]!) === restated) {
+    const more = unmask(chunk.slice(entry.end, piece.end));
+    return {
+      ...entry,
+      part: { ...entry.part, text: `${entry.part.text}${more}` },
+      text: `${entry.text}${more}`,
+      end: piece.end,
+    };
+  }
+  // "two whole tabs" reads as "two tabs" once it only says the amount.
+  const plain = (text: string) => (restated === null ? text : text.replace(/\b(?:whole|full)\s+/i, ""));
+  const detail = doseDetailOf(plain(piece.text));
   if (!detail) return null;
   const tokens = tokenize(entry.text);
   const said = findTime(tokens.map((t) => t.w))?.spec ?? null;
@@ -4791,12 +5006,13 @@ const joinDoseDetail = (
   if (
     (detail.time && !addsToTime(said, detail.time)) ||
     (detail.status && saysDose(entry.text, context)) ||
+    (detail.clause && (!!action.note || mentionsMedication({ chunk: piece.text }, context))) ||
     (detail.amount &&
       (findAmount(tokens, all).length > 0 || countsBeside(tokens, action.medicationId, context)))
   )
     return null;
   const more = unmask(chunk.slice(entry.end, piece.end));
-  const reread = parsePart(`${entry.part.text}${more}`, context, entry.before);
+  const reread = parsePart(`${entry.part.text}${plain(more)}`, context, entry.before);
   const joined = best(reread.part).actions[0];
   if (joined?.type !== "logDose" || joined.medicationId !== action.medicationId) return null;
   // A detail with no time keeps the dose's, which may be the one before's ("… and lisinopril too, 2 tablets").
@@ -4804,16 +5020,19 @@ const joinDoseDetail = (
     ? onDoseDay(entry, detail.time, doseTimeOf(reread.part), context)
     : action.occurredAt;
   const read = at ? { ...reread, part: retimed(reread.part, new Date(at), context) } : reread;
-  // The dose's note is the one its own words make: the detail's other words ("pt", "it was") add none.
-  const readings = read.part.readings.map((r) => {
-    const a = r.actions[0];
-    return a?.type === "logDose" ? { ...r, actions: [{ ...a, note: action.note }] } : r;
-  });
+  // The dose's note is the one its own words make: the detail's other words ("pt", "it was") add none; what it
+  // was taken with or for ("with milk") is its note.
+  const readings = detail.clause
+    ? read.part.readings
+    : read.part.readings.map((r) => {
+        const a = r.actions[0];
+        return a?.type === "logDose" ? { ...r, actions: [{ ...a, note: action.note }] } : r;
+      });
   const text = `${entry.text}${more}`;
   return {
     ...entry,
     ...read,
-    part: { ...read.part, readings },
+    part: { ...read.part, text: `${entry.part.text}${more}`, readings },
     text,
     end: piece.end,
     said: entry.said || saysDose(text, context),
@@ -5165,7 +5384,11 @@ const readChunk = (
     }
     const read = withTimeBefore(entry, piece, chunk, parsePart(piece.text, context, previous), context);
     const status = doseStatusOf(read.part);
-    const said = status !== null && (saysDose(piece.text, context) || (saidBefore && previous !== null));
+    const said =
+      status !== null &&
+      (saysDose(piece.text, context) ||
+        DETAILED_DOSES.has(best(read.part)) ||
+        (saidBefore && previous !== null));
     reads.push({ ...piece, ...read, said, cued: kindCue(piece.text) !== null, before: previous });
     previous = status;
     saidBefore = said;
@@ -5269,7 +5492,7 @@ const opensNegated = (sentence: Sentence) => {
 };
 
 /** Whether a sentence names one of the medications anywhere: "Never got lisinopril.", "Not tylenol". */
-const mentionsMedication = (sentence: Sentence, context: QuickEntryContext) => {
+const mentionsMedication = (sentence: Pick<Sentence, "chunk">, context: QuickEntryContext) => {
   const tokens = tokenize(sentence.chunk);
   return (
     matchMedications(
