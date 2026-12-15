@@ -10,6 +10,7 @@ import type { TimelineEntry } from "~/lib/core/rpc";
 import type { TimelineSearchState } from "./timelineSearch";
 import type { SectionAccent } from "~/lib/app-shell/sectionAccents";
 import type { FilterState } from "~/components/ui";
+import type { RowActions } from "./TimelineRowItem";
 
 import { timeline } from "@caretook/data/i18n";
 import { canHaveNoteDocument } from "@caretook/data/schema";
@@ -18,7 +19,6 @@ import { useLocation, useNavigate } from "react-router";
 import {
   CancelEventDialog,
   OlderEntries,
-  TimelineEntryRow,
   useEventCancel,
   useEntryRemoval,
   useEventReschedule,
@@ -28,10 +28,8 @@ import {
   useSymptomFileCounts,
 } from "~/components/entry";
 import { EmptyState, Message, NO_FILTERS, Notice } from "~/components/ui";
-import { canReschedule } from "~/lib/appointments/eventReschedule";
 import { upcomingTitle } from "~/lib/appointments/upcomingLabels";
-import { canRemind } from "~/lib/calendars/remindMe";
-import { asksScope, ONLY_THIS_VISIT_STATE } from "~/lib/appointments/seriesScope";
+import { ONLY_THIS_VISIT_STATE } from "~/lib/appointments/seriesScope";
 import { localTimeZone } from "~/lib/core/format";
 import { useGroup } from "~/lib/app-shell/group";
 import { useFormat } from "~/lib/i18n/useFormat";
@@ -43,12 +41,11 @@ import { clearSymptoms } from "~/lib/timeline/timelineFilters";
 import { emptyTimelineText } from "~/lib/timeline/entryLabels";
 import { sinceHeading } from "~/lib/timeline/entrySince";
 import { searchAnnouncement, searchEndText, searchStateText } from "./timelineSearch";
-import { entryOpen } from "~/lib/timeline/entryOpen";
+import { sheetlessSearch } from "~/lib/timeline/urls";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { BackToToday } from "./BackToToday";
 import { DayHeader } from "./DayHeader";
-import { FailedFiles } from "./FailedFiles";
-import { RefusedFiles } from "./RefusedFiles";
+import { TimelineRowItem } from "./TimelineRowItem";
 import { foldPassLogs } from "./dayItems";
 import { NewerEntries } from "./NewerEntries";
 import { PassLogItem } from "./PassLogItem";
@@ -184,7 +181,9 @@ export function TimelineEntryList({
   /** The empty Today's "Add an entry" (the full view brings the quick-entry field up). */
   onAddEntry?: () => void;
 }) {
-  const { search } = useLocation();
+  const { search: located } = useLocation();
+  // What rows' sheet links carry: the same string while a sheet opens and closes over the list.
+  const search = sheetlessSearch(located);
   const t = useText(timeline);
   const language = useLanguage();
   const words = useWords();
@@ -197,25 +196,41 @@ export function TimelineEntryList({
   const remind = useRemindMe(groupId);
   // A series visit's Edit, Reschedule, Cancel and Delete ask Only this visit or This and later first.
   const scope = useSeriesScope(canWrite);
-  // Writers reschedule or cancel an event (or undo the cancel) from its ⋯ menu.
-  const cancelOf = (entry: TimelineEntry) =>
-    canWrite && entry.kind === "event"
-      ? {
-          cancelled: !!entry.cancelledAt,
-          onCancel: () => scope.ask(entry, "cancel", { only: () => cancelling.ask(entry.id) }),
-          onUncancel: () => cancelling.undo(entry.id),
-          onReschedule: canReschedule(entry)
-            ? () => scope.ask(entry, "reschedule", { only: () => rescheduling.ask(entry) })
-            : undefined,
-        }
-      : undefined;
-  const editSeriesOf = (entry: TimelineEntry) =>
-    canWrite && asksScope(entry, new Date())
-      ? () =>
-          scope.ask(entry, "edit", {
-            only: () => void navigate(appUrls.entry(groupId, entry.id), { state: ONLY_THIS_VISIT_STATE }),
-          })
-      : undefined;
+  // What the rows' ⋯ menus and taps do: one set of functions for every row, reading the hooks'
+  // latest (`TimelineRowItem`), so a list render hands the rows nothing new.
+  const handlers = { navigate, removal, cancelling, rescheduling, remind, scope, groupId };
+  const latest = useRef(handlers);
+  useLayoutEffect(() => {
+    latest.current = handlers;
+  });
+  const actions = useMemo<RowActions>(
+    () => ({
+      openSheet: (to) =>
+        void latest.current.navigate(to, { state: SHEET_LINK_STATE, preventScrollReset: true }),
+      editSeries: (entry) => {
+        const { scope, navigate, groupId } = latest.current;
+        scope.ask(entry, "edit", {
+          only: () => void navigate(appUrls.entry(groupId, entry.id), { state: ONLY_THIS_VISIT_STATE }),
+        });
+      },
+      remove: (entry) => {
+        const { scope, removal } = latest.current;
+        scope.ask(entry, "delete", { only: () => void removal.remove(entry) });
+      },
+      // Writers reschedule or cancel an event (or undo the cancel) from its ⋯ menu.
+      cancel: (entry) => {
+        const { scope, cancelling } = latest.current;
+        scope.ask(entry, "cancel", { only: () => cancelling.ask(entry.id) });
+      },
+      uncancel: (entry) => latest.current.cancelling.undo(entry.id),
+      reschedule: (entry) => {
+        const { scope, rescheduling } = latest.current;
+        scope.ask(entry, "reschedule", { only: () => rescheduling.ask(entry) });
+      },
+      remind: (entry) => latest.current.remind.ask({ id: entry.id, title: upcomingTitle(entry) }),
+    }),
+    [],
+  );
   // One display in both views: Full spaces the entries apart, Condensed sits them close (B-1015).
   const look = view === "cards" ? "full" : "condensed";
   const group = useGroup();
@@ -326,7 +341,7 @@ export function TimelineEntryList({
   );
   const clearSymptomsAction =
     kind === "symptom" && symptoms.length > 0
-      ? { label: t("symptomsShowAll"), to: { search: clearSymptoms(search) } }
+      ? { label: t("symptomsShowAll"), to: { search: clearSymptoms(located) } }
       : undefined;
   const announcement = searchAnnouncement({
     q: searching.q,
@@ -339,55 +354,31 @@ export function TimelineEntryList({
 
   // Matches are marked in the history's rows and cards (the Upcoming block stays as it is).
   const parsed = useMemo(() => (searching.q ? parseSearch(searching.q) : undefined), [searching.q]);
-  const item = (entry: TimelineEntry, marked = false) => {
-    const open = entryOpen({ groupId, entry, canWrite: mayChange(entry.createdBy), search });
-    const files = fileCounts.get(entry.id);
-    return (
-      <TimelineEntryRow
-        key={entry.id}
-        look={look}
-        entry={entry}
-        authorName={data.nameOf(entry.createdBy)}
-        authorImage={data.imageOf(entry.createdBy)}
-        units={units}
-        removing={removal.isRemoving(entry.id)}
-        open={open}
-        onEdit={
-          open?.sheet
-            ? () => void navigate(open.to, { state: SHEET_LINK_STATE, preventScrollReset: true })
-            : editSeriesOf(entry)
-        }
-        onDelete={
-          mayChange(entry.createdBy)
-            ? () => scope.ask(entry, "delete", { only: () => void removal.remove(entry) })
-            : undefined
-        }
-        cancel={cancelOf(entry)}
-        onRemind={
-          canRemind(entry, new Date())
-            ? () => remind.ask({ id: entry.id, title: upcomingTitle(entry) })
-            : undefined
-        }
-        liveLabel={data.liveLabelOf(entry.id)}
-        providers={data.providersOf(entry.id)}
-        people={data.peopleLineOf(entry)}
-        richText={look === "full" && canHaveNoteDocument(entry.kind) ? data.richTextOf(entry.id) : undefined}
-        search={marked ? parsed : undefined}
-        easy={easy}
-        openTodos={canHaveNoteDocument(entry.kind) ? openTodos.get(entry.id) : undefined}
-        files={files ? { count: files, to: appUrls.symptomFiles(groupId, entry.id, { search }) } : undefined}
-        fileNotice={
-          entry.kind === "symptom" ? (
-            <>
-              {mayChange(entry.createdBy) && <FailedFiles entryId={entry.id} />}
-              <RefusedFiles entryId={entry.id} mayRetry={mayChange(entry.createdBy)} />
-            </>
-          ) : undefined
-        }
-        tags={entryTags.get(entry.id)}
-      />
-    );
-  };
+  const item = (entry: TimelineEntry) => (
+    <TimelineRowItem
+      key={entry.id}
+      look={look}
+      entry={entry}
+      units={units}
+      groupId={groupId}
+      search={search}
+      canWrite={canWrite}
+      mayChange={mayChange(entry.createdBy)}
+      authorName={data.nameOf(entry.createdBy)}
+      authorImage={data.imageOf(entry.createdBy)}
+      removing={removal.isRemoving(entry.id)}
+      liveLabel={data.liveLabelOf(entry.id)}
+      providers={data.providersOf(entry.id)}
+      people={data.peopleLineOf(entry)}
+      richText={look === "full" && canHaveNoteDocument(entry.kind) ? data.richTextOf(entry.id) : undefined}
+      marks={parsed}
+      easy={easy}
+      openTodos={canHaveNoteDocument(entry.kind) ? openTodos.get(entry.id) : undefined}
+      fileCount={fileCounts.get(entry.id)}
+      tags={entryTags.get(entry.id)}
+      actions={actions}
+    />
+  );
 
   // Beside the day it's about, so newer days loaded above don't come between them.
   const jumpNotice = data.jump?.notice && (
@@ -441,7 +432,7 @@ export function TimelineEntryList({
                 {/* Doses logged in one round fold into one pass log; care period markers keep their moments. */}
                 {foldPassLogs(day.entries).map((it) =>
                   it.type === "entry" ? (
-                    item(it.entry, true)
+                    item(it.entry)
                   ) : it.type === "marker" ? (
                     <PeriodMarkerItem
                       key={it.key}

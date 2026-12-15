@@ -7,7 +7,7 @@ import { ConfirmDialog, LINK } from "~/components/ui";
 import { optionalChunk } from "~/lib/app-shell/optionalChunk";
 import { SUPPORT_EMAIL } from "~/lib/app-shell/supportEmail";
 import { useText } from "~/lib/i18n/useText";
-import { useSyncState } from "~/lib/sync";
+import { useSyncStateReader } from "~/lib/sync";
 
 /** As it was opened: the sync state at the tap, and the sheet, or null when its code couldn't load. */
 type Opened = { sync: SyncState | null; ReportSheet: typeof Sheets.ReportSheet | null };
@@ -23,8 +23,8 @@ let showing = false;
 export function useReportProblem(userId: string) {
   const t = useText(frame);
   const tc = useText(common);
-  // Live, for its value at the tap: it is null on a first render, so the sheet can't read it itself.
-  const sync = useSyncState();
+  // Read at the tap, so the sheet has it on its first render (a reader mounting with it would start at null).
+  const readSync = useSyncStateReader();
   const [opened, setOpened] = useState<Opened | null>(null);
   /** Whether this hook's `open` holds `showing`. */
   const holds = useRef(false);
@@ -50,6 +50,7 @@ export function useReportProblem(userId: string) {
     if (showing || !mounted.current) return;
     showing = true;
     holds.current = true;
+    const sync = readSync();
     void optionalChunk(() => import("./loadReportSheet").then((m) => m.default())).then(
       ({ ReportSheet }) => setOpened({ sync, ReportSheet }),
       (error: unknown) => {

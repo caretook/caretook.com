@@ -3,7 +3,7 @@ import type { TimedEntry } from "./upcoming";
 
 import { isUnnamedEvent } from "../live-notes/liveEntry";
 import { entryTiming } from "./upcoming";
-import { dayLabel } from "@caretook/data/domain";
+import { dateTimeFormat, dayLabel } from "@caretook/data/domain";
 import { events } from "@caretook/data/i18n";
 import { dayWords } from "../core/format";
 import { localeFor } from "../i18n/locale";
@@ -18,7 +18,7 @@ import { activeLanguage, textOf } from "../i18n/text";
 type Where = { locale?: string; timeZone?: string };
 
 const timeOf = (iso: string, { locale, timeZone }: Where, language: Language) =>
-  new Intl.DateTimeFormat(locale ?? localeFor(language), {
+  dateTimeFormat(locale ?? localeFor(language), {
     hour: "numeric",
     minute: "2-digit",
     timeZone,
@@ -48,7 +48,7 @@ export const rescheduledLabel = (
   language = activeLanguage(),
 ) =>
   textOf(events)("rescheduledTo", {
-    day: new Intl.DateTimeFormat(where.locale ?? localeFor(language), {
+    day: dateTimeFormat(where.locale ?? localeFor(language), {
       weekday: "short",
       month: "short",
       day: "numeric",

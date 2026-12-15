@@ -1,0 +1,139 @@
+import type { ParsedSearch } from "@caretook/data/domain";
+import type { UnitChoices } from "@caretook/data/schema";
+import type { EntryLook } from "~/components/entry";
+import type { TimelineEntry } from "~/lib/core/rpc";
+import type { NoteBlock } from "~/lib/live-notes/noteRichText";
+import type { LinkedProviderName } from "~/lib/providers/entryProviders";
+
+import { memo } from "react";
+import { TimelineEntryRow } from "~/components/entry";
+import { canReschedule } from "~/lib/appointments/eventReschedule";
+import { asksScope } from "~/lib/appointments/seriesScope";
+import { appUrls } from "~/lib/app-shell/appUrls";
+import { canRemind } from "~/lib/calendars/remindMe";
+import { entryOpen } from "~/lib/timeline/entryOpen";
+import { FailedFiles } from "./FailedFiles";
+import { RefusedFiles } from "./RefusedFiles";
+
+/**
+ * What a row's ⋯ menu and taps do, made once per list (`TimelineEntryList`):
+ * each takes the entry, so every row gets the same functions.
+ */
+export type RowActions = {
+  /** Opens its edit sheet over the timeline. */
+  openSheet: (to: string) => void;
+  /** A series visit's Edit: asks Only this visit or This and later first. */
+  editSeries: (entry: TimelineEntry) => void;
+  remove: (entry: TimelineEntry) => void;
+  cancel: (entry: TimelineEntry) => void;
+  uncancel: (entry: TimelineEntry) => void;
+  reschedule: (entry: TimelineEntry) => void;
+  remind: (entry: TimelineEntry) => void;
+};
+
+type RowItemProps = {
+  entry: TimelineEntry;
+  look: EntryLook;
+  units: UnitChoices;
+  groupId: string;
+  /** The page's search, a sheet's own parameters left out (`sheetlessSearch`): its sheet links carry it. */
+  search: string;
+  /** The list's: reschedule, cancel and a series visit's Edit. */
+  canWrite: boolean;
+  /** Edit and Delete on this one (`canChangeEntry`). */
+  mayChange: boolean;
+  authorName: string;
+  authorImage: string | null;
+  removing: boolean;
+  liveLabel?: string;
+  providers?: LinkedProviderName[];
+  people?: string;
+  richText?: NoteBlock[] | null;
+  marks?: ParsedSearch;
+  easy: boolean;
+  openTodos?: number;
+  /** Its files: the files mark, when there are any. */
+  fileCount?: number;
+  tags?: readonly { id: string; name: string; color?: string | null }[];
+  actions: RowActions;
+};
+
+/**
+ * One entry of the timeline's list: its `TimelineEntryRow`, with the
+ * callbacks, links and file notices made here from plain values, so a list
+ * render that changes nothing of this entry's (a sheet opening, a save to
+ * another entry) renders neither this nor the row again (`sameRowProps`).
+ */
+function RowItem({
+  entry,
+  groupId,
+  search,
+  canWrite,
+  mayChange,
+  fileCount,
+  marks,
+  actions,
+  ...shown
+}: RowItemProps) {
+  const open = entryOpen({ groupId, entry, canWrite: mayChange, search });
+  const now = new Date();
+  const event = canWrite && entry.kind === "event";
+  return (
+    <TimelineEntryRow
+      {...shown}
+      entry={entry}
+      open={open}
+      onEdit={
+        open?.sheet
+          ? () => actions.openSheet(open.to)
+          : canWrite && asksScope(entry, now)
+            ? () => actions.editSeries(entry)
+            : undefined
+      }
+      onDelete={mayChange ? () => actions.remove(entry) : undefined}
+      cancel={
+        event
+          ? {
+              cancelled: !!entry.cancelledAt,
+              onCancel: () => actions.cancel(entry),
+              onUncancel: () => actions.uncancel(entry),
+              onReschedule: canReschedule(entry) ? () => actions.reschedule(entry) : undefined,
+            }
+          : undefined
+      }
+      onRemind={canRemind(entry, now) ? () => actions.remind(entry) : undefined}
+      search={marks}
+      files={
+        fileCount ? { count: fileCount, to: appUrls.symptomFiles(groupId, entry.id, { search }) } : undefined
+      }
+      fileNotice={
+        entry.kind === "symptom" ? (
+          <>
+            {mayChange && <FailedFiles entryId={entry.id} />}
+            <RefusedFiles entryId={entry.id} mayRetry={mayChange} />
+          </>
+        ) : undefined
+      }
+    />
+  );
+}
+
+/** Two props the same: the same value, or objects (an entry the list read again) with the same contents. */
+const sameValue = (a: unknown, b: unknown) =>
+  Object.is(a, b) ||
+  (typeof a === "object" &&
+    typeof b === "object" &&
+    a !== null &&
+    b !== null &&
+    JSON.stringify(a) === JSON.stringify(b));
+
+/**
+ * Whether a row's props show the same: the list reads its entries, tags and
+ * providers again on every change to their tables, as new objects, so they
+ * are compared by what they hold.
+ */
+export const sameRowProps = (before: RowItemProps, after: RowItemProps) =>
+  (Object.keys(after) as (keyof RowItemProps)[]).every((key) => sameValue(before[key], after[key])) &&
+  Object.keys(before).length === Object.keys(after).length;
+
+export const TimelineRowItem = memo(RowItem, sameRowProps);
