@@ -226,7 +226,7 @@ export function DateTimeField({
               {(segment) => (
                 <DateSegment
                   segment={segment}
-                  className={`rounded tabular-nums outline-none data-[focused]:bg-primary data-[focused]:text-primary-content data-[placeholder]:text-faint ${segment.type === "literal" ? "" : "px-0.5"}`}
+                  className={`rounded tabular-nums outline-none data-[focused]:bg-primary data-[focused]:text-primary-content data-[placeholder]:not-data-[focused]:text-faint ${segment.type === "literal" ? "" : "px-0.5"}`}
                 />
               )}
             </DateInput>
