@@ -324,6 +324,19 @@ describe("a rated symptom after another log split", () => {
     });
   });
 
+  // A negated passing says the symptom is still had: it is logged, rated.
+  test.each([
+    ["gave metformin pain 6 not resolved", ["dose", "gave metformin"], "Pain", 6],
+    ["bp 130/80 headache 6 not gone", ["vital", "bp 130/80"], "Headache", 6],
+    ["gave metformin pain 6 hasn't subsided", ["dose", "gave metformin"], "Pain", 6],
+    ["bp 130/80 nausea 3 still not cleared", ["vital", "bp 130/80"], "Nausea", 3],
+  ])("%s logs the symptom", (line, log, name, severity) => {
+    const [first, second, ...rest] = shape(line);
+    expect(rest).toEqual([]);
+    expect(first).toEqual(log);
+    expect(second!.slice(0, 2)).toEqual([name, severity]);
+  });
+
   // The words before the symptom must read as their log, whole: a note, a
   // time, a negation or a plan there keeps the symptom with them.
   test.each([
@@ -489,6 +502,25 @@ describe("two dictated things with nothing between them", () => {
       status,
       note: null,
     });
+  });
+
+  // Words that say a dose went down without a giving verb finish it too: the
+  // verb after opens the next dose, as it does after "and".
+  test.each([
+    ["mom had metformin", "refused lisinopril"],
+    ["had her metformin", "declined lisinopril"],
+    ["got metformin", "held lisinopril"],
+    ["metformin is in", "refused lisinopril"],
+    ["metformin went in", "refused lisinopril"],
+  ])("%s %s reads as it does with and between", (done, next) => {
+    const doses = (line: string) =>
+      parse(line).flatMap((p) => (p.readings[0]!.kind === "dose" ? [action(p.readings[0]!)] : []));
+    const separated = doses(`${done} and ${next}`);
+    expect(separated.at(-1)).toMatchObject({
+      medicationId: LIS,
+      status: next.startsWith("held") ? "skipped" : "refused",
+    });
+    expect(doses(`${done} ${next}`)).toEqual(separated);
   });
 
   test("a said-after verb with no medication after it stays with the finished dose", () => {
