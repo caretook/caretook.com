@@ -3487,6 +3487,8 @@ type ReadCandidate = Candidate &
     /** A dose or pass the words said, or one after such a dose by a bare name (chained). */
     said: boolean;
     cued: boolean;
+    /** The dose state it was read with: a bare name after "refused metformin" is refused too. */
+    before: DoseStatus | null;
   };
 
 /**
@@ -3608,10 +3610,100 @@ const joinDetail = (
   };
 };
 
+/** Whether words say a time of their own ("at 6am", "yesterday"). */
+const saysTime = (text: string) => findTime(tokenize(text).map((t) => t.w)) !== null;
+
+/** Other words a piece that tells only of a dose may have: "she took it", "pt declined", "that was about 8". */
+const DOSE_DETAIL_FILLER = new Set([
+  ...DOSE_FILLER,
+  ...["pt", "patient", "client", "resident", "that", "about", "around"],
+]);
+
+/**
+ * What a piece tells of a dose when that is all it tells: an amount ("ten
+ * milligrams", "1 tablet"), a time ("8:10 AM", "last night", its spec) or what
+ * became of it ("done", "she took it", "pt declined"), with only filler
+ * between; else null.
+ */
+const doseDetailOf = (text: string) => {
+  const tokens = tokenize(text);
+  const time = findTime(tokens.map((t) => t.w));
+  const free = tokens.map((_, i) => i).filter((i) => !time?.used.has(i));
+  const amount = findAmount(tokens, free);
+  const left = free.filter((i) => !amount.includes(i));
+  const statusWord = (w: string) =>
+    Object.hasOwn(DOSE_VERBS, w) || DONE_WORDS.has(w) || REFUSING.has(withoutApostrophe(w)) || isNegating(w);
+  const status = left.filter((i) => statusWord(tokens[i]!.w));
+  if (left.some((i) => !status.includes(i) && !DOSE_DETAIL_FILLER.has(tokens[i]!.w))) return null;
+  const detail = { time: time?.spec ?? null, amount: amount.length > 0, status: status.length > 0 };
+  return detail.time || detail.amount || detail.status ? detail : null;
+};
+
+/** What a time says: an amount of time ago, or which of a day, a clock time and a part of the day. */
+const timeFields = (spec: TimeSpec): readonly string[] =>
+  "relativeMinutes" in spec ? ["ago"] : (["day", "clock", "period"] as const).filter((k) => spec[k]);
+
+/**
+ * Whether a time (`more`) tells what another (`said`, or none) left out:
+ * "6:30 PM" after "yesterday", not "9am" after "at 8am".
+ */
+const addsToTime = (said: TimeSpec | null, more: TimeSpec) => {
+  if (!said) return true;
+  const [a, b] = [timeFields(said), timeFields(more)];
+  return !a.includes("ago") && !b.includes("ago") && !b.some((f) => a.includes(f));
+};
+
+/**
+ * The dose a piece that only tells more of it (`doseDetailOf`) makes with the
+ * dose read before it in its chunk, else none: "Donepezil given, ten
+ * milligrams", "Furosemide refused, 8:10 AM", "Metformin, she took it". The
+ * dose must not have said that already (its own amount, status, or the same
+ * part of its time: "Lactulose, yesterday, 6:30 PM" joins), and the joined
+ * words must still log the same medication, with the dose's own note.
+ */
+const joinDoseDetail = (
+  entry: ReadCandidate,
+  piece: Candidate,
+  chunk: string,
+  context: QuickEntryContext,
+): ReadCandidate | null => {
+  const action = best(entry.part).actions[0];
+  if (action?.type !== "logDose") return null;
+  const detail = doseDetailOf(piece.text);
+  if (!detail) return null;
+  const tokens = tokenize(entry.text);
+  const said = findTime(tokens.map((t) => t.w))?.spec ?? null;
+  const all = tokens.map((_, i) => i);
+  if (
+    (detail.time && !addsToTime(said, detail.time)) ||
+    (detail.status && saysDose(entry.text)) ||
+    (detail.amount && findAmount(tokens, all).length > 0)
+  )
+    return null;
+  const more = unmask(chunk.slice(entry.end, piece.end));
+  const read = parsePart(`${entry.part.text}${more}`, context, entry.before);
+  const joined = best(read.part).actions[0];
+  if (joined?.type !== "logDose" || joined.medicationId !== action.medicationId) return null;
+  // The dose's note is the one its own words make: the detail's other words ("pt", "it was") add none.
+  const readings = read.part.readings.map((r) => {
+    const a = r.actions[0];
+    return a?.type === "logDose" ? { ...r, actions: [{ ...a, note: action.note }] } : r;
+  });
+  const text = `${entry.text}${more}`;
+  return {
+    ...entry,
+    ...read,
+    part: { ...read.part, readings },
+    text,
+    end: piece.end,
+    said: entry.said || saysDose(text),
+  };
+};
+
 /**
  * Read a hard chunk: each candidate, cut where a new log begins (`segments`),
  * left to right (a bare name after a dose is a dose too, as ever); a detail
- * joins the entry before it (`joinDetail`). A first candidate that is an event, with only
+ * joins the entry before it (`joinDetail`, `joinDoseDetail`). A first candidate that is an event, with only
  * notes and bare symptoms after it, makes the chunk one event. Else every
  * candidate reading clearly (its best reading isn't a note, or it has a cue)
  * keeps them split. Otherwise the lifted ones keep their parts and the rest
@@ -3633,15 +3725,20 @@ const readChunk = (
   let saidBefore = previousDose !== null;
   for (const [k, piece] of pieces.entries()) {
     const entry = reads.at(-1);
-    const joined = entry && joinDetail(entry, piece, chunk, context, k === pieces.length - 1);
+    const joined =
+      entry &&
+      (joinDetail(entry, piece, chunk, context, k === pieces.length - 1) ??
+        joinDoseDetail(entry, piece, chunk, context));
     if (joined) {
       reads[reads.length - 1] = joined;
+      previous = doseStatusOf(joined.part);
+      saidBefore = joined.said;
       continue;
     }
     const read = parsePart(piece.text, context, previous);
     const status = doseStatusOf(read.part);
     const said = status !== null && (saysDose(piece.text) || (saidBefore && previous !== null));
-    reads.push({ ...piece, ...read, said, cued: kindCue(piece.text) !== null });
+    reads.push({ ...piece, ...read, said, cued: kindCue(piece.text) !== null, before: previous });
     previous = status;
     saidBefore = said;
   }
@@ -3765,9 +3862,6 @@ const LIST_GOES_ON =
  */
 const passedOn = (dose: DoseStatus | null, chunk: string) =>
   dose === "given" || SAME_AGAIN.test(chunk) || LIST_GOES_ON.test(chunk) ? dose : null;
-
-/** Whether words say a time of their own ("at 6am", "yesterday"). */
-const saysTime = (text: string) => findTime(tokenize(text).map((t) => t.w)) !== null;
 
 /** A sentence's time when it says only that ("At 6am.", "Around noon."): its spec, else null. */
 const onlyTime = (sentence: Sentence) => {
