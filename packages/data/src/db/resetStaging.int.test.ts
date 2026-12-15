@@ -1,3 +1,7 @@
+import { randomUUID } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
@@ -5,15 +9,20 @@ import { isError } from "../errors";
 import { SYSTEM_USER } from "../constants";
 import { getDb } from "./client";
 import { resetStaging, wipeStaging } from "./resetStaging";
+import { localFileStore, readLocal, writeLocal } from "../files/fileStore";
+import { purge } from "../services/documentPurgeService";
 import { openLinkToken } from "../utils/linkToken";
 import {
   accountSchema,
   careGroupInviteSchema,
   careGroupMemberSchema,
   careGroupSchema,
+  careRecipientSchema,
   DEFAULT_SYMPTOMS,
   symptomKey,
   symptomTypeId,
+  recipientDocumentSchema,
+  storedFileRemovalSchema,
   symptomTypeSchema,
   timelineEntrySchema,
   userSchema,
@@ -176,5 +185,78 @@ describe("resetStaging", () => {
     expect(new Set(memberships.map((m) => m.role))).toEqual(new Set(["owner"]));
     // The wipe of earlier files' rows (above), then two whole seeds (one scrypt hash and one verify
     // each, B-466): ~2 s alone, so the default 5 s is too tight on a busy machine.
+  }, 60_000);
+
+  it("removes the stored objects at once, past a missing or failing one, and a reseeded key outlives the purge", async () => {
+    staging();
+    const db = getDb();
+    const dir = await mkdtemp(join(tmpdir(), "reset-files-"));
+    try {
+      const store = localFileStore(dir, { INVITE_LINK_KEY: "a-fictional-invite-link-key" })!;
+      expect(isError(await resetStaging(store))).toBe(false);
+      const [recipient] = await db
+        .select({ id: careRecipientSchema.id })
+        .from(careRecipientSchema)
+        .where(eq(careRecipientSchema.groupId, DEV_GROUP_ID));
+
+      const keys = {
+        photo: randomUUID(),
+        preview: randomUUID(),
+        pdf: randomUUID(),
+        missing: randomUUID(),
+        failing: randomUUID(),
+        queued: randomUUID(),
+      };
+      const document = (
+        fileKey: string,
+        previewKey: string | null = null,
+      ): typeof recipientDocumentSchema.$inferInsert => ({
+        id: randomUUID(),
+        groupId: DEV_GROUP_ID,
+        recipientId: recipient!.id,
+        kind: "directive",
+        name: "Sample pharmacy label",
+        mime: previewKey ? "image/jpeg" : "application/pdf",
+        fileBytes: 3,
+        previewBytes: previewKey ? 3 : null,
+        fileKey,
+        previewKey,
+        wrappedKey: "wrapped-file-key",
+        state: "ready",
+        ...audits,
+      });
+      await db
+        .insert(recipientDocumentSchema)
+        .values([
+          document(keys.photo, keys.preview),
+          document(keys.pdf),
+          document(keys.missing),
+          document(keys.failing),
+        ]);
+      // An object a removed document left queued: the wipe empties the queue, so the reset removes it.
+      await db.insert(storedFileRemovalSchema).values({ storageKey: keys.queued });
+      const stored = [keys.photo, keys.preview, keys.pdf, keys.failing, keys.queued];
+      for (const key of stored) await writeLocal(dir, key, new Uint8Array([1, 2, 3]));
+
+      // `missing` was never stored; `failing` won't go: neither stops the reset.
+      const failing = {
+        ...store,
+        remove: (key: string) =>
+          key === keys.failing ? Promise.reject(new Error("store unavailable")) : store.remove(key),
+      };
+      const res = await resetStaging(failing);
+      expect(isError(res) ? res : null).toBeNull();
+      for (const key of [keys.photo, keys.preview, keys.pdf, keys.queued])
+        expect(await readLocal(dir, key)).toBeNull();
+      expect(await readLocal(dir, keys.failing)).not.toBeNull();
+
+      // The reseed stores a file again under a fixed key: no later purge removes it.
+      await writeLocal(dir, keys.photo, new Uint8Array([4, 5, 6]));
+      const purged = await purge({ store, now: Date.parse("2999-01-01T00:00:00Z") });
+      expect(isError(purged) ? purged : null).toBeNull();
+      expect(await readLocal(dir, keys.photo)).toEqual(new Uint8Array([4, 5, 6]));
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   }, 60_000);
 });
