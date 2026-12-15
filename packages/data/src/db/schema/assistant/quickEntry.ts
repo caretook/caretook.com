@@ -1949,16 +1949,29 @@ const givenInReason = (tokens: readonly Token[], from: number, j: number) => {
  * says the dose went down, in the past, isn't negated after the refusal's last word `from` ("but didn't take
  * it", "it was not given", "never took it"), gives no reason in its own clause ("because it was given late";
  * one for the refusal before a "but", "then" or "so" doesn't count) and names no other medication after it.
- * It gives the same dose: a word standing for it beside the verb ("took it", "it was given"), or its name
- * again; not "gave his tiredness a seven", "took one of the Lasix tablets", "took it back".
+ * The names before it, past any giving said before the refusal, are all one medication's: "lisinopril refused
+ * she said no to metformin but took it later" takes back neither refusal ("lactulose given, she said no to
+ * metformin but took it later" may). It gives the same dose: a word standing for it beside the verb ("took
+ * it", "it was given"), or its name again; not "gave his tiredness a seven", "took one of the Lasix tablets",
+ * "took it back".
  * Its index, else undefined.
  */
 const takenAfter = (s: PartState, from: number, names: ReadonlySet<number>) => {
   const nameOf = (j: number) => new Set([...names].filter((k) => k < j).map((k) => s.tokens[k]!.w));
   const w = (k: number) => s.tokens[k]?.w ?? "";
+  // The medications each name word may be. The names from the last giving said before the refusal up to a
+  // later giving must share one, else that giving gives none of them (a name matching none counts as another).
+  const named = matchMedications(s.context, s.tokens, [...names]);
+  const medsAt = (k: number) => named.filter((m) => m.used.includes(k)).map((m) => m.item.id);
+  const start = Math.max(-1, ...s.free.filter((k) => k < from && DOSE_VERBS[w(k)] === "given"));
+  const oneMedicationBefore = (j: number) => {
+    const before = [...names].filter((k) => k > start && k < j).map(medsAt);
+    return !before.length || before[0]!.some((id) => before.every((ids) => ids.includes(id)));
+  };
   return s.free.find(
     (j) =>
       j > from &&
+      oneMedicationBefore(j) &&
       GIVEN_PAST.has(w(j)) &&
       !notGiving(s.tokens, s.free, j, names) &&
       !s.tokens.slice(Math.max(from + 1, j - 3), j).some((t) => isNegating(t.w)) &&

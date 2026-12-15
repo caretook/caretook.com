@@ -1130,6 +1130,28 @@ describe("a refusal and a given said of one dose settle by what was said last", 
     ["refused metformin, try to give it later", [[MET, "refused"], ["note"]]],
     // Still refused when the giving is negated.
     ["she refused metformin and it was not given", [[MET, "refused"], ["note"]]],
+    // A giving after one medication's refusal takes back no other's said before it.
+    ["lisinopril refused she said no to metformin but took it later", [[LIS, "refused"]]],
+    ["skipped lisinopril she said no to metformin but took it later", [[LIS, "skipped"]]],
+    ["refused lisinopril she said no to metformin but took it later", [[LIS, "refused"]]],
+    ["lisinopril skipped she said no to metformin but took it later", [[LIS, "skipped"]]],
+    ["declined lisinopril she said no to metformin but took it later", [[LIS, "refused"]]],
+    ["lisinopril refused she said no to metformin but then took it", [[LIS, "refused"], ["note"]]],
+    ["lisinopril refused she said no to metformin because of nausea but took it later", [[LIS, "refused"]]],
+    ["lisinopril she said no to metformin but took it later", [[LIS, "refused"]]],
+    ["lisinopril she didn't want metformin but took it later", [[LIS, "refused"]]],
+    ["lisinopril refused metformin but took it later", [[LIS, "refused"]]],
+    // Its own refusal said again still takes back.
+    ["metformin refused she said no to metformin but took it later", [[MET, "given"]]],
+    // A dose given before the refusal stays given.
+    ["gave lisinopril she said no to metformin but took it later", [[LIS, "given"]]],
+    [
+      "lisinopril refused she declined metformin but took it later",
+      [
+        [LIS, "refused"],
+        [MET, "given"],
+      ],
+    ],
     // A refusal after the dose given takes it back.
     ["gave metformin 10 mg refused, I mean 5 mg", [[MET, "refused"]]],
     ["gave metformin but she refused it", [[MET, "refused"]]],
