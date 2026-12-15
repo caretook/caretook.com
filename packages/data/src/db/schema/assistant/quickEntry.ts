@@ -4130,11 +4130,44 @@ const mayTakeBack = (text: string) =>
       isNegating(t.w) || REFUSING.has(withoutApostrophe(t.w)) || (DOSE_VERBS[t.w] ?? "given") !== "given",
   );
 
+/** Words between a take-back and what it takes back: "didn't want to take her …", "said no to the …". */
+const TAKE_BACK_LINKS = new Set([
+  ...FILLER,
+  ...NEGATION_LEADS,
+  ...NEGATION_LINKS,
+  ...SAYING,
+  ...CLAUSE_SUBJECTS,
+  ...Object.keys(DOSE_VERBS),
+  ...["want", "wanted", "swallow"],
+]);
+
+/**
+ * Whether each take-back in a note piece (`text`) is about the dose beside it (its words `dose`): what it
+ * names, after it or else before it, links aside, is the dose's words, generic medicine words or a word
+ * standing for one, or nothing ("she said no", "she refused it", "it was not given"). "she refused lunch",
+ * "lunch she refused" and "she said no to the walk" are about something else.
+ */
+const takesBackDose = (text: string, dose: string) => {
+  const tokens = tokenize(text.slice(kindCue(text)?.length ?? 0)).map((t) => t.w);
+  const names = new Set(tokenize(dose).flatMap((t) => (TAKE_BACK_LINKS.has(t.w) ? [] : [t.w])));
+  /** The dose's (true), something else's (false), or none (undefined): the first word from `i` by `step`. */
+  const named = (i: number, step: number) => {
+    for (let j = i; j >= 0 && j < tokens.length; j += step) {
+      const w = tokens[j]!;
+      if (STANDS_FOR.has(w) || GENERIC_MEDS.has(w) || names.has(w)) return true;
+      if (!TAKE_BACK_LINKS.has(w) && !isNegating(w) && !REFUSING.has(withoutApostrophe(w))) return false;
+    }
+    return undefined;
+  };
+  return tokens.every((w, i) => !mayTakeBack(w) || (named(i + 1, 1) ?? named(i - 1, -1) ?? true));
+};
+
 /**
  * A dose read as given only by its name, beside a note piece that takes it back ("metformin, she said no",
  * "she didn't say no to metformin and it was not given", "she didn't take it, the metformin"): read
  * together, a refusal or skip of the same medication stands for both. A dose with its own words for given
- * ("she refused lunch, gave metformin") keeps them.
+ * ("she refused lunch, gave metformin") keeps them; a piece cued as anything but a dose ("n: she refused
+ * it") or taking back something else (`takesBackDose`: "she refused lunch") takes nothing back.
  */
 const takeBackBeside = (chunk: string, reads: ReadCandidate[], context: QuickEntryContext) => {
   for (let k = 0; k + 1 < reads.length; k++) {
@@ -4145,7 +4178,9 @@ const takeBackBeside = (chunk: string, reads: ReadCandidate[], context: QuickEnt
     if (
       was?.type !== "logDose" ||
       best(other.part).kind !== "note" ||
+      (other.cued && kindCue(other.text)?.kind !== "dose") ||
       !mayTakeBack(other.text) ||
+      !takesBackDose(other.text, dose!.text) ||
       tokenize(dose!.text).some((t) => Object.hasOwn(DOSE_VERBS, t.w) || DONE_WORDS.has(t.w))
     )
       continue;
