@@ -1485,6 +1485,16 @@ const nameNumbers = (
 };
 
 /**
+ * Whether the number at `k` is a rating's, never a count: a scale's top ("eight
+ * out of 10 metformin") or a whole number after "a" ("a four furosemide").
+ */
+const isRating = (tokens: readonly Token[], k: number) => {
+  const word = (i: number) => tokens[i]?.w ?? "";
+  if (word(k - 1) === "out" || (word(k - 1) === "of" && word(k - 2) === "out")) return true;
+  return /^an?$/.test(word(k - 1)) && (countValue(word(k)) ?? 0) >= 1;
+};
+
+/**
  * What was typed beside a medication's words: a count directly before them
  * ("3 tylenol", "half a tylenol") or after ("tylenol 2", "tylenol x2"), and
  * numbers that are no count: its strength after them ("lisinopril 10") or a
@@ -1513,7 +1523,7 @@ const typedBeside = (
       const links: number[] = [];
       let k = u - 1 - nameNumbers(m.item, s.tokens, u, -1, open).length;
       while (links.length < 2 && open(k) && COUNT_LINKS.has(s.tokens[k]!.w)) links.push(k--);
-      if (open(k)) counted(k, s.tokens[k]!.w, links);
+      if (open(k) && !isRating(s.tokens, k)) counted(k, s.tokens[k]!.w, links);
     }
   for (const u of naming) strength.push(...nameNumbers(m.item, s.tokens, u, -1, open));
   for (const u of naming) {
@@ -2928,7 +2938,13 @@ const unmask = (text: string) =>
     .replaceAll(AND_MARK, "");
 
 /** One soft piece of a chunk: its text (unmasked, trimmed) and where it sits in the masked chunk. */
-type Candidate = { text: string; start: number; end: number };
+type Candidate = {
+  text: string;
+  start: number;
+  end: number;
+  /** A symptom said as a sentence of its own after another log (`sentenceSymptomAnchors`). */
+  sentence?: boolean;
+};
 
 const COMMA = /(?<!\d),|,(?!\d)/g;
 const SOFT_SPLIT_ALL = new RegExp(SOFT_SPLIT.source, "gi");
@@ -3159,11 +3175,24 @@ const inClause = (tokens: readonly Token[], verb: number, names: readonly number
   return false;
 };
 
+/** Verbs said after the medication they are about: "metformin given", "lasix refused". */
+const SAID_AFTER = new Set([
+  ...["given", "taken", "administered", "skipped", "missed", "held", "withheld", "omitted"],
+  ...["refused", "declined", "rejected"],
+]);
+/** Words before a medication that say whose dose it is: "her dose of", "the". */
+const OWNER_LEADS = new Set(["the", "her", "his", "their", "my", "dose", "doses"]);
+/** Words of an amount before a medication, besides numbers and units: "half a", "one tablet of". */
+const AMOUNT_LEADS = new Set(["a", "an", "of", "half"]);
+/** Helpers between a medication and its verb: "metformin was given", "lactulose has been administered". */
+const PASSIVE_HELPERS = new Set(["was", "were", "is", "has", "had", "been", "got"]);
+
 /**
  * Where each dose said in `tokens` begins: at its verb (or refusing word)
- * followed by a known medication, or at the medication before "given" or
- * "taken"; a negation within three words before the verb moves it there
- * ("didn't take", "no metoprolol given"). Not in a clause, nor planned.
+ * followed by a known medication, or at the medication before a verb said
+ * after it ("given", "held", "refused"), past "was" or "has been"; a negation
+ * within three words before the verb moves it there ("didn't take", "no
+ * metoprolol given"). Not in a clause, nor planned.
  */
 const doseAnchors = (tokens: readonly Token[], context: QuickEntryContext) => {
   const all = tokens.map((_, i) => i);
@@ -3183,8 +3212,57 @@ const doseAnchors = (tokens: readonly Token[], context: QuickEntryContext) => {
       negation === undefined ? start : Math.min(start, negationWords(tokens, all, negation, verb)[0]!),
     );
   };
+  /** The first word of the name the said-after verb at `i` follows, past its helpers: "metformin was given". */
+  const nameBefore = (i: number) => {
+    let name = i - 1;
+    if (isNegating(tokens[name]?.w ?? "")) name--;
+    else while (name > i - 3 && PASSIVE_HELPERS.has(tokens[name]?.w ?? "")) name--;
+    if (!isName(name)) return undefined;
+    while (isName(name - 1)) name--;
+    return name;
+  };
+  const word = (k: number) => tokens[k]?.w ?? "";
+  /** A scale's top, no amount: the 10 of "eight out of 10". */
+  const scaleTop = (k: number) => word(k - 1) === "out" || (word(k - 1) === "of" && word(k - 2) === "out");
+  const amountWord = (k: number) =>
+    AMOUNT_LEADS.has(word(k)) ||
+    AMOUNT_UNITS.test(word(k)) ||
+    ((/^\d/.test(word(k)) || countValue(word(k)) !== null) && !scaleTop(k));
+  const ownerWord = (k: number) =>
+    OWNER_LEADS.has(word(k)) || (word(k) === "of" && /^doses?$/.test(word(k - 1)));
+  /**
+   * Where the dose whose name starts at `name` begins: the words that say
+   * whose it is ("her dose of donepezil"), a time said as its owner ("last
+   * night's donepezil") and, when they open the line, its amount ("one tablet
+   * of donepezil"); a count with words before it may be theirs ("just the
+   * half Donepezil given").
+   */
+  const leadOf = (name: number) => {
+    let start = name;
+    while (start > 0 && (amountWord(start - 1) || ownerWord(start - 1))) start--;
+    if (start === 0) return 0;
+    start = name;
+    while (start > 0 && ownerWord(start - 1)) start--;
+    const owner = start - 1;
+    if (!/['’]s$/.test(word(owner))) return start;
+    const words = tokens.slice(0, owner + 1).map((t) => t.w.replace(/['’]s$/, ""));
+    for (let k = Math.max(0, owner - 3); k <= owner; k++) {
+      const time = findTime(words.slice(k));
+      if (time && time.used.size === owner + 1 - k) return k;
+    }
+    return start;
+  };
   for (let i = 0; i < tokens.length; i++) {
     const w = tokens[i]!.w;
+    if (SAID_AFTER.has(w)) {
+      // "metformin given", "metformin not given", "lactulose has been administered", "lasix held":
+      // the cut falls before the name, all its words, and the verb looks no further.
+      const name = nameBefore(i);
+      if (name !== undefined) {
+        add(i, name, leadOf(name));
+        continue;
+      }
+    }
     if (Object.hasOwn(DOSE_VERBS, w) || REFUSING.has(withoutApostrophe(w))) {
       // Past small words, an amount or another verb: "didn't take her metformin", "gave 2 tylenol".
       for (let j = i + 1; j < tokens.length && j <= i + 4; j++) {
@@ -3195,13 +3273,6 @@ const doseAnchors = (tokens: readonly Token[], context: QuickEntryContext) => {
         const next = tokens[j]!.w;
         if (!DOSE_FILLER.has(next) && !/^\d/.test(next) && !Object.hasOwn(DOSE_VERBS, next)) break;
       }
-    }
-    if (w === "given" || w === "taken") {
-      // "metformin given", "metformin not given": the cut falls before the name, all its words.
-      let name = isNegating(tokens[i - 1]?.w ?? "") ? i - 2 : i - 1;
-      if (!isName(name)) continue;
-      while (isName(name - 1)) name--;
-      add(i, name, name);
     }
   }
   return cuts;
@@ -3405,6 +3476,70 @@ const symptomAnchors = (tokens: readonly Token[], context: QuickEntryContext, ot
   return cuts;
 };
 
+/** Words a sentence of its own opens with that no symptom does: "I". */
+const NO_SENTENCE_START = new Set(["i"]);
+
+/**
+ * Where each symptom said as a sentence of its own begins, after a log said
+ * whole with nothing between them, as dictation writes it ("I just gave Mom
+ * her Tylenol Vomited at 6:45 a.m.", "She had a headache this morning Nausea
+ * with sweating"): at a capitalised word that opens a symptom (a symptom
+ * word, an incident or a catalog name), not after a small or linking word
+ * ("for Headache", "no Pain"). The words from the nearest earlier anchor in
+ * `others` (else the line's start) to it must read as a dose, vital, Med time
+ * or symptom, and the words from it to the next anchor as a symptom. A
+ * lower-case word is no sentence's start: typed run-ons stay as they read.
+ */
+const sentenceSymptomAnchors = (
+  tokens: readonly Token[],
+  context: QuickEntryContext,
+  others: readonly number[],
+) => {
+  const word = (k: number) => tokens[k]?.w ?? "";
+  const incidents = new Set(
+    findVocabulary(tokens.map((t) => vocabularyWord(t.w)))
+      .filter((m) => m.entry.role === "symptomIncident")
+      .map((m) => m.used[0]!),
+  );
+  const catalog = (context.symptoms ?? []).map((s) => wordsOf(s.name)).filter((w) => w.length > 0);
+  const opensSymptom = (k: number) =>
+    incidents.has(k) ||
+    hasSymptomWord(tokens, [k]) ||
+    SYMPTOM_STEMS.some((stem) => stem.includes(" ") && stem.split(" ").every((w, n) => word(k + n) === w)) ||
+    catalog.some((words) => words.every((w, n) => wordsOf(word(k + n))[0] === w));
+  const capitalised = (k: number) => /^\p{Lu}\p{Ll}/u.test(tokens[k]!.raw.replace(/^[("'“‘[]+/, ""));
+  const linking = (w: string) =>
+    FILLER.has(w) ||
+    LEADING_SYMPTOM_FILLER.has(w) ||
+    REASON_WORDS.has(w) ||
+    PHRASE_ENDS.has(w) ||
+    isNegating(w) ||
+    w === "due";
+  const reads = (from: number, to: number) =>
+    best(
+      parsePart(
+        rawOf(
+          tokens,
+          tokens.slice(from, to).map((_, n) => from + n),
+        ),
+        context,
+        null,
+      ).part,
+    ).actions[0]?.type;
+  const cuts: number[] = [];
+  for (let k = 1; k < tokens.length; k++) {
+    if (NO_SENTENCE_START.has(word(k)) || !capitalised(k) || linking(word(k - 1)) || !opensSymptom(k))
+      continue;
+    const before = Math.max(0, ...others.filter((a) => a < k), ...cuts);
+    const next = Math.min(tokens.length, ...others.filter((a) => a > k));
+    const head = reads(before, k);
+    if (head !== "logDose" && head !== "logVital" && head !== "givePass" && head !== "logSymptom") continue;
+    if (reads(k, next) !== "logSymptom") continue;
+    cuts.push(k);
+  }
+  return cuts;
+};
+
 /** Where each vital with a value begins, but one right after another vital or a reason word ("for fever 101"). */
 const vitalAnchors = (tokens: readonly Token[], context: QuickEntryContext) => {
   const labelled = findVitals(tokens, new Set(), context.units);
@@ -3469,7 +3604,10 @@ const segments = (candidate: Candidate, context: QuickEntryContext): Candidate[]
   if (opensWithRequest) return [candidate];
   const logAnchors = [...vitalAnchors(tokens, context), ...doseAnchors(tokens, context)];
   const others = [...logAnchors, ...medTimeAnchors(tokens, context, logAnchors)];
-  const anchors = [...new Set([...others, ...symptomAnchors(tokens, context, others)])].sort((a, b) => a - b);
+  const sentences = sentenceSymptomAnchors(tokens, context, others);
+  const anchors = [...new Set([...others, ...symptomAnchors(tokens, context, others), ...sentences])].sort(
+    (a, b) => a - b,
+  );
   const cuts: number[] = [];
   for (const at of anchors) if (at > 0 && !leadsIn(tokens.slice(cuts.at(-1) ?? 0, at))) cuts.push(at);
   if (!cuts.length) return [candidate];
@@ -3478,7 +3616,13 @@ const segments = (candidate: Candidate, context: QuickEntryContext): Candidate[]
   const offsets = [0, ...cuts.map((i) => starts[i]!), text.length];
   return offsets.slice(0, -1).map((from, k) => {
     const piece = text.slice(from, offsets[k + 1]).trimEnd();
-    return { text: piece, start: start + from, end: start + from + piece.length };
+    const own = k > 0 && sentences.includes(cuts[k - 1]!);
+    return {
+      text: piece,
+      start: start + from,
+      end: start + from + piece.length,
+      ...(own && { sentence: true }),
+    };
   });
 };
 
@@ -3700,14 +3844,53 @@ const joinDoseDetail = (
   };
 };
 
+/** A list's conjunction between two pieces, a comma before it or not: "metformin on Monday and lisinopril". */
+const LIST_JOIN = /^\s*,?\s*(?:and(?![\p{L}\p{N}])|[&+])\s*$/iu;
+
+/** The most words a piece that only adds a dose to the one before has: "2 tabs of lisinopril as well". */
+const ADDED_DOSE_WORDS = 6;
+
+/**
+ * A piece's reading (`read`) given when the dose before it in its chunk
+ * (`entry`) was, when the piece only adds a dose (a few words, with no
+ * subject, negation, dose verb or time of its own) and says it's the same
+ * again ("gave metformin on Mon, lisinopril too") or follows a list's
+ * conjunction ("gave metformin on Monday and lisinopril"); else as read.
+ * "… + she's had one tab of metformin" is a statement of its own.
+ */
+const withTimeBefore = (
+  entry: ReadCandidate | undefined,
+  piece: Candidate,
+  chunk: string,
+  read: ReadPart,
+  context: QuickEntryContext,
+): ReadPart => {
+  const at = entry && doseTimeOf(entry.part);
+  if (!at || at === doseTimeOf(read.part)) return read;
+  const words = tokenize(piece.text).map((t) => t.w);
+  const adds =
+    best(read.part).actions[0]?.type === "logDose" &&
+    words.length <= ADDED_DOSE_WORDS &&
+    !OWN_SUBJECT.test(piece.text) &&
+    !words.some(isNegating) &&
+    !saysDose(piece.text) &&
+    !saysTime(piece.text);
+  if (!adds) return read;
+  const between = unmask(chunk.slice(entry.end, piece.start));
+  if (!SAME_AGAIN.test(piece.text) && !LIST_JOIN.test(between)) return read;
+  return { ...read, part: retimed(read.part, new Date(at), context) };
+};
+
 /**
  * Read a hard chunk: each candidate, cut where a new log begins (`segments`),
  * left to right (a bare name after a dose is a dose too, as ever); a detail
- * joins the entry before it (`joinDetail`, `joinDoseDetail`). A first candidate that is an event, with only
+ * joins the entry before it (`joinDetail`, `joinDoseDetail`), and one that only
+ * adds a dose is given when the dose before was (`withTimeBefore`). A first candidate that is an event, with only
  * notes and bare symptoms after it, makes the chunk one event. Else every
  * candidate reading clearly (its best reading isn't a note, or it has a cue)
- * keeps them split. Otherwise the lifted ones keep their parts and the rest
- * is one note, at the first rest piece's place: neighbouring pieces with the
+ * keeps them split. Otherwise the lifted ones (`isLifted`, and a symptom said
+ * as a sentence of its own with only lifted ones after it) keep their parts and
+ * the rest is one note, at the first rest piece's place: neighbouring pieces with the
  * text between them as typed, others joined by ", ". A rest that opens with
  * an event is one event instead, up to the next event, which begins another.
  * The dose state for the next chunk is the last candidate's, when all split
@@ -3735,7 +3918,7 @@ const readChunk = (
       saidBefore = joined.said;
       continue;
     }
-    const read = parsePart(piece.text, context, previous);
+    const read = withTimeBefore(entry, piece, chunk, parsePart(piece.text, context, previous), context);
     const status = doseStatusOf(read.part);
     const said = status !== null && (saysDose(piece.text) || (saidBefore && previous !== null));
     reads.push({ ...piece, ...read, said, cued: kindCue(piece.text) !== null, before: previous });
@@ -3750,13 +3933,20 @@ const readChunk = (
   if (reads.length === 1 || allClear)
     return { parts: reads.map((r) => r.part), dose: doseStatusOf(last.part) };
 
+  // A symptom said as a sentence of its own is lifted too when only lifted pieces come after it: words
+  // after it may take it back ("Tingling in the right arm, um, no, the right leg").
+  const lifted = new Set<ReadCandidate>();
+  for (const r of [...reads].reverse()) {
+    const bare = r.sentence && best(r.part).actions[0]?.type === "logSymptom";
+    if (isLifted(r) || (bare && lifted.size === reads.length - 1 - reads.indexOf(r))) lifted.add(r);
+  }
   // Each lifted part, and each group of the rest where its part goes.
   const slots: (QuickEntryPart | ReadCandidate[])[] = [];
-  const firstRest = reads.find((r) => !isLifted(r));
+  const firstRest = reads.find((r) => !lifted.has(r));
   const byEvents = !!firstRest && opensEvent(firstRest);
   let group: ReadCandidate[] | null = null;
   for (const r of reads) {
-    if (isLifted(r)) slots.push(r.part);
+    if (lifted.has(r)) slots.push(r.part);
     else if (group && !(byEvents && opensEvent(r))) group.push(r);
     else slots.push((group = [r]));
   }
