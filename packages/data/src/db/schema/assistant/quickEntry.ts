@@ -3719,8 +3719,9 @@ const retimed = (part: QuickEntryPart, at: Date, context: QuickEntryContext, tex
 });
 
 /**
- * A sentence's parts with those that only add a dose to the one before
- * ("Lisinopril too.", "Also the donepezil."), leading it and saying neither a
+ * A sentence's parts with those that only add a dose to the one before it
+ * in its hard chunk, saying it's the same again ("Lisinopril too.", "Also
+ * the donepezil."), leading it and saying neither a
  * dose verb nor a time of their own, given when that dose was (`at`).
  */
 const carryTime = (parts: readonly QuickEntryPart[], at: string, context: QuickEntryContext) => {
@@ -3808,8 +3809,9 @@ export const parseQuickEntry = (text: string, context: QuickEntryContext): Quick
       const alone = readChunk(s, context, into);
       const group = groups.at(-1);
       const end = s.at + s.chunk.length;
-      // The dose before, when its status carries on: a sentence that only adds a dose was given then too.
-      const doseAt = into && doseTimeOf((group?.parts ?? parts).at(-1));
+      // The dose before in this hard chunk (parted by a full stop, "!" or "?"), when its status carries on
+      // and the sentence says it's the same again ("Lisinopril too."): it was given then too.
+      const doseAt = into && group && SAME_AGAIN.test(s.chunk) && doseTimeOf(group.parts.at(-1));
       const read = doseAt ? { ...alone, parts: carryTime(alone.parts, doseAt, context) } : alone;
       const timeOnly = group && !group.story && read.parts.every(addsNothing) ? onlyTime(s) : null;
       if (group && timeOnly) {
