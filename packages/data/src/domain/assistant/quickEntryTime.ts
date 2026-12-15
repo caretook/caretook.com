@@ -470,8 +470,8 @@ const pastOrTo = (words: readonly string[], j: number): ClockRun | null => {
 /**
  * A clock time in words, hour first: "eight o'clock", "eight forty", "ten
  * thirty pm", "seven oh five", "twenty one thirty", "twenty one hundred",
- * "oh eight hundred hours". A bare hour or an hour and minutes with no am or
- * pm needs "at" before it (not `sure`).
+ * "oh eight hundred hours". A bare hour, an hour and minutes with no am or
+ * pm, or "N hundred" without "hours" needs "at" before it (not `sure`).
  */
 const spelledClock = (words: readonly string[], j: number): ClockRun | null => {
   const after = (words[j] === "oh" || words[j] === "zero") && spelledUnder100(words, j + 1);
@@ -491,9 +491,12 @@ const spelledClock = (words: readonly string[], j: number): ClockRun | null => {
     sure = true;
   } else if (next === "hundred") {
     end++;
-    sure = true;
     twentyFour = true;
-    if (words[end] === "hours" || words[end] === "hrs") end++;
+    // A spelled "N hundred" is a count ("five hundred milligrams") unless "at" leads it or "hours" follows.
+    if (words[end] === "hours" || words[end] === "hrs") {
+      end++;
+      sure = true;
+    }
   } else if (next === "oh" || next === "o") {
     const n = spelledUnder100(words, end + 1);
     if (!n || n.value < 1 || n.value > 9) return null;

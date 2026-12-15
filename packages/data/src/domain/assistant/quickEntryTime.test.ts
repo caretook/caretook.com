@@ -488,3 +488,23 @@ describe("wave 129 review", () => {
     expect(r.actions[0]).toMatchObject({ occurredAt: at });
   });
 });
+
+describe("wave 129 review, round 5", () => {
+  test.each([
+    "gave tylenol five hundred milligrams",
+    "walked one hundred steps",
+    "walked two hundred steps today",
+  ])("%s: a spelled count in hundreds is no clock time", (line) => {
+    expect(specOf(line)?.clock).toBeUndefined();
+    expect(top(line).actions[0]).toMatchObject({ occurredAt: NOW.toISOString() });
+  });
+
+  test.each([
+    ["gave tylenol at nineteen hundred", { hour: 19, minute: 0 }],
+    ["gave tylenol @ twenty one hundred", { hour: 21, minute: 0 }],
+    ["gave tylenol oh eight hundred hours", { hour: 8, minute: 0, meridiem: "am" }],
+    ["gave tylenol nineteen hundred hours", { hour: 19, minute: 0 }],
+  ])("%s: 'at' before or 'hours' after makes a spelled hundred a time", (line, clock) => {
+    expect(specOf(line)?.clock).toEqual(clock);
+  });
+});
