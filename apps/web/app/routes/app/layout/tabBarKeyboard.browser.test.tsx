@@ -189,7 +189,7 @@ describe("the tab bar's scroll into view", () => {
         configurable: true,
         get(this: HTMLElement) {
           if (this.closest("nav[aria-label='Strip tabs']")) reads[painted ? "after" : "before"] += 1;
-          return own.get!.call(this);
+          return own.get!.call(this) as number;
         },
       });
       return () => Object.defineProperty(proto, name, own);
