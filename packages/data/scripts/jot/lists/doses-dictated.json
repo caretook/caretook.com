@@ -343,11 +343,7 @@
           "amount": "40 mg",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2205"
-      }
+      ]
     },
     {
       "id": "dd-019",
@@ -399,11 +395,7 @@
           "amount": "15 ml",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2204"
-      }
+      ]
     },
     {
       "id": "dd-022",
@@ -419,11 +411,7 @@
           "amount": "1 tablet",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2208"
-      }
+      ]
     },
     {
       "id": "dd-023",
@@ -5868,11 +5856,7 @@
             "at": "08:40"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2208"
-      }
+      ]
     },
     {
       "id": "dd-294",
@@ -5891,11 +5875,7 @@
             "at": "13:45"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2217"
-      }
+      ]
     },
     {
       "id": "dd-295",
@@ -6690,11 +6670,7 @@
           }
         }
       ],
-      "reviewed": true,
-      "sorted": {
-        "as": "bug",
-        "item": "B-2217"
-      }
+      "reviewed": true
     },
     {
       "id": "dd-329",

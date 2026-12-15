@@ -746,6 +746,65 @@ describe("doses", () => {
     });
   });
 
+  describe("an amount spoken in words is the amount said (B-2217)", () => {
+    const SYRUP = "99999999-9999-4999-8999-999999999999";
+    const medications = [
+      ...context().medications,
+      { id: SYRUP, name: "Cough syrup", strength: "100 mg/5 ml", dose: "10 ml" },
+    ];
+    test.each([
+      ["I gave him forty milligrams of metoprolol", METO, "given", "40 mg"],
+      ["he refused ten milligrams of lisinopril this morning", LIS, "refused", "10 mg"],
+      ["gave twenty five mg of metoprolol", METO, "given", "25 mg"],
+      ["refused five milliliters of the cough syrup", SYRUP, "refused", "5 ml"],
+      ["gave metformin one thousand milligrams", MET, "given", "1000 mg"],
+      ["gave half a tablet of lisinopril", LIS, "given", "half a tablet"],
+      ["gave two tablets of metformin", MET, "given", "two tablets"],
+    ])("%s records %s %s", (line, medicationId, status, amount) => {
+      const r = top(line, { medications });
+      expect(action(r)).toMatchObject({ type: "logDose", medicationId, status, amount, note: null });
+    });
+    test.each([
+      ["gave two 10 milligram tablets of lisinopril", "two tablets"],
+      ["gave 2 10mg tablets of lisinopril", "2 tablets"],
+      ["gave two 10 mg tabs of lisinopril", "two tabs"],
+      ["gave one ten milligram tablet of lisinopril", "one tablet"],
+      ["gave 10 mg tablet of lisinopril", "1 tablet"],
+      ["gave a 10mg tab of lisinopril", "a tab"],
+      ["gave ten milligram capsule of lisinopril", "1 capsule"],
+      ["gave 10 mg tablets of lisinopril", "10 mg"],
+      ["gave ten milligram tablets of lisinopril", "10 mg"],
+    ])("%s records the count, not the tablet's strength or the usual dose", (line, amount) => {
+      const twice = medications.map((m) => (m.id === LIS ? { ...m, dose: "2 tablets" } : m));
+      const r = top(line, { medications: twice });
+      expect(action(r)).toMatchObject({ type: "logDose", medicationId: LIS, amount, note: null });
+    });
+    test.each([
+      ["gave one 20 mg tablet of lisinopril", "one 20 mg tablet"],
+      ["gave 2 20mg tabs of lisinopril", "2 20 mg tabs"],
+      ["gave two twenty milligram tablets of lisinopril", "two 20 mg tablets"],
+      ["gave 20 mg tablet of lisinopril", "20 mg tablet"],
+      ["gave a 5mg tablet of lisinopril", "a 5 mg tablet"],
+      ["gave one 10mg tablet of lisinopril", "one tablet"],
+    ])("%s keeps a strength other than the saved 10 mg: %s", (line, amount) => {
+      const r = top(line, { medications });
+      expect(action(r)).toMatchObject({ type: "logDose", medicationId: LIS, amount, note: null });
+    });
+    test.each([
+      ["gave one 25 mg tablet of metoprolol", "one tablet"],
+      ["gave one 50 mg tablet of metoprolol", "one 50 mg tablet"],
+      ["gave 50 mg tablet of the cough syrup", "50 mg tablet"],
+    ])("%s weighs the strength against the saved one: %s", (line, amount) => {
+      const r = top(line, { medications });
+      expect(action(r)).toMatchObject({ type: "logDose", amount, note: null });
+    });
+    test("a medication with no saved strength keeps the strength said", () => {
+      const bare = medications.map((m) => (m.id === LIS ? { ...m, strength: null } : m));
+      const r = top("gave one 10 mg tablet of lisinopril", { medications: bare });
+      expect(action(r)).toMatchObject({ medicationId: LIS, amount: "one 10 mg tablet", note: null });
+    });
+  });
+
   describe("a fraction beside a medication is its amount (B-301, B-302)", () => {
     const medications = [{ id: APAP, name: "Tylenol", dose: "1 tablet" }];
     const day = (r: QuickEntryReading) =>
@@ -1385,6 +1444,41 @@ describe("symptoms", () => {
       expect(r.actions[0]).not.toMatchObject({ severity: 12 });
       expect(assistantActionZSchema.safeParse(r.actions[0]).success).toBe(true);
     }
+  });
+
+  describe("a rating after a comma or 'and' is the symptom's severity (B-2202)", () => {
+    /** Every symptom any reading of the line would log, as name, severity and note. */
+    const symptoms = (line: string) =>
+      parse(line).flatMap((p) =>
+        p.readings
+          .filter((r) => r.kind === "symptom")
+          .map((r) => action(r) as { name: string; severity: number | null; note: string | null })
+          .map((a) => [a.name, a.severity, a.note]),
+      );
+
+    test.each([
+      ["Dizziness, 3 out of 10", "Dizziness", 3],
+      ["tired, 8 out 10", "Tired", 8],
+      ["Swollen fingers, 6 of 10", "Swollen fingers", 6],
+      ["neck pain and I would say 6/10", "Neck pain", 6],
+      ["headache and it's a 7", "Headache", 7],
+      ["neck pain, 5", "Neck pain", 5],
+      ["rt hip pain 6 of 10", "Rt hip pain", 6],
+      ["fatigue 8 out 10", "Fatigue", 8],
+    ])("%s", (line, name, severity) => {
+      expect(parse(line)).toHaveLength(1);
+      expect(top(line).kind).toBe("symptom");
+      expect(symptoms(line)).toEqual([[name, severity, null]]);
+    });
+
+    test("a rating alone, or after a vital or a dose, names no symptom", () => {
+      for (const line of ["3 out of 10", "it's a 7", "I would say 6/10"])
+        expect(symptoms(line), line).toEqual([]);
+      for (const line of ["bp 130/85, 6 out of 10", "gave metformin and it's a 7", "hr 72, 4"]) {
+        expect(symptoms(line), line).toEqual([]);
+        expect(top(line).kind, line).not.toBe("note");
+      }
+    });
   });
 
   test("a long sentence with a symptom word is a note, with the symptom as an alternative", () => {

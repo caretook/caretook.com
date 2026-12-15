@@ -640,3 +640,144 @@ describe("wave 129 review, round 5", () => {
     expect(doses("Will give metformin")).toEqual([]);
   });
 });
+
+describe("a skipped or refused dose carries only where the words say so", () => {
+  const doses = (line: string) =>
+    parse(line).flatMap((p) =>
+      p.readings[0]!.actions.flatMap((a) => (a.type === "logDose" ? [[a.medicationId, a.status]] : [])),
+    );
+
+  test.each([
+    // Past a semicolon, a new line or a full stop, the next medication reads as given.
+    ["mom refused lisinopril; It was 2 tabs of metformin for mom", [LIS, "refused"], [MET, "given"]],
+    ["Metformin was not given because she did not eat; Lisinopril is in", [MET, "skipped"], [LIS, "given"]],
+    ["metformin held\nlisinopril", [MET, "skipped"], [LIS, "given"]],
+    ["Metformin missed. Lisinopril", [MET, "skipped"], [LIS, "given"]],
+    // Unless the next says it's the same again.
+    ["refused metformin; also lisinopril", [MET, "refused"], [LIS, "refused"]],
+    // Or it goes on with a list's conjunction.
+    ["refused metformin\nand lisinopril", [MET, "refused"], [LIS, "refused"]],
+    ["Refused metformin. And lisinopril.", [MET, "refused"], [LIS, "refused"]],
+    ["held metformin\n& lisinopril", [MET, "skipped"], [LIS, "skipped"]],
+    ["held metformin; plus lisinopril", [MET, "skipped"], [LIS, "skipped"]],
+    // A clause after the conjunction is its own: no refused lisinopril.
+    ["Refused metformin. and that's her lisinopril all finished", [MET, "refused"]],
+    // Within a chunk, a list under one verb carries; a piece with its own words for given doesn't.
+    ["refused lisinopril and metformin", [LIS, "refused"], [MET, "refused"]],
+    ["held metformin + mom had her lisinopril this morning", [MET, "skipped"], [LIS, "given"]],
+    ["held metformin, lisinopril is in", [MET, "skipped"], [LIS, "given"]],
+  ])("%s", (line, ...expected) => {
+    expect(doses(line)).toEqual(expected);
+  });
+});
+
+describe("the day and time carried between sentences", () => {
+  const DON = "44444444-4444-4444-8444-444444444444";
+  const withDonepezil = {
+    medications: [
+      ...context().medications,
+      { id: DON, name: "Donepezil", strength: "5 mg", dose: "1 tablet" },
+    ],
+  };
+  /** Each part's kind, with a dose's medication and time. */
+  const entries = (line: string) =>
+    parse(line, withDonepezil).map((p) => {
+      const a = action(p.readings[0]!);
+      return a.type === "logDose" ? [a.medicationId, a.occurredAt] : [p.readings[0]!.kind];
+    });
+  const monday = "2026-11-16T16:00:00.000Z";
+  const yesterdayEvening = "2026-11-19T03:00:00.000Z";
+  const sixAm = "2026-11-19T14:00:00.000Z";
+  const now = NOW.toISOString();
+
+  test.each([
+    [
+      "gave metformin on Mon. Lisinopril too",
+      [
+        [MET, monday],
+        [LIS, monday],
+      ],
+    ],
+    [
+      "Gave metformin yesterday evening. Also the donepezil.",
+      [
+        [MET, yesterdayEvening],
+        [DON, yesterdayEvening],
+      ],
+    ],
+    [
+      "Gave metformin on Monday. Lisinopril at 6am.",
+      [
+        [MET, monday],
+        [LIS, sixAm],
+      ],
+    ],
+    [
+      "Gave metformin yesterday evening. Gave lisinopril.",
+      [
+        [MET, yesterdayEvening],
+        [LIS, now],
+      ],
+    ],
+  ])("a sentence that only adds a dose is given when the dose before was: %s", (line, expected) => {
+    expect(entries(line)).toEqual(expected);
+  });
+
+  test.each([
+    [
+      "Gave metformin yesterday evening; lisinopril too",
+      [
+        [MET, yesterdayEvening],
+        [LIS, now],
+      ],
+    ],
+    [
+      "Gave metformin yesterday evening\nlisinopril",
+      [
+        [MET, yesterdayEvening],
+        [LIS, now],
+      ],
+    ],
+    [
+      "donepezil yesterday evening. 1 lisinopril",
+      [
+        [DON, yesterdayEvening],
+        [LIS, now],
+      ],
+    ],
+  ])(
+    "past a semicolon or new line, or without 'too' or 'also', each dose keeps its own time: %s",
+    (line, expected) => {
+      expect(entries(line)).toEqual(expected);
+    },
+  );
+
+  test.each([
+    ["Gave metformin. At 6am.", [[MET, sixAm]]],
+    [
+      "Gave metformin and lisinopril. At 6am.",
+      [
+        [MET, sixAm],
+        [LIS, sixAm],
+      ],
+    ],
+    ["Gave metformin at 8am. At 6am.", [[MET, now], ["note"]]],
+  ])("a sentence that is only a time sets the time of a dose that had none: %s", (line, expected) => {
+    expect(entries(line)).toEqual(expected);
+  });
+
+  test.each([
+    ["Gave metformin. At 6am.", 0, sixAm],
+    ["gave metformin on Mon. Lisinopril too", 1, monday],
+  ])("%s: the dose's note alternative has its whole text and time", (line, index, at) => {
+    const part = parse(line, withDonepezil)[index]!;
+    const note = part.readings.find((r) => r.kind === "note")!;
+    expect(noteText(note)).toBe(part.text);
+    expect(action(note)).toMatchObject({ occurredAt: at });
+  });
+
+  test("'N hundred hours' after a verb a span of time follows is how long, not when", () => {
+    const [part] = parse("slept five hundred hours");
+    expect(action(part!.readings[0]!)).toMatchObject({ type: "addNote", occurredAt: now });
+  });
+});
