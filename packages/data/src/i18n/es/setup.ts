@@ -125,6 +125,22 @@ export default {
         choose: "Elige Instalar y crear acceso directo y luego Instalar.",
         follow: "Sigue los pasos en la pantalla.",
       },
+      // Samsung Internet's, Edge's and Firefox's own labels, from each browser's help.
+      samsung: {
+        menu: "Toca el menú (☰) en la parte inferior de la pantalla.",
+        add: "Elige Añadir página a.",
+        home: "Elige Pantalla de inicio.",
+      },
+      edge: {
+        menu: "Toca el menú (…) en la parte inferior de la pantalla.",
+        add: "Elige Añadir al teléfono.",
+        follow: "Sigue los pasos en la pantalla.",
+      },
+      firefox: {
+        menu: "Toca el menú (⋮) junto a la barra de direcciones.",
+        add: "Elige Añadir app a la pantalla de inicio.",
+        confirm: "Toca Añadir.",
+      },
       menu: {
         open: "Abre el menú de tu navegador.",
         choose: "Elige la opción para instalar la app o agregarla a tu pantalla de inicio.",

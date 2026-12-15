@@ -117,6 +117,22 @@ export const setup = defineNamespace("setup", {
       choose: "Choose Install and create shortcut, then Install.",
       follow: "Follow the steps on the screen.",
     },
+    // Samsung Internet's, Edge's and Firefox's own labels, from each browser's help.
+    samsung: {
+      menu: "Tap the menu (☰) at the bottom of the screen.",
+      add: "Choose Add page to.",
+      home: "Choose Home screen.",
+    },
+    edge: {
+      menu: "Tap the menu (…) at the bottom of the screen.",
+      add: "Choose Add to phone.",
+      follow: "Follow the steps on the screen.",
+    },
+    firefox: {
+      menu: "Tap the menu (⋮) next to the address bar.",
+      add: "Choose Add app to Home screen.",
+      confirm: "Tap Add.",
+    },
     // Any other browser: the labels differ, so this names none.
     menu: {
       open: "Open your browser's menu.",
