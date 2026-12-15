@@ -148,6 +148,17 @@
         "VITE_CACHE_DIR=node_modules/.vite-web-phone"
       ]
     },
+    "web-built": {
+      "command": "bash scripts/project/web-built.sh serve",
+      "preflight": "bash scripts/project/web-built.sh build",
+      "health": "curl -fsS -m 4 -o /dev/null \"http://127.0.0.1:$PORT/sign-in\"",
+      "env": [
+        "APP_URL={origin}",
+        "BETTER_AUTH_URL={origin}",
+        "POWERSYNC_PUBLIC_PORT=8443",
+        "VITE_CACHE_DIR=node_modules/.vite-web-built"
+      ]
+    },
     "web-local": {
       "command": "pnpm --filter @caretook/web exec react-router dev --port \"$PORT\" --strictPort",
       "health": "curl -fsS -m 4 -o /dev/null \"http://127.0.0.1:$PORT/sign-in\"",

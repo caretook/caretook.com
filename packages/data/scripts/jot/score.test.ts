@@ -1,12 +1,14 @@
 import type { QuickEntryReading } from "../../src/db/schema/assistant/quickEntry";
 import type { Entry, Phrase } from "./phrases";
-import type { ReadEntry } from "./score";
+import type { Combo } from "./combos";
+import type { Reader, ReadEntry } from "./score";
 
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, test } from "vitest";
+import { scoreCombo } from "./combos";
 import { CAST, checkLists, loadLists } from "./phrases";
 import { entriesOf, scoreLine, scorePhrase, signatureOf, summarize } from "./score";
 
@@ -174,6 +176,37 @@ describe("sorted lines", () => {
   test("a question counts as wrong even when it reads as expected", () => {
     expect(score(phrase({ sorted: { as: "question", ask: "Which?" } }), [symptom()]).right).toBe(false);
   });
+});
+
+test("fixing a bug's phrase alone counts no line against the joining, and keeps its mark till the lines read it", () => {
+  const given = phrase({ id: "m", line: "gave metformin", expected: [dose()] });
+  const bug = phrase({ id: "p", line: "pain", sorted: { as: "bug", item: "B-1" } });
+  const lists = [list([given, bug])];
+  const pair: Combo = { voice: "typed", phrases: [given, bug], separators: [", "] };
+  const run = (read: Reader) =>
+    summarize(lists, [
+      ...[given, bug].map((p) => scorePhrase(lists[0]!, p, read)),
+      scoreCombo(pair, read, { pass: "fixed", order: "forward" }),
+    ]);
+  // "pain" is lost wherever it stands, then read alone, then beside "gave metformin" too.
+  const broken: Reader = (line) => (line.includes("gave metformin") ? [dose()] : []);
+  const alone: Reader = (line) => (line === "pain" ? [symptom()] : broken(line));
+  const both: Reader = (line) => [...broken(line), ...(line.includes("pain") ? [symptom()] : [])];
+
+  expect(run(broken).sets).toMatchObject([{ joining: 0 }]);
+  const fixedAlone = run(alone);
+  expect(fixedAlone.lists[0]!.lines).toEqual({ right: 2, of: 2 });
+  expect(fixedAlone.sets).toMatchObject([{ sizes: { 2: { right: 0, of: 1 } }, joining: 0 }]);
+  expect(fixedAlone.problems).toMatchObject([
+    { signature: "symptom · missing", status: "sorted", ids: ["p"] },
+  ]);
+  expect(fixedAlone.fixed).toEqual([]);
+  expect(fixedAlone.unreached).toEqual([
+    { id: "p", line: "pain", item: "B-1", lines: 1, example: "gave metformin, pain" },
+  ]);
+  const fixed = run(both);
+  expect(fixed.fixed).toEqual([{ id: "p", line: "pain", item: "B-1" }]);
+  expect(fixed.unreached).toEqual([]);
 });
 
 test("a crash fails its line and the rest still run", () => {

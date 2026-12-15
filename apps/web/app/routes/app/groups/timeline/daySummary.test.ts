@@ -1,11 +1,22 @@
 import type { UnitChoices } from "@caretook/data/schema";
-import type { SummaryEntry } from "./daySummary";
+import type { DaySummary, SummaryEntry } from "./daySummary";
 
 import { wordsOf } from "@caretook/data/i18n";
 import { serverText } from "@caretook/data/i18n/server";
 import { describe, expect, it } from "vitest";
-import { daySummary, summariesByDay, summaryLabel, summaryText } from "./daySummary";
+import {
+  daySummary as summarize,
+  summariesByDay as summarizeDays,
+  summaryLabel,
+  summaryText,
+} from "./daySummary";
 import { baselineStart, shiftDayKey } from "../../../../lib/timeline/timelineDays";
+
+/** A summary with every part in one list (`parts`), the expanded lines' in order. */
+const withParts = (summary: DaySummary) => ({ ...summary, parts: summary.lines.flatMap((l) => l.parts) });
+const daySummary = (...args: Parameters<typeof summarize>) => withParts(summarize(...args));
+const summariesByDay = (...args: Parameters<typeof summarizeDays>) =>
+  new Map([...summarizeDays(...args)].map(([day, summary]) => [day, withParts(summary)]));
 
 const LA = "America/Los_Angeles";
 const UNITS: UnitChoices = { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL" };

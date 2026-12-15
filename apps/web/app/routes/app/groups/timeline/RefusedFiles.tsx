@@ -35,7 +35,7 @@ export function RefusedFiles({ entryId, mayRetry }: { entryId: string; mayRetry:
     <FileNotice
       key={entry.firstId}
       data-refused-file={entry.firstId}
-      text={`${entry.name}: ${t(refusedWords(code, entry))}`}
+      text={t("documents.waiting.refusedFile", { name: entry.name, reason: t(refusedWords(code, entry)) })}
       retry={
         mayRetry
           ? {

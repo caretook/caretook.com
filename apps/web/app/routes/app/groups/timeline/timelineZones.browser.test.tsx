@@ -3,7 +3,7 @@ import { renderWithDevice } from "../../../../../test/device";
 import { at, fx, TEST_TIME_ZONE } from "../../../../../test/fixtures";
 import { fixClock, waitUntil } from "../../../../../test/found";
 import { deviceZone, recipientTime, SECOND_ZONE } from "../../../../../test/zone";
-import { rows, rowWith, TIMELINE_ROUTES, TIMELINE_URL } from "./timelineWorld";
+import { rows, rowWith, setView, TIMELINE_ROUTES, TIMELINE_URL } from "./timelineWorld";
 import { zonedInstant } from "@caretook/data/domain";
 
 // Doses across midnight with the device and the recipient in different zones
@@ -62,6 +62,47 @@ describe("a dose across midnight", () => {
       expect(elsewhereOf("Sennaquil")).toBeUndefined();
       expect(dayOf("Doloramine")).toBe("Yesterday");
       expect(timeOf("Doloramine")).toBe("8:30 PM");
+    }
+  });
+});
+
+// The time where it happened, when that isn't the viewer's zone, is the line
+// right under the entry's title in both looks, above its other lines.
+describe("an entry from another zone", () => {
+  const TOKYO = "Asia/Tokyo";
+  const TITLE = "Clinic visit abroad";
+  const TEXT = "Asked about the travel vaccines.";
+  const clinic = fx.provider({ name: "Dr. Ines Ward" });
+  const visit = fx.event({
+    title: TITLE,
+    timeZone: TOKYO,
+    occurredAt: at(recipientTime(0, 9, 0)),
+    text: TEXT,
+  });
+
+  test("shows its zone's time directly below the title, before the details and text", async () => {
+    fixClock(zonedInstant("2027-06-09", "13:00", TEST_TIME_ZONE));
+    await renderWithDevice({
+      route: TIMELINE_ROUTES,
+      url: TIMELINE_URL,
+      role: "caretaker",
+      fixtures: [clinic, visit, fx.link(visit.id, clinic.id)],
+    });
+    const row = () => rowWith(TITLE);
+    for (const look of ["Condensed", "Full"] as const) {
+      await setView(look);
+      await waitUntil(() => !!row()?.querySelector("[data-with]"), `the visit's with line (${look})`);
+      const li = row()!;
+      const lead = li.querySelector("time")!.closest("div.flex")!;
+      const zone = lead.nextElementSibling;
+      expect(zone?.matches("[data-other-zone]"), look).toBe(true);
+      expect(zone?.textContent).toContain("Tokyo");
+      // The details and the text come after it.
+      const following = (el: Element | null) =>
+        !!el && !!(zone!.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(following(li.querySelector("[data-with]")), look).toBe(true);
+      const text = [...li.querySelectorAll("p")].find((p) => p.textContent === TEXT);
+      expect(following(text ?? null), look).toBe(true);
     }
   });
 });

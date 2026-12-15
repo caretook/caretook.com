@@ -26,6 +26,7 @@ import {
   doneText,
   dueText,
   highlightRanges,
+  isOwnTodoClaim,
 } from "@caretook/data/domain";
 
 /**
@@ -238,6 +239,12 @@ export function TodoRow({
 
   const chips = tags("mt-1");
   const badge = <TodoAssignee assignee={assignee} imageOf={imageOf} />;
+  // A lone avatar (an assignee, and no claim control: "I'll take it" or my
+  // claim's chip) sits under the ⋯ beside the text, as on the timeline's rows
+  // (`ENTRY_GRID`), so it adds height only when the text is shorter. A claim
+  // control or "Unassigned" is wider: its own line under the row, as before.
+  const lone =
+    assignee.type !== "none" && !(onTick && !context && !todo.doneAt && isOwnTodoClaim(todo, group.userId));
   return (
     <li {...data}>
       <div
@@ -248,9 +255,11 @@ export function TodoRow({
         data-todo-state={state}
         data-todo-look={look}
       >
-        <div className="flex items-start gap-3">
+        <div
+          className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 ${lone ? "gap-y-2.5" : ""}`}
+        >
           {tick || <span className="w-6 shrink-0" aria-hidden="true" />}
-          <div className="min-w-0 flex-1">
+          <div className={`min-w-0 ${lone ? "row-span-2" : ""}`}>
             {titleLine(
               <Link
                 to={appUrls.todo(group.id, todo.id)}
@@ -290,14 +299,20 @@ export function TodoRow({
             {chips}
           </div>
           {!context && group.canWrite && (
-            // `-my-1` keeps it to the title's line.
-            <div className="-my-1 flex shrink-0 flex-col items-end" data-todo-actions="">
+            // `-my-1` keeps it to the title's line; `-me-2`, as the entries' ⋯
+            // (`EntryAside`): its dots as far from the right edge as the tick from the left.
+            <div
+              className="col-start-3 row-start-1 -my-1 -me-2 flex shrink-0 flex-col items-end"
+              data-todo-actions=""
+            >
               <TodoMenu todo={todo} onAddSubtask={mayAdd ? addSubtaskHere : undefined} />
             </div>
           )}
+          {/* The row's bottom right, under the ⋯: who has it, beside the text. */}
+          {lone && <RowEnd className="col-start-3 row-start-2 -me-2 self-end">{withClaim(badge)}</RowEnd>}
         </div>
-        {/* The row's bottom right, under the ⋯'s column: the claim, or who has it. */}
-        <RowEnd className="mt-1 ps-9">{withClaim(badge)}</RowEnd>
+        {/* The claim, or "Unassigned", on a line of its own under the row. */}
+        {!lone && <RowEnd className="mt-1 -me-2 ps-9">{withClaim(badge)}</RowEnd>}
       </div>
       {children}
     </li>

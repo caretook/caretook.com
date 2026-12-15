@@ -11,7 +11,7 @@ const replaced = (search: string) =>
   JSON.stringify([parseFilters(search).q, new URLSearchParams(search).get(DAY_PARAM)]);
 
 /**
- * The timeline's search field: whether it's open, what's typed, and the URL
+ * The timeline's search field: whether it's open (easy mode's; elsewhere it always is), what's typed, and the URL
  * following the typing (`?q=`, debounced, replacing the history entry and
  * keeping the scroll). `q` is the search in the URL now; a change from
  * elsewhere (the chip's ✕, Back) shows in the field, and typing that a day

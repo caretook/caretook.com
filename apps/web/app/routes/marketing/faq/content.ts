@@ -103,7 +103,7 @@ export const content = {
           question: "What's the difference between a viewer and a caretaker?",
           answer: [
             "Caretakers can add, edit and delete entries and write notes. Viewers can follow the timeline, medications and planner but can't change them, apart from ticking off a todo assigned to them, which suits a relative who wants to stay informed. A viewer doesn't see the phone, address or insurance of the person being cared for.",
-            "Owners and admins can also manage the group: rename it, update the profile of the person being cared for, change roles and remove members.",
+            "Caretakers can also update the profile of the person being cared for, apart from the emergency contacts. Owners and admins manage the group: rename it, change roles and remove members, and they manage the emergency contacts.",
           ],
         },
         {

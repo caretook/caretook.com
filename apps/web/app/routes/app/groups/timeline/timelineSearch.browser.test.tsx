@@ -5,8 +5,8 @@ import { afterEach, describe, expect, test } from "vitest";
 import { commands, userEvent } from "vitest/browser";
 import { found, waitUntil } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
-import { common } from "@caretook/data/i18n";
-import { SEARCH_PLACEHOLDER } from "~/components/ui/SearchFilterBar";
+import { common, timelineFilters } from "@caretook/data/i18n";
+import { textOf } from "~/lib/i18n/text";
 import { activeWords } from "~/lib/i18n/useWords";
 import { emptyTimelineText } from "~/lib/timeline/entryLabels";
 import { searchEndText } from "./timelineSearch";
@@ -25,9 +25,9 @@ import {
 } from "./timelineWorld";
 
 // The timeline's search on the test device (from search.mjs):
-// the magnifier's field narrowing the list as you type,
-// `?q=` through a reload and Back, with the kind filter, the Matching chip's
-// ✕ and its result line, the empty state and the announcement, the Today card's appointment
+// the always-open field narrowing the list as you type,
+// `?q=` through a reload and Back, with the kind filter and its result line,
+// the empty state and the announcement, the Today card's appointment
 // showing only a match, paging to the oldest match and a new search
 // starting from one page, cards at 1280, a viewer, a search used there
 // joining the recent searches; marks and snippets in rows and cards, with
@@ -67,7 +67,6 @@ const rows = () => [...document.querySelectorAll<HTMLLIElement>("[data-view] > l
 const texts = () => rows().map((li) => li.textContent ?? "");
 const rowWith = (text: string) => rows().find((li) => li.textContent?.includes(text));
 const field = () => document.querySelector<HTMLInputElement>("[data-search-field]");
-const magnifier = () => document.querySelector<HTMLButtonElement>('button[aria-label="Search entries"]')!;
 /** A removable chip under the Filter button (the row is there only with a filter on). */
 const chipStarting = (text: string) =>
   [...document.querySelectorAll<HTMLButtonElement>("[data-active-filters] button")].find((a) =>
@@ -80,27 +79,14 @@ const statusText = () => document.querySelector("[data-search-status]")?.textCon
 const params = (location: string) => new URLSearchParams(location.split("?")[1] ?? "");
 const vitals = () => document.querySelector('[data-today-row="vitals"]')?.textContent ?? "";
 
-/**
- * Open the field with the magnifier (once the screen is up: the loader can still be reading), and wait
- * for it to finish sliding open (its `Collapse` settled), so its box is measured and clicked at full width.
- */
-const openField = async () => {
-  await expect.poll(() => !!document.querySelector('button[aria-label="Search entries"]')).toBe(true);
-  await userEvent.click(magnifier());
-  await expect.poll(() => document.activeElement === field()).toBe(true);
-  await expect.poll(() => field()?.closest("[data-collapse]")?.hasAttribute("data-settled")).toBe(true);
-};
-
 // --- The field ---------------------------------------------------------------
 
 describe("searching the timeline", () => {
-  test("the magnifier opens a focused field beside the Filter button; typing narrows the list, carries q in the URL, is announced, and keeps narrowing; the Today card's appointment and vitals; the Filter sheet over it; Enter keeps it as a recent search", async () => {
+  test("typing in the field narrows the list, carries q in the URL, is announced, and keeps narrowing; the Today card's appointment and vitals; the Filter sheet over it; Enter keeps it as a recent search", async () => {
     const device = await open();
     await expect.poll(vitals).toMatch(/Latest vitals: /);
     await device.settle();
     const vitalsBefore = vitals();
-    await openField();
-    expect(filterButton().checkVisibility()).toBe(true);
 
     await userEvent.type(await found(field), "quince");
     await expect.poll(() => texts().length).toBe(3);
@@ -118,7 +104,7 @@ describe("searching the timeline", () => {
     expect(document.querySelector("[data-next]")).toBeNull();
     expect(vitals()).toBe(vitalsBefore);
 
-    // The Filter sheet opens and closes over the open field, which keeps the search.
+    // The Filter sheet opens and closes over the field, which keeps the search.
     await userEvent.click(filterButton());
     await expect.element(device.screen.getByRole("dialog", { name: "Filter entries" })).toBeVisible();
     await userEvent.keyboard("{Escape}");
@@ -133,70 +119,61 @@ describe("searching the timeline", () => {
     ]);
   });
 
-  test("the magnifier is the field's toggle, right of Filter and the date button so the field opens beside it (B-1577): it opens the field focused, with the shared placeholder; Escape closes it, focus back on the magnifier; the magnifier closes it too", async () => {
-    const device = await open();
-    const box = () => device.screen.getByRole("searchbox", { name: "Search entries" });
-    await expect.element(box()).not.toBeInTheDocument();
-    await openField();
+  test("the field shows at once, first in the row, before Filter, the date button and View options, with its own placeholder (naming the timeline) and no search button; the row fits 320 px", async () => {
+    const device = await open("", { width: 320 });
+    const box = await found(field);
+    expect(box.checkVisibility()).toBe(true);
+    expect(box.closest("[inert]")).toBeNull();
+    expect(box.placeholder).toBe(textOf(timelineFilters)("search.placeholder"));
+    expect(device.screen.getByRole("button", { name: "Search entries" }).elements()).toEqual([]);
     const dayButton = device.screen.getByRole("button", { name: "Go to a day" }).element();
-    const [f, d, m, s] = [filterButton(), dayButton, magnifier(), field()!].map((el) =>
-      el.getBoundingClientRect(),
-    ) as [DOMRect, DOMRect, DOMRect, DOMRect];
+    const view = await found(() => document.querySelector('button[aria-label="View options"]'));
+    const [s, f, d, v] = [box, filterButton(), dayButton, view].map((el) => el.getBoundingClientRect()) as [
+      DOMRect,
+      DOMRect,
+      DOMRect,
+      DOMRect,
+    ];
+    expect(s.right).toBeLessThanOrEqual(f.left);
     expect(f.right).toBeLessThanOrEqual(d.left);
-    expect(d.right).toBeLessThanOrEqual(m.left);
-    expect(s.left).toBeGreaterThanOrEqual(m.right);
-    expect(s.left - m.right).toBeLessThan(16);
-    expect(field()?.placeholder).toBe(SEARCH_PLACEHOLDER);
-    expect(magnifier().getAttribute("aria-expanded")).toBe("true");
-    expect(document.getElementById(magnifier().getAttribute("aria-controls") ?? "")?.contains(field())).toBe(
-      true,
-    );
-    await expect.element(box()).toBeVisible();
-
-    await userEvent.keyboard("{Escape}");
-    expect(magnifier().getAttribute("aria-expanded")).toBe("false");
-    expect(document.activeElement).toBe(magnifier());
-    await expect.element(box()).not.toBeInTheDocument();
-
-    await openField();
-    await userEvent.click(magnifier());
-    expect(magnifier().getAttribute("aria-expanded")).toBe("false");
-    await expect.element(box()).not.toBeInTheDocument();
+    expect(d.right).toBeLessThanOrEqual(v.left);
+    expect(v.right).toBeLessThanOrEqual(document.documentElement.clientWidth);
+    // The field keeps room to type in.
+    expect(s.width).toBeGreaterThan(80);
   });
 
-  test("a reload keeps the search with the kind filter; the Matching chip shows it; the empty state names it; the chip's ✕ clears only the search", async () => {
+  test("a reload keeps the search with the kind filter, shown in the field; the empty state names it; emptying the field clears only the search", async () => {
     const device = await open("?kind=symptom&q=quince");
     await expect.poll(() => texts().length).toBe(3);
-    expect(chipStarting("Matching")).toBeDefined();
+    expect((await found(field)).value).toBe("quince");
     await device.screen.unmount();
 
     const empty = await open("?kind=vital&q=quince");
     await expect
       .poll(() => document.querySelector("[data-empty]")?.textContent)
       .toBe(emptyTimelineText("vital", null, "quince"));
-    await userEvent.click(await found(() => chipStarting("Matching")));
+    await userEvent.clear(await found(field));
     await expect.poll(() => params(empty.location()).has("q")).toBe(false);
     expect(params(empty.location()).get("kind")).toBe("vital");
   });
 
-  test("with only the search on, the result line counts the search's matches, not the whole timeline, follows a changed search, and says none match when nothing does", async () => {
-    await open("?q=quince");
+  test("the result line counts the search's matches within the filter, not the whole filter, follows a changed search, and says none match when nothing does; the search alone adds no chip", async () => {
+    const device = await open("?q=quince");
     await expect.poll(() => texts().length).toBe(3);
-    expect(chipStarting("Matching")).toBeDefined();
-    expect(document.querySelector("[data-filter-clear-all]")).toBeNull();
+    expect(document.querySelector("[data-active-filters]")).toBeNull();
+    await device.screen.unmount();
+
+    await open("?kind=symptom&q=quince");
+    await expect.poll(() => texts().length).toBe(3);
+    expect(chipStarting("Matching")).toBeUndefined();
     await expect.poll(resultCount).toBe(3);
 
-    // The chip and its line show while the field is closed: change the search, then close it.
-    await openField();
     await userEvent.type(await found(field), " alpha");
     await expect.poll(() => texts().length).toBe(1);
-    await userEvent.keyboard("{Escape}");
     await expect.poll(resultCount).toBe(1);
 
-    await openField();
     await userEvent.type(await found(field), " zzzz");
     await expect.poll(() => document.querySelector("[data-empty]")).not.toBeNull();
-    await userEvent.keyboard("{Escape}");
     await expect.poll(resultText).toBe(activeWords().of(common)("kit.filterSheet.showNone.entries"));
   });
 
@@ -225,7 +202,6 @@ describe("searching the timeline", () => {
       .toContain(searchEndText());
 
     // A changed search (still more than a page of matches) starts from one page.
-    await openField();
     await userEvent.fill(await found(field), "paged");
     await userEvent.type(await found(field), " -quince");
     await expect.poll(() => texts().length).toBe(30);
@@ -385,7 +361,7 @@ describe("within a care period", () => {
     await expect
       .poll(() => document.querySelector<HTMLElement>("[data-next]")?.dataset.next)
       .toBe(ankles.visit.id);
-    await userEvent.click(await found(() => chipStarting("Matching")));
+    await userEvent.clear(await found(field));
     await expect.poll(() => params(device.location()).get("q")).toBeNull();
     expect(params(device.location()).get("kind")).toBe("symptom");
     expect(params(device.location()).get("period")).toBe(home.id);

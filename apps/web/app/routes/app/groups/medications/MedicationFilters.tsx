@@ -12,6 +12,7 @@ import { labelWords, medicationPages } from "@caretook/data/i18n";
 import { medicationStatus } from "@caretook/data/labels/medications";
 import { medicationType } from "@caretook/data/labels/medicationTypes";
 import { MEDICATION_STATUSES, TAG_PARAM } from "@caretook/data/schema";
+import { tagOptionMark } from "~/components/tags";
 import { SearchFilterBar } from "~/components/ui";
 import {
   setQuery,
@@ -24,7 +25,7 @@ import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { MEDICATION_TYPES } from "@caretook/data/domain";
 
-type Tag = { id: string; name: string };
+type Tag = { id: string; name: string; color?: string | null };
 
 const STATUS_SECTION = "status";
 
@@ -108,6 +109,7 @@ export function MedicationFilterRow({
   return (
     <SearchFilterBar
       searchLabel={t("list.search")}
+      placeholder={t("list.placeholder")}
       value={value}
       urlQuery={urlQuery}
       onChange={onChange}
@@ -120,6 +122,7 @@ export function MedicationFilterRow({
         count,
         noun: "medications",
         available,
+        optionIcon: tagOptionMark(TAG_SECTION, groupTags),
       }}
     />
   );

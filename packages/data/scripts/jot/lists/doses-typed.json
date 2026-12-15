@@ -387,11 +387,7 @@
           "amount": "half a tablet",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2204"
-      }
+      ]
     },
     {
       "id": "dt-022",
@@ -545,11 +541,7 @@
           "amount": "1 tablet",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2195"
-      }
+      ]
     },
     {
       "id": "dt-030",
@@ -628,11 +620,7 @@
           }
         }
       ],
-      "reviewed": true,
-      "sorted": {
-        "as": "bug",
-        "item": "B-2205"
-      }
+      "reviewed": true
     },
     {
       "id": "dt-034",
@@ -2135,11 +2123,7 @@
           "status": "given",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2205"
-      }
+      ]
     },
     {
       "id": "dt-114",
@@ -2170,11 +2154,7 @@
           "time": "now"
         }
       ],
-      "reviewed": true,
-      "sorted": {
-        "as": "bug",
-        "item": "B-2205"
-      }
+      "reviewed": true
     },
     {
       "id": "dt-116",
@@ -2208,11 +2188,7 @@
           "status": "given",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2204"
-      }
+      ]
     },
     {
       "id": "dt-118",
@@ -2472,11 +2448,7 @@
           "amount": "1 tablet",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2205"
-      }
+      ]
     },
     {
       "id": "dt-132",
@@ -2828,11 +2800,7 @@
             "at": "14:50"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2204"
-      }
+      ]
     },
     {
       "id": "dt-150",

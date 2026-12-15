@@ -211,9 +211,7 @@ describe("My todos in easy mode", () => {
     const readyRow = card()!.querySelector(`[data-todo="${READY}"]`);
     await expect.poll(() => readyRow?.querySelector("[data-todo-progress]")?.textContent).toBe("0 of 1 done");
     await expect
-      .element(
-        page.getByRole("checkbox", { name: "“Get ready for the hospital stay”: 0 of 1 subtasks done" }),
-      )
+      .element(page.getByRole("checkbox", { name: "“Get ready for the hospital stay”: 0 of 1 steps done" }))
       .toBeDisabled();
 
     await userEvent.click(cakeTick);

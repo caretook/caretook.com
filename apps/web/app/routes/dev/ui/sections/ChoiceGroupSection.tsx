@@ -56,10 +56,11 @@ export function ChoiceGroupSection() {
           onChange={setPlace}
         />
       </Example>
-      <Example label="Scale: numbers, six to a row (four on a very narrow phone)">
+      <Example label="Scale: numbers, six to a row (four on a very narrow phone), with help">
         <ChoiceGroup
           name="rating"
           label="How strong, 0 to 10?"
+          help="0 means none · 10 means the worst"
           layout="scale"
           options={SCALE}
           value={rating}

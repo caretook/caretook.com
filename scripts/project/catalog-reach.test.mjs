@@ -104,6 +104,25 @@ describe("catalog-reach.mjs", () => {
     });
   });
 
+  it.each([
+    ["the subtree holding the added key", `"body"`, true],
+    ["a sibling subtree", `"title"`, false],
+    ["a computed key", "key", true],
+  ])(
+    "a getResource of %s beside an added key keeps its test only when it may read that key",
+    async (_kind, key, keeps) => {
+      withBody();
+      const test = `${SERVICES}/resource.int.test.ts`;
+      write({
+        [test]: `import { serverText } from "../i18n/server";\nconst key = "body";\nserverText().i18n.getResource("en", "notes", ${key});\n`,
+      });
+      const { kept } = /** @type {{ kept: string[] }} */ (
+        await narrowCatalogTests([EN, ES], [...RELATED, test], root, at([EN, ES]))
+      );
+      expect(kept.includes(test)).toBe(keeps);
+    },
+  );
+
   it("a key added beside a changed value keeps what the changed value keeps", async () => {
     withBody();
     const VISITS = `${I18N}/en/visits.ts`;

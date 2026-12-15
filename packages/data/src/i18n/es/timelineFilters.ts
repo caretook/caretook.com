@@ -31,6 +31,7 @@ export default {
     },
     search: {
       open: "Buscar registros",
+      placeholder: "Escribe para buscar en la cronología",
       word: "Buscar",
       chip: "Coincide con “{{text}}”",
       chipName: "Coincide con “{{text}}”: quitar la búsqueda",
@@ -45,9 +46,11 @@ export default {
     },
     view: {
       daySummaries: "Resúmenes del día",
-      highlights: { label: "Destacados", description: "Lo que más resalta" },
-      full: { label: "Completo", description: "Todo lo registrado" },
+      on: { label: "Activados", description: "Lo que más resalta cada día" },
       off: { label: "Apagados", description: "Sin resúmenes" },
+      authorAvatars: "Avatares de autor",
+      show: { label: "Mostrar", description: "Quién hizo cada registro" },
+      hide: { label: "Ocultar", description: "Sin avatares en los registros" },
     },
   },
 } satisfies Translation<typeof timelineFilters>;

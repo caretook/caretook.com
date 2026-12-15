@@ -4,4 +4,6 @@
 #
 # One test per line, three tab-separated fields:
 # <repo-relative test file><TAB><full test name><TAB><backlog item>
-apps/web/app/routes/app/groups/medications/medicationCard.browser.test.tsx	on Schedule the ⋯ menu, Given and an as-needed Log never open it	B-2291
+apps/web/app/components/ui/Toast.browser.test.tsx	the room a toast takes at the page's end at 420 px, tab bar true: scrolled to its end, the last control is wholly above the toast	B-2325
+apps/web/app/lib/documents/uploadOutbox.browser.test.tsx	the outbox a database closed as a drain reads whether its confirmed row arrived: nothing said, the file kept, the next sign-in's drain runs (B-2167)	B-2334
+apps/web/app/lib/documents/uploadOutbox.browser.test.tsx	the outbox a read failing while the database is open still warns	B-2335

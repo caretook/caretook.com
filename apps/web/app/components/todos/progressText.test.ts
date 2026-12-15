@@ -20,7 +20,7 @@ describe("a parent's subtasks, counted, in English and Spanish", () => {
   it("a tick that waits names the whole, one and several", () => {
     const waiting = (count: number) =>
       SPANISH.of(todoText)("tick.waiting", { title: "A & B", done: 0, count });
-    expect(waiting(1)).toBe("“A & B”: 0 de 1 subtarea hecha");
-    expect(waiting(3)).toBe("“A & B”: 0 de 3 subtareas hechas");
+    expect(waiting(1)).toBe("“A & B”: 0 de 1 paso hecho");
+    expect(waiting(3)).toBe("“A & B”: 0 de 3 pasos hechos");
   });
 });

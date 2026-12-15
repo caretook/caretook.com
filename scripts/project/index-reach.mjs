@@ -7,6 +7,8 @@
 // The rule. An index is a module of nothing but imports it exports again, `export … from`
 // and types: it runs nothing of its own. A name taken from one reaches the module behind
 // that name, through as many indexes as there are. Every other module is followed whole.
+// A namespace (`import * as tagService`, or a name an index sends to one) that a module
+// reads only as `tagService.tag` takes those members alone (memberReads).
 // What an index loads beside the names taken runs too, so a module that can do something
 // when it loads (`effects`: a statement, an assignment or a call that isn't a known
 // schema builder or collection), or that is in an import cycle (it may read a module not
@@ -14,12 +16,12 @@
 // A changed module counts as reached only by the names that reach its change:
 //   - an index, both before and after: a name it now sends elsewhere than at BASE (an
 //     added `export *` reaches only the names behind it);
-//   - any other module: an export whose declaration changed, or uses (in its body too)
-//     a declaration, import or export the change reaches (changedNames). A change it
-//     can't tell apart from loading the module reaches every test that loads it: a
-//     statement that declares nothing, a declaration the change reaches that acts as it
-//     loads, a changed load for effect or order of declarations, an `export *`, a cycle,
-//     a module added or deleted. A name taken that the module doesn't declare is unsure.
+//   - any other module: an export whose declaration changed or moved among the others,
+//     or uses (in its body too) a declaration, import or export the change reaches
+//     (changedNames). A change it can't tell apart from loading the module reaches every
+//     test that loads it: a statement that declares nothing, changed or moved, a
+//     declaration the change reaches that acts as it loads, a changed load for effect,
+//     an `export *`, a cycle, a module added or deleted. A name taken that the module doesn't declare is unsure.
 // A test is kept when:
 //   - Vitest names it for the rest of the diff (REST_LIST);
 //   - or the walk from it and the integration setup files reaches a changed module's
@@ -272,30 +274,119 @@ const unitsOf = (ts, source) => {
   return { imports, loads, exported, units };
 };
 
+/**
+ * Which members of each imported binding a module reads, when it reads nothing else of
+ * it: `import * as tagService` (or `import { tagService }`, a namespace an index sends
+ * on) used only as `tagService.tag` takes `tag` alone. Keyed `spec\0name` (`spec\0*` for
+ * a namespace import), the members read, or null when a binding is used any other way
+ * (passed, spread, re-exported, indexed, an object key that spells it): it is taken
+ * whole. Uses in types are erased and don't count. A module that calls `eval`, or loads
+ * a spec some other way too (a default import, `import()`, `vi.mock`), takes it whole.
+ */
+const memberReads = (ts, source) => {
+  const locals = new Map();
+  const loose = new Set();
+  for (const s of source.statements) {
+    if (!ts.isImportDeclaration(s) || !s.importClause || s.importClause.isTypeOnly) continue;
+    const spec = s.moduleSpecifier.text;
+    const { name, namedBindings: bound } = s.importClause;
+    if (name) loose.add(spec);
+    if (bound && ts.isNamespaceImport(bound)) locals.set(bound.name.text, `${spec}\0*`);
+    else
+      for (const e of bound?.elements ?? [])
+        if (!e.isTypeOnly) locals.set(e.name.text, `${spec}\0${(e.propertyName ?? e.name).text}`);
+  }
+  /** @type {Map<string, Set<string> | null>} */
+  const reads = new Map([...locals.keys()].map((n) => [n, new Set()]));
+  let whole = false;
+  const visit = (node) => {
+    if (ts.isImportDeclaration(node)) return;
+    if (ts.isTypeNode(node) && !ts.isExpressionWithTypeArguments(node)) return;
+    if (ts.isCallExpression(node)) {
+      const callee = node.expression;
+      const arg = node.arguments[0];
+      const spec = arg && ts.isStringLiteralLike(arg) ? arg.text : undefined;
+      if (callee.kind === ts.SyntaxKind.ImportKeyword || ts.isPropertyAccessExpression(callee))
+        if (spec !== undefined) loose.add(spec);
+    }
+    if (ts.isIdentifier(node)) {
+      if (node.text === "eval") whole = true;
+      const parent = node.parent;
+      // A member's name (`x.tagService`) isn't a use of the binding.
+      if (ts.isPropertyAccessExpression(parent) && parent.name === node) return;
+      if (!reads.has(node.text)) return;
+      const members = reads.get(node.text);
+      if (ts.isPropertyAccessExpression(parent) && parent.expression === node) members?.add(parent.name.text);
+      else reads.set(node.text, null);
+      return;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  /** @type {Map<string, Set<string> | null>} */
+  const out = new Map();
+  for (const [local, key] of locals) {
+    const members = whole || loose.has(key.slice(0, key.indexOf("\0"))) ? null : reads.get(local);
+    const had = out.get(key);
+    out.set(key, had === undefined ? members : had && members && new Set([...had, ...members]));
+  }
+  return out;
+};
+
 /** The names a binding pattern declares. */
 const boundNames = (ts, name) =>
   ts.isIdentifier(name) ? [name.text] : name.elements.flatMap((e) => (e.name ? boundNames(ts, e.name) : []));
 
 /**
+ * The declarations that moved: those outside a longest run the two orders keep in common.
+ * Each pair of declarations whose order flipped has one of them here.
+ * @param {readonly string[]} x the keys in both, in the order before
+ * @param {readonly string[]} y the same keys, in the order after
+ */
+const movedKeys = (x, y) => {
+  if (x.join("\n") === y.join("\n")) return new Set();
+  // Longest common subsequence, by the table of the suffixes' lengths.
+  const n = x.length;
+  const m = y.length;
+  const at = new Map(y.map((k, i) => [k, i]));
+  const table = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
+  for (let i = n - 1; i >= 0; i--)
+    for (let j = m - 1; j >= 0; j--)
+      table[i][j] = at.get(x[i]) === j ? table[i + 1][j + 1] + 1 : Math.max(table[i + 1][j], table[i][j + 1]);
+  const kept = new Set();
+  for (let i = 0, j = 0; i < n && j < m;) {
+    if (at.get(x[i]) === j) {
+      kept.add(x[i]);
+      i++;
+      j++;
+    } else if (table[i + 1][j] >= table[i][j + 1]) i++;
+    else j++;
+  }
+  return new Set(x.filter((k) => !kept.has(k)));
+};
+
+/**
  * Which names a module that isn't an index exports whose code the change reaches: a
- * declaration whose code changed, or that uses (in its body too) a name the change
- * reaches, an import binding, or an export's local. `{ names, tied }` (tied: every
+ * declaration whose code changed or that moved among the others (a load-time read of a
+ * name declared later is undefined or throws), or that uses (in its body too) a name the
+ * change reaches, an import binding, or an export's local. `{ names, tied }` (tied: every
  * name it exports, before or after), or null when the change reaches whatever loads it:
- * a changed statement that declares nothing, one the change reaches that acts as it
- * loads, a changed load for effect or order of declarations, `eval`, or a module unitsOf
- * can't split.
+ * a changed or moved statement that declares nothing, one the change reaches that acts
+ * as it loads, a changed load for effect, `eval`, or a module unitsOf can't split.
  */
 const changedNames = (ts, before, after) => {
   const [a, b] = [unitsOf(ts, before), unitsOf(ts, after)];
   if (!a || !b || a.loads.join("\n") !== b.loads.join("\n")) return null;
   const both = [...a.units.values(), ...b.units.values()];
   if (both.some((u) => u.uses.has("eval"))) return null;
-  const common = (x, y) => [...x.units.keys()].filter((k) => y.units.has(k)).join("\n");
-  if (common(a, b) !== common(b, a)) return null;
   const reached = new Set();
+  const moved = movedKeys(
+    [...a.units.keys()].filter((k) => b.units.has(k)),
+    [...b.units.keys()].filter((k) => a.units.has(k)),
+  );
   for (const key of new Set([...a.units.keys(), ...b.units.keys()])) {
     const [u, v] = [a.units.get(key), b.units.get(key)];
-    if (u?.code === v?.code) continue;
+    if (u?.code === v?.code && !moved.has(key)) continue;
     if (key.startsWith("\0")) return null;
     for (const n of [...(u?.names ?? []), ...(v?.names ?? [])]) reached.add(n);
   }
@@ -340,7 +431,13 @@ const indexGraph = async (root, parsed, texts = new Map()) => {
     const known = text === undefined && parsed.get(file);
     if (known) return known;
     const { deps, strings, source } = parse(ts, file, text ?? readFileSync(join(root, file), "utf8"));
-    const made = { imports: deps, strings, source, acts: effects(ts, source) };
+    const made = {
+      imports: deps,
+      strings,
+      source,
+      acts: effects(ts, source),
+      members: memberReads(ts, source),
+    };
     if (text === undefined) parsed.set(file, made);
     return made;
   };
@@ -348,11 +445,11 @@ const indexGraph = async (root, parsed, texts = new Map()) => {
   const read = (/** @type {string} */ file) => {
     let m = modules.get(file);
     if (!m) {
-      const { imports, strings, source, acts } = syntax(file);
+      const { imports, strings, source, acts, members } = syntax(file);
       const at = (spec) => resolve(file, spec);
       const loads = imports.map((d) => ({ file: at(d.spec), spec: d.spec, names: d.names }));
       const deps = loads.filter((d) => d.file !== null);
-      m = { ...exportsOf(ts, source, at), loads, deps, strings, acts, source };
+      m = { ...exportsOf(ts, source, at), loads, deps, strings, acts, source, members };
       modules.set(file, m);
     }
     return m;
@@ -426,12 +523,21 @@ const indexGraph = async (root, parsed, texts = new Map()) => {
       const seen = new Map();
       const taken = new Set();
       const ran = new Set();
-      /** @type {[string, string | undefined][]} */
+      /** @type {[string, string | undefined, Set<string>?][]} */
       const queue = entries.map((f) => [f, ALL]);
-      const take = (file, names) => {
-        if (names === ALL) queue.push([file, ALL]);
-        else if (names.size === 0) queue.push([file, undefined]);
-        else for (const n of names) queue.push([file, n]);
+      // A namespace taken with only some of its members read: those members alone.
+      const takeMembers = (file, reads) => {
+        if (reads.size === 0) queue.push([file, undefined]);
+        else for (const n of reads) queue.push([file, n]);
+      };
+      const take = (/** @type {any} */ m, /** @type {any} */ d) => {
+        const readsOf = (n) => (d.reexport ? null : (m.members.get(`${d.spec}\0${n}`) ?? null));
+        if (d.names === ALL) {
+          const reads = readsOf("*");
+          if (reads) takeMembers(d.file, reads);
+          else queue.push([d.file, ALL]);
+        } else if (d.names.size === 0) queue.push([d.file, undefined]);
+        else for (const n of d.names) queue.push([d.file, n, readsOf(n) ?? undefined]);
       };
       const note = (file, name) => {
         if (!seen.has(file)) seen.set(file, new Set());
@@ -448,27 +554,30 @@ const indexGraph = async (root, parsed, texts = new Map()) => {
         }
       };
       while (queue.length) {
-        const [file, name] = /** @type {[string, string | undefined]} */ (queue.pop());
+        const [file, name, reads] = /** @type {[string, string | undefined, Set<string>?]} */ (queue.pop());
         const m = read(file);
         if (!m.plain || special(file)) {
           const first = !seen.has(file);
           note(file, name);
           if (!first) continue;
-          for (const d of m.deps) take(d.file, d.names);
+          for (const d of m.deps) take(m, d);
           continue;
         }
-        const key = `${file}\0${name ?? ""}`;
+        const key = `${file}\0${name ?? ""}\0${reads ? [...reads].sort().join(",") : ALL}`;
         if (taken.has(key)) continue;
         taken.add(key);
         note(file, name);
         run(file);
         if (name === undefined) continue;
         if (name === ALL) for (const d of m.deps) queue.push([d.file, ALL]);
-        else if (m.from.has(name)) queue.push(m.from.get(name));
-        else {
+        else if (m.from.has(name)) {
+          const [to, there] = m.from.get(name);
+          if (reads && there === ALL) takeMembers(to, reads);
+          else queue.push([to, there, reads]);
+        } else {
           const stars = starred(file, name);
           if (stars.length === 0) throw new Unsure(`no module behind ${file} exports ${name}`);
-          for (const s of stars) queue.push([s, name]);
+          for (const s of stars) queue.push([s, name, reads]);
         }
       }
       return seen;

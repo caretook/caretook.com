@@ -175,7 +175,7 @@ describe("an entry's Todos", () => {
   test("a row's quick add on a note adds a subtask linked to the note", async () => {
     const device = await open(`entries/${NOTE.id}`);
     await waitUntil(() => openTitles().length === 1, "the note's todo");
-    await userEvent.click(region().getByRole("button", { name: "Add subtask to Call the pharmacy back" }));
+    await userEvent.click(region().getByRole("button", { name: "Add a step to Call the pharmacy back" }));
     await userEvent.keyboard("Ask which store has it{Enter}");
     await expect.poll(openTitles).toContain("Ask which store has it");
     const [sub] = await device.query<{ id: string; parent_id: string }>(

@@ -24,7 +24,7 @@ import {
 // tag too (`QuickTags`), without opening the medication. The filter
 // functions are medicationList.test.ts's.
 
-const HEART = tag("Heart");
+const HEART = tag("Heart", { color: "coral" });
 const MOVE = tag("Care home move");
 const KNEE = tag("Knee");
 const tagged = () => [
@@ -207,6 +207,18 @@ describe("the list's Tag filter", () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(search, "l");
     search.dispatchEvent(new Event("input", { bubbles: true }));
     await expect.poll(() => params(device)).toEqual({ q: "l", tag: HEART.id });
+  });
+
+  test("each Tag choice leads with its tag's swatch, an uncolored tag's an empty ring", async () => {
+    await open(LIST);
+    await openSheet();
+    const swatch = (name: string) =>
+      SHEET()
+        .getByRole("button", { name, exact: true })
+        .element()
+        .querySelector<HTMLElement>("[data-tag-swatch]")?.dataset.tagSwatch;
+    expect(swatch("Heart")).toBe("coral");
+    expect(swatch("Knee")).toBe("");
   });
 
   test("a group with no tags shows no Tag section", async () => {

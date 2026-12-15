@@ -106,11 +106,20 @@ export function TodayRow({
     resized.observe(el);
     return () => resized.disconnect();
   }, [canExpand, expanded]);
-  // The line's shown content: children are elements, so a new reading is a new element each render; a
-  // measure per render of an expandable collapsed row is one read after paint.
+  // The line's shown content: children are new elements each render, so this runs after every render but
+  // compares the line's text (`textContent`, no layout read) with the text it last measured, and reads
+  // layout only when that changed. Opening the row (or a row that can't expand) forgets it, so folding back
+  // measures again.
+  const measuredText = useRef<string | null>(null);
   useEffect(() => {
     const el = line.current;
-    if (!el || !canExpand || expanded) return;
+    if (!el || !canExpand || expanded) {
+      measuredText.current = null;
+      return;
+    }
+    const text = el.textContent;
+    if (text === measuredText.current) return;
+    measuredText.current = text;
     const next = el.scrollWidth > el.clientWidth;
     setOverflows((was) => (was === next ? was : next));
   }, [canExpand, expanded, children]);

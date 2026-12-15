@@ -1,5 +1,5 @@
 import type { ApiOutputs } from "../core/rpc";
-import type { Language } from "@caretook/data/schema";
+import type { AuthorAvatars, Language } from "@caretook/data/schema";
 
 import { ORPCError } from "@orpc/client";
 import {
@@ -12,6 +12,7 @@ import {
   EASY_MODE_SETTINGS,
   mergeGroupSetup,
   mergeSetupDismissed,
+  resolveAuthorAvatars,
   resolveFilterSectionsOpen,
 } from "@caretook/data/schema";
 import { useSyncExternalStore } from "react";
@@ -21,7 +22,7 @@ import { rpc } from "../core/rpc";
 import { settingsPlan } from "./settingsPlan";
 import { isNetworkError } from "~/lib/sync/networkError";
 
-// The signed-in user's settings (units, timeline, providers and tags layouts, easy mode, day summaries). They live on
+// The signed-in user's settings (units, timeline, providers and tags layouts, easy mode, day summaries, author avatars). They live on
 // `user.preferences`, which isn't synced, so the last copy is cached on the
 // device: screens still show the right units offline.
 //
@@ -67,6 +68,8 @@ export type MySettings = Pick<
   installTip?: "never";
   /** "Keep sections open" on the filter sheet; unset is off. Read from the server's raw preferences. */
   filterSectionsOpen?: boolean;
+  /** The timeline rows' author avatars, as chosen in its view menu; unset follows the filter. Read from the server's raw preferences. */
+  authorAvatars?: AuthorAvatars;
   /** Whether your own contact details hold anything; unset while unknown (an older cache or server). */
   hasContactDetails?: boolean;
 };
@@ -166,6 +169,7 @@ const without = (pending: SettingsChange, sent: SettingsChange): SettingsChange 
   if ("daySummary" in sent && same(left.daySummary, sent.daySummary)) delete left.daySummary;
   if ("filterSectionsOpen" in sent && same(left.filterSectionsOpen, sent.filterSectionsOpen))
     delete left.filterSectionsOpen;
+  if ("authorAvatars" in sent && same(left.authorAvatars, sent.authorAvatars)) delete left.authorAvatars;
   if (left.setupDismissed && sent.setupDismissed) {
     const sentIds = new Set(sent.setupDismissed);
     left.setupDismissed = left.setupDismissed.filter((id) => !sentIds.has(id));
@@ -477,6 +481,7 @@ const refresh = async (request: Request, userId: string, sends: boolean) => {
       language: me.language,
       installTip: me.installTip,
       filterSectionsOpen: resolveFilterSectionsOpen(me.preferences),
+      authorAvatars: resolveAuthorAvatars(me.preferences),
       // An older server doesn't say: what's known stays.
       ...("hasContactDetails" in me && { hasContactDetails: me.hasContactDetails }),
     };
