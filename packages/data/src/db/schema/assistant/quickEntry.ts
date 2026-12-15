@@ -4373,10 +4373,14 @@ const carryTime = (parts: readonly QuickEntryPart[], at: string, context: QuickE
   };
   const lead = parts.findIndex((p) => !adds(p));
   const count = lead < 0 ? parts.length : lead;
-  // A clock time of its own ("Lisinopril too, 6am") is on the day carried.
-  const when = (p: QuickEntryPart) => (saysTime(p.text) ? onDayOf(at, doseTimeOf(p)!, context) : at);
+  // A clock time of its own ("Lisinopril too, 6am") is on the day carried; one given when the dose before it
+  // in its sentence was ("Lisinopril too, 6am and acetaminophen too") is given when that dose now is.
+  let before: { was: string; now: string } | null = null;
   return parts.map((p, i) => {
-    const day = i < count ? when(p) : null;
+    if (i >= count) return p;
+    const was = doseTimeOf(p)!;
+    const day = saysTime(p.text) ? onDayOf(at, was, context) : before && was === before.was ? before.now : at;
+    before = { was, now: day ?? was };
     return day ? retimed(p, new Date(day), context) : p;
   });
 };
