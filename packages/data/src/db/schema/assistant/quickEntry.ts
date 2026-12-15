@@ -1239,7 +1239,9 @@ const findAmount = (tokens: readonly Token[], idx: readonly number[]) => {
     const count = countLength(words as string[], i);
     const strength = count && strengthLength(words, i + count);
     if (strength) return Array.from({ length: count + strength + 1 }, (_, k) => i + k);
-    if (strengthLength(words, i)) continue;
+    // "10 mg tablet" is one tablet; "10 mg tablets" doesn't say how many, so the strength stands, as typed.
+    const alone = strengthLength(words, i);
+    if (alone && !/s$/.test(words[i + alone]!)) return Array.from({ length: alone + 1 }, (_, k) => i + k);
     const joined = /^(\d+(?:\.\d+)?|½)([a-z]+)$/.exec(w);
     if (joined && AMOUNT_UNITS.test(joined[2]!)) return [i];
     const isCount = /^(\d+(?:\.\d+)?|\d\/\d|½|half|one|two|three|four)$/.test(w);
@@ -1372,6 +1374,9 @@ const typedAmount = (tokens: readonly Token[], used: readonly number[], med: Qui
   const count = countLength(words, 0);
   if (count && strengthLength(words, count))
     return rawOf(tokens, [...used.slice(0, count), used.at(-1)!]).replace(/\.$/, "");
+  // "10 mg tablet", with no count, is one.
+  const alone = strengthLength(words, 0);
+  if (alone && alone === used.length - 1) return `1 ${words.at(-1)}`;
   const [word, unit] = used.map((i) => tokens[i]!.w);
   if (used.length !== 2 || !/^(?:\d\/\d|½)$/.test(word!)) return raw;
   const strength = MEASURE.exec(med.strength?.trim() ?? "");

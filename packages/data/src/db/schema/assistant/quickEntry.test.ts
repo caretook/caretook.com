@@ -769,7 +769,12 @@ describe("doses", () => {
       ["gave 2 10mg tablets of lisinopril", "2 tablets"],
       ["gave two 10 mg tabs of lisinopril", "two tabs"],
       ["gave one ten milligram tablet of lisinopril", "one tablet"],
-    ])("%s records the count, not the tablet's strength", (line, amount) => {
+      ["gave 10 mg tablet of lisinopril", "1 tablet"],
+      ["gave a 10mg tab of lisinopril", "a tab"],
+      ["gave ten milligram capsule of lisinopril", "1 capsule"],
+      ["gave 10 mg tablets of lisinopril", "10 mg"],
+      ["gave ten milligram tablets of lisinopril", "10 mg"],
+    ])("%s records the count, not the tablet's strength or the usual dose", (line, amount) => {
       const twice = medications.map((m) => (m.id === LIS ? { ...m, dose: "2 tablets" } : m));
       const r = top(line, { medications: twice });
       expect(action(r)).toMatchObject({ type: "logDose", medicationId: LIS, amount, note: null });
