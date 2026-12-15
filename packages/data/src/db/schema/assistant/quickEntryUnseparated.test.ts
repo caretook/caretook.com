@@ -4,7 +4,8 @@ import { describe, expect, test } from "vitest";
 import { parseQuickEntry } from "./quickEntry";
 
 // A run-on line, with no comma or "and", is cut where a new log begins: a
-// vital's label with its value, or a dose said of a known medication. Then
+// vital's label with its value, a dose said of a known medication, or a
+// symptom said as a capitalised sentence of its own after another log. Then
 // the pieces read as soft pieces do: all clear, each its own part; else the
 // logs lift out and the rest is one note. Cued and whole lines, prose, and
 // doses inside a clause or planned never cut. The clock is fixed in
@@ -345,5 +346,160 @@ describe("a rated symptom after another log split", () => {
     const [part, ...rest] = parse(line);
     expect(rest).toEqual([]);
     expect(action(part!.readings[0]!)).toMatchObject({ type: "logVital", occurredAt: at });
+  });
+});
+
+describe("two dictated things with nothing between them", () => {
+  /** Each part's best reading: a dose's medication, status, amount and time; a symptom's name and time; or its kind. */
+  const shape = (line: string) =>
+    parse(line).map((p) => {
+      const top = action(p.readings[0]!);
+      if (top.type === "logDose") return [top.medicationId, top.status, top.amount, top.occurredAt];
+      if (top.type === "logSymptom") return [top.name, top.severity, top.occurredAt];
+      return [p.readings[0]!.kind];
+    });
+  const now = NOW.toISOString();
+
+  test.each([
+    ["Fatigue last night, eight out of 10 Metformin was given on an empty stomach", "eight out of 10"],
+    ["Dizzy at noon. A four Metformin refused", "four"],
+  ])("%s: the rating's number is no amount", (line) => {
+    const doses = parse(line).flatMap((p) => p.readings[0]!.actions.filter((a) => a.type === "logDose"));
+    expect(doses).toHaveLength(1);
+    expect(doses[0]).toMatchObject({ medicationId: MET, amount: "1 tablet" });
+  });
+
+  test.each([
+    [
+      "The lisinopril was taken with a full glass of water Metformin held",
+      [LIS, "given", "1 tablet", now],
+      [MET, "skipped", "1 tablet", now],
+    ],
+    [
+      "Her metformin has been administered Lisinopril given",
+      [MET, "given", "1 tablet", now],
+      [LIS, "given", "1 tablet", now],
+    ],
+  ])("%s: a dose said after a finished one is its own", (line, ...expected) => {
+    expect(shape(line)).toEqual(expected);
+  });
+
+  test("an amount opening a dose said after its name stays its amount", () => {
+    expect(shape("One tablet of metformin was given at 8 pm")).toEqual([
+      [MET, "given", "One tablet", "2026-11-19T04:00:00.000Z"],
+    ]);
+  });
+
+  test.each([
+    [
+      "I just gave Mom her Tylenol Vomited at 6:45 a.m.",
+      [APAP, "given", "2 tablets", now],
+      ["Vomited", null, "2026-11-19T14:45:00.000Z"],
+    ],
+    [
+      "She had a headache this morning Nausea with sweating",
+      ["Headache", null, "2026-11-19T16:00:00.000Z"],
+      ["Nausea with sweating", null, now],
+    ],
+  ])("%s: a symptom said as its own sentence is its own, at its own time", (line, ...expected) => {
+    expect(shape(line).filter((s) => s.length > 1)).toEqual(expected);
+  });
+
+  test.each([
+    // Lower case is no sentence's start: a typed run-on reads as before.
+    "gave tylenol vomited at 6:45",
+    // A reason or a negation before the symptom keeps it with the dose.
+    "gave tylenol for Headache",
+    "gave tylenol no Headache",
+    "took metformin without Nausea",
+    "took metformin with no Nausea",
+    "took metformin minus Nausea",
+    "took metformin free of Nausea",
+    "took metformin denies Nausea",
+    "gave metformin denied Nausea",
+    "gave metformin without any Nausea",
+    "gave metformin with no more Nausea",
+    "gave metformin to prevent Nausea",
+    "gave metformin for Nausea",
+    "gave metformin against Nausea",
+    "took metformin Without Nausea",
+    "took metformin Without Chest Pain",
+    // Its own words may take it back.
+    "took metformin Nausea did not occur",
+    "took metformin Nausea didn't happen",
+    "took metformin Nausea not present",
+    "took metformin Nausea none",
+    "took metformin Nausea denied",
+    "took metformin Nausea absent",
+    "took metformin Nausea gone",
+    "took metformin Nausea resolved",
+    "gave metformin gave lisinopril Chest Pain no longer",
+    "metformin given lisinopril held Headache 6 did not occur",
+    "took metformin headache 6 resolved",
+    // Words after it may take it back.
+    "gave tylenol Tingling in the right arm, um, no, the right leg",
+  ])("%s logs no symptom", (line) => {
+    expect(parse(line).filter((p) => p.readings[0]!.kind === "symptom")).toEqual([]);
+  });
+  test.each([
+    ["took metformin without Nausea", "without Nausea"],
+    ["took metformin denies Nausea", "denies Nausea"],
+  ])("%s keeps the absent symptom in the dose's note", (line, note) => {
+    const [part, ...rest] = parse(line);
+    expect(rest).toEqual([]);
+    expect(action(part!.readings[0]!)).toMatchObject({ type: "logDose", medicationId: MET, note });
+  });
+
+  // A symptom said in several capitalised words is cut at the first of them, never inside.
+  test.each([
+    ["gave metformin Chest Pain", "Chest Pain"],
+    ["gave metformin Lower Back Pain", "Lower Back Pain"],
+  ])("%s keeps the symptom's words together", (line, symptom) => {
+    const parts = parse(line);
+    expect(parts.map((p) => p.text)).toEqual(["gave metformin", symptom]);
+    expect(action(parts[0]!.readings[0]!)).toMatchObject({ type: "logDose", medicationId: MET, note: null });
+    expect(action(parts[1]!.readings[0]!)).toMatchObject({ type: "logSymptom", name: symptom });
+  });
+  test("a medication's name is never a symptom's first word", () => {
+    expect(
+      parse("gave metformin Lisinopril Bad Headache 7").filter((p) => p.readings[0]!.kind === "symptom"),
+    ).toEqual([]);
+  });
+
+  // A verb said after a medication its own verb already took opens the next dose.
+  test.each([
+    ["gave metformin refused lisinopril", "refused"],
+    ["gave metformin skipped lisinopril", "skipped"],
+    ["gave metformin held lisinopril", "skipped"],
+    ["took metformin declined lisinopril", "refused"],
+    ["refused metformin given lisinopril", "given"],
+  ])("%s is two doses, each its own status", (line, status) => {
+    const [first, second, ...rest] = parse(line);
+    expect(rest).toEqual([]);
+    const before = line.split(" ")[0] === "refused" ? "refused" : "given";
+    expect(action(first!.readings[0]!)).toMatchObject({
+      type: "logDose",
+      medicationId: MET,
+      status: before,
+      note: null,
+    });
+    expect(action(second!.readings[0]!)).toMatchObject({
+      type: "logDose",
+      medicationId: LIS,
+      status,
+      note: null,
+    });
+  });
+
+  test("a said-after verb with no medication after it stays with the finished dose", () => {
+    const doses = parse("gave metformin skipped Nausea").filter((p) => p.readings[0]!.kind !== "symptom");
+    expect(doses.map((p) => p.text)).toEqual(["gave metformin skipped"]);
+    expect(action(doses[0]!.readings[0]!)).toMatchObject({ type: "logDose", medicationId: MET });
+  });
+  test("a symptom whose words hold a negation of their own still cuts", () => {
+    expect(read("took metformin Nausea could not eat")).toEqual([
+      ["dose", "took metformin"],
+      ["symptom", "Nausea could not eat"],
+    ]);
   });
 });

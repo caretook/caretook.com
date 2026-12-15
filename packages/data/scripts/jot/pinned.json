@@ -5,13 +5,6 @@
   { "phrases": ["sd-283", "sd-057"], "separators": [", "], "sorted": { "as": "bug", "item": "B-2229" } },
   { "phrases": ["dd-001", "sd-255"], "separators": [", "], "sorted": { "as": "bug", "item": "B-2229" } },
   { "phrases": ["st-190", "st-226"], "separators": [" + "], "sorted": { "as": "bug", "item": "B-2229" } },
-  { "phrases": ["dd-295", "sd-007"], "separators": [" "], "sorted": { "as": "bug", "item": "B-2230" } },
-  { "phrases": ["dd-069", "sd-088"], "separators": [" "], "sorted": { "as": "bug", "item": "B-2230" } },
-  { "phrases": ["dd-072", "dd-068"], "separators": [" "], "sorted": { "as": "bug", "item": "B-2230" } },
-  { "phrases": ["dd-054", "dd-306"], "separators": [" "], "sorted": { "as": "bug", "item": "B-2230" } },
   { "phrases": ["sd-284", "dd-002"], "separators": [" "], "sorted": { "as": "bug", "item": "B-2230" } },
-  { "phrases": ["sd-095", "sd-089"], "separators": [" "], "sorted": { "as": "bug", "item": "B-2230" } },
-  { "phrases": ["sd-209", "sd-199"], "separators": [" "], "sorted": { "as": "bug", "item": "B-2230" } },
-  { "phrases": ["sd-007", "dd-280"], "separators": [" "], "sorted": { "as": "bug", "item": "B-2230" } },
   { "phrases": ["st-325", "st-160"], "separators": [". "], "sorted": { "as": "bug", "item": "B-2194" } }
 ]
