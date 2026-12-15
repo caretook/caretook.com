@@ -21,7 +21,7 @@
 - **Each kept test answers "what real bug makes this fail that no other test catches?"**; one per bug fix; no wording, class-name or wall-clock assertions; scratch only where a topic allows it.
 - **Tests don't race the machine:** wait on state, not a sleep; fake clocks take few steps (`RISA_CLOCK_FILE`); fake pids are 99_999_999; a polled fake file is renamed in; a slow integration file shares a world per describe.
 - **A timeout in code you didn't touch:** run the file alone 3 times. All pass: load, rerun. One fails: likely a read before render; use `found()` or `expect.poll`, not a longer wait.
-- **Only your own tests.** While building: test files you add or edit, and `risa browser <check>` for such a spec. **Before hand-off:** `risa check --quick "slice hand-off"` (static, unit, own component and integration files and those using the change; Markdown only: prettier, the plan-refs and area checks, the budget; `scripts/` only: project:unit and importers). Never `--changed`, `--suite`, a passed check again or two at once.
+- **Only your own tests.** While building: test files you add or edit, and `risa browser <check>` for such a spec. **Before hand-off:** `risa check --quick "slice hand-off"` (static, unit, own component and integration files, the 40 nearest using the change; Markdown only: prettier, the plan-refs and area checks, the budget; `scripts/` only: project:unit and importers). Never `--changed`, `--suite`, a passed check again or two at once.
 
 ## Browser checks
 
