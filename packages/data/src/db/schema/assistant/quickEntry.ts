@@ -1294,7 +1294,8 @@ const amountAtStrength = (typed: string, med: QuickEntryMedication) => {
 
 /** The amount typed with a unit; a fraction at the strength ("1/2 mg" at 0.5 mg) reads as `amountAtStrength`. */
 const typedAmount = (tokens: readonly Token[], used: readonly number[], med: QuickEntryMedication) => {
-  const raw = rawOf(tokens, used);
+  // A full stop that goes on into the sentence ("5 ml. lactulose") is no part of the amount.
+  const raw = rawOf(tokens, used).replace(/\.$/, "");
   const [word, unit] = used.map((i) => tokens[i]!.w);
   if (used.length !== 2 || !/^(?:\d\/\d|½)$/.test(word!)) return raw;
   const strength = MEASURE.exec(med.strength?.trim() ?? "");
@@ -2837,16 +2838,28 @@ const SENTENCE_END = /[.!?]+\s+/g;
  * Whether `end` (a `SENTENCE_END` match in `text`) ends a sentence: "!" or
  * "?" (or a run with one) or an ellipsis does, and a full stop, but not after
  * a title, an initial (or "a.m.", "p.m.") or a short form going
- * on in lower case. A decimal ("98.6") has no space after its point.
+ * on in lower case, nor after a dose's unit and its number ("5 ml.", "5ml.")
+ * going on into a known medication's name (`namesMedication`), in either
+ * case. A decimal ("98.6") has no space after its point.
  */
-const endsSentence = (text: string, end: RegExpExecArray) => {
+const endsSentence = (
+  text: string,
+  end: RegExpExecArray,
+  namesMedication: (rest: string) => boolean = () => false,
+) => {
   if (end[0].trimEnd() !== ".") return true;
-  const word = /[\p{L}\p{N}]*$/u.exec(text.slice(0, end.index))![0];
+  const before = text.slice(0, end.index);
+  const word = /[\p{L}\p{N}]*$/u.exec(before)![0];
   const lower = word.toLowerCase();
   // An initial stands alone or after another ("J. Lee", "a.m."); "h/a" is a word.
   const initial = /^\p{L}$/u.test(word) && /^[\s.(]?$/.test(text.charAt(end.index - 2));
   if (initial || TITLES.has(lower)) return false;
-  return !SHORT_FORMS.has(lower) || /^\p{Lu}/u.test(text.slice(end.index + end[0].length));
+  const rest = text.slice(end.index + end[0].length);
+  const unit = /^(?:\d+(?:\.\d+)?|½)?([a-z]+)$/.exec(lower);
+  const amount =
+    !!unit && AMOUNT_UNITS.test(unit[1]!) && (unit[1] !== lower || /(?:\d|½)\s+[\p{L}]+$/u.test(before));
+  if (amount && namesMedication(rest)) return false;
+  return !SHORT_FORMS.has(lower) || /^\p{Lu}/u.test(rest);
 };
 
 type Chunk = { chunk: string; candidates: Candidate[] };
@@ -2860,9 +2873,10 @@ const WHOLE_CUES = new Set(["note", "event"]);
  * A hard chunk's sentences. A `n:` or `e:` cue, opening a sentence or after
  * a comma or "and" in one, keeps the rest of the hard chunk whole.
  */
-const sentencesOf = (chunk: string): Sentence[] => {
+const sentencesOf = (chunk: string, namesMedication?: (rest: string) => boolean): Sentence[] => {
   const sentences: Sentence[] = [];
-  for (const { text, start } of piecesOf(chunk, 0, SENTENCE_END, endsSentence)) {
+  const ends = (text: string, end: RegExpExecArray) => endsSentence(text, end, namesMedication);
+  for (const { text, start } of piecesOf(chunk, 0, SENTENCE_END, ends)) {
     if (!text) continue;
     const cue = kindCue(text)?.kind;
     if (cue === "note" || cue === "event") return [...sentences, sentence(chunk.slice(start).trim(), start)];
@@ -2883,8 +2897,15 @@ const sentencesOf = (chunk: string): Sentence[] => {
   return sentences;
 };
 
-/** A line's hard chunks (cut at semicolons and new lines), masked, each with its sentences. */
-const chunksOf = (text: string): { chunk: string; sentences: Sentence[] }[] => {
+/**
+ * A line's hard chunks (cut at semicolons and new lines), masked, each with
+ * its sentences; `namesMedication` says whether words open with a known
+ * medication's name.
+ */
+const chunksOf = (
+  text: string,
+  namesMedication?: (rest: string) => boolean,
+): { chunk: string; sentences: Sentence[] }[] => {
   const line = text.trim();
   if (!line) return [];
   const cue = kindCue(line)?.kind;
@@ -2898,7 +2919,7 @@ const chunksOf = (text: string): { chunk: string; sentences: Sentence[] }[] => {
   return piecesOf(line.replace(REPEAT_DAYS, maskList).replace(SPAN_AND, maskSpan), 0, /[;\n]/g).map(
     ({ text: chunk }) => ({
       chunk,
-      sentences: sentencesOf(chunk),
+      sentences: sentencesOf(chunk, namesMedication),
     }),
   );
 };
@@ -3489,7 +3510,15 @@ const keepsLogs = (whole: readonly QuickEntryPart[], run: readonly QuickEntryPar
 export const parseQuickEntry = (text: string, context: QuickEntryContext): QuickEntryResult => {
   const parts: QuickEntryPart[] = [];
   let previousDose: DoseStatus | null = null;
-  for (const { chunk, sentences } of chunksOf(text)) {
+  const namesMedication = (rest: string) => {
+    const tokens = tokenize(rest).slice(0, 4);
+    return matchMedications(
+      context,
+      tokens,
+      tokens.map((_, i) => i),
+    ).some((m) => m.used.includes(0));
+  };
+  for (const { chunk, sentences } of chunksOf(text, namesMedication)) {
     // Runs of sentences read as one: where each starts, the dose state before it, its parts. A story
     // still to be read whole has `story`: where its last sentence starts, where it ends, and how many
     // parts its first sentence read as (each pair must read as many, as the whole would).
