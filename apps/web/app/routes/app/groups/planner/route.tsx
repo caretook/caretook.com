@@ -9,7 +9,6 @@ import { useLocation } from "react-router";
 import { ShowOnlyContext } from "~/components/entry";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { pageTitle } from "~/lib/app-shell/pageTitle";
-import { useMemberLookOf } from "~/lib/care-groups/useMemberLooks";
 import { formatOrList } from "~/lib/core/format";
 import { sessionContext } from "~/lib/auth/session";
 import { textOf } from "~/lib/i18n/text";
@@ -74,13 +73,8 @@ export default function Planner({ loaderData, params }: Route.ComponentProps) {
   const [typed, setText] = useState(urlQuery);
   const text = easyRole ? "" : typed;
   const data = useUpcomingData({ groupId, show, authors, tags, view, who, q: text, initial: loaderData });
-  const lookOf = useMemberLookOf();
-  const chosen = authors.map((userId) => ({
-    userId,
-    name: data.nameOf(userId),
-    image: data.imageOf(userId),
-    look: lookOf(userId),
-  }));
+  const person = (userId: string) => ({ userId, name: data.nameOf(userId), image: data.imageOf(userId) });
+  const chosen = authors.map(person);
   const names = (named: readonly { name: string }[]) =>
     named.length
       ? formatOrList(
@@ -99,6 +93,7 @@ export default function Planner({ loaderData, params }: Route.ComponentProps) {
           bar={upcomingFilterBar(
             { value: text, urlQuery, onChange: setText },
             { show, who, view },
+            data.members.map((m) => person(m.userId)),
             chosen,
             data.tags,
             data.chosenTags,

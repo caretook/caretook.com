@@ -21,11 +21,10 @@ const ROLE = customRole(INTERPRETER.row.id);
 // Built-ins alone are typed on a fixture's row.
 const AS_ROW = ROLE as string as EntryMemberRole;
 
-const { claim, stack } = words.text;
+const { claim } = words.text;
 const fill = (text: string, values: Record<string, string | number>) =>
   text.replace(/\{\{(\w+)\}\}/g, (_, key: string) => String(values[key] ?? ""));
 const NAMED = { role: "Interpreter" };
-const FILLED = { filled: 1, total: 1 };
 
 const NEEDED = entryNeed(CARDIOLOGY.id, AS_ROW);
 const SAMS = entryMember(THERAPY.id, AS_ROW, { userId: SAM.id });
@@ -45,13 +44,14 @@ const rowsOn = (device: Device) =>
 beforeEach(() => fixClock(NOW));
 afterEach(() => vi.useRealTimers());
 
-test("a person in it counts; its open need reads its name; a viewer takes it on the card, with Undo", async () => {
+test("a person in it shows; its open need reads its name; a viewer takes it on the card, with Undo", async () => {
   const device = await openPlanner({ role: "viewer", extra: [INTERPRETER, NEEDED, SAMS] });
   const button = await found(CLAIM);
   expect(button.textContent).toBe(fill(claim.one, NAMED));
   const held = await found(() => REGION(THERAPY.id)?.querySelector("[data-people-stack=roles]"));
   expect(held.querySelector("[role=group]")?.getAttribute("aria-label")).toBe("Sam Okafor");
-  expect(held.querySelector("[data-people-count]")?.textContent).toBe(fill(stack.filled, FILLED));
+  // The roles show their holders only, no count.
+  expect(held.querySelector("[data-people-count]")).toBeNull();
 
   await userEvent.click(button);
   await waitUntil(() => !OPEN(), "the open need taken");
