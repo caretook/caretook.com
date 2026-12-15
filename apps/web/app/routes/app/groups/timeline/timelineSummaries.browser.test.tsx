@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "vitest";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { at, fx } from "../../../../../test/fixtures";
 import { openTimeline, rows, SAM, setView, showDaySummaries, TIMELINE_URL } from "./timelineWorld";
 import { found, waitUntil } from "../../../../../test/found";
@@ -117,15 +117,24 @@ describe("the day summary", () => {
 
   // Every filter takes the same branch (`summariesOff`); a kind and a search are its two entry points.
   test.each([
-    ["a kind", "?kind=symptom", /^Symptoms: clear this filter$/],
-    ["a search", "?q=cough", /clear the search$/],
+    [
+      "a kind",
+      "?kind=symptom",
+      () => userEvent.click(page.getByRole("button", { name: /^Symptoms: clear this filter$/ })),
+    ],
+    [
+      "a search",
+      "?q=cough",
+      async () =>
+        userEvent.clear(await found(() => document.querySelector<HTMLInputElement>("[data-search-field]"))),
+    ],
   ])("%s filter hides every summary; clearing it brings them back", async (_, query, clear) => {
     // With the search index on, a `?q=` load reads it at once, not after the loader's wait for an index.
     const device = await openTimeline({ fixtures, query, search: true });
     await waitUntil(() => rows().length > 0 || !!document.querySelector("[data-empty]"));
     expect(summaries()).toHaveLength(0);
 
-    await userEvent.click(device.screen.getByRole("button", { name: clear }));
+    await clear();
     await expect.poll(() => device.location()).toBe(TIMELINE_URL);
     await waitUntil(() => summaries().length === 2, "summaries back");
   });
