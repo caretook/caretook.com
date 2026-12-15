@@ -5199,13 +5199,15 @@ const ratingIn = (text: string) => {
 /** A piece that only says where the symptom before it is: "its in her calves", "it is behind her knees". */
 const placeOf = (text: string) => {
   const tokens = tokenize(withoutFullStop(text));
-  let k = 0;
-  if (["its", "it's", "it’s"].includes(tokens[0]?.w ?? "")) k = 1;
-  else if (tokens[0]?.w === "it" && tokens[1]?.w === "is") k = 2;
-  else return null;
-  if (WHERE.has(tokens[k]?.w ?? "")) k++;
-  while (k < tokens.length && WHOSE.has(tokens[k]!.w) && tokens[k]!.w !== "her") k++;
-  if (tokens[k - 1]?.w === "in" || tokens[k - 1]?.w === "on") while (WHOSE.has(tokens[k]?.w ?? "")) k++;
+  const opener = ["its", "it's", "it’s"].includes(tokens[0]?.w ?? "")
+    ? 1
+    : tokens[0]?.w === "it" && tokens[1]?.w === "is"
+      ? 2
+      : 0;
+  if (!opener) return null;
+  // "its in her calves" says "calves"; "it is behind her knees" keeps its words.
+  let k = WHERE.has(tokens[opener]?.w ?? "") ? opener + 1 : opener;
+  while (k < tokens.length && WHOSE.has(tokens[k]!.w)) k++;
   const rest = tokens.slice(k);
   if (!rest.length || rest.length > 4 || rest.some((t) => hasSymptomWord([t], [0]) || /\d/.test(t.w)))
     return null;
