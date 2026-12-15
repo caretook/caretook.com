@@ -1682,6 +1682,13 @@ const notGiving = (
   return name !== undefined && free.some((i) => i > verb && i < name && isNegating(tokens[i]!.w));
 };
 
+/** Whether the words from `from` name a medication (`names`), filler words aside: "the lisinopril". */
+const namesNext = (s: PartState, from: number, names: ReadonlySet<number>) => {
+  let k = from;
+  while (k < s.tokens.length && !names.has(k) && FILLER.has(s.tokens[k]!.w)) k++;
+  return names.has(k);
+};
+
 /**
  * Whether "said no" at `say` says no to a medication (`names`): "said no to the lisinopril", or a name before
  * it that the part ends with ("lisinopril she said no", "the lisinopril she said no to"). "said no to lunch,
@@ -1689,11 +1696,7 @@ const notGiving = (
  */
 const saysNoToName = (s: PartState, say: number, names: ReadonlySet<number>) => {
   const after = s.tokens[say + 2]?.w;
-  if (after === "to") {
-    let k = say + 3;
-    while (k < s.tokens.length && !names.has(k) && FILLER.has(s.tokens[k]!.w)) k++;
-    if (names.has(k)) return true;
-  }
+  if (after === "to" && namesNext(s, say + 3, names)) return true;
   const end = after === "to" ? say + 3 : say + 2;
   return end === s.tokens.length && [...names].some((k) => k < say);
 };
@@ -1732,8 +1735,16 @@ const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
       (w === "did" && s.tokens[i + 1]?.w === "not") ||
       (w === "would" && s.tokens[i + 1]?.w === "not")
     ) {
+      // "didn't want" refuses only the medication it names, after it or ending the part ("lisinopril she
+      // didn't want"): "didn't want breakfast but took metformin" doesn't.
       const take = s.free.find(
-        (k) => k > i && k <= i + 3 && ["take", "have", "swallow", "want"].includes(s.tokens[k]!.w),
+        (k) =>
+          k > i &&
+          k <= i + 3 &&
+          (["take", "have", "swallow"].includes(s.tokens[k]!.w) ||
+            (s.tokens[k]!.w === "want" &&
+              (namesNext(s, k + 1, nameWords) ||
+                (k === s.tokens.length - 1 && [...nameWords].some((n) => n < i))))),
       );
       if (take !== undefined) {
         status = "refused";
