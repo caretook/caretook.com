@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { at, fx, medicationPass, newId, TEST_USER } from "../../../../../test/fixtures";
 import { waitUntil } from "../../../../../test/found";
 import { applyLanguage } from "~/lib/i18n/language";
-import { openTimeline, SAM } from "./timelineWorld";
+import { openTimeline, SAM, showDaySummaries } from "./timelineWorld";
 
 // The timeline in Spanish (on a fixed midday, so the day headings and the rounds hold still): the day headings, a round's count and toggle, the day summary and an entry's kind.
 
@@ -38,6 +38,7 @@ const fixtures = [
 
 test("the headings, the round, the summary and a kind read in Spanish", async () => {
   await applyLanguage("es");
+  showDaySummaries();
   await openTimeline({ fixtures });
   await waitUntil(() => !!document.querySelector(`[data-pass-log="${ROUND}"]`), "the round's row");
   const headings = [...document.querySelectorAll("[data-day-header] h3")].map((h) => h.textContent);

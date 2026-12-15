@@ -61,7 +61,7 @@ describe("the heading", () => {
       el.textContent?.trim(),
     );
     expect(text.some((t) => t?.startsWith("Condensed"))).toBe(true);
-    expect(text.some((t) => t?.startsWith("Highlights"))).toBe(true);
+    expect(text.some((t) => t?.startsWith("On"))).toBe(true);
     expect(text.some((t) => /easy/i.test(t ?? ""))).toBe(false);
     expect(document.querySelector('[role="menu"]')?.textContent).toMatch(/Layout/);
     expect(document.querySelector('[role="menu"]')?.textContent).toMatch(/Day summaries/);

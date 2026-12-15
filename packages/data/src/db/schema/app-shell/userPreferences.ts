@@ -38,10 +38,15 @@ export const DEFAULT_PROVIDERS_VIEW: ProvidersView = "rows";
 export type TagsView = TimelineView;
 export const DEFAULT_TAGS_VIEW: TagsView = "rows";
 
-/** The line under each timeline day: nothing, only what stands out, or everything. */
-export const DAY_SUMMARY_MODES = ["off", "highlights", "full"] as const;
+/**
+ * The line under each timeline day: off, or on (`highlights`: what stands
+ * out that day). Off unless chosen.
+ */
+export const DAY_SUMMARY_MODES = ["off", "highlights"] as const;
 export type DaySummaryMode = (typeof DAY_SUMMARY_MODES)[number];
-export const DEFAULT_DAY_SUMMARY_MODE: DaySummaryMode = "highlights";
+export const DEFAULT_DAY_SUMMARY_MODE: DaySummaryMode = "off";
+/** What a stored day summaries setting may hold: the modes, and `full` (everything), which was once a third and reads as on. */
+const STORED_DAY_SUMMARY_MODES = [...DAY_SUMMARY_MODES, "full"] as const;
 
 /** The most care groups whose setup card one account remembers dismissing. */
 export const MAX_SETUP_DISMISSED = 500;
@@ -81,7 +86,7 @@ export const userPreferencesZSchema = z.strictObject({
   tagsView: z.enum(TIMELINE_VIEWS).optional(),
   /** Easy mode: your own choice, easy or full (easyMode.ts). */
   easyMode: z.enum(EASY_MODE_SETTINGS).optional(),
-  daySummary: z.enum(DAY_SUMMARY_MODES).optional(),
+  daySummary: z.enum(STORED_DAY_SUMMARY_MODES).optional(),
   /** The language they chose (language.ts); unset follows the browser. */
   language: languageZSchema.optional(),
   /** "Never show me again" on the install tip; unset shows it. Nothing unsets it. */
@@ -116,8 +121,12 @@ export const resolveEasyModeSetting = (prefs: UserPreferences | null | undefined
   return EASY_MODE_SETTINGS.find((s) => s === stored) ?? DEFAULT_EASY_MODE_SETTING;
 };
 
-export const resolveDaySummaryMode = (prefs: UserPreferences | null | undefined): DaySummaryMode =>
-  prefs?.daySummary ?? DEFAULT_DAY_SUMMARY_MODE;
+/** Unset is the default (off); any stored setting but `off` (`highlights`, or the old `full`) reads as on. */
+export const resolveDaySummaryMode = (prefs: UserPreferences | null | undefined): DaySummaryMode => {
+  const stored = prefs?.daySummary;
+  if (stored === undefined) return DEFAULT_DAY_SUMMARY_MODE;
+  return stored === "off" ? "off" : "highlights";
+};
 
 /** The language they chose, or undefined: the browser decides then (`resolveLanguage`). */
 export const resolveLanguagePreference = (prefs: UserPreferences | null | undefined): Language | undefined =>

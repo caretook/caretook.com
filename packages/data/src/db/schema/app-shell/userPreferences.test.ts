@@ -5,6 +5,7 @@ import {
   MAX_GROUP_SETUP,
   mergeGroupSetup,
   resolveGroupSetup,
+  resolveDaySummaryMode,
   resolveInstallTip,
   DEFAULT_TIMELINE_VIEW,
   resolveProvidersView,
@@ -33,6 +34,19 @@ describe("providersView (B-909)", () => {
   it("leaves the timeline's layout alone", () => {
     expect(resolveTimelineView({ providersView: "cards" })).toBe(DEFAULT_TIMELINE_VIEW);
     expect(resolveTimelineView({ timelineView: "cards", providersView: "rows" })).toBe("cards");
+  });
+});
+
+describe("daySummary", () => {
+  it("reads as off when unset, and as on when stored on or as the old full line", () => {
+    expect(resolveDaySummaryMode(null)).toBe("off");
+    expect(resolveDaySummaryMode({})).toBe("off");
+    expect(resolveDaySummaryMode({ daySummary: "off" })).toBe("off");
+    expect(resolveDaySummaryMode(userPreferencesZSchema.parse({ daySummary: "highlights" }))).toBe(
+      "highlights",
+    );
+    expect(resolveDaySummaryMode(userPreferencesZSchema.parse({ daySummary: "full" }))).toBe("highlights");
+    expect(userPreferencesZSchema.safeParse({ daySummary: "some" }).success).toBe(false);
   });
 });
 

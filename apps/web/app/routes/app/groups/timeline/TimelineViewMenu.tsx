@@ -6,16 +6,19 @@ import { layoutSection } from "~/components/settings";
 import { CIRCLE, ICON, Menu } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 
-/** The day summary modes, named by `view.<id>`. */
-const MODES: DaySummaryMode[] = ["highlights", "full", "off"];
+/** The day summaries' two choices: on (the `highlights` setting) and off, each named by `view.<word>`. */
+const MODES: { id: DaySummaryMode; word: "on" | "off" }[] = [
+  { id: "highlights", word: "on" },
+  { id: "off", word: "off" },
+];
 
-const isMode = (id: string): id is DaySummaryMode => MODES.some((mode) => mode === id);
+const isMode = (id: string): id is DaySummaryMode => MODES.some((mode) => mode.id === id);
 
 /**
  * The full timeline's "View options" (an eye icon), at the right end of the
  * filter row (`FilterChips`' `trailing`, the row's circle), at every width: Layout (Condensed or Full, one choice:
- * the shared `layoutSection`, which the providers list uses too) and Day summaries (Highlights,
- * Full or Off, the viewer's setting: `useDaySummaryMode`). Easy mode's
+ * the shared `layoutSection`, which the providers list uses too) and Day summaries (On, the
+ * day's highlights, or Off, the viewer's setting: `useDaySummaryMode`). Easy mode's
  * toggle is the page header's button (`EasyModeToggle`), not here.
  */
 export function TimelineViewMenu({
@@ -45,10 +48,10 @@ export function TimelineViewMenu({
           type: "section",
           id: "day-summaries",
           title: t("view.daySummaries"),
-          items: MODES.map((id) => ({
+          items: MODES.map(({ id, word }) => ({
             id,
-            label: t(`view.${id}.label`),
-            description: t(`view.${id}.description`),
+            label: t(`view.${word}.label`),
+            description: t(`view.${word}.description`),
           })),
           selection: { selected: summaryMode, onChange: (id) => isMode(id) && onSummaryModeChange(id) },
         },
