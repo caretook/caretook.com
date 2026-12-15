@@ -59,6 +59,7 @@ export function EntryMenu({
         onCopyLink={link.copy}
         onDelete={onDelete}
         hitArea={hitArea}
+        deferred
       />
       {link.feedback}
     </div>
