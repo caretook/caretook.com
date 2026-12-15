@@ -14,7 +14,7 @@ export const FILE_AAD = (documentId: string) => `${documentId}:file`;
 /** The additional data a document's preview is sealed with. */
 export const PREVIEW_AAD = (documentId: string) => `${documentId}:preview`;
 
-const aesKey = (raw: Uint8Array<ArrayBuffer>, use: KeyUsage) => {
+const aesKey = (raw: Uint8Array<ArrayBuffer>, use: "encrypt" | "decrypt") => {
   if (raw.byteLength !== KEY_BYTES) throw new Error(`A key is ${KEY_BYTES} bytes`);
   return crypto.subtle.importKey("raw", raw, "AES-GCM", false, [use]);
 };

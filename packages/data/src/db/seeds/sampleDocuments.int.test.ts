@@ -56,12 +56,12 @@ const SAMPLES = [
   }),
 ];
 
-const stubFetch = async (url: string) => {
+const stubFetch = (url: string) => {
   const bytes = FILES.get(url);
-  return {
+  return Promise.resolve({
     ok: bytes !== undefined,
-    arrayBuffer: async () => (bytes ?? new Uint8Array()).slice().buffer,
-  };
+    arrayBuffer: () => Promise.resolve((bytes ?? new Uint8Array()).slice().buffer),
+  });
 };
 
 const rows = () =>
@@ -74,7 +74,7 @@ beforeAll(async () => {
   vi.stubEnv("FILES_DIR", dir);
   await users.seed();
   await careGroups.seed();
-  await timelineEntries.seed(Date.now());
+  await timelineEntries.seed(Date.UTC(2026, 11, 15, 12));
 });
 
 beforeEach(async () => {
@@ -109,11 +109,7 @@ describe("sample documents seed", () => {
       const fileKey = await unwrapFileKey(new Uint8Array(groupKey), row.wrappedKey, row.id);
       const sealed = (await readLocal(local.dir, row.fileKey))!;
       expect(sealed.byteLength).toBe(row.fileBytes);
-      const plain = await open(
-        fileKey as Uint8Array<ArrayBuffer>,
-        sealed as Uint8Array<ArrayBuffer>,
-        FILE_AAD(row.id),
-      );
+      const plain = await open(fileKey, sealed, FILE_AAD(row.id));
       expect(Array.from(plain)).toEqual(Array.from(row.kind === "entry" ? PICTURE : LIST));
     }
   });

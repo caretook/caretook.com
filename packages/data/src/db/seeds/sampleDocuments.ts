@@ -1,4 +1,3 @@
-import type { RecipientDocumentInsert } from "../schema";
 import type { SampleFile } from "./sampleFiles";
 
 import { createHash } from "node:crypto";
@@ -47,7 +46,7 @@ const idFor = (label: string) => {
 
 const storeKeyFor = (label: string) => `sample-${digest(label).slice(0, 40)}`;
 
-const bytesOf = (data: Uint8Array) => new Uint8Array(data) as Uint8Array<ArrayBuffer>;
+const bytesOf = (data: Uint8Array) => new Uint8Array(data);
 
 /** The note a slot names, as `entryId`'s index into the seeded entries, or null. */
 const noteIndexOf = (slot: string) => {
@@ -155,11 +154,11 @@ export const seed = async (options: SampleDocumentOptions = {}) => {
         .where(eq(recipientDocumentSchema.id, id));
       if (existing) continue;
       const by = owner ?? SYSTEM_USER.id;
-      const row: RecipientDocumentInsert = {
+      const row = {
         id,
         groupId: DEV_GROUP_ID,
         recipientId: DEV_RECIPIENT_ID,
-        kind: sample.kind as RecipientDocumentInsert["kind"],
+        kind: sample.kind as (typeof recipientDocumentSchema.$inferInsert)["kind"],
         entryId: entry,
         name: sample.displayName,
         mime: sample.mime,
@@ -168,7 +167,7 @@ export const seed = async (options: SampleDocumentOptions = {}) => {
         fileKey: storeFileKey,
         previewKey: storePreviewKey,
         wrappedKey: await wrapFileKey(groupKeyBytes, fileKey, id),
-        state: "ready",
+        state: "ready" as const,
         createdBy: by,
         updatedBy: by,
       };
