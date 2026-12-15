@@ -55,7 +55,7 @@ describe("Planner cards", () => {
 
     renders.ids.length = 0;
     await userEvent.click(page.getByRole("checkbox", { name: "Mark “Call the pharmacy” done" }));
-    await found(() => !document.querySelector(`[data-planner-todo="${ERRAND.id}"]`));
+    await expect.poll(() => document.querySelector(`[data-planner-todo="${ERRAND.id}"]`)).toBeNull();
     await device.settle();
     expect(renders.ids).toEqual([]);
 
@@ -64,7 +64,7 @@ describe("Planner cards", () => {
     await found(() => document.querySelector("[data-remind-sheet]"));
     await device.settle();
     await userEvent.keyboard("{Escape}");
-    await found(() => !document.querySelector("[data-remind-sheet]"));
+    await expect.poll(() => document.querySelector("[data-remind-sheet]")).toBeNull();
     await device.settle();
     expect(renders.ids).toEqual([]);
   });
