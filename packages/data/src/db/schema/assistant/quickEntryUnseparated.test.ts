@@ -1,6 +1,7 @@
 import type { QuickEntryContext, QuickEntryReading } from "./quickEntry";
 
 import { describe, expect, test } from "vitest";
+import { DEFAULT_SYMPTOMS, similarSymptoms } from "../timeline/symptomCatalog";
 import { parseQuickEntry } from "./quickEntry";
 
 // A run-on line, with no comma or "and", is cut where a new log begins: a
@@ -551,5 +552,27 @@ describe("two dictated things with nothing between them", () => {
       ["dose", "took metformin"],
       ["symptom", "Nausea could not eat"],
     ]);
+  });
+});
+
+describe("a symptom's name against the group's catalog", () => {
+  // Its card saves a name close to a catalog one as that one (`similarSymptoms`).
+  const catalog = DEFAULT_SYMPTOMS.map((name) => ({ name }));
+  const saved = (line: string) =>
+    parse(line).flatMap((p) => {
+      const a = action(p.readings[0]!);
+      return a.type === "logSymptom" ? [similarSymptoms(a.name, catalog).similar[0]?.name ?? a.name] : [];
+    });
+
+  test.each([
+    ["He was sweating at 4 AM today", "Sweating"],
+    ["sweats", "Sweats"],
+    ["sweaty", "Sweaty"],
+  ])("%s is never Swelling", (line, name) => {
+    expect(saved(line)).toEqual([name]);
+  });
+
+  test("a misspelled Swelling is still Swelling", () => {
+    expect(saved("sweling 5/10")).toEqual(["Swelling"]);
   });
 });
