@@ -3252,27 +3252,35 @@ const doseAnchors = (tokens: readonly Token[], context: QuickEntryContext) => {
     }
     return start;
   };
+  /** The name a verb at `i` reads forward to, past small words, an amount or another verb: "didn't take her metformin", "gave 2 tylenol". */
+  const nameAfter = (i: number) => {
+    for (let j = i + 1; j < tokens.length && j <= i + 4; j++) {
+      if (isName(j)) return j;
+      const next = tokens[j]!.w;
+      if (!DOSE_FILLER.has(next) && !/^\d/.test(next) && !Object.hasOwn(DOSE_VERBS, next)) return undefined;
+    }
+    return undefined;
+  };
+  /** Names a verb before them already took: "gave metformin". */
+  const owned = new Set<number>();
   for (let i = 0; i < tokens.length; i++) {
     const w = tokens[i]!.w;
+    const forward =
+      Object.hasOwn(DOSE_VERBS, w) || REFUSING.has(withoutApostrophe(w)) ? nameAfter(i) : undefined;
     if (SAID_AFTER.has(w)) {
       // "metformin given", "metformin not given", "lactulose has been administered", "lasix held":
-      // the cut falls before the name, all its words, and the verb looks no further.
+      // the cut falls before the name, all its words, and the verb looks no further. A name its
+      // own verb took before it is a finished dose: the verb may open the next ("gave metformin
+      // refused lisinopril"), else it stays in that dose's words.
       const name = nameBefore(i);
-      if (name !== undefined) {
+      if (name !== undefined && !owned.has(name)) {
         add(i, name, leadOf(name));
         continue;
       }
     }
-    if (Object.hasOwn(DOSE_VERBS, w) || REFUSING.has(withoutApostrophe(w))) {
-      // Past small words, an amount or another verb: "didn't take her metformin", "gave 2 tylenol".
-      for (let j = i + 1; j < tokens.length && j <= i + 4; j++) {
-        if (isName(j)) {
-          add(i, j, i);
-          break;
-        }
-        const next = tokens[j]!.w;
-        if (!DOSE_FILLER.has(next) && !/^\d/.test(next) && !Object.hasOwn(DOSE_VERBS, next)) break;
-      }
+    if (forward !== undefined) {
+      owned.add(forward);
+      add(i, forward, i);
     }
   }
   return cuts;
@@ -3481,6 +3489,8 @@ const NO_SENTENCE_START = new Set(["i"]);
 
 /** Words saying a symptom was absent, kept with the log before it: "took metformin without Nausea". */
 const ABSENT_WORDS = new Set(["without", "minus", "sans", "free", "deny", "denies", "denied", "denying"]);
+/** Words saying a symptom is guarded against, not had: "to prevent Nausea", "against Nausea", "in case of Nausea". */
+const PREVENTING_WORDS = new Set(["prevent", "preventing", "avoid", "avoiding", "against", "stop", "case"]);
 
 /**
  * Where each symptom said as a sentence of its own begins, after a log said
@@ -3488,7 +3498,9 @@ const ABSENT_WORDS = new Set(["without", "minus", "sans", "free", "deny", "denie
  * her Tylenol Vomited at 6:45 a.m.", "She had a headache this morning Nausea
  * with sweating"): at a capitalised word that opens a symptom (a symptom
  * word, an incident or a catalog name), not after a small or linking word
- * ("for Headache", "no Pain", "without Nausea", "denies Nausea"). The words
+ * ("for Headache", "no Pain", "without Nausea", "denies Nausea"), nor within
+ * three words of a word saying it was absent or guarded against ("without any
+ * Nausea", "to prevent Nausea"). The words
  * from the nearest earlier anchor in `others` (else the line's start) to it
  * must read as a dose, vital, Med time or symptom, and the words from it to
  * the next anchor as a symptom. Capitalised words just before it the log's
@@ -3535,6 +3547,9 @@ const sentenceSymptomAnchors = (
     ).actions[0];
   const LOGS = new Set(["logDose", "logVital", "givePass", "logSymptom"]);
   /** Whether a cut at `at` parts a whole log from a symptom; `bare` asks the log for no note. */
+  /** A word saying the symptom was absent or guarded against: "without any Nausea", "with no more Nausea". */
+  const guards = (w: string) =>
+    isNegating(w) || ABSENT_WORDS.has(w) || PREVENTING_WORDS.has(w) || REASON_WORDS.has(w);
   const parts = (before: number, at: number, next: number, bare: boolean) => {
     if (linking(word(at - 1))) return false;
     const head = reads(before, at);
@@ -3549,7 +3564,10 @@ const sentenceSymptomAnchors = (
     // The capitalised words just before: the log's own ("her Tylenol"), else the symptom's ("Chest Pain").
     let first = k;
     while (first - 1 > before && capitalised(first - 1) && !NO_SENTENCE_START.has(word(first - 1))) first--;
+    if (tokens.slice(Math.max(before, first - 3), k).some((t) => guards(t.w))) continue;
     const at = first === k || parts(before, k, next, true) ? k : first;
+    // Words the symptom takes in say nothing of their own: "Chest" of "Chest Pain", not a medication.
+    if (tokens.slice(at, k).some((_, n) => reads(at + n, at + n + 1)?.type !== "addNote")) continue;
     if (!parts(before, at, next, at < k)) continue;
     cuts.push(at);
   }
