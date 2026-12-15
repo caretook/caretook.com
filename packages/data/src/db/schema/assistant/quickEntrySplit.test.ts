@@ -854,6 +854,7 @@ describe("a dose's amount, time and status past a comma", () => {
   const sevenTenAm = "2026-11-19T15:10:00.000Z";
   const sixAm = "2026-11-19T14:00:00.000Z";
   const yesterdaySixThirtyPm = "2026-11-19T02:30:00.000Z";
+  const yesterday = "2026-11-18T16:00:00.000Z";
 
   test.each([
     ["Donepezil given, ten milligrams.", [[DON, "given", "10 mg", null, now]]],
@@ -878,6 +879,16 @@ describe("a dose's amount, time and status past a comma", () => {
     ],
     // A detail the dose already said is a note of its own.
     ["Metformin given at 6am, 7:10 AM", [[MET, "given", "1 tablet", null, sixAm], ["note"]]],
+    // A count the dose already said is its amount; another one is a note.
+    ["gave 2 metformin, 3 tablets", [[MET, "given", "2 tablets", null, now], ["note"]]],
+    // A dose given when the one before was keeps that time past an amount.
+    [
+      "gave metformin yesterday and lisinopril too, 2 tablets",
+      [
+        [MET, "given", "1 tablet", null, yesterday],
+        [LIS, "given", "2 tablets", "too", yesterday],
+      ],
+    ],
     // A detail before any dose changes nothing.
     ["7:10 AM, metformin given", [["note"], [MET, "given", "1 tablet", null, now]]],
   ])("%s", (line, expected) => {
