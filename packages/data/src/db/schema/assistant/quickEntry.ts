@@ -1274,6 +1274,9 @@ const findAmount = (tokens: readonly Token[], idx: readonly number[]) => {
     if (joined && AMOUNT_UNITS.test(joined[2]!)) return [i];
     const isCount = /^(\d+(?:\.\d+)?|\d\/\d|½|half|one|two|three|four)$/.test(w);
     if (isCount && AMOUNT_UNITS.test(at(i + 1) ?? "")) return [i, i + 1];
+    // A number with thousands commas, only with its unit: "1,000 mg", "2,000units" ("1,2" is a list).
+    const grouped = /^\d{1,3}(?:,\d{3})+(?:\.\d+)?([a-z]+)?$/.exec(w);
+    if (grouped && AMOUNT_UNITS.test(grouped[1] ?? at(i + 1) ?? "")) return grouped[1] ? [i] : [i, i + 1];
     if ((w === "half" || w === "a" || w === "an") && at(i + 1) === "a" && AMOUNT_UNITS.test(at(i + 2) ?? ""))
       return [i, i + 1, i + 2];
     if ((w === "a" || w === "an") && AMOUNT_UNITS.test(at(i + 1) ?? "") && !/^doses?$/.test(at(i + 1) ?? ""))
@@ -1381,13 +1384,15 @@ const amountAtStrength = (typed: string, med: QuickEntryMedication) => {
  */
 const spokenMeasure = (tokens: readonly Token[], used: readonly number[]) => {
   const words = used.map((i) => tokens[i]!.w);
-  const joined = words.length === 1 ? /^(\d+(?:\.\d+)?)([a-z]+)$/.exec(words[0]!) : null;
+  const joined =
+    words.length === 1 ? /^(\d+(?:\.\d+)?|\d{1,3}(?:,\d{3})+(?:\.\d+)?)([a-z]+)$/.exec(words[0]!) : null;
   const [number, unit] = joined ? [[joined[1]!], joined[2]!] : [words.slice(0, -1), words.at(-1)!];
   const short = MEASURES.get(unit);
   if (!short) return null;
   const spoken = spelledNumber(number, 0);
   if (spoken && spoken.length === number.length) return `${spoken.value} ${short}`;
-  const digits = number.length === 1 && /^\d+(?:\.\d+)?$/.test(number[0]!) ? number[0]! : null;
+  const digits =
+    number.length === 1 && /^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(number[0]!) ? number[0]! : null;
   return digits !== null && SPOKEN_MEASURE.test(unit) ? `${digits} ${short}` : null;
 };
 
@@ -3277,6 +3282,8 @@ const SAID_AFTER = new Set([
 const OWNER_LEADS = new Set(["the", "her", "his", "their", "my", "dose", "doses"]);
 /** Words of an amount before a medication, besides numbers and units: "half a", "one tablet of". */
 const AMOUNT_LEADS = new Set(["a", "an", "of", "half"]);
+/** Words joining medications into one list: "metformin or lisinopril", "metformin & lisinopril". */
+const LIST_WORDS = new Set(["and", "or", "nor", "&", "+"]);
 /** Helpers between a medication and its verb: "metformin was given", "lactulose has been administered". */
 const PASSIVE_HELPERS = new Set(["was", "were", "is", "has", "had", "been", "got"]);
 
@@ -3289,21 +3296,44 @@ const PASSIVE_HELPERS = new Set(["was", "were", "is", "has", "had", "been", "got
  */
 const doseAnchors = (tokens: readonly Token[], context: QuickEntryContext) => {
   const all = tokens.map((_, i) => i);
-  const medWords = new Set(
-    matchMedications(
-      context,
-      tokens,
-      all.filter((i) => !isNegating(tokens[i]!.w) && !Object.hasOwn(DOSE_VERBS, tokens[i]!.w)),
-    ).flatMap((m) => m.used),
-  );
+  const candidates = all.filter((i) => !isNegating(tokens[i]!.w) && !Object.hasOwn(DOSE_VERBS, tokens[i]!.w));
+  const medWords = new Set([
+    ...matchMedications(context, tokens, candidates).flatMap((m) => m.used),
+    // "given tylenol and lisinopril": a brand word names its medication even beside another's
+    // exact name, which outscores it on the line as a whole.
+    ...candidates.filter((i) =>
+      context.medications.some((m) => (matchMedication(m, tokens, [i])?.score ?? 0) >= 0.8),
+    ),
+  ]);
   const isName = (i: number) => medWords.has(i) && !DOSE_FILLER.has(tokens[i]!.w);
   const cuts: number[] = [];
   const add = (verb: number, name: number, start: number) => {
     if (plannedDose(tokens, verb, [name]) || inClause(tokens, verb, [name])) return;
-    const negation = negationBefore(tokens, all, verb, medWords);
+    const found = negationBefore(tokens, all, verb, medWords);
+    const negation = found !== undefined && negatesOther(found, name, verb) ? undefined : found;
     cuts.push(
       negation === undefined ? start : Math.min(start, negationWords(tokens, all, negation, verb)[0]!),
     );
+  };
+  /**
+   * Whether the negation at `negation` is about another medication named
+   * before this dose's `name` (past an amount), not the dose's `verb`: "no
+   * tylenol 2 tabs gave metformin", "no tylenol but metformin was given". A
+   * list before a verb said after it shares it: "no metformin or lisinopril
+   * given" is neither.
+   */
+  const negatesOther = (negation: number, name: number, verb: number) => {
+    let next = negation + 1;
+    while (next < name && (amountWord(next) || ownerWord(next))) next++;
+    if (next >= name || !isName(next)) return false;
+    // "no vitamin d3 gummy chew given": words of the dose's own name.
+    if (
+      context.medications.some(
+        (m) => matchMedication(m, tokens, [next]) && matchMedication(m, tokens, [name]),
+      )
+    )
+      return false;
+    return name > verb || !tokens.slice(next, name).some((t) => LIST_WORDS.has(t.w));
   };
   /** The first word of the name the said-after verb at `i` follows, past its helpers: "metformin was given". */
   const nameBefore = (i: number) => {
@@ -3354,10 +3384,17 @@ const doseAnchors = (tokens: readonly Token[], context: QuickEntryContext) => {
     }
     return undefined;
   };
-  /** Names a verb before them already took: "gave metformin". */
+  /** Names a verb before them already took, or a word saying a dose went down: "gave metformin", "had metformin". */
   const owned = new Set<number>();
   for (let i = 0; i < tokens.length; i++) {
     const w = tokens[i]!.w;
+    // "I've got" holds, not gives: "that's what I've got Metformin was given".
+    if (GIVEN_WORDS.has(w) && !(w === "got" && /^(have|has)$|['’]ve$/.test(word(i - 1)))) {
+      // Only past whose it is or an amount: "had her metformin", not "got it the metformin".
+      let name = i + 1;
+      while (name <= i + 4 && !isName(name) && (ownerWord(name) || amountWord(name))) name++;
+      if (isName(name)) owned.add(name);
+    }
     const forward =
       Object.hasOwn(DOSE_VERBS, w) || REFUSING.has(withoutApostrophe(w)) ? nameAfter(i) : undefined;
     if (SAID_AFTER.has(w)) {
@@ -4150,11 +4187,44 @@ const mayTakeBack = (text: string) =>
       isNegating(t.w) || REFUSING.has(withoutApostrophe(t.w)) || (DOSE_VERBS[t.w] ?? "given") !== "given",
   );
 
+/** Words between a take-back and what it takes back: "didn't want to take her …", "said no to the …". */
+const TAKE_BACK_LINKS = new Set([
+  ...FILLER,
+  ...NEGATION_LEADS,
+  ...NEGATION_LINKS,
+  ...SAYING,
+  ...CLAUSE_SUBJECTS,
+  ...Object.keys(DOSE_VERBS),
+  ...["want", "wanted", "swallow"],
+]);
+
+/**
+ * Whether each take-back in a note piece (`text`) is about the dose beside it (its words `dose`): what it
+ * names, after it or else before it, links aside, is the dose's words, generic medicine words or a word
+ * standing for one, or nothing ("she said no", "she refused it", "it was not given"). "she refused lunch",
+ * "lunch she refused" and "she said no to the walk" are about something else.
+ */
+const takesBackDose = (text: string, dose: string) => {
+  const tokens = tokenize(text.slice(kindCue(text)?.length ?? 0)).map((t) => t.w);
+  const names = new Set(tokenize(dose).flatMap((t) => (TAKE_BACK_LINKS.has(t.w) ? [] : [t.w])));
+  /** The dose's (true), something else's (false), or none (undefined): the first word from `i` by `step`. */
+  const named = (i: number, step: number) => {
+    for (let j = i; j >= 0 && j < tokens.length; j += step) {
+      const w = tokens[j]!;
+      if (STANDS_FOR.has(w) || GENERIC_MEDS.has(w) || names.has(w)) return true;
+      if (!TAKE_BACK_LINKS.has(w) && !isNegating(w) && !REFUSING.has(withoutApostrophe(w))) return false;
+    }
+    return undefined;
+  };
+  return tokens.every((w, i) => !mayTakeBack(w) || (named(i + 1, 1) ?? named(i - 1, -1) ?? true));
+};
+
 /**
  * A dose read as given only by its name, beside a note piece that takes it back ("metformin, she said no",
  * "she didn't say no to metformin and it was not given", "she didn't take it, the metformin"): read
  * together, a refusal or skip of the same medication stands for both. A dose with its own words for given
- * ("she refused lunch, gave metformin") keeps them.
+ * ("she refused lunch, gave metformin") keeps them; a piece cued as anything but a dose ("n: she refused
+ * it") or taking back something else (`takesBackDose`: "she refused lunch") takes nothing back.
  */
 const takeBackBeside = (chunk: string, reads: ReadCandidate[], context: QuickEntryContext) => {
   for (let k = 0; k + 1 < reads.length; k++) {
@@ -4165,7 +4235,9 @@ const takeBackBeside = (chunk: string, reads: ReadCandidate[], context: QuickEnt
     if (
       was?.type !== "logDose" ||
       best(other.part).kind !== "note" ||
+      (other.cued && kindCue(other.text)?.kind !== "dose") ||
       !mayTakeBack(other.text) ||
+      !takesBackDose(other.text, dose!.text) ||
       tokenize(dose!.text).some((t) => Object.hasOwn(DOSE_VERBS, t.w) || DONE_WORDS.has(t.w))
     )
       continue;
@@ -4400,10 +4472,14 @@ const carryTime = (parts: readonly QuickEntryPart[], at: string, context: QuickE
   };
   const lead = parts.findIndex((p) => !adds(p));
   const count = lead < 0 ? parts.length : lead;
-  // A clock time of its own ("Lisinopril too, 6am") is on the day carried.
-  const when = (p: QuickEntryPart) => (saysTime(p.text) ? onDayOf(at, doseTimeOf(p)!, context) : at);
+  // A clock time of its own ("Lisinopril too, 6am") is on the day carried; one given when the dose before it
+  // in its sentence was ("Lisinopril too, 6am and acetaminophen too") is given when that dose now is.
+  let before: { was: string; now: string } | null = null;
   return parts.map((p, i) => {
-    const day = i < count ? when(p) : null;
+    if (i >= count) return p;
+    const was = doseTimeOf(p)!;
+    const day = saysTime(p.text) ? onDayOf(at, was, context) : before && was === before.was ? before.now : at;
+    before = { was, now: day ?? was };
     return day ? retimed(p, new Date(day), context) : p;
   });
 };
