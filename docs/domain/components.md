@@ -6,7 +6,7 @@
 - **Feature folders**, one per area (`entry/`: `RepeatMark`, `SeriesScopeDialog`, `RemindMeSheet`; `repeat/`: `RepeatField`, `RepeatSheet`, `SeriesEditSheet`; `providers/`: [providers](providers.md)).
 - **Import through a folder's `index.ts`**, never a file in it or another route's folder. An index brings its whole chunk: keep heavy pieces out of light routes' indexes.
 - **A component lives beside its route** until a second needs it (then a feature folder, `ui/`). Locally writing sheets re-export `lib/core/revalidate`'s `shouldRevalidate` (a copy fails `routes/shouldRevalidate.test.ts`). Form text: `lib/core/form`'s `formString` (`formReads.test.ts`).
-- `components/members/people` (`EntryPeople` sheets, `PeopleSummary`, `PeopleStack`, `CardPeople`). Gave, Measured replace (`replaceMember`); removing a former member or blank name asks. `members/claim`: `ClaimControl`, take one. Rows' and cards' people: bottom right (`entry/RowEnd`), a lone avatar under the ⋯ (top right), counts before avatars.
+- `components/members/people` (`EntryPeople` sheets, `PeopleSummary`, `PeopleStack`, `CardPeople`). Gave, Measured replace (`replaceMember`); removing a former member or blank name asks. `members/claim`: `ClaimControl`, take one. Rows' and cards' people: bottom right (`entry/RowEnd`; a card's: `end`), a lone avatar under the ⋯, counts before avatars.
 - `components/todos/` (`TodoTick`, `useTodoTick`, `LinkedTodos`, `useLinkedTodos`, `TodoTreeMarks`; `TodoRow` (looks `list`, `card`, `easy`, `context`), `TodoTree` (`adding`: per-row quick add), `TodoQuickAdd` (parent, `link` or both), `LinkToBox`).
 
 ## Rules

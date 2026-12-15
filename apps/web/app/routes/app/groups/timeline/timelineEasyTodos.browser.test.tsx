@@ -198,7 +198,9 @@ describe("My todos in easy mode", () => {
     const parent = card()!.querySelector<HTMLElement>(`[data-todo="${BIRTHDAY}"]`)!;
     expect(parent.dataset.todoLook).toBe("context");
     expect(parent.className).toContain("opacity-60");
-    expect(parent.querySelector("input")).toBeNull();
+    // No tick of its own: a greyed, inert box the guide line drops from.
+    expect(parent.querySelector("[data-todo-tick]")).toBeNull();
+    expect(parent.querySelector<HTMLInputElement>("[data-todo-place-tick]")?.disabled).toBe(true);
     expect(parent.querySelector("a")?.getAttribute("href")).toBe(
       `/app/groups/${TEST_GROUP.id}/todos/${BIRTHDAY}`,
     );
