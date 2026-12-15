@@ -106,8 +106,8 @@ export function TodayRow({
     resized.observe(el);
     return () => resized.disconnect();
   }, [canExpand, expanded]);
-  // The line's shown content: children are new elements each render, so the effect runs after every render
-  // but compares the line's text (`textContent`, no layout read) with the text it last measured, and reads
+  // The line's shown content: children are new elements each render, so this runs after every render but
+  // compares the line's text (`textContent`, no layout read) with the text it last measured, and reads
   // layout only when that changed. Opening the row (or a row that can't expand) forgets it, so folding back
   // measures again.
   const measuredText = useRef<string | null>(null);
@@ -122,7 +122,7 @@ export function TodayRow({
     measuredText.current = text;
     const next = el.scrollWidth > el.clientWidth;
     setOverflows((was) => (was === next ? was : next));
-  });
+  }, [canExpand, expanded, children]);
 
   return (
     <li

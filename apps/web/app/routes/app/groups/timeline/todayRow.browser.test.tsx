@@ -12,8 +12,8 @@ import { TodayRow } from "./TodayRow";
 const SHORT = "BP 120/80";
 const LONG = Array.from({ length: 40 }, (_, i) => `Reading ${i + 1}`).join(" · ");
 
-let setText: (text: string) => void = () => {};
-let bump: () => void = () => {};
+/** The harness's state setters, handed out once it mounts. */
+const handles = { setText: (_text: string) => {}, bump: () => {} };
 /** The last render whose effects ran: `Done` sits after the row, so its effect runs after the row's. */
 let committed = -1;
 
@@ -27,8 +27,10 @@ function Done({ tick }: { tick: number }) {
 function Harness() {
   const [text, set] = useState(SHORT);
   const [tick, setTick] = useState(0);
-  setText = set;
-  bump = () => setTick((n) => n + 1);
+  useEffect(() => {
+    handles.setText = set;
+    handles.bump = () => setTick((n) => n + 1);
+  }, []);
   return (
     <ul>
       <TodayRow row="vitals" status="neutral" Icon={HeartPulse} expandable>
@@ -66,13 +68,13 @@ test("a rerender with the same content reads no layout; new content that overflo
   expect(showAll()).toBeNull();
 
   const reads = countReads(line);
-  bump();
+  handles.bump();
   await expect.poll(() => committed).toBe(1);
-  bump();
+  handles.bump();
   await expect.poll(() => committed).toBe(2);
   expect(reads.count).toBe(0);
 
-  setText(LONG);
+  handles.setText(LONG);
   await expect.poll(showAll).not.toBeNull();
   expect(reads.count).toBeGreaterThan(0);
 });
