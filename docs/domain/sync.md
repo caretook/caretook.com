@@ -26,13 +26,13 @@
   - Uploads run only while open. `client.ts`: database, connector, **lazy**.
     - One user's data per device (owner in localStorage); another's wipes it.
     - A wipe: `disconnectAndClear`, `uploadTries` keys, `VACUUM`, **keeps the IndexedDB file** (a blocked delete blocks sign-ins); OPFS goes. `closeKept` closes without clearing (`caretook:sync-kept`, never another's).
-    - `fetchCredentials` calls `/api/auth/token` (the live session: auth.md). A 401 to it or an upload asks about the session (`askAfterRefusal`): only signed out rechecks.
+    - `fetchCredentials` calls `/api/auth/token` (live session: auth.md). A 401 to it or an upload asks about the session (`askAfterRefusal`): only signed out rechecks.
   - Tile cache: `useRememberedQuery` (memory; `closeSync` clears).
   - `pageCache.ts`: cached pages hold PowerSync's locks: freed on `pagehide`, reload on `pageshow`.
   - `resumeCheck.ts`: shown again, a read failing twice or over 8 s reloads (1/5 min); busy or refused: `stuckDatabase`.
-  - `index.ts`: `getSync`, `closeSync`, `countWaiting` (`ps_crud`), `openSync`, `useLiveQuery` (loader data keeps live rows; one watch per SQL+params), `latestLiveRows` (an open watch's, as `initial`), `useSyncState`.
+  - `index.ts`: `getSync`, `closeSync`, `countWaiting` (`ps_crud`), `openSync`, `useLiveQuery` (loader rows stay live; a watch per SQL+params), `latestLiveRows` (a watch's, as `initial`), `useSyncState(select?)` (shared store).
   - **First sync:** `waitForFirstSync(db)` waits ≤ 1 s for `isFirstSyncDone(db)` (`useFirstSyncDone()`).
-    - A loader whose group isn't on the device throws `notOnDevice(db)`: a 404 after the first sync, else a 503 shown as `FirstSyncPending` (loaders rerun when it lands).
+    - A loader whose group isn't on the device throws `notOnDevice(db)`: a 404 after the first sync, else a 503 shown as `FirstSyncPending` (rerun when it lands).
   - **Session:** `lib/auth/session.ts` `requireSession(request)`: session check, DB open. A confirmed online check records `caretook:session-confirmed:<userId>`. `sessionOutcome` (`sessionRules.ts`):
     - None, 401 or 403 is **signed out**: `endSession()`, then sign-in.
     - **Unsent changes are never wiped unasked** (`localCopyFate`): a session ending with changes waiting keeps the copy for its owner (`closeSync({ keep: true })`; another's open or 30 days wipes it). With none, pending settings stay (`keptChanges.ts`, same terms). Sign-out asks first if any wait. Offline, it wipes, then leaves `caretook:sign-out-pending`, finished before a session check or sign-in: `finishPendingSignOut` ends only the confirmed `session`, else drops the marker.
