@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { TodoTickProgress } from "./TodoTick";
+import type { GuideIndent } from "./todoGuides";
 import type { LocalTodo } from "~/lib/todos/todos.sync";
 
 import { useRef, useState } from "react";
@@ -13,6 +14,7 @@ import { mayAddSubtask, TodoQuickAdd } from "./TodoQuickAdd";
 import { TodoRepeatMark } from "./TodoRepeatMark";
 import { TodoTick } from "./TodoTick";
 import { TodoPartOf, TodoProgressMark } from "./TodoTreeMarks";
+import { guideIndent, STEP_LINE, stepElbow, stepsBelow } from "./todoGuides";
 import { afterMenuCloses, Highlight, ViaTag } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
@@ -91,6 +93,8 @@ export function TodoRow({
   tagsReadOnly = true,
   planner = false,
   imageOf,
+  step,
+  easyContext = false,
   children,
   ...data
 }: {
@@ -123,6 +127,14 @@ export function TodoRow({
   planner?: boolean;
   /** A member's picture, for the assignee's avatar. */
   imageOf?: (userId: string) => string | null | undefined;
+  /**
+   * A step under its parent in a tree: its parent's indent, for the guide
+   * line's curve in to its tick (`todoGuides`). A `list` step's claim control
+   * sits under its text, not at the right.
+   */
+  step?: GuideIndent;
+  /** A `context` row in an easy tree: easy mode's size, dimmed, so it lines up with the rows under it. */
+  easyContext?: boolean;
   /** What goes under the row in its list item: a tree's next level. */
   children?: ReactNode;
 } & DataHooks) {
@@ -188,18 +200,42 @@ export function TodoRow({
     ) : (
       title
     );
-  const withClaim = (badge: ReactNode) =>
+  const withClaim = (badge: ReactNode, underText = false) =>
     onTick && !context ? (
-      <TodoClaim todo={todo} nameOf={nameOf} compact className="justify-end">
+      <TodoClaim todo={todo} nameOf={nameOf} compact className={underText ? "justify-start" : "justify-end"}>
         {badge}
       </TodoClaim>
     ) : (
       badge
     );
 
-  if (look === "easy") {
+  // Easy mode's size: its own rows, and a context row in its tree.
+  const easy = look === "easy" || (context && easyContext);
+  // A context row in a list with ticks: a greyed tick, never ticked here (it
+  // only places its branch), so the line drops from a tick like every row's.
+  const placeTick = context && onTick && (
+    <input
+      type="checkbox"
+      // The box at full strength (a disabled box fades to 20%), in the guide line's colour (`todoGuides`).
+      className={`checkbox border-base-300 shrink-0 disabled:opacity-100 ${easy ? "checkbox-xl" : ""}`}
+      checked={!!todo.doneAt}
+      disabled
+      readOnly
+      tabIndex={-1}
+      aria-hidden="true"
+      data-todo-place-tick=""
+    />
+  );
+  // The tree's guide lines (`todoGuides`): on to the next step, the curve in
+  // to this one's tick, and down from under it to its own steps.
+  const guide = {
+    li: step ? STEP_LINE[step] : undefined,
+    row: `${step ? stepElbow(step, easy) : ""} ${children ? stepsBelow(guideIndent(easy ? "easy" : look, !!onTick)) : ""}`,
+  };
+
+  if (easy) {
     return (
-      <li {...data}>
+      <li {...data} className={guide.li}>
         {/*
           Easy mode's (todos slice 6): the big tick, the large title opening its
           page, the due line in large text. No assignee chip or tags: the card is
@@ -207,12 +243,12 @@ export function TodoRow({
           list (`onTick`), no gap is kept for one.
         */}
         <div
-          className="flex items-center gap-4 py-2"
+          className={`flex items-center gap-4 py-2 ${context ? "opacity-60" : ""} ${guide.row}`}
           data-todo={todo.id}
           data-todo-state={state}
           data-todo-look={look}
         >
-          {tick || (onTick && <span className="size-8 shrink-0" aria-hidden="true" />)}
+          {tick || placeTick || (onTick && <span className="size-8 shrink-0" aria-hidden="true" />)}
           <div className="min-w-0 flex-1">
             {titleLine(
               <Link
@@ -246,10 +282,10 @@ export function TodoRow({
   const lone =
     assignee.type !== "none" && !(onTick && !context && !todo.doneAt && isOwnTodoClaim(todo, group.userId));
   return (
-    <li {...data}>
+    <li {...data} className={guide.li}>
       <div
         ref={rowRef}
-        className={`py-2.5 ${context ? "opacity-60" : ""}`}
+        className={`py-2.5 ${context ? "opacity-60" : ""} ${guide.row}`}
         data-todo={todo.id}
         data-planner-todo={planner ? todo.id : undefined}
         data-todo-state={state}
@@ -258,7 +294,7 @@ export function TodoRow({
         <div
           className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 ${lone ? "gap-y-2.5" : ""}`}
         >
-          {tick || <span className="w-6 shrink-0" aria-hidden="true" />}
+          {tick || placeTick || <span className="w-6 shrink-0" aria-hidden="true" />}
           <div className={`min-w-0 ${lone ? "row-span-2" : ""}`}>
             {titleLine(
               <Link
@@ -294,6 +330,8 @@ export function TodoRow({
               <TodoProgressMark progress={progress} className="text-muted" />
               <ViaTag via={todo.via} />
             </div>
+            {/* A step's claim, or "Unassigned", under its own text, so it reads as the step's. */}
+            {step && !lone && <div className="mt-1">{withClaim(badge, true)}</div>}
             {footer}
             <TodoPartOf groupId={group.id} parent={parent} className="text-muted mt-0.5 block text-sm" />
             {chips}
@@ -312,7 +350,7 @@ export function TodoRow({
           {lone && <RowEnd className="col-start-3 row-start-2 -me-2 self-end">{withClaim(badge)}</RowEnd>}
         </div>
         {/* The claim, or "Unassigned", on a line of its own under the row. */}
-        {!lone && <RowEnd className="mt-1 -me-2 ps-9">{withClaim(badge)}</RowEnd>}
+        {!lone && !step && <RowEnd className="mt-1 -me-2 ps-9">{withClaim(badge)}</RowEnd>}
       </div>
       {children}
     </li>

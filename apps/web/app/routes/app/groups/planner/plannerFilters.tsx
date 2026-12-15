@@ -1,17 +1,15 @@
 import type { SearchFilterBarProps } from "~/components/ui";
 import type { AvailableChoices } from "~/components/ui/filterModel";
-import type { ListExtraChip, ListFilterSheet } from "~/components/ui/SheetFilterBar";
-import type { StackPerson } from "~/components/ui";
+import type { ListFilterSheet } from "~/components/ui/SheetFilterBar";
 import type { UpcomingFilters } from "./upcomingFilters";
 import type { TagsTabKind } from "./tags/tagsTabFilters";
+import type { StackPerson } from "~/components/ui";
 import type { Words } from "@caretook/data/i18n";
 
-import { common, labelWords, planner } from "@caretook/data/i18n";
+import { labelWords, planner } from "@caretook/data/i18n";
 import { filterName } from "@caretook/data/labels/filters";
 import { TAG_PARAM } from "@caretook/data/schema";
 import { tagOptionMark } from "~/components/tags";
-import { AvatarStack } from "~/components/ui";
-import { formatList } from "~/lib/core/format";
 import { activeWords } from "~/lib/i18n/useWords";
 import { NO_FILTERS } from "~/components/ui/filterModel";
 import { AUTHOR_PARAM, setQuery } from "~/lib/timeline/timelineFilters";
@@ -21,7 +19,6 @@ import {
   upcomingSheetSections,
   upcomingSheetSpecs,
   upcomingSheetState,
-  withValues,
 } from "./upcomingFilters";
 import { setTagsTabQuery, TAGS_KIND_SPEC, tagsKindSheetSection, tagsKindState } from "./tags/tagsTabFilters";
 
@@ -29,8 +26,7 @@ import { setTagsTabQuery, TAGS_KIND_SPEC, tagsKindSheetSection, tagsKindState } 
 // tabs; it acts on the open tab only): the search box (`?q=`, which the tab
 // links never carry), and each tab's own filter sheet. Upcoming: Show,
 // Assigned to (`?who=`), Tag (when the group has tags) and Subtasks
-// (`?subtasks=own`), and the authors as an extra chip (set from a card's
-// avatar). Past: By (any of the authors), and the tags carried from
+// (`?subtasks=own`) and By (any of the authors). Past: By, and the tags carried from
 // Upcoming as one chip. Tags: Show (the kind of record). Todos: its own (`todos/TodoFilters`).
 
 type Named = { id: string; name: string; color?: string | null };
@@ -39,7 +35,7 @@ export type PlannerAuthor = {
   userId: string;
   name: string;
   image: string | null;
-  /** Their look in the group, where the avatar shows it. */
+  /** Their look in the group, for the By chip's avatar. */
   look?: StackPerson["look"];
 };
 
@@ -62,68 +58,66 @@ const barOf = (
 });
 
 /**
- * The authors set from a row's avatar, as one person chip ("By: <names>",
- * their `AvatarStack`), not a section: its x drops every `?author=`, Undo puts them back.
+ * The By section, Upcoming's and Past's (`?author=`, any of): the members,
+ * and an author who has left while chosen. With its URL spec and what's chosen.
  */
-const authorsChip = (authors: readonly PlannerAuthor[], words: Words): ListExtraChip[] => {
-  if (authors.length === 0) return [];
-  const label = words.of(common)("kit.activeFilters.people", {
-    section: labelWords({ filterName }, "author", words),
-    names: formatList(
-      authors.map((a) => a.name),
-      words.language,
-    ),
-  });
-  const people = authors.map((a) => ({ id: a.userId, name: a.name, image: a.image, look: a.look }));
-  return [
-    {
+const bySection = (members: readonly PlannerAuthor[], authors: readonly PlannerAuthor[], words: Words) => {
+  const choices = [...members, ...authors.filter((a) => !members.some((m) => m.userId === a.userId))];
+  const idOf = (m: PlannerAuthor) => m.userId.toLowerCase();
+  return {
+    section: {
       id: AUTHOR_PARAM,
-      label,
-      leading: <AvatarStack label={label} people={people} size="xs" />,
-      remove: (search) => withValues(search, AUTHOR_PARAM, []),
-      restore: (search) =>
-        withValues(
-          search,
-          AUTHOR_PARAM,
-          authors.map((a) => a.userId.toLowerCase()),
-        ),
+      title: labelWords({ filterName }, "author", words),
+      pick: "any" as const,
+      people: true,
+      options: choices.map((m) => ({
+        id: idOf(m),
+        label: m.name,
+        person: { id: m.userId, name: m.name, image: m.image, look: m.look },
+      })),
     },
-  ];
+    spec: pastBySpec(choices.map(idOf)),
+    chosen: Object.fromEntries(authors.length ? [[AUTHOR_PARAM, authors.map(idOf)]] : []),
+  };
 };
 
 /**
- * Upcoming's bar: the filter sheet (Show, Assigned to, Tag, Subtasks) with
- * its result line `count` (the events and todos listed), and the authors'
- * chip (not counted). `chosenTags` are the group's tags among `?tag=`;
- * `available` (called while the sheet is open) names the tags that would show something.
+ * Upcoming's bar: the filter sheet (Show, Assigned to, Tag, Subtasks, By)
+ * with its result line `count` (the events and todos listed). `chosenTags`
+ * are the group's tags among `?tag=`; `available` (called while the sheet is
+ * open) names the tags that would show something. By is Past's section
+ * (`bySection`): the cards show no author, so the sheet is the way in.
  */
 export const upcomingFilterBar = (
   text: BarText,
   filters: Pick<UpcomingFilters, "show" | "who" | "view">,
+  members: readonly PlannerAuthor[],
   authors: readonly PlannerAuthor[],
   tags: readonly Named[],
   chosenTags: readonly Named[],
   count: number,
   available?: () => AvailableChoices,
   words: Words = activeWords(),
-): SearchFilterBarProps =>
-  barOf(
+): SearchFilterBarProps => {
+  const by = bySection(members, authors, words);
+  const state = upcomingSheetState(filters, chosenTags);
+  return barOf(
     "upcoming",
     text,
     setQuery,
     {
       title: words.of(planner)("filters.upcoming"),
       available,
-      sections: upcomingSheetSections(tags, words),
-      specs: upcomingSheetSpecs(tags),
-      state: upcomingSheetState(filters, chosenTags),
+      sections: [...upcomingSheetSections(tags, words), by.section],
+      specs: [...upcomingSheetSpecs(tags), by.spec],
+      state: { chosen: { ...state.chosen, ...by.chosen } },
       count,
       noun: "items",
-      extra: authorsChip(authors, words),
       optionIcon: tagOptionMark(TAG_PARAM, tags),
     },
     words,
   );
+};
 
 /**
  * Past's bar: the filter sheet with one any-of section of people, By
@@ -141,8 +135,7 @@ export const pastFilterBar = (
   available?: () => AvailableChoices,
   words: Words = activeWords(),
 ): SearchFilterBarProps => {
-  const choices = [...members, ...authors.filter((a) => !members.some((m) => m.userId === a.userId))];
-  const idOf = (m: PlannerAuthor) => m.userId.toLowerCase();
+  const by = bySection(members, authors, words);
   return barOf(
     "past",
     text,
@@ -150,21 +143,9 @@ export const pastFilterBar = (
     {
       title: words.of(planner)("filters.past"),
       available,
-      sections: [
-        {
-          id: AUTHOR_PARAM,
-          title: labelWords({ filterName }, "author", words),
-          pick: "any",
-          people: true,
-          options: choices.map((m) => ({
-            id: idOf(m),
-            label: m.name,
-            person: { id: m.userId, name: m.name, image: m.image },
-          })),
-        },
-      ],
-      specs: [pastBySpec(choices.map(idOf))],
-      state: authors.length ? { chosen: { [AUTHOR_PARAM]: authors.map(idOf) } } : NO_FILTERS,
+      sections: [by.section],
+      specs: [by.spec],
+      state: authors.length ? { chosen: by.chosen } : NO_FILTERS,
       count,
       noun: "events",
       extra: pastTagChip(tags, words),

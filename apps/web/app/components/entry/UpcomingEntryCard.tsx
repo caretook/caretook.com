@@ -10,7 +10,7 @@ import { entryTiming } from "~/lib/appointments/upcoming";
 import { cancelledLabel, nowLabel, timeRange, upcomingTitle } from "~/lib/appointments/upcomingLabels";
 import { useLanguage, useText } from "~/lib/i18n/useText";
 import { EntryBody } from "./EntryBody";
-import { AuthorCircle, AuthorFilterLink, KindFilterLink, KindIcon } from "./KindIcon";
+import { KindFilterLink, KindIcon } from "./KindIcon";
 import { RepeatMark } from "./RepeatMark";
 import { EntryMenu } from "./EntryAside";
 import { RowEnd } from "./RowEnd";
@@ -35,7 +35,7 @@ export type UpcomingCardExtras = {
   rescheduledTo?: { id: string; label: string };
   /** The history state its page opens with (the Planner's return, B-690). */
   openState?: unknown;
-  /** The last line's left side (the Planner's Call and Directions); the author's avatar ends it. */
+  /** The last line's left side (the Planner's Call and Directions); its people end it. */
   footer?: ReactNode;
 };
 
@@ -47,18 +47,15 @@ export type UpcomingCardExtras = {
  * or "Now · until 11:15 AM") with the repeat mark, the entry's body with its
  * "with …" line, its place, its tags (`RowTags`, plain pills: Manage tags is
  * in the ⋯) and "Cancelled" with the rescheduled link. Its end (`RowEnd`),
- * under all that and the ⋯: its people (the entry page's order),
- * right-aligned, above the author's avatar (the timeline's: a filter) in the
- * card's bottom-right corner, with a `footer` (Call and Directions) on the
- * avatar's left. The whole card opens the entry's page with
- * `openState`. `readOnly` shows the kind and avatar without their filter
- * links, so a tap on the avatar opens the card. Memoized: the Planner's
+ * under all that and the ⋯: a `footer` (Call and Directions) on the left
+ * and its people (the entry page's order) at the right, where a todo row's
+ * assignee is. No author avatar: on the Planner the corner is who it's for,
+ * and By is in the filter sheet. The whole card opens the entry's page with
+ * `openState`. `readOnly` shows the kind without its filter link. Memoized: the Planner's
  * `UpcomingCardItem` hands it the same props while its entry is unchanged.
  */
 export const UpcomingEntryCard = memo(function UpcomingEntryCard({
   entry,
-  authorName,
-  authorImage,
   units,
   providers,
   tags,
@@ -82,22 +79,9 @@ export const UpcomingEntryCard = memo(function UpcomingEntryCard({
   const inProgress = !cancelled && entryTiming(entry, now) === "now";
   const when = inProgress ? nowLabel(entry, {}, language) : timeRange(entry, {}, language);
   const title = upcomingTitle(entry);
-  // The easy roles' plain avatar keeps the name as its label and tooltip, as the Planner's always had.
-  const author = readOnly ? (
-    <AuthorCircle
-      userId={entry.createdBy}
-      name={authorName}
-      image={authorImage}
-      label={authorName}
-      title={authorName}
-    />
-  ) : (
-    <AuthorFilterLink userId={entry.createdBy} name={authorName} image={authorImage} circle />
-  );
-
   return (
     <li
-      className={`relative isolate grid gap-x-2.5 gap-y-1 px-3 py-2 ${readOnly ? "grid-cols-[auto_minmax(0,1fr)]" : "grid-cols-[auto_minmax(0,1fr)_auto]"}`}
+      className={`relative isolate grid gap-x-3 gap-y-1 px-3 py-2.5 ${readOnly ? "grid-cols-[auto_minmax(0,1fr)]" : "grid-cols-[auto_minmax(0,1fr)_auto]"}`}
       data-upcoming-item={entry.id}
       data-cancelled={cancelled ? "" : undefined}
     >
@@ -154,7 +138,8 @@ export const UpcomingEntryCard = memo(function UpcomingEntryCard({
         )}
       </div>
       {!readOnly && (
-        <div className="flex flex-col items-end">
+        // `-me-2`, as the rows' ⋯ (`EntryAside`, `TodoRow`): its dots as far from the right edge as the kind icon from the left.
+        <div className="-me-2 flex flex-col items-end">
           <EntryMenu
             entry={entry}
             label={t("menu.actionsFor", { title })}
@@ -166,9 +151,8 @@ export const UpcomingEntryCard = memo(function UpcomingEntryCard({
           />
         </div>
       )}
-      <RowEnd author={author} start={footer} className="col-start-2 col-end-[-1]">
-        {people}
-      </RowEnd>
+      {/* Its people at the end of the last line, where a todo's assignee is: no author avatar. */}
+      <RowEnd start={footer} end={people} className={`col-start-2 col-end-[-1] ${readOnly ? "" : "-me-2"}`} />
     </li>
   );
 });

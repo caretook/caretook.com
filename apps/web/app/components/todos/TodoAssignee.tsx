@@ -13,7 +13,7 @@ import { MyAvatar } from "./MyAvatar";
  * member's name, "you", the typed name) is its accessible name and title.
  * An unassigned todo keeps its "Unassigned" badge: there's nobody to show.
  * The avatar sits in the row end's avatar cell (`ROW_END_AVATAR`), centred
- * under the row's ⋯.
+ * under the row's ⋯, at an author's size (`row`), as on the timeline and the Planner's cards.
  */
 export function TodoAssignee({
   assignee,
@@ -42,9 +42,9 @@ export function TodoAssignee({
       data-todo-assignee={assignee.type}
     >
       {member === userId ? (
-        <MyAvatar />
+        <MyAvatar size="row" />
       ) : (
-        <MemberAvatar userId={member} name={assignee.label} image={member && imageOf?.(member)} size="xs" />
+        <MemberAvatar userId={member} name={assignee.label} image={member && imageOf?.(member)} size="row" />
       )}
     </span>
   );

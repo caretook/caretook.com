@@ -198,33 +198,14 @@ describe("on the Planner", () => {
   const event = () =>
     fx.event({ title: "Rosa's clinic visit", occurredAt: laTime(1, 15), createdBy: ROSA_ID });
 
-  test("a row shows the look and stays the filter link; the author chip matches", async () => {
+  test("a card shows no author; the author chip shows the look", async () => {
     const visit = event();
     await openPlanner({ extra: [...PEOPLE, visit], url: `${PLANNER_URL}?author=${ROSA_ID}` });
-    const link = await found(() =>
-      document.querySelector(`[data-upcoming-item="${visit.id}"] a[data-author="${ROSA_ID}"]`),
-    );
-    expect(link.getAttribute("aria-label")).toBe("Show only Rosa Delgado's entries");
-    await waitUntil(() => avatarIn(link)?.dataset.avatarIcon === "bird", "Rosa's look");
-    expectRosa(avatarIn(link));
-
     const chip = await found(() =>
       document.querySelector('button[aria-label="By: Rosa Delgado: clear this filter"]'),
     );
+    await waitUntil(() => avatarIn(chip)?.dataset.avatarIcon === "bird", "Rosa's look");
     expectRosa(avatarIn(chip));
-  });
-
-  test("an easy role's read-only circle shows the look, with its name", async () => {
-    const visit = event();
-    await openPlanner({ role: "easy_viewer", extra: [...PEOPLE, visit] });
-    const circle = await found(() =>
-      document.querySelector<HTMLElement>(
-        `[data-upcoming-item="${visit.id}"] span[data-author="${ROSA_ID}"]`,
-      ),
-    );
-    expect(circle.title).toBe("Rosa Delgado");
-    expect(circle.querySelector(".sr-only")?.textContent).toBe("Rosa Delgado");
-    await waitUntil(() => avatarIn(circle)?.dataset.avatarIcon === "bird", "Rosa's look");
-    expectRosa(avatarIn(circle));
+    expect(document.querySelector(`[data-upcoming-item="${visit.id}"] [data-author]`)).toBeNull();
   });
 });
