@@ -678,6 +678,25 @@ describe("a skipped or refused dose carries only where the words say so", () => 
     ["d: she didn't say no to metformin but she eventually took it", [MET, "given"]],
     ["Not that she didn't want the metformin"],
     ["She said no to the metformin but took it later", [MET, "given"]],
+    ["She said no to metformin but was given it later", [MET, "given"]],
+    ["d: she didn't want metformin but her daughter gave it", [MET, "given"]],
+    // A giving verb that is itself negated takes nothing back.
+    ["d: she didn't want metformin but didn't take it", [MET, "refused"]],
+    ["d: she said no to metformin and it was not given", [MET, "refused"]],
+    ["She said no to the metformin and never took it", [MET, "refused"]],
+    ["She didn't want the metformin and it wasn't taken", [MET, "refused"]],
+    ["she didn't want metformin, nobody gave it", [MET, "refused"]],
+    ["She said no to metformin so we didn't give it", [MET, "refused"]],
+    ["Gave lisinopril. She said no to metformin and it was not given", [LIS, "given"], [MET, "refused"]],
+    // A piece beside a bare name that takes it back refuses or skips it, said before or after.
+    ["d: she didn't say no to metformin and it was not given", [MET, "skipped"]],
+    ["Gave lisinopril. She didn't say no to metformin and never took it", [LIS, "given"], [MET, "skipped"]],
+    ["d: metformin, she said no", [MET, "refused"]],
+    ["Gave lisinopril and metformin, she said no", [LIS, "given"], [MET, "refused"]],
+    ["d: metformin, didn't want it", [MET, "refused"]],
+    ["d: she didn't take it, the metformin", [MET, "refused"]],
+    // One with its own words for given keeps them.
+    ["She refused lunch, gave metformin", [MET, "given"]],
     ["Gave metformin. So no lisinopril for Mom", [MET, "given"]],
     ["Gave metformin. Lisinopril too", [MET, "given"], [LIS, "given"]],
   ])("%s", (line, ...expected) => {
