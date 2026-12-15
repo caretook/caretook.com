@@ -219,6 +219,8 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
   // Saving: once, on the first real change (text or a title).
   const saved = useRef(!isNew && data.hasDocument);
   const titleRef = useRef(draft.title ?? "");
+  // A draft's title as last committed: what its first save writes, so the field compares with that.
+  const [draftTitle, setDraftTitle] = useState(draft.title);
   // A time (or place) picked on a draft is what it's saved with.
   const initialSchedule: Schedule = { occurredAt: draft.occurredAt, endsAt: null, allDay: draft.allDay };
   const [draftSchedule, setDraftSchedule] = useState(initialSchedule);
@@ -614,6 +616,7 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
 
   const commitTitle = (next: string) => {
     titleRef.current = next;
+    setDraftTitle(next);
     typedRef.current.title = isLiveEntryKind(kind) ? savedTitle(kind, next) : next;
     // A draft's title is saved with it. (An existing entry is renamed, even one still without its document.)
     if (isNew && !saved.current) {
@@ -695,7 +698,7 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
   const entry: LiveEntry["entry"] = {
     id: draft.id,
     kind,
-    title: live ? live.title : draft.title,
+    title: live ? live.title : draftTitle,
     timeZone: live?.timeZone ?? draft.timeZone,
     occurredAt: live?.occurredAt ?? draftSchedule.occurredAt,
     endsAt: live ? (live.endsAt ?? null) : draftSchedule.endsAt,
