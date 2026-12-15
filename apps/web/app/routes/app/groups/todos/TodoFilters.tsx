@@ -54,6 +54,7 @@ export const todoFilterBar = ({
   words?: Words;
 }): SearchFilterBarProps => ({
   searchLabel: words.of(todoPages)("filters.search"),
+  placeholder: words.of(todoPages)("filters.placeholder"),
   value,
   urlQuery,
   onChange,

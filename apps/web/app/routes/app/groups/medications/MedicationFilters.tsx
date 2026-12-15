@@ -109,6 +109,7 @@ export function MedicationFilterRow({
   return (
     <SearchFilterBar
       searchLabel={t("list.search")}
+      placeholder={t("list.placeholder")}
       value={value}
       urlQuery={urlQuery}
       onChange={onChange}
