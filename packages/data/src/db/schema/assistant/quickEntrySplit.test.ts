@@ -717,6 +717,35 @@ describe("the day and time carried between sentences", () => {
   });
 
   test.each([
+    [
+      "Gave metformin yesterday evening; lisinopril too",
+      [
+        [MET, yesterdayEvening],
+        [LIS, now],
+      ],
+    ],
+    [
+      "Gave metformin yesterday evening\nlisinopril",
+      [
+        [MET, yesterdayEvening],
+        [LIS, now],
+      ],
+    ],
+    [
+      "donepezil yesterday evening. 1 lisinopril",
+      [
+        [DON, yesterdayEvening],
+        [LIS, now],
+      ],
+    ],
+  ])(
+    "past a semicolon or new line, or without 'too' or 'also', each dose keeps its own time: %s",
+    (line, expected) => {
+      expect(entries(line)).toEqual(expected);
+    },
+  );
+
+  test.each([
     ["Gave metformin. At 6am.", [[MET, sixAm]]],
     [
       "Gave metformin and lisinopril. At 6am.",
