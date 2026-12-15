@@ -13,17 +13,5 @@
   { "phrases": ["sd-095", "sd-089"], "separators": [" "], "sorted": { "as": "bug", "item": "B-2230" } },
   { "phrases": ["sd-209", "sd-199"], "separators": [" "], "sorted": { "as": "bug", "item": "B-2230" } },
   { "phrases": ["sd-007", "dd-280"], "separators": [" "], "sorted": { "as": "bug", "item": "B-2230" } },
-  { "phrases": ["dt-097", "dt-133"], "separators": ["; "], "sorted": { "as": "bug", "item": "B-2231" } },
-  { "phrases": ["dt-198", "dt-232"], "separators": ["; "], "sorted": { "as": "bug", "item": "B-2231" } },
-  { "phrases": ["dt-084", "dt-241"], "separators": ["\n"], "sorted": { "as": "bug", "item": "B-2231" } },
-  { "phrases": ["dt-312", "dt-037"], "separators": [" + "], "sorted": { "as": "bug", "item": "B-2231" } },
-  { "phrases": ["st-325", "st-160"], "separators": [". "], "sorted": { "as": "bug", "item": "B-2194" } },
-  {
-    "phrases": ["dt-086", "dt-002"],
-    "separators": ["; "],
-    "sorted": {
-      "as": "question",
-      "ask": "After a missed or refused dose, is a medication named alone past a semicolon or on a new line (\"The donepezil dose was missed; Furosemide\") missed too, or given? Jot reads it as missed; the line expects given."
-    }
-  }
+  { "phrases": ["st-325", "st-160"], "separators": [". "], "sorted": { "as": "bug", "item": "B-2194" } }
 ]

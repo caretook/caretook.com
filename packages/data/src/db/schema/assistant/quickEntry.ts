@@ -20,6 +20,7 @@ import { fieldsFor, isOverCut, truncate } from "../../../domain/assistant/quickE
 import { readRepeat } from "../../../domain/assistant/quickEntryRepeat";
 import { keepsNewItemLine, readNewItem } from "./quickEntryNewItem";
 import { IMPLYING_UNITS, UNIT_WORDS, VITAL_WORDS } from "../../../domain/assistant/quickEntryVitalWords";
+import { spelledNumber } from "../../../domain/assistant/quickEntryNumberWords";
 import { foldSearchText } from "../../../domain/search/search";
 import { TODO_LIMITS } from "../todos/todo";
 import { localTime } from "../../../domain/todos/todoRules";
@@ -432,6 +433,8 @@ export const opensClause = (
 /** Words in a dose line that aren't the medication's name. */
 const DOSE_FILLER = new Set([
   ...FILLER,
+  // "I administered forty milligrams of furosemide": who gave it is no note.
+  "i",
   "dose",
   "doses",
   "med",
@@ -1185,11 +1188,24 @@ const vitalReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
   ];
 };
 
-/** The amount in a dose line: "2 tablets", "500 mg", "half a tablet", "10ml". */
+/** The amount in a dose line: "2 tablets", "500 mg", "half a tablet", "10ml", "forty milligrams". */
 const AMOUNT_UNITS =
-  /^(tablets?|tabs?|capsules?|caps?|pills?|mg|mcg|g|ml|mls|cc|units?|puffs?|drops?|patch(es)?|sprays?|teaspoons?|tsp|tablespoons?|tbsp|sachets?|doses?|inhalations?)$/;
+  /^(tablets?|tabs?|capsules?|caps?|pills?|mg|mcg|g|ml|mls|cc|milligrams?|micrograms?|grams?|millilit(?:er|re)s?|units?|puffs?|drops?|patch(es)?|sprays?|teaspoons?|tsp|tablespoons?|tbsp|sachets?|doses?|inhalations?)$/;
+const TABLET_WORDS = /^(tablets?|tabs?|capsules?|caps?|pills?)$/;
+/** A measure's name spoken in full, which the record writes short. */
+const SPOKEN_MEASURE = /^(milligrams?|micrograms?|grams?|millilit(?:er|re)s?)$/;
+/** Measures an amount is written in, by the word typed or spoken for them. */
+const MEASURES = new Map([
+  ...["mg", "milligram", "milligrams"].map((w): [string, string] => [w, "mg"]),
+  ...["mcg", "microgram", "micrograms"].map((w): [string, string] => [w, "mcg"]),
+  ...["g", "gram", "grams"].map((w): [string, string] => [w, "g"]),
+  ...["ml", "mls", "cc", "milliliter", "milliliters", "millilitre", "millilitres"].map(
+    (w): [string, string] => [w, "ml"],
+  ),
+]);
 const findAmount = (tokens: readonly Token[], idx: readonly number[]) => {
   const at = (k: number) => (idx.includes(k) ? tokens[k]!.w : undefined);
+  const words = tokens.map((t) => t.w);
   for (const i of idx) {
     const w = tokens[i]!.w;
     const joined = /^(\d+(?:\.\d+)?|½)([a-z]+)$/.exec(w);
@@ -1200,6 +1216,15 @@ const findAmount = (tokens: readonly Token[], idx: readonly number[]) => {
       return [i, i + 1, i + 2];
     if ((w === "a" || w === "an") && AMOUNT_UNITS.test(at(i + 1) ?? "") && !/^doses?$/.test(at(i + 1) ?? ""))
       return [i, i + 1];
+    // A number spoken in words: "forty milligrams", "twenty five mg", "a hundred and fifty mcg".
+    const spoken = spelledNumber(words, i);
+    if (!spoken || spoken.value <= 0) continue;
+    const used = Array.from({ length: spoken.length + 1 }, (_, k) => i + k);
+    // "two five milligram tablets": a measure before a tablet is its strength, not the amount.
+    const strength =
+      MEASURES.has(words[i + spoken.length]!) && TABLET_WORDS.test(at(i + spoken.length + 1) ?? "");
+    if (used.every((k) => idx.includes(k)) && AMOUNT_UNITS.test(words[i + spoken.length]!) && !strength)
+      return used;
   }
   return [];
 };
@@ -1292,10 +1317,29 @@ const amountAtStrength = (typed: string, med: QuickEntryMedication) => {
   return sameMeasure || (/^(?:1|one|an?)\s/i.test(dose) && usualUnit(dose)) ? dose : typed;
 };
 
+/**
+ * A measured amount with its number or unit spoken in words, as the record writes it:
+ * "forty milligrams" is "40 mg", "5 milliliters" "5 ml". Null for anything else, a count
+ * ("two tablets") or an amount typed short ("500 mg"), which are kept as typed.
+ */
+const spokenMeasure = (tokens: readonly Token[], used: readonly number[]) => {
+  const words = used.map((i) => tokens[i]!.w);
+  const joined = words.length === 1 ? /^(\d+(?:\.\d+)?)([a-z]+)$/.exec(words[0]!) : null;
+  const [number, unit] = joined ? [[joined[1]!], joined[2]!] : [words.slice(0, -1), words.at(-1)!];
+  const short = MEASURES.get(unit);
+  if (!short) return null;
+  const spoken = spelledNumber(number, 0);
+  if (spoken && spoken.length === number.length) return `${spoken.value} ${short}`;
+  const digits = number.length === 1 && /^\d+(?:\.\d+)?$/.test(number[0]!) ? number[0]! : null;
+  return digits !== null && SPOKEN_MEASURE.test(unit) ? `${digits} ${short}` : null;
+};
+
 /** The amount typed with a unit; a fraction at the strength ("1/2 mg" at 0.5 mg) reads as `amountAtStrength`. */
 const typedAmount = (tokens: readonly Token[], used: readonly number[], med: QuickEntryMedication) => {
   // A full stop that goes on into the sentence ("5 ml. lactulose") is no part of the amount.
   const raw = rawOf(tokens, used).replace(/\.$/, "");
+  const measured = spokenMeasure(tokens, used);
+  if (measured) return measured;
   const [word, unit] = used.map((i) => tokens[i]!.w);
   if (used.length !== 2 || !/^(?:\d\/\d|½)$/.test(word!)) return raw;
   const strength = MEASURE.exec(med.strength?.trim() ?? "");
@@ -1504,6 +1548,21 @@ const INTENT_LEADS = new Set([
 const INTENT_WORDS = new Set(["gonna", "wanna"]);
 /** Words that say a dose went down only after its name alone: "metformin done", not "metformin refill done". */
 const DONE_WORDS = new Set(["done"]);
+/** Words that say, without a giving verb, that a dose went down: "had her metformin", "got lisinopril". */
+const GIVEN_WORDS = new Set(["had", "got"]);
+/** Words before "in" that say a dose went down: "lisinopril is in", "metformin went in". */
+const GIVEN_BEFORE_IN = new Set(["is", "was", "went", "are", "were"]);
+/**
+ * Whether a part's free words say a dose went down without a giving verb
+ * ("mom had her metformin", "lisinopril is in"), and nothing negates them.
+ */
+const saysGiven = (tokens: readonly Token[], free: readonly number[]) =>
+  !free.some((i) => isNegating(tokens[i]!.w)) &&
+  free.some(
+    (i) =>
+      GIVEN_WORDS.has(tokens[i]!.w) ||
+      (tokens[i]!.w === "in" && free.includes(i - 1) && GIVEN_BEFORE_IN.has(tokens[i - 1]!.w)),
+  );
 /** Words that open a question ("is metformin done?"), which never says a dose went down. */
 const QUESTION_OPENERS = new Set("is was are were has have had did does do".split(" "));
 /** Whether the words ask rather than tell: a trailing "?" or a question's opening word. */
@@ -1633,7 +1692,10 @@ const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
   if (doneOnly && (!nameOnly || futureWarning(s.time.past.at, s.context).length)) return [];
   // Only a carried "given" can be negated, and only over a bare name ("no lisinopril side effects" is a note).
   if (carriedNegation && (!nameOnly || (s.previousDose ?? (forced ? "given" : null)) !== "given")) return [];
-  const inherited = carriedNegation ? "skipped" : (status ?? s.previousDose);
+  // A skipped or refused before carries over a list ("refused lisinopril and metformin"), never over a
+  // part with its own words for given ("held metformin + mom had her lisinopril").
+  const carried = s.previousDose !== "given" && saysGiven(s.tokens, s.free) ? null : s.previousDose;
+  const inherited = carriedNegation ? "skipped" : (status ?? carried);
   if (!inherited && !forced && !nameOnly) return [];
   for (const i of [...verbUsed, ...amountUsed, ...matches[0]!.used, ...typedUsed(0)]) s.claimed.add(i);
   const at = s.time.past.at;
@@ -1650,17 +1712,7 @@ const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
       PRONOUNS,
     );
     const note = meaningful(s.tokens, noteIdx, DOSE_FILLER) ? truncate(rawOf(s.tokens, noteIdx), 500) : null;
-    const base = negated
-      ? 0.85
-      : carriedNegation
-        ? 0.75
-        : status
-          ? 0.9
-          : s.previousDose
-            ? 0.8
-            : forced
-              ? 0.9
-              : 0.6;
+    const base = negated ? 0.85 : carriedNegation ? 0.75 : status ? 0.9 : carried ? 0.8 : forced ? 0.9 : 0.6;
     const confidence = (forced ? 1 : inClause ? CLAUSE_DOSE : base * m.score) - rank * 0.01;
     const doseOf = (recorded: string | null, score: number, warnings: QuickEntryWarning[]) =>
       reading(
@@ -1859,6 +1911,15 @@ const symptomReadings = (s: PartState, forced: boolean): QuickEntryReading[] => 
     );
 
   const free = s.free.filter((i) => !s.claimed.has(i));
+  // Only a rating ("3 out of 10", "it's a 7"): no symptom is named by its words.
+  if (
+    !forced &&
+    ratingOf(
+      free.map((i) => s.tokens[i]!),
+      true,
+    ) !== undefined
+  )
+    return [];
 
   // An incident ("fell in the bathroom"): the symptom by its canonical name,
   // no severity, the words after it as the note. A visit to a named provider
@@ -1879,20 +1940,27 @@ const symptomReadings = (s: PartState, forced: boolean): QuickEntryReading[] => 
   }
 
   if (free.some((i) => s.tokens[i]!.w in DOSE_VERBS)) return [];
-  // A severity: "6", "6/10", "6 out of 10".
+  // A severity: "6", "6/10", "6 out of 10", "6 of 10"; a scale's own number ("out of 10") is none.
+  let scale = -1;
   for (const [pos, i] of free.entries()) {
     const w = s.tokens[i]!.w;
-    if (NOT_SEVERITY_AFTER.test(s.tokens[i + 1]?.w ?? "")) continue;
-    const outOf = s.tokens[i + 1]?.w === "out" && s.tokens[i + 2]?.w === "of" && s.tokens[i + 3]?.w === "10";
-    const m = /^(\d{1,2})(?:\/10)?$/.exec(w);
-    if (!m || Number(m[1]) > TIMELINE_LIMITS.severityMax) continue;
-    const severity = Number(m[1]);
-    const explicit = w.includes("/") || outOf;
+    const end = i < scale ? undefined : severityAt(s.tokens, i);
+    if (end === undefined) continue;
+    scale = end;
+    const severity = Number(/^\d+/.exec(w)![0]);
+    const explicit = w.includes("/") || end > i + 1;
     let before = stripLeading(s.tokens, free.slice(0, pos), LEADING_SYMPTOM_FILLER);
-    // "pain level 6", "pain of 6"
-    while (before.length && ["level", "of", "is", "at", "-", ":", "="].includes(s.tokens[before.at(-1)!]!.w))
+    const led = before.length > 0;
+    // "pain level 6", "pain of 6", "headache, it's a 7", "pain about 3/10"
+    while (
+      before.length &&
+      (["level", "of", "is", "at", "-", ":", "="].includes(s.tokens[before.at(-1)!]!.w) ||
+        isRatingLead(s.tokens[before.at(-1)!]!.w))
+    )
       before = before.slice(0, -1);
-    const after = free.slice(pos + 1 + (outOf ? 3 : 0));
+    const after = free.filter((k) => k >= end);
+    // "I'd say 5/10 if you want a number": a rating's lead words, and no symptom after it either.
+    if (led && !before.length && !hasSymptomWord(s.tokens, after)) continue;
     if (before.length) {
       // "not 2 tylenol": a negating word is no symptom's name either.
       if (!forced && (before.every((k) => isNegating(s.tokens[k]!.w)) || onlyMedicationWords(s, before)))
@@ -3145,15 +3213,41 @@ const medTimeAnchors = (tokens: readonly Token[], context: QuickEntryContext, ot
 
 /**
  * The end (exclusive) of a severity starting at token `i`: a number up to the
- * scale's top, "N/10" or "N out of 10"; none before a unit or count word
- * ("2 tablets", "3 days").
+ * scale's top, "N/10" or "N out of 10" (or "out 10", "of 10"); none before a
+ * unit or count word ("2 tablets", "3 days").
  */
 const severityAt = (tokens: readonly Token[], i: number) => {
   const m = /^(\d{1,2})(?:\/10)?$/.exec(tokens[i]?.w ?? "");
   if (!m || Number(m[1]) > TIMELINE_LIMITS.severityMax) return undefined;
   if (NOT_SEVERITY_AFTER.test(tokens[i + 1]?.w ?? "")) return undefined;
-  const outOf = tokens[i + 1]?.w === "out" && tokens[i + 2]?.w === "of" && tokens[i + 3]?.w === "10";
-  return outOf ? i + 4 : i + 1;
+  const word = (k: number) => tokens[i + k]?.w;
+  if (word(1) === "out" && word(2) === "of" && word(3) === "10") return i + 4;
+  return (word(1) === "out" || word(1) === "of") && word(2) === "10" ? i + 3 : i + 1;
+};
+
+/**
+ * Words that lead into a rating and name nothing, compared with the apostrophe
+ * removed: "I would say 6/10", "it's a 7", "call it a 4", "she's about a 5".
+ */
+const RATING_LEADS = new Set([
+  ...["i", "id", "would", "say", "says", "said", "call", "rate", "rated", "it", "its", "that", "thats"],
+  ...["she", "shes", "he", "hes", "is", "was", "a", "an"],
+  ...["about", "around", "maybe", "like", "roughly", "approx", "approximately", "probably"],
+]);
+const isRatingLead = (w: string) => RATING_LEADS.has(withoutApostrophe(w));
+
+/**
+ * The severity words that are only a rating say ("3 out of 10", "8 out 10",
+ * "I would say 6/10", "it's a 7"), else none; a number with no scale or lead
+ * word ("5") is one only at the end of the line (`atEnd`).
+ */
+const ratingOf = (tokens: readonly Token[], atEnd: boolean) => {
+  let i = 0;
+  while (i < tokens.length && isRatingLead(tokens[i]!.w)) i++;
+  const end = severityAt(tokens, i);
+  if (end !== tokens.length || !(atEnd || i > 0 || end > i + 1 || tokens[i]!.w.includes("/")))
+    return undefined;
+  return Number(/^\d+/.exec(tokens[i]!.w)![0]);
 };
 
 /** Words between a symptom's name and its severity: "pain level 6", "pain is 6". */
@@ -3405,9 +3499,49 @@ const eventPart = (
   };
 };
 
+/** How sure a symptom rated by a piece after it is, as one rated in its own words. */
+const RATED_SYMPTOM = 0.85;
+
+/**
+ * The entry a piece that only tells more of it (a detail) makes with the
+ * entry read before it in its chunk, else none: a rating (`ratingOf`; a bare
+ * number only when `atEnd`) after a symptom with no severity rates it, the
+ * symptom's words and time unchanged, the other readings those of the joined
+ * text ("Dizziness, 3 out of 10", "fell, 3 out of 10"). After anything else
+ * (a vital, a dose, a rated symptom) it joins nothing.
+ */
+const joinDetail = (
+  entry: ReadCandidate,
+  piece: Candidate,
+  chunk: string,
+  context: QuickEntryContext,
+  atEnd: boolean,
+): ReadCandidate | null => {
+  const severity = ratingOf(tokenize(piece.text), atEnd);
+  if (severity === undefined) return null;
+  const top = best(entry.part);
+  const action = top.actions[0];
+  if (action?.type !== "logSymptom" || action.severity !== null) return null;
+  const more = unmask(chunk.slice(entry.end, piece.end));
+  const read = parsePart(`${entry.part.text}${more}`, context, null);
+  const rated: QuickEntryReading = {
+    ...top,
+    actions: [{ ...action, severity }],
+    confidence: Math.max(top.confidence, RATED_SYMPTOM),
+  };
+  const others = read.part.readings.filter((r) => r.kind !== "symptom");
+  return {
+    ...entry,
+    text: `${entry.text}${more}`,
+    end: piece.end,
+    part: { text: read.part.text, readings: [rated, ...others] },
+  };
+};
+
 /**
  * Read a hard chunk: each candidate, cut where a new log begins (`segments`),
- * left to right (a bare name after a dose is a dose too, as ever). A first candidate that is an event, with only
+ * left to right (a bare name after a dose is a dose too, as ever); a detail
+ * joins the entry before it (`joinDetail`). A first candidate that is an event, with only
  * notes and bare symptoms after it, makes the chunk one event. Else every
  * candidate reading clearly (its best reading isn't a note, or it has a cue)
  * keeps them split. Otherwise the lifted ones keep their parts and the rest
@@ -3427,7 +3561,13 @@ const readChunk = (
   let previous = previousDose;
   // A state carried into the chunk was said (or all split).
   let saidBefore = previousDose !== null;
-  for (const piece of pieces) {
+  for (const [k, piece] of pieces.entries()) {
+    const entry = reads.at(-1);
+    const joined = entry && joinDetail(entry, piece, chunk, context, k === pieces.length - 1);
+    if (joined) {
+      reads[reads.length - 1] = joined;
+      continue;
+    }
     const read = parsePart(piece.text, context, previous);
     const status = doseStatusOf(read.part);
     const said = status !== null && (saysDose(piece.text) || (saidBefore && previous !== null));
@@ -3535,6 +3675,18 @@ const keepsLogs = (whole: readonly QuickEntryPart[], run: readonly QuickEntryPar
   return whole.length === run.length && a.length === b.length && a.every((e, i) => e === b[i]);
 };
 
+/** Words that say a sentence is the same again: "refused metformin; also lisinopril", "same for lisinopril". */
+const SAME_AGAIN = /(?<![\p{L}\p{N}])(?:also|too|either|as well|same (?:for|with))(?![\p{L}\p{N}])/iu;
+
+/**
+ * The dose state a sentence (`chunk`) takes from the one before, past a
+ * semicolon, a new line or a full stop: a given one; a skipped or refused one
+ * only when the sentence says it's the same again ("also", "too"). Else a
+ * medication named after it ("mom refused lisinopril; metformin") reads as given.
+ */
+const passedOn = (dose: DoseStatus | null, chunk: string) =>
+  dose === "given" || SAME_AGAIN.test(chunk) ? dose : null;
+
 /** Whether words say a time of their own ("at 6am", "yesterday"). */
 const saysTime = (text: string) => findTime(tokenize(text).map((t) => t.w)) !== null;
 
@@ -3606,7 +3758,7 @@ const refineTime = (
 
 /**
  * Read a quick-entry line. Each hard chunk is read a sentence at a time, the
- * dose state carried as from chunk to chunk. A sentence that may join the run
+ * dose state carried from sentence to sentence (`passedOn`). A sentence that may join the run
  * before it (`mayJoin`) is read with it when that keeps what each logs
  * (`keepsLogs`): a story stays one note, and "Metformin given. With food."
  * one dose. A story's note goes on into a next sentence's leading note. A
@@ -3652,11 +3804,12 @@ export const parseQuickEntry = (text: string, context: QuickEntryContext): Quick
     };
     for (const [k, s] of sentences.entries()) {
       if (!s.candidates.length) continue;
-      const alone = readChunk(s, context, previousDose);
+      const into = passedOn(previousDose, s.chunk);
+      const alone = readChunk(s, context, into);
       const group = groups.at(-1);
       const end = s.at + s.chunk.length;
       // The dose before, when its status carries on: a sentence that only adds a dose was given then too.
-      const doseAt = previousDose && doseTimeOf((group?.parts ?? parts).at(-1));
+      const doseAt = into && doseTimeOf((group?.parts ?? parts).at(-1));
       const read = doseAt ? { ...alone, parts: carryTime(alone.parts, doseAt, context) } : alone;
       const timeOnly = group && !group.story && read.parts.every(addsNothing) ? onlyTime(s) : null;
       if (group && timeOnly) {
@@ -3705,7 +3858,7 @@ export const parseQuickEntry = (text: string, context: QuickEntryContext): Quick
         previousDose = read.dose;
         continue;
       }
-      groups.push({ from: s.at, dose: previousDose, parts: read.parts });
+      groups.push({ from: s.at, dose: into, parts: read.parts });
       previousDose = read.dose;
     }
     parts.push(...groups.flatMap(settle));
