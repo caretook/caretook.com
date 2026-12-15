@@ -58,6 +58,8 @@ export type EntryViewProps = {
   search?: ParsedSearch;
   /** Easy mode: the kind icon and the author aren't filters. */
   easy?: boolean;
+  /** The timeline's author avatars off (its view menu): no avatar, and no line left for it. */
+  authorHidden?: boolean;
   /**
    * Away from the timeline (search, a provider's or todo's links): the kind
    * icon and the author aren't filters (they'd point at the timeline's), and
@@ -129,7 +131,7 @@ const LOOK_CLASS: Record<EntryLook, string> = {
  * the text gets the width; the day over it `elsewhere`), then `EntryAside`:
  * the ⋯ menu (Copy link for every role) at the top right and the author's
  * avatar (a filter) at the bottom right, under the text, the same in both
- * looks (`ENTRY_GRID`). `look` is the timeline's view:
+ * looks (`ENTRY_GRID`; none with `authorHidden`). `look` is the timeline's view:
  * Full spaces entries apart and shows all the text (a note's or event's
  * formatted, from `richText`); Condensed (the default, off the timeline too)
  * sits closer, clamps the text to two lines, with "More", and centres the
@@ -158,6 +160,7 @@ export const TimelineEntryRow = memo(function TimelineEntryRow({
   richText,
   search,
   easy,
+  authorHidden,
   elsewhere,
   openTodos,
   files,
@@ -234,7 +237,7 @@ export const TimelineEntryRow = memo(function TimelineEntryRow({
         cancel={cancel}
         onRemind={onRemind}
         onDelete={onDelete}
-        author={{ userId: entry.createdBy, name: authorName, image: authorImage }}
+        author={authorHidden ? undefined : { userId: entry.createdBy, name: authorName, image: authorImage }}
         plain={plain}
       />
       {trailing && (

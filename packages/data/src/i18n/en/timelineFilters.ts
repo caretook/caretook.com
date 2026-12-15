@@ -42,5 +42,8 @@ export const timelineFilters = defineNamespace("timelineFilters", {
     daySummaries: "Day summaries",
     on: { label: "On", description: "What stands out each day" },
     off: { label: "Off", description: "No summaries" },
+    authorAvatars: "Author avatars",
+    show: { label: "Show", description: "Who logged each entry" },
+    hide: { label: "Hide", description: "No avatars on the entries" },
   },
 });

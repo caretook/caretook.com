@@ -47,6 +47,9 @@ export default {
       daySummaries: "Resúmenes del día",
       on: { label: "Activados", description: "Lo que más resalta cada día" },
       off: { label: "Apagados", description: "Sin resúmenes" },
+      authorAvatars: "Avatares de autor",
+      show: { label: "Mostrar", description: "Quién hizo cada registro" },
+      hide: { label: "Ocultar", description: "Sin avatares en los registros" },
     },
   },
 } satisfies Translation<typeof timelineFilters>;

@@ -48,6 +48,13 @@ export const DEFAULT_DAY_SUMMARY_MODE: DaySummaryMode = "off";
 /** What a stored day summaries setting may hold: the modes, and `full` (everything), which was once a third and reads as on. */
 const STORED_DAY_SUMMARY_MODES = [...DAY_SUMMARY_MODES, "full"] as const;
 
+/**
+ * The timeline rows' author avatars, as the viewer chose in the view menu:
+ * shown or hidden. Unset follows the filter (`showAuthorAvatars`).
+ */
+export const AUTHOR_AVATAR_CHOICES = ["show", "hide"] as const;
+export type AuthorAvatars = (typeof AUTHOR_AVATAR_CHOICES)[number];
+
 /** The most care groups whose setup card one account remembers dismissing. */
 export const MAX_SETUP_DISMISSED = 500;
 
@@ -87,6 +94,8 @@ export const userPreferencesZSchema = z.strictObject({
   /** Easy mode: your own choice, easy or full (easyMode.ts). */
   easyMode: z.enum(EASY_MODE_SETTINGS).optional(),
   daySummary: z.enum(STORED_DAY_SUMMARY_MODES).optional(),
+  /** The timeline rows' author avatars, shown or hidden; unset follows the filter (`showAuthorAvatars`). */
+  authorAvatars: z.enum(AUTHOR_AVATAR_CHOICES).optional(),
   /** The language they chose (language.ts); unset follows the browser. */
   language: languageZSchema.optional(),
   /** "Never show me again" on the install tip; unset shows it. Nothing unsets it. */
@@ -183,3 +192,19 @@ export const mergeGroupSetup = (
 /** Whether the filter sheet opens with every section unfolded; off unless they turned it on. */
 export const resolveFilterSectionsOpen = (prefs: UserPreferences | null | undefined): boolean =>
   prefs?.filterSectionsOpen === true;
+
+/** The author avatars choice, or undefined while they haven't chosen (anything unknown reads as unset). */
+export const resolveAuthorAvatars = (
+  prefs: UserPreferences | null | undefined,
+): AuthorAvatars | undefined => {
+  const stored: unknown = prefs?.authorAvatars;
+  return AUTHOR_AVATAR_CHOICES.find((choice) => choice === stored);
+};
+
+/**
+ * Whether the timeline's rows show their authors' avatars: as chosen, else
+ * only while the timeline is filtered by two or more authors (`authors`: how
+ * many the Logged by filter has on), when telling them apart matters.
+ */
+export const showAuthorAvatars = (choice: AuthorAvatars | undefined, authors: number): boolean =>
+  choice ? choice === "show" : authors >= 2;

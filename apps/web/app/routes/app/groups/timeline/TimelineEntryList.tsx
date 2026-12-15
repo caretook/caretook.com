@@ -133,6 +133,7 @@ export function TimelineEntryList({
   search: searching = NO_SEARCH,
   easy = false,
   summaryMode = "off",
+  authorAvatars = true,
   onAddEntry,
 }: {
   data: Pick<
@@ -178,6 +179,8 @@ export function TimelineEntryList({
   easy?: boolean;
   /** The day summaries' setting: off (the default) or on (`highlights`). */
   summaryMode?: DaySummaryMode;
+  /** Whether the rows show their authors' avatars (the full timeline's `useAuthorAvatars`); pass logs keep theirs. */
+  authorAvatars?: boolean;
   /** The empty Today's "Add an entry" (the full view brings the quick-entry field up). */
   onAddEntry?: () => void;
 }) {
@@ -373,6 +376,7 @@ export function TimelineEntryList({
       richText={look === "full" && canHaveNoteDocument(entry.kind) ? data.richTextOf(entry.id) : undefined}
       marks={parsed}
       easy={easy}
+      authorHidden={!authorAvatars}
       openTodos={canHaveNoteDocument(entry.kind) ? openTodos.get(entry.id) : undefined}
       fileCount={fileCounts.get(entry.id)}
       tags={entryTags.get(entry.id)}

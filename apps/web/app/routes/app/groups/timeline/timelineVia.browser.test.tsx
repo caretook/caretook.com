@@ -1,6 +1,6 @@
-import { describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test } from "vitest";
 import { at, fx } from "../../../../../test/fixtures";
-import { openTimeline, rowWith, rows, SAM, setView } from "./timelineWorld";
+import { chooseAuthorAvatars, openTimeline, rowWith, rows, SAM, setView } from "./timelineWorld";
 import { waitUntil } from "../../../../../test/found";
 
 // The "via" tag (connectors): an entry a member added through their own AI
@@ -19,6 +19,9 @@ const PLAIN = fx.symptom({ occurredAt: minutesAgo(12), name: "Sore knee" });
 const fixtures = [SAM, VIA_NOTE, VIA_VITAL, PLAIN];
 
 const tagOf = (text: string) => rowWith(text)?.querySelector<HTMLElement>("[data-via]") ?? null;
+
+// The rows' author avatars on (unset, they're off): these tests read them.
+beforeEach(() => chooseAuthorAvatars());
 
 describe("the via tag", () => {
   test("rows: on entries added through an assistant, and not on others", async () => {
