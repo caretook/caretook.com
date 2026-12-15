@@ -881,6 +881,40 @@ describe("a dose's amount, time and status past a comma", () => {
     ["Metformin given at 6am, 7:10 AM", [[MET, "given", "1 tablet", null, sixAm], ["note"]]],
     // A count the dose already said is its amount; another one is a note.
     ["gave 2 metformin, 3 tablets", [[MET, "given", "2 tablets", null, now], ["note"]]],
+    // A count before the name is one even when it equals the saved strength.
+    ["gave 10 lisinopril, 3 tablets", [[LIS, "given", "10 tablets", null, now], ["note"]]],
+    // A number after the name at its strength is no count: the amount joins.
+    ["gave lisinopril 10, 3 tablets", [[LIS, "given", "3 tablets", null, now]]],
+    // A clock time joins the day the dose was given on.
+    [
+      "gave metformin yesterday and lisinopril too, 6am",
+      [
+        [MET, "given", "1 tablet", null, yesterday],
+        [LIS, "given", "1 tablet", "too", "2026-11-18T14:00:00.000Z"],
+      ],
+    ],
+    [
+      "Gave metformin yesterday. Lisinopril too, 6am",
+      [
+        [MET, "given", "1 tablet", null, yesterday],
+        [LIS, "given", "1 tablet", "too", "2026-11-18T14:00:00.000Z"],
+      ],
+    ],
+    [
+      "Refused metformin yesterday. Lisinopril too, she took it",
+      [
+        [MET, "refused", "1 tablet", null, yesterday],
+        [LIS, "given", "1 tablet", "too", yesterday],
+      ],
+    ],
+    // A detail with its own day replaces it.
+    [
+      "gave metformin yesterday and lisinopril too, today at 6am",
+      [
+        [MET, "given", "1 tablet", null, yesterday],
+        [LIS, "given", "1 tablet", "too", sixAm],
+      ],
+    ],
     // A dose given when the one before was keeps that time past an amount.
     [
       "gave metformin yesterday and lisinopril too, 2 tablets",
