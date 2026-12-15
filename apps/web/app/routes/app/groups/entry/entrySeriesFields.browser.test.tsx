@@ -82,7 +82,8 @@ describe("an Easy helper", () => {
     expect(TIME()?.querySelector("time")?.dateTime).toBeTruthy();
     expect(PLACE_REGION()?.textContent).toContain("Room 2");
     expect(LOST()).toBeNull();
-    expect(EDITOR()?.getAttribute("contenteditable")).toBe("true");
+    // The editor loads on demand: wait for it.
+    expect((await found(EDITOR)).getAttribute("contenteditable")).toBe("true");
     await userEvent.click(await found(EDITOR));
     await userEvent.keyboard("More");
     await expect.poll(async () => (await device.queued()).map((op) => op.type)).toContain("note_update");
