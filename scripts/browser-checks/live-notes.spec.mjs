@@ -24,7 +24,7 @@
 // before. At the end it soft-deletes what it made, so it passes run after
 // run without a `pnpm datastore:reset`.
 //
-// Four browsers in Edie's Family: member@ (owner, through a switchable proxy for
+// Four browsers in All the bells and whistles: member@ (owner, through a switchable proxy for
 // the offline steps), caretaker@, viewer@, and a fresh one that starts signed
 // out (then signs in as caretaker@). The smoke run (`--smoke`) is member@'s
 // core path only: a note in 2 taps (+, Note), saved on the first keystroke,

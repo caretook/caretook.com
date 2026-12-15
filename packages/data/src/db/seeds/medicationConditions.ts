@@ -18,7 +18,7 @@ export const DEV_FAMILY_MEDICATION_CONDITIONS: { medication: string; condition: 
 /** Every seeded link as a row (without its author). */
 export const seedRows = () => {
   const group = SEED_GROUPS.find((g) => g.groupId === DEV_GROUP_ID);
-  if (!group) throw new Error("No Edie's Family medications to link");
+  if (!group) throw new Error("No All the bells and whistles medications to link");
   const conditions = conditionRows();
   return DEV_FAMILY_MEDICATION_CONDITIONS.map(({ medication, condition }) => {
     const index = DEV_FAMILY_MEDICATIONS.findIndex((m) => m.key === medication);
