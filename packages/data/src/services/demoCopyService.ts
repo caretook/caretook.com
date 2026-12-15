@@ -1,6 +1,5 @@
 import type { GroupRoleName } from "../constants";
 import type { Tx } from "../db";
-import type { Reference } from "../db/deleteOrder";
 import type { Candidate, CopyRule, LocalId, TemplateRow } from "./demoCopyRegistry";
 
 import { randomUUID } from "node:crypto";
@@ -8,9 +7,8 @@ import { sql } from "drizzle-orm";
 import { SYSTEM_USER } from "../constants";
 import { withTransaction } from "../db";
 import { careGroupMemberSchema } from "../db/schema";
-import { deleteOrder } from "../db/deleteOrder";
-import { BASICS_GROUP_ID } from "../db/seeds/basicsGroup";
-import { DEV_GROUP_ID } from "../db/seeds/careGroups";
+import { deleteOrder, references } from "../db/deleteOrder";
+import { BASICS_GROUP_ID, DEV_GROUP_ID } from "../db/seeds/templateGroupIds";
 import { newError } from "../errors";
 import { DEMO_COPY_REGISTRY } from "./demoCopyRegistry";
 
@@ -131,14 +129,7 @@ export const copyFor = (
       if (grouped.some(({ name }) => !registry[name])) return newError({ code: "demoCopyService:unlisted" });
       const copied = grouped.map(({ name }) => name).filter((name) => registry[name]?.how !== "skip");
 
-      const { rows: references } = await t.execute<Reference>(sql`
-        SELECT child.relname AS child, parent.relname AS parent
-        FROM pg_constraint c
-        JOIN pg_class child ON child.oid = c.conrelid
-        JOIN pg_class parent ON parent.oid = c.confrelid
-        JOIN pg_namespace n ON n.oid = child.relnamespace
-        WHERE c.contype = 'f' AND n.nspname = current_schema()`);
-      const order = deleteOrder(["care_group", ...copied], references);
+      const order = deleteOrder(["care_group", ...copied], await references(t));
       if (!order) throw new Error("The group tables reference each other in a cycle");
       const insertOrder = order.reverse();
 

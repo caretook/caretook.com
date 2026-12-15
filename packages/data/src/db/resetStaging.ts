@@ -1,5 +1,4 @@
 import type { FileStore } from "../files/fileStore";
-import type { Reference } from "./deleteOrder";
 import type { SeedEnv, SeedRefusal } from "./seeds/guard";
 
 import { like, sql } from "drizzle-orm";
@@ -8,7 +7,7 @@ import { isError, newError } from "../errors";
 import { fileStore } from "../files/fileStore";
 import { logError } from "../logging";
 import { dbMayFail, getDb } from "./client";
-import { deleteOrder } from "./deleteOrder";
+import { deleteOrder, references } from "./deleteOrder";
 import { readMarker } from "./environmentMarker";
 import { APP_APPEND_ONLY_TABLES } from "./roles/rolesSql";
 import { recipientDocumentSchema, storedFileRemovalSchema, userSchema } from "./schema";
@@ -92,15 +91,7 @@ export const wipeStaging = async () => {
         const { rows: tableRows } = await tx.execute<{ name: string }>(
           sql`SELECT tablename AS name FROM pg_tables WHERE schemaname = 'public'`,
         );
-        const { rows: references } = await tx.execute<Reference>(sql`
-          SELECT child.relname AS child, parent.relname AS parent
-          FROM pg_constraint c
-          JOIN pg_class child ON child.oid = c.conrelid
-          JOIN pg_class parent ON parent.oid = c.confrelid
-          JOIN pg_namespace n ON n.oid = child.relnamespace
-          WHERE c.contype = 'f' AND n.nspname = 'public'`);
-
-        const tables = deleteOrder(wipedTables(tableRows.map((t) => t.name)), references);
+        const tables = deleteOrder(wipedTables(tableRows.map((t) => t.name)), await references(tx));
         if (!tables) throw newError({ code: "db:reset:cycle" });
         for (const table of tables) await tx.execute(sql`DELETE FROM ${sql.identifier(table)}`);
 
