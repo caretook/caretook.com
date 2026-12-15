@@ -1498,16 +1498,17 @@ const isRating = (tokens: readonly Token[], k: number) => {
  * What was typed beside a medication's words: a count directly before them
  * ("3 tylenol", "half a tylenol") or after ("tylenol 2", "tylenol x2"), and
  * numbers that are no count: its strength after them ("lisinopril 10") or a
- * number in its name ("omega 3"), returned together as `strength`.
+ * number in its name ("omega 3"), returned together as `strength`. Only
+ * words `free` keeps are read.
  */
 const typedBeside = (
-  s: PartState,
-  rest: readonly number[],
+  tokens: readonly Token[],
+  free: (k: number) => boolean,
   m: NameMatch<QuickEntryMedication>,
   { wantCount, verb }: { wantCount: boolean; verb: boolean },
 ) => {
-  const open = (k: number) => rest.includes(k) && !m.used.includes(k) && !s.claimed.has(k);
-  const naming = m.used.filter((i) => namesMedication(m.item, s.tokens, i, { verb }));
+  const open = (k: number) => free(k) && !m.used.includes(k);
+  const naming = m.used.filter((i) => namesMedication(m.item, tokens, i, { verb }));
   const strengths = (m.item.strength?.match(/\d+(?:\.\d+)?/g) ?? []).map(Number);
   let count: { used: number[]; amount: string } | null = null;
   const strength: number[] = [];
@@ -1521,17 +1522,17 @@ const typedBeside = (
   if (wantCount)
     for (const u of naming) {
       const links: number[] = [];
-      let k = u - 1 - nameNumbers(m.item, s.tokens, u, -1, open).length;
-      while (links.length < 2 && open(k) && COUNT_LINKS.has(s.tokens[k]!.w)) links.push(k--);
-      if (open(k) && !isRating(s.tokens, k)) counted(k, s.tokens[k]!.w, links);
+      let k = u - 1 - nameNumbers(m.item, tokens, u, -1, open).length;
+      while (links.length < 2 && open(k) && COUNT_LINKS.has(tokens[k]!.w)) links.push(k--);
+      if (open(k) && !isRating(tokens, k)) counted(k, tokens[k]!.w, links);
     }
-  for (const u of naming) strength.push(...nameNumbers(m.item, s.tokens, u, -1, open));
+  for (const u of naming) strength.push(...nameNumbers(m.item, tokens, u, -1, open));
   for (const u of naming) {
-    const inName = nameNumbers(m.item, s.tokens, u, 1, open);
+    const inName = nameNumbers(m.item, tokens, u, 1, open);
     strength.push(...inName);
     const k = u + 1 + inName.length;
-    if (!open(k) || NOT_SEVERITY_AFTER.test(s.tokens[k + 1]?.w ?? "")) continue;
-    const w = s.tokens[k]!.w;
+    if (!open(k) || NOT_SEVERITY_AFTER.test(tokens[k + 1]?.w ?? "")) continue;
+    const w = tokens[k]!.w;
     const times = /^[x×](\d+(?:\.\d+)?)$/.exec(w);
     if (times) {
       if (wantCount) counted(k, times[1]!, []);
@@ -1757,7 +1758,10 @@ const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
   const matches = page ? [page.match] : named;
   if (!matches.length) return [];
   const typed = matches.map((m) => ({
-    ...typedBeside(s, rest, m, { wantCount: !amountUsed.length, verb: !!status || forced }),
+    ...typedBeside(s.tokens, (k) => rest.includes(k) && !s.claimed.has(k), m, {
+      wantCount: !amountUsed.length,
+      verb: !!status || forced,
+    }),
     ...(page?.count ? { count: page.count } : {}),
   }));
   const typedUsed = (rank: number) => [...(typed[rank]!.count?.used ?? []), ...typed[rank]!.strength];
@@ -3833,24 +3837,49 @@ const addsToTime = (said: TimeSpec | null, more: TimeSpec) => {
 
 /**
  * Whether words count a medication beside its name ("gave 2 metformin",
- * "metformin x2"), which `typedBeside` makes the dose's amount: a count
- * before the name (a link like "of" between) or after it, not its saved strength.
+ * "metformin x2", "gave 10 lisinopril" at 10 mg), as `typedBeside` reads the
+ * dose's amount: a number after the name at its saved strength is no count.
  */
 const countsBeside = (tokens: readonly Token[], medicationId: string, context: QuickEntryContext) => {
-  const all = tokens.map((_, i) => i);
-  const match = matchMedications(context, tokens, all).find((m) => m.item.id === medicationId);
+  const time = findTime(tokens.map((t) => t.w));
+  const free = tokens.map((_, i) => i).filter((i) => !time?.used.has(i));
+  const match = matchMedications(context, tokens, free).find((m) => m.item.id === medicationId);
   if (!match) return false;
-  const strengths = (match.item.strength?.match(/\d+(?:\.\d+)?/g) ?? []).map(Number);
-  const counts = (k: number) => {
-    const w = tokens[k]?.w ?? "";
-    const value = countValue(/^[x×](\d+(?:\.\d+)?)$/.exec(w)?.[1] ?? w);
-    return !match.used.includes(k) && isCount(value) && !strengths.includes(value);
-  };
-  return match.used.some((u) => {
-    let k = u - 1;
-    while (k > u - 3 && COUNT_LINKS.has(tokens[k]?.w ?? "")) k--;
-    return counts(k) || counts(u + 1);
-  });
+  const open = (k: number) => free.includes(k);
+  return !!typedBeside(tokens, open, match, { wantCount: true, verb: saysDose(rawOf(tokens, free)) }).count;
+};
+
+/**
+ * A clock time (`clock`'s, in the recipient's zone) on the day of `day`,
+ * unless that is still ahead; else null.
+ */
+const onDayOf = (day: string, clock: string, context: QuickEntryContext) => {
+  const tz = context.timeZone;
+  const [hour, minute] = localTime(clock, tz).split(":").map(Number);
+  const at = wallTime(localDate(day, tz), hour!, minute!, tz);
+  return at.getTime() > context.now.getTime() + DEVICE_FUTURE_SKEW_MS ? null : at.toISOString();
+};
+
+/** Whether a time names no day of its own: a clock time or a part of the day ("6am", "in the evening"). */
+const dayless = (spec: TimeSpec | null | undefined) => !!spec && !("relativeMinutes" in spec) && !spec.day;
+
+/**
+ * When a dose is given once a detail's time with no day of its own (`time`,
+ * read as `joined`) joins it: on the day the dose was given, when that day
+ * came from before it ("gave metformin yesterday and lisinopril too, 6am" is
+ * yesterday at 6am), unless that is still ahead; else null, as joined.
+ */
+const onDoseDay = (
+  entry: ReadCandidate,
+  time: TimeSpec,
+  joined: string | null,
+  context: QuickEntryContext,
+) => {
+  const given = doseTimeOf(entry.part);
+  if (!given || !joined || !dayless(time)) return null;
+  // Its own words give the dose its day: the joined words read it as before.
+  if (doseTimeOf(parsePart(entry.part.text, context, entry.before).part) === given) return null;
+  return onDayOf(given, joined, context);
 };
 
 /**
@@ -3886,9 +3915,10 @@ const joinDoseDetail = (
   const joined = best(reread.part).actions[0];
   if (joined?.type !== "logDose" || joined.medicationId !== action.medicationId) return null;
   // A detail with no time keeps the dose's, which may be the one before's ("… and lisinopril too, 2 tablets").
-  const read = detail.time
-    ? reread
-    : { ...reread, part: retimed(reread.part, new Date(action.occurredAt), context) };
+  const at = detail.time
+    ? onDoseDay(entry, detail.time, doseTimeOf(reread.part), context)
+    : action.occurredAt;
+  const read = at ? { ...reread, part: retimed(reread.part, new Date(at), context) } : reread;
   // The dose's note is the one its own words make: the detail's other words ("pt", "it was") add none.
   const readings = read.part.readings.map((r) => {
     const a = r.actions[0];
@@ -4148,15 +4178,35 @@ const retimed = (part: QuickEntryPart, at: Date, context: QuickEntryContext, tex
 /**
  * A sentence's parts with those that only add a dose to the one before it
  * in its hard chunk, saying it's the same again ("Lisinopril too.", "Also
- * the donepezil."), leading it and saying neither a
- * dose verb nor a time of their own, given when that dose was (`at`).
+ * the donepezil."), leading it and saying neither a dose verb (but in a
+ * detail joined after a comma: "Lisinopril too, she took it") nor a day of
+ * their own, given when that dose was (`at`): at their own clock time on its
+ * day when they say one ("Lisinopril too, 6am"), unless that is still ahead.
  */
 const carryTime = (parts: readonly QuickEntryPart[], at: string, context: QuickEntryContext) => {
-  const adds = (p: QuickEntryPart) =>
-    best(p).actions[0]?.type === "logDose" && !saysDose(p.text) && !saysTime(p.text);
+  const timeIn = (text: string) => findTime(tokenize(text).map((t) => t.w))?.spec ?? null;
+  // Its own words, then the details that joined it after commas ("Lisinopril too, 6am, she took it").
+  const adds = (p: QuickEntryPart) => {
+    const [own = "", ...details] = p.text.split(",");
+    const detailsAdd = details.every((d) => {
+      const detail = doseDetailOf(d);
+      return detail && (!detail.time || dayless(detail.time));
+    });
+    return (
+      best(p).actions[0]?.type === "logDose" &&
+      !saysDose(own) &&
+      (!saysTime(own) || dayless(timeIn(own))) &&
+      detailsAdd
+    );
+  };
   const lead = parts.findIndex((p) => !adds(p));
   const count = lead < 0 ? parts.length : lead;
-  return parts.map((p, i) => (i < count ? retimed(p, new Date(at), context) : p));
+  // A clock time of its own ("Lisinopril too, 6am") is on the day carried.
+  const when = (p: QuickEntryPart) => (saysTime(p.text) ? onDayOf(at, doseTimeOf(p)!, context) : at);
+  return parts.map((p, i) => {
+    const day = i < count ? when(p) : null;
+    return day ? retimed(p, new Date(day), context) : p;
+  });
 };
 
 /**
