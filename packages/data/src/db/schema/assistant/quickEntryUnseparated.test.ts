@@ -504,6 +504,25 @@ describe("two dictated things with nothing between them", () => {
     });
   });
 
+  // Words that say a dose went down without a giving verb finish it too: the
+  // verb after opens the next dose, as it does after "and".
+  test.each([
+    ["mom had metformin", "refused lisinopril"],
+    ["had her metformin", "declined lisinopril"],
+    ["got metformin", "held lisinopril"],
+    ["metformin is in", "refused lisinopril"],
+    ["metformin went in", "refused lisinopril"],
+  ])("%s %s reads as it does with and between", (done, next) => {
+    const doses = (line: string) =>
+      parse(line).flatMap((p) => (p.readings[0]!.kind === "dose" ? [action(p.readings[0]!)] : []));
+    const separated = doses(`${done} and ${next}`);
+    expect(separated.at(-1)).toMatchObject({
+      medicationId: LIS,
+      status: next.startsWith("held") ? "skipped" : "refused",
+    });
+    expect(doses(`${done} ${next}`)).toEqual(separated);
+  });
+
   test("a said-after verb with no medication after it stays with the finished dose", () => {
     const doses = parse("gave metformin skipped Nausea").filter((p) => p.readings[0]!.kind !== "symptom");
     expect(doses.map((p) => p.text)).toEqual(["gave metformin skipped"]);

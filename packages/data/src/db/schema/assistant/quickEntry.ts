@@ -3359,10 +3359,17 @@ const doseAnchors = (tokens: readonly Token[], context: QuickEntryContext) => {
     }
     return undefined;
   };
-  /** Names a verb before them already took: "gave metformin". */
+  /** Names a verb before them already took, or a word saying a dose went down: "gave metformin", "had metformin". */
   const owned = new Set<number>();
   for (let i = 0; i < tokens.length; i++) {
     const w = tokens[i]!.w;
+    // "I've got" holds, not gives: "that's what I've got Metformin was given".
+    if (GIVEN_WORDS.has(w) && !(w === "got" && /^(have|has)$|['’]ve$/.test(word(i - 1)))) {
+      // Only past whose it is or an amount: "had her metformin", not "got it the metformin".
+      let name = i + 1;
+      while (name <= i + 4 && !isName(name) && (ownerWord(name) || amountWord(name))) name++;
+      if (isName(name)) owned.add(name);
+    }
     const forward =
       Object.hasOwn(DOSE_VERBS, w) || REFUSING.has(withoutApostrophe(w)) ? nameAfter(i) : undefined;
     if (SAID_AFTER.has(w)) {
