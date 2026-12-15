@@ -337,6 +337,24 @@ describe("a rated symptom after another log split", () => {
     expect(second!.slice(0, 2)).toEqual([name, severity]);
   });
 
+  test.each(["took metformin Nausea not gone", "took metformin Nausea not resolved"])(
+    "%s names only the symptom",
+    (line) => {
+      const parts = parse(line);
+      expect(parts.map((p) => p.readings[0]!.kind)).toEqual(["dose", "symptom"]);
+      expect(action(parts[1]!.readings[0]!)).toMatchObject({ type: "logSymptom", name: "Nausea" });
+    },
+  );
+
+  // The negation turns round the passing, not the dose after it.
+  test("pain 6 not resolved gave metformin logs the pain and a plain dose", () => {
+    const parts = parse("pain 6 not resolved gave metformin");
+    expect(parts.map((p) => action(p.readings[0]!))).toMatchObject([
+      { type: "logSymptom", name: "Pain", severity: 6 },
+      { type: "logDose", medicationId: MET, status: "given", note: null },
+    ]);
+  });
+
   // The words before the symptom must read as their log, whole: a note, a
   // time, a negation or a plan there keeps the symptom with them.
   test.each([

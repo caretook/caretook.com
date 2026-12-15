@@ -326,6 +326,20 @@ const NEGATING = new Set([
 const withoutApostrophe = (w: string) => w.replace(/['’]/g, "");
 const isNegating = (w: string) => NEGATING.has(withoutApostrophe(w));
 
+/** Words saying a symptom passed, which a negation just before turns round: "not resolved", "hasn't subsided". */
+const PASSED = new Set(["gone", "resolved", "subsided", "cleared"]);
+
+/**
+ * Whether the negating word at `k` (`word` reads by place) turns round a
+ * symptom's passing one or two words on, so it says nothing of what follows:
+ * "not resolved", "hasn't subsided", "not yet gone"; not "no" ("no pain
+ * resolved"), nor a passing that leads on ("not cleared to take").
+ */
+const negatesPassing = (word: (k: number) => string, k: number) =>
+  word(k) !== "no" &&
+  isNegating(word(k)) &&
+  [1, 2].some((d) => PASSED.has(word(k + d)) && !["to", "for"].includes(word(k + d + 1)));
+
 /** Helpers around a negating word that belong to it, not to a dose's note: "did not", "forgot to". */
 const NEGATION_LEADS = new Set([
   "did",
@@ -346,7 +360,8 @@ const NEGATION_LINKS = new Set(["to", "be", "been", "being", "was", "get", "able
 /**
  * The negating word that decides for the verb at `verb`: the nearest within
  * three words before it, not counting the words in `names` (a medication's
- * name can be long). A negating word after the verb is ordinary text.
+ * name can be long), nor one turning round a passing before the verb ("pain
+ * 6 not resolved gave metformin"). A negating word after the verb is ordinary text.
  */
 const negationBefore = (
   tokens: readonly Token[],
@@ -357,7 +372,9 @@ const negationBefore = (
   free
     .filter((i) => i < verb && !names.has(i))
     .slice(-3)
-    .filter((i) => isNegating(tokens[i]!.w))
+    .filter(
+      (i) => isNegating(tokens[i]!.w) && !negatesPassing((k) => (k < verb ? (tokens[k]?.w ?? "") : ""), i),
+    )
     .at(-1);
 
 /** The words a negated verb claims: the negating word, its helpers and the verb. */
@@ -2176,7 +2193,34 @@ const symptomReadings = (s: PartState, forced: boolean): QuickEntryReading[] => 
   const word = hasSymptomWord(s.tokens, idx);
   if (!word && !forced) return [];
   const short = idx.length <= 5;
+  // Its passing negated is said of it, not its name: "Nausea not gone".
+  const tail = passingNegatedAt(s.tokens, idx);
+  if (tail > 0 && meaningful(s.tokens, idx.slice(0, tail)))
+    return [
+      make(
+        rawOf(s.tokens, idx.slice(0, tail)),
+        null,
+        rawOf(s.tokens, idx.slice(tail)),
+        forced ? 1 : short ? 0.6 : 0.3,
+      ),
+    ];
   return [make(rawOf(s.tokens, idx), null, null, forced ? 1 : short ? 0.6 : 0.3)];
+};
+
+/**
+ * Where a symptom's words turn to its passing negated, with the helpers just
+ * before ("Nausea not gone", "Nausea has not resolved", "Nausea still not
+ * cleared"): the place in `idx` past its first word, else -1.
+ */
+const passingNegatedAt = (tokens: readonly Token[], idx: readonly number[]) => {
+  const word = (k: number) => (k < idx.length ? (tokens[idx[k]!]?.w ?? "") : "");
+  for (let k = 1; k < idx.length; k++) {
+    if (!negatesPassing(word, k)) continue;
+    let from = k;
+    while (from > 1 && (word(from - 1) === "still" || NEGATION_LEADS.has(word(from - 1)))) from--;
+    return from;
+  }
+  return -1;
 };
 
 /** Words that never start an event's title. */
@@ -3628,8 +3672,6 @@ const ABSENT_WORDS = new Set(["without", "minus", "sans", "free", "deny", "denie
 const DENYING_AFTER = new Set([
   ...["none", "denied", "denies", "absent", "gone", "resolved", "subsided", "cleared"],
 ]);
-/** Words saying a symptom passed, which a negation just before turns round: "not resolved", "hasn't subsided". */
-const PASSED = new Set(["gone", "resolved", "subsided", "cleared"]);
 /** Words that, after a negation, say a symptom wasn't had: "did not occur", "not present". */
 const NOT_HAD = new Set([
   ...[
