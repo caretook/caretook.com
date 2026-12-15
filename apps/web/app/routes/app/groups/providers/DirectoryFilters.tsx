@@ -77,6 +77,7 @@ export function DirectoryFilterRow({
   return (
     <SearchFilterBar
       searchLabel={t("directory.search")}
+      placeholder={t("directory.placeholder")}
       value={value}
       urlQuery={urlQuery}
       onChange={onChange}

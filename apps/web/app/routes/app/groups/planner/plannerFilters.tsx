@@ -46,14 +46,16 @@ export type PlannerAuthor = {
 /** What every Planner tab's bar takes from its route: the box's text and its URL. */
 type BarText = { value: string; urlQuery: string; onChange: (value: string) => void };
 
-/** A Planner tab's bar: the search box (its label, the route's text, `withQuery`) and the tab's sheet. */
+/** A Planner tab's bar: the search box (its label, the tab's placeholder, the route's text, `withQuery`) and the tab's sheet. */
 const barOf = (
+  tab: "upcoming" | "past" | "tags",
   text: BarText,
   withQuery: SearchFilterBarProps["withQuery"],
   sheet: ListFilterSheet,
   words: Words,
 ): SearchFilterBarProps => ({
   searchLabel: words.of(planner)("filters.search"),
+  placeholder: words.of(planner)(`filters.placeholder.${tab}`),
   ...text,
   withQuery,
   sheet,
@@ -106,6 +108,7 @@ export const upcomingFilterBar = (
   words: Words = activeWords(),
 ): SearchFilterBarProps =>
   barOf(
+    "upcoming",
     text,
     setQuery,
     {
@@ -141,6 +144,7 @@ export const pastFilterBar = (
   const choices = [...members, ...authors.filter((a) => !members.some((m) => m.userId === a.userId))];
   const idOf = (m: PlannerAuthor) => m.userId.toLowerCase();
   return barOf(
+    "past",
     text,
     setQuery,
     {
@@ -182,6 +186,7 @@ export const tagsFilterBar = (
   words: Words = activeWords(),
 ): SearchFilterBarProps =>
   barOf(
+    "tags",
     text,
     setTagsTabQuery,
     {

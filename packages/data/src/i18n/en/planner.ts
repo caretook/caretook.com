@@ -117,6 +117,12 @@ export const planner = defineNamespace("planner", {
   list: { upcoming: "Upcoming", past: "Past events" },
   filters: {
     search: "Search the Planner",
+    // Each tab's search box placeholder.
+    placeholder: {
+      upcoming: "Type to search upcoming",
+      past: "Type to search past events",
+      tags: "Type to search tags",
+    },
     upcoming: "Filter the Planner",
     past: "Filter past events",
     tags: "Filter tags",

@@ -110,7 +110,7 @@ export { navLinkClass } from "./styles";
 // The chosen colors' classes and the icons' glyphs.
 export { avatarColorClass, avatarIconGlyph } from "./avatarLook";
 // Every list page's search and filter bar.
-export { SEARCH_PLACEHOLDER, SearchFilterBar } from "./SearchFilterBar";
+export { SearchFilterBar } from "./SearchFilterBar";
 export type { SearchFilterBarProps } from "./SearchFilterBar";
 // The shared toast queue (B-669); the region mounts once in the /app layout.
 export { ToastRegion } from "./Toast";
