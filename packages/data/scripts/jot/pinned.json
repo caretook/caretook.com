@@ -25,6 +25,11 @@
   { "phrases": ["dd-069", "sd-088"], "separators": [" "], "sorted": { "as": "bug", "item": "B-2230" } },
   { "phrases": ["dd-072", "dd-068"], "separators": [" "], "sorted": { "as": "bug", "item": "B-2230" } },
   { "phrases": ["dd-054", "dd-306"], "separators": [" "], "sorted": { "as": "bug", "item": "B-2230" } },
+  {
+    "phrases": ["dt-100", "dt-016", "dt-300"],
+    "separators": [". ", ". "],
+    "sorted": { "as": "bug", "item": "B-2228" }
+  },
   { "phrases": ["sd-284", "dd-002"], "separators": [" "], "sorted": { "as": "bug", "item": "B-2230" } },
   { "phrases": ["sd-095", "sd-089"], "separators": [" "], "sorted": { "as": "bug", "item": "B-2230" } },
   { "phrases": ["sd-209", "sd-199"], "separators": [" "], "sorted": { "as": "bug", "item": "B-2230" } },

@@ -315,6 +315,9 @@ const NEGATING = new Set([
   "hadnt",
   "wouldnt",
   "wont",
+  "nobody",
+  "nobodys",
+  "noone",
 ]);
 const withoutApostrophe = (w: string) => w.replace(/['’]/g, "");
 const isNegating = (w: string) => NEGATING.has(withoutApostrophe(w));
@@ -925,6 +928,47 @@ const brandWords = (med: QuickEntryMedication) =>
     ),
   );
 
+/**
+ * Everyday words that begin or nearly spell a medication's name ("done" and
+ * donepezil, "can" and candesartan): they name one only when they are its
+ * whole name word, never as a prefix or a near miss. A short form people type
+ * for a name ("met" for metformin) isn't one.
+ */
+const EVERYDAY_WORDS = new Set([
+  "and",
+  "ate",
+  "bus",
+  "can",
+  "car",
+  "card",
+  "cart",
+  "dig",
+  "don",
+  "done",
+  "fin",
+  "flu",
+  "fun",
+  "fur",
+  "lack",
+  "last",
+  "late",
+  "later",
+  "lip",
+  "list",
+  "lit",
+  "lose",
+  "pan",
+  "plan",
+  "pot",
+  "pro",
+  "ram",
+  "ran",
+  "sit",
+  "ten",
+  "time",
+  "war",
+]);
+
 /** How well `tokens` (by index) name a medication: 1 exact, 0.9 a prefix … 0.8 a brand word, 0.7 a near miss, 0 none. */
 const matchMedication = (
   med: QuickEntryMedication,
@@ -943,6 +987,7 @@ const matchMedication = (
     if (t.length < 3 || /^\d/.test(t)) continue;
     let score = 0;
     if (nameWords.includes(t)) score = nameWords[0] === t ? 1 : 0.95;
+    else if (EVERYDAY_WORDS.has(t) && !otherWords.has(t)) score = 0;
     else if (nameWords[0]!.startsWith(t)) score = 0.9;
     else if (nameWords.some((n) => n.startsWith(t))) score = 0.85;
     else if (t.length >= 4 && otherWords.has(t)) score = 0.8;
@@ -1442,12 +1487,55 @@ const pageDose = (
 /** A dose in an opening clause: below the note reading, one tap away. */
 const CLAUSE_DOSE = 0.3;
 
+/** Words before "to give" that make it something meant, not done: "was going to give", "meant to give". */
+const INTENT_LEADS = new Set([
+  "going",
+  "meant",
+  "supposed",
+  "planned",
+  "planning",
+  "intended",
+  "tried",
+  "trying",
+  "wanted",
+]);
+/** Words that say the same without "to": "gonna give". */
+const INTENT_WORDS = new Set(["gonna", "wanna"]);
+/** Words that say a dose went down only after its name alone: "metformin done", not "metformin refill done". */
+const DONE_WORDS = new Set(["done"]);
+/** Who a dose was given to that isn't the person cared for: "she gave me…", "gave us…". */
+const GIVEN_TO_WRITER = new Set(["me", "us"]);
+
+/**
+ * Whether a giving verb at `verb` doesn't say the dose went down: meant but
+ * not done ("was going to give", "gonna give"), given to the writer ("she
+ * gave me grief over…"), or a "no" between it and the medication ("gave a
+ * firm no on…", "gave no…").
+ */
+const notGiving = (
+  tokens: readonly Token[],
+  free: readonly number[],
+  verb: number,
+  names: ReadonlySet<number>,
+) => {
+  const before = tokens[verb - 1]?.w ?? "";
+  if (INTENT_WORDS.has(before) || (before === "to" && INTENT_LEADS.has(tokens[verb - 2]?.w ?? "")))
+    return true;
+  if (GIVEN_TO_WRITER.has(tokens[verb + 1]?.w ?? "")) return true;
+  const name = free.find((i) => i > verb && names.has(i));
+  return name !== undefined && free.some((i) => i > verb && i < name && isNegating(tokens[i]!.w));
+};
+
 const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
   let status: DoseStatus | null = null;
   let negated = false;
   const verbUsed: number[] = [];
   // "no pain gave tylenol": words about something else, kept for the note and never read as a name.
   let otherPhrase: number[] = [];
+  // A giving verb that doesn't say the dose went down: without another verb, the part stays a note.
+  let unclear = false;
+  // "metformin done": the dose was given only when its name is all else the part says.
+  let doneOnly = false;
   const nameWords = new Set(
     matchMedications(
       s.context,
@@ -1471,7 +1559,18 @@ const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
         break;
       }
     }
+    if (DONE_WORDS.has(w) && i === s.free.at(-1)) {
+      if (negationBefore(s.tokens, s.free, i, nameWords) !== undefined) return [];
+      status = "given";
+      doneOnly = true;
+      verbUsed.push(i);
+      break;
+    }
     if (w in DOSE_VERBS) {
+      if (DOSE_VERBS[w] === "given" && notGiving(s.tokens, s.free, i, nameWords)) {
+        unclear = true;
+        continue;
+      }
       const negation = negationBefore(s.tokens, s.free, i, nameWords);
       otherPhrase =
         (negation !== undefined &&
@@ -1491,6 +1590,7 @@ const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
       break;
     }
   }
+  if (unclear && !status) return [];
   // "gave tylenol and not metoprolol": the negating word opens a part with no verb.
   const opener = s.free[0];
   const carriedNegation = !status && opener !== undefined && isNegating(s.tokens[opener]!.w);
@@ -1516,6 +1616,7 @@ const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
   if (!status && !forced && !sureName) return [];
   // A line that is only a medication's name (and maybe an amount) is a dose too.
   const nameOnly = sureName && nameIdx.every((i) => matches[0]!.used.includes(i) || typedUsed(0).includes(i));
+  if (doneOnly && !nameOnly) return [];
   // Only a carried "given" can be negated, and only over a bare name ("no lisinopril side effects" is a note).
   if (carriedNegation && (!nameOnly || (s.previousDose ?? (forced ? "given" : null)) !== "given")) return [];
   const inherited = carriedNegation ? "skipped" : (status ?? s.previousDose);
