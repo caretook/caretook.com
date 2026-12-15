@@ -62,7 +62,7 @@ export function DaySummaryLine({ summary }: { summary: DaySummary | undefined })
   if (!summary || !parts?.length) return null;
 
   return (
-    <div className="pt-0.5" data-day-summary>
+    <div className="pt-2" data-day-summary>
       <button
         type="button"
         className="text-muted hover:text-base-content motion-colors flex w-full min-w-0 cursor-pointer items-center gap-1 rounded text-left text-sm"

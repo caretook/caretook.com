@@ -67,10 +67,10 @@ const open = (todoId: string, role: GroupRole = "caretaker", fixtures = world())
   renderWithDevice({ route: ROUTES, url: pageOf(todoId), role, fixtures });
 
 const heading = (name: string) => page.getByRole("heading", { name, level: 1 });
-const band = () => page.getByRole("region", { name: "Subtasks" });
+const band = () => page.getByRole("region", { name: "Steps" });
 const tree = () => band().getByCss("[data-todo-tree]");
 const rowOf = (todoId: string) => getByCss(`[data-todo="${todoId}"]`);
-const ADD = () => page.getByRole("button", { name: "Add subtask", exact: true });
+const ADD = () => page.getByRole("button", { name: "Add step", exact: true });
 const PROGRESS = () => getByCss("[data-subtask-progress]");
 afterEach(() => clearTodoUndo());
 
@@ -89,11 +89,11 @@ describe("the Subtasks band", () => {
     // The shared quick add, in its full form.
     await expect.element(band().getByCss('[data-todo-quick-add="full"]')).toBeInTheDocument();
 
-    await userEvent.fill(page.getByRole("textbox", { name: "New subtask" }), "Book the van");
+    await userEvent.fill(page.getByRole("textbox", { name: "New step" }), "Book the van");
     await userEvent.click(ADD());
     await expect.element(tree().getByRole("link", { name: "Book the van" })).toBeInTheDocument();
     await expect.element(PROGRESS()).toHaveTextContent("0 of 3 done");
-    await expect.element(page.getByRole("textbox", { name: "New subtask" })).toHaveValue("");
+    await expect.element(page.getByRole("textbox", { name: "New step" })).toHaveValue("");
     const [top] = await device.query<{ parent_id: string }>("SELECT parent_id FROM todo WHERE title = ?", [
       "Book the van",
     ]);
@@ -101,8 +101,8 @@ describe("the Subtasks band", () => {
 
     // A child's row adds a grandchild from its ⋯ (a grandchild's ⋯ offers none: the deepest level).
     await userEvent.click(page.getByRole("button", { name: "Actions for Pack the kitchen", exact: true }));
-    await userEvent.click(page.getByRole("menuitem", { name: "Add subtask" }));
-    const field = rowOf(PACK.id).getByRole("textbox", { name: "New subtask" });
+    await userEvent.click(page.getByRole("menuitem", { name: "Add step" }));
+    const field = rowOf(PACK.id).getByRole("textbox", { name: "New step" });
     await expect.element(field).toHaveFocus();
     await userEvent.fill(field, "Wrap the plates");
     await userEvent.keyboard("{Enter}");
@@ -347,7 +347,7 @@ describe("deleting a parent", () => {
   test("the toast names every subtask that went with it", async () => {
     await openParty(PARTY.id);
     // Its two subtasks and the invites' three.
-    await deleteFromPage("Plan the party", "Deleted: Plan the party and 5 subtasks");
+    await deleteFromPage("Plan the party", "Deleted: Plan the party and 5 steps");
   });
 
   test("a todo with no subtasks names none", async () => {

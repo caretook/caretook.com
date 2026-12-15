@@ -181,7 +181,7 @@ describe("the todo list", () => {
     await openFilters();
     for (const [title, labels] of [
       ["Assigned to", [todoWho.mine, todoWho.unassigned]],
-      ["Subtasks", ["On their own"]],
+      ["Steps", ["On their own"]],
     ] as const) {
       const list = sheet().getByRole("list", { name: title });
       await expect.element(list).toBeVisible();
@@ -332,7 +332,7 @@ describe("the todo list", () => {
       await openFilters();
       await expect.poll(() => offered("Tag")).toBeNull();
       expect(offered("Assigned to")).toEqual([todoWho.mine, todoWho.unassigned]);
-      expect(offered("Subtasks")).toEqual(["On their own"]);
+      expect(offered("Steps")).toEqual(["On their own"]);
     });
   });
 

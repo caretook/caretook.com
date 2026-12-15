@@ -9,8 +9,8 @@ export const tallyText = defineNamespace("tallyText", {
     open_one: "{{count}} todo",
     open_other: "{{count}} todos",
     deleted: "Deleted: {{title}}",
-    deletedWith_one: "Deleted: {{title}} and {{count}} subtask",
-    deletedWith_other: "Deleted: {{title}} and {{count}} subtasks",
+    deletedWith_one: "Deleted: {{title}} and {{count}} step",
+    deletedWith_other: "Deleted: {{title}} and {{count}} steps",
   },
   entry: { choice: "{{kind}} · {{day}}" },
   tag: {
