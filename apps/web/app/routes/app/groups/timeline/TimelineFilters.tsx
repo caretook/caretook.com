@@ -31,7 +31,7 @@ type NamedTag = { id: string; name: string; color?: string | null };
 
 /**
  * The filter row, in the list pages' order (`SearchFilterBar`): the search
- * field ("Type to search", always open, filling the room), the icon-only
+ * field ("Type to search timeline", always open, filling the room), the icon-only
  * Filter button (its badge the sections with a choice on, `sectionsOn`;
  * named "Filter" or "Filter, N on"), which opens the shared `FilterSheet`
  * (`TimelineFilterSheet`), the date button (`TimelineDayPicker`), then the
@@ -127,7 +127,7 @@ export function FilterChips({
     type: "search",
     autoComplete: "off",
     enterKeyHint: "search",
-    placeholder: tCommon("kit.typeToSearch"),
+    placeholder: t("search.placeholder"),
     value: field.value,
     onChange: (e: ChangeEvent<HTMLInputElement>) => field.change(e.currentTarget.value),
     onBlur: field.used,

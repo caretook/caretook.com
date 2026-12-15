@@ -693,8 +693,33 @@ describe("a skipped or refused dose carries only where the words say so", () => 
     ["Gave lisinopril. She didn't say no to metformin and never took it", [LIS, "given"], [MET, "skipped"]],
     ["d: metformin, she said no", [MET, "refused"]],
     ["Gave lisinopril and metformin, she said no", [LIS, "given"], [MET, "refused"]],
+    // A turn against it ("but", "though") between the name and its refusal still refuses it.
+    ["Gave lisinopril, metformin but she said no", [LIS, "given"], [MET, "refused"]],
+    ["Gave lisinopril, metformin but then she said no", [LIS, "given"], [MET, "refused"]],
+    ["Gave lisinopril, metformin though she said no", [LIS, "given"], [MET, "refused"]],
+    ["Gave lisinopril, metformin, she said no though", [LIS, "given"], [MET, "refused"]],
+    ["Gave lisinopril, metformin but she didn't want it", [LIS, "given"], [MET, "refused"]],
+    ["Gave lisinopril, metformin but then she declined", [LIS, "given"], [MET, "refused"]],
+    // Not a refusal of something else, nor one said not to happen.
+    ["Gave lisinopril, metformin but the walk she said no to", [LIS, "given"], [MET, "given"]],
+    ["Gave lisinopril, metformin but she didn't say no", [LIS, "given"], [MET, "given"]],
+    // A giving said after the refusal that isn't of the dose leaves it unsaid, never given.
+    ["Metformin she said no, the walk was given"],
+    ["Metformin but she said no, the walk was given"],
     ["d: metformin, didn't want it", [MET, "refused"]],
     ["d: she didn't take it, the metformin", [MET, "refused"]],
+    // Or a dose with its own giving words, taken back after it: one dose, refused.
+    ["Gave lisinopril, she said no, metformin", [LIS, "refused"], [MET, "given"]],
+    // A later refusal of a dose already given puts it right, on its day; another day's is a dose of its own.
+    ["Gave metformin and lisinopril. She said no to the lisinopril", [MET, "given"], [LIS, "refused"]],
+    [
+      "Gave metformin and lisinopril yesterday. She refused the lisinopril",
+      [MET, "given"],
+      [LIS, "given"],
+      [LIS, "refused"],
+    ],
+    // So is one naming a dose of its own ("second dose"): only a plain refusal of the medication puts it right.
+    ["Gave metformin at 6am. Refused second dose of metformin.", [MET, "given"], [MET, "refused"]],
     // One with its own words for given keeps them.
     ["She refused lunch, gave metformin", [MET, "given"]],
     ["Gave metformin. So no lisinopril for Mom", [MET, "given"]],
@@ -1051,5 +1076,171 @@ describe("a brand name beside another medication", () => {
   ])("%s", (line, expected) => {
     expect(doses(line)).toEqual(expected);
     expect(doses(line.replace(/tylenol/i, "acetaminophen"))).toEqual(expected);
+  });
+});
+
+describe("a sentence saying a dose was never got", () => {
+  // It says no to its own medication, not to the doses before it: each keeps its own status.
+  const doses = (line: string) =>
+    parse(line).map((p) => {
+      const a = action(p.readings[0]!);
+      return a.type === "logDose" ? [a.medicationId, a.status] : [p.readings[0]!.kind];
+    });
+  test.each([
+    [
+      "Gave metformin. Never got lisinopril",
+      [
+        [MET, "given"],
+        [LIS, "skipped"],
+      ],
+    ],
+    [
+      "Metformin given. Didn't get lisinopril.",
+      [
+        [MET, "given"],
+        [LIS, "skipped"],
+      ],
+    ],
+    [
+      "Gave metformin and acetaminophen! Never got lisinopril",
+      [
+        [MET, "given"],
+        [APAP, "given"],
+        [LIS, "skipped"],
+      ],
+    ],
+    ["Gave metformin. Never got tylenol", [[MET, "given"], ["note"]]],
+  ])("%s", (line, expected) => {
+    expect(doses(line)).toEqual(expected);
+  });
+});
+
+describe("a refusal and a given said of one dose settle by what was said last", () => {
+  /** Each part's kind, with a dose's medication and status. */
+  const entries = (line: string) =>
+    parse(line).map((p) => {
+      const a = action(p.readings[0]!);
+      return a.type === "logDose" ? [a.medicationId, a.status] : [p.readings[0]!.kind];
+    });
+
+  test.each([
+    // A refusal taken back later in the line, whichever its words, in one piece or past "and" or a comma.
+    ["she refused metformin but took it later", [[MET, "given"]]],
+    ["she declined metformin but took it later", [[MET, "given"]]],
+    ["she wouldn't take metformin but took it later", [[MET, "given"]]],
+    ["she said no to metformin and it was given later", [[MET, "given"]]],
+    ["she refused metformin and it was given later", [[MET, "given"]]],
+    ["she refused the metformin, then took it", [[MET, "given"]]],
+    ["lisinopril, she said no but took it", [[LIS, "given"]]],
+    ["she said no but took it, lisinopril", [[LIS, "given"]]],
+    // A reason for the refusal doesn't stop a giving said after it.
+    ["She said no to metformin because of nausea but took it later", [[MET, "given"]]],
+    ["refused metformin due to nausea but took it later", [[MET, "given"]]],
+    ["declined metformin since she felt sick, then took it", [[MET, "given"]]],
+    // A passive giving, with helpers and when between: "it has been given", "it was eventually given".
+    ["She said no to metformin but it has been given", [[MET, "given"]]],
+    ["She said no to metformin but it was eventually given", [[MET, "given"]]],
+    ["She said no to metformin but it has now been given", [[MET, "given"]]],
+    ["she declined metformin but it was finally given", [[MET, "given"]]],
+    // A giving inside a reason or condition, taken elsewhere or not yet done gives nothing.
+    ["held metformin because it was given late", [[MET, "skipped"]]],
+    ["refused metformin but took it back to the pharmacy", [[MET, "refused"]]],
+    ["refused metformin, try to give it later", [[MET, "refused"], ["note"]]],
+    // A giving said as when, before the hold or refusal, never takes it back.
+    ["Held metformin after it was given at 6am", [[MET, "skipped"]]],
+    ["held metformin once it was given", [[MET, "skipped"]]],
+    ["held metformin when it was given", [[MET, "skipped"]]],
+    ["held metformin following it being given", [[MET, "skipped"]]],
+    ["held metformin before it was given", [[MET, "skipped"]]],
+    ["skipped metformin after it was given at 6am", [[MET, "skipped"]]],
+    ["refused metformin after it was given", [[MET, "refused"]]],
+    ["she said no to metformin when it was given", [[MET, "refused"]]],
+    ["she refused metformin once it was given", [[MET, "refused"]]],
+    ["refused metformin once given", [[MET, "refused"]]],
+    ["held metformin after she took it at 6am", [[MET, "skipped"]]],
+    ["held metformin after the dose was given", [[MET, "skipped"]]],
+    ["held metformin when mom gave it", [[MET, "skipped"]]],
+    ["held metformin after she said she took it", [[MET, "skipped"]]],
+    // A time said before a giving of its own still takes back.
+    ["she said no to metformin but after lunch she took it", [[MET, "given"]]],
+    ["she said no to metformin but after lunch took it", [[MET, "given"]]],
+    ["she refused metformin but after dinner it was given", [[MET, "given"]]],
+    ["she said no to metformin but after a while she took it", [[MET, "given"]]],
+    ["she said no to metformin but when she woke up she took it", [[MET, "given"]]],
+    ["held metformin but took it after lunch", [[MET, "given"]]],
+    // Still refused when the giving is negated.
+    ["she refused metformin and it was not given", [[MET, "refused"], ["note"]]],
+    ["She said no to metformin but it has never been given", [[MET, "refused"]]],
+    ["She said no to metformin but it has not been given", [[MET, "refused"]]],
+    ["She said no to metformin but it was eventually not given", [[MET, "refused"]]],
+    ["She said no to metformin but it should have been given", [[MET, "refused"]]],
+    ["She said no to metformin but it was supposed to be given", [[MET, "refused"]]],
+    ["She said no to metformin but it was eventually given back", [[MET, "refused"]]],
+    // "did take it" takes back; a plan, a question or a negation doesn't.
+    ["She said no to metformin but she did take it", [[MET, "given"]]],
+    ["she refused metformin but did take it", [[MET, "given"]]],
+    ["she said no to metformin but she did eventually take it", [[MET, "given"]]],
+    ["she said no to metformin but I did give it", [[MET, "given"]]],
+    ["she said no to metformin but she will take it", [[MET, "refused"]]],
+    ["she said no to metformin but she should take it", [[MET, "refused"]]],
+    ["she said no to metformin but she might take it", [[MET, "refused"]]],
+    ["she said no to metformin but she didn't take it", [[MET, "refused"]]],
+    ["she said no to metformin but she did not take it", [[MET, "refused"]]],
+    ["she said no to metformin but did she take it", [[MET, "refused"]]],
+    ["she refused metformin but did take it back", [[MET, "refused"]]],
+    // A giving said as maybe, ought or hoped, in its own clause, takes back nothing.
+    ["Refused metformin but she might have taken it", [[MET, "refused"]]],
+    ["Refused metformin but she should have taken it", [[MET, "refused"]]],
+    ["Refused metformin but she should've taken it", [[MET, "refused"]]],
+    ["She held metformin but she may have taken it", [[MET, "skipped"]]],
+    ["Declined metformin but she could have taken it", [[MET, "refused"]]],
+    ["She said no to metformin but she must have taken it", [[MET, "refused"]]],
+    ["Refused metformin but she ought to have taken it", [[MET, "refused"]]],
+    ["Refused metformin but hopefully she took it", [[MET, "refused"]]],
+    ["Refused metformin but I hope she took it", [[MET, "refused"]]],
+    ["Declined metformin but maybe it was given", [[MET, "refused"]]],
+    ["She held metformin but she probably took it", [[MET, "skipped"]]],
+    ["She said no to metformin but perhaps she took it", [[MET, "refused"]]],
+    ["Refused metformin but possibly it was given", [[MET, "refused"]]],
+    // One said in an earlier clause doesn't stop a giving of its own.
+    ["She refused metformin maybe because of nausea but took it later", [[MET, "given"]]],
+    // A giving after one medication's refusal takes back no other's said before it.
+    ["lisinopril refused she said no to metformin but took it later", [[LIS, "refused"]]],
+    ["skipped lisinopril she said no to metformin but took it later", [[LIS, "skipped"]]],
+    ["refused lisinopril she said no to metformin but took it later", [[LIS, "refused"]]],
+    ["lisinopril skipped she said no to metformin but took it later", [[LIS, "skipped"]]],
+    ["declined lisinopril she said no to metformin but took it later", [[LIS, "refused"]]],
+    ["lisinopril refused she said no to metformin but then took it", [[LIS, "refused"], ["note"]]],
+    ["lisinopril refused she said no to metformin because of nausea but took it later", [[LIS, "refused"]]],
+    ["lisinopril she said no to metformin but took it later", [[LIS, "refused"]]],
+    ["lisinopril she didn't want metformin but took it later", [[LIS, "refused"]]],
+    ["lisinopril refused metformin but took it later", [[LIS, "refused"]]],
+    ["lisinopril refused she said no to metformin but it has been given", [[LIS, "refused"]]],
+    // Its own refusal said again still takes back.
+    ["metformin refused she said no to metformin but took it later", [[MET, "given"]]],
+    // A dose given before the refusal stays given.
+    ["gave lisinopril she said no to metformin but took it later", [[LIS, "given"]]],
+    [
+      "lisinopril refused she declined metformin but took it later",
+      [
+        [LIS, "refused"],
+        [MET, "given"],
+      ],
+    ],
+    // A refusal after the dose given takes it back.
+    ["gave metformin 10 mg refused, I mean 5 mg", [[MET, "refused"]]],
+    ["gave metformin but she refused it", [[MET, "refused"]]],
+    // Not a refusal of something else.
+    ["gave metformin but she refused lunch", [[MET, "given"]]],
+    // A refusal of one medication and a giving of another are each their own.
+    [
+      "she said no to metformin but took lisinopril",
+      [
+        [MET, "refused"],
+        [LIS, "given"],
+      ],
+    ],
+  ])("%s", (line, expected) => {
+    expect(entries(line)).toEqual(expected);
   });
 });

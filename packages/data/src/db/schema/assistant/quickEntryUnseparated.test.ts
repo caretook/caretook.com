@@ -1,6 +1,7 @@
 import type { QuickEntryContext, QuickEntryReading } from "./quickEntry";
 
 import { describe, expect, test } from "vitest";
+import { DEFAULT_SYMPTOMS, similarSymptoms } from "../timeline/symptomCatalog";
 import { parseQuickEntry } from "./quickEntry";
 
 // A run-on line, with no comma or "and", is cut where a new log begins: a
@@ -337,6 +338,36 @@ describe("a rated symptom after another log split", () => {
     expect(second!.slice(0, 2)).toEqual([name, severity]);
   });
 
+  test.each(["took metformin Nausea not gone", "took metformin Nausea not resolved"])(
+    "%s names only the symptom",
+    (line) => {
+      const parts = parse(line);
+      expect(parts.map((p) => p.readings[0]!.kind)).toEqual(["dose", "symptom"]);
+      expect(action(parts[1]!.readings[0]!)).toMatchObject({ type: "logSymptom", name: "Nausea" });
+    },
+  );
+
+  // The negation turns round the passing, not the dose after it.
+  test("pain 6 not resolved gave metformin logs the pain and a plain dose", () => {
+    const parts = parse("pain 6 not resolved gave metformin");
+    expect(parts.map((p) => action(p.readings[0]!))).toMatchObject([
+      { type: "logSymptom", name: "Pain", severity: 6 },
+      { type: "logDose", medicationId: MET, status: "given", note: null },
+    ]);
+  });
+
+  // A "no" about a symptom says nothing of the dose said after it, nor one
+  // past another dose's verb; one before the medication's name still skips it.
+  test.each([
+    ["gave metformin no pain tylenol given", [MET, "given"], [APAP, "given"]],
+    ["no nausea lisinopril given", [LIS, "given"]],
+    ["gave lisinopril no tylenol given", [LIS, "given"], [APAP, "skipped"]],
+    ["no pain tylenol given skipped lisinopril", [APAP, "given"], [LIS, "skipped"]],
+  ])("%s", (line, ...doses) => {
+    const logged = parse(line).flatMap((p) => p.readings[0]!.actions.filter((a) => a.type === "logDose"));
+    expect(logged.map((a) => [a.medicationId, a.status])).toEqual(doses);
+  });
+
   // The words before the symptom must read as their log, whole: a note, a
   // time, a negation or a plan there keeps the symptom with them.
   test.each([
@@ -450,7 +481,7 @@ describe("two dictated things with nothing between them", () => {
     "metformin given lisinopril held Headache 6 did not occur",
     "took metformin headache 6 resolved",
     // Words after it may take it back.
-    "gave tylenol Tingling in the right arm, um, no, the right leg",
+    "gave tylenol Tingling in the right arm, um, no, not really",
   ])("%s logs no symptom", (line) => {
     expect(parse(line).filter((p) => p.readings[0]!.kind === "symptom")).toEqual([]);
   });
@@ -523,6 +554,29 @@ describe("two dictated things with nothing between them", () => {
     expect(doses(`${done} ${next}`)).toEqual(separated);
   });
 
+  // A dose said with "had" after another medication's opens its own part, with who had it; a name
+  // "had" took is no part of the name a verb said after it follows.
+  test.each([
+    [
+      "I gave my wife her Tylenol about an hour ago She's had two tabs of metformin Administered one tablet of listen a pril",
+      [APAP, "given"],
+      [MET, "given"],
+    ],
+    [
+      "gave tylenol mom had her metformin refused lisinopril",
+      [APAP, "given"],
+      [MET, "given"],
+      [LIS, "refused"],
+    ],
+    ["had her metformin Lisinopril was refused", [MET, "given"], [LIS, "refused"]],
+  ])("%s keeps every dose, each its own status", (line, ...expected) => {
+    const doses = parse(line).flatMap((p) => {
+      const top = action(p.readings[0]!);
+      return top.type === "logDose" ? [[top.medicationId, top.status]] : [];
+    });
+    expect(doses).toEqual(expected);
+  });
+
   test("a said-after verb with no medication after it stays with the finished dose", () => {
     const doses = parse("gave metformin skipped Nausea").filter((p) => p.readings[0]!.kind !== "symptom");
     expect(doses.map((p) => p.text)).toEqual(["gave metformin skipped"]);
@@ -533,5 +587,27 @@ describe("two dictated things with nothing between them", () => {
       ["dose", "took metformin"],
       ["symptom", "Nausea could not eat"],
     ]);
+  });
+});
+
+describe("a symptom's name against the group's catalog", () => {
+  // Its card saves a name close to a catalog one as that one (`similarSymptoms`).
+  const catalog = DEFAULT_SYMPTOMS.map((name) => ({ name }));
+  const saved = (line: string) =>
+    parse(line).flatMap((p) => {
+      const a = action(p.readings[0]!);
+      return a.type === "logSymptom" ? [similarSymptoms(a.name, catalog).similar[0]?.name ?? a.name] : [];
+    });
+
+  test.each([
+    ["He was sweating at 4 AM today", "Sweating"],
+    ["sweats", "Sweats"],
+    ["sweaty", "Sweaty"],
+  ])("%s is never Swelling", (line, name) => {
+    expect(saved(line)).toEqual([name]);
+  });
+
+  test("a misspelled Swelling is still Swelling", () => {
+    expect(saved("sweling 5/10")).toEqual(["Swelling"]);
   });
 });

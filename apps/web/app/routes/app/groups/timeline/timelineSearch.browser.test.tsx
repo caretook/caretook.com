@@ -5,8 +5,8 @@ import { afterEach, describe, expect, test } from "vitest";
 import { commands, userEvent } from "vitest/browser";
 import { found, waitUntil } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
-import { common } from "@caretook/data/i18n";
-import { SEARCH_PLACEHOLDER } from "~/components/ui/SearchFilterBar";
+import { common, timelineFilters } from "@caretook/data/i18n";
+import { textOf } from "~/lib/i18n/text";
 import { activeWords } from "~/lib/i18n/useWords";
 import { emptyTimelineText } from "~/lib/timeline/entryLabels";
 import { searchEndText } from "./timelineSearch";
@@ -119,12 +119,12 @@ describe("searching the timeline", () => {
     ]);
   });
 
-  test("the field shows at once, first in the row, before Filter, the date button and View options, with the shared placeholder and no search button; the row fits 320 px", async () => {
+  test("the field shows at once, first in the row, before Filter, the date button and View options, with its own placeholder (naming the timeline) and no search button; the row fits 320 px", async () => {
     const device = await open("", { width: 320 });
     const box = await found(field);
     expect(box.checkVisibility()).toBe(true);
     expect(box.closest("[inert]")).toBeNull();
-    expect(box.placeholder).toBe(SEARCH_PLACEHOLDER);
+    expect(box.placeholder).toBe(textOf(timelineFilters)("search.placeholder"));
     expect(device.screen.getByRole("button", { name: "Search entries" }).elements()).toEqual([]);
     const dayButton = device.screen.getByRole("button", { name: "Go to a day" }).element();
     const view = await found(() => document.querySelector('button[aria-label="View options"]'));

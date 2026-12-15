@@ -8,6 +8,7 @@ import type { MemberRow } from "~/lib/timeline/timeline.sync";
 import { TAG_PARAM } from "@caretook/data/schema";
 import { useCallback, useState } from "react";
 import { Outlet, useLocation } from "react-router";
+import { tagOptionMark } from "~/components/tags";
 import { useTodoTick } from "~/components/todos";
 import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { sessionContext } from "~/lib/auth/session";
@@ -106,6 +107,7 @@ export default function Todos({ loaderData, params }: Route.ComponentProps) {
           chosenTags: list.chosenTags,
           count: list.shown,
           available: () => ({ [TAG_PARAM]: list.availableTags() }),
+          optionIcon: tagOptionMark(TAG_PARAM, list.tags),
           value: text,
           urlQuery,
           onChange: setText,

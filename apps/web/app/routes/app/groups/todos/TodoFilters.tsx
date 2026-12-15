@@ -1,4 +1,5 @@
 import type { ListChoiceSpec, SearchFilterBarProps } from "~/components/ui";
+import type { ListFilterSheet } from "~/components/ui/SheetFilterBar";
 import type {
   AvailableChoices,
   FilterSheetSection,
@@ -29,6 +30,7 @@ export const todoFilterBar = ({
   chosenTags,
   count,
   available,
+  optionIcon,
   value,
   urlQuery,
   onChange,
@@ -44,12 +46,15 @@ export const todoFilterBar = ({
   count: number;
   /** The choices that would show something; the open sheet calls it. */
   available?: () => AvailableChoices;
+  /** The sheet's chip marks: the Tag section's swatches (`tagOptionMark`, which the route passes). */
+  optionIcon?: ListFilterSheet["optionIcon"];
   value: string;
   urlQuery: string;
   onChange: (value: string) => void;
   words?: Words;
 }): SearchFilterBarProps => ({
   searchLabel: words.of(todoPages)("filters.search"),
+  placeholder: words.of(todoPages)("filters.placeholder"),
   value,
   urlQuery,
   onChange,
@@ -62,6 +67,7 @@ export const todoFilterBar = ({
     count,
     noun: "todos",
     available,
+    optionIcon,
   },
 });
 
