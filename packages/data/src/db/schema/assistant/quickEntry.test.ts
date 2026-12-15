@@ -779,6 +779,30 @@ describe("doses", () => {
       const r = top(line, { medications: twice });
       expect(action(r)).toMatchObject({ type: "logDose", medicationId: LIS, amount, note: null });
     });
+    test.each([
+      ["gave one 20 mg tablet of lisinopril", "one 20 mg tablet"],
+      ["gave 2 20mg tabs of lisinopril", "2 20 mg tabs"],
+      ["gave two twenty milligram tablets of lisinopril", "two 20 mg tablets"],
+      ["gave 20 mg tablet of lisinopril", "20 mg tablet"],
+      ["gave a 5mg tablet of lisinopril", "a 5 mg tablet"],
+      ["gave one 10mg tablet of lisinopril", "one tablet"],
+    ])("%s keeps a strength other than the saved 10 mg: %s", (line, amount) => {
+      const r = top(line, { medications });
+      expect(action(r)).toMatchObject({ type: "logDose", medicationId: LIS, amount, note: null });
+    });
+    test.each([
+      ["gave one 25 mg tablet of metoprolol", "one tablet"],
+      ["gave one 50 mg tablet of metoprolol", "one 50 mg tablet"],
+      ["gave 50 mg tablet of the cough syrup", "50 mg tablet"],
+    ])("%s weighs the strength against the saved one: %s", (line, amount) => {
+      const r = top(line, { medications });
+      expect(action(r)).toMatchObject({ type: "logDose", amount, note: null });
+    });
+    test("a medication with no saved strength keeps the strength said", () => {
+      const bare = medications.map((m) => (m.id === LIS ? { ...m, strength: null } : m));
+      const r = top("gave one 10 mg tablet of lisinopril", { medications: bare });
+      expect(action(r)).toMatchObject({ medicationId: LIS, amount: "one 10 mg tablet", note: null });
+    });
   });
 
   describe("a fraction beside a medication is its amount (B-301, B-302)", () => {

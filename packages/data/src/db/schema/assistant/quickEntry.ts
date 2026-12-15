@@ -1229,6 +1229,31 @@ const strengthLength = (words: readonly (string | undefined)[], i: number) => {
   return length && TABLET_WORDS.test(words[i + length] ?? "") ? length : 0;
 };
 
+/** A strength as the record writes it ("10mg", "ten milligram" are "10 mg"), or null when it isn't one. */
+const strengthMeasure = (words: readonly string[]) => {
+  const joined = words.length === 1 ? /^(\d+(?:\.\d+)?)\s*([a-z]+)$/i.exec(words[0]!) : null;
+  const [number, unit] = joined ? [[joined[1]!], joined[2]!] : [words.slice(0, -1), words.at(-1) ?? ""];
+  const short = MEASURES.get(unit.toLowerCase());
+  const spoken = spelledNumber(number, 0);
+  const value =
+    number.length === 1 && /^\d+(?:\.\d+)?$/.test(number[0]!)
+      ? Number(number[0])
+      : spoken?.length === number.length
+        ? spoken.value
+        : null;
+  return short && value !== null ? `${value} ${short}` : null;
+};
+
+/**
+ * The strength said before a tablet (`words`), unless it is the medication's saved one, which the record
+ * already shows: a different strength, or one with none saved, stays in the amount.
+ */
+const strengthSaid = (words: readonly string[], med: QuickEntryMedication) => {
+  const said = strengthMeasure(words);
+  const saved = med.strength ? strengthMeasure(med.strength.trim().split(/\s+/)) : null;
+  return said && said === saved ? null : (said ?? words.join(" "));
+};
+
 const findAmount = (tokens: readonly Token[], idx: readonly number[]) => {
   const at = (k: number) => (idx.includes(k) ? tokens[k]!.w : undefined);
   // The part's words where they lie, a word outside it unread: an amount's words run together.
@@ -1371,12 +1396,20 @@ const typedAmount = (tokens: readonly Token[], used: readonly number[], med: Qui
   if (measured) return measured;
   // "two 10 mg tablets" records the count and its tablets.
   const words = used.map((i) => tokens[i]!.w);
+  // A strength other than the saved one stays: "one 20 mg tablet" of a 10 mg medication.
   const count = countLength(words, 0);
-  if (count && strengthLength(words, count))
-    return rawOf(tokens, [...used.slice(0, count), used.at(-1)!]).replace(/\.$/, "");
-  // "10 mg tablet", with no count, is one.
+  const between = count && strengthLength(words, count);
+  if (between) {
+    const counted = rawOf(tokens, used.slice(0, count));
+    const other = strengthSaid(words.slice(count, count + between), med);
+    return `${counted}${other ? ` ${other}` : ""} ${rawOf(tokens, [used.at(-1)!]).replace(/\.$/, "")}`;
+  }
+  // "10 mg tablet", with no count, is one; "20 mg tablet" of a 10 mg medication is one 20 mg tablet.
   const alone = strengthLength(words, 0);
-  if (alone && alone === used.length - 1) return `1 ${words.at(-1)}`;
+  if (alone && alone === used.length - 1) {
+    const other = strengthSaid(words.slice(0, alone), med);
+    return other ? `${other} ${words.at(-1)}` : `1 ${words.at(-1)}`;
+  }
   const [word, unit] = used.map((i) => tokens[i]!.w);
   if (used.length !== 2 || !/^(?:\d\/\d|½)$/.test(word!)) return raw;
   const strength = MEASURE.exec(med.strength?.trim() ?? "");
