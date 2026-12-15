@@ -1818,16 +1818,67 @@ const objectFirst = (s: PartState, at: number) => {
 
 /**
  * Whether "said no" at `say` says no to a medication (`names`): "said no to the lisinopril", or a name before
- * it that the part ends with ("lisinopril she said no", "the lisinopril she said no to"). "said no to lunch,
- * took her metformin", "said no to more lisinopril" and "the walk she said no to metformin" say no to
- * something else.
+ * it that the part ends with ("lisinopril she said no", "the lisinopril she said no to"), or a name ending the
+ * part after it ("she said no at 9, metformin"); a time or reason may follow the "no" ("metformin, she said
+ * no at 9"). "said no to lunch, took her metformin", "said no to more lisinopril" and "the walk she said no
+ * to metformin" say no to something else.
  */
 const saysNoToName = (s: PartState, say: number, names: ReadonlySet<number>) => {
   if (objectFirst(s, say)) return false;
   const after = s.tokens[say + 2]?.w;
   if (after === "to" && namesNext(s, say + 3, names)) return true;
   const end = after === "to" ? say + 3 : say + 2;
-  return endsOnName(s, end, say, names);
+  // "she said no due to nausea, metformin": the name ends the part, after what was said with the "no".
+  let stop = s.tokens.length;
+  while (stop > end && names.has(stop - 1)) stop--;
+  const named = stop < s.tokens.length;
+  const from = end + (STANDS_FOR.has(s.tokens[end]?.w ?? "") ? 1 : 0);
+  if (!qualifiedFrom(s, from, stop, names)) return false;
+  if (!named) return endsOnName(s, end, say, names, from);
+  return (
+    (after !== "to" || from > end) &&
+    s.free.every(
+      (k) => k >= say || ((FILLER.has(s.tokens[k]!.w) || REFUSERS.has(s.tokens[k]!.w)) && !names.has(k)),
+    )
+  );
+};
+
+/** Words opening a reason said after a refusal, which runs on to the part's end: "said no due to nausea". */
+const SAID_NO_REASONS = new Set(["because", "cause", "cuz", "due", "since"]);
+/**
+ * Whether "said no" at `say` gives its reason, maybe after when ("she said no due to nausea", "said no to it
+ * at 9 because …"): a refusal, as "refused" is, not the symptom it names.
+ */
+const saidNoBecause = (s: PartState, say: number) => {
+  const w = (k: number) => s.tokens[k]?.w ?? "";
+  if (!SAYING.has(w(say)) || w(say + 1) !== "no") return false;
+  const from = w(say + 2) === "to" && STANDS_FOR.has(w(say + 3)) ? say + 4 : say + 2;
+  const reason = s.tokens.findIndex((t, k) => k >= from && SAID_NO_REASONS.has(t.w));
+  return reason >= 0 && qualifiedFrom(s, from, reason, new Set());
+};
+/** Words saying when, after a refusal, that a time phrase leaves: "she said no again", "said no earlier". */
+const SAID_NO_WHEN = new Set(["again", "earlier", "today", "tonight", "yesterday", "anyway"]);
+
+/**
+ * Whether the words from `from` to `stop` are only a time or reason said after a refusal, naming no
+ * medication (`names`): "at 9", "again this morning", "after lunch", "due to nausea". "at first" (taken back
+ * later) and "to lunch" are not.
+ */
+const qualifiedFrom = (s: PartState, from: number, stop: number, names: ReadonlySet<number>) => {
+  const w = (k: number) => s.tokens[k]?.w ?? "";
+  for (let k = from; k < stop; k++) {
+    if (names.has(k)) return false;
+    if (SAID_NO_REASONS.has(w(k))) return ![...names].some((n) => n > k && n < stop);
+    if (!s.free.includes(k) || SAID_NO_WHEN.has(w(k))) continue;
+    // "after lunch", "at her lunch": a when, not what was said no to.
+    let j = k;
+    if (!WHEN_LEADS.has(w(j))) return false;
+    j++;
+    while (j < stop && DETERMINERS.has(w(j))) j++;
+    if (!OTHER_OBJECTS.has(w(j))) return false;
+    k = j;
+  }
+  return true;
 };
 
 /** Words that stand for a medication named before them: "metformin, she said no to it". */
@@ -1836,11 +1887,17 @@ const STANDS_FOR = new Set(["it", "them", "that", "those", "this"]);
 /**
  * Whether a refusal's words end the part at `end`, or one word standing for the medication does, with a
  * medication (`names`) before `from` and only filler or who refused between: "lisinopril she didn't want",
- * "metformin, didn't want it"; not "metformin - the walk she said no to".
+ * "metformin, didn't want it"; not "metformin - the walk she said no to". The part's end is `stop` when a
+ * time or reason follows from there.
  */
-const endsOnName = (s: PartState, end: number, from: number, names: ReadonlySet<number>) => {
-  if (!(end === s.tokens.length || (end === s.tokens.length - 1 && STANDS_FOR.has(s.tokens[end]!.w))))
-    return false;
+const endsOnName = (
+  s: PartState,
+  end: number,
+  from: number,
+  names: ReadonlySet<number>,
+  stop = s.tokens.length,
+) => {
+  if (!(end === stop || (end === stop - 1 && STANDS_FOR.has(s.tokens[end]!.w)))) return false;
   const last = Math.max(-1, ...[...names].filter((k) => k < from));
   const w = (k: number) => s.tokens[k]?.w ?? "";
   // "metformin too, after lunch she said no": what was said with the name, and when, aside.
@@ -2343,7 +2400,7 @@ const symptomReadings = (s: PartState, forced: boolean): QuickEntryReading[] => 
     return [make(incident.entry.name!, null, note, forced ? 1 : visit ? 0.7 : 0.88)];
   }
 
-  if (free.some((i) => s.tokens[i]!.w in DOSE_VERBS)) return [];
+  if (free.some((i) => s.tokens[i]!.w in DOSE_VERBS || saidNoBecause(s, i))) return [];
   // A severity: "6", "6/10", "6 out of 10", "6 of 10"; a scale's own number ("out of 10") is none.
   let scale = -1;
   for (const [pos, i] of free.entries()) {
