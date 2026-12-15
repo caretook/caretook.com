@@ -39,7 +39,7 @@ const recordDelete = (removed: RemovedTodos) =>
 /**
  * A writer's ⋯ on a todo (B-1022): the one menu on its rows (`TodoRow`) and
  * its page's header. Add subtask (with `onAddSubtask`: a row's, opening its
- * quick add) comes first; Manage tags (`useManageTags`, for whoever
+ * quick add; disabled while it's open, `addingSubtask`) comes first; Manage tags (`useManageTags`, for whoever
  * `canTagRecord` allows) after Edit. Edit opens the edit sheet, which closes back to where
  * it was opened (the list under it keeps its chip and scroll); Reopen, once
  * it's done; Delete, at once, with its subtasks (every level), its toast
@@ -54,6 +54,7 @@ const recordDelete = (removed: RemovedTodos) =>
 export function TodoMenu({
   todo,
   onAddSubtask,
+  addingSubtask = false,
   onDelete,
   onDeleteFailed,
   className = "",
@@ -61,6 +62,8 @@ export function TodoMenu({
   todo: Pick<LocalTodo, "id" | "groupId" | "title" | "doneAt" | "repeatRule" | "createdBy">;
   /** Add subtask: given where the todo may take one here (a row opens its quick add). */
   onAddSubtask?: () => void;
+  /** Its Add step field is open already: Add step is disabled (B-2385). */
+  addingSubtask?: boolean;
   onDelete?: () => void;
   onDeleteFailed?: () => void;
   /** Outer classes for the trigger (a margin). */
@@ -135,6 +138,7 @@ export function TodoMenu({
       id: "add-subtask",
       label: t("menu.addSubtask"),
       icon: ListPlus,
+      isDisabled: addingSubtask,
       onAction: onAddSubtask,
     },
     { id: "edit", label: t("menu.edit"), icon: Pencil, onAction: edit },

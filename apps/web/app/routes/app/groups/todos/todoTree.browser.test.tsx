@@ -89,17 +89,20 @@ describe("the Todos tab's trees", () => {
     expect(titles('[data-todo-section="done"]')).toEqual(["Book the eye exam"]);
     expect(document.querySelector('[data-todo-section="done"] [data-done-more]')).toBeNull();
 
-    // A writer's row adds subtasks from its ⋯ (no inline button): the field opens under the row,
-    // focused, and adds two children with Enter.
+    // A writer's row adds subtasks from its ⋯ (no inline button): the field opens as a new step,
+    // the last of the row's steps (B-2385), focused, and adds two children with Enter, staying last.
     expect(document.querySelector("main [data-todo-quick-add] button")).toBeNull();
     await userEvent.click(page.getByRole("button", { name: "Actions for Get ready for the hospital stay" }));
     await userEvent.click(page.getByRole("menuitem", { name: "Add step" }));
     const field = page.getByRole("textbox", { name: "New step" });
     await expect.element(field).toHaveFocus();
-    expect(rowOf(PARENT)?.contains(field.element())).toBe(true);
+    const lastStep = () =>
+      rowOf(PARENT)?.closest("li")?.querySelector(":scope > ul > li:last-child")?.contains(field.element());
+    expect(lastStep()).toBe(true);
     await userEvent.keyboard("Buy the candles{Enter}");
     await expect.element(page.getByRole("link", { name: "Buy the candles" })).toBeVisible();
     await expect.element(field).toHaveFocus();
+    expect(lastStep()).toBe(true);
     await userEvent.keyboard("Send the invites{Enter}");
     await expect.element(page.getByRole("link", { name: "Send the invites" })).toBeVisible();
     expect(
@@ -107,6 +110,11 @@ describe("the Todos tab's trees", () => {
         (t) => t === "Buy the candles" || t === "Send the invites",
       ),
     ).toEqual(["Buy the candles", "Send the invites"]);
+    // While it's open, the ⋯'s Add step is disabled (B-2385).
+    await userEvent.click(page.getByRole("button", { name: "Actions for Get ready for the hospital stay" }));
+    await expect.element(page.getByRole("menuitem", { name: "Add step" })).toBeDisabled();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(page.getByRole("menuitem", { name: "Add step" })).not.toBeInTheDocument();
     // Its close button (a phone has no Escape) closes it, focus back on the row's ⋯.
     await userEvent.click(
       page.getByRole("button", { name: "Stop adding steps to Get ready for the hospital stay" }),

@@ -7,11 +7,11 @@ import type { TodoTreeNode } from "~/lib/todos/todoTreeView";
 import { ancestorChain } from "~/lib/todos/todoTreeView";
 import { TodoQuickAdd } from "./TodoQuickAdd";
 import { TodoRow } from "./TodoRow";
-import { GUIDE_INDENT, guideIndent } from "./todoGuides";
+import { guideIndent } from "./todoGuides";
 
 type RowProps = Omit<
   Parameters<typeof TodoRow>[0],
-  "todo" | "look" | "addSubtask" | "subtaskAncestors" | "planner" | "children"
+  "todo" | "look" | "addSubtask" | "subtaskAncestors" | "planner" | "children" | "stepsLevel"
 >;
 
 /**
@@ -80,14 +80,11 @@ export function TodoTree({
           planner={planner && top && !node.context}
           step={under}
           easyContext={look === "easy"}
+          stepsLevel={above.length + 2}
           {...row}
         >
-          {node.children.length > 0 && (
-            // To the row's text, the guide line at its tick's centre (`todoGuides`).
-            <ul className={GUIDE_INDENT[indent]} data-todo-level={above.length + 2}>
-              {level(node.children, [node.todo, ...chain], false, indent)}
-            </ul>
-          )}
+          {/* Its steps: the row lists them (with Add step's new one last), indented to its text. */}
+          {node.children.length > 0 && level(node.children, [node.todo, ...chain], false, indent)}
         </TodoRow>
       );
     });

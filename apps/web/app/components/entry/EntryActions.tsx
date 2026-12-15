@@ -14,7 +14,7 @@ import {
   Repeat,
   Trash2,
   Undo2,
-  UserPlus,
+  UsersRound,
 } from "lucide-react";
 import { entries } from "@caretook/data/i18n";
 import { useManageTags } from "~/components/tags";
@@ -120,7 +120,7 @@ export function EntryActions({
       case "uncancel":
         return { id: "uncancel", label: t("menu.uncancel"), icon: Undo2, onAction: cancel?.onUncancel };
       case "addPeople":
-        return { id: "addPeople", label: t("menu.addPeople"), icon: UserPlus, onAction: onAddPeople };
+        return { id: "addPeople", label: t("menu.addPeople"), icon: UsersRound, onAction: onAddPeople };
       case "prepare":
         return { id: "prepare", label: t("menu.prepare"), icon: ClipboardList, onAction: onPrepare };
       case "remind":
