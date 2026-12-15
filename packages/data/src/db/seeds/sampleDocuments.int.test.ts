@@ -91,9 +91,10 @@ describe("sample documents seed", () => {
   it("stores each file sealed so the group's key opens it, and its row is ready", async () => {
     expect(await seed({ samples: SAMPLES, fetch: stubFetch })).toMatchObject({ added: 2 });
     const found = await rows();
-    expect(found.map((r) => [r.kind, r.state]).sort()).toEqual([
-      ["entry", "ready"],
-      ["other", "ready"],
+    // Each starts at the group's audience for its target, as a device's add would.
+    expect(found.map((r) => [r.kind, r.state, r.audience]).sort()).toEqual([
+      ["entry", "ready", "everyone"],
+      ["other", "ready", "writers"],
     ]);
     expect(found.find((r) => r.kind === "entry")?.entryId).not.toBeNull();
 

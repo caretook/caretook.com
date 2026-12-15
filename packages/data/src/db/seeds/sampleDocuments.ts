@@ -1,14 +1,23 @@
 import type { SampleFile } from "./sampleFiles";
 
 import { createHash } from "node:crypto";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { SYSTEM_USER } from "../../constants";
-import { FILE_AAD, MAX_FILE_BYTES, PREVIEW_AAD, seal, wrapFileKey } from "../../domain/documents";
+import {
+  FILE_AAD,
+  MAX_FILE_BYTES,
+  PREVIEW_AAD,
+  STORED_DOCUMENT_KINDS,
+  defaultAudienceFor,
+  seal,
+  wrapFileKey,
+  type StoredDocumentKind,
+} from "../../domain/documents";
 import { asLocalFileStore, fileStore, writeLocal } from "../../files";
 import { isError } from "../../errors";
 import { documentService } from "../../services";
 import { getDb } from "../client";
-import { recipientDocumentSchema, userSchema } from "../schema";
+import { careGroupMemberSchema, careGroupSchema, recipientDocumentSchema, userSchema } from "../schema";
 import { DEV_GROUP_ID, DEV_RECIPIENT_ID } from "./careGroups";
 import { SAMPLE_FILES } from "./sampleFiles";
 import { SEED_ENTRIES, entryId } from "./timelineEntries";
@@ -29,11 +38,14 @@ const NOTE_SLOTS: Record<string, string> = {
 const PROFILE_SLOT = /^profile-/;
 const PROFILE_AUTHOR = "caretaker@example.com";
 const KEYS_AS = "member@example.com";
+/** How long one sample file's download may take before it is skipped. */
+const FETCH_MS = 20_000;
 
 type Fetched = Pick<Response, "ok" | "arrayBuffer">;
 export type SampleDocumentOptions = {
   samples?: readonly SampleFile[];
   fetch?: (url: string) => Promise<Fetched>;
+  env?: NodeJS.ProcessEnv;
 };
 
 const digest = (label: string) => createHash("sha256").update(label).digest("hex");
@@ -48,6 +60,9 @@ const storeKeyFor = (label: string) => `sample-${digest(label).slice(0, 40)}`;
 
 const bytesOf = (data: Uint8Array) => new Uint8Array(data);
 
+const isStoredKind = (kind: string): kind is StoredDocumentKind =>
+  STORED_DOCUMENT_KINDS.some((k) => k === kind);
+
 /** The note a slot names, as `entryId`'s index into the seeded entries, or null. */
 const noteIndexOf = (slot: string) => {
   const start = NOTE_SLOTS[slot];
@@ -58,18 +73,23 @@ const noteIndexOf = (slot: string) => {
   return index < 0 ? null : index;
 };
 
+const skipped = (reason: string) => Object.assign(new Error(reason), { skip: true });
+const reasonOf = (error: unknown) =>
+  error instanceof Error && "skip" in error ? error.message : `failed: ${String(error)}`;
+
 /**
- * Seeds the sample files into the first seeded group; returns how many rows it added.
- * With no manifest entries, no network or no file store, it seeds nothing and says so.
+ * Seeds the sample files into the first seeded group; returns the rows added and the files stored.
+ * With no manifest entries, no file store or a file it can't fetch or match, it seeds the rest and
+ * says so in one line.
  */
 export const seed = async (options: SampleDocumentOptions = {}) => {
   const samples = options.samples ?? SAMPLE_FILES;
-  const fetchFile = options.fetch ?? ((url: string) => fetch(url));
+  const fetchFile = options.fetch ?? ((url: string) => fetch(url, { signal: AbortSignal.timeout(FETCH_MS) }));
   if (samples.length === 0) {
     console.log("No sample files listed: seeding the groups without them");
     return { added: 0, stored: 0 };
   }
-  const store = fileStore();
+  const store = fileStore(options.env);
   if (!store) {
     console.log("No file store here: seeding the groups without sample files");
     return { added: 0, stored: 0 };
@@ -83,16 +103,33 @@ export const seed = async (options: SampleDocumentOptions = {}) => {
     .where(inArray(userSchema.email, emails));
   const userId = new Map(users.map((u) => [u.email, u.id]));
   const keyHolder = userId.get(KEYS_AS);
-  if (!keyHolder) {
-    console.log("The seeded members are missing: seeding the groups without sample files");
+  const [group] = await db
+    .select({
+      documentAudience: careGroupSchema.documentAudience,
+      entryFileAudience: careGroupSchema.entryFileAudience,
+    })
+    .from(careGroupSchema)
+    .where(eq(careGroupSchema.id, DEV_GROUP_ID));
+  if (!keyHolder || !group) {
+    console.log("The seeded group or its members are missing: seeding the groups without sample files");
     return { added: 0, stored: 0 };
   }
+  const roles = await db
+    .select({ userId: careGroupMemberSchema.userId, role: careGroupMemberSchema.role })
+    .from(careGroupMemberSchema)
+    .where(
+      and(
+        eq(careGroupMemberSchema.groupId, DEV_GROUP_ID),
+        inArray(careGroupMemberSchema.userId, [...userId.values()]),
+      ),
+    );
+  const roleOf = new Map(roles.map((r) => [r.userId, r.role]));
   const groupKey = await documentService.groupKey(
     { authUser: { id: keyHolder, roleNames: ["member"] } },
     DEV_GROUP_ID,
   );
   if (isError(groupKey)) {
-    console.log("No group file key: seeding the groups without sample files");
+    console.log(`No group file key (${groupKey.code}): seeding the groups without sample files`);
     return { added: 0, stored: 0 };
   }
   const groupKeyBytes = bytesOf(groupKey);
@@ -106,39 +143,48 @@ export const seed = async (options: SampleDocumentOptions = {}) => {
     }
     const link = await store.uploadUrl(key, { type, bytes: bytes.byteLength, expiresIn: 600 });
     const response = await fetch(link.url, { method: "PUT", headers: link.headers, body: bytes });
-    if (!response.ok) throw new Error(`The file store refused a sample (${response.status})`);
+    if (!response.ok) throw skipped(`the file store refused it (${response.status})`);
     return true;
   };
 
   let added = 0;
   let stored = 0;
-  const skipped: string[] = [];
+  const skips: string[] = [];
   for (const sample of samples) {
     try {
+      if (!isStoredKind(sample.kind)) throw skipped(`no kind ${sample.kind}`);
+      const kind = sample.kind;
       let owner: string | null;
       let entry: string | null = null;
-      if (sample.kind === "entry") {
+      if (kind === "entry") {
         const index = noteIndexOf(sample.slot);
-        if (index === null) throw new Error("no such note");
+        if (index === null) throw skipped(`no note for ${sample.slot}`);
         entry = entryId(index);
         owner = userId.get(SEED_ENTRIES[index]?.author ?? "") ?? null;
       } else if (PROFILE_SLOT.test(sample.slot)) {
         owner = userId.get(PROFILE_AUTHOR) ?? null;
       } else {
-        throw new Error("unknown slot");
+        throw skipped(`no slot ${sample.slot}`);
       }
+      const audience = defaultAudienceFor(kind, group, owner ? roleOf.get(owner) : null);
+      if (!audience) throw skipped("its adder may give it no audience");
 
-      const response = await fetchFile(sample.url);
-      if (!response.ok) throw new Error("not fetched");
+      let response: Fetched;
+      try {
+        response = await fetchFile(sample.url);
+      } catch {
+        throw skipped("not fetched");
+      }
+      if (!response.ok) throw skipped("not fetched");
       const bytes = bytesOf(new Uint8Array(await response.arrayBuffer()));
-      if (bytes.byteLength === 0 || bytes.byteLength > MAX_FILE_BYTES) throw new Error("wrong size");
+      if (bytes.byteLength === 0 || bytes.byteLength > MAX_FILE_BYTES) throw skipped("wrong size");
       if (createHash("sha256").update(bytes).digest("hex") !== sample.sha256.toLowerCase())
-        throw new Error("hash differs");
+        throw skipped("hash differs");
 
       const id = idFor(`sample-document:${sample.name}`);
       const fileKey = bytesOf(createHash("sha256").update(`sample-file-key:${sample.name}`).digest());
       const sealedFile = await seal(fileKey, bytes, FILE_AAD(id));
-      // An image is its own preview; a PDF has none.
+      // A picture is its own preview; a PDF has none, as on a device.
       const isImage = sample.mime !== "application/pdf";
       const sealedPreview = isImage ? await seal(fileKey, bytes, PREVIEW_AAD(id)) : null;
       const storeFileKey = storeKeyFor(`file:${sample.name}`);
@@ -148,38 +194,34 @@ export const seed = async (options: SampleDocumentOptions = {}) => {
       if (storePreviewKey && sealedPreview && (await put(storePreviewKey, sealedPreview, sample.mime)))
         stored += 1;
 
-      const [existing] = await db
-        .select({ id: recipientDocumentSchema.id })
-        .from(recipientDocumentSchema)
-        .where(eq(recipientDocumentSchema.id, id));
-      if (existing) continue;
       const by = owner ?? SYSTEM_USER.id;
-      const row = {
-        id,
-        groupId: DEV_GROUP_ID,
-        recipientId: DEV_RECIPIENT_ID,
-        kind: sample.kind as (typeof recipientDocumentSchema.$inferInsert)["kind"],
-        entryId: entry,
-        name: sample.displayName,
-        mime: sample.mime,
-        fileBytes: sealedFile.byteLength,
-        previewBytes: sealedPreview?.byteLength ?? null,
-        fileKey: storeFileKey,
-        previewKey: storePreviewKey,
-        wrappedKey: await wrapFileKey(groupKeyBytes, fileKey, id),
-        state: "ready" as const,
-        createdBy: by,
-        updatedBy: by,
-      };
-      await db
+      const inserted = await db
         .insert(recipientDocumentSchema)
-        .values(row)
-        .onConflictDoNothing({ target: recipientDocumentSchema.id });
-      added += 1;
-    } catch {
-      skipped.push(sample.name);
+        .values({
+          id,
+          groupId: DEV_GROUP_ID,
+          recipientId: DEV_RECIPIENT_ID,
+          kind,
+          entryId: entry,
+          name: sample.displayName,
+          mime: sample.mime,
+          fileBytes: sealedFile.byteLength,
+          previewBytes: sealedPreview?.byteLength ?? null,
+          fileKey: storeFileKey,
+          previewKey: storePreviewKey,
+          wrappedKey: await wrapFileKey(groupKeyBytes, fileKey, id),
+          state: "ready",
+          audience,
+          createdBy: by,
+          updatedBy: by,
+        })
+        .onConflictDoNothing({ target: recipientDocumentSchema.id })
+        .returning({ id: recipientDocumentSchema.id });
+      added += inserted.length;
+    } catch (error) {
+      skips.push(`${sample.name}: ${reasonOf(error)}`);
     }
   }
-  if (skipped.length) console.log(`Skipped ${skipped.length} sample file(s) (${skipped.join(", ")})`);
+  if (skips.length) console.log(`Skipped ${skips.length} sample file(s): ${skips.join("; ")}`);
   return { added, stored };
 };
