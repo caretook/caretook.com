@@ -49,6 +49,8 @@ let root, bin, calls, state;
 // $STUB_RELATED_UNIT what a unit one names. $STUB_SCRIPT_UNITS: what a listing of
 // project:unit alone names.
 // $STUB_ALL, comma-separated files, are what a listing of every Node and browser test names.
+// $STUB_INT_NOW what a listing of the integration project alone names, $STUB_INT_WAS the
+// same with a --config (the config as it was at BASE).
 const STUB = `#!/usr/bin/env node
 const fs = require("node:fs");
 const args = process.argv.slice(2);
@@ -74,6 +76,9 @@ if (args.includes("list") && args.includes("--changed") && args.includes("data:u
   for (const file of (process.env.STUB_RELATED_UNIT || "").split(",").filter(Boolean)) console.log("[web:unit] " + file);
 if (args.includes("list") && args.includes("project:unit") && !args.includes("data:unit"))
   for (const file of (process.env.STUB_SCRIPT_UNITS || "").split(",").filter(Boolean)) console.log("[project:unit] " + file);
+if (args.includes("list") && args.includes("integration") && !args.includes("--changed"))
+  for (const file of ((args.includes("--config") ? process.env.STUB_INT_WAS : process.env.STUB_INT_NOW) || "").split(",").filter(Boolean))
+    console.log("[integration] " + file);
 if (args.includes("list") && args.includes("!tooling:browser"))
   for (const file of (process.env.STUB_ALL || "").split(",").filter(Boolean)) console.log("[all] " + file);
 const out = args.find((a) => a.startsWith("--outputFile.json="))?.split("=")[1];
@@ -140,6 +145,8 @@ beforeAll(() => {
     "same-code.mjs",
     "changed-files.mjs",
     "int-bound.mjs",
+    "rerun-triggers.mjs",
+    "package-diff.mjs",
   ])
     copyFileSync(join(HERE, f), join(root, "scripts/project", f));
 });
@@ -172,6 +179,8 @@ const body = (args, fail = "", extra = {}, cwd = root) => {
       STUB_RELATED_UNIT: "",
       STUB_SCRIPT_UNITS: "",
       STUB_ALL: "",
+      STUB_INT_NOW: "",
+      STUB_INT_WAS: "",
       STUB_RESULTS: "",
       STUB_CODE: "",
       STUB_DIFF: "ops/x.sh",
@@ -549,9 +558,8 @@ describe("check-body.sh", () => {
         STUB_ALL: ALL_FILES,
       });
       expect(wide.status).toBe(0);
-      expect(wide.out).toMatch(
-        /reaches 2 of the 4 integration tests .*\(packages\/data\/src\/models\/index\.ts\)/,
-      );
+      // Which changed modules it names: "check-body.sh names the cause of a long integration step".
+      expect(wide.out).toMatch(/reaches 2 of the 4 integration tests through what it changes/);
       const narrow = body([mode, "base"], "", {
         STUB_DIFF: diff,
         STUB_RELATED: "a.int.test.ts",
@@ -1352,5 +1360,127 @@ describe("check-failed.mjs", () => {
     expect(stepOf(["a.test.ts", "b.int.test.ts"])).toBe("unit");
     expect(stepOf(["b.int.test.ts", "c.browser.test.tsx"])).toBe("integration");
     expect(stepOf(["c.browser.test.tsx"])).toBe("components");
+  });
+});
+
+describe("check-body.sh leaves out a rerun trigger no test can tell (B-2182)", () => {
+  const CONFIG = (lists, workers = 3) =>
+    `const integrationProject = () => ({ test: { setupFiles: ["./packages/data/test/setup.ts"], maxWorkers: ${workers} } });\n` +
+    `export default { test: { projects: [{ test: { name: "server:unit", include: ${lists} } }, integrationProject()] } };\n`;
+  const PKG = (scripts, deps) => JSON.stringify({ name: "x", scripts, dependencies: deps }, null, 2);
+  const EVERY = "every.int.test.ts"; // what Vitest's rerun of every test stands for here
+  // The diff, for a `--changed` listing without the vcsProvider (when nothing is left out).
+  const PICKS = (diff) => ({
+    STUB_GIT: REAL_GIT,
+    STUB_DIFF: diff,
+    STUB_PICKS: JSON.stringify({ "package.json": EVERY, "vitest.config.ts": EVERY }),
+  });
+  const write = (file, text) => {
+    mkdirSync(join(root, file, ".."), { recursive: true });
+    writeFileSync(join(root, file), text);
+  };
+  const commit = (message) => {
+    git("add", "package.json", "vitest.config.ts", "packages", "apps");
+    git("commit", "-q", "--no-gpg-sign", "-m", message);
+  };
+  const integration = (r) => runs(r).filter((c) => c.includes("--project integration"));
+  beforeEach(() => {
+    mkdirSync(join(root, "node_modules"));
+    symlinkSync(join(HERE, "../../node_modules/typescript"), join(root, "node_modules/typescript"));
+    write("package.json", PKG({ test: "vitest" }, { zod: "4.0.0" }));
+    write("vitest.config.ts", CONFIG(`["packages/api/src/**/*.test.ts"]`));
+    write("packages/data/test/setup.ts", "");
+    write("apps/docs/src/lib/device.mjs", "export const a = 1;\n");
+    git("init", "-q");
+    commit("base");
+    git("tag", "base");
+  });
+  afterEach(() => {
+    for (const f of [".git", "apps", "packages", "node_modules", "package.json", "vitest.config.ts"])
+      rmSync(join(root, f), { recursive: true, force: true });
+  });
+
+  it("a package.json whose scripts alone changed picks no integration test; a dependency keeps every one", () => {
+    write("package.json", PKG({ test: "vitest", "test:jot": "tsx run.ts" }, { zod: "4.0.0" }));
+    commit("scripts");
+    const r = body(["slice", "base"], "", PICKS("package.json"));
+    expect(r.status).toBe(0);
+    expect(integration(r)).toEqual([]);
+    expect(r.err).toMatch(/Left out of the related tests: package\.json \(it changes only its scripts\)/);
+    // A quick check's `--changed` run leaves it out the same way, through the vcsProvider.
+    expect(integration(body(["quick", "base"], "", PICKS("package.json")))[0]).toMatch(
+      /--experimental\.vcsProvider=/,
+    );
+
+    write("package.json", PKG({ test: "vitest", "test:jot": "tsx run.ts" }, { zod: "4.1.0" }));
+    commit("dependency");
+    const dep = body(["slice", "base"], "", PICKS("package.json"));
+    expect(integration(dep)).toEqual([`exec vitest run --project integration ${EVERY}`]);
+    expect(dep.err).toMatch(/Every test related: package\.json .*more than its scripts/);
+  });
+
+  it("a config whose project lists alone changed runs only the integration tests they take in, listed with the config as it was", () => {
+    write(
+      "vitest.config.ts",
+      `// The lists.\n${CONFIG(`["packages/api/src/**/*.test.ts", "apps/docs/**/*.test.mjs"]`)}`,
+    );
+    write("packages/data/src/new.int.test.ts", "");
+    commit("lists");
+    const lists = {
+      ...PICKS("vitest.config.ts"),
+      STUB_INT_WAS: "old.int.test.ts",
+      STUB_INT_NOW: "old.int.test.ts,packages/data/src/new.int.test.ts",
+    };
+    const r = body(["slice", "base"], "", lists);
+    expect(r.status).toBe(0);
+    expect(integration(r)).toEqual([
+      "exec vitest run --project integration packages/data/src/new.int.test.ts",
+    ]);
+    expect(r.ran).toContainEqual(
+      expect.stringMatching(/^exec vitest list --filesOnly --config \S+ --project integration$/),
+    );
+    expect(readdirSync(root).filter((f) => f.startsWith(".check-base."))).toEqual([]);
+    const quick = integration(body(["quick", "base"], "", lists));
+    expect(quick.at(-1)).toBe("exec vitest run --project integration packages/data/src/new.int.test.ts");
+    // Unlisted, the config as it was can't say what the lists took in: every test.
+    const unlisted = body(["slice", "base"], "--config", lists);
+    expect(integration(unlisted)).toEqual([`exec vitest run --project integration ${EVERY}`]);
+    expect(unlisted.err).toMatch(/Every test related: vitest\.config\.ts .*couldn't list/);
+  });
+
+  it("any other config change keeps every test, and the digest names it rather than an unreached module", () => {
+    write("vitest.config.ts", CONFIG(`["packages/api/src/**/*.test.ts"]`, 4));
+    write("apps/docs/src/lib/device.mjs", "export const a = 2;\n");
+    commit("workers");
+    const r = body(["slice", "base"], "", {
+      ...PICKS("vitest.config.ts,apps/docs/src/lib/device.mjs"),
+      STUB_ALL: `${EVERY},b.int.test.ts`,
+    });
+    expect(integration(r)).toEqual([`exec vitest run --project integration ${EVERY}`]);
+    expect(r.err).toMatch(
+      /Every test related: vitest\.config\.ts .*more than its projects' include and exclude lists/,
+    );
+    expect(r.out).toMatch(
+      /reaches 1 of the 2 integration tests: vitest\.config\.ts makes Vitest rerun every test/,
+    );
+    expect(r.out).not.toMatch(/device\.mjs/);
+  });
+
+  it("the digest names the changed modules the related tests reach by the module graph, and no other", () => {
+    write("apps/web/app/lib/shared.ts", "export const s = 2;\n");
+    write("apps/docs/src/lib/device.mjs", "export const a = 2;\n");
+    write(
+      "packages/data/src/a.int.test.ts",
+      `import { s } from "../../../apps/web/app/lib/shared.ts";\nexport { s };\n`,
+    );
+    const r = body(["slice", "base"], "", {
+      STUB_DIFF: "apps/web/app/lib/shared.ts,apps/docs/src/lib/device.mjs",
+      STUB_RELATED: "packages/data/src/a.int.test.ts",
+      STUB_ALL: "packages/data/src/a.int.test.ts,b.int.test.ts",
+    });
+    expect(r.status).toBe(0);
+    expect(r.out).toMatch(
+      /reaches 1 of the 2 integration tests through what it changes \(apps\/web\/app\/lib\/shared\.ts\):/,
+    );
   });
 });
