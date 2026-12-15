@@ -49,14 +49,15 @@ import { encodeNoteDoc, noteDocFromText, noteText } from "../../domain/live-note
 import { SERIES_AHEAD_DAYS, seriesVisitId } from "../../domain/appointments/repeatRule";
 import { sharedContact, sharesAnything } from "../../domain/profiles/profileVisibility";
 
-// "Tedder Family": a care group with normal, everyday activity, beside
-// Grandma Edie's heavy use (Edie's Family). Grandpa Hal's timeline is quieter but
+// "Just the basics", one of the two template groups (the other is "All the
+// bells and whistles", in careGroups.ts): a quiet everyday record with gaps of
+// days. Grandpa Hal's timeline is quieter than Grandma Edie's but
 // goes back about six months, with gaps of days and a few longer breaks;
 // providers, medications and passes are fully set up; the profile is mostly
 // filled in; a few upcoming events with one repeating series; todos mostly
 // undated. Everything is made up: 555-01xx numbers, @example.com addresses.
 //
-// Its own users (tedder@ owns it, tedderhelper@ is its caretaker), in no other
+// Its own users (basics@ owns it, basicshelper@ is its caretaker), in no other
 // group, and no test reads this group: it is for trying the app by hand. The
 // existing seed users' memberships don't change.
 //
@@ -71,39 +72,39 @@ const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 const seedAudits = { createdBy: SYSTEM_USER.id, updatedBy: SYSTEM_USER.id };
 
-const OWNER = "tedder@example.com";
-const HELPER = "tedderhelper@example.com";
+const OWNER = "basics@example.com";
+const HELPER = "basicshelper@example.com";
 
-export const TEDDER_USERS = [
-  { email: OWNER, name: "Ruth Calloway" },
-  { email: HELPER, name: "Ben Calloway" },
+export const BASICS_USERS = [
+  { email: OWNER, name: "Ruth Brindley" },
+  { email: HELPER, name: "Ben Brindley" },
 ] as const satisfies readonly Pick<UserInsert, "email" | "name">[];
 
-type Email = (typeof TEDDER_USERS)[number]["email"];
+type Email = (typeof BASICS_USERS)[number]["email"];
 type LocalTime = `${number}:${number}`;
 
-const tedderId = (range: string, n: number) =>
+const basicsId = (range: string, n: number) =>
   `0b6f3c1e-5d1a-4c2e-9a77-3f1d2c${range}${String(n).padStart(4, "0")}`;
-export const TEDDER_GROUP_ID = tedderId("00", 1);
-export const TEDDER_GROUP_NAME = "Tedder Family";
-export const TEDDER_RECIPIENT_ID = tedderId("00", 2);
-const DETAILS_ID = tedderId("00", 3);
-const entryId = (i: number) => tedderId("10", 1001 + i);
-const providerId = (i: number) => tedderId("20", 1001 + i);
-const medicationId = (i: number) => tedderId("30", 1001 + i);
-const doseId = (i: number) => tedderId("31", 1001 + i);
-const passId = (i: number) => tedderId("40", 1001 + i);
-const appointmentId = (i: number) => tedderId("50", 1001 + i);
-const seriesId = (i: number) => tedderId("51", 1001 + i);
-const todoId = (i: number) => tedderId("60", 1001 + i);
-const profileId = (i: number) => tedderId("70", 1001 + i);
+export const BASICS_GROUP_ID = basicsId("00", 1);
+export const BASICS_GROUP_NAME = "Just the basics";
+export const BASICS_RECIPIENT_ID = basicsId("00", 2);
+const DETAILS_ID = basicsId("00", 3);
+const entryId = (i: number) => basicsId("10", 1001 + i);
+const providerId = (i: number) => basicsId("20", 1001 + i);
+const medicationId = (i: number) => basicsId("30", 1001 + i);
+const doseId = (i: number) => basicsId("31", 1001 + i);
+const passId = (i: number) => basicsId("40", 1001 + i);
+const appointmentId = (i: number) => basicsId("50", 1001 + i);
+const seriesId = (i: number) => basicsId("51", 1001 + i);
+const todoId = (i: number) => basicsId("60", 1001 + i);
+const profileId = (i: number) => basicsId("70", 1001 + i);
 
 // ---------------------------------------------------------------------------
 // Group, members, profile
 // ---------------------------------------------------------------------------
 
-export const TEDDER_RECIPIENT = {
-  name: "Hal Tedder",
+export const BASICS_RECIPIENT = {
+  name: "Hal Brindley",
   preferredName: "Grandpa Hal",
   dateOfBirth: "1940-09-23",
   timeZone: TIME_ZONE,
@@ -139,16 +140,16 @@ const INSURANCE: InsurancePlan[] = [
 const OUTSIDE_CONTACTS: OutsideContact[] = [
   {
     id: profileId(2),
-    name: "Gus Example",
+    name: "Gus Lowell",
     relationship: "Neighbour",
     phone: "(555) 010-7420",
     emergencyRank: 3,
   },
 ];
 
-export const TEDDER_DETAILS = {
+export const BASICS_DETAILS = {
   phones: [{ label: "Home", number: "(555) 010-7231" }],
-  email: "hal.tedder@example.com",
+  email: "hal.basics@example.com",
   // Address left out: "mostly" filled in.
   address: null,
   insurance: INSURANCE,
@@ -166,7 +167,7 @@ type SeedMember = {
   isPrimaryContact: boolean;
 };
 
-export const TEDDER_MEMBERS: SeedMember[] = [
+export const BASICS_MEMBERS: SeedMember[] = [
   {
     email: OWNER,
     role: "owner",
@@ -174,7 +175,7 @@ export const TEDDER_MEMBERS: SeedMember[] = [
     contactId: profileId(3),
     contact: {
       phones: [{ label: "Mobile", number: "(555) 010-7001" }],
-      contactEmail: "dev.tedder.contact@example.com",
+      contactEmail: "dev.basics.contact@example.com",
       address: "9 Example Lane\nSpringfield, CA 90000",
     },
     sharedFields: ["phones", "email"],
@@ -193,12 +194,12 @@ export const TEDDER_MEMBERS: SeedMember[] = [
   },
 ];
 
-export const TEDDER_ALLERGIES = [
+export const BASICS_ALLERGIES = [
   { id: profileId(5), substance: "Penicillin", reaction: "Hives", severity: "moderate" as const },
   { id: profileId(6), substance: "Shellfish", reaction: "Swollen lips", severity: "mild" as const },
 ];
 
-export const TEDDER_CONDITIONS = [
+export const BASICS_CONDITIONS = [
   { id: profileId(7), name: "High blood pressure", status: "active" as const, sinceYear: 2010 },
   {
     id: profileId(8),
@@ -214,7 +215,7 @@ export const TEDDER_CONDITIONS = [
 // Providers
 // ---------------------------------------------------------------------------
 
-export const TEDDER_PROVIDERS: SeedProvider[] = [
+export const BASICS_PROVIDERS: SeedProvider[] = [
   {
     key: "oakview",
     type: "practice",
@@ -268,7 +269,7 @@ export const TEDDER_PROVIDERS: SeedProvider[] = [
 // Passes and medications
 // ---------------------------------------------------------------------------
 
-export const TEDDER_PASSES = [
+export const BASICS_PASSES = [
   { name: "Breakfast", time: "08:00" },
   { name: "Lunch", time: "12:30" },
   { name: "Dinner", time: "18:00" },
@@ -285,7 +286,7 @@ type SeedMedication = {
   pharmacy?: string;
 };
 
-export const TEDDER_MEDICATIONS: SeedMedication[] = [
+export const BASICS_MEDICATIONS: SeedMedication[] = [
   {
     key: "lisinopril",
     daysAgo: 170,
@@ -358,10 +359,10 @@ const SCHEDULED_KEYS = ["lisinopril", "calcium", "atorvastatin"];
 const SKIPPED = "calcium 2 18:00";
 
 // ---------------------------------------------------------------------------
-// Timeline: about six months, quieter than Edie's Family
+// Timeline: about six months, quieter than All the bells and whistles
 // ---------------------------------------------------------------------------
 
-type TedderEntry = Omit<SeedEntry, "author"> & { author: Email };
+type BasicsEntry = Omit<SeedEntry, "author"> & { author: Email };
 
 /** Quiet stretches (days ago, inclusive): a trip, a cold, family visiting. */
 const BREAKS: [number, number][] = [
@@ -394,11 +395,11 @@ const SYMPTOMS: { name: string; severity: number; body?: string }[] = [
 const EVENTS = ["Haircut", "Lunch out with family", "Hearing aid cleaning", "Church potluck", "Library trip"];
 
 /** A fixed pseudo-random sequence, so every seed writes the same history. */
-const historyEntries = (): TedderEntry[] => {
+const historyEntries = (): BasicsEntry[] => {
   let state = 19400923;
   const rand = () => (state = (state * 1103515245 + 12345) % 2147483648) / 2147483648;
   const pick = <T>(list: readonly T[]) => list[Math.floor(rand() * list.length)] as T;
-  const out: TedderEntry[] = [];
+  const out: BasicsEntry[] = [];
   for (let day = 1; day <= HISTORY_DAYS; day++) {
     if (BREAKS.some(([from, to]) => day >= from && day <= to)) continue;
     // Most days have nothing; some one entry, a few two.
@@ -445,7 +446,7 @@ const historyEntries = (): TedderEntry[] => {
 };
 
 /** A few hand-written moments, then the generated history. Append only. */
-export const TEDDER_ENTRIES: TedderEntry[] = [
+export const BASICS_ENTRIES: BasicsEntry[] = [
   { hoursAgo: 3, author: HELPER, kind: "note", body: "Fixed the porch light together. Chatty and cheerful." },
   {
     at: { daysAgo: 1, time: "09:10" },
@@ -480,7 +481,7 @@ type SeedAppointment = {
   with?: string[];
 };
 
-export const TEDDER_APPOINTMENTS: SeedAppointment[] = [
+export const BASICS_APPOINTMENTS: SeedAppointment[] = [
   {
     key: "brooks",
     daysAhead: 5,
@@ -517,7 +518,7 @@ type SeedSeries = {
   content: Omit<AppointmentSeriesContentInput, "startsOn" | "timeZone" | "providerIds" | "toppedUpThrough">;
 };
 
-export const TEDDER_SERIES: SeedSeries[] = [
+export const BASICS_SERIES: SeedSeries[] = [
   {
     startsIn: -14,
     content: {
@@ -548,7 +549,7 @@ type SeedTodo = {
   medication?: string;
 };
 
-export const TEDDER_TODOS: SeedTodo[] = [
+export const BASICS_TODOS: SeedTodo[] = [
   { title: "Order new hearing aid batteries", assignee: HELPER, author: OWNER, provider: "audiology" },
   { title: "Fix the loose stair rail", assignee: HELPER, author: OWNER },
   { title: "Look into a shower chair", author: OWNER },
@@ -576,27 +577,27 @@ export const TEDDER_TODOS: SeedTodo[] = [
 
 const keyIndex = <T extends { key: string }>(list: T[], key: string, what: string) => {
   const index = list.findIndex((x) => x.key === key);
-  if (index < 0) throw new Error(`Tedder seed names a missing ${what}: ${key}`);
+  if (index < 0) throw new Error(`Basics seed names a missing ${what}: ${key}`);
   return index;
 };
-const providerIdOf = (key: string) => providerId(keyIndex(TEDDER_PROVIDERS, key, "provider"));
-const medicationIdOf = (key: string) => medicationId(keyIndex(TEDDER_MEDICATIONS, key, "medication"));
+const providerIdOf = (key: string) => providerId(keyIndex(BASICS_PROVIDERS, key, "provider"));
+const medicationIdOf = (key: string) => medicationId(keyIndex(BASICS_MEDICATIONS, key, "medication"));
 
 const whenAt = (daysAgo: number, time: LocalTime, now: number) =>
   occurredAtOf({ at: { daysAgo, time }, kind: "note" }, now).toISOString();
 
-/** Every Tedder Family row, ids resolved; people still by email. */
+/** Every Just the basics row, ids resolved; people still by email. */
 export const seedRows = (now: number) => {
   const today = localDate(now, TIME_ZONE);
 
-  const entries = TEDDER_ENTRIES.map((entry, i) => {
+  const entries = BASICS_ENTRIES.map((entry, i) => {
     const occurredAt = occurredAtOf(entry, now).toISOString();
     const { documentText, ...content } = seedContentOf(entry);
     return {
       row: {
         id: entryId(i),
-        groupId: TEDDER_GROUP_ID,
-        recipientId: TEDDER_RECIPIENT_ID,
+        groupId: BASICS_GROUP_ID,
+        recipientId: BASICS_RECIPIENT_ID,
         kind: entry.kind,
         occurredAt,
         timeZone: TIME_ZONE,
@@ -607,25 +608,25 @@ export const seedRows = (now: number) => {
     };
   });
 
-  const providers = TEDDER_PROVIDERS.map((p, i) => ({
+  const providers = BASICS_PROVIDERS.map((p, i) => ({
     id: providerId(i),
-    groupId: TEDDER_GROUP_ID,
+    groupId: BASICS_GROUP_ID,
     ...seedProviderContent(p, p.practice ? providerIdOf(p.practice) : null),
   }));
-  const providerNotes = TEDDER_PROVIDERS.flatMap((p, i) =>
+  const providerNotes = BASICS_PROVIDERS.flatMap((p, i) =>
     p.notes ? [{ id: providerId(i), text: p.notes }] : [],
   );
 
-  const passes = TEDDER_PASSES.map((pass, sortOrder) => ({
+  const passes = BASICS_PASSES.map((pass, sortOrder) => ({
     id: passId(sortOrder),
-    groupId: TEDDER_GROUP_ID,
-    recipientId: TEDDER_RECIPIENT_ID,
+    groupId: BASICS_GROUP_ID,
+    recipientId: BASICS_RECIPIENT_ID,
     name: pass.name,
     time: pass.time,
     sortOrder,
   }));
 
-  const medications = TEDDER_MEDICATIONS.map((m, i) => {
+  const medications = BASICS_MEDICATIONS.map((m, i) => {
     const addedAt = whenAt(m.daysAgo, "10:00", now);
     const content = medicationContentZSchema.parse({
       ...m.content,
@@ -635,15 +636,15 @@ export const seedRows = (now: number) => {
     });
     const row = {
       id: medicationId(i),
-      groupId: TEDDER_GROUP_ID,
-      recipientId: TEDDER_RECIPIENT_ID,
+      groupId: BASICS_GROUP_ID,
+      recipientId: BASICS_RECIPIENT_ID,
       ...content,
     };
     const change = medicationChange(null, content);
     const changeEntry = change && {
       id: medicationChangeId(row.id, addedAt),
-      groupId: TEDDER_GROUP_ID,
-      recipientId: TEDDER_RECIPIENT_ID,
+      groupId: BASICS_GROUP_ID,
+      recipientId: BASICS_RECIPIENT_ID,
       kind: "medicationChange" as const,
       occurredAt: addedAt,
       timeZone: TIME_ZONE,
@@ -677,7 +678,7 @@ export const seedRows = (now: number) => {
   }[] = [];
   for (let daysAgo = DOSE_DAYS; daysAgo >= 0; daysAgo--) {
     for (const key of SCHEDULED_KEYS) {
-      const medication = TEDDER_MEDICATIONS[keyIndex(TEDDER_MEDICATIONS, key, "medication")];
+      const medication = BASICS_MEDICATIONS[keyIndex(BASICS_MEDICATIONS, key, "medication")];
       const schedule = medication?.content.schedule;
       if (!medication || schedule?.type !== "scheduled") continue;
       for (const slot of "slots" in schedule ? schedule.slots : []) {
@@ -695,8 +696,8 @@ export const seedRows = (now: number) => {
         doses.push({
           row: {
             id: doseId(doses.length),
-            groupId: TEDDER_GROUP_ID,
-            recipientId: TEDDER_RECIPIENT_ID,
+            groupId: BASICS_GROUP_ID,
+            recipientId: BASICS_RECIPIENT_ID,
             kind: "dose",
             occurredAt,
             timeZone: TIME_ZONE,
@@ -718,7 +719,7 @@ export const seedRows = (now: number) => {
   // Slots still ahead today stay open for someone to log.
   const loggedDoses = doses.filter((d) => Date.parse(d.row.occurredAt) <= now);
 
-  const appointments = TEDDER_APPOINTMENTS.map((a, i) => {
+  const appointments = BASICS_APPOINTMENTS.map((a, i) => {
     const start = occurredAtOf({ at: { daysAgo: -a.daysAhead, time: a.time }, kind: "event" }, now);
     return {
       id: appointmentId(i),
@@ -740,11 +741,11 @@ export const seedRows = (now: number) => {
   });
 
   const through = addDays(dayInZone(new Date(now), TIME_ZONE), SERIES_AHEAD_DAYS);
-  const series = TEDDER_SERIES.map((s, i) => {
+  const series = BASICS_SERIES.map((s, i) => {
     const row = {
       id: seriesId(i),
-      groupId: TEDDER_GROUP_ID,
-      recipientId: TEDDER_RECIPIENT_ID,
+      groupId: BASICS_GROUP_ID,
+      recipientId: BASICS_RECIPIENT_ID,
       ...s.content,
       startsOn: addDays(dayInZone(new Date(now), TIME_ZONE), s.startsIn),
       timeZone: TIME_ZONE,
@@ -775,10 +776,10 @@ export const seedRows = (now: number) => {
     return { row, visits };
   });
 
-  const todos = TEDDER_TODOS.map((t, i) => ({
+  const todos = BASICS_TODOS.map((t, i) => ({
     id: todoId(i),
-    groupId: TEDDER_GROUP_ID,
-    recipientId: TEDDER_RECIPIENT_ID,
+    groupId: BASICS_GROUP_ID,
+    recipientId: BASICS_RECIPIENT_ID,
     title: t.title,
     assignee: t.assignee ?? null,
     assigneeName: null,
@@ -815,7 +816,7 @@ export const seed = async (now: number) => {
   const db = getDb();
   await db
     .insert(userSchema)
-    .values(TEDDER_USERS.map((u) => ({ ...u, role: "member" as const, emailVerified: true, ...seedAudits })))
+    .values(BASICS_USERS.map((u) => ({ ...u, role: "member" as const, emailVerified: true, ...seedAudits })))
     .onConflictDoNothing({ target: userSchema.email });
   const users = await db
     .select({ id: userSchema.id, email: userSchema.email })
@@ -823,7 +824,7 @@ export const seed = async (now: number) => {
     .where(
       inArray(
         userSchema.email,
-        TEDDER_USERS.map((u) => u.email),
+        BASICS_USERS.map((u) => u.email),
       ),
     );
   const idByEmail = new Map(users.map((u) => [u.email, u.id]));
@@ -859,7 +860,7 @@ export const seed = async (now: number) => {
       .insert(noteDocumentSchema)
       .values({
         id,
-        groupId: TEDDER_GROUP_ID,
+        groupId: BASICS_GROUP_ID,
         subject,
         ...(subject === "entry" ? { entryId: id } : { providerId: id }),
         snapshot: encodeNoteDoc(doc),
@@ -876,19 +877,19 @@ export const seed = async (now: number) => {
   // Group, recipient, members, profile.
   await db
     .insert(careGroupSchema)
-    .values({ id: TEDDER_GROUP_ID, name: TEDDER_GROUP_NAME, ...owner })
+    .values({ id: BASICS_GROUP_ID, name: BASICS_GROUP_NAME, ...owner })
     .onConflictDoNothing({ target: careGroupSchema.id });
   await db
     .insert(careRecipientSchema)
-    .values({ id: TEDDER_RECIPIENT_ID, groupId: TEDDER_GROUP_ID, ...TEDDER_RECIPIENT, ...seedAudits })
+    .values({ id: BASICS_RECIPIENT_ID, groupId: BASICS_GROUP_ID, ...BASICS_RECIPIENT, ...seedAudits })
     .onConflictDoNothing({ target: careRecipientSchema.id });
   await db
     .insert(careRecipientDetailsSchema)
     .values({
       id: DETAILS_ID,
-      groupId: TEDDER_GROUP_ID,
-      recipientId: TEDDER_RECIPIENT_ID,
-      ...TEDDER_DETAILS,
+      groupId: BASICS_GROUP_ID,
+      recipientId: BASICS_RECIPIENT_ID,
+      ...BASICS_DETAILS,
       ...seedAudits,
     })
     .onConflictDoNothing({ target: careRecipientDetailsSchema.id });
@@ -896,8 +897,8 @@ export const seed = async (now: number) => {
   const memberships = await db
     .insert(careGroupMemberSchema)
     .values(
-      TEDDER_MEMBERS.map((m) => ({
-        groupId: TEDDER_GROUP_ID,
+      BASICS_MEMBERS.map((m) => ({
+        groupId: BASICS_GROUP_ID,
         userId: userId(m.email),
         role: m.role,
         relationship: m.relationship,
@@ -909,7 +910,7 @@ export const seed = async (now: number) => {
     )
     .onConflictDoNothing({ target: [careGroupMemberSchema.groupId, careGroupMemberSchema.userId] })
     .returning({ id: careGroupMemberSchema.id, userId: careGroupMemberSchema.userId });
-  for (const member of TEDDER_MEMBERS) {
+  for (const member of BASICS_MEMBERS) {
     const uid = userId(member.email);
     await db
       .insert(userContactSchema)
@@ -921,17 +922,17 @@ export const seed = async (now: number) => {
     if (membership && sharesAnything(share)) {
       await db
         .insert(memberContactShareSchema)
-        .values({ id: membership.id, groupId: TEDDER_GROUP_ID, userId: uid, ...share, ...seedAudits })
+        .values({ id: membership.id, groupId: BASICS_GROUP_ID, userId: uid, ...share, ...seedAudits })
         .onConflictDoNothing();
     }
   }
   await db
     .insert(recipientAllergySchema)
     .values(
-      TEDDER_ALLERGIES.map((a) => ({
+      BASICS_ALLERGIES.map((a) => ({
         ...a,
-        groupId: TEDDER_GROUP_ID,
-        recipientId: TEDDER_RECIPIENT_ID,
+        groupId: BASICS_GROUP_ID,
+        recipientId: BASICS_RECIPIENT_ID,
         ...owner,
       })),
     )
@@ -939,12 +940,12 @@ export const seed = async (now: number) => {
   await db
     .insert(recipientConditionSchema)
     .values(
-      TEDDER_CONDITIONS.map((c) => ({
+      BASICS_CONDITIONS.map((c) => ({
         sinceMonth: null,
         note: null,
         ...c,
-        groupId: TEDDER_GROUP_ID,
-        recipientId: TEDDER_RECIPIENT_ID,
+        groupId: BASICS_GROUP_ID,
+        recipientId: BASICS_RECIPIENT_ID,
         ...owner,
       })),
     )
@@ -1000,8 +1001,8 @@ export const seed = async (now: number) => {
       .insert(timelineEntrySchema)
       .values({
         id,
-        groupId: TEDDER_GROUP_ID,
-        recipientId: TEDDER_RECIPIENT_ID,
+        groupId: BASICS_GROUP_ID,
+        recipientId: BASICS_RECIPIENT_ID,
         ...content,
         createdAt: editedAt,
         updatedAt: editedAt,
@@ -1014,7 +1015,7 @@ export const seed = async (now: number) => {
         .insert(timelineEntryProviderSchema)
         .values({
           id: entryProviderId(id, pid),
-          groupId: TEDDER_GROUP_ID,
+          groupId: BASICS_GROUP_ID,
           entryId: id,
           providerId: pid,
           ...by(author),
@@ -1034,8 +1035,8 @@ export const seed = async (now: number) => {
         .insert(timelineEntrySchema)
         .values({
           id: visit.id,
-          groupId: TEDDER_GROUP_ID,
-          recipientId: TEDDER_RECIPIENT_ID,
+          groupId: BASICS_GROUP_ID,
+          recipientId: BASICS_RECIPIENT_ID,
           ...visit.content,
           ...owner,
         })

@@ -6,14 +6,14 @@ import { DEV_FAMILY_PROVIDERS } from "./providers";
 import { DEV_GROUP_ID, DEV_GROUP_NAME } from "./careGroups";
 import { MORE_GROUPS } from "./moreGroups";
 import { SECOND_GROUP_NAME } from "./secondGroup";
-import { TEDDER_GROUP_NAME } from "./tedderFamily";
+import { BASICS_GROUP_NAME } from "./basicsGroup";
 import { DEV_FAMILY_TAGS } from "./tags";
 import { seedRows } from "./todos";
 import { addDays, localDate } from "../../domain/core/entryTiming";
 import { seedNowOf } from "./now";
 import { SEED_ENTRIES } from "./timelineEntries";
 
-// Edie's Family is what the marketing pictures show, so its story stays
+// All the bells and whistles is what the marketing pictures show, so its story stays
 // everyday: no alarming word in any text a screen can show.
 
 const ALARMING = [
@@ -36,7 +36,7 @@ const ALARMING = [
 const alarming = (texts: (string | null | undefined)[]) =>
   texts.filter((text): text is string => !!text && ALARMING.some((word) => word.test(text)));
 
-describe("Edie's Family's seed stays everyday", () => {
+describe("All the bells and whistles' seed stays everyday", () => {
   it("in its timeline entries", () => {
     expect(
       alarming(
@@ -108,14 +108,14 @@ describe("the seeded groups' names", () => {
     const names = [
       DEV_GROUP_NAME,
       SECOND_GROUP_NAME,
-      TEDDER_GROUP_NAME,
+      BASICS_GROUP_NAME,
       ...MORE_GROUPS.map((group) => group.name),
     ];
     expect(names.filter((name) => /Dev/.test(name))).toEqual([]);
   });
 });
 
-describe("Edie's Family's seed at a given 'now'", () => {
+describe("All the bells and whistles' seed at a given 'now'", () => {
   it("lays its time-of-day rows on SEED_NOW's Los Angeles day", () => {
     // 9 PM in Los Angeles, already the next day in UTC.
     const now = seedNowOf({ SEED_NOW: "2030-03-12T04:00:00Z" }, () => 0);

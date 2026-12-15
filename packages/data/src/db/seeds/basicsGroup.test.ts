@@ -2,14 +2,14 @@ import { describe, expect, it } from "vitest";
 import { timelineEntryContentZSchema } from "../schema";
 import { USERS } from "./users";
 import { MORE_USERS } from "./moreGroups";
-import { seedRows, TEDDER_ENTRIES, TEDDER_SERIES, TEDDER_TODOS, TEDDER_USERS } from "./tedderFamily";
+import { seedRows, BASICS_ENTRIES, BASICS_SERIES, BASICS_TODOS, BASICS_USERS } from "./basicsGroup";
 
 // Seeds write straight to the tables, skipping the services' validation, so
 // check them against the same rules the API enforces.
 const NOW = Date.UTC(2026, 10, 17, 20, 0);
 const DAY = 24 * 60 * 60 * 1000;
 
-describe("Tedder Family seed", () => {
+describe("Just the basics seed", () => {
   it("writes valid timeline entries, doses and change entries", () => {
     const rows = seedRows(NOW);
     const all = [
@@ -30,14 +30,14 @@ describe("Tedder Family seed", () => {
     expect(Math.max(...days)).toBeGreaterThan(150);
     // Fewer than half the days have an entry.
     expect(days.size).toBeLessThan(90);
-    expect(TEDDER_ENTRIES.length).toBeLessThan(200);
+    expect(BASICS_ENTRIES.length).toBeLessThan(200);
   });
 
   it("has one repeating series and mostly undated todos", () => {
-    expect(TEDDER_SERIES).toHaveLength(1);
-    const dated = TEDDER_TODOS.filter((t) => t.dueIn !== undefined);
+    expect(BASICS_SERIES).toHaveLength(1);
+    const dated = BASICS_TODOS.filter((t) => t.dueIn !== undefined);
     expect(dated.length).toBeLessThanOrEqual(2);
-    expect(TEDDER_TODOS.length - dated.length).toBeGreaterThan(dated.length);
+    expect(BASICS_TODOS.length - dated.length).toBeGreaterThan(dated.length);
   });
 
   it("logs no dose in the future", () => {
@@ -46,7 +46,7 @@ describe("Tedder Family seed", () => {
 
   it("uses its own users only", () => {
     const others = new Set([...USERS, ...MORE_USERS].map((u) => u.email));
-    for (const u of TEDDER_USERS) expect(others.has(u.email)).toBe(false);
+    for (const u of BASICS_USERS) expect(others.has(u.email)).toBe(false);
   });
 
   it("gives every row its own id", () => {

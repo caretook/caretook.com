@@ -23,7 +23,7 @@ import * as realOwners from "./realOwners";
 import * as secondGroup from "./secondGroup";
 import * as setupDismissed from "./setupDismissed";
 import * as staff from "./staff";
-import * as tedderFamily from "./tedderFamily";
+import * as basicsGroup from "./basicsGroup";
 import * as todos from "./todos";
 import * as timelineEntries from "./timelineEntries";
 import * as users from "./users";
@@ -79,7 +79,7 @@ export const seed = async () => {
     await medicationConditions.seed();
     await conditionManagers.seed();
     await appointmentSeries.seed(now);
-    await tedderFamily.seed(now);
+    await basicsGroup.seed(now);
     await tags.seed(now);
     await entryMembers.seed();
     // After every group exists.
