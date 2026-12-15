@@ -781,3 +781,54 @@ describe("the day and time carried between sentences", () => {
     expect(action(part!.readings[0]!)).toMatchObject({ type: "addNote", occurredAt: now });
   });
 });
+
+describe("a dose's amount, time and status past a comma", () => {
+  const DON = "44444444-4444-4444-8444-444444444444";
+  const withDonepezil = {
+    medications: [
+      ...context().medications,
+      { id: DON, name: "Donepezil", strength: "5 mg", dose: "1 tablet" },
+    ],
+  };
+  /** Each part's kind, with a dose's medication, status, amount, note and time. */
+  const entries = (line: string) =>
+    parse(line, withDonepezil).map((p) => {
+      const a = action(p.readings[0]!);
+      return a.type === "logDose"
+        ? [a.medicationId, a.status, a.amount, a.note, a.occurredAt]
+        : [p.readings[0]!.kind];
+    });
+  const now = NOW.toISOString();
+  const sevenTenAm = "2026-11-19T15:10:00.000Z";
+  const sixAm = "2026-11-19T14:00:00.000Z";
+  const yesterdaySixThirtyPm = "2026-11-19T02:30:00.000Z";
+
+  test.each([
+    ["Donepezil given, ten milligrams.", [[DON, "given", "10 mg", null, now]]],
+    ["Lisinopril refused, 7:10 AM.", [[LIS, "refused", "1 tablet", null, sevenTenAm]]],
+    ["Metformin, she took it.", [[MET, "given", "1 tablet", null, now]]],
+    ["Metformin, pt declined", [[MET, "refused", "1 tablet", null, now]]],
+    ["Lisinopril, yesterday, 6:30 PM", [[LIS, "given", "1 tablet", null, yesterdaySixThirtyPm]]],
+    [
+      "refused metformin, lisinopril, 6am",
+      [
+        [MET, "refused", "1 tablet", null, now],
+        [LIS, "refused", "1 tablet", null, sixAm],
+      ],
+    ],
+    // Two medications, a detail each: each keeps its own.
+    [
+      "Metformin given, 2 tablets, lisinopril refused, 6am",
+      [
+        [MET, "given", "2 tablets", null, now],
+        [LIS, "refused", "1 tablet", null, sixAm],
+      ],
+    ],
+    // A detail the dose already said is a note of its own.
+    ["Metformin given at 6am, 7:10 AM", [[MET, "given", "1 tablet", null, sixAm], ["note"]]],
+    // A detail before any dose changes nothing.
+    ["7:10 AM, metformin given", [["note"], [MET, "given", "1 tablet", null, now]]],
+  ])("%s", (line, expected) => {
+    expect(entries(line)).toEqual(expected);
+  });
+});
