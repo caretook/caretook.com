@@ -38,7 +38,7 @@ vi.stubGlobal(
 );
 
 // The page's events, for `watchMyAvatar`: coming back online and to the tab.
-const tab = Object.assign(new EventTarget(), { visibilityState: "visible" as DocumentVisibilityState });
+const tab = Object.assign(new EventTarget(), { visibilityState: "visible" });
 vi.stubGlobal("window", new EventTarget());
 vi.stubGlobal("document", tab);
 
