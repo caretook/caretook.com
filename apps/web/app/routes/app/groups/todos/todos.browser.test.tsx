@@ -511,6 +511,23 @@ describe("the todo list", () => {
     await expect.poll(() => titles("done")).toEqual([]);
   });
 
+  test("the filter's Status Done lists only the done todos, first on the page, and a second tap brings the open ones back", async () => {
+    const device = await open();
+    await expect.poll(() => titles("done")).toEqual(["Book the eye exam"]);
+
+    await openFilters();
+    await userEvent.click(choice("Done"));
+    await expect.poll(() => device.location()).toBe(`${LIST}?status=done`);
+    await expect.poll(openTitles).toEqual([]);
+    expect(titles("done")).toEqual(["Book the eye exam"]);
+    await expect.poll(() => chips()).toEqual(["Done"]);
+    await expect.element(resultLine(1)).toBeVisible();
+
+    await userEvent.click(choice("Done"));
+    await expect.poll(() => device.location()).toBe(LIST);
+    await expect.poll(() => openTitles().length).toBe(5);
+  });
+
   test("a viewer sees ticks only on their own todos and no Add, under the same header; a row opens the todo's page and its way back keeps the chip", async () => {
     const mine = todo({
       title: "Pick up groceries",
