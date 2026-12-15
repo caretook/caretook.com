@@ -490,4 +490,13 @@ describe("wave 129 review", () => {
     ]);
     expect(parse(line).flatMap((p) => p.readings[0]!.actions.map((a) => a.type))).not.toContain("logDose");
   });
+
+  test("a long story of sentences parses in near-linear time", () => {
+    const line = "She ate well. ".repeat(300);
+    const empty = { medications: [], providers: [], members: [] };
+    const started = performance.now();
+    const parts = parse(line, empty);
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(parts.map((p) => p.readings[0]!.kind)).toEqual(["note"]);
+  });
 });

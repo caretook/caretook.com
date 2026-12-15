@@ -429,7 +429,7 @@ describe("wave 129 review", () => {
     ["@ 1130", { hour: 11, minute: 30, meridiem: "am" }],
     ["at 1159", { hour: 11, minute: 59, meridiem: "am" }],
     ["at 0030", { hour: 0, minute: 30 }],
-    ["at 1200", { hour: 12, minute: 0 }],
+    ["at 1200", { hour: 12, minute: 0, meridiem: "pm" }],
     ["at 2130", { hour: 21, minute: 30 }],
   ])("four digits %s are the 24-hour clock", (line, clock) => {
     expect(specOf(line)?.clock).toEqual(clock);
@@ -452,5 +452,39 @@ describe("wave 129 review", () => {
     ["ten past twelve pm", { hour: 12, minute: 10, meridiem: "pm" }],
   ])("%s takes its am or pm from the hour said", (line, clock) => {
     expect(specOf(`at ${line}`)?.clock).toEqual(clock);
+  });
+
+  test("a bare 'N to M' in digits is a range, not a clock time", () => {
+    const r = top("pain 5 to 10");
+    expect(r.kind).toBe("symptom");
+    expect(r.actions[0]).toMatchObject({ severity: 5, occurredAt: NOW.toISOString() });
+    expect(specOf("pain 5 to 10")?.clock).toBeUndefined();
+  });
+
+  test.each(["gave one to two tylenol", "gave tylenol 5 to 10 minutes ago"])(
+    "%s is no clock time",
+    (line) => {
+      expect(specOf(line)?.clock).toBeUndefined();
+    },
+  );
+
+  test.each([
+    ["at 5 to 10", { hour: 9, minute: 55 }],
+    ["5 to 10 pm", { hour: 9, minute: 55, meridiem: "pm" }],
+    ["a quarter to nine", { hour: 8, minute: 45 }],
+    ["five to twelve", { hour: 11, minute: 55 }],
+  ])("%s with a clock cue is still a time", (line, clock) => {
+    expect(specOf(line)?.clock).toEqual(clock);
+  });
+
+  test.each([
+    ["gave tylenol yesterday night at 0030", pst("2026-11-18", "00:30")],
+    ["gave tylenol this morning at 1200", pst("2026-11-19", "12:00")],
+    ["gave tylenol yesterday morning at 2130", pst("2026-11-18", "21:30")],
+    ["gave tylenol yesterday evening at 0645", pst("2026-11-18", "06:45")],
+  ])("%s: the 24-hour time wins over the part of the day", (line, at) => {
+    const r = top(line);
+    expect(r.kind).toBe("dose");
+    expect(r.actions[0]).toMatchObject({ occurredAt: at });
   });
 });

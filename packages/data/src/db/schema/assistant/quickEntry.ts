@@ -3482,19 +3482,51 @@ const keepsLogs = (whole: readonly QuickEntryPart[], run: readonly QuickEntryPar
  * (`keepsLogs`): a story stays one note, and "Metformin given. With food."
  * one dose. A story's note goes on into a next sentence's leading note. Else
  * a sentence is its own.
+ * A story's sentences are checked a pair at a time and the story read once
+ * at its end, so a long one stays near linear (the line is read as typed).
  * Every part has at least one reading (a note); nothing is saved.
  */
 export const parseQuickEntry = (text: string, context: QuickEntryContext): QuickEntryResult => {
   const parts: QuickEntryPart[] = [];
   let previousDose: DoseStatus | null = null;
   for (const { chunk, sentences } of chunksOf(text)) {
-    // Runs of sentences read as one: where each starts, the dose state before it, its parts.
-    const groups: { from: number; dose: DoseStatus | null; parts: QuickEntryPart[] }[] = [];
+    // Runs of sentences read as one: where each starts, the dose state before it, its parts. A story
+    // still to be read whole has `story`: where its last sentence starts, where it ends, and how many
+    // parts its first sentence read as (each pair must read as many, as the whole would).
+    type Group = {
+      from: number;
+      dose: DoseStatus | null;
+      parts: QuickEntryPart[];
+      story?: { last: number; to: number; count: number };
+    };
+    const groups: Group[] = [];
+    const readAt = (from: number, to: number, dose: DoseStatus | null) => {
+      const joined = chunk.slice(from, to);
+      return readChunk({ chunk: joined, candidates: candidates(joined) }, context, dose);
+    };
+    /** A story's parts, read whole once; its sentences' own notes should the whole log something. */
+    const settle = (group: Group) => {
+      if (!group.story) return group.parts;
+      const whole = readAt(group.from, group.story.to, group.dose).parts;
+      return whole.every(addsNothing) ? whole : group.parts;
+    };
     for (const s of sentences) {
       if (!s.candidates.length) continue;
       const read = readChunk(s, context, previousDose);
       const group = groups.at(-1);
-      if (group && mayJoin(group.parts, s, read.parts)) {
+      const end = s.at + s.chunk.length;
+      if (group && group.parts.every(addsNothing) && read.parts.every(addsNothing)) {
+        // A story going on: the sentence before and this one must still read as notes together.
+        const last = group.story?.last ?? group.from;
+        const pair = readAt(last, end, group.dose);
+        const count = group.story?.count ?? group.parts.length;
+        if (pair.parts.every(addsNothing) && pair.parts.length === count) {
+          group.parts = [...group.parts, ...read.parts];
+          group.story = { last: s.at, to: end, count };
+          previousDose = pair.dose;
+          continue;
+        }
+      } else if (group && mayJoin(group.parts, s, read.parts)) {
         const joined = chunk.slice(group.from, s.at + s.chunk.length);
         const whole = readChunk({ chunk: joined, candidates: candidates(joined) }, context, group.dose);
         if (keepsLogs(whole.parts, group.parts)) {
@@ -3508,13 +3540,14 @@ export const parseQuickEntry = (text: string, context: QuickEntryContext): Quick
         // A story going on into a sentence that logs: one note, its logs as read alone.
         const text = unmask(chunk.slice(group.from, s.at)) + first.text;
         group.parts = [parsePart(text, context, null, { keepNote: true }).part, ...logs];
+        delete group.story;
         previousDose = read.dose;
         continue;
       }
       groups.push({ from: s.at, dose: previousDose, parts: read.parts });
       previousDose = read.dose;
     }
-    parts.push(...groups.flatMap((g) => g.parts));
+    parts.push(...groups.flatMap(settle));
   }
   return { parts: mergeVitals(parts) };
 };
