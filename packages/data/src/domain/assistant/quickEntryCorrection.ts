@@ -424,8 +424,30 @@ const fits = (before: Value, after: Value) => {
   return true;
 };
 
+/** Words of a verb phrase that may stand between its negation and "actually": "it was not actually given". */
+const VERB_PHRASE = new Set(["was", "is", "were", "has", "have", "had", "been", "be", "did", "do", "does"]);
+
+/**
+ * Whether "actually" at `i` is an adverb in a negated verb phrase, not a correction: "it was not actually
+ * given", "wasn't actually given", "she never actually took it". Not "pain not 3 actually 4", "gave metformin,
+ * no actually lisinopril".
+ */
+const negatedActually = (words: readonly Word[], i: number) => {
+  for (let k = i - 1; k >= Math.max(0, i - 3); k--) {
+    const w = words[k]!.w;
+    // A "no" just before it opens a correction: "no actually lisinopril".
+    if ((w === "no" && k < i - 1) || w === "not" || w === "never" || w.endsWith("n't")) return true;
+    if (!VERB_PHRASE.has(w)) return false;
+  }
+  return false;
+};
+
 const markerAt = (words: readonly Word[], i: number) =>
-  MARKERS.find((m) => m.words.every((w, k) => words[i + k]?.w === w));
+  MARKERS.find(
+    (m) =>
+      m.words.every((w, k) => words[i + k]?.w === w) &&
+      !(m.words.length === 1 && m.words[0] === "actually" && negatedActually(words, i)),
+  );
 
 /**
  * Where the sentence holding `at` begins, after the last ". ", "! " or "? " before it (not after an

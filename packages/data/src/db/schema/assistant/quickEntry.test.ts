@@ -3034,6 +3034,22 @@ describe("a line that corrects itself", () => {
       ["pain 3, actually it's better", [{ symptom: "Pain", severity: 3, at: now }, { kind: "note" }]],
     ] as const)
       expect(entries(line), line).toEqual(expected);
+    // "actually" in a negated verb phrase is an adverb: the refusal stands.
+    for (const line of [
+      "Refused metformin but it was not actually given",
+      "Refused metformin but it wasn't actually given",
+      "Refused metformin but she never actually took it",
+      "Refused metformin but she did not actually take it",
+    ])
+      expect(entries(line)[0], line).toEqual({ medicationId: MET, status: "refused", at: now });
+    // A genuine one still puts right.
+    expect(entries("gave metformin actually lisinopril")).toEqual([
+      { medicationId: LIS, status: "given", at: now },
+    ]);
+    expect(entries("gave metformin, no actually lisinopril")).toEqual([
+      { medicationId: LIS, status: "given", at: now },
+    ]);
+    expect(entries("pain 3 actually 4")).toEqual([{ symptom: "Pain", severity: 4, at: now }]);
     // A symptom said absent puts nothing right.
     expect(entries("pain 4, no nausea")[0]).toEqual({ symptom: "Pain", severity: 4, at: now });
   });
