@@ -1,5 +1,5 @@
 import { todoPages } from "@caretook/data/i18n";
-import { Message, Page } from "~/components/ui";
+import { EmptyState, Message, Page } from "~/components/ui";
 import type { Route } from "./+types/route";
 import type { ShouldRevalidateFunctionArgs } from "react-router";
 import type { LocalTodo, SubtaskProgressRow, TodoRow } from "~/lib/todos/todos.sync";
@@ -8,6 +8,7 @@ import type { MemberRow } from "~/lib/timeline/timeline.sync";
 import { TAG_PARAM } from "@caretook/data/schema";
 import { useCallback, useState } from "react";
 import { Outlet, useLocation } from "react-router";
+import { tagOptionMark } from "~/components/tags";
 import { useTodoTick } from "~/components/todos";
 import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { sessionContext } from "~/lib/auth/session";
@@ -16,7 +17,7 @@ import { textOf } from "~/lib/i18n/text";
 import { useWords } from "~/lib/i18n/useWords";
 import { subtaskProgressQuery, todosQuery, todoTreesQuery } from "~/lib/todos/todos.sync";
 import { membersQuery, readRows } from "~/lib/timeline/timeline.sync";
-import { emptyTodosText, todoQueryOf } from "~/lib/todos/todoList";
+import { emptyDoneText, emptyTodosText, todoQueryOf } from "~/lib/todos/todoList";
 import { todoViewOf } from "~/lib/todos/todoView";
 import { PlannerHeader } from "../planner/PlannerHeader";
 import { DoneTodos } from "./DoneTodos";
@@ -31,7 +32,8 @@ import { useTodoList } from "./useTodoList";
 // to shows (Everyone, or `?who=` Mine / Unassigned) and the search box's text
 // (`?q=`) keeps, as trees (a subtask shows only in its tree,
 // with a quick add on each row for writers; or, with `?subtasks=own`, each on
-// its own row with "Part of") in sections by due, then Done (trees too). A tick
+// its own row with "Part of") in sections by due, then Done (trees too); the
+// sheet's Status Done (`?status=done`) lists only Done, at the top. A tick
 // completes a todo on the device, with Undo; its row keeps its place until
 // just after the last of a run of ticks. The add and edit sheets render
 // over it (the header's Add menu opens the add sheet).
@@ -100,12 +102,14 @@ export default function Todos({ loaderData, params }: Route.ComponentProps) {
     <Page>
       <PlannerHeader
         bar={todoFilterBar({
+          status: list.status,
           who: list.who,
           view: list.view,
           tags: list.tags,
           chosenTags: list.chosenTags,
           count: list.shown,
           available: () => ({ [TAG_PARAM]: list.availableTags() }),
+          optionIcon: tagOptionMark(TAG_PARAM, list.tags),
           value: text,
           urlQuery,
           onChange: setText,
@@ -115,21 +119,29 @@ export default function Todos({ loaderData, params }: Route.ComponentProps) {
 
       {error && <Message tone="error">{error}</Message>}
 
-      <TodoSections
-        sections={list.sections}
-        empty={emptyTodosText(
-          list.who,
-          text,
-          list.chosenTags.length
-            ? formatOrList(
-                list.chosenTags.map((t) => t.name),
-                words.language,
-              )
-            : null,
-          words,
-        )}
-        {...row}
-      />
+      {list.status === "done" ? (
+        !list.done.length && (
+          <EmptyState data-todos-empty="">
+            {emptyDoneText(list.who !== "everyone" || !!list.chosenTags.length || !!text.trim(), words)}
+          </EmptyState>
+        )
+      ) : (
+        <TodoSections
+          sections={list.sections}
+          empty={emptyTodosText(
+            list.who,
+            text,
+            list.chosenTags.length
+              ? formatOrList(
+                  list.chosenTags.map((t) => t.name),
+                  words.language,
+                )
+              : null,
+            words,
+          )}
+          {...row}
+        />
+      )}
       <DoneTodos trees={list.done} more={list.moreDone} onMore={list.showMoreDone} {...row} />
 
       {/* The add and edit sheets render here, over the list. */}

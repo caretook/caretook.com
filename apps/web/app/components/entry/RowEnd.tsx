@@ -15,7 +15,10 @@ export const ROW_END_AVATAR = "flex w-6 shrink-0 justify-center";
  * is what shares the avatar's line, on its left (a card's Call and
  * Directions); with none, the avatar is alone on its line, still at the
  * right. A row with no author (a todo, whose corner is its claim line) and
- * no `start` has no footer line: the people line is its bottom right.
+ * no `start` has no footer line: the people line is its bottom right. `end`
+ * (the Planner's card: its people) takes the author's place at the footer
+ * line's right, lifted as `children` are; on a narrow row it wraps under
+ * `start`, still right-aligned.
  *
  * It sits inside a row with a stretched open target (an absolute link over
  * the row): the people line is lifted above it (`relative z-10`) but lets
@@ -34,27 +37,30 @@ export const ROW_END_AVATAR = "flex w-6 shrink-0 justify-center";
  * spacing. An empty `children` (null, or a component rendering nothing)
  * leaves no gap.
  */
+/** A people line over the row's open target: only its buttons and links take taps. */
+const LIFTED =
+  "pointer-events-none relative z-10 flex max-w-full min-w-0 justify-end empty:hidden [&_a]:pointer-events-auto [&_button]:pointer-events-auto";
+
 export function RowEnd({
   children,
   author,
   start,
+  end,
   className = "",
 }: {
   children?: ReactNode;
   author?: ReactNode;
   start?: ReactNode;
+  end?: ReactNode;
   className?: string;
 }) {
   return (
     <div className={`flex min-w-0 flex-col items-end gap-1 pe-1 ${className}`} data-row-end="">
-      {children && (
-        <div className="pointer-events-none relative z-10 flex max-w-full min-w-0 justify-end empty:hidden [&_a]:pointer-events-auto [&_button]:pointer-events-auto">
-          {children}
-        </div>
-      )}
-      {(author || start) && (
-        <div className="flex w-full min-w-0 items-center justify-end gap-2" data-row-footer="">
+      {children && <div className={LIFTED}>{children}</div>}
+      {(author || start || end) && (
+        <div className="flex w-full min-w-0 flex-wrap items-center justify-end gap-2" data-row-footer="">
           {start && <div className="me-auto min-w-0">{start}</div>}
+          {end && <div className={`${LIFTED} ms-auto`}>{end}</div>}
           {author && <span className={ROW_END_AVATAR}>{author}</span>}
         </div>
       )}

@@ -20,10 +20,10 @@ import {
 
 // The entry display's Planner look (`UpcomingEntryCard`),
 // on the Planner's own world: a card's time range, place, Call and
-// Directions, tags and the timeline's author avatar; its end (`RowEnd`: an
-// open role's claim right-aligned above the avatar); its ⋯ (`EntryMenu`,
-// with Copy link); the easy roles' card (no menu, a plain avatar, chips
-// only); and a cancelled, rescheduled one's link. The menus' other items and
+// Directions, tags, and no author avatar; its end (`RowEnd`: its people and
+// an open role's claim at the footer line's right); its ⋯ (`EntryMenu`,
+// with Copy link); the easy roles' card (no menu, chips only); and a
+// cancelled, rescheduled one's link. The menus' other items and
 // their actions are the planner tests'.
 
 const MOVE = tag("Care home move");
@@ -52,7 +52,7 @@ afterEach(() => {
 });
 
 describe("a writer's card", () => {
-  test("shows its time range, place, Call and Directions, tags and the timeline's author avatar", async () => {
+  test("shows its time range, place, Call and Directions and tags, and no author avatar", async () => {
     await openPlanner({ extra });
     const card = itemEl(CARDIOLOGY.id);
     expect(card?.querySelector("[data-when]")?.textContent).toMatch(/^10:30\sAM–11:15\sAM$/);
@@ -66,45 +66,33 @@ describe("a writer's card", () => {
     expect(chips(card)).toEqual(["Care home move"]);
     // Plain pills: tagging is the ⋯'s Manage tags (the planner tags test).
     expect(card?.querySelector("[data-quick-tag-add], [data-tag-remove]")).toBeNull();
-    // The timeline's author control: a filter link with the avatar, at the footer's end.
-    const author = footer?.querySelector<HTMLElement>("[data-author]");
-    expect(author?.tagName).toBe("A");
-    expect(author?.getAttribute("aria-label")).toMatch(/^Show only/);
+    // Its corner is its people, as a todo row's is its assignee: no author.
+    expect(card?.querySelector("[data-author]")).toBeNull();
   });
 
-  test("an open role's claim is right-aligned above the avatar, the card's bottom-right corner, with or without a footer", async () => {
-    // Cardiology has Call and Directions; the nurse's visit has no contact, so no footer.
+  test("an open role's claim ends the footer line at the card's bottom right, with or without Call and Directions", async () => {
+    // Cardiology has Call and Directions; the nurse's visit has no contact.
     await openPlanner({ extra: [entryNeed(CARDIOLOGY.id, "driver"), entryNeed(NURSE.id, "driver")] });
     for (const [id, actions] of [
       [CARDIOLOGY.id, 2],
       [NURSE.id, 0],
     ] as const) {
+      await expect
+        .poll(() => itemEl(id)?.querySelector('[data-open-need="driver"] [data-claim]'))
+        .toBeTruthy();
       const card = itemEl(id);
-      const claim = card?.querySelector<HTMLElement>('[data-open-need="driver"] [data-claim]');
-      const avatar = card?.querySelector<HTMLElement>("[data-author]");
+      const footer = card?.querySelector<HTMLElement>("[data-row-footer]");
+      const claim = footer?.querySelector<HTMLElement>('[data-open-need="driver"] [data-claim]');
       const menu = card?.querySelector<HTMLElement>('button[aria-label^="Actions for"]');
-      expect(card?.querySelectorAll("[data-row-footer] [data-action]").length).toBe(actions);
-      if (!claim || !avatar || !menu) throw new Error(`card ${id} lacks its claim, avatar or ⋯`);
+      expect(footer?.querySelectorAll("[data-action]").length).toBe(actions);
+      if (!footer || !claim || !menu) throw new Error(`card ${id} lacks its footer's claim or ⋯`);
       const c = claim.getBoundingClientRect();
-      const a = avatar.getBoundingClientRect();
-      expect(c.bottom).toBeLessThanOrEqual(a.top);
-      expect(c.right).toBeCloseTo(a.right, 0);
-      // The ⋯ stays at the top right, the avatar centred under it.
-      const m = menu.getBoundingClientRect();
-      expect(m.bottom).toBeLessThanOrEqual(c.top);
-      expect(a.left + a.width / 2).toBeCloseTo(m.left + m.width / 2, 0);
-      // Nothing shown in the card (but the open link that covers it) reaches below or right of the
-      // avatar; on its line, Call and Directions sit to its left.
-      for (const el of card?.querySelectorAll<HTMLElement>(":scope > :not(a) *") ?? []) {
-        const r = el.getBoundingClientRect();
-        const hidden = !el.checkVisibility({ visibilityProperty: true });
-        if (hidden || r.width < 2 || el.contains(avatar) || avatar.contains(el)) continue;
-        // The ⋯'s own column ends 4px further right: the avatar is centred under it.
-        if (el.contains(menu) || menu.contains(el)) continue;
-        const what = el.outerHTML.slice(0, 80);
-        if (el.closest("[data-row-footer]")) expect(r.right, what).toBeLessThanOrEqual(a.left);
-        else expect(r.bottom, what).toBeLessThanOrEqual(a.top);
-        expect(r.right, what).toBeLessThanOrEqual(a.right + 0.5);
+      // The ⋯ stays at the top right, above it.
+      expect(menu.getBoundingClientRect().bottom).toBeLessThanOrEqual(c.top);
+      // Call and Directions sit to its left (or above, wrapped on a narrow card).
+      for (const action of footer.querySelectorAll<HTMLElement>("[data-action]")) {
+        const r = action.getBoundingClientRect();
+        expect(r.right <= c.left || r.bottom <= c.top, action.outerHTML.slice(0, 80)).toBe(true);
       }
       // A tap on the claim reaches it, not the card's open link.
       expect(claim.contains(document.elementFromPoint(c.x + c.width / 2, c.y + c.height / 2))).toBe(true);
@@ -145,11 +133,11 @@ describe("a writer's card", () => {
 });
 
 describe("an easy role's card", () => {
-  test("has no menu, a plain avatar, and chips with no Add tag", async () => {
+  test("has no menu, no author, and chips with no Add tag", async () => {
     await openPlanner({ extra, role: "easy_viewer" });
     const card = itemEl(CARDIOLOGY.id);
     expect(card?.querySelector('button[aria-label^="Actions for"]')).toBeNull();
-    expect(card?.querySelector("[data-author]")?.tagName).toBe("SPAN");
+    expect(card?.querySelector("[data-author]")).toBeNull();
     expect(card?.querySelector('a[aria-label^="Show only"]')).toBeNull();
     expect(chips(card)).toEqual(["Care home move"]);
     expect(card?.querySelector("[data-quick-tag-add], [data-tag-remove]")).toBeNull();

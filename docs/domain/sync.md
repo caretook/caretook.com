@@ -23,12 +23,12 @@
   - **Raw reads** (lints): `DeviceRow` rows; lists ORDER BY unless one row.
   - `schema.ts`: Drizzle sqlite tables; `LOCAL_ONLY_TABLES` (never synced, cleared with the copy): `unsaved_change`.
   - `uploader.ts` (`uploadQueued`) sends whole writes (`write`: the entry's `transactionId`): ≤ 100 ops, or one write ≤ the limit; one over goes 100 at a time, no `write`. A refused write's ops go in `unsaved_change` (a multi-op write shares `line_key` `write:<id>`; `:taken` also toasts: `takenNotice.ts`). A `failed` write: acked up to it, tries on its first entry (`uploadTries.ts`); 5 over ≥ 2 min sets it aside whole. A whole-request 400 resends write by write. "Changes not saved": a line per `line_key` (first op's label, the refusing op's reason); Try again resends it whole (`retryUnsaved`); a failure stops it and restamps the line in order.
-  - Uploads run only while open. `client.ts`: database, connector, **lazy**.
-    - One user's data per device (owner in localStorage); another's wipes it.
-    - A wipe: `disconnectAndClear`, `uploadTries` keys, `VACUUM`, **keeps the IndexedDB file** (a blocked delete blocks sign-ins); OPFS goes. `closeKept` closes without clearing (`caretook:sync-kept`, never another's).
-    - `fetchCredentials` calls `/api/auth/token` (live session: auth.md). A 401 to it or an upload asks about the session (`askAfterRefusal`): only signed out rechecks.
+  - Uploads: while open. `client.ts`: database, connector, **lazy**.
+    - One user's data per device (owner: localStorage); another's wipes it.
+    - Wipe (`wipeTables`): `disconnectAndClear`, `uploadTries` keys, `VACUUM`, **keeps the IndexedDB file** (a blocked delete blocks sign-ins); OPFS goes. `closeKept` closes without clearing (`caretook:sync-kept`, never another's).
+    - `fetchCredentials` calls `/api/auth/token` (live session: auth.md). A 401 (it or an upload) asks about the session (`askAfterRefusal`): only signed out rechecks.
   - Tile cache: `useRememberedQuery` (memory; `closeSync` clears).
-  - `pageCache.ts`: cached pages hold PowerSync's locks: freed on `pagehide`, reload on `pageshow`.
+  - `pageCache.ts`: cached pages hold PowerSync's locks: freed on `pagehide`, reload `pageshow`.
   - `resumeCheck.ts`: shown again, a read failing twice or over 8 s reloads (1/5 min); busy or refused: `stuckDatabase`.
   - `index.ts`: `getSync`, `closeSync`, `countWaiting` (`ps_crud`), `openSync`, `useLiveQuery` (loader rows stay live; a watch per SQL+params), `latestLiveRows` (a watch's, as `initial`), `useSyncState(select?)` (shared store).
   - **First sync:** `waitForFirstSync(db)` waits ≤ 1 s for `isFirstSyncDone(db)` (`useFirstSyncDone()`).
@@ -41,7 +41,7 @@
     - Else (offline, 5xx, a 429 with a cached user) unknown: the cached user carries on within 3 days of the last confirmed check (`offlineAllowed`), else `/sign-in?reason=offline` **without** wiping.
     - **The device answers first:** confirmed within 15 min returns at once (rechecked after 1 min); a load's first waits ≤ 3 s.
     - /app's `clientMiddleware` runs it per navigation (`sessionContext`).
-  - **Settings cache** (`lib/app-shell/me.ts`, per user, not synced): **change with `saveSettings(userId, change)`** (caches, queues `caretook:settings-pending:<userId>`, calls `updatePreferences`: `"saved"`, `"pending"` offline; other errors drop it). `loadSettings` is cache-first (`settingsPlan`); none waits ≤ 3 s. **The avatar queues apart** (`myAvatar.ts`, `caretook:avatar-pending:<userId>`, `null` clears), never through `updatePreferences`; only a 4xx drops it.
+  - **Settings cache** (`lib/app-shell/me.ts`, per user, not synced): **change with `saveSettings`** (caches, queues `caretook:settings-pending:<userId>`, calls `updatePreferences`: `"saved"`, offline `"pending"`, else dropped). `loadSettings`: cache first (`settingsPlan`), else waits ≤ 3 s. **The avatar queues apart** (`myAvatar.ts`, `caretook:avatar-pending:<userId>`, `null` clears; retried on mount, `online`, tab shown; not `updatePreferences`); only a 4xx drops it.
 - ✅ **Production** (settings in `powersync/service.production.example.yaml`, setup in [`ops/runbook.md`](../../ops/runbook.md)): PowerSync Cloud (US) on Neon's direct URL with `sslmode: verify-full`, as `caretook_replication` (REPLICATION). Client auth: JWKS `<APP_URL>/api/auth/jwks`, audience `POWERSYNC_URL`; no admin token. Deploys push `sync-config.yaml`.
   - **Grants come from `sync-config.yaml`** (`packages/data/src/db/roles/syncConfig.ts`): the replication role's SELECT and the `powersync` publication list exactly the columns the streams read. The parser refuses `*`, unknown columns and functions.
   - **The snapshot runs `SELECT *`**: a synced table lists every column in its stream or is in `REPLICATION_WHOLE_TABLES` (a table-level grant; other columns reach PowerSync's storage only). `roles.int.test.ts` and `rolesSql.test.ts` guard it.

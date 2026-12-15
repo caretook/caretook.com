@@ -53,6 +53,10 @@ export const emptyTodosText = (
   return text ? t(`empty.${who}.text`, { text }) : t(`empty.${who}.plain`);
 };
 
+/** What an empty Done-only list says: none done yet, or none the filters or the search keep. */
+export const emptyDoneText = (narrowed: boolean, words: Words = activeWords()) =>
+  words.of(todoText)(narrowed ? "empty.done.narrowed" : "empty.done.plain");
+
 /** The filter with no `?who=`: Everyone, always (Mine and Unassigned narrow it). */
 export const DEFAULT_WHO: TodoWho = "everyone";
 

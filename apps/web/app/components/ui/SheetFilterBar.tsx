@@ -3,6 +3,7 @@ import type { ActiveExtraChip, FilterChange } from "./ActiveFilters";
 import type {
   AvailableChoices,
   FilterNoun,
+  FilterSheetOption,
   FilterSheetSection,
   FilterState,
   ListChoiceSpec,
@@ -46,6 +47,8 @@ export type ListFilterSheet = {
   extra?: readonly ListExtraChip[];
   /** The choices that would show something, per section id; only the open sheet calls it (null: all). */
   available?: () => AvailableChoices;
+  /** A chip's mark in the sheet (a tag's swatch: `tagOptionMark`); null: the person's avatar, if any. */
+  optionIcon?: (sectionId: string, option: FilterSheetOption) => ReactNode;
 };
 
 /**
@@ -152,6 +155,7 @@ function OpenSheet({
       }}
       count={sheet.count}
       noun={sheet.noun}
+      optionIcon={sheet.optionIcon}
       short
     />
   );

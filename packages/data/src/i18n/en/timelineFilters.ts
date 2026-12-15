@@ -24,6 +24,8 @@ export const timelineFilters = defineNamespace("timelineFilters", {
   // The search field, its chip and what the list says about it.
   search: {
     open: "Search entries",
+    // The field's placeholder.
+    placeholder: "Type to search timeline",
     // Easy mode's button word.
     word: "Search",
     chip: "Matching “{{text}}”",

@@ -167,22 +167,28 @@ export const ownPending = async (id: string, userId: string, tx?: Tx) => {
   return isError(res) ? res : (res[0] ?? null);
 };
 
-/** Delete a pending document's row outright (its upload failed). Internal: no permission scope. */
+/**
+ * Delete a pending document's row outright (its upload failed), returning its
+ * storage keys, or null when no pending row was there to delete (another
+ * confirm or the purge got to it first). Internal: no permission scope.
+ */
 export const discardPending = async (id: string, tx?: Tx) => {
   const res = await dbMayFail(
     () =>
       txOrDb(tx)
         .delete(t)
-        .where(and(eq(t.id, id), eq(t.state, "pending"))),
+        .where(and(eq(t.id, id), eq(t.state, "pending")))
+        .returning({ fileKey: t.fileKey, previewKey: t.previewKey }),
     "baseModel:remove",
     { schemaName },
   );
-  return isError(res) ? res : null;
+  return isError(res) ? res : (res[0] ?? null);
 };
 
 /**
  * Mark a pending document ready (both objects stored), keeping who last
- * changed it. Internal: no permission scope (the service checks the adder).
+ * changed it: true, or false when no pending row was there to change.
+ * Internal: no permission scope (the service checks the adder).
  */
 export const markReady = async (id: string, tx?: Tx) => {
   const res = await dbMayFail(
@@ -195,7 +201,7 @@ export const markReady = async (id: string, tx?: Tx) => {
     "baseModel:update",
     { schemaName },
   );
-  return isError(res) ? res : null;
+  return isError(res) ? res : res.length > 0;
 };
 
 // Writes on a member's behalf: run as the system, with `createdBy` and

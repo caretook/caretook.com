@@ -29,7 +29,7 @@ const members = [
 ] satisfies MemberRow[];
 
 type Link = ReturnType<typeof entryMember>;
-/** The count and what's needed, for these rows and both roles needed. */
+/** What's needed (the roles show no count: their holders' avatars only), for these rows and both roles needed. */
 const countOf = async (links: Link[]) => {
   const read = readEntryPeople({
     entry: ENTRY,
@@ -43,26 +43,26 @@ const countOf = async (links: Link[]) => {
     url: `/app/groups/${TEST_GROUP.id}/planner`,
     role: "caretaker",
   });
-  const count = await found(() => document.querySelector("[data-people-count]"));
+  await found(() => document.querySelector("[data-people-stack]"));
   await device.settle();
   return {
-    count: count.textContent,
+    count: document.querySelector("[data-people-count]")?.textContent ?? null,
     needed: document.querySelector("[data-people-needed]")?.textContent ?? null,
   };
 };
-const reads = (filled: number, total: number, needed: number | null) => ({
-  count: fill(stack.filled, { filled: `${filled}`, total: `${total}` }),
+const reads = (needed: number | null) => ({
+  count: null,
   needed: needed === null ? null : fill(stack.needed_one, { count: `${needed}` }),
 });
 
-describe("the roles count", () => {
-  test("a role held only by a former member: open, not filled, and counted once", async () => {
+describe("the roles needed", () => {
+  test("a role held only by a former member: open, and needed once", async () => {
     expect(
       await countOf([
         entryMember(VISIT.id, "driver", { userId: MARK.id }),
         entryMember(VISIT.id, "phoneSupport", { userId: GONE }),
       ]),
-    ).toEqual(reads(1, 2, 1));
+    ).toEqual(reads(1));
   });
 
   test("a role whose typed name is blanked: open, not filled", async () => {
@@ -71,15 +71,15 @@ describe("the roles count", () => {
         entryMember(VISIT.id, "driver", { userId: MARK.id }),
         entryMember(VISIT.id, "phoneSupport", { name: "  " }),
       ]),
-    ).toEqual(reads(1, 2, 1));
+    ).toEqual(reads(1));
   });
 
-  test("every role filled: all of them, none needed", async () => {
+  test("every role filled: none needed", async () => {
     expect(
       await countOf([
         entryMember(VISIT.id, "driver", { userId: MARK.id }),
         entryMember(VISIT.id, "phoneSupport", { userId: TEST_USER.id }),
       ]),
-    ).toEqual(reads(2, 2, null));
+    ).toEqual(reads(null));
   });
 });
