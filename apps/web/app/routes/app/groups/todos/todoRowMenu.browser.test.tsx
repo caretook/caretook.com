@@ -90,7 +90,7 @@ describe("a todo row's ⋯", () => {
     const device = await open();
     await expect.element(menuOf("Plan the party")).toBeVisible();
     await openMenu("Plan the party");
-    expect(items()).toEqual(["Add subtask", "Edit", "Manage tags", "Delete"]);
+    expect(items()).toEqual(["Add step", "Edit", "Manage tags", "Delete"]);
     expect(iconless()).toEqual([]);
     await userEvent.keyboard("{Escape}");
     await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
@@ -135,7 +135,7 @@ describe("a todo row's ⋯", () => {
     expect(device.location()).toBe(MINE);
     await expect.element(rowOf(BATTERIES.id)).toBeInTheDocument();
 
-    const toast = page.getByRole("alertdialog", { name: "Deleted: Plan the party and 2 subtasks" });
+    const toast = page.getByRole("alertdialog", { name: "Deleted: Plan the party and 2 steps" });
     await userEvent.click(toast.getByRole("button", { name: "Undo" }));
     // Each row back in the local database with its title, and on the list again.
     await expect.poll(() => live(device, STAMPS.id)).toBe(1);

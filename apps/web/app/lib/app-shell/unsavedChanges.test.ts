@@ -39,10 +39,10 @@ describe("unsavedSentence", () => {
       "Your new to-do “Pack a bag” wasn't saved: the to-do it goes under is gone, repeats, or is already three levels deep",
     );
     expect(sentence({ table: "todo", code: "todoService:openSubtasks", label: "Hospital stay" })).toBe(
-      "Your change to the to-do “Hospital stay” wasn't saved: its subtasks aren't all done; tick those first",
+      "Your change to the to-do “Hospital stay” wasn't saved: its steps aren't all done; tick those first",
     );
     expect(sentence({ table: "todo", code: "todoService:repeatWithSubtasks", label: "Hospital stay" })).toBe(
-      "Your change to the to-do “Hospital stay” wasn't saved: a subtask, or a to-do with subtasks, can't repeat",
+      "Your change to the to-do “Hospital stay” wasn't saved: a step, or a to-do with steps, can't repeat",
     );
   });
 

@@ -290,7 +290,9 @@ static() {
   NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--max-old-space-size=8192" \
     pnpm exec eslint . > "$work/lint.log" 2>&1 & pids+=($!)
   # --cache: Prettier's cache in this worktree's node_modules/.cache (about 26 s cold, 2.5 s warm).
-  pnpm exec prettier --check --cache . > "$work/format.log" 2>&1 & pids+=($!)
+  # --write: it fixes the format rather than failing on it (a check is run before a commit),
+  # naming what it fixed (--list-different); it still fails on a file it can't parse.
+  pnpm exec prettier --write --list-different --cache . > "$work/format.log" 2>&1 & pids+=($!)
   for i in 0 1 2; do
     code=0; wait "${pids[$i]}" || code=$?
     if ((code)) && [[ -z $failed ]]; then failed=${names[$i]}; first=$code; fi
@@ -356,7 +358,7 @@ tests() {
 selection=() targets=()
 if ((md_only)); then
   begin format
-  ((${#md_files[@]} == 0)) || pnpm exec prettier --check "${md_files[@]}"
+  ((${#md_files[@]} == 0)) || pnpm exec prettier --write --list-different "${md_files[@]}"
   projects=(--project project:unit) targets=("${md_guards[@]}")
   tests unit
   begin lint; node scripts/project/check-areas.mjs lint

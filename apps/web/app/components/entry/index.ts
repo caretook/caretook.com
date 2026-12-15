@@ -20,7 +20,7 @@ export type { EntryLook, EntryViewProps } from "./TimelineEntryRow";
 export { CANCELLED_TEXT, CancelledBadge, RowTags, TimelineEntryRow } from "./TimelineEntryRow";
 export { EntryAside, EntryMenu } from "./EntryAside";
 export { ROW_END_AVATAR, RowEnd } from "./RowEnd";
-export { ENTRY_COLUMNS, ENTRY_GRID } from "./layout";
+export { AUTHOR_SPAN, ENTRY_COLUMNS, ENTRY_GRID } from "./layout";
 export type { UpcomingCardExtras, UpcomingPlace } from "./UpcomingEntryCard";
 export { UpcomingEntryCard } from "./UpcomingEntryCard";
 export { useOpenTodoCounts } from "./useOpenTodoCounts";

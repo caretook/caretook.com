@@ -57,7 +57,7 @@ export function PeriodActions({
         shape="square"
         className="shrink-0"
       >
-        <Ellipsis className="size-4" aria-hidden="true" />
+        <Ellipsis className="size-5" aria-hidden="true" />
       </Menu>
       {error && <Message tone="error">{error}</Message>}
     </>

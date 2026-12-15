@@ -24,7 +24,7 @@ import { EntryOpenTarget } from "./EntryOpenTarget";
 import { FilesMark } from "./FilesMark";
 import { LiveDot } from "./LiveDot";
 import { OpenTodosMark } from "./OpenTodosMark";
-import { CONDENSED_LINE, ENTRY_COLUMNS, ENTRY_GRID } from "./layout";
+import { AUTHOR_SPAN, CONDENSED_LINE, ENTRY_COLUMNS, ENTRY_GRID } from "./layout";
 import type { ParsedSearch } from "@caretook/data/domain";
 
 /** What an entry's display shows and does, in either look (`TimelineEntryRow`). */
@@ -122,7 +122,7 @@ export type EntryLook = "full" | "condensed";
  */
 const LOOK_CLASS: Record<EntryLook, string> = {
   full: "rounded-box border-base-300 bg-base-100 gap-x-3 border p-3 shadow-sm",
-  condensed: "gap-x-2.5 px-3 py-2",
+  condensed: "gap-x-2.5 px-3 py-2.5",
 };
 
 /**
@@ -201,7 +201,7 @@ export const TimelineEntryRow = memo(function TimelineEntryRow({
         people={people}
         richText={full ? richText : undefined}
         search={search}
-        className={`${full ? "space-y-0.5" : ""} ${cancelled ? CANCELLED_TEXT : ""}`}
+        className={`${full ? "space-y-0.5" : ""} ${authorHidden ? "" : AUTHOR_SPAN} ${cancelled ? CANCELLED_TEXT : ""}`}
         aside={
           <>
             {liveLabel && <LiveDot label={liveLabel} />}
@@ -242,7 +242,7 @@ export const TimelineEntryRow = memo(function TimelineEntryRow({
       />
       {trailing && (
         <div
-          className={`relative z-10 col-start-4 row-start-1 flex shrink-0 items-center gap-1 ${full ? "self-center" : CONDENSED_LINE}`}
+          className={`relative z-10 col-start-4 row-start-1 ms-2 flex shrink-0 items-center gap-1 ${full ? "self-center" : CONDENSED_LINE}`}
           data-entry-trailing=""
         >
           {trailing}

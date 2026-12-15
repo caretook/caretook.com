@@ -169,7 +169,7 @@ export function EntryActions({
         className="relative z-10 -my-1 shrink-0"
         data-entry-actions=""
       >
-        <Ellipsis className="size-4" aria-hidden="true" />
+        <Ellipsis className="size-5" aria-hidden="true" />
       </Menu>
       {entry && manage.sheet}
     </>

@@ -110,7 +110,7 @@ export function DoseSlotRow({
                 },
               ]}
             >
-              <Ellipsis className="size-4" aria-hidden="true" />
+              <Ellipsis className="size-5" aria-hidden="true" />
             </Menu>
           </>
         )

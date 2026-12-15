@@ -13,9 +13,9 @@ export default {
       open_many: "{{count}} de tareas",
       open_other: "{{count}} tareas",
       deleted: "Se eliminó: {{title}}",
-      deletedWith_one: "Se eliminó: {{title}} y {{count}} subtarea",
-      deletedWith_many: "Se eliminó: {{title}} y {{count}} de subtareas",
-      deletedWith_other: "Se eliminó: {{title}} y {{count}} subtareas",
+      deletedWith_one: "Se eliminó: {{title}} y {{count}} paso",
+      deletedWith_many: "Se eliminó: {{title}} y {{count}} de pasos",
+      deletedWith_other: "Se eliminó: {{title}} y {{count}} pasos",
     },
     entry: { choice: "{{kind}} · {{day}}" },
     tag: {

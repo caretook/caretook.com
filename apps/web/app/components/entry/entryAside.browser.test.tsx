@@ -20,7 +20,8 @@ import {
 // author's avatar at its bottom right (`RowEnd`, as on the Planner's cards).
 // Condensed centres the kind icon and the ⋯ on the text's first line (a
 // wrapped one's too); the ⋯ takes a 44px tap clear of the avatar in both
-// looks.
+// looks, running to the row's right edge. The avatar sits under the ⋯ in its
+// column, beside the text.
 
 const TAP = 44;
 const LOG_ID = newId();
@@ -83,11 +84,11 @@ const settled = async (el: Element) => {
     top = el.getBoundingClientRect().top;
 };
 
-/** What a row draws in its own flow: not the open target, a screen-reader label, a closed dialog or the avatar's own parts. */
+/** What a row draws in its own flow: not the open target, a screen-reader label, a closed dialog or collapse (a pass log's hidden doses) or the avatar's own parts. */
 const drawn = (li: HTMLElement, avatar: HTMLElement) =>
   [...li.querySelectorAll<HTMLElement>("*")].filter((el) => {
     if (el.contains(avatar) || avatar.contains(el)) return false;
-    if (el.closest(".sr-only, dialog")) return false;
+    if (el.closest(".sr-only, dialog, [data-collapse]:not([data-open])")) return false;
     if (["absolute", "fixed"].includes(getComputedStyle(el).position)) return false;
     const r = el.getBoundingClientRect();
     return r.width > 0 && r.height > 0;
@@ -133,8 +134,12 @@ const expectMenuTopAvatarBottom = async (li: HTMLElement) => {
   expect(area.height).toBeGreaterThanOrEqual(TAP);
   // Clear of the avatar: it starts at or below the area's bottom.
   expect(a.top).toBeGreaterThanOrEqual(area.bottom - 0.5);
+  // The ⋯ sits in the row's padding (`-me-2`), so its tap runs to the row's
+  // right edge: no dead strip between it and the edge.
+  expect(area.right, what).toBeGreaterThanOrEqual(row.right - 0.5);
   // Taps just inside each corner of the 44px square reach the ⋯ (a box's first
-  // row: the list's rounded, clipped edge trims the 2px above the row).
+  // row: the list's rounded, clipped edge trims the 2px above the row); the
+  // right corners just inside the row's edge, where the square meets it.
   if (!li.previousElementSibling) return;
   const cx = m.left + m.width / 2;
   const cy = m.top + m.height / 2;
@@ -145,7 +150,11 @@ const expectMenuTopAvatarBottom = async (li: HTMLElement) => {
     [-reach, reach],
     [reach, reach],
   ] as const)
-    expect({ dx, dy, reaches: reaches(menu, cx + dx, cy + dy) }).toEqual({ dx, dy, reaches: true });
+    expect({ dx, dy, reaches: reaches(menu, Math.min(cx + dx, row.right - 1), cy + dy) }).toEqual({
+      dx,
+      dy,
+      reaches: true,
+    });
 };
 
 // The rows' author avatars on (unset, they're off): these tests read them.

@@ -209,7 +209,7 @@ const body = (args, fail = "", extra = {}, cwd = root) => {
 
 const TSC = "--filter ./apps/* --filter ./packages/* --no-bail --no-sort --no-reporter-hide-prefix exec tsc";
 const ESLINT = "exec eslint .";
-const PRETTIER = "exec prettier --check --cache .";
+const PRETTIER = "exec prettier --write --list-different --cache .";
 const UNIT =
   "exec vitest run --project data:unit --project web:unit --project notifications:unit --project server:unit --project project:unit";
 const ALL = "exec vitest run --project !tooling:browser --project !project:tooling";
@@ -292,7 +292,7 @@ describe("check-body.sh", () => {
   it("a full check runs what pnpm check runs", () => {
     const pkg = JSON.parse(readFileSync(join(HERE, "../../package.json"), "utf8"));
     expect(pkg.scripts.check).toBe(
-      "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm docs:budget",
+      "pnpm format:fix && pnpm lint && pnpm typecheck && pnpm test && pnpm docs:budget",
     );
     expect(pkg.scripts.test).toBe("vitest run --project '!tooling:browser' --project '!project:tooling'");
   });
@@ -488,7 +488,7 @@ describe("check-body.sh", () => {
           const r = body([mode, "base"], "", { STUB_DIFF: "ops/drill.md,ops/gone.md" });
           expect(r.status).toBe(0);
           expect(r.ran).toEqual([
-            "exec prettier --check ops/drill.md",
+            "exec prettier --write --list-different ops/drill.md",
             "exec vitest run --project project:unit scripts/build/planRefs.test.mjs",
             "docs:budget",
           ]);

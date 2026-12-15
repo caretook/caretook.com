@@ -117,7 +117,7 @@ describe("LinkedTodos", () => {
     expect(made).toMatchObject({ provider_id: OTHER.id, parent_id: null });
     expect(device.location()).toBe(url(`providers/${OTHER.id}`));
 
-    await userEvent.click(region().getByRole("button", { name: "Add subtask to Call to confirm" }));
+    await userEvent.click(region().getByRole("button", { name: "Add a step to Call to confirm" }));
     await userEvent.keyboard("Ask about the hours{Enter}");
     await expect.poll(titles).toContain("Ask about the hours");
     const [sub] = await device.query<{ provider_id: string; parent_id: string }>(

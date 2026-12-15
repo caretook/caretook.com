@@ -87,7 +87,7 @@ export const clampDue = (due: DueFields, parent: DueFields | null | undefined): 
 /** The field issue when a device edit moves a subtask's due day past its parent's (`isDueAfterParent`). */
 export const DUE_AFTER_PARENT_ISSUE = {
   path: "dueOn",
-  message: "A subtask can't be due after the todo it's part of",
+  message: "A step can't be due after the todo it's part of",
 } as const;
 
 /** What `siblingOrder` reads of a todo. */
