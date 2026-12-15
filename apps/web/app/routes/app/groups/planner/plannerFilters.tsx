@@ -8,6 +8,8 @@ import type { Words } from "@caretook/data/i18n";
 
 import { labelWords, planner } from "@caretook/data/i18n";
 import { filterName } from "@caretook/data/labels/filters";
+import { TAG_PARAM } from "@caretook/data/schema";
+import { tagOptionMark } from "~/components/tags";
 import { activeWords } from "~/lib/i18n/useWords";
 import { NO_FILTERS } from "~/components/ui/filterModel";
 import { AUTHOR_PARAM, setQuery } from "~/lib/timeline/timelineFilters";
@@ -27,7 +29,7 @@ import { setTagsTabQuery, TAGS_KIND_SPEC, tagsKindSheetSection, tagsKindState } 
 // (`?subtasks=own`) and By (any of the authors). Past: By, and the tags carried from
 // Upcoming as one chip. Tags: Show (the kind of record). Todos: its own (`todos/TodoFilters`).
 
-type Named = { id: string; name: string };
+type Named = { id: string; name: string; color?: string | null };
 
 export type PlannerAuthor = {
   userId: string;
@@ -40,14 +42,16 @@ export type PlannerAuthor = {
 /** What every Planner tab's bar takes from its route: the box's text and its URL. */
 type BarText = { value: string; urlQuery: string; onChange: (value: string) => void };
 
-/** A Planner tab's bar: the search box (its label, the route's text, `withQuery`) and the tab's sheet. */
+/** A Planner tab's bar: the search box (its label, the tab's placeholder, the route's text, `withQuery`) and the tab's sheet. */
 const barOf = (
+  tab: "upcoming" | "past" | "tags",
   text: BarText,
   withQuery: SearchFilterBarProps["withQuery"],
   sheet: ListFilterSheet,
   words: Words,
 ): SearchFilterBarProps => ({
   searchLabel: words.of(planner)("filters.search"),
+  placeholder: words.of(planner)(`filters.placeholder.${tab}`),
   ...text,
   withQuery,
   sheet,
@@ -98,6 +102,7 @@ export const upcomingFilterBar = (
   const by = bySection(members, authors, words);
   const state = upcomingSheetState(filters, chosenTags);
   return barOf(
+    "upcoming",
     text,
     setQuery,
     {
@@ -108,6 +113,7 @@ export const upcomingFilterBar = (
       state: { chosen: { ...state.chosen, ...by.chosen } },
       count,
       noun: "items",
+      optionIcon: tagOptionMark(TAG_PARAM, tags),
     },
     words,
   );
@@ -131,6 +137,7 @@ export const pastFilterBar = (
 ): SearchFilterBarProps => {
   const by = bySection(members, authors, words);
   return barOf(
+    "past",
     text,
     setQuery,
     {
@@ -160,6 +167,7 @@ export const tagsFilterBar = (
   words: Words = activeWords(),
 ): SearchFilterBarProps =>
   barOf(
+    "tags",
     text,
     setTagsTabQuery,
     {

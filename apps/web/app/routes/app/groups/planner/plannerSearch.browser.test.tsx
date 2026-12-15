@@ -6,7 +6,7 @@ import { fx, TEST_USER, todo } from "../../../../../test/fixtures";
 import { fixClock } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import { sheetFits } from "../../../../../test/sheet";
-import { common } from "@caretook/data/i18n";
+import { common, medicationPages, planner, providers, todoPages } from "@caretook/data/i18n";
 import { textOf } from "~/lib/i18n/text";
 import { LIST, MEDICATION_ROUTES } from "../medications/medicationWorld";
 import { PROVIDER_ROUTES, PROVIDERS_URL } from "../providers/providerWorld";
@@ -78,7 +78,6 @@ const barShape = () => {
   return {
     bars: bars.length,
     row: [...row.children].map((c) => c.tagName + (c.getAttribute("role") ?? "")),
-    placeholder: box()?.placeholder,
     rowClass: row.className,
     formClass: row.firstElementChild?.className,
     filterLast: row.lastElementChild?.hasAttribute("data-filter-button"),
@@ -91,8 +90,9 @@ afterEach(() => {
 });
 
 describe("one search and filter bar", () => {
-  test("the same bar renders on medications, providers, the Planner's three tabs and Todos", async () => {
+  test("the same bar renders on medications, providers, the Planner's three tabs and Todos, each box naming what it searches", async () => {
     const shapes = [];
+    const placeholders: (string | undefined)[] = [];
     for (const [route, url] of [
       [MEDICATION_ROUTES, LIST],
       [PROVIDER_ROUTES, PROVIDERS_URL],
@@ -100,6 +100,7 @@ describe("one search and filter bar", () => {
       const device = await renderWithDevice({ route, url, fixtures: [] });
       await expect.element(filterButton()).toBeVisible();
       shapes.push(barShape());
+      placeholders.push(box()?.placeholder);
       await device.screen.unmount();
     }
     for (const url of [PLANNER_URL, PAST_URL, TODOS_URL]) {
@@ -110,6 +111,7 @@ describe("one search and filter bar", () => {
       const barTop = document.querySelector(BAR)?.getBoundingClientRect().top ?? -1;
       expect(barTop).toBeGreaterThanOrEqual(tabs.bottom);
       shapes.push(barShape());
+      placeholders.push(box()?.placeholder);
       await device.screen.unmount();
     }
     expect(shapes).toHaveLength(5);
@@ -117,9 +119,15 @@ describe("one search and filter bar", () => {
     expect(shapes[0]).toMatchObject({
       bars: 1,
       row: ["FORMsearch", "BUTTON"],
-      placeholder: "Type to search",
     });
     expect(shapes[0]?.filterLast).toBe(true);
+    expect(placeholders).toEqual([
+      textOf(medicationPages)("list.placeholder"),
+      textOf(providers)("directory.placeholder"),
+      textOf(planner)("filters.placeholder.upcoming"),
+      textOf(planner)("filters.placeholder.past"),
+      textOf(todoPages)("filters.placeholder"),
+    ]);
   });
 });
 

@@ -1,6 +1,6 @@
 // The check's rules beyond the tool's check plan: check-companions.mjs, the tests a
 // slice check adds for a diff that reaches them only through an import.
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -36,5 +36,23 @@ describe("check-companions.mjs", () => {
     });
     expect(r.status).toBe(0);
     expect(r.stdout).toBe(`${READ_TOOLS}\n`);
+  });
+});
+
+// The tier a landing proposes, by the core's check plan on check-plan-rules.json.
+describe("check-plan-rules.json", () => {
+  const propose = (/** @type {string} */ file) =>
+    execFileSync("node", [`${ROOT}/node_modules/risa/loops/check-plan.mjs`, "--propose"], {
+      cwd: ROOT,
+      input: `${file}\n`,
+      encoding: "utf8",
+    }).split("\n")[0];
+
+  it("gives the help site's package.json its pages' tier, every other package.json the suite (B-2224)", () => {
+    const page = propose("apps/docs/src/content/docs/start/welcome.mdx");
+    expect(page).not.toBe("full");
+    expect(propose("apps/docs/package.json")).toBe(page);
+    for (const manifest of ["package.json", "apps/web/package.json", "packages/data/package.json"])
+      expect(propose(manifest), manifest).toBe("full");
   });
 });

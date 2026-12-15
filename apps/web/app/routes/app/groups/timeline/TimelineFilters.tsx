@@ -1,7 +1,7 @@
 import type { ActiveExtraChip, FilterState } from "~/components/ui";
 import type { PeriodChoice } from "~/lib/care-periods/periodSearch";
 import type { CountQuery } from "~/lib/timeline/timeline.sync";
-import type { ReactNode } from "react";
+import type { ChangeEvent, KeyboardEvent, ReactNode } from "react";
 
 import { common, timelineFilters } from "@caretook/data/i18n";
 import { ListFilter, Search } from "lucide-react";
@@ -30,22 +30,24 @@ const NO_PEOPLE: readonly never[] = [];
 type NamedTag = { id: string; name: string; color?: string | null };
 
 /**
- * The filter row: one icon-only Filter button (its badge the sections with
- * a choice on, `sectionsOn`; named "Filter" or "Filter, N on"), which opens
- * the shared `FilterSheet` (`TimelineFilterSheet`), the date button
- * (`TimelineDayPicker`), the search magnifier (last, so its field opens
- * right beside it; B-1577), then the optional `trailing` control at the
- * row's right end (the full timeline's View options; drawn as
- * `TOOL_CIRCLE`, from `ui/`). All are one size of circle. Under them, the
- * filters on (`TimelineActiveFilters`): a chip per choice, one per person
- * section, and "Matching “…”" (the search, while its field is closed), each
- * x taking it off with Undo, and the result line. A choice changed there
- * replaces the URL's choices (`writeChoices`; the search and the day stay).
- * The magnifier opens the search field beside the button; a search used
- * there (Enter, leaving the field) is saved to the recent searches the
- * search page lists. The open field fills the room between the magnifier
- * and `trailing`, sliding open and shut (`Collapse`, inline); closed, it
- * stays mounted but hidden.
+ * The filter row, in the list pages' order (`SearchFilterBar`): the search
+ * field ("Type to search timeline", always open, filling the room), the icon-only
+ * Filter button (its badge the sections with a choice on, `sectionsOn`;
+ * named "Filter" or "Filter, N on"), which opens the shared `FilterSheet`
+ * (`TimelineFilterSheet`), the date button (`TimelineDayPicker`), then the
+ * optional `trailing` control (the full timeline's View options; drawn as
+ * `TOOL_CIRCLE`, from `ui/`). The buttons are one size of circle. Under
+ * them, the filters on (`TimelineActiveFilters`): a chip per choice and one
+ * per person section, each x taking it off with Undo, and the result line.
+ * A choice changed there replaces the URL's choices (`writeChoices`; the
+ * search and the day stay). A search used in the field (Enter, leaving it)
+ * is saved to the recent searches the search page lists.
+ *
+ * Easy mode keeps the search behind a Search button (Filter, Date, Search,
+ * each with its word, in a row that wraps), so it isn't taken for quick
+ * entry: the button slides the field open under the row (`Collapse`) and
+ * Escape closes it; while it's closed, a "Matching “…”" chip stands for the
+ * search, its x clearing it.
  */
 export function FilterChips({
   q,
@@ -71,7 +73,7 @@ export function FilterChips({
   countQuery: (state: FilterState) => CountQuery;
   /** A member's name and picture ("Former member" for one who left): the people chips. */
   personOf: (userId: string) => { name: string; image: string | null };
-  /** A control for the row's right end (`TOOL_CIRCLE`), after the magnifier and the open field. */
+  /** A control for the row's right end (`TOOL_CIRCLE`), after the date button. */
   trailing?: ReactNode;
   /** Easy mode: Filter, the day and the search are buttons with a word beside their icon, in a row that wraps. */
   easy?: boolean;
@@ -85,7 +87,7 @@ export function FilterChips({
   const write = useSearchWriter();
   const fieldId = useId();
   const filterButton = useRef<HTMLButtonElement>(null);
-  const magnifier = useRef<HTMLButtonElement>(null);
+  const searchButton = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   useEffect(() => {
@@ -93,12 +95,13 @@ export function FilterChips({
       console.warn("Couldn't preload the filter sheet", error);
     });
   }, []);
+  // Easy mode's Search button focuses the field it opens.
   useEffect(() => {
     if (field.open) input.current?.focus();
   }, [field.open]);
   const close = () => {
     field.close();
-    magnifier.current?.focus();
+    searchButton.current?.focus();
   };
 
   const data = { vitalTypes, symptomTypes, periods: period.choices, tags };
@@ -108,7 +111,7 @@ export function FilterChips({
     choices,
   );
   const matching: ActiveExtraChip | null =
-    q && !field.open
+    easy && q && !field.open
       ? {
           id: "search",
           label: t("search.chip", { text: chipText(q) }),
@@ -119,34 +122,26 @@ export function FilterChips({
         }
       : null;
 
-  const searchField = (
-    <Field label={t("search.open")} labelHidden>
-      {(control) => (
-        <input
-          {...control}
-          ref={input}
-          type="search"
-          autoComplete="off"
-          enterKeyHint="search"
-          placeholder={tCommon("kit.typeToSearch")}
-          className="input input-sm w-full rounded-full"
-          value={field.value}
-          onChange={(e) => field.change(e.currentTarget.value)}
-          onBlur={field.used}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              field.submit();
-            } else if (e.key === "Escape") {
-              e.preventDefault();
-              close();
-            }
-          }}
-          data-search-field
-        />
-      )}
-    </Field>
-  );
+  const inputProps = {
+    ref: input,
+    type: "search",
+    autoComplete: "off",
+    enterKeyHint: "search",
+    placeholder: t("search.placeholder"),
+    value: field.value,
+    onChange: (e: ChangeEvent<HTMLInputElement>) => field.change(e.currentTarget.value),
+    onBlur: field.used,
+    onKeyDown: (e: KeyboardEvent<HTMLInputElement>) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        field.submit();
+      } else if (easy && e.key === "Escape") {
+        e.preventDefault();
+        close();
+      }
+    },
+    "data-search-field": "",
+  } as const;
 
   return (
     <div className="space-y-1.5" data-timeline-filters>
@@ -166,7 +161,7 @@ export function FilterChips({
             </Button>
             <TimelineDayPicker label={t("day.goTo")} easy />
             <Button
-              ref={magnifier}
+              ref={searchButton}
               variant="ghost"
               icon={Search}
               className="min-h-11 text-base"
@@ -178,11 +173,21 @@ export function FilterChips({
             </Button>
           </div>
           <Collapse open={field.open} id={fieldId}>
-            {searchField}
+            <Field label={t("search.open")} labelHidden>
+              {(control) => (
+                <input {...control} {...inputProps} className="input input-sm w-full rounded-full" />
+              )}
+            </Field>
           </Collapse>
         </>
       ) : (
         <div className="flex items-center gap-1.5">
+          <form role="search" className="min-w-0 flex-1" onSubmit={(e) => e.preventDefault()}>
+            <label className="input w-full">
+              <Search className="size-4 shrink-0 opacity-60" aria-hidden="true" />
+              <input {...inputProps} aria-label={t("search.open")} />
+            </label>
+          </form>
           <IconButton
             ref={filterButton}
             label={count ? tCommon("kit.filterOn", { count }) : tCommon("kit.filter")}
@@ -194,19 +199,7 @@ export function FilterChips({
             data-filter-button=""
           />
           <TimelineDayPicker label={t("day.goTo")} />
-          <IconButton
-            ref={magnifier}
-            label={t("search.open")}
-            icon={Search}
-            expanded={field.open}
-            controls={field.open ? fieldId : undefined}
-            onPress={field.toggle}
-            className={CIRCLE}
-          />
-          <Collapse open={field.open} axis="inline" id={fieldId} className="min-w-0 flex-1">
-            {searchField}
-          </Collapse>
-          {trailing && <div className="ml-auto flex shrink-0">{trailing}</div>}
+          {trailing && <div className="flex shrink-0">{trailing}</div>}
         </div>
       )}
       {(count > 0 || matching) && (

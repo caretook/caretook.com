@@ -6,12 +6,13 @@ import type { AvailableChoices, FilterSheetSection, FilterState } from "~/compon
 import { labelWords, providers } from "@caretook/data/i18n";
 import { providerTypes } from "@caretook/data/labels/providers";
 import { PROVIDER_TYPES } from "@caretook/data/schema";
+import { tagOptionMark } from "~/components/tags";
 import { SearchFilterBar } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { setQuery, TAG_SECTION, tagSpec, TYPE_SECTION, TYPE_SPEC } from "~/lib/providers/providerDirectory";
 
-type Tag = { id: string; name: string };
+type Tag = { id: string; name: string; color?: string | null };
 
 /** The sheet's sections: Type and, once the group has tags, Tag; both any of, neither has an All. */
 const sections = (tags: readonly Tag[], t: TFunction<"providers">, words: Words): FilterSheetSection[] => [
@@ -76,6 +77,7 @@ export function DirectoryFilterRow({
   return (
     <SearchFilterBar
       searchLabel={t("directory.search")}
+      placeholder={t("directory.placeholder")}
       value={value}
       urlQuery={urlQuery}
       onChange={onChange}
@@ -88,6 +90,7 @@ export function DirectoryFilterRow({
         count,
         noun: "providers",
         available,
+        optionIcon: tagOptionMark(TAG_SECTION, groupTags),
       }}
     />
   );
