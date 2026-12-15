@@ -242,3 +242,65 @@ describe("beside had or got, one word of a two-word name names it, unless the wo
     },
   );
 });
+
+describe("an everyday wording beside a known medication refuses or skips the dose", () => {
+  const notGiven = (id: string, status: "refused" | "skipped", more: { at?: string; note?: string } = {}) =>
+    expect.objectContaining({ id, status, at: "Thu 3:20 PM", note: null, ...more }) as unknown;
+
+  test.each([
+    ["My wife said no to the metformin.", notGiven(MET, "refused")],
+    [
+      "Pt is refusing furosemide due to frequent urination.",
+      notGiven(FUR, "refused", { note: "due to frequent urination" }),
+    ],
+    ["The patient is refusing her furosemide.", notGiven(FUR, "refused")],
+    ["She would not let me do the latanoprost on Monday", notGiven(LAT, "refused", { at: "Mon 3:20 PM" })],
+    ["she wouldn't let me give her the metformin", notGiven(MET, "refused")],
+    ["she turned down the acetaminophen", notGiven(APAP, "refused")],
+    ["wouldnt touch that lactulose", notGiven(LAC, "refused")],
+    ["I offered the acetaminophen and she declined it.", notGiven(APAP, "refused")],
+    ["no to lactulose", notGiven(LAC, "refused")],
+    ["Forgot lactulose.", notGiven(LAC, "skipped")],
+    ["We left out the Lasix on Tuesday", notGiven(FUR, "skipped", { at: "Tue 3:20 PM" })],
+    ["She did not get her latanoprost", notGiven(LAT, "skipped")],
+    [
+      "She went without her donepezil on Sunday because we had run out",
+      notGiven(DON, "skipped", { at: "Sun 3:20 PM", note: "because we had run out" }),
+    ],
+    ["the donepezil just didn't happen", notGiven(DON, "skipped")],
+    ["the lasix got left out", notGiven(FUR, "skipped")],
+    ["Okay so no latanoprost for Mom", notGiven(LAT, "skipped")],
+    [
+      "No Lasix last night, fell asleep early.",
+      notGiven(FUR, "skipped", { at: "Wed 10:00 PM", note: "fell asleep early" }),
+    ],
+  ])("%s", (line, dose) => {
+    expect(read(line)).toEqual([dose]);
+  });
+});
+
+describe("refusing or skipping words with no known medication, or negated, stay as today", () => {
+  test.each([
+    "no fever",
+    "no pain today",
+    "she said no to lunch",
+    "forgot her glasses",
+    "she turned down the walk",
+    "we left out the laundry",
+    "the visit didn't happen",
+    "no lisinopril side effects",
+    "didn't forget her metformin",
+    "forgot metformin refill",
+    "if she turns down the metformin call me",
+    "I offered her lunch and she declined it",
+  ])("%s", (line) => {
+    expect(read(line).some((r) => typeof r !== "string")).toBe(false);
+  });
+
+  test.each([
+    ["metformin not given", MET, "skipped"],
+    ["Donepezil taken, no, she refused it", DON, "refused"],
+  ])("%s", (line, id, status) => {
+    expect(read(line)).toEqual([expect.objectContaining({ id, status })]);
+  });
+});

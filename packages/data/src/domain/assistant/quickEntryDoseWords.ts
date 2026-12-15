@@ -199,20 +199,148 @@ const unsureAt = (words: readonly string[], at: number) =>
 const startsWith = (words: readonly string[], at: number, phrase: readonly string[]) =>
   phrase.every((p, k) => words[at + k] === p);
 
+/** A word compared with its apostrophes removed: "wouldn't" and "wouldnt" alike. */
+const bare = (w: string | undefined) => (w ?? "").replace(/['’]/g, "");
+const saysBare = (words: readonly string[], at: number, phrase: readonly string[]) =>
+  phrase.every((p, k) => bare(words[at + k]) === p);
+
+/** Wordings said before the medication that say it wasn't given: "turned down the lasix", "forgot her metformin". */
+const NOT_GIVEN_BEFORE: readonly { phrase: readonly string[]; status: DoseStatus }[] = [
+  ...[
+    ["turned", "down"],
+    ["turns", "down"],
+    ["refusing"],
+    ...["would not", "wouldnt", "wont", "will not"].flatMap((no) => [
+      [...no.split(" "), "let", "me"],
+      [...no.split(" "), "touch"],
+    ]),
+  ].map((phrase) => ({ phrase, status: "refused" as const })),
+  ...[
+    ["forgot"],
+    ["forgot", "about"],
+    ["left", "out"],
+    ["went", "without"],
+    ["did", "not", "get"],
+    ["didnt", "get"],
+  ].map((phrase) => ({ phrase, status: "skipped" as const })),
+];
+/** What "let me" may go on with before the medication: "wouldn't let me do her latanoprost". */
+const LET_ME_VERBS = new Set(["do", "give", "put"]);
+
+/** Wordings said after the medication that say it was skipped: "the donepezil just didn't happen". */
+const SKIPPED_AFTER: readonly (readonly string[])[] = [
+  ["didnt", "happen"],
+  ["did", "not", "happen"],
+  ["never", "happened"],
+  ["got", "left", "out"],
+  ["was", "left", "out"],
+  ["got", "left"],
+];
+/** Words between the medication and a wording after it that belong to the wording: "just didn't happen". */
+const AFTER_LEADS = new Set(["just", "simply", "totally", "completely"]);
+
+/** Who refused or was skipped, and the helpers before the wording: "the patient is refusing", "we left out". */
+const NOT_GIVEN_LEADS = new Set([
+  ...["she", "he", "they", "i", "we", "mom", "dad", "pt", "patient", "client", "resident", "the", "my"],
+  ...["wife", "husband", "is", "was", "has", "been", "keeps", "kept", "still", "just", "she's", "he's"],
+  ...["shes", "hes", "totally", "completely", "clean", "so", "and", "but", "then"],
+]);
+
+/** Words a leading "no" may open on: "okay so no latanoprost", "whoops no lipitor". */
+const NO_OPENERS = new Set([
+  ...["ok", "okay", "so", "oh", "whoops", "oops", "um", "uh", "well", "sadly", "unfortunately", "and"],
+  ...["but", "also", "then"],
+]);
+/**
+ * Words that may follow the medication after a leading "no", besides a clause break: "no lactulose for her",
+ * "no lipitor today". Any other word may make it something else ("no lisinopril side effects").
+ */
+const AFTER_NO = new Set([
+  ...["for", "today", "tonight", "again", "yet", "either", "this", "as", "because", "since", "due", "so"],
+  ...["cause", "cos", "coz", "bc"],
+]);
+
+/**
+ * A wording at `i` that says the dose wasn't given (`NOT_GIVEN_BEFORE`, `SKIPPED_AFTER`, a leading "no" or
+ * "no to" right before the medication), else undefined.
+ */
+const notGivenAt = (
+  words: readonly string[],
+  i: number,
+  medication: ReadonlySet<number>,
+  breaks: ReadonlySet<number>,
+): DoseWording | undefined => {
+  // "no lipitor last night", "no to lactulose yesterday": only opening the words, and only before the
+  // medication's own end or a break ("no fever", "no lisinopril side effects" aren't).
+  if (words[i] === "no" && words.slice(0, i).every((w) => NO_OPENERS.has(w))) {
+    const to = words[i + 1] === "to" ? 1 : 0;
+    if (medication.has(i + 1 + to)) {
+      const end = medicationEnd(i + 1 + to, medication);
+      const next = words[end + 1];
+      if (next === undefined || breaks.has(end) || AFTER_NO.has(next))
+        return {
+          status: to ? "refused" : "skipped",
+          used: Array.from({ length: i + 1 + to }, (_, d) => d),
+          negatable: false,
+        };
+    }
+    return undefined;
+  }
+
+  const before = NOT_GIVEN_BEFORE.filter(({ phrase }) => saysBare(words, i, phrase)).sort(
+    (a, b) => b.phrase.length - a.phrase.length,
+  )[0];
+  if (before) {
+    let k = i + before.phrase.length;
+    if (before.phrase.at(-1) === "me" && LET_ME_VERBS.has(words[k] ?? "")) k++;
+    const after = medicationAfter(words, k, medication);
+    if (!after) return undefined;
+    const end = medicationEnd(after.at, medication);
+    if (words.slice(end + 1, end + 3).some((x) => NOT_A_DOSE_AFTER.has(x))) return undefined;
+    const used = Array.from({ length: k - i }, (_, d) => i + d);
+    return {
+      status: before.status,
+      used: [...leading(words, i, NOT_GIVEN_LEADS), ...used, ...after.passed],
+      negatable: false,
+    };
+  }
+
+  // "the donepezil just didn't happen", "the lasix got left out".
+  const phrase = SKIPPED_AFTER.filter((p) => saysBare(words, i, p)).sort((a, b) => b.length - a.length)[0];
+  if (!phrase) return undefined;
+  let k = i - 1;
+  while (k >= 0 && !medication.has(k) && (MEDICATION_NOUNS.has(words[k]!) || AFTER_LEADS.has(words[k]!))) k--;
+  if (k < 0 || !medication.has(k)) return undefined;
+  let start = k;
+  while (medication.has(start - 1)) start--;
+  const owner = possessive(words[start - 1] ?? "") ? [start - 1] : leading(words, start, NOT_GIVEN_LEADS);
+  const between = Array.from({ length: i - k - 1 }, (_, d) => k + 1 + d);
+  return {
+    status: "skipped",
+    used: [...owner, ...between, ...phrase.map((_, d) => i + d)],
+    negatable: false,
+  };
+};
+
 /**
  * The dose a wording in `words` says of the medication at `medicationAt` (its words' indices): the status,
  * the words it used (the wording and whose it is, never an amount) and whether a negation before it skips
- * the dose. Nothing when no medication is given, or no wording fits it.
+ * the dose. Nothing when no medication is given, or no wording fits it. `breaks` are the words a clause
+ * break follows (a comma, or a time phrase taken out between).
  */
 export const doseWording = (
   words: readonly string[],
   medicationAt: readonly number[],
+  breaks: ReadonlySet<number> = new Set(),
 ): DoseWording | undefined => {
   if (!medicationAt.length) return undefined;
   const medication = new Set(medicationAt);
   for (let i = 0; i < words.length; i++) {
     if (medication.has(i) || unsureAt(words, i)) continue;
     const w = words[i]!;
+
+    const notGiven = notGivenAt(words, i, medication, breaks);
+    if (notGiven) return notGiven;
 
     const getting = GETTING.get(w);
     if (getting) {

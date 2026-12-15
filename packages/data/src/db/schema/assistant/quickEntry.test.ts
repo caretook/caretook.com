@@ -510,7 +510,8 @@ describe("doses", () => {
     });
 
     test("a carried negation needs a given before it and only a name after it", () => {
-      expect(top("no metoprolol").kind).toBe("note");
+      // A leading "no" right before a medication says it was skipped, whatever came before.
+      expect(action(top("no metoprolol"))).toMatchObject({ medicationId: METO, status: "skipped" });
       expect(parse("skipped metformin and not metoprolol")[1]!.readings[0]!.kind).toBe("note");
       expect(parse("gave metformin, no lisinopril side effects")[1]!.readings[0]!.kind).toBe("note");
     });
