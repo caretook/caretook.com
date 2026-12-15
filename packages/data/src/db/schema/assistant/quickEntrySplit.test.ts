@@ -1008,3 +1008,45 @@ describe("a rated symptom taken back past a comma", () => {
     expect(parts.some((p) => p.readings[0]!.kind === "symptom")).toBe(!takenBack);
   });
 });
+
+describe("a brand name beside another medication", () => {
+  // "Tylenol" names Acetaminophen through its directions: beside another
+  // medication's name the line splits as it does with "acetaminophen", each
+  // dose with its own status, and a "no" before it is its own, not the next
+  // verb's.
+  const doses = (line: string) =>
+    parse(line).map((p) => {
+      const a = action(p.readings[0]!);
+      return a.type === "logDose" ? [a.medicationId, a.status] : [p.readings[0]!.kind];
+    });
+  test.each([
+    [
+      "refused metformin given tylenol and lisinopril",
+      [
+        [MET, "refused"],
+        [APAP, "given"],
+        [LIS, "given"],
+      ],
+    ],
+    [
+      "refused metformin given TYLENOL and lisinopril",
+      [
+        [MET, "refused"],
+        [APAP, "given"],
+        [LIS, "given"],
+      ],
+    ],
+    [
+      "Tylenol given metformin refused",
+      [
+        [APAP, "given"],
+        [MET, "refused"],
+      ],
+    ],
+    ["no tylenol 2 tabs gave metformin", [["note"], [MET, "given"]]],
+    ["no tylenol but metformin was given", [["note"], [MET, "given"]]],
+  ])("%s", (line, expected) => {
+    expect(doses(line)).toEqual(expected);
+    expect(doses(line.replace(/tylenol/i, "acetaminophen"))).toEqual(expected);
+  });
+});

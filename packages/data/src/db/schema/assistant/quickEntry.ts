@@ -3282,6 +3282,8 @@ const SAID_AFTER = new Set([
 const OWNER_LEADS = new Set(["the", "her", "his", "their", "my", "dose", "doses"]);
 /** Words of an amount before a medication, besides numbers and units: "half a", "one tablet of". */
 const AMOUNT_LEADS = new Set(["a", "an", "of", "half"]);
+/** Words joining medications into one list: "metformin or lisinopril", "metformin & lisinopril". */
+const LIST_WORDS = new Set(["and", "or", "nor", "&", "+"]);
 /** Helpers between a medication and its verb: "metformin was given", "lactulose has been administered". */
 const PASSIVE_HELPERS = new Set(["was", "were", "is", "has", "had", "been", "got"]);
 
@@ -3294,21 +3296,44 @@ const PASSIVE_HELPERS = new Set(["was", "were", "is", "has", "had", "been", "got
  */
 const doseAnchors = (tokens: readonly Token[], context: QuickEntryContext) => {
   const all = tokens.map((_, i) => i);
-  const medWords = new Set(
-    matchMedications(
-      context,
-      tokens,
-      all.filter((i) => !isNegating(tokens[i]!.w) && !Object.hasOwn(DOSE_VERBS, tokens[i]!.w)),
-    ).flatMap((m) => m.used),
-  );
+  const candidates = all.filter((i) => !isNegating(tokens[i]!.w) && !Object.hasOwn(DOSE_VERBS, tokens[i]!.w));
+  const medWords = new Set([
+    ...matchMedications(context, tokens, candidates).flatMap((m) => m.used),
+    // "given tylenol and lisinopril": a brand word names its medication even beside another's
+    // exact name, which outscores it on the line as a whole.
+    ...candidates.filter((i) =>
+      context.medications.some((m) => (matchMedication(m, tokens, [i])?.score ?? 0) >= 0.8),
+    ),
+  ]);
   const isName = (i: number) => medWords.has(i) && !DOSE_FILLER.has(tokens[i]!.w);
   const cuts: number[] = [];
   const add = (verb: number, name: number, start: number) => {
     if (plannedDose(tokens, verb, [name]) || inClause(tokens, verb, [name])) return;
-    const negation = negationBefore(tokens, all, verb, medWords);
+    const found = negationBefore(tokens, all, verb, medWords);
+    const negation = found !== undefined && negatesOther(found, name, verb) ? undefined : found;
     cuts.push(
       negation === undefined ? start : Math.min(start, negationWords(tokens, all, negation, verb)[0]!),
     );
+  };
+  /**
+   * Whether the negation at `negation` is about another medication named
+   * before this dose's `name` (past an amount), not the dose's `verb`: "no
+   * tylenol 2 tabs gave metformin", "no tylenol but metformin was given". A
+   * list before a verb said after it shares it: "no metformin or lisinopril
+   * given" is neither.
+   */
+  const negatesOther = (negation: number, name: number, verb: number) => {
+    let next = negation + 1;
+    while (next < name && (amountWord(next) || ownerWord(next))) next++;
+    if (next >= name || !isName(next)) return false;
+    // "no vitamin d3 gummy chew given": words of the dose's own name.
+    if (
+      context.medications.some(
+        (m) => matchMedication(m, tokens, [next]) && matchMedication(m, tokens, [name]),
+      )
+    )
+      return false;
+    return name > verb || !tokens.slice(next, name).some((t) => LIST_WORDS.has(t.w));
   };
   /** The first word of the name the said-after verb at `i` follows, past its helpers: "metformin was given". */
   const nameBefore = (i: number) => {
