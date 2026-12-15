@@ -411,9 +411,34 @@ describe("two dictated things with nothing between them", () => {
     // A reason or a negation before the symptom keeps it with the dose.
     "gave tylenol for Headache",
     "gave tylenol no Headache",
+    "took metformin without Nausea",
+    "took metformin with no Nausea",
+    "took metformin minus Nausea",
+    "took metformin free of Nausea",
+    "took metformin denies Nausea",
+    "gave metformin denied Nausea",
     // Words after it may take it back.
     "gave tylenol Tingling in the right arm, um, no, the right leg",
   ])("%s logs no symptom", (line) => {
     expect(parse(line).filter((p) => p.readings[0]!.kind === "symptom")).toEqual([]);
+  });
+  test.each([
+    ["took metformin without Nausea", "without Nausea"],
+    ["took metformin denies Nausea", "denies Nausea"],
+  ])("%s keeps the absent symptom in the dose's note", (line, note) => {
+    const [part, ...rest] = parse(line);
+    expect(rest).toEqual([]);
+    expect(action(part!.readings[0]!)).toMatchObject({ type: "logDose", medicationId: MET, note });
+  });
+
+  // A symptom said in several capitalised words is cut at the first of them, never inside.
+  test.each([
+    ["gave metformin Chest Pain", "Chest Pain"],
+    ["gave metformin Lower Back Pain", "Lower Back Pain"],
+  ])("%s keeps the symptom's words together", (line, symptom) => {
+    const parts = parse(line);
+    expect(parts.map((p) => p.text)).toEqual(["gave metformin", symptom]);
+    expect(action(parts[0]!.readings[0]!)).toMatchObject({ type: "logDose", medicationId: MET, note: null });
+    expect(action(parts[1]!.readings[0]!)).toMatchObject({ type: "logSymptom", name: symptom });
   });
 });
