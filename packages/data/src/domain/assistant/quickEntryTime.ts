@@ -443,15 +443,23 @@ const pastOrTo = (words: readonly string[], j: number): ClockRun | null => {
   if (!hour || hour.value < 1 || hour.value > 12) return null;
   let end = hourAt + hour.length;
   if (NOT_A_CLOCK_AFTER.has(words[end] ?? "")) return null;
-  const clock =
-    relation === "past"
-      ? { hour: hour.value, minute: minutes }
-      : { hour: hour.value === 1 ? 12 : hour.value - 1, minute: 60 - minutes };
-  const said = meridiemAfter(words, end, clock.hour, clock.minute);
+  // An am or pm goes with the hour said ("a quarter to twelve pm" is 11:45 AM), so it is applied before the minutes are taken off.
+  const said = meridiemAfter(words, end, hour.value, 0);
   if (!said) return null;
   end += said.length;
+  let clock: Clock;
+  if (relation === "past") {
+    clock = { hour: hour.value, minute: minutes, ...(said.meridiem && { meridiem: said.meridiem }) };
+  } else if (said.meridiem) {
+    const target = (hour.value % 12) + (said.meridiem === "pm" ? 12 : 0);
+    const at = (target * 60 - minutes + 24 * 60) % (24 * 60);
+    const hour24 = Math.floor(at / 60);
+    clock = { hour: hour24 % 12 || 12, minute: at % 60, meridiem: hour24 < 12 ? "am" : "pm" };
+  } else {
+    clock = { hour: hour.value === 1 ? 12 : hour.value - 1, minute: 60 - minutes };
+  }
   return {
-    clock: { ...clock, ...(said.meridiem && { meridiem: said.meridiem }) },
+    clock,
     length: end - j,
     sure: true,
   };
@@ -528,7 +536,8 @@ const fourDigitClock = (first: string, words: readonly string[], j: number): Clo
   if (!padded && words.slice(j + 1, j + 4).some((w) => STREET_WORDS.has(w))) return null;
   const hours = ["hours", "hrs", "h"].includes(words[j + 1] ?? "") ? 1 : 0;
   if (!hours && NOT_A_CLOCK_AFTER.has(words[j + 1] ?? "")) return null;
-  const morning = padded && hour >= 1 && hour <= 11;
+  // Four digits are always the 24-hour clock: 0000 to 1159 is the morning (00xx is the midnight hour).
+  const morning = hour >= 1 && hour <= 11;
   return {
     clock: { hour, minute, ...(morning && { meridiem: "am" as const }) },
     length: 1 + hours,

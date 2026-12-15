@@ -2753,8 +2753,24 @@ const maskList = (list: string) =>
     /\b(a)(nd)\b/gi,
     `$1${AND_MARK}$2`,
   );
+/**
+ * An amount of time's "and" keeps its length, its "n" swapped for a mark, so
+ * the places `segments` cuts at stay true; a repeat's grows by a mark, and
+ * `segments` keeps such a line whole.
+ */
+const SPAN_N: [string, string][] = [
+  ["n", "\uE004"],
+  ["N", "\uE005"],
+];
+const maskSpan = (span: string) =>
+  span.replace(
+    /\b(a)(n)(d)\b/gi,
+    (_, a: string, n: string, d: string) => `${a}${n === "n" ? "\uE004" : "\uE005"}${d}`,
+  );
 const unmask = (text: string) =>
-  LIST_MASKS.reduce((t, [was, mask]) => t.replaceAll(mask, was), text).replaceAll(AND_MARK, "");
+  [...LIST_MASKS, ...SPAN_N]
+    .reduce((t, [was, mask]) => t.replaceAll(mask, was), text)
+    .replaceAll(AND_MARK, "");
 
 /** One soft piece of a chunk: its text (unmasked, trimmed) and where it sits in the masked chunk. */
 type Candidate = { text: string; start: number; end: number };
@@ -2838,9 +2854,11 @@ type Chunk = { chunk: string; candidates: Candidate[] };
 type Sentence = Chunk & { at: number };
 const sentence = (chunk: string, at: number): Sentence => ({ chunk, candidates: candidates(chunk), at });
 
+/** Cues that keep the rest of their hard chunk whole. */
+const WHOLE_CUES = new Set(["note", "event"]);
 /**
- * A hard chunk's sentences. One that opens with `n:` or `e:` keeps the rest
- * of the hard chunk whole.
+ * A hard chunk's sentences. A `n:` or `e:` cue, opening a sentence or after
+ * a comma or "and" in one, keeps the rest of the hard chunk whole.
  */
 const sentencesOf = (chunk: string): Sentence[] => {
   const sentences: Sentence[] = [];
@@ -2848,7 +2866,19 @@ const sentencesOf = (chunk: string): Sentence[] => {
     if (!text) continue;
     const cue = kindCue(text)?.kind;
     if (cue === "note" || cue === "event") return [...sentences, sentence(chunk.slice(start).trim(), start)];
-    sentences.push(sentence(text, start));
+    const said = sentence(text, start);
+    // A cue after a comma or "and" keeps the rest of the hard chunk too.
+    const cued = said.candidates.findIndex((c) => WHOLE_CUES.has(kindCue(c.text)?.kind ?? ""));
+    if (cued >= 0) {
+      const rest = chunk.slice(start).trimEnd();
+      const from = said.candidates[cued]!.start;
+      const whole = { text: unmask(rest.slice(from)).trim(), start: from, end: rest.length };
+      return [
+        ...sentences,
+        { chunk: rest, candidates: [...said.candidates.slice(0, cued), whole], at: start },
+      ];
+    }
+    sentences.push(said);
   }
   return sentences;
 };
@@ -2865,7 +2895,7 @@ const chunksOf = (text: string): { chunk: string; sentences: Sentence[] }[] => {
         sentences: [{ chunk: line, candidates: [{ text: line, start: 0, end: line.length }], at: 0 }],
       },
     ];
-  return piecesOf(line.replace(REPEAT_DAYS, maskList).replace(SPAN_AND, maskList), 0, /[;\n]/g).map(
+  return piecesOf(line.replace(REPEAT_DAYS, maskList).replace(SPAN_AND, maskSpan), 0, /[;\n]/g).map(
     ({ text: chunk }) => ({
       chunk,
       sentences: sentencesOf(chunk),
