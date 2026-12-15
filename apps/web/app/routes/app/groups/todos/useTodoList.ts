@@ -22,7 +22,7 @@ import { matchesText, textTokens } from "~/lib/core/textFilter";
 import { tagIdsOn, tagsFilterOf } from "~/lib/tags/tagFilter";
 import { showsTodo, todoSections, whoOf } from "~/lib/todos/todoList";
 import { doneTreePage, listedMatches, splitTrees, todoTrees } from "~/lib/todos/todoTreeView";
-import { todoViewOf } from "~/lib/todos/todoView";
+import { todoStatusOf, todoViewOf } from "~/lib/todos/todoView";
 import { useHeldRows } from "./useHeldRows";
 
 /** The todos a tree shows: its own and its subtasks', not the ancestors kept as context. */
@@ -69,7 +69,9 @@ export type TodoListRows = {
  * done". With `?subtasks=own` each open matching todo is its
  * own row (`splitTrees`, no context rows), Done lists every done todo (no
  * `doneListed`) on its own row, and `parentOf` gives a subtask's "Part of"
- * from the open and done rows read. A row
+ * from the open and done rows read. With `?status=done` there are no open
+ * sections: Done is the whole list (and the tags offered are the done
+ * todos'). A row
  * just ticked keeps its place for a moment (`holdFor`, `useHeldRows`).
  */
 export function useTodoList(groupId: string, initial: TodoListRows, text = "") {
@@ -95,6 +97,7 @@ export function useTodoList(groupId: string, initial: TodoListRows, text = "") {
 
   const who = whoOf(search);
   const view = todoViewOf(search);
+  const status = todoStatusOf(search);
   const doneListed = view === "tree";
   const tags = useGroupTags(groupId);
   const chosenTags = useMemo(() => tagsFilterOf(search, tags), [search, tags]);
@@ -158,17 +161,19 @@ export function useTodoList(groupId: string, initial: TodoListRows, text = "") {
 
   const sections = useMemo(
     () =>
-      todoSections(
-        (view === "own" ? splitTrees : todoTrees)(open, {
-          now,
-          timeZone,
-          matches: listMatches,
-        }),
-        now,
-        timeZone,
-        words,
-      ).map((section) => ({ ...section, trees: asNow(section.trees) })),
-    [view, open, listMatches, now, timeZone, words, asNow],
+      status === "done"
+        ? []
+        : todoSections(
+            (view === "own" ? splitTrees : todoTrees)(open, {
+              now,
+              timeZone,
+              matches: listMatches,
+            }),
+            now,
+            timeZone,
+            words,
+          ).map((section) => ({ ...section, trees: asNow(section.trees) })),
+    [status, view, open, listMatches, now, timeZone, words, asNow],
   );
 
   /**
@@ -182,7 +187,7 @@ export function useTodoList(groupId: string, initial: TodoListRows, text = "") {
       matches: whoAndTextMatch,
     });
     const listed = [
-      ...listedMatches(trees, whoAndTextMatch, (t) => !t.doneAt),
+      ...(status === "done" ? [] : listedMatches(trees, whoAndTextMatch, (t) => !t.doneAt)),
       ...doneAll.filter(whoAndTextMatch),
     ];
     return tagIdsOn(
@@ -211,6 +216,7 @@ export function useTodoList(groupId: string, initial: TodoListRows, text = "") {
   );
 
   return {
+    status,
     who,
     view,
     shown,

@@ -22,6 +22,8 @@ export const todos = defineNamespace("todos", {
       text: "No todos matching “{{text}}” need someone.",
       tagText: "No todos tagged “{{tag}}” matching “{{text}}” need someone.",
     },
+    // Status Done with nothing to list: none done yet, or none the other filters or the search keep.
+    done: { plain: "No done todos yet.", narrowed: "No done todos match." },
   },
   section: { overdue: "Overdue", today: "Today", undated: "No due date" },
   // The timeline's one line for what's due.

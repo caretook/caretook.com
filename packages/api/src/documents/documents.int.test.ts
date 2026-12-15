@@ -7,6 +7,7 @@ import {
   exportService,
   isError,
   fileStore,
+  getDb,
   recipientDocumentModel,
   timelineEntryService,
   writeLocal,
@@ -134,6 +135,40 @@ describe("adding a document", () => {
     expect(await store.head(keyOf(started.fileUploadUrl))).toBeNull();
     expect(await store.head(keyOf(started.previewUploadUrl!))).toBeNull();
     expect(await codesOf(confirm())).toBe("NOT_FOUND:documentService:notFound");
+  });
+
+  it("leaves the objects of a file another confirm made ready while this one found a mismatch", async () => {
+    const w = await world();
+    const { started, confirm } = await add(w.caretaker, w.groupId, { bytes: 300, preview: 40 });
+    const fileKey = keyOf(started.fileUploadUrl);
+    const previewKey = keyOf(started.previewUploadUrl!);
+    // The preview still uploading as this confirm heads it.
+    await writeLocal(storeDir(), previewKey, new Uint8Array(39));
+    // The winner: its ready mark committed only once this confirm waits on the row.
+    const winner = await getDb().$client.connect();
+    try {
+      await winner.query("BEGIN");
+      await winner.query(`UPDATE recipient_document SET state = 'ready' WHERE id = $1`, [
+        started.document.id,
+      ]);
+      const losing = confirm();
+      await expect
+        .poll(async () => {
+          const { rows } = await getDb().$client.query<{ n: number }>(
+            `SELECT count(*)::int AS n FROM pg_stat_activity
+              WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+          );
+          return rows[0]!.n;
+        })
+        .toBe(1);
+      await winner.query("COMMIT");
+      expect(await losing).toMatchObject({ id: started.document.id, state: "ready" });
+    } finally {
+      winner.release();
+    }
+    const store = fileStore()!;
+    expect(await store.head(fileKey)).toBe(300);
+    expect(await store.head(previewKey)).toBe(39);
   });
 
   it("refuses a file over 20 MB and a type off the list", async () => {

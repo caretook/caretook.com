@@ -216,12 +216,16 @@ describe("openSync: a stale tab hands over to the session's new user (B-296)", (
     expect(localStorage.getItem("caretook:settings-pending:u2")).toBe("fictional");
   });
 
-  it("wipes it through the owner rule when the file is still the old user's", async () => {
+  it("wipes it through the owner rule when the file is still the old user's, freed pages too", async () => {
     localStorage.setItem("caretook:settings:u1", "fictional");
     await openSync("u2");
     expect(disconnectAndClear).toHaveBeenCalledOnce();
-    // Not sign-out's wipe (which vacuums and forgets the owner): `open`'s.
-    expect(vacuumed).not.toHaveBeenCalled();
+    // The old user's rows linger in freed pages until a VACUUM after the clear.
+    expect(vacuumed).toHaveBeenCalledExactlyOnceWith("VACUUM");
+    expect(disconnectAndClear.mock.invocationCallOrder[0]).toBeLessThan(
+      vacuumed.mock.invocationCallOrder[0]!,
+    );
+    // Not sign-out's wipe (which forgets the owner): `open`'s.
     expect(localStorage.getItem("caretook:sync-owner")).toBe("u2");
     expect(localStorage.getItem("caretook:settings:u1")).toBeNull();
   });
@@ -312,7 +316,8 @@ describe("clear: whose file it wipes", () => {
     when: "before" | "starting" | "clearing" = "starting",
   ) => {
     const held = await open("u1");
-    disconnectAndClear.mockClear();
+    // The open wiped the file nobody owned; only the sign-out's wipe counts here.
+    for (const f of [disconnectAndClear, vacuumed]) f.mockClear();
     const set = () => {
       if (next === null) localStorage.removeItem(OWNER);
       else localStorage.setItem(OWNER, next);
