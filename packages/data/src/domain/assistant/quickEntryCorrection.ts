@@ -428,9 +428,9 @@ const correctAt = (
   // A bare number puts right only an amount's number: "10 mg, sorry 5" is 5 mg, "two metformin, sorry three" three metformin.
   const numberOnly = value.kind === "number" && old.kind === "amount";
   // "yesterday at twenty hundred, correction, twenty two hundred": only the hour after its "at".
-  const atWord = value.hour24
-    ? before.findLastIndex((w, k) => k >= old.from - 1 && k < old.to && w.w === "at")
-    : -1;
+  let atWord = -1;
+  if (value.hour24)
+    for (let k = Math.max(0, old.from - 1); k < old.to; k++) if (before[k]!.w === "at") atWord = k;
   const oldFrom = Math.max(old.from, atWord + 1);
   const lead = value.hour24 && atWord < 0 ? "at " : "";
   const oldWords = before.slice(oldFrom, numberOnly && old.numberTo ? old.numberTo : old.to);
