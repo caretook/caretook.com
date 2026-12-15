@@ -9,7 +9,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { createUser } from "../../data/test/fixtures";
 import { CALL_LIMITS, LIMITS, surfaceOf } from "./callLimits";
 import { lazyAuthUser, publicProcedure } from "./procedures";
-import { createIpLimits, createUserLimits, IP_LIMITS, USER_LIMITS } from "./rateLimit";
+import { createIpLimits, createUserLimits, IP_LIMITS, memoryStore, USER_LIMITS } from "./rateLimit";
 import { router } from "./router";
 
 // The limits manifest's sweep (B-1011): every
@@ -130,15 +130,23 @@ describe("CALL_LIMITS", () => {
   const zero = <N extends string>(names: readonly N[]) =>
     Object.fromEntries(names.map((name) => [name, { limit: 0 }])) as Record<N, { limit: number }>;
 
+  // The sweeps count in memory: what they check is each procedure's wiring to
+  // its limits, and a Postgres count per procedure (one transaction each, a
+  // hundred and more in a row) ran past the test's timeout on a loaded
+  // machine. rateLimit.int.test.ts covers the limits counting in Postgres.
+  const inMemory = () => memoryStore();
+
   it("answers 429 from every procedure with every limit at zero", async () => {
     const context = rpcContext({
       ipLimits: createIpLimits({
         enabled: true,
         limits: zero(Object.keys(IP_LIMITS) as IpLimitName[]),
+        store: inMemory,
       }),
       userLimits: createUserLimits({
         enabled: true,
         limits: zero(Object.keys(USER_LIMITS) as UserLimitName[]),
+        store: inMemory,
       }),
     });
     const open: string[] = [];
@@ -155,6 +163,7 @@ describe("CALL_LIMITS", () => {
       userLimits: createUserLimits({
         enabled: true,
         limits: zero(Object.keys(USER_LIMITS) as UserLimitName[]),
+        store: inMemory,
       }),
     });
     const open: string[] = [];

@@ -94,6 +94,11 @@ describe("on Schedule", () => {
 
     await userEvent.click(await found(() => slotRow()?.querySelector("[data-give]")));
     await expect.poll(async () => (await doses(device)).length).toBe(1);
+    // The dose is written before the screen shows it; then the slot's "by" line pushes the rows below
+    // down, so a press on Log aimed before that lands on the card above it.
+    await expect
+      .poll(() => slotRow()?.querySelector("[data-slot-state]")?.getAttribute("data-slot-state"))
+      .toBe("given");
     await userEvent.click(await found(() => asNeededRow()?.querySelector("[data-log-as-needed]")));
     await expect.poll(async () => (await doses(device)).length).toBe(2);
     expect(device.location()).toBe(SCHEDULE);
