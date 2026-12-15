@@ -1,5 +1,5 @@
 import { verifyPassword } from "better-auth/crypto";
-import { eq, like } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { seed } from ".";
@@ -93,6 +93,25 @@ describe("seed", () => {
     });
 
     it("seeds the demo part only and rotates the dev password away", async () => {
+      // The worker's database holds what earlier files left (an onboarding user, invites, access
+      // codes), so each check compares before and after the demo seed, never a table to empty.
+      const db = getDb();
+      const notInDemo = async () => ({
+        staffAndOnboarding: await db
+          .select({ id: userSchema.id })
+          .from(userSchema)
+          .where(inArray(userSchema.email, [SUPPORT_EMAIL, ONBOARDING_EMAIL])),
+        invites: await db.select({ id: careGroupInviteSchema.id }).from(careGroupInviteSchema),
+        accessCodes: await db.select({ id: accessCodeSchema.id }).from(accessCodeSchema),
+        connectorsEnabled: (
+          await db
+            .select({ on: careGroupSchema.connectorsEnabled })
+            .from(careGroupSchema)
+            .where(eq(careGroupSchema.id, DEV_GROUP_ID))
+        )[0]?.on,
+      });
+      const before = await notInDemo();
+
       // Accounts the dev seed left behind, with the dev password.
       vi.stubEnv("SEED_USER_PASSWORD", DEV_SEED_PASSWORD);
       await users.seed();
@@ -103,25 +122,33 @@ describe("seed", () => {
       const res = await seed();
       expect(isError(res)).toBe(false);
 
-      const groups = await getDb().select({ id: careGroupSchema.id }).from(careGroupSchema);
-      expect(groups.map((g) => g.id)).toEqual(expect.arrayContaining([DEV_GROUP_ID, BASICS_GROUP_ID]));
-      for (const email of [SUPPORT_EMAIL, ONBOARDING_EMAIL]) {
-        expect(await getDb().select().from(userSchema).where(eq(userSchema.email, email))).toEqual([]);
-      }
-      expect(await getDb().select().from(careGroupInviteSchema)).toEqual([]);
-      expect(await getDb().select().from(accessCodeSchema)).toEqual([]);
-      const [bells] = await getDb()
-        .select()
+      const groups = await db
+        .select({ id: careGroupSchema.id })
         .from(careGroupSchema)
-        .where(eq(careGroupSchema.id, DEV_GROUP_ID));
-      expect(bells?.connectorsEnabled).toBe(false);
+        .where(inArray(careGroupSchema.id, [DEV_GROUP_ID, BASICS_GROUP_ID]));
+      expect(groups.map((g) => g.id).sort()).toEqual([DEV_GROUP_ID, BASICS_GROUP_ID].sort());
 
-      const stored = await getDb()
+      const after = await notInDemo();
+      expect(after.staffAndOnboarding).toEqual(before.staffAndOnboarding);
+      expect(after.invites.map((i) => i.id).sort()).toEqual(before.invites.map((i) => i.id).sort());
+      expect(after.accessCodes.map((c) => c.id).sort()).toEqual(before.accessCodes.map((c) => c.id).sort());
+      // The template group existed before only if an earlier file seeded it; else connectors stay off.
+      expect(after.connectorsEnabled).toBe(before.connectorsEnabled ?? false);
+
+      const stored = await db
         .select({ password: accountSchema.password })
         .from(accountSchema)
         .innerJoin(userSchema, eq(userSchema.id, accountSchema.userId))
-        .where(like(userSchema.email, "%@example.com"));
-      expect(stored.length).toBeGreaterThan(0);
+        .where(
+          and(
+            eq(accountSchema.providerId, "credential"),
+            inArray(
+              userSchema.email,
+              users.USERS.map((u) => u.email),
+            ),
+          ),
+        );
+      expect(stored).toHaveLength(users.USERS.length);
       for (const { password } of stored) {
         expect(await verifyPassword({ hash: password!, password: DEV_SEED_PASSWORD })).toBe(false);
         expect(await verifyPassword({ hash: password!, password: SECRET })).toBe(true);
