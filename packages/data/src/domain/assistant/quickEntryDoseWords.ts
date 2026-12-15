@@ -7,6 +7,22 @@ import { spelledNumber } from "./quickEntryNumberWords";
 // none of these says a dose on its own ("had a good day", "Dad's got a cough"), so the parser asks for them
 // only once a known medication is named in the part, and passes where its words are.
 
+/**
+ * The units of a dose's amount: "2 tablets", "500 mg", "10 mils", "2 gtts", "two inhalations". The parser's
+ * amount reader and the wordings here read the one list.
+ */
+export const AMOUNT_UNITS =
+  /^(tablets?|tabs?|capsules?|caps?|pills?|mg|mcg|g|ml|mls|mils|cc|milligrams?|micrograms?|grams?|millilit(?:er|re)s?|units?|puffs?|drops?|gtts?|patch(es)?|sprays?|teaspoons?|tsp|tablespoons?|tbsp|sachets?|doses?|inhalations?)$/;
+
+/**
+ * Who a dose said with "had" or "got" went to, compared with the apostrophe removed: "she's had", "mom had",
+ * "the client has had".
+ */
+export const COMPLETION_SUBJECTS: ReadonlySet<string> = new Set([
+  ...["she", "he", "they", "i", "we", "shes", "hes", "theyve", "ive", "weve", "shed", "hed", "theyd"],
+  ...["mom", "dad", "pt", "patient", "client", "resident", "the", "has", "have"],
+]);
+
 /** What a wording says, the words it used and whether a negation before it says the dose was skipped. */
 export type DoseWording = { status: DoseStatus; used: number[]; negatable: boolean };
 
@@ -26,6 +42,8 @@ const WENT_IN: readonly (readonly string[])[] = [
   ["are", "in"],
   ["is", "done"],
 ];
+/** The words after "is" in `WENT_IN`, which a medication's "'s" may say the "is" of: "Lisinopril's in". */
+export const IS_IN: ReadonlySet<string> = new Set(["in", "done"]);
 
 /** Helpers just before a getting verb that belong to it: "she's had", "has just had". */
 const GETTING_HELPERS = new Set([
@@ -72,8 +90,6 @@ const DETERMINERS = new Set([
   "some",
 ]);
 const AMOUNT_WORDS = new Set(["half", "of", "x", "single", "whole", "full", "usual", "and"]);
-const UNITS =
-  /^(tablets?|tabs?|capsules?|caps?|pills?|mg|mcg|g|ml|mls|mils|cc|milligrams?|micrograms?|grams?|millilit(?:er|re)s?|units?|puffs?|drops?|gtts?|patch(es)?|sprays?|teaspoons?|tsp|tablespoons?|tbsp|sachets?|doses?)$/;
 /** Words ending in 's that say who someone is, not whose: "she's", "that's". */
 const CONTRACTIONS = new Set([
   "it's",
@@ -88,11 +104,12 @@ const CONTRACTIONS = new Set([
 ]);
 const possessive = (w: string) => /^[a-z]+['’]s$/.test(w) && !CONTRACTIONS.has(w.replace("’", "'"));
 
-/** Who may stand between the medication and a getting verb ending the part: "metformin she's had". */
-const SUBJECTS = new Set([
-  ...["she", "he", "they", "i", "we", "mom", "dad", "pt", "patient", "client"],
-  ...["she's", "he's", "they've", "i've", "we've", "has", "have", "been", "was", "just", "already"],
-]);
+/**
+ * Who may stand between the medication and a getting verb ending the part, with its helpers: "metformin
+ * she's had", "lisinopril she has just had".
+ */
+const subjectOrHelper = (w: string) =>
+  COMPLETION_SUBJECTS.has(w.replace(/['’]/g, "")) || ["been", "was", "just", "already"].includes(w);
 /** Words after a getting verb that ends the part: "metformin, she had it". */
 const AFTER_GETTING = new Set(["it", "them", "already", "now", "too", "earlier"]);
 
@@ -136,7 +153,7 @@ const UNSURE_BEFORE = new Set([
 /** The end of a run of amount words from `i`: digits, a spelled number, a unit. */
 const amountEnd = (words: readonly string[], i: number) => {
   const w = words[i] ?? "";
-  if (/^\d/.test(w) || AMOUNT_WORDS.has(w) || UNITS.test(w)) return i + 1;
+  if (/^\d/.test(w) || AMOUNT_WORDS.has(w) || AMOUNT_UNITS.test(w)) return i + 1;
   const spelled = spelledNumber(words, i);
   return spelled ? i + spelled.length : i;
 };
@@ -204,12 +221,14 @@ export const doseWording = (
       }
       // "metformin she's had", "lisinopril, she had it": the verb ends the part.
       let k = i - 1;
-      while (k >= 0 && !medication.has(k) && SUBJECTS.has(words[k]!)) k--;
+      while (k >= 0 && !medication.has(k) && subjectOrHelper(words[k]!)) k--;
       const ends = words.slice(i + 1).every((x) => AFTER_GETTING.has(x));
       if (k >= 0 && medication.has(k) && ends) return { status: "given", used, negatable: getting.negatable };
     }
 
-    const wentIn = WENT_IN.find((phrase) => startsWith(words, i, phrase));
+    // "Lisinopril's in": the tokenizer keeps "lisinopril's" one word, its "'s" the "is".
+    const contracted = IS_IN.has(w) && medication.has(i - 1) && /['’]s$/.test(words[i - 1]!);
+    const wentIn = contracted ? [w] : WENT_IN.find((phrase) => startsWith(words, i, phrase));
     if (wentIn) {
       let k = i - 1;
       while (k >= 0 && !medication.has(k) && MEDICATION_NOUNS.has(words[k]!)) k--;

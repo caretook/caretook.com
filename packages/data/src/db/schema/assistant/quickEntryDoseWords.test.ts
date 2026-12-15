@@ -75,6 +75,13 @@ describe("an everyday wording beside a known medication is a given dose", () => 
     ["Please record a dose of donepezil.", given(DON)],
     ["That was my wife's lactulose.", given(LAC)],
     ["that's mom's tylenol", given(APAP)],
+    // "'s in" is "is in", the tokenizer keeping "lisinopril's" one word.
+    ["Lisinopril's in", given(LIS)],
+    ["Lasix's done.", given(FUR)],
+    // Every unit the amount reader knows, read the same beside a wording.
+    ["got two inhalations of lisinopril", given(LIS, { amount: "two inhalations" })],
+    ["got 2 mils of lactulose", given(LAC, { amount: "2 mils" })],
+    ["had 2 gtts of latanoprost", given(LAT, { amount: "2 gtts" })],
   ])("%s", (line, dose) => {
     expect(read(line)).toEqual([dose]);
   });
@@ -103,6 +110,11 @@ describe("with no known medication, or something else said of it, no dose", () =
     "the lisinopril is in the cupboard",
     "I haven't charted the metformin",
     "don't record a dose of donepezil",
+    // A common word that nearly spells a medication's name is never one: "lactose" isn't lactulose.
+    "had lactose free milk",
+    "she had some lactose",
+    "got lactose free yogurt",
+    "the lactose is done",
   ])("%s", (line) => {
     expect(read(line).some((r) => typeof r !== "string")).toBe(false);
   });

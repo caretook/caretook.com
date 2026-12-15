@@ -820,7 +820,7 @@
       ],
       "sorted": {
         "as": "bug",
-        "item": "B-2352"
+        "item": "B-2211"
       }
     },
     {
@@ -5583,7 +5583,7 @@
       "reviewed": true,
       "sorted": {
         "as": "bug",
-        "item": "B-2352"
+        "item": "B-2211"
       }
     },
     {

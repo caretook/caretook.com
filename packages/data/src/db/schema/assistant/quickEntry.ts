@@ -19,7 +19,12 @@ import { findVocabulary, vocabularyWord } from "../../../domain/assistant/quickE
 import { fieldsFor, isOverCut, truncate } from "../../../domain/assistant/quickEntryFields";
 import { readRepeat } from "../../../domain/assistant/quickEntryRepeat";
 import { keepsNewItemLine, readNewItem } from "./quickEntryNewItem";
-import { doseWording } from "../../../domain/assistant/quickEntryDoseWords";
+import {
+  AMOUNT_UNITS,
+  COMPLETION_SUBJECTS,
+  IS_IN,
+  doseWording,
+} from "../../../domain/assistant/quickEntryDoseWords";
 import { IMPLYING_UNITS, UNIT_WORDS, VITAL_WORDS } from "../../../domain/assistant/quickEntryVitalWords";
 import { spelledNumber } from "../../../domain/assistant/quickEntryNumberWords";
 import { settleCorrections } from "../../../domain/assistant/quickEntryCorrection";
@@ -1056,7 +1061,9 @@ const matchMedication = (
   let best = 0;
   const used = new Set<number>();
   for (const i of idx) {
-    const words = wordsOf(tokens[i]!.w);
+    // "Lisinopril's in": a name's "'s" before "in" or "done" is its "is", not part of the name.
+    const isSaid = /['’]s$/.test(tokens[i]!.w) && IS_IN.has(tokens[i + 1]?.w ?? "");
+    const words = wordsOf(isSaid ? tokens[i]!.w.slice(0, -2) : tokens[i]!.w);
     if (words.length !== 1) continue;
     const t = words[0]!;
     if (t.length < 3 || /^\d/.test(t)) continue;
@@ -1260,9 +1267,6 @@ const vitalReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
   ];
 };
 
-/** The amount in a dose line: "2 tablets", "500 mg", "half a tablet", "10ml", "forty milligrams". */
-const AMOUNT_UNITS =
-  /^(tablets?|tabs?|capsules?|caps?|pills?|mg|mcg|g|ml|mls|cc|milligrams?|micrograms?|grams?|millilit(?:er|re)s?|units?|puffs?|drops?|patch(es)?|sprays?|teaspoons?|tsp|tablespoons?|tbsp|sachets?|doses?|inhalations?)$/;
 const TABLET_WORDS = /^(tablets?|tabs?|capsules?|caps?|pills?)$/;
 /** A measure's name spoken in full, which the record writes short. */
 const SPOKEN_MEASURE = /^(milligrams?|micrograms?|grams?|millilit(?:er|re)s?)$/;
@@ -2159,9 +2163,9 @@ const refusedAfter = (s: PartState, verb: number, names: ReadonlySet<number>) =>
 };
 
 /**
- * The words that name a known medication among `idx`: its name word, a prefix of four letters or more, a
- * brand from its directions, or a near miss of a long name word; not a common word in its directions
- * ("breakfast") nor a short form ("met", which "had met" says).
+ * The words that name a known medication among `idx`: its name word, a prefix of four letters or more, or a
+ * brand from its directions; not a common word in its directions ("breakfast"), a short form ("met", which
+ * "had met" says) nor a near miss, which may be a common word ("lactose" isn't lactulose).
  */
 const knownMedicationWords = (context: QuickEntryContext, tokens: readonly Token[], idx: readonly number[]) =>
   matchMedications(context, tokens, idx).flatMap((m) => {
@@ -2169,12 +2173,7 @@ const knownMedicationWords = (context: QuickEntryContext, tokens: readonly Token
     const brand = brandNames(m.item);
     return m.used.filter((i) => {
       const [w = ""] = wordsOf(tokens[i]!.w);
-      return (
-        names.includes(w) ||
-        brand.has(w) ||
-        (w.length >= 4 && names.some((n) => n.startsWith(w))) ||
-        (w.length >= 6 && names.some((n) => n.length >= 6 && editDistance(w, n) <= (n.length >= 8 ? 2 : 1)))
-      );
+      return names.includes(w) || brand.has(w) || (w.length >= 4 && names.some((n) => n.startsWith(w)));
     });
   });
 
@@ -3846,14 +3845,6 @@ const AMOUNT_LEADS = new Set(["a", "an", "of", "half"]);
 const LIST_WORDS = new Set(["and", "or", "nor", "&", "+"]);
 /** Helpers between a medication and its verb: "metformin was given", "lactulose has been administered". */
 const PASSIVE_HELPERS = new Set(["was", "were", "is", "has", "had", "been", "got"]);
-/**
- * Who a dose said with "had" or "got" went to, before the word, compared with the apostrophe removed: "she's
- * had", "mom had", "the client has had".
- */
-const COMPLETION_SUBJECTS = new Set([
-  ...["she", "he", "they", "i", "we", "shes", "hes", "theyve", "ive", "weve", "shed", "hed", "theyd"],
-  ...["mom", "dad", "pt", "patient", "client", "resident", "the", "has", "have"],
-]);
 
 /** Words linking a symptom to the dose said after it, which keep them one: "sore back so she had tylenol". */
 const SYMPTOM_LINKS = new Set([
