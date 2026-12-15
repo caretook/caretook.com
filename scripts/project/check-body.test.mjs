@@ -635,6 +635,40 @@ describe("check-body.sh", () => {
   });
 });
 
+describe("check-body.sh takes the help site's .mdx pages as Markdown (B-2181)", () => {
+  const PAGE = "apps/docs/src/content/docs/start/welcome.mdx";
+  beforeAll(() => {
+    mkdirSync(join(root, "apps/docs/src/content/docs/start"), { recursive: true });
+    writeFileSync(join(root, PAGE), "");
+  });
+  afterAll(() => rmSync(join(root, "apps"), { recursive: true, force: true }));
+
+  it("a diff of apps/docs pages, Markdown beside them or not, runs Prettier on them, the guards, the lint and the docs budget", () => {
+    for (const mode of ["slice", "quick"]) {
+      const r = body([mode, "base"], "", {
+        STUB_DIFF: `${PAGE},apps/docs/src/content/docs/start/gone.mdx,docs/x.md`,
+      });
+      expect(r.status).toBe(0);
+      expect(r.ran).toEqual([
+        `exec prettier --check ${PAGE}`,
+        "exec vitest run --project project:unit scripts/build/planRefs.test.mjs",
+        "docs:budget",
+      ]);
+    }
+  });
+
+  it("an .mdx page beside code, or an .mdx outside apps/docs, runs the whole check", () => {
+    expect(afterStatic(body(["slice", "base"], "", { STUB_DIFF: `${PAGE},ops/x.ts` }))).toEqual([
+      UNIT,
+      "docs:budget",
+    ]);
+    expect(afterStatic(body(["slice", "base"], "", { STUB_DIFF: "ops/page.mdx" }))).toEqual([
+      UNIT,
+      "docs:budget",
+    ]);
+  });
+});
+
 describe("check-body.sh picks no test for a package file whose comments alone changed (B-2115)", () => {
   const TABLE = "packages/data/src/db/schema/notes/note.ts";
   const RULES = "packages/data/src/domain/rules.ts";

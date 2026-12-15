@@ -26,8 +26,9 @@
 #   (index-reach.mjs), and says so the same way.
 #   A file under packages/ whose comments or whitespace alone changed (same-code.mjs) picks
 #   no integration or companion test; the opening line counts those files.
-#   One whose diff is only Markdown runs Prettier on those files, the guard tests
-#   that read Markdown by path, the check-areas lint and the docs budget, no more.
+#   One whose diff is only Markdown (the help site's .mdx pages included) runs Prettier
+#   on those files, the guard tests that read Markdown by path, the check-areas lint and
+#   the docs budget, no more.
 #   One whose diff, past its Markdown, is only under scripts/ runs, of the unit
 #   tests, only project:unit's and those importing a change (scripts_only below).
 #   One whose related integration tests are half of them or more says so.
@@ -96,10 +97,13 @@ if [[ $mode != full ]] && bundle_diff; then budget=1; fi
 # A slice or quick check whose diff is only Markdown (md_files, those still there)
 # runs no typecheck, lint or test but the guards that read Markdown by path
 # (md_guards: a plan's or area doc's name in a code comment); Prettier on those files,
-# the check-areas lint and the docs budget. A diff git can't list isn't.
+# the check-areas lint and the docs budget. A diff git can't list isn't. The help
+# site's .mdx pages (md_pattern) count as Markdown: apps/docs builds alone, outside the
+# workspace, and no app or package reads them; its own deploy builds them.
 md_only=0 md_files=() md_guards=(scripts/build/planRefs.test.mjs)
+md_pattern='\.md$|^apps/docs/.+\.mdx$'
 if [[ $mode != full ]] && md_diff=$(git diff --name-only --no-renames "$base" --) &&
-  [[ -n $md_diff ]] && ! grep -qv '\.md$' <<< "$md_diff"; then
+  [[ -n $md_diff ]] && ! grep -qvE "$md_pattern" <<< "$md_diff"; then
   md_only=1
   while IFS= read -r f; do [[ ! -f $f ]] || md_files+=("$f"); done <<< "$md_diff"
 fi
