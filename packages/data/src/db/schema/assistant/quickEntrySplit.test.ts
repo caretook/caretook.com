@@ -666,6 +666,13 @@ describe("a skipped or refused dose carries only where the words say so", () => 
     ["refused lisinopril and metformin", [LIS, "refused"], [MET, "refused"]],
     ["held metformin + mom had her lisinopril this morning", [MET, "skipped"], [LIS, "given"]],
     ["held metformin, lisinopril is in", [MET, "skipped"], [LIS, "given"]],
+    // A given one never carries over a sentence's own refusal, hold or "no", said before or after the name.
+    ["Metformin, done. She said no to the lisinopril", [MET, "given"], [LIS, "refused"]],
+    ["Gave metformin. The lisinopril she said no to", [MET, "given"], [LIS, "refused"]],
+    ["Gave metformin. She didn't want the lisinopril", [MET, "given"], [LIS, "refused"]],
+    ["Gave metformin. Held the lisinopril", [MET, "given"], [LIS, "skipped"]],
+    ["Gave metformin. So no lisinopril for Mom", [MET, "given"]],
+    ["Gave metformin. Lisinopril too", [MET, "given"], [LIS, "given"]],
   ])("%s", (line, ...expected) => {
     expect(doses(line)).toEqual(expected);
   });
