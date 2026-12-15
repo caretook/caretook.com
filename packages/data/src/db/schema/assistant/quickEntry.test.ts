@@ -2882,4 +2882,59 @@ describe("a line that corrects itself", () => {
     // Tablets for milligrams is a guess.
     expect(dose("gave metformin 10 mg, sorry 5 lisinopril")).toEqual(["note"]);
   });
+
+  test("a bare 'no' before a count of another medication says that one wasn't given", () => {
+    const doses = (line: string) =>
+      parse(line).map((p) => {
+        const a = action(p.readings[0]!);
+        return a.type === "logDose" ? [a.medicationId, a.status] : p.readings[0]!.kind;
+      });
+    expect(doses("gave 1 metformin, no 2 lisinopril")).toEqual([
+      [MET, "given"],
+      [LIS, "skipped"],
+    ]);
+    expect(doses("gave metformin 1, no 2 lisinopril")).toEqual([
+      [MET, "given"],
+      [LIS, "skipped"],
+    ]);
+    // A "no" after the correction's word negates as well: the medication before stays.
+    expect(doses("metformin given, sorry no lisinopril")[0]).toEqual([MET, "given"]);
+    expect(doses("gave 1 metformin, sorry no 2 lisinopril")[0]).toEqual([MET, "given"]);
+    // The same medication's count is put right.
+    expect(doses("gave 1 metformin, no 2 metformin")).toEqual([[MET, "given"]]);
+  });
+
+  test("a time of day put right keeps the day said before it, unless it brings its own", () => {
+    const when = (line: string) =>
+      parse(line).map((p) => {
+        const a = action(p.readings[0]!);
+        return a.type === "logDose" ? a.occurredAt : p.readings[0]!.kind;
+      });
+    expect(when("metformin refused yesterday at 7am, sorry 8am")).toEqual([at("2026-11-18T16:00:00Z")]);
+    expect(when("metformin refused at 7am yesterday, i mean 8am")).toEqual([at("2026-11-18T16:00:00Z")]);
+    expect(when("metformin refused yesterday at 7am, sorry 8")).toEqual([at("2026-11-18T16:00:00Z")]);
+    expect(when("metformin refused yesterday at 7am, sorry today at 6am")).toEqual([
+      at("2026-11-19T14:00:00Z"),
+    ]);
+    // A day alone puts right only the day.
+    expect(when("metformin refused tuesday at 3pm, i mean wednesday")).toEqual([at("2026-11-18T23:00:00Z")]);
+  });
+
+  test("a correction never takes a value of another kind with it", () => {
+    // A part of day put right keeps the rating before it; a number that may be its hour is a guess.
+    expect(entries("pain 5 yesterday morning, sorry 8am")).toEqual([
+      { symptom: "Pain", severity: 5, at: at("2026-11-18T16:00:00Z") },
+    ]);
+    expect(entries("pain 5 this morning, sorry 8am")).toEqual([{ kind: "note" }]);
+    // The same medication again, or another with its own time, puts nothing right.
+    expect(
+      entries("metformin given, bound up, sorry metformin given").filter((e) => "medicationId" in e),
+    ).toEqual([
+      { medicationId: MET, status: "given", at: now },
+      { medicationId: MET, status: "given", at: now },
+    ]);
+    expect(
+      entries("metformin at 8am, sorry lisinopril at 9am").map((e) => "medicationId" in e && e.medicationId),
+    ).toEqual([MET, LIS]);
+  });
 });
