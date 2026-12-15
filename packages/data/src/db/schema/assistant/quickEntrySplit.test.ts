@@ -945,7 +945,7 @@ describe("a dose's amount, time and status past a comma", () => {
       "gave lisinopril yesterday. Metformin 1,000 mg too",
       [
         [LIS, "given", "1 tablet", null, yesterday],
-        [MET, "given", "1 tablet", "1,000 mg too", yesterday],
+        [MET, "given", "1,000 mg", "too", yesterday],
       ],
     ],
     // A detail with its own day replaces it.
