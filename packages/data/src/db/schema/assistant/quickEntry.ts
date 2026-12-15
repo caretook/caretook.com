@@ -951,6 +951,34 @@ const brandWords = (med: QuickEntryMedication) =>
     ),
   );
 
+/** Forms a medication comes in: a directions clause of one of these ("Syrup, after dinner") isn't a brand. */
+const FORM_WORDS = new Set(
+  (
+    "syrup liquid solution suspension elixir cream ointment gel lotion " +
+    "drop drops patch spray inhaler powder"
+  ).split(" "),
+);
+
+/**
+ * The brand names in a medication's directions: a brand word that is a
+ * clause on its own ("Tylenol, for pain", "(Lipitor)"), less its numbers and
+ * words of how to take it. A brand word among others ("applesauce" in "crush,
+ * mix with applesauce") isn't one.
+ */
+const brandNames = (med: QuickEntryMedication) => {
+  const words = brandWords(med);
+  const stripped = (med.directions ?? "").replace(/\bfor\b[^,;.]*/gi, " ").replace(APPLICATION_SITE, " ");
+  return new Set(
+    stripped.split(/[,;.:()\n]/).flatMap((clause) => {
+      const left = wordsOf(clause).filter(
+        (w) => !/\d/.test(w) && !DIRECTION_WORDS.has(w) && !/^(?:mg|mcg|g|ml|units?|iu)$/.test(w),
+      );
+      const [w] = left;
+      return left.length === 1 && w!.length >= 4 && words.has(w!) && !FORM_WORDS.has(w!) ? [w!] : [];
+    }),
+  );
+};
+
 /**
  * Everyday words that begin or nearly spell a medication's name ("done" and
  * donepezil, "can" and candesartan): they name one only when they are its
@@ -1868,10 +1896,16 @@ const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
     ...(page?.count ? { count: page.count } : {}),
   }));
   const typedUsed = (rank: number) => [...(typed[rank]!.count?.used ?? []), ...typed[rank]!.strength];
-  // A count or strength beside a brand word in the directions names the medication; a carried negation doesn't.
+  // A brand name, or a count or strength beside a brand word in the directions, names the medication; a
+  // carried negation doesn't.
+  const brand = brandNames(matches[0]!.item);
   const sureName =
-    matches[0]!.score >= 0.85 || (!carriedNegation && (!!typed[0]!.count || typed[0]!.strength.length > 0));
-  // Without a verb of its own, only a medication's name counts (not its notes).
+    matches[0]!.score >= 0.85 ||
+    (!carriedNegation &&
+      (matches[0]!.used.some((i) => brand.has(wordsOf(s.tokens[i]!.w)[0] ?? "")) ||
+        !!typed[0]!.count ||
+        typed[0]!.strength.length > 0));
+  // Without a verb of its own, only a medication's name or brand counts (not the rest of its notes).
   if (!status && !forced && !sureName) return [];
   // A line that is only a medication's name (and maybe an amount) is a dose too.
   const nameOnly = sureName && nameIdx.every((i) => matches[0]!.used.includes(i) || typedUsed(0).includes(i));
