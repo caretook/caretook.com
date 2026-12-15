@@ -4203,20 +4203,41 @@ const TAKE_BACK_LINKS = new Set([
 ]);
 
 /**
- * Whether each take-back in a note piece (`text`) is about the dose beside it (its words `dose`): what it
- * names, after it or else before it, links aside, is the dose's words, generic medicine words or a word
- * standing for one, or nothing ("she said no", "she refused it", "it was not given"). "she refused lunch",
- * "lunch she refused" and "she said no to the walk" are about something else.
+ * Words that open a reason, a time or another qualifier after a take-back, not a thing taken back: "she
+ * refused because of nausea", "she said no at 9", "refused again today".
+ */
+const TAKE_BACK_QUALIFIERS = new Set([
+  ...["because", "cause", "cuz", "due", "as", "since", "so", "but", "and", "or", "if", "unless", "though"],
+  ...["after", "before", "when", "while", "until", "till", "then", "with", "without", "at", "on", "in"],
+  ...["for", "from", "by", "during", "again", "earlier", "later", "today", "tonight", "yesterday", "now"],
+  ...["once", "twice", "too", "also", "either", "completely", "totally", "entirely", "still", "just"],
+  ...["anyway", "am", "pm", "morning", "afternoon", "evening", "night", "noon"],
+]);
+const qualifies = (w: string) => TAKE_BACK_QUALIFIERS.has(w) || /^\d/.test(w);
+
+/**
+ * Whether each take-back in a note piece (`text`) is about the dose beside it (its words `dose`): the thing
+ * it names, links aside, is the dose's words, generic medicine words or a word standing for one, or there is
+ * none ("she said no", "she refused it", "it was not given"). The thing is the first word after it, up to a
+ * qualifier ("she refused because of nausea", "she refused today"), else the first before it, unless a
+ * qualifier opens the piece's words before that ("after lunch she refused"). Take-backs past a qualifier
+ * belong to it. "she refused lunch", "lunch she refused" and "she said no to the walk" are about something
+ * else.
  */
 const takesBackDose = (text: string, dose: string) => {
-  const tokens = tokenize(text.slice(kindCue(text)?.length ?? 0)).map((t) => t.w);
+  const all = tokenize(text.slice(kindCue(text)?.length ?? 0)).map((t) => t.w);
+  const first = all.findIndex((w) => mayTakeBack(w));
+  const cut = all.findIndex((w, i) => i > first && qualifies(w));
+  const tokens = cut < 0 ? all : all.slice(0, cut);
   const names = new Set(tokenize(dose).flatMap((t) => (TAKE_BACK_LINKS.has(t.w) ? [] : [t.w])));
   /** The dose's (true), something else's (false), or none (undefined): the first word from `i` by `step`. */
   const named = (i: number, step: number) => {
     for (let j = i; j >= 0 && j < tokens.length; j += step) {
       const w = tokens[j]!;
       if (STANDS_FOR.has(w) || GENERIC_MEDS.has(w) || names.has(w)) return true;
-      if (!TAKE_BACK_LINKS.has(w) && !isNegating(w) && !REFUSING.has(withoutApostrophe(w))) return false;
+      if (qualifies(w)) return undefined;
+      if (!TAKE_BACK_LINKS.has(w) && !isNegating(w) && !REFUSING.has(withoutApostrophe(w)))
+        return step < 0 && tokens.slice(0, j).some(qualifies) ? undefined : false;
     }
     return undefined;
   };
