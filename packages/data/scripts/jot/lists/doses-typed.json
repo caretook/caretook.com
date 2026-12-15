@@ -3515,11 +3515,7 @@
           "amount": "1 drop",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2208"
-      }
+      ]
     },
     {
       "id": "dt-182",
