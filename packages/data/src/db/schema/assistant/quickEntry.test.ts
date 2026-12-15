@@ -764,6 +764,16 @@ describe("doses", () => {
       const r = top(line, { medications });
       expect(action(r)).toMatchObject({ type: "logDose", medicationId, status, amount, note: null });
     });
+    test.each([
+      ["gave two 10 milligram tablets of lisinopril", "two tablets"],
+      ["gave 2 10mg tablets of lisinopril", "2 tablets"],
+      ["gave two 10 mg tabs of lisinopril", "two tabs"],
+      ["gave one ten milligram tablet of lisinopril", "one tablet"],
+    ])("%s records the count, not the tablet's strength", (line, amount) => {
+      const twice = medications.map((m) => (m.id === LIS ? { ...m, dose: "2 tablets" } : m));
+      const r = top(line, { medications: twice });
+      expect(action(r)).toMatchObject({ type: "logDose", medicationId: LIS, amount, note: null });
+    });
   });
 
   describe("a fraction beside a medication is its amount (B-301, B-302)", () => {

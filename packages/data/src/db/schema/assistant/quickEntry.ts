@@ -1203,11 +1203,43 @@ const MEASURES = new Map([
     (w): [string, string] => [w, "ml"],
   ),
 ]);
+/** How many words the count at `i` takes: "2", "two", "a", "twenty one"; 0 when it isn't one. */
+const countLength = (words: readonly string[], i: number) =>
+  /^(\d+|one|two|three|four|an?)$/.test(words[i] ?? "") ? 1 : (spelledNumber(words, i)?.length ?? 0);
+
+/**
+ * How many words a tablet's strength at `i` takes when a tablet word follows it ("10 mg tablets",
+ * "10mg tabs", "ten milligram tablet"), or 0: a measure before a tablet is its strength, not the amount.
+ */
+const strengthLength = (words: readonly (string | undefined)[], i: number) => {
+  const w = words[i] ?? "";
+  const joined = /^\d+(?:\.\d+)?([a-z]+)$/.exec(w);
+  const number = joined
+    ? 0
+    : /^\d+(?:\.\d+)?$/.test(w)
+      ? 1
+      : (spelledNumber(words as string[], i)?.length ?? 0);
+  const length = joined
+    ? MEASURES.has(joined[1]!)
+      ? 1
+      : 0
+    : number && MEASURES.has(words[i + number] ?? "")
+      ? number + 1
+      : 0;
+  return length && TABLET_WORDS.test(words[i + length] ?? "") ? length : 0;
+};
+
 const findAmount = (tokens: readonly Token[], idx: readonly number[]) => {
   const at = (k: number) => (idx.includes(k) ? tokens[k]!.w : undefined);
-  const words = tokens.map((t) => t.w);
+  // The part's words where they lie, a word outside it unread: an amount's words run together.
+  const words = tokens.map((t, k) => (idx.includes(k) ? t.w : undefined));
   for (const i of idx) {
     const w = tokens[i]!.w;
+    // "two 10 mg tablets": the count and its tablets, the strength between them.
+    const count = countLength(words as string[], i);
+    const strength = count && strengthLength(words, i + count);
+    if (strength) return Array.from({ length: count + strength + 1 }, (_, k) => i + k);
+    if (strengthLength(words, i)) continue;
     const joined = /^(\d+(?:\.\d+)?|½)([a-z]+)$/.exec(w);
     if (joined && AMOUNT_UNITS.test(joined[2]!)) return [i];
     const isCount = /^(\d+(?:\.\d+)?|\d\/\d|½|half|one|two|three|four)$/.test(w);
@@ -1217,14 +1249,9 @@ const findAmount = (tokens: readonly Token[], idx: readonly number[]) => {
     if ((w === "a" || w === "an") && AMOUNT_UNITS.test(at(i + 1) ?? "") && !/^doses?$/.test(at(i + 1) ?? ""))
       return [i, i + 1];
     // A number spoken in words: "forty milligrams", "twenty five mg", "a hundred and fifty mcg".
-    const spoken = spelledNumber(words, i);
-    if (!spoken || spoken.value <= 0) continue;
-    const used = Array.from({ length: spoken.length + 1 }, (_, k) => i + k);
-    // "two five milligram tablets": a measure before a tablet is its strength, not the amount.
-    const strength =
-      MEASURES.has(words[i + spoken.length]!) && TABLET_WORDS.test(at(i + spoken.length + 1) ?? "");
-    if (used.every((k) => idx.includes(k)) && AMOUNT_UNITS.test(words[i + spoken.length]!) && !strength)
-      return used;
+    const spoken = spelledNumber(words as string[], i);
+    if (spoken && spoken.value > 0 && AMOUNT_UNITS.test(at(i + spoken.length) ?? ""))
+      return Array.from({ length: spoken.length + 1 }, (_, k) => i + k);
   }
   return [];
 };
@@ -1340,6 +1367,11 @@ const typedAmount = (tokens: readonly Token[], used: readonly number[], med: Qui
   const raw = rawOf(tokens, used).replace(/\.$/, "");
   const measured = spokenMeasure(tokens, used);
   if (measured) return measured;
+  // "two 10 mg tablets" records the count and its tablets.
+  const words = used.map((i) => tokens[i]!.w);
+  const count = countLength(words, 0);
+  if (count && strengthLength(words, count))
+    return rawOf(tokens, [...used.slice(0, count), used.at(-1)!]).replace(/\.$/, "");
   const [word, unit] = used.map((i) => tokens[i]!.w);
   if (used.length !== 2 || !/^(?:\d\/\d|½)$/.test(word!)) return raw;
   const strength = MEASURE.exec(med.strength?.trim() ?? "");
