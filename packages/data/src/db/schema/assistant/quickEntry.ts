@@ -1701,6 +1701,25 @@ const saysNoToName = (s: PartState, say: number, names: ReadonlySet<number>) => 
   return end === s.tokens.length && [...names].some((k) => k < say);
 };
 
+/** Whether a negating word is up to three words before `at`: "didn't say no", "not that she didn't want". */
+const negatedAt = (s: PartState, at: number) =>
+  s.tokens.slice(Math.max(0, at - 3), at).some((t) => isNegating(t.w));
+
+/**
+ * A giving verb after `from` that takes back a refusal ("said no to metformin but took it later"): one that
+ * says the dose went down and names no other medication after it. Its index, else undefined.
+ */
+const takenAfter = (s: PartState, from: number, names: ReadonlySet<number>) => {
+  const nameOf = (j: number) => new Set([...names].filter((k) => k < j).map((k) => s.tokens[k]!.w));
+  return s.free.find(
+    (j) =>
+      j > from &&
+      DOSE_VERBS[s.tokens[j]!.w] === "given" &&
+      !notGiving(s.tokens, s.free, j, names) &&
+      [...names].every((k) => k < j || nameOf(j).has(s.tokens[k]!.w)),
+  );
+};
+
 const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
   let status: DoseStatus | null = null;
   let negated = false;
@@ -1724,10 +1743,13 @@ const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
       SAYING.has(w) &&
       s.tokens[i + 1]?.w === "no" &&
       s.free.includes(i + 1) &&
-      saysNoToName(s, i, nameWords)
+      saysNoToName(s, i, nameWords) &&
+      !negatedAt(s, i)
     ) {
-      status = "refused";
-      verbUsed.push(i, i + 1, ...(s.tokens[i + 2] ? [i + 2] : []));
+      // "said no to metformin but took it later": given.
+      const taken = takenAfter(s, i, nameWords);
+      status = taken === undefined ? "refused" : "given";
+      verbUsed.push(i, i + 1, ...(s.tokens[i + 2] ? [i + 2] : []), ...(taken === undefined ? [] : [taken]));
       break;
     }
     if (
@@ -1736,19 +1758,24 @@ const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
       (w === "would" && s.tokens[i + 1]?.w === "not")
     ) {
       // "didn't want" refuses only the medication it names, after it or ending the part ("lisinopril she
-      // didn't want"): "didn't want breakfast but took metformin" doesn't.
+      // didn't want"), and never past a negation of its own ("not that she didn't want"):
+      // "didn't want breakfast but took metformin" doesn't.
       const take = s.free.find(
         (k) =>
           k > i &&
           k <= i + 3 &&
           (["take", "have", "swallow"].includes(s.tokens[k]!.w) ||
             (s.tokens[k]!.w === "want" &&
+              !negatedAt(s, i) &&
               (namesNext(s, k + 1, nameWords) ||
                 (k === s.tokens.length - 1 && [...nameWords].some((n) => n < i))))),
       );
       if (take !== undefined) {
-        status = "refused";
+        // "didn't want the metformin but took it": given.
+        const taken = s.tokens[take]!.w === "want" ? takenAfter(s, take, nameWords) : undefined;
+        status = taken === undefined ? "refused" : "given";
         for (let k = i; k <= take; k++) verbUsed.push(k);
+        if (taken !== undefined) verbUsed.push(taken);
         break;
       }
     }
@@ -1818,10 +1845,12 @@ const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
   if (carriedNegation && (!nameOnly || (s.previousDose ?? (forced ? "given" : null)) !== "given")) return [];
   // A skipped or refused before carries over a list ("refused lisinopril and metformin"), never over a
   // part with its own words for given ("held metformin + mom had her lisinopril").
-  // Nor does a given one over a name with a "no" of its own just before it ("so no lisinopril for Mom").
+  // Nor does a given one over a name with a "no" of its own just before it ("so no lisinopril for Mom"),
+  // unless that "no" is itself negated ("she didn't say no to lisinopril").
   const name = Math.min(...matches[0]!.used);
   const ownNo = s.free.some(
-    (i) => i < name && i >= name - 3 && !verbUsed.includes(i) && isNegating(s.tokens[i]!.w),
+    (i) =>
+      i < name && i >= name - 3 && !verbUsed.includes(i) && isNegating(s.tokens[i]!.w) && !negatedAt(s, i),
   );
   const carried =
     (s.previousDose !== "given" && saysGiven(s.tokens, s.free)) || (s.previousDose === "given" && ownNo)
