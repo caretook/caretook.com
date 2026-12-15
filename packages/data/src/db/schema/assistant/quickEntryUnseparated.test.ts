@@ -356,6 +356,18 @@ describe("a rated symptom after another log split", () => {
     ]);
   });
 
+  // A "no" about a symptom says nothing of the dose said after it, nor one
+  // past another dose's verb; one before the medication's name still skips it.
+  test.each([
+    ["gave metformin no pain tylenol given", [MET, "given"], [APAP, "given"]],
+    ["no nausea lisinopril given", [LIS, "given"]],
+    ["gave lisinopril no tylenol given", [LIS, "given"], [APAP, "skipped"]],
+    ["no pain tylenol given skipped lisinopril", [APAP, "given"], [LIS, "skipped"]],
+  ])("%s", (line, ...doses) => {
+    const logged = parse(line).flatMap((p) => p.readings[0]!.actions.filter((a) => a.type === "logDose"));
+    expect(logged.map((a) => [a.medicationId, a.status])).toEqual(doses);
+  });
+
   // The words before the symptom must read as their log, whole: a note, a
   // time, a negation or a plan there keeps the symptom with them.
   test.each([

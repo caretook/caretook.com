@@ -1591,7 +1591,29 @@ const symptomPhrase = (
   verb: number,
 ) => {
   if (negation !== free[0] || tokens[negation]!.w !== "no") return null;
-  const between = free.filter((i) => i > negation && i < verb);
+  const namesOne = (i: number) =>
+    medications.some(
+      (m) => namesMedication(m, tokens, i) || (matchMedication(m, tokens, [i])?.score ?? 0) >= 0.85,
+    );
+  let between = free.filter((i) => i > negation && i < verb);
+  if (SAID_AFTER.has(tokens[verb]!.w)) {
+    // A verb said after its medication: the phrase ends before the dose's own name, its helpers
+    // and its amount ("no pain 2 tylenol was given").
+    let k = between.length;
+    while (k > 0 && PASSIVE_HELPERS.has(tokens[between[k - 1]!]!.w)) k--;
+    const helpers = k;
+    while (k > 0 && namesOne(between[k - 1]!)) k--;
+    if (k < helpers) {
+      const leads = (i: number) =>
+        OWNER_LEADS.has(tokens[i]!.w) ||
+        AMOUNT_LEADS.has(tokens[i]!.w) ||
+        AMOUNT_UNITS.test(tokens[i]!.w) ||
+        /^\d/.test(tokens[i]!.w) ||
+        countValue(tokens[i]!.w) !== null;
+      while (k > 0 && leads(between[k - 1]!)) k--;
+      between = between.slice(0, k);
+    }
+  }
   const end = between.findIndex((i) => PHRASE_ENDS.has(tokens[i]!.w));
   const head = end < 0 ? between : between.slice(0, end);
   const last = head.at(-1);
@@ -1599,10 +1621,6 @@ const symptomPhrase = (
   const lastWord = tokens[last]!.w;
   if (/killer|reliever/.test(lastWord)) return null;
   if (!TROUBLE_WORDS.has(lastWord) && !hasSymptomWord(tokens, [last])) return null;
-  const namesOne = (i: number) =>
-    medications.some(
-      (m) => namesMedication(m, tokens, i) || (matchMedication(m, tokens, [i])?.score ?? 0) >= 0.85,
-    );
   return head.some(namesOne) ? null : [negation, ...head];
 };
 
@@ -1836,6 +1854,8 @@ const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
       if (negation === undefined || otherPhrase.length) {
         status = DOSE_VERBS[w]!;
         verbUsed.push(i);
+        // "no pain metformin was given": the helpers are the verb's, not the note's.
+        for (let k = i - 1; s.free.includes(k) && PASSIVE_HELPERS.has(s.tokens[k]!.w); k--) verbUsed.push(k);
       } else {
         // "didn't skip" is too unclear to log: the part stays a note.
         if (DOSE_VERBS[w] !== "given") return [];
@@ -3356,7 +3376,10 @@ const doseAnchors = (tokens: readonly Token[], context: QuickEntryContext) => {
   const add = (verb: number, name: number, start: number) => {
     if (plannedDose(tokens, verb, [name]) || inClause(tokens, verb, [name])) return;
     const found = negationBefore(tokens, all, verb, medWords);
-    const negation = found !== undefined && negatesOther(found, name, verb) ? undefined : found;
+    const negation =
+      found !== undefined && (negatesOther(found, name, verb) || verbBetween(found, verb))
+        ? undefined
+        : found;
     cuts.push(
       negation === undefined ? start : Math.min(start, negationWords(tokens, all, negation, verb)[0]!),
     );
@@ -3381,6 +3404,15 @@ const doseAnchors = (tokens: readonly Token[], context: QuickEntryContext) => {
       return false;
     return name > verb || !tokens.slice(next, name).some((t) => LIST_WORDS.has(t.w));
   };
+  /**
+   * Whether a dose verb of another dose sits between the negation at
+   * `negation` and this dose's `verb`, so the negation is that dose's: "no
+   * pain tylenol given skipped lisinopril".
+   */
+  const verbBetween = (negation: number, verb: number) =>
+    tokens
+      .slice(negation + 1, verb)
+      .some((t) => Object.hasOwn(DOSE_VERBS, t.w) || REFUSING.has(withoutApostrophe(t.w)));
   /** The first word of the name the said-after verb at `i` follows, past its helpers: "metformin was given". */
   const nameBefore = (i: number) => {
     let name = i - 1;
