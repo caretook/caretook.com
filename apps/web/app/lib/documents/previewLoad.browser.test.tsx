@@ -1,0 +1,75 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { drawnJpeg, newDocumentStore, sealDocument } from "~/routes/app/groups/profile/documentsWorld";
+import { openProfile } from "~/routes/app/groups/profile/profileWorld";
+import { TEST_GROUP, TEST_USER } from "../../../test/fixtures";
+import { found } from "../../../test/found";
+import { forgetDeviceFiles, keep, rememberedPreview } from "./deviceFiles";
+import { unwrapFileKey } from "./documentFile";
+import { loadPreview } from "./openDocument";
+import { GROUP_KEY } from "~/routes/app/groups/profile/documentsWorld";
+
+// A thumbnail's preview: a kept file's preview opens without the file, a
+// second load comes from memory (no server call), and the memory goes with
+// the device's files. Fictional drawn images only.
+
+const DNR = { id: "6c1d5f20-9b32-4d8f-8e22-1b2c3d4e5f31", kind: "directive", name: "DNR 2026" } as const;
+const thumb = () =>
+  found(() =>
+    document.querySelector<HTMLImageElement>(`[data-document="${DNR.id}"] img[data-document-preview]`),
+  );
+const offline = {
+  "documents.links": () => {
+    throw new TypeError("Failed to fetch (offline)");
+  },
+};
+
+beforeEach(() => forgetDeviceFiles());
+afterEach(() => vi.restoreAllMocks());
+
+describe("loading a preview", () => {
+  test("a kept file's preview loads though its sealed file won't open", async () => {
+    const store = newDocumentStore();
+    const stored = await sealDocument(store, { ...DNR, preview: await drawnJpeg(48, 30) });
+    await keep({
+      userId: TEST_USER.id,
+      id: stored.id,
+      groupId: TEST_GROUP.id,
+      mime: stored.mime,
+      // The file's bytes are garbage: opening the file would throw.
+      file: new Uint8Array(64).fill(1),
+      preview: store.objects.get(stored.previewKey!)!,
+      fileKey: await unwrapFileKey(GROUP_KEY, stored.wrappedKey, stored.id),
+    });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await openProfile({ documents: [DNR], api: offline });
+    const img = await thumb();
+    await expect.poll(() => img.complete && img.naturalWidth).toBe(48);
+    expect(logged).not.toHaveBeenCalled();
+  });
+
+  test("a second load makes no server call, and forgetting the device's files empties the memory", async () => {
+    const device = await openProfile({ documents: [DNR] });
+    const img = await thumb();
+    await expect.poll(() => img.complete && img.naturalWidth).toBe(64);
+    const row = device.server.documents.documents[0]!;
+    const asked = device.calls.of("documents.links").length;
+    expect(asked).toBeGreaterThan(0);
+
+    const remembered = rememberedPreview(TEST_USER.id, DNR.id);
+    expect(remembered).toBeDefined();
+    const again = await loadPreview({
+      id: row.id,
+      groupId: TEST_GROUP.id,
+      previewKey: row.previewKey,
+      wrappedKey: row.wrappedKey,
+    });
+    expect(again).toBe(remembered);
+    expect(device.calls.of("documents.links").length).toBe(asked);
+
+    // Another user's id misses it.
+    expect(rememberedPreview("0d4c2a10-5b7e-4c1f-9a3d-6e8f1b2c3d4e", DNR.id)).toBeUndefined();
+
+    await forgetDeviceFiles({ keepWaiting: true });
+    expect(rememberedPreview(TEST_USER.id, DNR.id)).toBeUndefined();
+  });
+});
