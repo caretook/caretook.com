@@ -972,21 +972,32 @@ const FORM_WORDS = new Set(
 );
 
 /**
- * The brand names in a medication's directions: a brand word that is a
- * clause on its own ("Tylenol, for pain", "(Lipitor)"), less its numbers and
- * words of how to take it. A brand word among others ("applesauce" in "crush,
- * mix with applesauce") isn't one.
+ * Words of an instruction in directions, beyond how to take it ("crush",
+ * "refrigerate", "brand: …"): a clause with one is never a brand.
+ */
+const INSTRUCTION_WORDS = new Set(
+  (
+    "crush crushed mix mixed stir shake well sprinkle open split cut break chew slowly whole store keep " +
+    "refrigerate refrigerated cold avoid rinse drink place insert rub do not dont don hold skip stop check " +
+    "ask call as directed prescribed only brand generic same"
+  ).split(" "),
+);
+
+/**
+ * The brand names in a medication's directions: a clause that is a brand word
+ * alone, less numbers and units ("Tylenol, for pain", "(Lipitor)", "Brand:
+ * Lasix"). A clause that is an instruction ("Take with applesauce", "Crush
+ * tablet") or a form ("Syrup") names none.
  */
 const brandNames = (med: QuickEntryMedication) => {
   const words = brandWords(med);
   const stripped = (med.directions ?? "").replace(/\bfor\b[^,;.]*/gi, " ").replace(APPLICATION_SITE, " ");
   return new Set(
     stripped.split(/[,;.:()\n]/).flatMap((clause) => {
-      const left = wordsOf(clause).filter(
-        (w) => !/\d/.test(w) && !DIRECTION_WORDS.has(w) && !/^(?:mg|mcg|g|ml|units?|iu)$/.test(w),
-      );
+      const left = wordsOf(clause).filter((w) => !/\d/.test(w) && !/^(?:mg|mcg|g|ml|units?|iu)$/.test(w));
       const [w] = left;
-      return left.length === 1 && w!.length >= 4 && words.has(w!) && !FORM_WORDS.has(w!) ? [w!] : [];
+      if (left.length !== 1 || w!.length < 4 || !words.has(w!)) return [];
+      return INSTRUCTION_WORDS.has(w!) || FORM_WORDS.has(w!) ? [] : [w!];
     }),
   );
 };

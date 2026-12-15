@@ -3094,16 +3094,21 @@ describe("a brand name with no verb of its own", () => {
     expect(doses(line.replace("tylenol", "acetaminophen"))).toEqual(expected);
   });
 
-  test("a word among others in the directions isn't a brand", () => {
+  // An instruction clause is never a brand, whatever is left of it once its words of how to take it go.
+  test.each([
+    ["applesauce", "Take with applesauce"],
+    ["crush", "Crush tablet"],
+    ["crush", "Crush"],
+    ["applesauce", "Tylenol, crush and mix with applesauce"],
+  ])("%s beside '%s' isn't a dose", (line, directions) => {
+    const medications = [{ id: MET, name: "Metformin", dose: "1 tablet", directions }];
+    expect(doses(line, { medications })).toEqual([["note"]]);
+  });
+
+  test("a brand beside an instruction clause still names its medication", () => {
     const medications = [
-      {
-        id: APAP,
-        name: "Acetaminophen",
-        dose: "2 tablets",
-        directions: "Tylenol, crush and mix with applesauce",
-      },
+      { id: APAP, name: "Acetaminophen", dose: "2 tablets", directions: "Tylenol, crush" },
     ];
-    expect(doses("applesauce", { medications })).toEqual([["note"]]);
     expect(doses("tylenol", { medications })).toEqual([[APAP, "given", "2 tablets"]]);
   });
 });
