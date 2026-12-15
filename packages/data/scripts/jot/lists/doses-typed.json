@@ -299,11 +299,7 @@
           "time": "now"
         }
       ],
-      "reviewed": true,
-      "sorted": {
-        "as": "bug",
-        "item": "B-2195"
-      }
+      "reviewed": true
     },
     {
       "id": "dt-017",
@@ -902,11 +898,7 @@
             "part": "night"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2195"
-      }
+      ]
     },
     {
       "id": "dt-047",
@@ -1559,11 +1551,7 @@
           "status": "given",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2195"
-      }
+      ]
     },
     {
       "id": "dt-081",
@@ -1811,11 +1799,7 @@
           "status": "skipped",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2195"
-      }
+      ]
     },
     {
       "id": "dt-095",
@@ -2098,11 +2082,7 @@
           "time": "now"
         }
       ],
-      "reviewed": true,
-      "sorted": {
-        "as": "bug",
-        "item": "B-2195"
-      }
+      "reviewed": true
     },
     {
       "id": "dt-111",
@@ -2401,11 +2381,7 @@
           "time": "now"
         }
       ],
-      "reviewed": true,
-      "sorted": {
-        "as": "bug",
-        "item": "B-2195"
-      }
+      "reviewed": true
     },
     {
       "id": "dt-127",
@@ -2714,11 +2690,7 @@
           "amount": "2 tablets",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2195"
-      }
+      ]
     },
     {
       "id": "dt-143",
@@ -4351,11 +4323,7 @@
             "at": "12:15"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2195"
-      }
+      ]
     },
     {
       "id": "dt-223",
@@ -4948,11 +4916,7 @@
           "amount": "15 ml",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2195"
-      }
+      ]
     },
     {
       "id": "dt-254",
@@ -5320,11 +5284,7 @@
           }
         }
       ],
-      "reviewed": true,
-      "sorted": {
-        "as": "bug",
-        "item": "B-2195"
-      }
+      "reviewed": true
     },
     {
       "id": "dt-271",

@@ -610,11 +610,7 @@
           "amount": "5 mg",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2195"
-      }
+      ]
     },
     {
       "id": "dd-033",
@@ -893,11 +889,7 @@
             "at": "10:00"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2195"
-      }
+      ]
     },
     {
       "id": "dd-046",
@@ -2122,11 +2114,7 @@
           "time": "now"
         }
       ],
-      "reviewed": true,
-      "sorted": {
-        "as": "bug",
-        "item": "B-2195"
-      }
+      "reviewed": true
     },
     {
       "id": "dd-111",
@@ -2743,11 +2731,7 @@
           "amount": "2 tablets",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2195"
-      }
+      ]
     },
     {
       "id": "dd-143",
@@ -3088,11 +3072,7 @@
             "at": "21:00"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2195"
-      }
+      ]
     },
     {
       "id": "dd-159",
@@ -4406,11 +4386,7 @@
             "at": "20:00"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2195"
-      }
+      ]
     },
     {
       "id": "dd-223",
@@ -5031,11 +5007,7 @@
           "amount": "40 mg",
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2195"
-      }
+      ]
     },
     {
       "id": "dd-255",
@@ -5379,11 +5351,7 @@
           }
         }
       ],
-      "reviewed": true,
-      "sorted": {
-        "as": "bug",
-        "item": "B-2195"
-      }
+      "reviewed": true
     },
     {
       "id": "dd-271",

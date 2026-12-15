@@ -21,6 +21,7 @@ import { readRepeat } from "../../../domain/assistant/quickEntryRepeat";
 import { keepsNewItemLine, readNewItem } from "./quickEntryNewItem";
 import { IMPLYING_UNITS, UNIT_WORDS, VITAL_WORDS } from "../../../domain/assistant/quickEntryVitalWords";
 import { spelledNumber } from "../../../domain/assistant/quickEntryNumberWords";
+import { settleCorrections } from "../../../domain/assistant/quickEntryCorrection";
 import { foldSearchText } from "../../../domain/search/search";
 import { TODO_LIMITS } from "../todos/todo";
 import { localTime } from "../../../domain/todos/todoRules";
@@ -4311,8 +4312,29 @@ const refineTime = (
   );
 };
 
+/** A word naming one of the group's medications, or the start of one's name ("lisin"). */
+const namesMedicationWord = (context: QuickEntryContext) => (word: string) =>
+  matchMedications(context, [{ raw: word, w: word }], [0]).length > 0;
+
 /**
- * Read a quick-entry line. Each hard chunk is read a sentence at a time, the
+ * The line with its self-corrections settled ("pain 3 no sorry 4": pain 4), or null when one
+ * can't be placed. A line asked to be a note, event or todo, or adding a medication or provider,
+ * keeps its words.
+ */
+const settledLine = (text: string, context: QuickEntryContext) => {
+  const cue = kindCue(text)?.kind;
+  if (cue === "note" || cue === "event" || cue === "todo" || keepsNewItemLine(text.trim())) return text;
+  return settleCorrections(text, namesMedicationWord(context));
+};
+
+/** The whole line as one note and nothing else. */
+const notePart = (text: string, context: QuickEntryContext): QuickEntryPart => {
+  const { part } = parsePart(text, context, null, { keepNote: true });
+  return { ...part, readings: part.readings.filter((r) => r.kind === "note") };
+};
+
+/**
+ * Read a quick-entry line, its self-corrections settled first (`settledLine`). Each hard chunk is read a sentence at a time, the
  * dose state carried from sentence to sentence (`passedOn`). A sentence that may join the run
  * before it (`mayJoin`) is read with it when that keeps what each logs
  * (`keepsLogs`): a story stays one note, and "Metformin given. With food."
@@ -4325,7 +4347,9 @@ const refineTime = (
  * at its end, so a long one stays near linear (the line is read as typed).
  * Every part has at least one reading (a note); nothing is saved.
  */
-export const parseQuickEntry = (text: string, context: QuickEntryContext): QuickEntryResult => {
+export const parseQuickEntry = (typed: string, context: QuickEntryContext): QuickEntryResult => {
+  const text = settledLine(typed, context);
+  if (text === null) return { parts: [notePart(typed.trim(), context)] };
   const parts: QuickEntryPart[] = [];
   let previousDose: DoseStatus | null = null;
   const namesMedication = (rest: string) => {
