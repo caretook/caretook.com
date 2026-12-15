@@ -4187,7 +4187,7 @@ const carryTime = (parts: readonly QuickEntryPart[], at: string, context: QuickE
   const timeIn = (text: string) => findTime(tokenize(text).map((t) => t.w))?.spec ?? null;
   // Its own words, then the details that joined it after commas ("Lisinopril too, 6am, she took it").
   const adds = (p: QuickEntryPart) => {
-    const [own = "", ...details] = p.text.split(",");
+    const [own = "", ...details] = p.text.split(COMMA);
     const detailsAdd = details.every((d) => {
       const detail = doseDetailOf(d);
       return detail && (!detail.time || dayless(detail.time));
