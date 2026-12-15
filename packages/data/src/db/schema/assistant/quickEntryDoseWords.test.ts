@@ -140,3 +140,51 @@ describe("had or got opens a dose of its own after a symptom said with no link",
     expect(read("sore back so she had her tylenol")).toHaveLength(1);
   });
 });
+
+describe("beside a wording, a medication is named only by its whole name or a brand", () => {
+  const everyday: QuickEntryContext = {
+    ...context,
+    medications: [
+      { id: "aaaaaaaa-0001-4000-8000-000000000001", name: "Restoril", strength: "15 mg" },
+      { id: "aaaaaaaa-0002-4000-8000-000000000002", name: "Colace", strength: "100 mg" },
+      { id: "aaaaaaaa-0003-4000-8000-000000000003", name: "Wellbutrin", strength: "150 mg" },
+      { id: "aaaaaaaa-0004-4000-8000-000000000004", name: "Crestor", strength: "10 mg" },
+      { id: "aaaaaaaa-0005-4000-8000-000000000005", name: "Fish oil", strength: "1000 mg" },
+      { id: "aaaaaaaa-0006-4000-8000-000000000006", name: "Milk of Magnesia", dose: "15 ml" },
+    ],
+  };
+  const doses = (line: string) =>
+    parseQuickEntry(line, everyday).parts.flatMap((part) => {
+      const top = [...part.readings].sort((a, b) => b.confidence - a.confidence)[0]!;
+      const action = top.actions[0];
+      return action?.type === "logDose" ? [action.medicationId] : [];
+    });
+
+  // A common word that begins a name, or one word of a name of several, is never the medication.
+  test.each([
+    "she got some rest",
+    "had a rest after lunch",
+    "Mom had a cola",
+    "she had a cola with lunch",
+    "had a well deserved nap",
+    "got the crest toothpaste",
+    "had fish for dinner",
+    "had milk",
+  ])("%s", (line) => {
+    expect(doses(line)).toEqual([]);
+  });
+
+  test.each([
+    ["had her Restoril", "aaaaaaaa-0001-4000-8000-000000000001"],
+    ["got the fish oil", "aaaaaaaa-0005-4000-8000-000000000005"],
+    ["Colace is in", "aaaaaaaa-0002-4000-8000-000000000002"],
+  ])("%s", (line, id) => {
+    expect(doses(line)).toEqual([id]);
+  });
+});
+
+describe("a name's 's is its is only for the wording, never in a question or before with", () => {
+  test.each(["Lisinopril's in?", "Lasix's done with"])("%s", (line) => {
+    expect(read(line).some((r) => typeof r !== "string")).toBe(false);
+  });
+});

@@ -35,6 +35,9 @@ const GETTING = new Map<string, { negatable: boolean }>([
   ["charted", { negatable: false }],
 ]);
 
+/** The getting verbs: "had", "got", "received", "charted". */
+export const GETTING_WORDS: ReadonlySet<string> = new Set(GETTING.keys());
+
 /** Words after the medication that say it went down: "lactulose is in", "Mom's Lasix is done". */
 const WENT_IN: readonly (readonly string[])[] = [
   ["went", "in"],
