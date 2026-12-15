@@ -3829,6 +3829,26 @@ const isLifted = (c: ReadCandidate) => {
   return false;
 };
 
+/** The words a piece that only takes back the symptom before it may hold besides negations: "it did not occur". */
+const TAKE_BACK_WORDS = new Set(["it", "that", "longer", ...NEGATION_LEADS, ...NOT_HAD, ...DENYING_AFTER]);
+
+/**
+ * Whether the rated symptom at `at` in `reads` is taken back by the note piece after it, which says nothing
+ * but that: "Headache 6, did not occur", "Headache 6, never mind"; not "Headache 6, the visit didn't happen",
+ * nor when a piece not lifted follows, which the negation may be about ("Headache 6, didn't happen, the visit").
+ */
+const takenBackAfter = (reads: readonly ReadCandidate[], at: number) => {
+  const [symptom, next] = [reads[at]!, reads[at + 1]];
+  const action = best(symptom.part).actions[0];
+  if (action?.type !== "logSymptom" || action.severity === null || symptom.cued) return false;
+  if (!next || next.cued || best(next.part).kind !== "note") return false;
+  if (reads[at + 2] && !isLifted(reads[at + 2]!)) return false;
+  const tokens = tokenize(next.text);
+  const words = tokens.map((t) => t.w);
+  if (["never mind", "nevermind"].includes(words.join(" "))) return true;
+  return words.every((w) => isNegating(w) || TAKE_BACK_WORDS.has(w)) && takenBack(tokens, 0, tokens.length);
+};
+
 /** A candidate that opens an event's group: cue-less, read as an event at `EVENT_FIRST` or more. */
 const opensEvent = (c: ReadCandidate) => {
   const top = best(c.part);
@@ -4247,6 +4267,7 @@ const readChunk = (
   const lifted = new Set<ReadCandidate>();
   for (const r of [...reads].reverse()) {
     const bare = r.sentence && best(r.part).actions[0]?.type === "logSymptom";
+    if (takenBackAfter(reads, reads.indexOf(r))) continue;
     if (isLifted(r) || (bare && lifted.size === reads.length - 1 - reads.indexOf(r))) lifted.add(r);
   }
   // Each lifted part, and each group of the rest where its part goes.
