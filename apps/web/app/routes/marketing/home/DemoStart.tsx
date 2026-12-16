@@ -67,10 +67,15 @@ export function DemoStart() {
           )}
         </Field>
         {result && "error" in result && <ErrorMessage>{result.error}</ErrorMessage>}
-        <Button type="submit" variant="primary" block
+        <Button
+          type="submit"
+          variant="primary"
+          block
           className="mt-2"
           disabled={!email.trim()}
-          busy={busy} busyLabel={words.sending}>
+          busy={busy}
+          busyLabel={words.sending}
+        >
           {words.submit}
         </Button>
       </Form>
