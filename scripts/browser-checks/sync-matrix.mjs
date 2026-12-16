@@ -414,6 +414,10 @@ export const SYNC_MATRIX = [
     "member_contact_share",
     (ctx) => `SELECT id FROM member_contact_share WHERE group_id = '${ctx.groupId}' ORDER BY id LIMIT 1`,
   ),
+  server(
+    "care_recipient_home",
+    (ctx) => `SELECT id FROM care_recipient_home WHERE group_id = '${ctx.groupId}' ORDER BY id LIMIT 1`,
+  ),
   // Writers' devices only: both matrix devices are writers.
   server(
     "care_recipient_details",
