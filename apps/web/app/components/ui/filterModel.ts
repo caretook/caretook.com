@@ -300,7 +300,7 @@ export function writeListChoices(
  * `sections` without the choices `available` rules out: in a section it
  * names (nested ones included) an option with nothing to show goes unless it
  * is on, and such a section left with no option goes too. Sections it
- * doesn't name (pick-one ones, the timeline's Kind and When), and every
+ * doesn't name (pick-one ones, the timeline's When), and every
  * section before the answer (`available` null), stay as they are.
  */
 export function keepAvailable(

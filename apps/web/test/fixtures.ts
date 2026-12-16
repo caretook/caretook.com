@@ -5,6 +5,7 @@ import type {
   DoseStatus,
   MedicationChangeType,
   MedicationSchedule,
+  NutritionDetails,
   SymptomDetails,
   VitalReading,
 } from "@caretook/data/schema";
@@ -290,6 +291,13 @@ const vital = ({
 }: EntryValues & { readings?: VitalReading[] } = {}) =>
   row("timelineEntries", entryBase("vital", { details: pgJson({ readings }), ...v }));
 
+/** What was eaten or drunk: a food by default (`details` as the nutrition spec stores it). */
+const nutrition = ({
+  details = { item: "food", portion: "half" },
+  ...v
+}: EntryValues & { details?: NutritionDetails } = {}) =>
+  row("timelineEntries", entryBase("nutrition", { details: pgJson(details), ...v }));
+
 const dose = ({
   medicationId,
   status = "given",
@@ -417,6 +425,7 @@ export const fx = {
   event,
   symptom,
   vital,
+  nutrition,
   dose,
   medicationChange,
   document,

@@ -5,6 +5,7 @@ import { titleField } from "../live-notes/liveEntry";
 import { activeWords } from "../i18n/useWords";
 import { startOfDay } from "@caretook/data/domain";
 import { entryShell } from "@caretook/data/i18n";
+import { DEFAULT_UNITS, nutritionLine, nutritionTitle } from "@caretook/data/schema";
 import { conditionChangeRow, entrySummary } from "./entryDisplay";
 import { entryOriginFrom, entryOriginState } from "./entryOrigin";
 import { groupByDay } from "./timelineDays";
@@ -21,6 +22,22 @@ describe("entryLabel", () => {
   it("falls back to the kind, lower case", () => {
     expect(entryLabel({ kind: "note", title: null, occurredAt: AT })).toBe(`note at ${time}`);
     expect(entryLabel({ kind: "vital", title: "", occurredAt: AT })).toBe(`vitals at ${time}`);
+  });
+});
+
+describe("entrySummary: a nutrition row", () => {
+  it("heads it with what was eaten or drunk, else Food or Drink, and lists its amount as a vital's reading", () => {
+    const food = { item: "food", portion: "half", energy: 600 } as const;
+    const lunch = { kind: "nutrition", title: "Lunch", body: null, details: food };
+    expect(entrySummary(lunch as never, DEFAULT_UNITS)).toMatchObject({
+      heading: "Lunch",
+      readings: [nutritionLine(food, DEFAULT_UNITS)],
+    });
+    const drink = { kind: "nutrition", title: null, body: null, details: { item: "drink", volume: 240 } };
+    const summary = entrySummary(drink as never, DEFAULT_UNITS);
+    expect(summary.heading).toBe(nutritionTitle(drink));
+    expect(summary.heading).toBeTruthy();
+    expect(summary.readings).toEqual([nutritionLine(drink.details as never, DEFAULT_UNITS)]);
   });
 });
 

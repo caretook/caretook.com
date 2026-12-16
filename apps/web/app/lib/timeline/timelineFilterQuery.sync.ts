@@ -73,11 +73,12 @@ export const FITTING_ROW = `(${TIMELINE_KINDS.flatMap((kind) => {
 }).join(" OR ")})`;
 
 /**
- * A dose or vital whose Gave or Measured is its logger's (`peopleOf`): a
- * vital, or a given dose, with no row in that role that fits it (a stray
- * Measured on a dose, or Gave on a vital, names no one).
+ * An entry whose logger is Involved in it: a vital, or a given dose, with no
+ * row in Gave or Measured that fits it (`peopleOf`; a stray Measured on a
+ * dose, or Gave on a vital, names no one), or a nutrition entry with no row
+ * that fits it at all.
  */
-export const LOGGERS_OWN = `((timeline_entry.kind = 'vital' OR (timeline_entry.kind = 'dose' AND ${DOSE_GIVEN})) AND NOT EXISTS (SELECT 1 ${MEMBER_ROW} AND m.role IN (${quoted(ENTRY_DEFAULT_ROLES)}) AND ${FITTING_ROW}))`;
+export const LOGGERS_OWN = `(((timeline_entry.kind = 'vital' OR (timeline_entry.kind = 'dose' AND ${DOSE_GIVEN})) AND NOT EXISTS (SELECT 1 ${MEMBER_ROW} AND m.role IN (${quoted(ENTRY_DEFAULT_ROLES)}) AND ${FITTING_ROW})) OR (timeline_entry.kind = 'nutrition' AND NOT EXISTS (SELECT 1 ${MEMBER_ROW} AND ${FITTING_ROW})))`;
 
 /** The characters JS `trim()` takes off (white space and line ends), as SQLite's `char()`. */
 const TRIM_CHARS = `char(${[
