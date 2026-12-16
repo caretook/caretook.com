@@ -70,17 +70,23 @@ const ALEX_VISIT = fx.event({ title: "Alex's visit", occurredAt: laTime(-2, 9), 
 const JO = fx.person({ name: "Jo Park", role: "caretaker" });
 const JO_AHEAD = fx.event({ title: "Jo's visit", occurredAt: laTime(2, 9), createdBy: JO.id });
 
-/** How the bar is built: one search form filling a row with the Filter button at its end. */
+/**
+ * How the bar is built: one search form filling a row, then the Filter
+ * button. A page's own `trailing` control after Filter (Providers' View
+ * options) isn't the bar's, so it's left out.
+ */
 const barShape = () => {
   const bars = document.querySelectorAll(BAR);
   const bar = bars[0]!;
   const row = bar.firstElementChild!;
+  const kids = [...row.children];
+  const filter = kids.findIndex((c) => c.hasAttribute("data-filter-button"));
   return {
     bars: bars.length,
-    row: [...row.children].map((c) => c.tagName + (c.getAttribute("role") ?? "")),
+    row: kids.slice(0, filter + 1).map((c) => c.tagName + (c.getAttribute("role") ?? "")),
     rowClass: row.className,
     formClass: row.firstElementChild?.className,
-    filterLast: row.lastElementChild?.hasAttribute("data-filter-button"),
+    filterAfterForm: filter === 1,
   };
 };
 
@@ -120,7 +126,7 @@ describe("one search and filter bar", () => {
       bars: 1,
       row: ["FORMsearch", "BUTTON"],
     });
-    expect(shapes[0]?.filterLast).toBe(true);
+    expect(shapes[0]?.filterAfterForm).toBe(true);
     expect(placeholders).toEqual([
       textOf(medicationPages)("list.placeholder"),
       textOf(providers)("directory.placeholder"),
