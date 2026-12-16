@@ -1,6 +1,8 @@
 import {
   careRecipientDetailsService,
   careRecipientDetailsUpdateZSchema,
+  careRecipientHomeService,
+  careRecipientHomeZSchema,
   emergencyContactService,
   emergencyOrderZSchema,
   memberSharingService,
@@ -55,6 +57,14 @@ export const profileCareGroup = {
       const { groupId, ...data } = input;
       unwrap(await careRecipientDetailsService.update(context, groupId, data));
       return toDetails(unwrap(await careRecipientDetailsService.get(context, groupId)));
+    }),
+
+  /** Save where the recipient lives: City, State and the time zone. Fields left out keep their value. */
+  saveRecipientHome: authedProcedure
+    .input(careRecipientHomeZSchema.extend({ groupId: id }))
+    .handler(async ({ context, input }) => {
+      const { groupId, ...data } = input;
+      return unwrap(await careRecipientHomeService.saveHome(context, groupId, data));
     }),
 
   /** Replace the outside emergency contacts (owners and admins). */
