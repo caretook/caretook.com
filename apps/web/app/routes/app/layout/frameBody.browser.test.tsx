@@ -1,5 +1,6 @@
 import type { FunctionComponent } from "react";
 
+import { useLayoutEffect } from "react";
 import { Link, useFetcher, useLocation } from "react-router";
 import { afterAll, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -61,7 +62,10 @@ const reset = () => {
 
 /** A screen with a fetcher that loads its own route again, and a link to another section. */
 function Screen() {
-  renders.screen += 1;
+  // Each of its commits.
+  useLayoutEffect(() => {
+    renders.screen += 1;
+  });
   const fetcher = useFetcher<{ loads: number }>();
   const { pathname } = useLocation();
   return (
