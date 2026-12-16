@@ -1346,3 +1346,65 @@ describe("a clear symptom inside a rambling line is its own entry, the chat arou
     expect(symptoms("ok quick one, she's dizzy")).toEqual([["Dizziness", null, null]]);
   });
 });
+
+describe("food and drink", () => {
+  /** What each part's best reading logs: a food's portion, a drink's mL, a symptom's name. */
+  const foods = (line: string) =>
+    parse(line).map((p) => {
+      const a = action(p.readings[0]!);
+      if (a.type === "logSymptom") return a.name;
+      if (a.type !== "logNutrition") return p.readings[0]!.kind;
+      return a.item === "food" ? [a.portion, a.title] : [Math.round(a.volume), a.title];
+    });
+
+  test.each([
+    ["had a quarter of breakfast", "quarter", "breakfast"],
+    ["had most of supper", "threeQuarters", "supper"],
+    ["had her lunch", "all", "lunch"],
+    ["had half lunch with her meds", "half", "lunch"],
+  ])("%s is a food", (line, portion, title) => {
+    expect(foods(line)).toEqual([[portion, title]]);
+  });
+
+  test.each(["drank 8 oz water and ate half lunch", "drank 8 oz water ate half lunch"])(
+    "%s is a drink and a food",
+    (line) => {
+      expect(foods(line)).toEqual([
+        [237, "water"],
+        ["half", "lunch"],
+      ]);
+    },
+  );
+
+  test("a food said after a dose is its own part", () => {
+    expect(read("gave metformin ate half lunch")).toEqual([
+      ["dose", "gave metformin"],
+      ["nutrition", "ate half lunch"],
+    ]);
+  });
+
+  test.each(["had tylenol", "had lunch had tylenol"])(
+    "%s: had with a known medication stays a dose",
+    (line) => {
+      const lead = parse(line).map((p) => p.readings[0]!);
+      expect(lead.map((r) => r.kind)).not.toContain("nutrition");
+      expect(lead.map(action)).toContainEqual(
+        expect.objectContaining({ type: "logDose", medicationId: APAP }),
+      );
+    },
+  );
+
+  test.each([
+    "had all her meds",
+    "had most of her meds",
+    "had half of her pills",
+    "had half of her drops",
+    "had a quarter tab",
+  ])("%s: had with a medication word is no food", (line) => {
+    expect(parse(line).flatMap((p) => p.readings.map((r) => r.kind))).not.toContain("nutrition");
+  });
+
+  test("eating nothing keeps the symptom beside it", () => {
+    expect(foods("ate nothing, nauseous")).toEqual([["none", null], "Nausea"]);
+  });
+});
