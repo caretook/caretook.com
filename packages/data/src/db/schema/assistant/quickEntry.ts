@@ -34,7 +34,6 @@ import {
   FOOD_VERBS,
   HAD_VERBS,
   MEAL_LEADS,
-  MEDICATION_WORDS,
   MEAL_PORTION,
   MEAL_WORDS,
   NUTRITION_UNITS,
@@ -1452,13 +1451,18 @@ const nutritionReadings = (s: PartState, forced: boolean): QuickEntryReading[] =
   const energy = amounts.find((a) => a.measure === "energy");
   const volume = amounts.find((a) => a.measure === "volume");
   // Read over every word of the part, a dose's too: "had lunch had tylenol" is no food.
-  const namesMedication =
-    knownMedicationWords(context, tokens, s.free, new Set()).length > 0 ||
-    s.free.some((i) => MEDICATION_WORDS.has(tokens[i]!.w));
+  const namesMedication = knownMedicationWords(context, tokens, s.free, new Set()).length > 0;
   const word = (i: number) => tokens[i]!.w;
-  const eats = (i: number) => FOOD_VERBS.has(word(i)) || (HAD_VERBS.has(word(i)) && !namesMedication);
+  /** Whether what was had, from `k` past small words, is a medication by the dose reader's words: "her drops". */
+  const hadMedication = (k: number) => {
+    while (k < tokens.length && FILLER.has(word(k))) k++;
+    return k < tokens.length && (DOSE_FORM_WORDS.has(word(k)) || GENERIC_MEDS.has(word(k)));
+  };
+  const had = (i: number) => HAD_VERBS.has(word(i)) && !namesMedication;
+  const eats = (i: number) => FOOD_VERBS.has(word(i)) || had(i);
   const drinks = (i: number) =>
-    DRINK_VERBS.has(word(i)) || (HAD_VERBS.has(word(i)) && !namesMedication && volume?.used[0] === i + 1);
+    DRINK_VERBS.has(word(i)) ||
+    (had(i) && volume?.used[0] === i + 1 && !hadMedication(Math.max(...volume.used) + 1));
   // A bare amount is a drink with no symptom said, after only small words ("200 ml juice", "about 200 ml
   // juice") or what was drunk ("juice 200 ml", its title); not "vomited 200 ml", "gave 15 ml lactulose",
   // "drained 50 ml" or "200 ml vomit".
@@ -1489,6 +1493,8 @@ const nutritionReadings = (s: PartState, forced: boolean): QuickEntryReading[] =
   /** The food said after the verb at `i`: its portion's words, or none for a food word alone. */
   const foodAfter = (i: number) => {
     const portion = portionAt(tokens, i + 1, free);
+    // "had half of her pills", "had a quarter tab": a dose's part, no food.
+    if (portion && HAD_VERBS.has(word(i)) && hadMedication(Math.max(...portion.used) + 1)) return null;
     if (portion) return portion;
     return mealAt(tokens, i + 1, free) !== null ? { portion: MEAL_PORTION, used: [] as number[] } : null;
   };
