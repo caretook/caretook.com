@@ -48,6 +48,13 @@ const redirectTo = (location: string) =>
 const back = (groupId: string | null, outcome: GoogleOutcome) =>
   redirectTo(groupId ? `${settingsPath(groupId)}?google=${outcome}` : `/app?google=${outcome}`);
 
+/**
+ * Google isn't set up here, or the demo locks it: not a failure, nothing
+ * logged; the page tells it as news (info), not an error.
+ */
+const unavailableHere = (code: string) =>
+  code === "googleConnectionService:notConfigured" || code === "demo:locked";
+
 const signIn = (path: string) => redirectTo(`/sign-in?redirectTo=${encodeURIComponent(path)}`);
 
 const actor = async (request: Request, deps: Deps) => {
@@ -87,7 +94,7 @@ export const handleGoogleConnect = async (request: Request, deps: Deps) => {
   });
   if (isError(started)) {
     if (started.code === "googleConnectionService:notMember") return new Response(null, { status: 404 });
-    if (started.code === "googleConnectionService:notConfigured") return back(groupId, "unavailable");
+    if (unavailableHere(started.code)) return back(groupId, "unavailable");
     logError("calendars: Google connect failed", started, { groupId });
     return back(groupId, "failed");
   }
@@ -122,6 +129,7 @@ export const handleGoogleCallback = async (request: Request, deps: Deps) => {
   if (done.code === "googleConnectionService:badState" || done.code === "googleConnectionService:notMember")
     return back(groupId, "expired");
   if (done.code === "googleConnectionService:otherAccount") return back(groupId, "otherAccount");
+  if (unavailableHere(done.code)) return back(groupId, "unavailable");
   logError("calendars: Google callback failed", done, { groupId: groupId ?? undefined });
-  return back(groupId, done.code === "googleConnectionService:notConfigured" ? "unavailable" : "failed");
+  return back(groupId, "failed");
 };
