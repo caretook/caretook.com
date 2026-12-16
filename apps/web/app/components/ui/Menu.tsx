@@ -64,13 +64,11 @@ const ITEM =
  * `--motion`); it leaves the DOM after its exit, well inside the wait
  * `useShowModal` gives a dialog opened from one of its items.
  *
- * `deferred` (a menu repeated on every row): while it has never opened, the
- * trigger is a plain `<button>` with the same look, name and state, and none
- * of React Aria's menu is built. Its first press (a click or tap, Enter,
- * Space, ArrowDown or ArrowUp) builds the menu, moves focus to the real
- * trigger and opens it in the same gesture, focus going where React Aria
- * sends it (the menu, or its first item from the keyboard or a screen
- * reader, its last for ArrowUp); from then on it stays built.
+ * `pressed`: mounted by a `MenuStub`'s first press (a menu repeated on
+ * every row, built only when pressed), it moves focus to its trigger and
+ * opens at once, in the same gesture, focus going where React Aria sends it
+ * (the menu, or its first item from the keyboard or a screen reader, its last
+ * for ArrowUp).
  */
 export function Menu({
   label,
@@ -87,7 +85,7 @@ export function Menu({
   scrollable,
   title,
   hitArea,
-  deferred,
+  pressed,
   ...data
 }: {
   /** The button's accessible name, when its content is only an icon or needs more words. */
@@ -112,24 +110,24 @@ export function Menu({
   title?: string;
   /** A 44px hit area around a smaller trigger (the /app header only). */
   hitArea?: boolean;
-  /** Builds the menu on its first press (rows' menus), not while it has never opened. */
-  deferred?: boolean;
+  /** The `MenuStub` press that mounted it: it opens at once. */
+  pressed?: MenuPress;
   /** `data-*` attributes for the button (hooks for tests and checks). */
   [data: `data-${string}`]: string | boolean | undefined;
 }) {
   const navigate = useNavigate();
   // A sheet opened from an item finds this button to return focus to (the item is gone by then).
   const triggerKey = useId();
-  const triggerClass = [buttonClass({ variant, size, shape }), hitArea ? HIT_AREA : "", className ?? ""]
-    .filter(Boolean)
-    .join(" ");
-  // A deferred menu: built yet, open (controlled), and its first open's focus ("first", "last").
-  const [built, setBuilt] = useState(!deferred);
+  const triggerClass = triggerClassOf({ variant, size, shape, hitArea, className });
+  // A pressed menu is controlled: open, and its first open's focus ("first", "last").
   const [open, setOpen] = useState(false);
-  const [firstFocus, setFirstFocus] = useState<"first" | "last">();
-  const opening = useRef(false);
+  const [firstFocus, setFirstFocus] = useState(pressed?.focus);
+  // Each open gets a new panel. Reopened during its fade-out, React Aria would take the fading panel back
+  // as it is: its menu, already mounted, takes no focus, and the page outside it goes inert with focus
+  // still on the trigger (lost to the body, so Escape can't close it). A new key drops the fading panel.
+  const [opens, setOpens] = useState(0);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const entries = useMemo(() => (built ? normalizeMenu(items) : []), [built, items]);
+  const entries = useMemo(() => normalizeMenu(items), [items]);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const toggle = (id: string) =>
     setExpanded((open) => {
@@ -137,55 +135,25 @@ export function Menu({
       if (!next.delete(id)) next.add(id);
       return next;
     });
-  // The real trigger is in place: focus it first, so closing the menu returns focus to it, then open.
+  // Mounted by a press: focus the trigger first, so closing the menu returns focus to it, then open.
+  const opening = useRef(!!pressed);
   useLayoutEffect(() => {
-    if (!built || !opening.current) return;
+    if (!opening.current) return;
     opening.current = false;
     triggerRef.current?.focus({ preventScroll: true });
     setOpen(true);
-  }, [built]);
-  const build = (focus: "first" | "last" | undefined) => {
-    opening.current = true;
-    setFirstFocus(focus);
-    setBuilt(true);
-  };
-
-  if (!built) {
-    return (
-      <button
-        type="button"
-        aria-label={label}
-        aria-haspopup="true"
-        aria-expanded="false"
-        data-menu-trigger={triggerKey}
-        className={triggerClass}
-        disabled={isDisabled}
-        title={title}
-        // A screen reader's click (no pointer) focuses the first item, as React Aria does.
-        onClick={(e: MouseEvent) => build(e.detail === 0 ? "first" : undefined)}
-        onKeyDown={(e: KeyboardEvent) => {
-          if (e.ctrlKey || e.metaKey) return;
-          const focus = { Enter: "first", " ": "first", ArrowDown: "first", ArrowUp: "last" } as const;
-          const key = e.key as keyof typeof focus;
-          if (!(key in focus)) return;
-          e.preventDefault();
-          build(focus[key]);
-        }}
-        {...data}
-      >
-        {children}
-      </button>
-    );
-  }
+  }, []);
 
   return (
     <RouterProvider navigate={(to, options) => void navigate(to, options)} useHref={useHref}>
       <MenuTrigger
-        isOpen={deferred ? open : undefined}
+        isOpen={pressed ? open : undefined}
         onOpenChange={(isOpen) => {
-          if (deferred) setOpen(isOpen);
-          if (isOpen) setExpanded(new Set());
-          else setFirstFocus(undefined);
+          if (pressed) setOpen(isOpen);
+          if (isOpen) {
+            setExpanded(new Set());
+            setOpens((n) => n + 1);
+          } else setFirstFocus(undefined);
         }}
       >
         <Button
@@ -201,6 +169,7 @@ export function Menu({
           {children}
         </Button>
         <Popover
+          key={opens}
           placement={placement}
           // A prop, not a class: React Aria sets the max-height inline (less when there's less room).
           maxHeight={scrollable ? SCROLL_MAX_HEIGHT : undefined}
@@ -209,7 +178,7 @@ export function Menu({
           <AriaMenu
             data-menu-of={triggerKey}
             aria-label={menuLabel}
-            // A deferred menu's first open from the keyboard: React Aria's own open sets this itself.
+            // A pressed menu's first open from the keyboard: React Aria's own open sets this itself.
             // eslint-disable-next-line jsx-a11y/no-autofocus -- the item React Aria focuses on a keyboard open
             autoFocus={firstFocus}
             // The trigger labels the menu by itself (`aria-labelledby`, which wins): an own name clears that.
@@ -231,6 +200,73 @@ export function Menu({
         </Popover>
       </MenuTrigger>
     </RouterProvider>
+  );
+}
+
+/** How a `MenuStub` was pressed: where the menu's first open puts focus (`undefined`: the menu). */
+export type MenuPress = { focus: "first" | "last" | undefined };
+
+type TriggerLook = Pick<ButtonLook, "variant" | "size" | "shape"> & { hitArea?: boolean; className?: string };
+
+function triggerClassOf({ variant, size, shape, hitArea, className }: TriggerLook) {
+  return [buttonClass({ variant, size, shape }), hitArea ? HIT_AREA : "", className ?? ""]
+    .filter(Boolean)
+    .join(" ");
+}
+
+/**
+ * A `Menu`'s trigger alone, for a menu repeated on every row: a plain
+ * `<button>` with the trigger's look, name and closed state, and nothing of
+ * the menu or its owner's work built. Its first press (a click or tap, Enter,
+ * Space, ArrowDown or ArrowUp) calls `onPress`, whose owner then mounts the
+ * real `Menu` in its place with that `pressed`, opening it in the same
+ * gesture. Takes the `Menu`'s trigger props (`label`, look, `hitArea`,
+ * `className`, `data-*`) and the same children.
+ */
+export function MenuStub({
+  label,
+  children,
+  className,
+  variant,
+  size,
+  shape,
+  hitArea,
+  isDisabled,
+  title,
+  onPress,
+  ...data
+}: TriggerLook & {
+  label?: string;
+  children: ReactNode;
+  isDisabled?: boolean;
+  title?: string;
+  onPress: (press: MenuPress) => void;
+  [data: `data-${string}`]: string | boolean | undefined;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-haspopup="true"
+      aria-expanded="false"
+      data-menu-trigger=""
+      className={triggerClassOf({ variant, size, shape, hitArea, className })}
+      disabled={isDisabled}
+      title={title}
+      // A screen reader's click (no pointer) focuses the first item, as React Aria does.
+      onClick={(e: MouseEvent) => onPress({ focus: e.detail === 0 ? "first" : undefined })}
+      onKeyDown={(e: KeyboardEvent) => {
+        if (e.ctrlKey || e.metaKey) return;
+        const focus = { Enter: "first", " ": "first", ArrowDown: "first", ArrowUp: "last" } as const;
+        const key = e.key as keyof typeof focus;
+        if (!(key in focus)) return;
+        e.preventDefault();
+        onPress({ focus: focus[key] });
+      }}
+      {...data}
+    >
+      {children}
+    </button>
   );
 }
 

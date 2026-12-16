@@ -342,6 +342,20 @@ describe("the app's own budget (budget.json)", () => {
     }
   });
 
+  // Only the demo build renders the start page on /: a static import of it from the home route (not a
+  // branch the build folds away) brings it and the account card into the real site's home page.
+  it("keeps the demo's start page out of the home page, not out of sign-in", () => {
+    const module = "/Users/x/caretook/apps/web/app/routes/account/AuthCard.tsx";
+    const at = (group) => ({
+      groups: { [group]: ["route.js"] },
+      chunks: { "route.js": { gzip: 50, modules: [module] } },
+    });
+    expect(checkBudget(at("home"), real)).toContainEqual(
+      expect.objectContaining({ kind: "forbidden", group: "home", module }),
+    );
+    expect(checkBudget(at("sign-in"), real)).toEqual([]);
+  });
+
   it("keeps the icons only later pages show out of the /app shell", () => {
     const chunk = "assets/icons-pages-C02J4h90.js";
     const found = checkBudget({ groups: { app: [chunk] }, chunks: { [chunk]: { gzip: 50, modules: [] } } }, real);

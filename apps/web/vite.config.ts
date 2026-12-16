@@ -3,7 +3,7 @@ import { basename, resolve } from "node:path";
 
 import { reactRouter } from "@react-router/dev/vite";
 import tailwindcss from "@tailwindcss/vite";
-import { defineConfig, type Plugin, type Rolldown } from "vite";
+import { defineConfig, loadEnv, type Plugin, type Rolldown } from "vite";
 
 import { clientChunks as lucideChunks } from "../../scripts/build/chunks.mjs";
 import { TEXT_CHUNK, textImportersOf } from "../../scripts/build/manifest.mjs";
@@ -90,6 +90,24 @@ const dropMarketing = (): Plugin => ({
   },
 });
 
+// The demo build (APP_ENV=demo) shows the demo's start page on / in the home page's place.
+// `import.meta.env.DEMO_BUILD` says which as a literal, read from `APP_ENV` as `import.meta.env` reads
+// it and trimmed as isDemoBuild trims it (lib/marketing/noindex.ts): the bundler drops a branch on a
+// literal before it splits chunks, which it doesn't for a call or a string method. Every other build's
+// home route then keeps only an unused import of the start page, which must not load it, the account
+// card and the API client with the home page: the page does nothing on load, and Rolldown can't tell.
+const demoStart = (): Plugin => ({
+  name: "caretook:demo-start",
+  config: (config, { mode }) => {
+    const appEnv = loadEnv(mode, config.envDir || config.root || process.cwd(), "APP_ENV").APP_ENV;
+    return { define: { "import.meta.env.DEMO_BUILD": JSON.stringify(appEnv?.trim() === "demo") } };
+  },
+  transform: {
+    filter: { id: /[\\/]routes[\\/]marketing[\\/]home[\\/]DemoStart\.tsx$/ },
+    handler: () => ({ moduleSideEffects: false }),
+  },
+});
+
 // Client chunk groups (B-960, B-966, B-965): React, lucide-react's own code, the
 // icons only the app reaches in two (`icons` for the first /app load,
 // `icons-pages` for the rest; the public pages never load them), the public pages' icons by page, and the first /app load's small
@@ -121,6 +139,7 @@ export default defineConfig({
     chunkModules(),
     textChunks(),
     dropMarketing(),
+    demoStart(),
     ...clientChunks.plugins,
   ],
   // The bundle budget reads .vite/manifest.json from the web client build.
