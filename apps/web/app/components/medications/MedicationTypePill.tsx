@@ -4,6 +4,7 @@ import { medicationType, medicationTypeBadge } from "@caretook/data/labels/medic
 import { tagColorClass } from "~/components/ui";
 import { labelWords } from "@caretook/data/i18n";
 import { useWords } from "~/lib/i18n/useWords";
+import { MedicationIcon } from "./MedicationIcon";
 
 /** Each type's color, from the tag palette (its contrast holds in both themes); Other stays plain. */
 const TYPE_COLOR: Record<MedicationType, string | null> = {
@@ -48,6 +49,35 @@ export function MedicationTypePill({ type }: { type: MedicationType }) {
     >
       <span aria-hidden="true">{labelWords({ medicationTypeBadge }, type, words)}</span>
       <span className="sr-only">{label}</span>
+    </span>
+  );
+}
+
+/**
+ * A medication's one icon wherever medications show (B-2510; as providers'
+ * `ProviderTypeIcon`): `MedicationIcon` in its type's color with the type's
+ * sub-pill on its bottom right; muted when stopped, no pill when removed or
+ * untyped.
+ */
+export function MedicationTypeIcon({
+  type,
+  muted = false,
+  removed = false,
+  className = "",
+}: {
+  type: MedicationType | null | undefined;
+  muted?: boolean;
+  removed?: boolean;
+  className?: string;
+}) {
+  return (
+    <span className="relative flex shrink-0">
+      <MedicationIcon muted={muted} fill={type ? medicationTypeFill(type) : null} className={className} />
+      {!removed && type && (
+        <span className="absolute -right-2 -bottom-1.5">
+          <MedicationTypePill type={type} />
+        </span>
+      )}
     </span>
   );
 }

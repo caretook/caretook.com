@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 import type { LocalMedication } from "~/lib/medications/medications.sync";
 
-import { Pill } from "lucide-react";
 import { canTagRecord, medicationTitle } from "@caretook/data/schema";
 import { labelWords } from "@caretook/data/i18n";
 import { medicationForm, medicationStatus } from "@caretook/data/labels/medications";
+import { MedicationTypeIcon } from "~/components/medications";
 import { QuickTags, useRecordTags } from "~/components/tags";
 import { Badge, DetailHeader, STATUS_TONE } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
@@ -42,8 +42,10 @@ export function MedicationHeader({
   ].filter(Boolean);
   return (
     <DetailHeader
-      icon={Pill}
-      tone={stopped ? "muted" : "primary"}
+      media={
+        // The list's icon (B-2510): its type's color and sub-pill; muted when stopped.
+        <MedicationTypeIcon type={medication.type} muted={stopped} className="size-9" />
+      }
       title={medicationTitle(medication)}
       titleProps={{ "data-medication-name": "" }}
       badges={
