@@ -1,8 +1,10 @@
+import type { Language } from "@caretook/data/language";
+
 import { ORPCError } from "@orpc/client";
 import { common } from "@caretook/data/i18n";
 import { data, redirect } from "react-router";
 import { errorText } from "../i18n/errorText";
-import { textOf } from "../i18n/text";
+import { activeLanguage, textOf } from "../i18n/text";
 import { signInUrl } from "./redirect";
 
 export type FieldIssue = { path: string; message: string };
@@ -60,13 +62,13 @@ const issuePath = (path: unknown): string => {
  * What a call refused for want of two-factor sign-in says: the server's words,
  * which tell the person how to go on. Null for every other error.
  */
-export const twoFactorRefusal = (e: unknown): string | null =>
+export const twoFactorRefusal = (e: unknown, language: Language = activeLanguage()): string | null =>
   e instanceof ORPCError && (e.data as { code?: unknown } | undefined)?.code === "twoFactor:required"
-    ? errorText(e)
+    ? errorText(e, language)
     : null;
 
-/** An API error as something a form can show. Anything unexpected still throws. */
-export const toActionResult = (e: unknown): ActionResult => {
+/** An API error as something a form can show, in `language`. Anything unexpected still throws. */
+export const toActionResult = (e: unknown, language: Language = activeLanguage()): ActionResult => {
   if (!(e instanceof ORPCError)) throw e;
   const raw = (e.data as { issues?: { path?: unknown; message?: unknown }[] } | undefined)?.issues ?? [];
   const issues = raw.map((i) => ({
@@ -75,9 +77,9 @@ export const toActionResult = (e: unknown): ActionResult => {
   }));
   const message =
     e.code === "FORBIDDEN"
-      ? (twoFactorRefusal(e) ?? textOf(common)("errors.forbidden"))
+      ? (twoFactorRefusal(e, language) ?? textOf(common)("errors.forbidden", { lng: language }))
       : e.code === "UNAUTHORIZED"
-        ? textOf(common)("errors.signedOut")
-        : errorText(e);
+        ? textOf(common)("errors.signedOut", { lng: language })
+        : errorText(e, language);
   return { ok: false, error: message, issues };
 };
