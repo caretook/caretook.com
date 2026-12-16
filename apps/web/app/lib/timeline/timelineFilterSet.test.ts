@@ -1,14 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   choicePeriod,
   clearChoices,
   queryChoices,
   readChoices,
   showOnlyChoice,
+  showOnlyLinks,
   toggleChoice,
   writeChoices,
 } from "./timelineFilterSet";
-import { clearQuery, setDay, setQuery } from "./timelineFilters";
+import { clearQuery, setDay, setQuery, TIMELINE_KINDS } from "./timelineFilters";
 
 const ALEX = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
 const SAM = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c0aaa";
@@ -161,5 +162,60 @@ describe("queryChoices", () => {
       to: "2026-11-20T12:01:00.001Z",
     });
     expect(queryChoices(readChoices(`?period=${PERIOD}`), now, null).when).toBeNull();
+  });
+});
+
+describe("showOnlyLinks", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** Every `URLSearchParams` made from `search`. */
+  const countReads = (search: string) => {
+    const counted = { reads: 0 };
+    vi.stubGlobal(
+      "URLSearchParams",
+      class extends URLSearchParams {
+        constructor(init?: ConstructorParameters<typeof URLSearchParams>[0]) {
+          super(init);
+          if (init === search) counted.reads += 1;
+        }
+      },
+    );
+    return counted;
+  };
+
+  /** The link a row made before: `showOnlyChoice`, or the search when that already shows. */
+  const before = (search: string, sectionId: string, optionId: string) => {
+    const next = showOnlyChoice(search, sectionId, optionId);
+    return next === writeChoices(search, readChoices(search)) ? search : next;
+  };
+
+  const choices: [string, string][] = [
+    ...TIMELINE_KINDS.map((kind): [string, string] => ["kind", kind]),
+    ["author", ALEX],
+    ["author", SAM],
+    ["author", "alex"],
+    ["vital", "weight"],
+    ["symptom", NAUSEA],
+    ["tag", TAG_B],
+  ];
+
+  it("read the search once for every row's link, each link as before", () => {
+    const searches = [
+      "",
+      `?tag=${TAG_A}&day=2026-03-04&kind=dose&q=nausea&author=${SAM}`,
+      `?kind=vital&vital=weight&when=custom&from=2026-01-01&period=${PERIOD}`,
+      `?author=${ALEX}&kind=symptom&symptom=${NAUSEA}&symptom=${FALL}`,
+    ];
+    const only = showOnlyLinks();
+    for (const search of searches) {
+      const expected = choices.map(([sectionId, optionId]) => before(search, sectionId, optionId));
+      const counted = countReads(search);
+      const rows = Array.from({ length: 30 }, () =>
+        choices.map(([sectionId, optionId]) => only(search, sectionId, optionId)),
+      );
+      vi.unstubAllGlobals();
+      expect(counted.reads).toBe(1);
+      for (const row of rows) expect(row).toEqual(expected);
+    }
   });
 });
