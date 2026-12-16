@@ -17,7 +17,7 @@ import * as providers from "./route";
 export {
   ADD_LINK,
   addLink,
-  offersAddPeople,
+  offersManageCaretakers,
   openPeople,
   openSection,
   sectionToggle,
