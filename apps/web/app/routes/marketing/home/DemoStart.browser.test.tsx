@@ -33,7 +33,7 @@ describe("the demo's start page", () => {
     await expect.element(submit()).toBeEnabled();
   });
 
-  test("one submit, even a double tap, calls demo.start once and says to check the inbox", async () => {
+  test("one submit, even a double tap, calls demo.start once in the page's language and says to check the inbox", async () => {
     const calls = apiCalls();
     await open(calls.record({ "demo.start": () => ({ email: "visitor.example@example.com" }) }));
     await userEvent.fill(email(), "Visitor.Example@example.com");
@@ -42,7 +42,7 @@ describe("the demo's start page", () => {
     await expect
       .element(page.getByRole("status"))
       .toHaveTextContent(homeContent.demoStart.sent("visitor.example@example.com"));
-    expect(calls.of("demo.start")).toEqual([{ email: "Visitor.Example@example.com" }]);
+    expect(calls.of("demo.start")).toEqual([{ email: "Visitor.Example@example.com", language: "en" }]);
   });
 
   test("an error from the call shows the join page's error, and the form stays", async () => {
