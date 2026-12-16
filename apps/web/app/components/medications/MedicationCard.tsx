@@ -7,6 +7,7 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { useText } from "~/lib/i18n/useText";
 import { useMedicationLinkState } from "~/lib/medications/medicationOrigin";
 import { medicationTitle } from "@caretook/data/schema";
+import { ActionsColumn } from "./ActionsColumn";
 import { MedicationIcon } from "./MedicationIcon";
 
 type DataHooks = { [attr: `data-${string}`]: string | undefined };
@@ -23,8 +24,9 @@ const OPENS =
  * list, Schedule, a provider's page, search): its icon (`MedicationIcon`),
  * `label` as a quiet line above the name ("Prescribes"), its name and
  * strength (`title` in its place: search's marked name), `badge` at the
- * name's right edge (a state or a type), `children` as the quiet lines under
- * it, `actions` (Given, Log, a menu) and `trailing` (a link's Remove) above
+ * name's right edge (a type), `children` as the quiet lines under
+ * it, `actions` (Given, Log, a menu) with `status` (a dose's state pill)
+ * centered under them (`ActionsColumn`), and `trailing` (a link's Remove) above
  * the stretched name so a tap on them never opens it, and `notes` (a double
  * dose, an error) across the foot. A stopped one is muted.
  *
@@ -45,6 +47,7 @@ export function MedicationCard({
   label,
   badge,
   actions,
+  status,
   trailing,
   notes,
   children,
@@ -61,6 +64,8 @@ export function MedicationCard({
   label?: ReactNode;
   badge?: ReactNode;
   actions?: ReactNode;
+  /** A dose's state pill, centered under `actions`. */
+  status?: ReactNode;
   trailing?: ReactNode;
   notes?: ReactNode;
   children?: ReactNode;
@@ -117,11 +122,7 @@ export function MedicationCard({
         </p>
         {children}
       </div>
-      {!removed && actions && (
-        <div className="relative z-10 flex shrink-0 items-center gap-1 self-center" data-card-actions="">
-          {actions}
-        </div>
-      )}
+      {!removed && <ActionsColumn actions={actions} status={status} />}
       {trailing && (
         <div className="relative z-10 flex shrink-0 items-center gap-1 self-center" data-card-trailing="">
           {trailing}

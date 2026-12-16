@@ -136,6 +136,11 @@ describe("times of their own", () => {
     const device = await open([DONEPEZIL]);
     expect(slotState(DONEPEZIL.id, T1)).toBe("due");
     expect(slotState(DONEPEZIL.id, T2)).toBe("due");
+    // Its state pill sits under its Give, in one column (B-2501).
+    const give = await found(() => slot(DONEPEZIL.id, T1)?.querySelector<HTMLElement>("[data-give]"));
+    const pill = slot(DONEPEZIL.id, T1)?.querySelector<HTMLElement>("[data-slot-state]");
+    expect(pill?.parentElement?.contains(give)).toBe(true);
+    expect(pill?.getBoundingClientRect().top).toBeGreaterThanOrEqual(give.getBoundingClientRect().bottom);
     // Each time block's heading reads by the locale; its data attribute keeps the stored "HH:MM".
     for (const time of [T1, T2]) {
       const block = TODAY()?.querySelector<HTMLElement>(`[data-slot-time="${time}"]`);
@@ -465,7 +470,11 @@ describe("passes", () => {
     expect(card(ROUNDS.id)?.querySelector("[data-pass-badge]")?.textContent).toBe(
       passStateText({ state: "due", partly: false, open: [] }),
     );
-    expect(card(ROUNDS.id)?.querySelector("[data-given-all]")).toBeTruthy();
+    const givenAll = await found(() => card(ROUNDS.id)?.querySelector<HTMLElement>("[data-given-all]"));
+    // The round's pill sits under Given all (B-2501).
+    const pill = card(ROUNDS.id)?.querySelector<HTMLElement>("[data-pass-badge]");
+    expect(pill?.parentElement?.contains(givenAll)).toBe(true);
+    expect(pill?.getBoundingClientRect().top).toBeGreaterThanOrEqual(givenAll.getBoundingClientRect().bottom);
     await expand(ROUNDS.id);
     expect(slot(XA.id, R1, card(ROUNDS.id))?.textContent).toContain("2 tablets");
     expect(slot(YB.id, R1, card(ROUNDS.id))?.textContent).not.toContain("2 tablets");
