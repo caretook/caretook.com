@@ -94,7 +94,7 @@ describe("resetStaging", () => {
   // rescheduled_to check scanned its whole group), past 60 s under CI load.
   afterAll(async () => {
     staging();
-    await wipeStaging();
+    await wipeStaging(store);
     await getDb().delete(userSchema).where(eq(userSchema.email, REAL_EMAIL));
     vi.unstubAllEnvs();
     await rm(dir, { recursive: true, force: true });
@@ -266,6 +266,43 @@ describe("resetStaging", () => {
     const purged = await purge({ store, now: Date.parse("2999-01-01T00:00:00Z") });
     expect(isError(purged) ? purged : null).toBeNull();
     expect(await readLocal(dir, keys.photo)).toEqual(new Uint8Array([4, 5, 6]));
+  }, 60_000);
+
+  it("leaves no stored object behind for a document confirmed while the reset runs", async () => {
+    staging();
+    const db = getDb();
+    expect(isError(await resetStaging(store))).toBe(false);
+    await db.insert(recipientDocumentSchema).values(await document(randomUUID()));
+
+    // A device confirms a document while the reset is removing objects: its
+    // row commits on its own, and its object is stored.
+    const late = randomUUID();
+    let confirmed = false;
+    const racing = {
+      ...store,
+      remove: async (key: string) => {
+        if (!confirmed) {
+          confirmed = true;
+          const inserted = await document(late)
+            .then((row) => db.insert(recipientDocumentSchema).values(row))
+            .then(
+              () => true,
+              () => false, // The seeded group is already gone: nothing was confirmed.
+            );
+          if (inserted) await writeLocal(dir, late, new Uint8Array([1, 2, 3]));
+        }
+        return store.remove(key);
+      },
+    };
+    const res = await resetStaging(racing);
+    expect(isError(res) ? res : null).toBeNull();
+
+    // Its object is stored only while a document still names it.
+    const naming = await db
+      .select({ id: recipientDocumentSchema.id })
+      .from(recipientDocumentSchema)
+      .where(eq(recipientDocumentSchema.fileKey, late));
+    if (!naming.length) expect(await readLocal(dir, late)).toBeNull();
   }, 60_000);
 
   it("without a file store, refuses while objects are stored, before anything is deleted, and resets once none are", async () => {
