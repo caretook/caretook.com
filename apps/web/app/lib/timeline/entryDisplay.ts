@@ -20,6 +20,7 @@ import {
   NotebookPen,
   Pill,
   PillBottle,
+  Utensils,
 } from "lucide-react";
 import { isUnnamedEvent } from "../live-notes/liveEntry";
 import { isTimelineKind } from "./timelineFilters";
@@ -65,6 +66,8 @@ export const KIND_META: Record<TimelineEntryKind, { Icon: LucideIcon } & KindChi
     accent: "indigo",
     look: "soft",
   },
+  // A food or a drink.
+  nutrition: { Icon: Utensils, accent: "lime", look: "solid" },
 };
 
 /** Quick entry's to-do card: a todo isn't a timeline entry, so it has no `KIND_META`. */
