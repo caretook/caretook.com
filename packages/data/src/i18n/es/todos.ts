@@ -87,6 +87,8 @@ export default {
       label: "Acciones para {{title}}",
       addSubtask: "Agregar paso",
       edit: "Editar",
+      moveUp: "Mover arriba",
+      moveDown: "Mover abajo",
       reopen: "Reabrir",
       delete: "Eliminar",
     },

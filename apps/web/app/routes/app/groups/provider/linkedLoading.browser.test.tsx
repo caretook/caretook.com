@@ -93,9 +93,9 @@ describe("linked lists before the first answer", () => {
     release();
     await device.settle();
     const sam = page.getByRole("listitem").filter({ hasText: "Call the office" });
-    await expect.element(sam.getByText("Sam Okafor")).toBeInTheDocument();
+    await expect.element(sam.getByRole("img", { name: "Sam Okafor" }).first()).toBeInTheDocument();
     // Someone who really has left still reads as a former member.
     const gone = page.getByRole("listitem").filter({ hasText: "Fax the referral" });
-    await expect.element(gone.getByText("Former member")).toBeInTheDocument();
+    await expect.element(gone.getByRole("img", { name: "Former member" }).first()).toBeInTheDocument();
   });
 });

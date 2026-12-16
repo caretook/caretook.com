@@ -176,6 +176,45 @@ describe("the Todos tab's trees", () => {
   });
 });
 
+describe("a step's Move up and Move down", () => {
+  const CANDLES = id(8);
+  const steps = () =>
+    [...(rowOf(id(6))?.closest("li")?.querySelectorAll(":scope > ul [data-todo-title]") ?? [])].map((el) =>
+      el.textContent?.trim(),
+    );
+  const actions = (title: string) => page.getByRole("button", { name: `Actions for ${title}`, exact: true });
+  const withCandles = () => [...world(), todo({ id: CANDLES, title: "Buy the candles", parentId: id(6) })];
+
+  test("Move down on the first of two steps puts it second, focus back on its ⋯; the first has no Move up, the last no Move down", async () => {
+    await renderWithDevice({ route: ROUTES, url: LIST, role: "owner", fixtures: withCandles() });
+    await expect.element(page.getByText("Buy the candles")).toBeVisible();
+    expect(steps()).toEqual(["Order the cake", "Buy the candles"]);
+
+    await userEvent.click(actions("Order the cake"));
+    await expect.element(page.getByRole("menuitem", { name: "Move down" })).toBeVisible();
+    expect(document.querySelector('[role="menu"]')?.textContent).not.toContain("Move up");
+    await userEvent.click(page.getByRole("menuitem", { name: "Move down" }));
+    await expect.poll(steps).toEqual(["Buy the candles", "Order the cake"]);
+    await expect.element(actions("Order the cake")).toHaveFocus();
+
+    // Now last: Move up only.
+    await userEvent.keyboard("{Enter}");
+    await expect.element(page.getByRole("menuitem", { name: "Move up" })).toBeVisible();
+    expect(document.querySelector('[role="menu"]')?.textContent).not.toContain("Move down");
+    await userEvent.keyboard("{Escape}");
+    // A top-level todo has neither.
+    await userEvent.click(actions("Plan the birthday"));
+    await expect.element(page.getByRole("menuitem", { name: "Edit" })).toBeVisible();
+    expect(document.querySelector('[role="menu"]')?.textContent).not.toMatch(/Move (up|down)/);
+  });
+
+  test("a reader sees no move actions: no ⋯ on any step", async () => {
+    await renderWithDevice({ route: ROUTES, url: LIST, role: "viewer", fixtures: withCandles() });
+    await expect.element(page.getByText("Buy the candles")).toBeVisible();
+    expect(document.querySelector("main [data-todo-menu]")).toBeNull();
+  });
+});
+
 describe("the Todos tab's Done trees", () => {
   const MOVE = id(20);
   const ago = (minutes: number) => at(new Date(Date.now() - minutes * 60_000));

@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 import type { TodoTickProgress } from "./TodoTick";
 import type { GuideIndent } from "./todoGuides";
 import type { LocalTodo } from "~/lib/todos/todos.sync";
+import type { QuickAddLink } from "./TodoQuickAdd";
+import type { StepPlace } from "./TodoMenu";
 
 import { useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
@@ -56,9 +58,11 @@ import {
  * due line); `data-*` props go on the
  * row's `<li>`, and `planner` marks a Planner day's row (`data-planner-todo`).
  * A writer's `list` row ends with the shared ⋯ (`TodoMenu`:
- * Add subtask, Edit, Manage tags, Reopen, Delete; B-1022), the Todos list's
+ * Add subtask, Edit, Manage tags, a step's Move up and down, Reopen, Delete; B-1022), the Todos list's
  * and Upcoming's alike. Not on a `context` row (it only places a branch),
- * nor the `easy` look: easy roles don't edit. Where
+ * nor the `easy` look: easy roles don't edit. A linked list (an entry's
+ * Todos) puts its own control for a row (`action`: Remove the link) just
+ * before the ⋯, and has its steps' quick adds link them there too (`link`). Where
  * rows have ticks (`onTick`), the `list` look shows `TodoClaim` in
  * the assignee's place, for any role. The ⋯ stays at the top right.
  */
@@ -99,6 +103,9 @@ export function TodoRow({
   children,
   stepsLevel,
   tickDelayMs,
+  link,
+  action,
+  place,
   ...data
 }: {
   todo: LocalTodo;
@@ -144,6 +151,12 @@ export function TodoRow({
   stepsLevel?: number;
   /** Ticked with its parent: its place in the run down the tree (`TickBox`'s `delayMs`). */
   tickDelayMs?: number;
+  /** A linked list's: a step added here is linked there too, so it lists there. */
+  link?: QuickAddLink;
+  /** A linked list's own control for a row, before the ⋯ (`list` look): an entry's Remove. */
+  action?: (todo: LocalTodo) => ReactNode;
+  /** A step's place among its shown siblings (a tree's): its ⋯'s Move up and Move down. */
+  place?: StepPlace;
 } & DataHooks) {
   const group = useGroup();
   const words = useWords();
@@ -238,6 +251,7 @@ export function TodoRow({
         <TodoQuickAdd
           parent={todo}
           ancestors={subtaskAncestors}
+          link={link}
           form="compact"
           open
           onClose={() => {
@@ -301,6 +315,7 @@ export function TodoRow({
   }
 
   const chips = tags("mt-1");
+  const rowAction = action?.(todo);
   const badge = <TodoAssignee assignee={assignee} imageOf={imageOf} />;
   // A lone avatar (an assignee, and no claim control: "I'll take it" or my
   // claim's chip) sits under the ⋯ beside the text, as on the timeline's rows
@@ -350,18 +365,22 @@ export function TodoRow({
             <TodoPartOf groupId={group.id} parent={parent} className="text-muted mt-0.5 block text-sm" />
             {chips}
           </div>
-          {!context && group.canWrite && (
+          {!context && (group.canWrite || rowAction) && (
             // `-my-1` keeps it to the title's line; `-me-2`, as the entries' ⋯
             // (`EntryAside`): its dots as far from the right edge as the tick from the left.
             <div
-              className="col-start-3 row-start-1 -my-1 -me-2 flex shrink-0 flex-col items-end"
+              className="col-start-3 row-start-1 -my-1 -me-2 flex shrink-0 items-start justify-end gap-1"
               data-todo-actions=""
             >
-              <TodoMenu
-                todo={todo}
-                onAddSubtask={mayAdd ? addSubtaskHere : undefined}
-                addingSubtask={addingSubtask}
-              />
+              {rowAction}
+              {group.canWrite && (
+                <TodoMenu
+                  todo={todo}
+                  onAddSubtask={mayAdd ? addSubtaskHere : undefined}
+                  addingSubtask={addingSubtask}
+                  place={place}
+                />
+              )}
             </div>
           )}
           {/* The row's bottom right, under the ⋯: who has it, beside the text. */}
