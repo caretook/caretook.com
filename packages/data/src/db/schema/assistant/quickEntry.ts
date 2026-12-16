@@ -34,6 +34,7 @@ import {
   FOOD_VERBS,
   HAD_VERBS,
   MEAL_LEADS,
+  MEDICATION_WORDS,
   MEAL_PORTION,
   MEAL_WORDS,
   NUTRITION_UNITS,
@@ -1450,7 +1451,10 @@ const nutritionReadings = (s: PartState, forced: boolean): QuickEntryReading[] =
   }
   const energy = amounts.find((a) => a.measure === "energy");
   const volume = amounts.find((a) => a.measure === "volume");
-  const namesMedication = knownMedicationWords(context, tokens, s.free.filter(free), new Set()).length > 0;
+  // Read over every word of the part, a dose's too: "had lunch had tylenol" is no food.
+  const namesMedication =
+    knownMedicationWords(context, tokens, s.free, new Set()).length > 0 ||
+    s.free.some((i) => MEDICATION_WORDS.has(tokens[i]!.w));
   const word = (i: number) => tokens[i]!.w;
   const eats = (i: number) => FOOD_VERBS.has(word(i)) || (HAD_VERBS.has(word(i)) && !namesMedication);
   const drinks = (i: number) =>

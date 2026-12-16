@@ -1382,11 +1382,23 @@ describe("food and drink", () => {
     ]);
   });
 
-  test("had with a known medication stays a dose", () => {
-    expect(parse("had tylenol").map((p) => action(p.readings[0]!))).toMatchObject([
-      { type: "logDose", medicationId: APAP },
-    ]);
-  });
+  test.each(["had tylenol", "had lunch had tylenol"])(
+    "%s: had with a known medication stays a dose",
+    (line) => {
+      const lead = parse(line).map((p) => p.readings[0]!);
+      expect(lead.map((r) => r.kind)).not.toContain("nutrition");
+      expect(lead.map(action)).toContainEqual(
+        expect.objectContaining({ type: "logDose", medicationId: APAP }),
+      );
+    },
+  );
+
+  test.each(["had all her meds", "had most of her meds", "had half of her pills", "had a quarter tab"])(
+    "%s: had with a medication word is no food",
+    (line) => {
+      expect(parse(line).flatMap((p) => p.readings.map((r) => r.kind))).not.toContain("nutrition");
+    },
+  );
 
   test("eating nothing keeps the symptom beside it", () => {
     expect(foods("ate nothing, nauseous")).toEqual([["none", null], "Nausea"]);
