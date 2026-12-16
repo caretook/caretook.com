@@ -11,7 +11,7 @@ import { cacheSettings } from "~/lib/app-shell/me";
 import { apiCalls } from "../../../../../test/api";
 import { found, waitUntil } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
-import { at, fx, TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../../../test/fixtures";
+import { at, fx, recordTag, tag, TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../../../test/fixtures";
 import * as editSheet from "./edit/route";
 import * as newSheet from "./new/route";
 import * as timeline from "./route";
@@ -243,6 +243,19 @@ describe("the easy view", () => {
     const link = document.querySelector<HTMLAnchorElement>("[data-easy-list] [data-period-current]")!;
     expect(link.getAttribute("href")).toBe(`/app/groups/${TEST_GROUP.id}/periods/${home.id}`);
     expect(document.querySelector("[data-period-change]")).toBeNull();
+  });
+
+  test("a row shows no author and no tags, where the full timeline's same row shows its tag (its author: authorAvatars.browser.test.tsx)", async () => {
+    const NAP = fx.note({ occurredAt: minutesAgo(5), text: "Napped in the chair" });
+    const MOOD = tag("Good days");
+    await open({ extra: [NAP, MOOD, recordTag(MOOD.id, NAP.id)] });
+    await waitUntil(() => !!document.querySelector("main [data-tag-chip]"), "the full row's tag");
+
+    await pressEasyMode();
+    await waitUntil(isEasy, "the easy view");
+    await waitUntil(() => rows().some((row) => row.textContent?.includes("Napped in the chair")), "the row");
+    expect(document.querySelector("[data-easy-list] [data-author]")).toBeNull();
+    expect(document.querySelector("[data-easy-list] [data-tag-chip]")).toBeNull();
   });
 
   test("still saves through the box, on the device", async () => {
