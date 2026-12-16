@@ -162,4 +162,8 @@ export const CARE_GROUPS_ERRORS = {
     message: "The demo's template groups aren't seeded",
     statusCode: 500,
   },
+  "demoCopyService:keyUnavailable": {
+    message: "The demo's template documents couldn't be keyed for the copy",
+    statusCode: 500,
+  },
 } as const;
