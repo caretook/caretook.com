@@ -71,10 +71,11 @@ export const DB_ERRORS = {
     message: "Refusing to seed: SEED_NOW is no time (an ISO 8601 time, or unset for the clock)",
   },
   "db:reset": {
-    message: "Failed to reset staging",
+    message: "Failed to reset staging or the demo",
   },
   "db:reset:notStaging": {
-    message: "Refusing to reset: only staging (APP_ENV=staging) can be wiped and reseeded",
+    message:
+      "Refusing to reset: only staging or the demo (APP_ENV=staging or demo) can be wiped and reseeded",
   },
   "db:reset:onboarding": {
     message: "Failed to reset the onboarding test account",
