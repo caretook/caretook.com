@@ -226,7 +226,7 @@ describe("timeline rows", () => {
     const shown = rows().length;
 
     go(`/app/groups/${TEST_GROUP.id}/entries/${SAM_SYMPTOM.id}`);
-    await found(() => document.querySelector("main h1")?.textContent === "Entry page" || null);
+    await waitUntil(() => document.querySelector("main h1")?.textContent === "Entry page", "the entry page");
     renders.ids.length = 0;
     await userEvent.click(
       await found(() => [...document.querySelectorAll("button")].find((b) => b.textContent === "Go back")),
