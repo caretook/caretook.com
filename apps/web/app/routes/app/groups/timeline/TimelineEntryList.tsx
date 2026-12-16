@@ -59,6 +59,7 @@ import { dayKeyIn, shortDayLabel, withMarkers } from "~/lib/timeline/timelineDay
 import { QuickAddPrefetch } from "./QuickAddMenu";
 import { usePassLogRemoval } from "./usePassLogRemoval";
 import { useJumpLanding } from "./useJumpLanding";
+import { useReturnAnchor } from "./useReturnAnchor";
 import { useGroupRecordTags } from "~/components/tags";
 
 // The entries' column (1024 px from `lg`), shared with the quick-add bar and the filter chips.
@@ -329,6 +330,8 @@ export function TimelineEntryList({
   }, [filterKey]);
   // A jump lands on its day (only a jump: sheets and Back keep the scroll).
   const landed = useJumpLanding(list, !!data.jump, data.returning);
+  // Back puts the row that was at the screen's top there again, as the rows above it settle.
+  useReturnAnchor(list, { userId: group.userId, groupId, returning: data.returning });
 
   // The symptom-type filter's names, for the empty list ("No pain or nausea …"), with a way back to every symptom.
   const symptomTypes = useSymptomFilterTypes(groupId);

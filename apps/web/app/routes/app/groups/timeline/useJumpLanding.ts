@@ -24,19 +24,20 @@ let heldAt: number | null = null;
 export const landingHeld = () => heldAt !== null && Math.abs(window.scrollY - heldAt) <= 1;
 
 /**
- * Keep the landed target at `landingTop()` while the page around it
- * changes size (the Today card coming in once its queries
- * answer), until the reader scrolls, taps or types. A scroll that isn't the
- * hold's own (the reader's, or a script's) ends it too, so nothing pulls the
- * page back. By measurement, as scroll anchoring isn't reliable on iOS Safari
- * and a bounded window turns it off. Returns the release.
+ * Keep `target`'s top at `top()` (the landed day at `landingTop()`, a row
+ * Back returns to where it was) while the page around it changes size (the
+ * Today card coming in once its queries answer), until the reader scrolls,
+ * taps or types. A scroll that isn't the hold's own (the reader's, or a
+ * script's) ends it too, so nothing pulls the page back. By measurement, as
+ * scroll anchoring isn't reliable on iOS Safari and a bounded window turns it
+ * off. Returns the release.
  */
-function holdInPlace(target: Element, list: Element | null) {
+export function holdInPlace(target: Element, list: Element | null, top: () => number = landingTop) {
   let expected = window.scrollY;
   heldAt = expected;
   const pin = () => {
     if (!target.isConnected) return release();
-    const off = target.getBoundingClientRect().top - landingTop();
+    const off = target.getBoundingClientRect().top - top();
     if (Math.abs(off) < 1) return;
     window.scrollTo({ top: window.scrollY + off });
     expected = window.scrollY;
