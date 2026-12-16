@@ -252,6 +252,7 @@ const DOMAIN_EXPORTS = [
   "rolesForEntry",
   "rollupOf",
   "ruleText",
+  "sameState",
   "saysFuture",
   "scrubEntryDetails",
   "scrubKeptKeys",

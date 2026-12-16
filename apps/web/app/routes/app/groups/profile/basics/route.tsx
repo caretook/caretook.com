@@ -6,7 +6,7 @@ import { profilePages } from "@caretook/data/i18n";
 import { redirect } from "react-router";
 import { Sheet } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { getGroup, useGroup } from "~/lib/app-shell/group";
+import { getGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { formString } from "~/lib/core/form";
 import { rpc } from "~/lib/core/rpc";
@@ -84,17 +84,10 @@ export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function BasicsSheet({ loaderData, params }: Route.ComponentProps) {
   const close = useCloseProfileSheet(params.groupId);
-  const group = useGroup();
   const t = useText(profilePages);
   return (
     <Sheet guardChanges isOpen onOpenChange={(open) => !open && close()} title={t("edit.profile")}>
-      <BasicsForm
-        key={loaderData.userId}
-        profile={loaderData.profile}
-        role={group.role}
-        onDone={close}
-        onCancel={close}
-      />
+      <BasicsForm key={loaderData.userId} profile={loaderData.profile} onDone={close} onCancel={close} />
     </Sheet>
   );
 }
