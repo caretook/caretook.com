@@ -28,7 +28,7 @@ describe("the medication page's bands", () => {
     });
     await waitUntil(onPage, "the page");
     await waitUntil(() => bandNames().includes("Todos"), "the todos");
-    expect(bandNames()).toEqual(["(header)", ...PARTS, "Todos", "Notes", "History"]);
+    expect(bandNames()).toEqual(["(header)", ...PARTS, "Notes", "Todos", "History"]);
     expect(bandsAlternate()).toBe(true);
   });
 
@@ -39,7 +39,7 @@ describe("the medication page's bands", () => {
       fixtures: world(),
     });
     await waitUntil(onPage, "the page");
-    expect(bandNames()).toEqual(["(header)", ...PARTS, "Todos", "Notes", "History"]);
+    expect(bandNames()).toEqual(["(header)", ...PARTS, "Notes", "Todos", "History"]);
     expect(document.querySelector("main [data-band] [data-todo-quick-add]")).toBeTruthy();
   });
 
