@@ -13,6 +13,7 @@ import { formString } from "~/lib/core/form";
 import { Button, Field, Notice } from "~/components/ui/plain";
 import { formFailure } from "./forms";
 import { FORM_SURFACE } from "./look";
+import { usePageText } from "../site/language";
 import { HONEYPOT_FIELD } from "@caretook/data/domain";
 
 // The marketing site's public forms' shared parts: the submit state (with
@@ -38,8 +39,6 @@ export function usePublicForm(
   // The form last submitted (set in the handler), so focus can move into it after a failure.
   const submitted = useRef<HTMLFormElement | null>(null);
   const [state, setState] = useState<FormState>({ status: "idle", failure: null });
-  // Renders the form's own words again once the page's language's text is here (after a move from another page).
-  const [, setTextHere] = useState(false);
 
   // From hydration: a prerendered form can't be submitted through us before then.
   useEffect(() => {
@@ -47,16 +46,7 @@ export function usePublicForm(
   }, []);
 
   // Fetched now, not at a failure, so a send that fails offline still has its words.
-  useEffect(() => {
-    let live = true;
-    pageText(language).then(
-      () => live && setTextHere(true),
-      (e: unknown) => console.warn("Couldn't load the page's text", e),
-    );
-    return () => {
-      live = false;
-    };
-  }, [language]);
+  usePageText(language);
 
   useEffect(() => {
     if (!state.failure) return;

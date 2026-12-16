@@ -138,21 +138,26 @@ export type StepMove = "up" | "down";
 
 /**
  * The writes that move step `id` one place `direction` among its live
- * `siblings` (itself included): it swaps with its neighbor there, and every
- * sibling is numbered 1, 2, … in the new order, so unplaced ones take their
- * place where they show. Only the siblings whose position changes are
- * returned; none when it's first (up) or last (down), or not among them.
+ * `siblings` (itself included): it goes just past `past` (a filtered tree's
+ * next shown sibling, hidden ones between staying put), by default its
+ * neighbor there, and every sibling is numbered 1, 2, … in the new order, so
+ * unplaced ones take their place where they show. Only the siblings whose
+ * position changes are returned; none when it's first (up) or last (down),
+ * `past` isn't a sibling that way, or it isn't among them.
  */
 export const movedPositions = <T extends SiblingFields>(
   siblings: readonly T[],
   id: string,
   direction: StepMove,
+  past?: string,
 ): { id: string; position: number }[] => {
   const order = siblingOrder(siblings);
   const at = order.findIndex((s) => s.id === id);
-  const to = direction === "up" ? at - 1 : at + 1;
-  if (at < 0 || to < 0 || to >= order.length) return [];
-  [order[at], order[to]] = [order[to]!, order[at]!];
+  if (at < 0) return [];
+  const to = past === undefined ? at + (direction === "up" ? -1 : 1) : order.findIndex((s) => s.id === past);
+  if (to < 0 || to >= order.length || (direction === "up" ? to >= at : to <= at)) return [];
+  const [moved] = order.splice(at, 1);
+  order.splice(to, 0, moved!);
   return order.flatMap((s, i) => ((s.position ?? null) === i + 1 ? [] : [{ id: s.id, position: i + 1 }]));
 };
 

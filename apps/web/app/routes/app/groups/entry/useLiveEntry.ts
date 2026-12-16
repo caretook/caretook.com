@@ -622,13 +622,17 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
   };
 
   // An untitled note's title follows its text (`copiedTitle`): `copied` is the title the text last gave
-  // it, null once one is typed here. Only text typed since the page opened counts, and only a stored
-  // note's: an ordinary title write (last write wins), once typing pauses, or as the page is left.
+  // it, null once one is typed here. Only a stored note's text counts, once it has changed since the page
+  // opened: from then on the title follows it whatever it becomes, the opening text again included. An
+  // ordinary title write (last write wins), once typing pauses, or as the page is left.
   const copied = useRef<string | null>(titleFromText(text));
   const [openedText] = useState(text);
+  const [textChanged, setTextChanged] = useState(false);
+  if (!textChanged && text !== openedText) setTextChanged(true);
   const copyNow = useRef<(() => void) | null>(null);
   const liveTitle = live?.title ?? null;
-  const copying = !!live && !deleted && canEditFields && live.kind === "note" && text !== openedText;
+  const copying =
+    !!live && !deleted && canEditFields && live.kind === "note" && (textChanged || text !== openedText);
   useEffect(() => {
     copyNow.current = null;
     if (!copying) return;
