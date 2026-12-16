@@ -445,8 +445,9 @@ describe("demoCopyService.copyFor", () => {
     expect([...b].filter((id) => template.has(id))).toEqual([]);
 
     for (const table of copiedTables) {
+      // A document names the template document whose stored bytes it shares (`sealed_as`).
       const named = (await rowsOf(table, [copyA.bells, copyA.basics])).flatMap((row) =>
-        (JSON.stringify(row).match(UUID) ?? []).map((id) => id.toLowerCase()),
+        (JSON.stringify({ ...row, sealed_as: null }).match(UUID) ?? []).map((id) => id.toLowerCase()),
       );
       expect({ table, foreign: named.filter((id) => template.has(id) || b.has(id)) }).toEqual({
         table,

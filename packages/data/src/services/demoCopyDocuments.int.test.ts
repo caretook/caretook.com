@@ -1,0 +1,180 @@
+import type { TemplateRow } from "./demoCopyRegistry";
+
+import { createHash } from "node:crypto";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { eq, inArray, sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+import { createUser, ok } from "../../test/fixtures";
+import { getDb, withTransaction } from "../db";
+import { recipientDocumentSchema } from "../db/schema";
+import { seed } from "../db/seeds";
+import { seed as seedSampleDocuments } from "../db/seeds/sampleDocuments";
+import type { SampleFile } from "../db/seeds/sampleFiles";
+import { FILE_AAD, open, PREVIEW_AAD, sealedIdOf, unwrapFileKey } from "../domain/documents";
+import { isError } from "../errors";
+import { asLocalFileStore, fileStore, readLocal } from "../files";
+import { copyFor, TEMPLATE_GROUP_IDS } from "./demoCopyService";
+import { groupKey } from "./documentService";
+import { purge } from "./documentPurgeService";
+
+// The demo copier's documents: the sample files seeded into the bells template
+// (a stub fetch, the local file store), then copied for two visitors.
+
+const DEV = TEMPLATE_GROUP_IDS.bells;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const bytesFor = (text: string) => new TextEncoder().encode(text);
+const hashOf = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+
+const PICTURE = bytesFor("a made-up picture, pretend these are PNG bytes");
+const LIST = bytesFor("%PDF-1.4 a made-up medication list");
+const FILES = new Map([
+  ["https://pictures.example/organiser.png", PICTURE],
+  ["https://pictures.example/list.pdf", LIST],
+]);
+const BYTES_BY_NAME = new Map([
+  ["Pill organiser", PICTURE],
+  ["Medication list", LIST],
+]);
+
+const SAMPLES: SampleFile[] = [
+  {
+    name: "pill-organiser",
+    url: "https://pictures.example/organiser.png",
+    sha256: hashOf(PICTURE),
+    mime: "image/png",
+    bytes: PICTURE.byteLength,
+    kind: "entry",
+    displayName: "Pill organiser",
+    slot: "note-pill-organiser",
+  },
+  {
+    name: "medication-list",
+    url: "https://pictures.example/list.pdf",
+    sha256: hashOf(LIST),
+    mime: "application/pdf",
+    bytes: LIST.byteLength,
+    kind: "other",
+    displayName: "Medication list",
+    slot: "profile-medication-list",
+  },
+];
+
+const stubFetch = (url: string) => {
+  const bytes = FILES.get(url);
+  return Promise.resolve({
+    ok: bytes !== undefined,
+    status: bytes !== undefined ? 200 : 404,
+    arrayBuffer: () => Promise.resolve((bytes ?? new Uint8Array()).slice().buffer),
+  });
+};
+
+const documentsOf = (groupId: string) =>
+  getDb().select().from(recipientDocumentSchema).where(eq(recipientDocumentSchema.groupId, groupId));
+
+const entryOf = async (id: string) =>
+  (
+    await getDb().execute<{ row: TemplateRow }>(
+      sql`SELECT to_json(e) AS row FROM timeline_entry e WHERE id = ${id}`,
+    )
+  ).rows[0]?.row;
+
+const copy = async (userId: string) => ok(await withTransaction((tx) => copyFor(tx, { userId })));
+
+let dir: string;
+let visitorA: string;
+let copyA: { bells: string; basics: string };
+let copyB: { bells: string; basics: string };
+let storedBefore: string[];
+
+beforeAll(async () => {
+  dir = await mkdtemp(join(tmpdir(), "caretook-demo-copy-files-"));
+  vi.stubEnv("FILES_DIR", dir);
+  const seeded = await seed();
+  if (isError(seeded)) throw seeded;
+  await getDb().delete(recipientDocumentSchema).where(eq(recipientDocumentSchema.groupId, DEV));
+  expect(await seedSampleDocuments({ samples: SAMPLES, fetch: stubFetch })).toMatchObject({ added: 2 });
+  storedBefore = (await readdir(dir)).sort();
+  visitorA = (await createUser("demo-docs-a")).user.id;
+  const visitorB = (await createUser("demo-docs-b")).user.id;
+  copyA = await copy(visitorA);
+  copyB = await copy(visitorB);
+}, 120_000);
+
+afterAll(async () => {
+  const copies = [copyA, copyB].filter(Boolean).flatMap((c) => [c.bells, c.basics]);
+  if (copies.length)
+    await getDb().execute(sql`DELETE FROM care_group WHERE id IN (${sql.join(copies, sql`, `)})`);
+  await getDb().delete(recipientDocumentSchema).where(eq(recipientDocumentSchema.groupId, DEV));
+  vi.unstubAllEnvs();
+  await rm(dir, { recursive: true, force: true });
+});
+
+describe("demoCopyService.copyFor, documents", () => {
+  it("wraps each copy's file key with the copy group's own key and its own id, and it opens the template's stored bytes", async () => {
+    const local = asLocalFileStore(fileStore())!;
+    const key = new Uint8Array(
+      ok(await groupKey({ authUser: { id: visitorA, roleNames: ["member"] } }, copyA.bells)),
+    );
+    const templates = await documentsOf(DEV);
+    const docs = await documentsOf(copyA.bells);
+    expect(docs).toHaveLength(templates.length);
+    for (const doc of docs) {
+      const fileKey = await unwrapFileKey(key, doc.wrappedKey, doc.id);
+      const want = Array.from(BYTES_BY_NAME.get(doc.name)!);
+      const file = (await readLocal(local.dir, doc.fileKey))!;
+      expect(Array.from(await open(fileKey, file, FILE_AAD(sealedIdOf(doc))))).toEqual(want);
+      if (doc.previewKey) {
+        const preview = (await readLocal(local.dir, doc.previewKey))!;
+        expect(Array.from(await open(fileKey, preview, PREVIEW_AAD(sealedIdOf(doc))))).toEqual(want);
+      }
+    }
+    expect(docs.some((d) => d.previewKey)).toBe(true);
+
+    // The copy's group key is its own, not the template's.
+    const [template] = templates;
+    await expect(unwrapFileKey(key, template!.wrappedKey, template!.id)).rejects.toThrow();
+  });
+
+  it("gives two copies the template's store keys and stores no new object", async () => {
+    const keysOf = async (groupId: string) =>
+      (await documentsOf(groupId)).flatMap((d) => [d.fileKey, d.previewKey]).sort();
+    const template = await keysOf(DEV);
+    expect(await keysOf(copyA.bells)).toEqual(template);
+    expect(await keysOf(copyB.bells)).toEqual(template);
+    expect((await readdir(dir)).sort()).toEqual(storedBefore);
+  });
+
+  it("keeps each copied file on its copy's entry", async () => {
+    const templates = await documentsOf(DEV);
+    const docs = (await documentsOf(copyA.bells)).filter((d) => d.entryId);
+    expect(docs.length).toBeGreaterThan(0);
+    for (const doc of docs) {
+      const entry = (await entryOf(doc.entryId!))!;
+      expect(entry.group_id).toBe(copyA.bells);
+      const original = templates.find((t) => t.name === doc.name)!;
+      const templateEntry = (await entryOf(original.entryId!))!;
+      expect({ title: entry.title, body: entry.body }).toEqual({
+        title: templateEntry.title,
+        body: templateEntry.body,
+      });
+    }
+  });
+
+  it("leaves the shared objects in the store when the purge takes a copy's removed documents", async () => {
+    const removed = new Date(Date.now() - 40 * DAY_MS).toISOString();
+    const ids = (await documentsOf(copyB.bells)).map((d) => d.id);
+    await getDb()
+      .update(recipientDocumentSchema)
+      .set({ deletedAt: removed })
+      .where(inArray(recipientDocumentSchema.id, ids));
+    const res = await purge({ store: fileStore() });
+    if (isError(res) || "skipped" in res) throw new Error("The purge didn't run");
+    expect(res.removed).toBeGreaterThanOrEqual(ids.length);
+    expect(await documentsOf(copyB.bells)).toEqual([]);
+    expect((await readdir(dir)).sort()).toEqual(storedBefore);
+  });
+});
