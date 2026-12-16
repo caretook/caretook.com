@@ -1,6 +1,5 @@
-import { emailKey, getDb, userSchema } from "@caretook/data";
+import { emailKey, getDb } from "@caretook/data";
 import { setBackgroundRunner, sharedMemorySender } from "@caretook/notifications";
-import { eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { clientFor, rejection } from "../testing";
 
@@ -14,10 +13,7 @@ afterEach(() => vi.unstubAllEnvs());
 const visitor = () => clientFor(null, `203.0.113.${Math.floor(Math.random() * 250) + 1}`);
 const unknownEmail = () => `visitor-${crypto.randomUUID().slice(0, 8)}@example.com`;
 const accountsFor = (address: string) =>
-  getDb()
-    .select()
-    .from(userSchema)
-    .where(eq(userSchema.emailKey, emailKey(address)));
+  getDb().query.userSchema.findMany({ where: (t, { eq }) => eq(t.emailKey, emailKey(address)) });
 
 describe("demo.start", () => {
   it("under the demo makes the account and answers the address", async () => {
