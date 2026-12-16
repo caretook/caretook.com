@@ -16,7 +16,7 @@ export type PlaceProvider = {
   address: string | null;
   deletedAt?: string | null;
   id?: string;
-  type?: ProviderType;
+  type?: ProviderType | null;
   practiceId?: string | null;
 };
 
