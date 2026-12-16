@@ -847,6 +847,48 @@ export const update = (
     return queued ?? updated[0] ?? null;
   }, ctx);
 
+/**
+ * Fill an event's empty place (a provider's office, picked on a device): the
+ * first fill to arrive wins. Under the entry's row lock, as an entry's claims
+ * take it, the stored place is read fresh; the actor must be one who may
+ * change the entry (`update`'s refusals). Only an event whose place is empty
+ * or blank is written (`place`, and the audit columns); anything else (a
+ * place already set, by a fill or by hand, or another kind) is returned as
+ * it is, so the upload is applied and the device's copy is corrected by its
+ * next download.
+ */
+export const fillPlace = (ctx: ServiceContext, id: string, place: string | null | undefined) =>
+  withTransaction(async (tx) => {
+    const parsed = timelineEntryUpdateZSchema.safeParse({ place });
+    if (!parsed.success) return invalid("timelineEntryService:invalid", parsed.error);
+
+    const live = await timelineEntryMemberModel.lockEntryForClaim(id, tx);
+    if (isError(live)) return live;
+    const existing = await timelineEntryModel.getById(id, { ...ctx, tx });
+    if (isError(existing)) return existing;
+    if (!live || !existing) return notFound();
+
+    const refused = refuseSystemWritten(ctx, existing.kind);
+    if (refused) return refused;
+    const loggerOnly = await refuseLoggerOnly(ctx, tx, existing.groupId, existing.kind, {}, existing);
+    if (loggerOnly) return loggerOnly;
+    const mayUpdate = await timelineEntryModel.mayChange(id, "update", { ...ctx, tx });
+    if (isError(mayUpdate)) return mayUpdate;
+    if (!mayUpdate) return rejectError(ctx.authUser);
+
+    const filling = parsed.data.place;
+    if (existing.kind !== "event" || existing.place?.trim() || !filling) return existing;
+    const updated = await timelineEntryModel.update({
+      ...ctx,
+      tx,
+      filter: { id: { type: "eq", value: id } },
+      data: { place: filling },
+    });
+    if (isError(updated)) return updated;
+    const queued = await enqueueCalendarPush(tx, { entryId: id }, "entry");
+    return queued ?? updated[0] ?? existing;
+  }, ctx);
+
 /** The actor's id when they may log this dose in the group (an Easy helper too); else null. */
 const doseUploader = async (
   ctx: ServiceContext,

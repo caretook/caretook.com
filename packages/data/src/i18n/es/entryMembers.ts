@@ -117,6 +117,11 @@ export default {
         noMatch: "Nadie coincide",
         notSaved: "No se pudo guardar este registro, así que no se vinculó nada.",
       },
+      providers: {
+        title: "Profesionales de salud",
+        label: "Profesionales de salud que participan",
+        search: "Agrega un profesional de salud",
+      },
       roles: {
         button: "Rol",
         buttonLabel: "Rol: {{name}}",

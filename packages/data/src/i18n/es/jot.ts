@@ -80,6 +80,7 @@ export default {
       instead: "Mejor {{title}}",
       makeIt: {
         vital: "Guardar como signo vital",
+        nutrition: "Guardar como comida o bebida",
         symptom: "Guardar como síntoma",
         dose: "Guardar como dosis",
         note: "Guardar como nota",

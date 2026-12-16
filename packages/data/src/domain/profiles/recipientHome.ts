@@ -1,0 +1,88 @@
+// The recipient's home: the US states and territories, the time zone guessed
+// from a state, and the "City, State" text.
+
+type UsState = { code: string; name: string; timeZone: string };
+
+const state = (code: string, name: string, timeZone: string): UsState => ({ code, name, timeZone });
+
+/** A state split between zones has the zone most of its people use. */
+export const US_STATES: readonly UsState[] = [
+  state("AL", "Alabama", "America/Chicago"),
+  state("AK", "Alaska", "America/Anchorage"),
+  state("AZ", "Arizona", "America/Phoenix"),
+  state("AR", "Arkansas", "America/Chicago"),
+  state("CA", "California", "America/Los_Angeles"),
+  state("CO", "Colorado", "America/Denver"),
+  state("CT", "Connecticut", "America/New_York"),
+  state("DE", "Delaware", "America/New_York"),
+  state("FL", "Florida", "America/New_York"),
+  state("GA", "Georgia", "America/New_York"),
+  state("HI", "Hawaii", "Pacific/Honolulu"),
+  state("ID", "Idaho", "America/Boise"),
+  state("IL", "Illinois", "America/Chicago"),
+  state("IN", "Indiana", "America/Indiana/Indianapolis"),
+  state("IA", "Iowa", "America/Chicago"),
+  state("KS", "Kansas", "America/Chicago"),
+  state("KY", "Kentucky", "America/New_York"),
+  state("LA", "Louisiana", "America/Chicago"),
+  state("ME", "Maine", "America/New_York"),
+  state("MD", "Maryland", "America/New_York"),
+  state("MA", "Massachusetts", "America/New_York"),
+  state("MI", "Michigan", "America/Detroit"),
+  state("MN", "Minnesota", "America/Chicago"),
+  state("MS", "Mississippi", "America/Chicago"),
+  state("MO", "Missouri", "America/Chicago"),
+  state("MT", "Montana", "America/Denver"),
+  state("NE", "Nebraska", "America/Chicago"),
+  state("NV", "Nevada", "America/Los_Angeles"),
+  state("NH", "New Hampshire", "America/New_York"),
+  state("NJ", "New Jersey", "America/New_York"),
+  state("NM", "New Mexico", "America/Denver"),
+  state("NY", "New York", "America/New_York"),
+  state("NC", "North Carolina", "America/New_York"),
+  state("ND", "North Dakota", "America/Chicago"),
+  state("OH", "Ohio", "America/New_York"),
+  state("OK", "Oklahoma", "America/Chicago"),
+  state("OR", "Oregon", "America/Los_Angeles"),
+  state("PA", "Pennsylvania", "America/New_York"),
+  state("RI", "Rhode Island", "America/New_York"),
+  state("SC", "South Carolina", "America/New_York"),
+  state("SD", "South Dakota", "America/Chicago"),
+  state("TN", "Tennessee", "America/Chicago"),
+  state("TX", "Texas", "America/Chicago"),
+  state("UT", "Utah", "America/Denver"),
+  state("VT", "Vermont", "America/New_York"),
+  state("VA", "Virginia", "America/New_York"),
+  state("WA", "Washington", "America/Los_Angeles"),
+  state("WV", "West Virginia", "America/New_York"),
+  state("WI", "Wisconsin", "America/Chicago"),
+  state("WY", "Wyoming", "America/Denver"),
+  state("DC", "District of Columbia", "America/New_York"),
+  state("PR", "Puerto Rico", "America/Puerto_Rico"),
+  state("GU", "Guam", "Pacific/Guam"),
+  state("VI", "US Virgin Islands", "America/St_Thomas"),
+  state("AS", "American Samoa", "Pacific/Pago_Pago"),
+  state("MP", "Northern Mariana Islands", "Pacific/Saipan"),
+];
+
+/** The longest city and state a home holds. */
+export const HOME_LIMITS = { city: 80, state: 40 } as const;
+
+const stateKey = (value: string) => value.trim().replace(/\s+/g, " ").toLowerCase();
+
+const zoneByStateKey = new Map(
+  US_STATES.flatMap(({ code, name, timeZone }) => [
+    [stateKey(code), timeZone],
+    [stateKey(name), timeZone],
+  ]),
+);
+
+/** The main time zone of a US state or territory given by code or name; null for anything else. */
+export const guessTimeZone = (value: string): string | null => zoneByStateKey.get(stateKey(value)) ?? null;
+
+/** "City, State", either one alone when the other is blank, null when both are. */
+export const homePlace = (home: { city: string | null; state: string | null } | null): string | null =>
+  [home?.city, home?.state]
+    .map((part) => part?.trim())
+    .filter(Boolean)
+    .join(", ") || null;
