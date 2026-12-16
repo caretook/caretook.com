@@ -4,7 +4,7 @@ import type { UndoOutcome } from "~/lib/app-shell/recentActions";
 import type { ParentReady } from "~/lib/todos/todos.sync";
 
 import { todos as todoText } from "@caretook/data/i18n";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { amendAction, dropAction, recentActions, recordAction } from "~/lib/app-shell/recentActions";
 import { textOf } from "~/lib/i18n/text";
 import { activeWords } from "~/lib/i18n/useWords";
@@ -108,12 +108,16 @@ async function forgetReopened(groupId: string) {
  * may tick it) asks "Mark “…” done too?": its Mark done ticks the parent
  * through this same complete, as an action of its own, while the toast's
  * Undo reopens the subtask. Reopening a todo a toast counts takes it out
- * (`forgetReopened`). Each control has its own, so `busy` and `error`
- * are its own.
+ * (`forgetReopened`). Reopening, from the same control, a todo it ticked
+ * is that tick's Undo (B-2471): the steps it ticked reopen with it, not just
+ * the todo, so nobody has to catch the toast. Each control has its own, so
+ * `busy`, `error` and what it ticked are its own.
  */
 export function useTodoTick(groupId: string) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // What each of this control's ticks ticked, by the todo pressed: its reopen undoes them all.
+  const ticked = useRef(new Map<string, readonly TodoTicked[]>());
 
   const run = useCallback(async (write: () => Promise<{ ok: true } | { ok: false; error: string }>) => {
     setBusy(true);
@@ -135,11 +139,12 @@ export function useTodoTick(groupId: string) {
           // Already done (ticked elsewhere): nothing of this member's to undo.
           if (result.ok && result.ticked.length) {
             const ready = result.parentReady;
-            recordTick(
-              groupId,
-              result.ticked.map((t) => ({ todoId: t.id, title: t.title })),
-              { own, offer: ready ? offerFor(ready, () => void tick(ready, true)) : undefined },
-            );
+            const ticks = result.ticked.map((t) => ({ todoId: t.id, title: t.title }));
+            ticked.current.set(target.id, ticks);
+            recordTick(groupId, ticks, {
+              own,
+              offer: ready ? offerFor(ready, () => void tick(ready, true)) : undefined,
+            });
           }
           return result;
         });
@@ -151,7 +156,11 @@ export function useTodoTick(groupId: string) {
   const reopen = useCallback(
     (todo: { id: string }) =>
       run(async () => {
-        const result = await reopenTodo(getSync(), todo.id);
+        const ticks = ticked.current.get(todo.id);
+        ticked.current.delete(todo.id);
+        const result = ticks
+          ? await reopenTicks(ticks).then((out) => (out.ok ? out : { ok: false as const, error: out.error }))
+          : await reopenTodo(getSync(), todo.id);
         if (result.ok) {
           // The todo is reopened whatever comes of this: a failed read only leaves it counted.
           await forgetReopened(groupId).catch((e: unknown) =>

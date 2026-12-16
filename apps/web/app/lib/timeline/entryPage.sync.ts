@@ -46,3 +46,12 @@ export const rescheduledTargetQuery = (entryId: string): LocalQuery => ({
   sql: "SELECT id, occurred_at FROM timeline_entry WHERE id = ? AND deleted_at IS NULL",
   params: [entryId],
 });
+
+/** An entry's kind, for a todo page's Back label ("Note", "Event"; `todoOrigin.ts`). */
+export type EntryKindRow = DeviceRow<typeof timelineEntries, "kind">;
+
+/** The entry's kind, in its group (deleted too: the label still names it). */
+export const entryKindQuery = (entryId: string, groupId: string): LocalQuery => ({
+  sql: "SELECT kind FROM timeline_entry WHERE id = ? AND group_id = ?",
+  params: [entryId, groupId],
+});
