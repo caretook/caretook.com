@@ -31,6 +31,7 @@ import { Members } from "./MembersList";
 import { PendingInvites } from "./PendingInvites";
 import { errorText } from "~/lib/i18n/errorText";
 import { textOf } from "~/lib/i18n/text";
+import { onDemo } from "~/lib/marketing/noindex";
 import { useText } from "~/lib/i18n/useText";
 import { pageTitle } from "~/lib/app-shell/pageTitle";
 
@@ -42,7 +43,8 @@ import { pageTitle } from "~/lib/app-shell/pageTitle";
 // requests to join they bring (`InviteLinks`, `JoinRequests`). Each member's
 // relationship and shared contact details come from the local copy too; your
 // own choices for the group save through the API (`updateSharing`), offered
-// from your account's contact details (`me.contact`, online only).
+// from your account's contact details (`me.contact`, online only). The demo
+// build offers no invites or invite links: its server refuses them.
 
 export const meta = () => {
   const t = textOf(membersText);
@@ -153,6 +155,8 @@ export default function GroupMembers({ loaderData }: Route.ComponentProps) {
   const { userId, groupId, online } = loaderData;
   // Live from the device: a changed role shows without a reload.
   const group = useGroup();
+  const invites = !onDemo();
+  const invitesShown = invites && online && emailInviteRoles(group.role).length > 0;
   return (
     // Another user is another page: nothing typed or loaded for the last one is left in it.
     <SettingsPage
@@ -161,18 +165,22 @@ export default function GroupMembers({ loaderData }: Route.ComponentProps) {
       title={t("title")}
       offlineNotice={online ? undefined : t("offline")}
     >
-      <InviteButton
-        userId={userId}
-        myRole={group.role}
-        online={online}
-        enabled={loaderData.inviteOptions.emailInvites}
-      />
-      <CreateLinkButton
-        userId={userId}
-        myRole={group.role}
-        online={online}
-        options={loaderData.inviteOptions}
-      />
+      {invites && (
+        <InviteButton
+          userId={userId}
+          myRole={group.role}
+          online={online}
+          enabled={loaderData.inviteOptions.emailInvites}
+        />
+      )}
+      {invites && (
+        <CreateLinkButton
+          userId={userId}
+          myRole={group.role}
+          online={online}
+          options={loaderData.inviteOptions}
+        />
+      )}
       {online && <JoinRequests userId={userId} requests={loaderData.requests} />}
       <SettingsCard>
         <Members
@@ -186,12 +194,8 @@ export default function GroupMembers({ loaderData }: Route.ComponentProps) {
           recipientName={group.recipient?.displayName || t("fallbackRecipient")}
         />
       </SettingsCard>
-      {online && emailInviteRoles(group.role).length > 0 && (
-        <PendingInvites userId={userId} invites={loaderData.invites} myRole={group.role} />
-      )}
-      {online && emailInviteRoles(group.role).length > 0 && (
-        <InviteLinks userId={userId} links={loaderData.links} groupName={group.displayName} />
-      )}
+      {invitesShown && <PendingInvites userId={userId} invites={loaderData.invites} myRole={group.role} />}
+      {invitesShown && <InviteLinks userId={userId} links={loaderData.links} groupName={group.displayName} />}
     </SettingsPage>
   );
 }

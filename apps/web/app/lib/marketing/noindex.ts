@@ -17,6 +17,13 @@ export const isNoindex = (appEnv: string | undefined) => ["staging", "demo"].inc
 /** Is this the demo build (its home page is the start page)? */
 export const isDemoBuild = (appEnv: string | undefined) => appEnv?.trim() === "demo";
 
+/**
+ * Is this the demo build? Read when called, not once at import, so a screen
+ * that leaves out what the demo refuses (invites, Google Calendar, the feed,
+ * connectors) can be tested on both sides.
+ */
+export const onDemo = () => isDemoBuild(import.meta.env.APP_ENV);
+
 /** What every page's `<meta name="robots">` says on staging. */
 export const ROBOTS_NOINDEX = "noindex, nofollow";
 
