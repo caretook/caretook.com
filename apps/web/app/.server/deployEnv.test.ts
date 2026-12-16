@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it } from "vitest";
 
+import { DEPLOYED_ENVS } from "../../../../packages/data/src/utils/deployedEnvs";
 import { DEV_SEED_PASSWORD as SEED_DEFAULT } from "../../../../packages/data/src/db/seeds/guard";
 import {
   checkDeployEnv,
   DEPLOY_ENV_VARIABLES,
   deployEnvRefusal,
+  DEPLOY_TARGETS,
   DEV_SEED_PASSWORD,
   formatDeployEnvProblems,
   isDeployTarget,
@@ -46,11 +48,13 @@ const valid = {
     MAIL_ALLOWLIST: "@caretook.com",
     SEED_USER_PASSWORD: "a-long-fictional-staging-password",
   },
+  demo: {} as Record<string, string | undefined>,
 };
 
 const TARGETS = ["production", "staging"] as const;
 
 const demo = { ...base("demo"), SEED_USER_PASSWORD: "a-long-fictional-demo-password" };
+valid.demo = demo;
 
 /** The variables with problems, for `env` (the valid one with `changes`). */
 const problemsFor = (target: DeployTarget, changes: Record<string, string | undefined>) =>
@@ -312,8 +316,9 @@ describe("the demo target", () => {
   const demoVariables = (changes: Record<string, string | undefined>) =>
     checkDeployEnv("demo", { ...demo, ...changes }).map((p) => p.variable);
 
-  it("is a deploy target", () => {
+  it("is a deploy target, and the targets are the data package's deployed environments", () => {
     expect(isDeployTarget("demo")).toBe(true);
+    expect([...DEPLOY_TARGETS]).toEqual([...DEPLOYED_ENVS]);
   });
 
   it("passes with APP_ENV=demo on demo.caretook.com and an empty allowlist", () => {

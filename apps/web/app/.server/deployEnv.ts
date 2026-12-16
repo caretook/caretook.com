@@ -9,12 +9,11 @@
 //     dashboard can't silently break a deploy.
 //
 // A problem names the variable, never its value. No imports, so Node runs this
-// file directly (type stripping) from the CLI. The one import is the data
-// package's import-free list of deployed environments, by relative path.
+// file directly (type stripping) from the CLI.
 
-import { DEPLOYED_ENVS } from "../../../../packages/data/src/utils/deployedEnvs.ts";
-
-export const DEPLOY_TARGETS = DEPLOYED_ENVS;
+// Kept as its own list (the type check refuses an import with a `.ts`
+// extension); deployEnv.test.ts asserts it equals the data package's DEPLOYED_ENVS.
+export const DEPLOY_TARGETS = ["staging", "production", "demo"] as const;
 export type DeployTarget = (typeof DEPLOY_TARGETS)[number];
 
 export type DeployEnvProblem = { variable: string; problem: string };
