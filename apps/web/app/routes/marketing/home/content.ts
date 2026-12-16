@@ -100,7 +100,7 @@ export const homeContent = {
     submit: "Email me a link",
     sending: "Sending…",
     sentHeading: "Check your inbox",
-    sent: "We've sent a link to {address}. Open it to start your demo.",
+    sent: (address: string) => `We've sent a link to ${address}. Open it to start your demo.`,
   },
 
   waitlist: {

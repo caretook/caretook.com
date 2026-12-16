@@ -44,7 +44,10 @@ export const clientAction = demoStartAction;
 
 export default function Home() {
   // On the demo build the start page takes the home page's place.
-  if (isDemoBuild(BUILD_APP_ENV)) return <DemoStart />;
+  return isDemoBuild(BUILD_APP_ENV) ? <DemoStart /> : <HomePage />;
+}
+
+function HomePage() {
   const language = useSiteLanguage();
   const words = CONTENT[language];
   return (

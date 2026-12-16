@@ -95,7 +95,7 @@ export const homeContentEs = {
     submit: "Envíame un enlace",
     sending: "Enviando…",
     sentHeading: "Revisa tu bandeja de entrada",
-    sent: "Enviamos un enlace a {address}. Ábrelo para empezar tu demostración.",
+    sent: (address: string) => `Enviamos un enlace a ${address}. Ábrelo para empezar tu demostración.`,
   },
 
   waitlist: {

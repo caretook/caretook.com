@@ -45,7 +45,7 @@ export function DemoStart() {
   if (result && "sentTo" in result) {
     return (
       <AuthCard framed title={words.sentHeading}>
-        <StatusMessage>{words.sent.replace("{address}", result.sentTo)}</StatusMessage>
+        <StatusMessage>{words.sent(result.sentTo)}</StatusMessage>
       </AuthCard>
     );
   }
