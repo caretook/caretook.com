@@ -7,8 +7,10 @@ import {
   deployEnvRefusal,
   DEV_SEED_PASSWORD,
   formatDeployEnvProblems,
+  isDeployTarget,
   resetDeployEnvCheck,
   serverDeployEnvProblems,
+  TARGET_HOSTS,
   type DeployTarget,
 } from "./deployEnv";
 
@@ -16,7 +18,7 @@ import {
 const SECRET = "s".repeat(44);
 
 const base = (target: DeployTarget) => {
-  const origin = target === "production" ? "https://caretook.com" : "https://staging.caretook.com";
+  const origin = `https://${TARGET_HOSTS[target]}`;
   return {
     APP_ENV: target,
     APP_URL: origin,
@@ -47,6 +49,8 @@ const valid = {
 };
 
 const TARGETS = ["production", "staging"] as const;
+
+const demo = { ...base("demo"), SEED_USER_PASSWORD: "a-long-fictional-demo-password" };
 
 /** The variables with problems, for `env` (the valid one with `changes`). */
 const problemsFor = (target: DeployTarget, changes: Record<string, string | undefined>) =>
@@ -301,6 +305,39 @@ describe("checkDeployEnv", () => {
     const env = Object.fromEntries(Object.keys(valid.staging).map((name) => [name, `value-of-${name}-xyz`]));
     const lines = formatDeployEnvProblems(checkDeployEnv("staging", env)).join("\n");
     expect(lines).not.toMatch(/value-of-/);
+  });
+});
+
+describe("the demo target", () => {
+  const demoVariables = (changes: Record<string, string | undefined>) =>
+    checkDeployEnv("demo", { ...demo, ...changes }).map((p) => p.variable);
+
+  it("is a deploy target", () => {
+    expect(isDeployTarget("demo")).toBe(true);
+  });
+
+  it("passes with APP_ENV=demo on demo.caretook.com and an empty allowlist", () => {
+    expect(checkDeployEnv("demo", demo)).toEqual([]);
+    expect(demoVariables({ MAIL_ALLOWLIST: "" })).toEqual([]);
+  });
+
+  it("refuses an allowlist, another host, and a missing or dev seed password", () => {
+    expect(demoVariables({ MAIL_ALLOWLIST: "@caretook.com" })).toEqual(["MAIL_ALLOWLIST"]);
+    expect(demoVariables({ APP_URL: "https://staging.caretook.com" })).toEqual([
+      "APP_URL",
+      "BETTER_AUTH_URL",
+    ]);
+    expect(demoVariables({ SEED_USER_PASSWORD: undefined })).toEqual(["SEED_USER_PASSWORD"]);
+    expect(demoVariables({ SEED_USER_PASSWORD: DEV_SEED_PASSWORD })).toEqual(["SEED_USER_PASSWORD"]);
+    expect(demoVariables({ SEED_USER_PASSWORD: "short" })).toEqual(["SEED_USER_PASSWORD"]);
+  });
+
+  it("refuses APP_ENV=staging under the demo target, and needs no seed password on the server", () => {
+    expect(demoVariables({ APP_ENV: "staging" })).toEqual(["APP_ENV"]);
+    expect(checkDeployEnv("demo", { ...demo, SEED_USER_PASSWORD: undefined }, { scope: "server" })).toEqual(
+      [],
+    );
+    expect(serverDeployEnvProblems({ ...demo, SEED_USER_PASSWORD: undefined })).toEqual([]);
   });
 });
 
