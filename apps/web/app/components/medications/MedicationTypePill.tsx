@@ -56,8 +56,8 @@ export function MedicationTypePill({ type }: { type: MedicationType }) {
 /**
  * A medication's one icon wherever medications show (B-2510; as providers'
  * `ProviderTypeIcon`): `MedicationIcon` in its type's color with the type's
- * sub-pill on its bottom right; muted when stopped, no pill when removed or
- * untyped.
+ * sub-pill on its bottom right. Stopped (completed, discontinued): the same,
+ * faded, as a past provider; removed: plain, no pill; untyped: the plain tint.
  */
 export function MedicationTypeIcon({
   type,
@@ -70,10 +70,15 @@ export function MedicationTypeIcon({
   removed?: boolean;
   className?: string;
 }) {
+  const colored = !!type && !removed;
   return (
-    <span className="relative flex shrink-0">
-      <MedicationIcon muted={muted} fill={type ? medicationTypeFill(type) : null} className={className} />
-      {!removed && type && (
+    <span className={`relative flex shrink-0 ${muted && colored ? "opacity-60" : ""}`}>
+      <MedicationIcon
+        muted={muted && !colored}
+        fill={colored ? medicationTypeFill(type) : null}
+        className={className}
+      />
+      {colored && (
         <span className="absolute -right-2 -bottom-1.5">
           <MedicationTypePill type={type} />
         </span>
