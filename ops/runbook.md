@@ -246,16 +246,18 @@ Members connect their own Google account per care group; Caretook makes a "Caret
 The demo (`demo.caretook.com`, `APP_ENV=demo`) runs staging's code with its own data, so it is set up beside staging, not inside it. Everything here is the user's to create; no value goes in this folder.
 
 1. **The database, on staging's Neon server.** Create the database `caretook_demo`, owned by a new Neon-console role `caretook_demo_migrations` (as _Setup checklist_ step 2.3). Roles are server-wide, so the demo's three roles are named for it: `caretook_demo_migrations`, `caretook_demo_app`, `caretook_demo_replication` (`roleNamesFor` in `packages/data/src/db/roles/rolesSql.ts`). Run the bootstrap of step 2.4 with `APP_ENV=demo` and the demo's direct URL, setting passwords for `caretook_demo_app` and `caretook_demo_replication`; the first migrate marks the database `demo`.
-2. **CONNECT revoked from PUBLIC.** So that a role of one environment can't connect to the other, as the migrations role (or the project owner) on the server:
+2. **CONNECT revoked from PUBLIC.** So that a role of one environment can't connect to the other, each as its own database's owner (`caretook_demo_migrations` for `caretook_demo`, `caretook_migrations` for staging's `caretook`):
 
    ```sql
+   -- as caretook_demo_migrations, connected to the demo's database
    REVOKE CONNECT ON DATABASE caretook_demo FROM PUBLIC;
-   REVOKE CONNECT ON DATABASE caretook FROM PUBLIC;   -- staging's database
+   -- as caretook_migrations, connected to staging's database
+   REVOKE CONNECT ON DATABASE caretook FROM PUBLIC;
    ```
 
    `db:roles` grants each environment's roles CONNECT on their own database only. Check by connecting as `caretook_demo_app` to `caretook`: it must be refused.
 
-3. **The `demo` GitHub environment.** Deployment branch: `staging` only (the demo runs staging's code), no required reviewer. Secrets: staging's set (the deploy workflow's header lists them), with `MAIL_ALLOWLIST` **empty** (only sign-in mail goes out), `SEED_USER_PASSWORD` a secret of its own, and the demo's own `DATABASE_URL` (pooled, `caretook_demo_app`), `MIGRATIONS_DATABASE_URL` (direct, `caretook_demo_migrations`), `BETTER_AUTH_SECRET`, `INVITE_LINK_KEY`, `APP_URL` and `BETTER_AUTH_URL` (`https://demo.caretook.com`), `POWERSYNC_URL`, `VITE_POWERSYNC_URL`, `BLOB_READ_WRITE_TOKEN` and the Vercel values (`VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` as variables, `VERCEL_TOKEN`), and `POWERSYNC_INSTANCE_ID` for its own instance.
+3. **The `demo` GitHub environment.** Deployment branch: `staging` only (the demo runs staging's code), no required reviewer. Secrets: staging's set (the deploy workflow's header lists them), with no `MAIL_ALLOWLIST` (it is staging's only; the demo sends only sign-in mail), `SEED_USER_PASSWORD` a secret of its own, and the demo's own `DATABASE_URL` (pooled, `caretook_demo_app`), `MIGRATIONS_DATABASE_URL` (direct, `caretook_demo_migrations`), `BETTER_AUTH_SECRET`, `INVITE_LINK_KEY`, `APP_URL` and `BETTER_AUTH_URL` (`https://demo.caretook.com`), `POWERSYNC_URL`, `VITE_POWERSYNC_URL`, `BLOB_READ_WRITE_TOKEN` and `VERCEL_TOKEN`. Variables (not secret): `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` and `POWERSYNC_INSTANCE_ID` for its own instance.
 4. **The Vercel project and domain.** A project of its own (e.g. `caretook-demo`), set up as _Setup checklist_ step 4 with `APP_ENV=demo` among its env vars; add the domain `demo.caretook.com` (DNS as step 6: a CNAME to Vercel). The app already sends noindex on every demo page; `vercel.json`'s static-file noindex header stays staging's.
 5. **The PowerSync instance.** One of its own (step 3), with the direct Neon host, database `caretook_demo`, role `caretook_demo_replication` and its password, SSL mode verify-full, and the demo's JWKS URL (`https://demo.caretook.com/api/auth/jwks`).
 6. **First deploy.** Run **Deploy** (`deploy.yml`) manually with target `demo`, from the `staging` branch only.
