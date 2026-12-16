@@ -34,6 +34,16 @@ describe("in English", () => {
     expect(f.formatTimeInZone(at(0), "America/Los_Angeles", "en")).toBeNull();
     expect(plain(f.formatHour(8, "en"))).toBe("8 AM");
   });
+  it("names the recipient's place for their own zone, else the zone's city", () => {
+    const home = { timeZone: "America/New_York", place: "Springfield, MA" };
+    expect(plain(f.formatTimeInZone(at(0), "America/New_York", "en", home))).toBe(
+      "3:00 PM in Springfield, MA",
+    );
+    expect(plain(f.formatTimeInZone(at(0), "America/Chicago", "en", home))).toBe("2:00 PM in Chicago");
+    expect(plain(f.formatTimeInZone(at(0), "America/New_York", "en", { ...home, place: null }))).toBe(
+      "3:00 PM in New York",
+    );
+  });
   it("writes how long ago", () => {
     expect(f.formatAgo(at(-25), undefined, "en")).toBe("25m ago");
     expect(f.formatAgo(at(0), undefined, "en")).toBe("just now");

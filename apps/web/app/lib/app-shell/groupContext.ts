@@ -16,6 +16,8 @@ export type GroupRecipient = Readonly<{
   displayName: string;
   /** Where they live (IANA): medication times are in it. Null until it has synced. */
   timeZone: string | null;
+  /** Where they live as people say it ("Springfield, OR"), else null. */
+  place: string | null;
 }>;
 
 /** Everything a group screen may read about its group. Nothing else is loaded. */
@@ -46,6 +48,7 @@ export const toGroupContext = (row: GroupRow, userId: string): GroupContext => {
         preferredName: row.recipient_preferred_name || null,
         displayName: row.recipient_preferred_name || row.recipient_name || "",
         timeZone: row.recipient_time_zone || null,
+        place: row.recipient_place || null,
       }
     : null;
   const name = row.name ?? "";
