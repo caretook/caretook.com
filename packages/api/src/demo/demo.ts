@@ -22,11 +22,16 @@ export const demo = {
       }),
     )
     .handler(async ({ context, input }) => {
-      const answer = unwrap(
-        await startDemo({ email: input.email, language: input.language, clientIp: context.clientIp }),
+      // A ticked box also joins caretook.com's waitlist, in the background and best effort, once
+      // the address passes the sign-up limits: a refused visitor sends nothing.
+      const onAccepted = input.joinWaitlist
+        ? () => inBackground(() => sendToWaitlist(input.email))
+        : undefined;
+      return unwrap(
+        await startDemo(
+          { email: input.email, language: input.language, clientIp: context.clientIp },
+          onAccepted ? { onAccepted } : {},
+        ),
       );
-      // A ticked box also joins caretook.com's waitlist, after the answer and best effort.
-      if (input.joinWaitlist) inBackground(() => sendToWaitlist(input.email));
-      return answer;
     }),
 };

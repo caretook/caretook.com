@@ -97,6 +97,7 @@ export const homeContent = {
     intro:
       "A private demo with made-up families, just for you. Enter your email address and we'll send a link to open it. Please don't enter real health information: everything here is temporary.",
     email: "Email",
+    joinWaitlist: "Also join the waitlist for news when Caretook opens",
     submit: "Email me a link",
     sending: "Sending…",
     sentHeading: "Check your inbox",
