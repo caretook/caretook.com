@@ -1,11 +1,12 @@
 import type { FileStore } from "../files/fileStore";
 import type { SeedEnv, SeedRefusal } from "./seeds/guard";
 
-import { like, sql } from "drizzle-orm";
+import { getTableName, like, sql } from "drizzle-orm";
 import { getDbConfig } from "../config";
 import { isError, newError } from "../errors";
 import { fileStore } from "../files/fileStore";
 import { logError } from "../logging";
+import type { Tx } from "./types";
 import { dbMayFail, getDb } from "./client";
 import { deleteOrder, references } from "./deleteOrder";
 import { readMarker } from "./environmentMarker";
@@ -74,14 +75,41 @@ const refuse = async () => {
 };
 
 /**
- * Empty staging, keeping real sign-ins (above), in one transaction. Returns
- * the tables it emptied and how many seeded users it removed.
+ * Delete every row of `table` in `tx`, returning the stored-object keys the
+ * deleted rows named: each document's file and preview, and the objects
+ * queued for removal. Read from the delete itself, so a document that commits
+ * before it is counted, and one that commits after it keeps its row.
  */
-export const wipeStaging = async () => {
+const deleteRows = async (tx: Tx, table: string): Promise<(string | null)[]> => {
+  if (table === getTableName(recipientDocumentSchema)) {
+    const rows = await tx.delete(recipientDocumentSchema).returning({
+      fileKey: recipientDocumentSchema.fileKey,
+      previewKey: recipientDocumentSchema.previewKey,
+    });
+    return rows.flatMap((r) => [r.fileKey, r.previewKey]);
+  }
+  if (table === getTableName(storedFileRemovalSchema)) {
+    const rows = await tx
+      .delete(storedFileRemovalSchema)
+      .returning({ key: storedFileRemovalSchema.storageKey });
+    return rows.map((r) => r.key);
+  }
+  await tx.execute(sql`DELETE FROM ${sql.identifier(table)}`);
+  return [];
+};
+
+/**
+ * Empty staging, keeping real sign-ins (above), in one transaction. The
+ * stored objects its deleted rows named go from `store` after it commits
+ * (`removeStoredFiles`); with such objects and no store it refuses and rolls
+ * back, so the wipe never orphans them. Returns the tables it emptied, how
+ * many seeded users it removed and how many objects went.
+ */
+export const wipeStaging = async (store: FileStore | null) => {
   const refusal = await refuse();
   if (refusal) return refusal;
 
-  return dbMayFail(
+  const wiped = await dbMayFail(
     () =>
       getDb().transaction(async (tx) => {
         // A whole table's delete may outlast the app role's own timeouts.
@@ -93,42 +121,33 @@ export const wipeStaging = async () => {
         );
         const tables = deleteOrder(wipedTables(tableRows.map((t) => t.name)), await references(tx));
         if (!tables) throw newError({ code: "db:reset:cycle" });
-        for (const table of tables) await tx.execute(sql`DELETE FROM ${sql.identifier(table)}`);
+        const keys = new Set<string>();
+        for (const table of tables)
+          for (const key of await deleteRows(tx, table)) if (key !== null) keys.add(key);
+        if (keys.size && !store) throw newError({ code: "db:reset:noFileStore" });
 
         // Their accounts and sessions go with them (ON DELETE CASCADE).
         const users = await tx
           .delete(userSchema)
           .where(like(userSchema.email, `%${SEEDED_DOMAIN}`))
           .returning({ id: userSchema.id });
-        return { tables, seededUsers: users.length };
+        return { tables, seededUsers: users.length, keys: [...keys] };
       }),
     "db:reset",
   );
+  if (isError(wiped)) return wiped;
+  const { keys, ...rest } = wiped;
+  return { ...rest, removedObjects: store ? await removeStoredFiles(store, keys) : 0 };
 };
 
 /**
- * Remove every stored object from `store` at once, before the wipe deletes
- * the rows naming them: each document's file and preview, and the objects
- * already queued for removal (the wipe empties that queue too). Not through
- * the daily purge: the reseed stores the sample files again under the same
- * fixed keys, which a later purge of the old keys would delete. An object
- * that fails to go is logged by its key and the rest go on. With objects to
- * remove and no store it refuses, so the wipe never orphans them. Returns
- * how many went, or the error.
+ * Remove the wiped rows' stored objects from `store`, after the wipe commits:
+ * not through the daily purge, as the reseed stores the sample files again
+ * under the same fixed keys, which a later purge of the old keys would
+ * delete. An object that fails to go is logged by its key and the rest go
+ * on. Returns how many went.
  */
-export const removeStoredFiles = async (store: FileStore | null) => {
-  const keys = await dbMayFail(async () => {
-    const db = getDb();
-    const documents = await db
-      .select({ fileKey: recipientDocumentSchema.fileKey, previewKey: recipientDocumentSchema.previewKey })
-      .from(recipientDocumentSchema);
-    const queued = await db.select({ key: storedFileRemovalSchema.storageKey }).from(storedFileRemovalSchema);
-    const all = [...documents.flatMap((r) => [r.fileKey, r.previewKey]), ...queued.map((r) => r.key)];
-    return [...new Set(all.filter((key) => key !== null))];
-  }, "db:reset");
-  if (isError(keys)) return keys;
-  if (!keys.length) return 0;
-  if (!store) return newError({ code: "db:reset:noFileStore" });
+export const removeStoredFiles = async (store: FileStore, keys: readonly string[]) => {
   let removed = 0;
   for (const key of keys) {
     try {
@@ -145,11 +164,9 @@ export const removeStoredFiles = async (store: FileStore | null) => {
 export const resetStaging = async (store: FileStore | null = fileStore()) => {
   const refusal = await refuse();
   if (refusal) return refusal;
-  const removed = await removeStoredFiles(store);
-  if (isError(removed)) return removed;
-  if (removed) console.log(`Removed ${removed} stored object(s)`);
-  const wiped = await wipeStaging();
+  const wiped = await wipeStaging(store);
   if (isError(wiped)) return wiped;
   console.log(`Emptied ${wiped.tables.length} table(s) and removed ${wiped.seededUsers} seeded user(s)`);
+  if (wiped.removedObjects) console.log(`Removed ${wiped.removedObjects} stored object(s)`);
   return seed();
 };
