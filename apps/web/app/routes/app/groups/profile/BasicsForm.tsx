@@ -3,34 +3,29 @@ import type { RecipientProfile } from "~/lib/profiles/profile.sync";
 import type { BasicsField } from "./basicsFormData";
 
 import { useEffect, useRef, useState } from "react";
-import { Link, useFetcher } from "react-router";
+import { useFetcher } from "react-router";
 import { labelWords, profile as profileWords, profilePages } from "@caretook/data/i18n";
 import { codeStatus } from "@caretook/data/labels/profiles";
 import { BLOOD_TYPES, CODE_STATUSES, RECIPIENT_LIMITS } from "@caretook/data/schema";
-import { ChoiceGroup, Field, LINK } from "~/components/ui";
-import { careGroupUrls } from "~/lib/care-groups/urls";
+import { ChoiceGroup, Field } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { bloodTypeLabel, ROUTINE_FIELD_IDS, routineFields } from "~/lib/profiles/recipientDisplay";
-import { groupSettingsAccess, timeZoneLabel } from "../settings/groupSettings";
 import { openedField } from "./basicsFormData";
 import { SheetButtons } from "./SheetButtons";
 
 /**
- * The Basics sheet's form: name, preferred name, birthday, place ("City, State") above
- * where the time zone is set, code status, blood
- * type, language, pronouns, the note for helpers and the daily routine. It posts every field to
+ * The Basics sheet's form: name, preferred name, birthday, code status, blood type,
+ * language, pronouns, the note for helpers and the daily routine. It posts every field to
  * the sheet's action (online only), with the routine as it opened, so only edited routine fields are saved; a save closes the sheet, and an error
  * shows on its field, which takes focus.
  */
 export function BasicsForm({
   profile,
-  role,
   onDone,
   onCancel,
 }: {
   profile: RecipientProfile;
-  role: string | null;
   onDone: () => void;
   onCancel: () => void;
 }) {
@@ -79,15 +74,6 @@ export function BasicsForm({
           <input {...control} name="dateOfBirth" type="date" defaultValue={profile.dateOfBirth ?? ""} />
         )}
       </Field>
-      <TextInput
-        label={t("basicsForm.place")}
-        name="place"
-        value={profile.place}
-        error={error("place")}
-        max={RECIPIENT_LIMITS.place}
-        help={t("basicsForm.placeHelp")}
-      />
-      <TimeZoneLine groupId={profile.groupId} groupRole={role} timeZone={profile.timeZone} />
       <ChoiceGroup
         label={words.of(profileWords)("basics.codeStatus")}
         name="codeStatus"
@@ -189,36 +175,5 @@ function TextInput({
         <input {...control} name={name} defaultValue={value ?? ""} maxLength={max + 20} autoComplete="off" />
       )}
     </Field>
-  );
-}
-
-/**
- * Where the time zone is: it lives in group settings, not on this sheet. Those
- * who can edit it get a link there; others see the zone alone.
- */
-export function TimeZoneLine({
-  groupId,
-  groupRole,
-  timeZone,
-}: {
-  groupId: string;
-  groupRole: string | null;
-  timeZone: string | null;
-}) {
-  const t = useText(profilePages);
-  const canChange = groupSettingsAccess(groupId, groupRole).editRecipient;
-  if (!timeZone && !canChange) return null;
-  return (
-    <p className="text-muted text-sm" data-time-zone-line="">
-      {t("basicsForm.timeZone", { zone: timeZone ? timeZoneLabel(timeZone) : t("basicsForm.notSet") })}
-      {canChange && (
-        <>
-          {" · "}
-          <Link to={careGroupUrls.groupSettings(groupId, "details")} className={LINK}>
-            {t("basicsForm.changeZone")}
-          </Link>
-        </>
-      )}
-    </p>
   );
 }

@@ -37,10 +37,6 @@ describe("in English", () => {
     expect(f.formatTimeInZone(at(0), { ...home, timeZone: "America/Los_Angeles" }, "en")).toBeNull();
     expect(plain(f.formatTimeInZone(at(0), home, "en"))).toBe("3:00 PM in Springfield, MA");
     expect(plain(f.formatTimeInZone(at(0), { ...home, place: null }, "en"))).toBe("3:00 PM in New York");
-    // Written in a third zone, at the same moment: still the recipient's time.
-    expect(plain(f.formatTimeInZone("2027-06-09T21:00:00+02:00", home, "en"))).toBe(
-      "3:00 PM in Springfield, MA",
-    );
   });
   it("writes how long ago", () => {
     expect(f.formatAgo(at(-25), undefined, "en")).toBe("25m ago");

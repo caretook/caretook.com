@@ -70,15 +70,22 @@ export const HOME_LIMITS = { city: 80, state: 40 } as const;
 
 const stateKey = (value: string) => value.trim().replace(/\s+/g, " ").toLowerCase();
 
-const zoneByStateKey = new Map(
-  US_STATES.flatMap(({ code, name, timeZone }) => [
-    [stateKey(code), timeZone],
-    [stateKey(name), timeZone],
+const stateByKey = new Map(
+  US_STATES.flatMap((usState) => [
+    [stateKey(usState.code), usState],
+    [stateKey(usState.name), usState],
   ]),
 );
 
 /** The main time zone of a US state or territory given by code or name; null for anything else. */
-export const guessTimeZone = (value: string): string | null => zoneByStateKey.get(stateKey(value)) ?? null;
+export const guessTimeZone = (value: string): string | null =>
+  stateByKey.get(stateKey(value))?.timeZone ?? null;
+
+/** Whether two texts name one state: a US state's code and name are the same, as is any case and spacing. */
+export const sameState = (a: string, b: string): boolean => {
+  const [keyA, keyB] = [stateKey(a), stateKey(b)];
+  return keyA === keyB || (stateByKey.has(keyA) && stateByKey.get(keyA) === stateByKey.get(keyB));
+};
 
 /** "City, State", either one alone when the other is blank, null when both are. */
 export const homePlace = (home: { city: string | null; state: string | null } | null): string | null =>
