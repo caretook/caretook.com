@@ -127,6 +127,10 @@ export function Menu({
   const [built, setBuilt] = useState(!deferred);
   const [open, setOpen] = useState(false);
   const [firstFocus, setFirstFocus] = useState<"first" | "last">();
+  // Each open gets a new panel. Reopened during its fade-out, React Aria would take the fading panel back
+  // as it is: its menu, already mounted, takes no focus, and the page outside it goes inert with focus
+  // still on the trigger (lost to the body, so Escape can't close it). A new key drops the fading panel.
+  const [opens, setOpens] = useState(0);
   const opening = useRef(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const entries = useMemo(() => (built ? normalizeMenu(items) : []), [built, items]);
@@ -184,8 +188,10 @@ export function Menu({
         isOpen={deferred ? open : undefined}
         onOpenChange={(isOpen) => {
           if (deferred) setOpen(isOpen);
-          if (isOpen) setExpanded(new Set());
-          else setFirstFocus(undefined);
+          if (isOpen) {
+            setExpanded(new Set());
+            setOpens((n) => n + 1);
+          } else setFirstFocus(undefined);
         }}
       >
         <Button
@@ -201,6 +207,7 @@ export function Menu({
           {children}
         </Button>
         <Popover
+          key={opens}
           placement={placement}
           // A prop, not a class: React Aria sets the max-height inline (less when there's less room).
           maxHeight={scrollable ? SCROLL_MAX_HEIGHT : undefined}
