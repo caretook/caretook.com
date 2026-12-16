@@ -296,9 +296,19 @@ describe("Condensed and Full (B-909)", () => {
       },
     });
     await expect.poll(layout).toBe("rows");
-    await userEvent.click(
-      await found(() => document.querySelector<HTMLElement>('main button[aria-label="View options"]')),
+    // View options ends the search row, right after Filter, as on the timeline (B-2431).
+    const filter = await found(() => document.querySelector<HTMLElement>("main [data-filter-button]"));
+    const viewOptions = await found(() =>
+      document.querySelector<HTMLElement>('main button[aria-label="View options"]'),
     );
+    const row = filter.parentElement!;
+    expect(row.contains(viewOptions)).toBe(true);
+    expect([...row.querySelectorAll('input[type="search"], button')]).toEqual([
+      row.querySelector('input[type="search"]'),
+      filter,
+      viewOptions,
+    ]);
+    await userEvent.click(viewOptions);
     const radios = await waitUntil(() => {
       const items = [...document.querySelectorAll<HTMLElement>("[role=menu] [role=menuitemradio]")];
       return items.length ? items : null;
