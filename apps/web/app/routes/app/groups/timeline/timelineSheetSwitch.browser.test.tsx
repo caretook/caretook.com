@@ -29,7 +29,7 @@ test.each(["Escape", "Close"])(
     // The exit's real 150 ms, so the tap lands inside it.
     realMotion();
     const device = await openTimeline({ role: "caretaker", fixtures: [...world(), FIRST, SECOND] });
-    (await found(editOf("First ache")))!.click();
+    (await found(editOf("First ache"))).click();
     await sheetFor("First ache");
 
     await userEvent.keyboard("{Escape}");
