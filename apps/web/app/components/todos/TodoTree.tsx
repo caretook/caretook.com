@@ -36,7 +36,10 @@ const RUN_MS = 700;
  * `MAX_TODO_DEPTH` offers none there either. A ticked parent's steps tick
  * one after another down the tree (`tickDelayMs`, B-2427). With `ticksLeave`
  * (a list of open todos) a done top row is on its way out: `data-ticked-out`,
- * which folds while its list is `data-todos-leaving` (`useTickHold`).
+ * which folds while its list is `data-todos-leaving` (`useTickHold`). A
+ * linked list (a provider's, medication's or entry's Todos) passes `link`,
+ * so a step added in it is linked there too, and may pass `action` (a row's
+ * own control, before its ⋯).
  */
 export function TodoTree({
   trees,
@@ -46,6 +49,7 @@ export function TodoTree({
   className = "",
   planner = false,
   ticksLeave = false,
+  label,
   ...row
 }: {
   trees: readonly TodoTreeNode<LocalTodo>[];
@@ -59,6 +63,8 @@ export function TodoTree({
   planner?: boolean;
   /** A list of open todos: a done top row folds away (`data-ticked-out`). */
   ticksLeave?: boolean;
+  /** The top level's accessible name ("Open todos"). */
+  label?: string;
 } & RowProps) {
   const delays = tickDelays(trees);
   const level = (
@@ -86,7 +92,14 @@ export function TodoTree({
           subtaskAncestors={adds && nodeLook === "list" ? chain : undefined}
           addSubtask={
             adds && nodeLook !== "list" ? (
-              <TodoQuickAdd parent={node.todo} ancestors={chain} form="compact" inline className="mt-1" />
+              <TodoQuickAdd
+                parent={node.todo}
+                ancestors={chain}
+                link={row.link}
+                form="compact"
+                inline
+                className="mt-1"
+              />
             ) : undefined
           }
           planner={planner && top && !node.context}
@@ -104,7 +117,7 @@ export function TodoTree({
     });
 
   return (
-    <ul className={className} data-todo-tree="" data-todo-level={ancestors.length + 1}>
+    <ul className={className} aria-label={label} data-todo-tree="" data-todo-level={ancestors.length + 1}>
       {level(trees, ancestors, true)}
     </ul>
   );
