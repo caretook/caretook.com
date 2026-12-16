@@ -2,27 +2,33 @@ import type { DeviceRoute, RouteModule } from "../../../../../test/device";
 
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { Outlet, ScrollRestoration } from "react-router";
+import { Outlet, ScrollRestoration, useNavigate } from "react-router";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
+import { PAGE_SIZE } from "~/lib/core/paging";
 import * as newTodo from "../todos/new/route";
 import * as newSheet from "./new/route";
 import * as timeline from "./route";
 import * as timelineWithBox from "./timelineWithBox";
-import { chooseEasyMode, TIMELINE_URL, world } from "./timelineWorld";
+import { button, chooseEasyMode, frames, rows, TIMELINE_URL, world } from "./timelineWorld";
 
 // A page opened from a scrolled timeline starts at its top, as the app's
 // `ScrollRestoration` (root.tsx) leaves it: the new-note page from Easy
 // mode's note tile, and the to-dos page under the add-todo sheet from quick
-// entry's Edit. A sheet over the timeline keeps the timeline where it was.
+// entry's Edit. A sheet over the timeline keeps the timeline where it was,
+// and Back to the timeline puts back the row that was at the screen's top.
 
-/** A page taller than the screen, so a scroll carried over from the timeline would show. */
+/** A page taller than the screen, so a scroll carried over from the timeline would show; with a Back (history -1). */
 const tall = (name: string) =>
   function Tall() {
+    const navigate = useNavigate();
     return (
       <main style={{ minHeight: 4000 }}>
         <h1>{name}</h1>
+        <button type="button" onClick={() => void navigate(-1)}>
+          Go back
+        </button>
         <Outlet />
       </main>
     );
@@ -132,5 +138,38 @@ describe("a page opened from a scrolled timeline", () => {
     expect(device.location()).toMatch(/\/timeline\/new\/vital/);
     // Less the card Edit took away above (the browser's scroll anchoring keeps the rows still), not back at the top.
     expect(scrollY).toBeGreaterThan(200);
+  });
+
+  test("Back from an entry's page puts the row that was at the screen's top there again, as the rows above settle (B-2457)", async () => {
+    const device = await renderWithDevice({
+      route: routes(timeline),
+      url: TIMELINE_URL,
+      fixtures: world(120),
+    });
+    await waitUntil(() => {
+      if (rows().length >= 3 * PAGE_SIZE) return true;
+      window.scrollTo(0, document.documentElement.scrollHeight);
+      return false;
+    }, "three pages");
+    await device.settle();
+    // A row two pages down, a little below the screen's top.
+    rows()[2 * PAGE_SIZE]!.scrollIntoView({ block: "start" });
+    window.scrollBy(0, -30);
+    await frames();
+    const top = rows().find((li) => li.getBoundingClientRect().bottom > 0)!;
+    const text = top.textContent;
+    const was = top.getBoundingClientRect().top;
+    const note = rows()
+      .slice(2 * PAGE_SIZE)
+      .find((li) => li.querySelector('a[aria-label^="Open "]'))!;
+    note.querySelector<HTMLElement>('a[aria-label^="Open "]')!.click();
+    await expect.element(page.getByRole("heading", { name: "Entry page" })).toBeVisible();
+
+    await userEvent.click(await found(() => button("Go back")));
+    await waitUntil(() => rows().length > 0, "the timeline");
+    await device.settle();
+    await frames(4);
+    const again = rows().find((li) => li.textContent === text)!;
+    expect(Math.abs(again.getBoundingClientRect().top - was)).toBeLessThan(3);
   });
 });
