@@ -64,14 +64,15 @@ const noteIndexOf = (slot: string) => {
   return index < 0 ? null : index;
 };
 
+/** A sample the seed passes over: one it couldn't fetch, or whose bytes aren't the listed ones. */
 const skipped = (reason: string) => Object.assign(new Error(reason), { skip: true });
-const reasonOf = (error: unknown) =>
-  error instanceof Error && "skip" in error ? error.message : `failed: ${String(error)}`;
+const isSkip = (error: unknown): error is Error => error instanceof Error && "skip" in error;
 
 /**
  * Seeds the sample files into the first seeded group; returns the rows added and the files stored.
- * With no manifest entries, no file store or a file it can't fetch or match, it seeds the rest and
- * says so in one line.
+ * With no manifest entries, no file store, a file it can't fetch or match or one whose adder (a
+ * seeded member since removed) may give it no audience, it seeds the rest and says so in one line. Anything else (a manifest entry that fits no seeded note or profile, the
+ * database, the file store refusing or failing) fails the seed.
  */
 export const seed = async (options: SampleDocumentOptions = {}) => {
   const samples = options.samples ?? SAMPLE_FILES;
@@ -125,8 +126,9 @@ export const seed = async (options: SampleDocumentOptions = {}) => {
   }
   const groupKeyBytes = bytesOf(groupKey);
 
+  // A key already holding these many bytes is kept; a missing or cut-short one is (re)written.
   const put = async (key: string, bytes: Uint8Array, type: string) => {
-    if ((await store.head(key)) !== null) return false;
+    if ((await store.head(key)) === bytes.byteLength) return false;
     const local = asLocalFileStore(store);
     if (local) {
       await writeLocal(local.dir, key, bytes);
@@ -134,7 +136,7 @@ export const seed = async (options: SampleDocumentOptions = {}) => {
     }
     const link = await store.uploadUrl(key, { type, bytes: bytes.byteLength, expiresIn: 600 });
     const response = await fetch(link.url, { method: "PUT", headers: link.headers, body: bytes });
-    if (!response.ok) throw skipped(`the file store refused it (${response.status})`);
+    if (!response.ok) throw new Error(`The file store refused ${key} (HTTP ${response.status})`);
     return true;
   };
 
@@ -143,34 +145,35 @@ export const seed = async (options: SampleDocumentOptions = {}) => {
   const skips: string[] = [];
   for (const sample of samples) {
     try {
-      if (!isStoredKind(sample.kind)) throw skipped(`no kind ${sample.kind}`);
+      if (!isStoredKind(sample.kind)) throw new Error(`no kind ${sample.kind}`);
       const kind = sample.kind;
       let owner: string | null;
       let entry: string | null = null;
       if (kind === "entry") {
         const index = noteIndexOf(sample.slot);
-        if (index === null) throw skipped(`no note for ${sample.slot}`);
+        if (index === null) throw new Error(`no note for ${sample.slot}`);
         entry = entryId(index);
         owner = userId.get(SEED_ENTRIES[index]?.author ?? "") ?? null;
       } else if (PROFILE_SLOT.test(sample.slot)) {
         owner = userId.get(PROFILE_AUTHOR) ?? null;
       } else {
-        throw skipped(`no slot ${sample.slot}`);
+        throw new Error(`no slot ${sample.slot}`);
       }
       const audience = defaultAudienceFor(kind, group, owner ? roleOf.get(owner) : null);
       if (!audience) throw skipped("its adder may give it no audience");
 
-      let response: Fetched;
+      let bytes: Uint8Array<ArrayBuffer>;
       try {
-        response = await fetchFile(sample.url);
+        const response = await fetchFile(sample.url);
+        if (!response.ok) throw skipped(`not fetched (HTTP ${response.status})`);
+        bytes = bytesOf(new Uint8Array(await response.arrayBuffer()));
       } catch (error) {
+        if (isSkip(error)) throw error;
         const cause =
           error instanceof Error && error.cause instanceof Error ? `: ${error.cause.message}` : "";
         const message = error instanceof Error ? error.message : String(error);
         throw skipped(`not fetched (${message}${cause})`);
       }
-      if (!response.ok) throw skipped(`not fetched (HTTP ${response.status})`);
-      const bytes = bytesOf(new Uint8Array(await response.arrayBuffer()));
       if (bytes.byteLength === 0 || bytes.byteLength > MAX_FILE_BYTES) throw skipped("wrong size");
       if (createHash("sha256").update(bytes).digest("hex") !== sample.sha256.toLowerCase())
         throw skipped("hash differs");
@@ -213,7 +216,8 @@ export const seed = async (options: SampleDocumentOptions = {}) => {
         .returning({ id: recipientDocumentSchema.id });
       added += inserted.length;
     } catch (error) {
-      skips.push(`${sample.name}: ${reasonOf(error)}`);
+      if (!isSkip(error)) throw new Error(`Seeding sample file ${sample.name} failed`, { cause: error });
+      skips.push(`${sample.name}: ${error.message}`);
     }
   }
   if (skips.length) console.log(`Skipped ${skips.length} sample file(s): ${skips.join("; ")}`);
