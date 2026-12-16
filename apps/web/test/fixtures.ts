@@ -291,12 +291,12 @@ const vital = ({
 }: EntryValues & { readings?: VitalReading[] } = {}) =>
   row("timelineEntries", entryBase("vital", { details: pgJson({ readings }), ...v }));
 
-/** What was eaten or drunk: a food by default (`details` as the nutrition spec stores it). */
+/** What was eaten or drunk (`food`, as the nutrition spec stores it): half a food by default. */
 const nutrition = ({
-  details = { item: "food", portion: "half" },
+  food = { item: "food", portion: "half" },
   ...v
-}: EntryValues & { details?: NutritionDetails } = {}) =>
-  row("timelineEntries", entryBase("nutrition", { details: pgJson(details), ...v }));
+}: EntryValues & { food?: NutritionDetails } = {}) =>
+  row("timelineEntries", entryBase("nutrition", { details: pgJson(food), ...v }));
 
 const dose = ({
   medicationId,

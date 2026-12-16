@@ -33,11 +33,12 @@ describe("entrySummary: a nutrition row", () => {
       heading: "Lunch",
       readings: [nutritionLine(food, DEFAULT_UNITS)],
     });
-    const drink = { kind: "nutrition", title: null, body: null, details: { item: "drink", volume: 240 } };
+    const water = { item: "drink", volume: 240 } as const;
+    const drink = { kind: "nutrition", title: null, body: null, details: water };
     const summary = entrySummary(drink as never, DEFAULT_UNITS);
     expect(summary.heading).toBe(nutritionTitle(drink));
     expect(summary.heading).toBeTruthy();
-    expect(summary.readings).toEqual([nutritionLine(drink.details as never, DEFAULT_UNITS)]);
+    expect(summary.readings).toEqual([nutritionLine(water, DEFAULT_UNITS)]);
   });
 });
 
