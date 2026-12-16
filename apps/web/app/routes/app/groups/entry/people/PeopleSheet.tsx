@@ -1,6 +1,5 @@
 import type { Someone } from "./peopleList";
 import type { NeedsEntry } from "./useRolesNeeded";
-import type { PendingProviders } from "./useSheetRemovals";
 
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -18,8 +17,6 @@ import { focusRow, hasRow } from "./sheetFocus";
 type PeopleSheetProps = {
   /** A repeating event's visit has its series: Roles needed asks which visits. */
   entry: NeedsEntry;
-  /** A draft's providers, listed as linked until it's saved (then they are). */
-  pending: PendingProviders;
   /** Saves a draft; resolves true once the entry is stored. */
   ensureStored: () => Promise<boolean>;
   /** It has the Roles needed tab (an event still to come); without it, there are no tabs. */
@@ -36,7 +33,7 @@ type Step = { show: "list" } | { show: "roles"; who: Someone };
 const LIST: Step = { show: "list" };
 
 /**
- * Everyone on a note or event, providers and people, in one sheet. Writers
+ * The caretakers on a note or event, and their roles, in one sheet. Writers
  * only: it closes when the role that lets one write is lost, and the role back
  * doesn't open it again. Each change saves as it's made, and opening it on a
  * draft stores nothing.
@@ -52,15 +49,7 @@ export function PeopleSheet({ isOpen, ...props }: PeopleSheetProps & { isOpen: b
   return isOpen && canWrite ? <OpenSheet {...props} /> : null;
 }
 
-function OpenSheet({
-  entry,
-  pending,
-  ensureStored,
-  needs = false,
-  tab,
-  onClose,
-  onUndoRefused,
-}: PeopleSheetProps) {
+function OpenSheet({ entry, ensureStored, needs = false, tab, onClose, onUndoRefused }: PeopleSheetProps) {
   const t = useText(entryMembersText);
   const people = useEntryPeople(entry, needs);
   const { members, roles } = people;
@@ -101,8 +90,6 @@ function OpenSheet({
     <PeopleTab
       entry={entry}
       people={people}
-      pending={pending}
-      ensureStored={ensureStored}
       onRoles={(someone) => setStep({ show: "roles", who: someone })}
       onUndoRefused={onUndoRefused}
     />

@@ -103,15 +103,14 @@ export default {
     },
     sheet: {
       list: {
-        title: "Personas",
+        title: "Cuidadores",
         label: "Quiénes participan",
         provider: "Profesional de salud",
         remove: "Quitar a {{name}}",
         confirmTitle: "¿Quitar a “{{name}}”?",
       },
       search: {
-        label: "Agrega un miembro, profesional o nombre",
-        providers: "Profesionales de salud",
+        label: "Agrega un miembro o un nombre",
         newProvider: "Nuevo profesional de salud",
         addProvider: "Agregar “{{name}}” como profesional de salud",
         noMatch: "Nadie coincide",
