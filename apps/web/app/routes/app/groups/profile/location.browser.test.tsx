@@ -50,17 +50,19 @@ describe("the Location sheet", () => {
       .toEqual({ groupId: TEST_GROUP.id, city: null, state: null, timeZone: TEST_TIME_ZONE });
   });
 
-  test("a zone picked by hand after the guess is the one kept and saved", async () => {
+  test("a zone picked by hand after the guess is kept when the state is respelled, and saved", async () => {
     const device = await openProfile({ url: sheetUrl("location") });
     await userEvent.fill(state(), "TN");
     await expect.element(zone()).toHaveValue("America/Chicago");
     await userEvent.selectOptions(zone(), "America/New_York");
     await userEvent.fill(city(), "Springfield");
+    await userEvent.fill(state(), "Tennessee");
+    await expect.element(state()).toHaveValue("Tennessee");
     await expect.element(zone()).toHaveValue("America/New_York");
     await save();
     await expect.poll(device.location).toBe(PROFILE_URL);
     expect(saves(device)).toEqual([
-      { groupId: TEST_GROUP.id, city: "Springfield", state: "TN", timeZone: "America/New_York" },
+      { groupId: TEST_GROUP.id, city: "Springfield", state: "Tennessee", timeZone: "America/New_York" },
     ]);
   });
 

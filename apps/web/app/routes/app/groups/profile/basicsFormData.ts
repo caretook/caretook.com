@@ -17,7 +17,6 @@ export const BASICS_FIELDS = [
   "name",
   "preferredName",
   "dateOfBirth",
-  "place",
   "codeStatus",
   "bloodType",
   "primaryLanguage",
@@ -64,7 +63,7 @@ const routineSent = (values: BasicsValues): Partial<Record<RoutineFieldId, strin
 
 /**
  * A submitted Basics form. Every field is sent: an empty preferred name,
- * birthday, place, basic, note or routine field clears it; an empty name, a date that isn't one,
+ * birthday, basic, note or routine field clears it; an empty name, a date that isn't one,
  * an unknown code status or blood type, or text over its limit is an error
  * on that field.
  */
@@ -73,7 +72,6 @@ export const parseBasics = (values: BasicsValues): ParsedBasics => {
     name: values.name,
     preferredName: orNull(values.preferredName),
     dateOfBirth: orNull(values.dateOfBirth),
-    place: orNull(values.place),
     codeStatus: orNull(values.codeStatus),
     bloodType: orNull(values.bloodType),
     primaryLanguage: orNull(values.primaryLanguage),
@@ -98,7 +96,6 @@ export const parseBasics = (values: BasicsValues): ParsedBasics => {
       name: d.name ?? "",
       preferredName: d.preferredName ?? null,
       dateOfBirth: d.dateOfBirth ?? null,
-      place: d.place ?? null,
       codeStatus: d.codeStatus ?? null,
       bloodType: d.bloodType ?? null,
       primaryLanguage: d.primaryLanguage ?? null,
@@ -125,8 +122,8 @@ export const basicsValues = (form: FormData): BasicsValues => {
   ) as BasicsValues;
 };
 
-/** The hidden field holding a routine field's value as the form opened with it. */
-export const openedField = (field: RoutineFieldId) => `opened.${field}`;
+/** The hidden field holding a field's value as the form opened with it. */
+export const openedField = (field: string) => `opened.${field}`;
 
 /**
  * The daily routine as the form opened with it, from its hidden fields, or

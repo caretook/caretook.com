@@ -3,7 +3,7 @@ import type { ActionResult, FieldIssue } from "~/lib/core/api";
 import type { ProfileSaved } from "~/lib/profiles/profileSave";
 import type { RecipientLocation } from "~/lib/profiles/recipientHome.sync";
 
-import { canEditRecipient, guessTimeZone, HOME_LIMITS } from "@caretook/data/domain";
+import { canEditRecipient, guessTimeZone, HOME_LIMITS, sameState } from "@caretook/data/domain";
 import { groupSettings, profilePages } from "@caretook/data/i18n";
 import { optionalTextZSchema } from "@caretook/data/schema";
 import { useEffect, useRef, useState } from "react";
@@ -21,6 +21,7 @@ import { useText } from "~/lib/i18n/useText";
 import { failedProfileSave } from "~/lib/profiles/profileSave";
 import { toRecipientLocation, waitForRecipientLocation } from "~/lib/profiles/recipientHome.sync";
 import { parseRecipientTimeZone, timeZoneLabel, timeZoneOptions } from "../../settings/groupSettings";
+import { openedField } from "../basicsFormData";
 import { useCloseProfileSheet } from "../profileSheet";
 import { recordProfileEdit } from "../profileUndo";
 import { SheetButtons } from "../SheetButtons";
@@ -36,8 +37,6 @@ type LocationChange = { city?: string | null; state?: string | null; timeZone?: 
 
 const PLACE_FIELDS = ["city", "state"] as const;
 const FIELDS = [...PLACE_FIELDS, "timeZone"] as const;
-/** The hidden field holding a field's value as the form opened with it. */
-const openedField = (field: keyof RecipientLocation) => `opened.${field}`;
 
 /** The submitted form's changes from what it opened with, or an error on each field that's wrong. */
 const parseLocation = (
@@ -58,7 +57,7 @@ const parseLocation = (
   if (issues.length) return { ok: false, error: t("errors.check"), issues };
   // A field another member changed while the sheet was open, and this writer left alone, isn't sent back over theirs.
   const changed = Object.entries(data).filter(
-    ([field, value]) => !sameValue(value, formString(form, openedField(field as keyof RecipientLocation))),
+    ([field, value]) => !sameValue(value, formString(form, openedField(field))),
   );
   return { ok: true, data: Object.fromEntries(changed) };
 };
@@ -124,8 +123,6 @@ export default function LocationSheet({ loaderData, params }: Route.ComponentPro
   );
 }
 
-const sameState = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
-
 /**
  * City, State and the time zone. A US state fills in its main zone; the zone
  * stays a choice. A save closes the sheet, and an error shows on its field,
@@ -141,8 +138,9 @@ function LocationForm({ location, onClose }: { location: RecipientLocation; onCl
   // As the form opened, kept as the copy changes underneath, so a save sends only what was edited.
   const [opened] = useState(location);
   const [state, setState] = useState(opened.state ?? "");
-  // The zone last chosen (as saved, or by hand) and the state it was chosen for. It holds for that state and for
-  // any that names no zone, so a name whose first letters are another state's code ("Alberta") leaves it be.
+  // The zone last chosen (as saved, or by hand) and the state it was chosen for. It holds for that state, however
+  // it is spelled, and for any that names no zone, so a name whose first letters are another state's code
+  // ("Alberta") leaves it be.
   const [chosen, setChosen] = useState({ zone: opened.timeZone ?? "", state });
   const zone = sameState(state, chosen.state) ? chosen.zone : (guessTimeZone(state) ?? chosen.zone);
 

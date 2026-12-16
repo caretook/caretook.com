@@ -36,7 +36,6 @@ const { roles, sheet } = words.text;
 const fill = (text: string, values: Record<string, string>) =>
   Object.entries(values).reduce((s, [key, value]) => s.replaceAll(`{{${key}}}`, value), text);
 const stored = () => Promise.resolve(true);
-const NO_PENDING = { ids: [], onDrop: () => {}, onRestore: () => Promise.resolve({ ok: true } as const) };
 
 /** The sheet and what opens it. */
 function SheetPage() {
@@ -47,13 +46,7 @@ function SheetPage() {
       <button type="button" data-open="" onClick={() => setOpen(true)}>
         {sheet.list.title}
       </button>
-      <PeopleSheet
-        isOpen={isOpen}
-        onClose={onClose}
-        entry={EVENT}
-        ensureStored={stored}
-        pending={NO_PENDING}
-      />
+      <PeopleSheet isOpen={isOpen} onClose={onClose} entry={EVENT} ensureStored={stored} />
     </main>
   );
 }

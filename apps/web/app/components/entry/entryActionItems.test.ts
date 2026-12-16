@@ -83,10 +83,15 @@ describe("entryActionItems", () => {
         canDelete: false,
       }),
     ).toEqual(["manageProviders", "manageCaretakers"]);
-    for (const kind of ["symptom", "vital", "dose", "medicationChange"] as const)
-      expect(
-        entryActionItems(kind, { canEdit: true, canManageProviders: true, canManageCaretakers: true }),
-      ).not.toContain("manageProviders");
+    for (const kind of ["symptom", "vital", "dose", "medicationChange"] as const) {
+      const items = entryActionItems(kind, {
+        canEdit: true,
+        canManageProviders: true,
+        canManageCaretakers: true,
+      });
+      expect(items).not.toContain("manageProviders");
+      expect(items).not.toContain("manageCaretakers");
+    }
   });
 
   it("gives notes and events Print before Delete, and other kinds none", () => {

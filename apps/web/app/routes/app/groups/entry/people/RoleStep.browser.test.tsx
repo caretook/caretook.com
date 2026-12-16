@@ -33,7 +33,6 @@ const fill = (text: string, values: Record<string, string>) =>
 
 type Saving = { ensureStored?: () => Promise<boolean> };
 const stored = () => Promise.resolve(true);
-const NO_PENDING = { ids: [], onDrop: () => {}, onRestore: () => Promise.resolve({ ok: true } as const) };
 
 /** The sheet and what opens it. */
 function SheetPage({
@@ -54,7 +53,6 @@ function SheetPage({
         entry={entry}
         needs={needs}
         ensureStored={ensureStored}
-        pending={NO_PENDING}
       />
     </main>
   );
