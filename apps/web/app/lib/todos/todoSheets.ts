@@ -57,6 +57,20 @@ export const listSearch = (search: string) => {
   return text ? `?${text}` : "";
 };
 
+/**
+ * The list a new todo's sheet returns to: the list's own search, less a
+ * status that hides open todos (`?status=done`), so the todo just added is
+ * in view. The other filters stay; one can still hide it, as it would on any
+ * list. Chosen over a note on the Done list ("added; show it"): one
+ * navigation, no new control.
+ */
+export const addedListSearch = (search: string) => {
+  const params = new URLSearchParams(listSearch(search));
+  if (params.get(STATUS_PARAM) === "done") params.delete(STATUS_PARAM);
+  const text = params.toString();
+  return text ? `?${text}` : "";
+};
+
 /** Whether a navigation only opened or closed a sheet over the list (its loader needn't run). */
 export const onlyTodoSheetChanged = (groupId: string, current: URL, next: URL) => {
   const base = appUrls.todos(groupId);

@@ -606,6 +606,18 @@ describe("the todo sheets", () => {
     expect(row).toEqual({ assignee_id: SAM_ID, due_time: null });
   });
 
+  test("a todo added on the list filtered to Done comes back to a list that shows it, keeping the other filters", async () => {
+    const device = await open("owner", `${LIST}?who=everyone&status=done`);
+    await expect.poll(() => titles("done")).toEqual(["Book the eye exam"]);
+    await addTodo();
+    const dialog = page.getByRole("dialog", { name: "Add a todo" });
+    await userEvent.fill(dialog.getByRole("textbox", { name: "Todo" }), "Water the plants");
+    await userEvent.click(dialog.getByRole("button", { name: "Add todo" }));
+
+    await expect.poll(() => device.location()).toBe(`${LIST}?who=everyone`);
+    await expect.poll(() => titles("undated")).toContain("Water the plants");
+  });
+
   test("guards: a viewer's add sheet and a missing todo's edit sheet go to the list", async () => {
     const viewer = await open("viewer", `${LIST}/new?who=mine`);
     await expect.poll(() => viewer.location()).toBe(`${LIST}?who=mine`);
