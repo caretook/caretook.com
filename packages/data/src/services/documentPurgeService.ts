@@ -21,7 +21,9 @@ import { logError } from "../logging";
 // removed only after that commits, each one's queue row with it. An object
 // that fails to go is logged by its storage key and stays queued, so a later
 // run tries it again (a stray object is unreadable without its row's wrapped
-// key; a lost one is worse). A queued object goes before its row.
+// key; a lost one is worse). A queued object goes before its row. An object
+// a document row still names, as its file or preview (another group's copy
+// sharing the stored bytes), stays in the store; only its queue row goes.
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** How long a removed file, or a deleted entry's file, is kept before the purge. */
@@ -122,22 +124,52 @@ export const queueRemoval = async (tx: Tx, keys: (string | null)[]) => {
   return isError(res) ? res : null;
 };
 
+/** Which of `keys` a document row, removed or not, still names as its file or preview. */
+const stillNamed = async (keys: string[]): Promise<Set<string> | AppError> => {
+  if (keys.length === 0) return new Set();
+  const rows = await dbMayFail(
+    () =>
+      getDb()
+        .select({ fileKey: d.fileKey, previewKey: d.previewKey })
+        .from(d)
+        .where(or(inArray(d.fileKey, keys), inArray(d.previewKey, keys))),
+    "baseModel:list",
+    { schemaName: "recipientDocumentSchema" },
+  );
+  if (isError(rows)) return rows;
+  const asked = new Set(keys);
+  return new Set(
+    rows
+      .flatMap((row) => [row.fileKey, row.previewKey])
+      .filter((key): key is string => key !== null && asked.has(key)),
+  );
+};
+
+const unqueue = (key: string) =>
+  dbMayFail(() => getDb().delete(q).where(eq(q.storageKey, key)), "baseModel:remove", {
+    schemaName: "storedFileRemovalSchema",
+  });
+
 /**
  * Remove queued objects now, once the delete that queued them has committed,
- * and each one's queue row after it. One that fails, or whose queue row
- * can't go, stays queued for a later run. Returns how many objects failed.
+ * and each one's queue row after it; one a document row still names stays in
+ * the store, its queue row gone. One that fails, or whose queue row can't
+ * go, stays queued for a later run. Returns how many objects failed.
  */
 export const removeQueued = async (store: FileStore, keys: (string | null)[]) => {
+  const present = keys.filter((key) => key !== null);
+  const named = await stillNamed(present);
+  if (isError(named)) {
+    logError("documents: queued objects stayed, their document rows unread", named);
+    return present.length;
+  }
   let failed = 0;
-  for (const key of keys) {
-    if (key === null) continue;
-    if (!(await removeObject(store, key))) {
+  for (const key of present) {
+    if (!named.has(key) && !(await removeObject(store, key))) {
       failed++;
       continue;
     }
-    const gone = await dbMayFail(() => getDb().delete(q).where(eq(q.storageKey, key)), "baseModel:remove", {
-      schemaName: "storedFileRemovalSchema",
-    });
+    const gone = await unqueue(key);
     if (isError(gone)) logError("documents: a removed object's queue row stayed", gone, { recordId: key });
   }
   return failed;
@@ -185,9 +217,10 @@ const purgeRule = async (
 };
 
 /**
- * Remove the queued objects of deleted groups, oldest first, within `limits`.
- * Each object's row goes right after it, so a run cut short keeps its
- * progress; one that fails keeps its row, and the run goes on past it.
+ * Remove the queued objects of deleted groups, oldest first, within `limits`,
+ * keeping those a document row still names. Each object's row goes right
+ * after it, so a run cut short keeps its progress; one that fails keeps its
+ * row, and the run goes on past it.
  */
 const purgeQueued = async (
   now: number,
@@ -217,20 +250,17 @@ const purgeQueued = async (
       { schemaName: "storedFileRemovalSchema" },
     );
     if (isError(picked)) return { rows, failed, error: picked };
+    const named = await stillNamed(picked.map((row) => row.storageKey));
+    if (isError(named)) return { rows, failed, error: named };
     for (const { storageKey } of picked) {
-      if (!(await removeObject(store, storageKey))) {
+      const shared = named.has(storageKey);
+      if (!shared && !(await removeObject(store, storageKey))) {
         failed++;
         continue;
       }
-      const gone = await dbMayFail(
-        () => getDb().delete(q).where(eq(q.storageKey, storageKey)),
-        "baseModel:remove",
-        {
-          schemaName: "storedFileRemovalSchema",
-        },
-      );
+      const gone = await unqueue(storageKey);
       if (isError(gone)) return { rows, failed, error: gone };
-      rows++;
+      if (!shared) rows++;
     }
     last = picked.at(-1);
     if (picked.length < batchSize) break;
