@@ -9,3 +9,6 @@ export type DeployedEnv = (typeof DEPLOYED_ENVS)[number];
 /** Whether `appEnv` (trimmed) names a deployed environment. */
 export const isDeployedEnv = (appEnv: string | undefined): appEnv is DeployedEnv =>
   (DEPLOYED_ENVS as readonly string[]).includes(appEnv?.trim() ?? "");
+
+/** Whether `appEnv` (trimmed) names the demo, where invites, uploads and outside connections are locked. */
+export const isDemoEnv = (appEnv: string | undefined) => appEnv?.trim() === "demo";
