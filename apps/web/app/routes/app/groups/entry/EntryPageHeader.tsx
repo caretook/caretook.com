@@ -35,6 +35,7 @@ import { EntryTimeChip } from "./EntryTimeChip";
 import { EntryTitleRegion } from "./EntryTitleRegion";
 import { PeriodSuggestionChip } from "./PeriodSuggestionChip";
 import { ShareButton } from "./ShareButton";
+import { PlaceFillProvider } from "./usePlaceFill";
 
 /** Re-check every minute whether the event has ended. */
 const TICK_MS = 60_000;
@@ -239,7 +240,7 @@ export function EntryPageHeader({
         }
         sections={
           !deleted && (
-            <>
+            <PlaceFillProvider groupId={groupId} entryId={entry.id}>
               {providersSheet.element}
               {peopleSheet.element}
               <EntryProvidersSection
@@ -253,7 +254,7 @@ export function EntryPageHeader({
               {stored && canHaveNoteDocument(entry.kind) && (
                 <EntryFiles entryId={entry.id} canAdd={live.canWriteText} />
               )}
-            </>
+            </PlaceFillProvider>
           )
         }
         suggestion={
