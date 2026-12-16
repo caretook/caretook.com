@@ -11,6 +11,7 @@ import {
   userModel,
   withTransaction,
 } from "@caretook/data";
+import { isDemoEnv } from "@caretook/data/deployedEnvs";
 import { getAuth } from "./auth";
 import { getAuthConfig } from "./config";
 import { accountForInbox, inputRefusal, isInboxTaken, signUpRefusal } from "./tickets";
@@ -42,8 +43,6 @@ export type StartDemoOptions = {
 
 /** Where the confirmation link signs the visitor in to. */
 const DEMO_HOME = "/app";
-
-const isDemo = (env: { APP_ENV?: string }) => env.APP_ENV?.trim() === "demo";
 
 /**
  * The headers the senders read the email's language from (emails.ts's
@@ -100,7 +99,7 @@ export const startDemo = async (
   { email, clientIp, language }: StartDemoInput,
   { limits, env = process.env, onAccepted }: StartDemoOptions = {},
 ): Promise<{ email: string } | AppError> => {
-  if (!isDemo(env)) return newError({ code: "demo:off" });
+  if (!isDemoEnv(env.APP_ENV)) return newError({ code: "demo:off" });
   const address = normalizeInviteEmail(email);
   const invalid = inputRefusal(nameOf(address), address);
   if (invalid) return invalid;

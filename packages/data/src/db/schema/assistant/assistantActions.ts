@@ -1,4 +1,5 @@
 import type { NoteMention } from "../../../domain/live-notes/noteYjs";
+import type { NutritionDetails } from "../timeline/nutrition";
 
 import { z } from "zod";
 import {
@@ -61,6 +62,12 @@ export const logNutritionActionZSchema = z.discriminatedUnion("item", [
   z.strictObject({ ...nutritionAction, ...foodDetailsZSchema.shape }),
   z.strictObject({ ...nutritionAction, ...drinkDetailsZSchema.shape }),
 ]);
+
+/** The entry's details for one food or drink. */
+export const nutritionDetailsOf = (action: z.infer<typeof logNutritionActionZSchema>): NutritionDetails =>
+  action.item === "food"
+    ? { item: action.item, portion: action.portion, energy: action.energy ?? null }
+    : { item: action.item, volume: action.volume };
 
 /** One medication given, skipped or refused. */
 export const logDoseActionZSchema = z.strictObject({
