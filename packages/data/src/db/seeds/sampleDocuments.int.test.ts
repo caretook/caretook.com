@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readdir, rm, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -132,6 +132,25 @@ describe("sample documents seed", () => {
   it("seeds nothing from an empty manifest, and does not fail", async () => {
     expect(await seed({ samples: [], fetch: stubFetch })).toEqual({ added: 0, stored: 0 });
     expect(await rows()).toEqual([]);
+  });
+
+  it("rewrites a stored file cut short", async () => {
+    await seed({ samples: [SAMPLES[1]!], fetch: stubFetch });
+    const [row] = await rows();
+    const local = asLocalFileStore(fileStore())!;
+    await truncate(join(local.dir, row!.fileKey), 3);
+    expect(await seed({ samples: [SAMPLES[1]!], fetch: stubFetch })).toEqual({ added: 0, stored: 1 });
+    expect((await readLocal(local.dir, row!.fileKey))?.byteLength).toBe(row!.fileBytes);
+  });
+
+  it("fails when the file store fails, rather than skipping the file", async () => {
+    // A store folder that is a file: every read and write of the store errors.
+    const notADir = join(await mkdtemp(join(tmpdir(), "caretook-not-a-store-")), "file");
+    await writeFile(notADir, "");
+    await expect(
+      seed({ samples: SAMPLES, fetch: stubFetch, env: { ...process.env, FILES_DIR: notADir } }),
+    ).rejects.toThrow();
+    await rm(dirname(notADir), { recursive: true, force: true });
   });
 
   it("skips a file that can't be fetched", async () => {

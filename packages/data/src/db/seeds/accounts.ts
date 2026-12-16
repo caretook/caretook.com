@@ -54,6 +54,26 @@ export const seed = async () => {
     .onConflictDoNothing({ target: [accountSchema.providerId, accountSchema.accountId] });
 };
 
+/** What Better Auth's `verifyPassword` throws for a stored hash it can't read (no `salt:key`). */
+const UNREADABLE_HASH = "Invalid password hash";
+
+/**
+ * Whether `stored` is a hash of `password`. A hash Better Auth can't read isn't current (the
+ * rotation gives it the new one); any other error is thrown.
+ */
+export const isCurrentHash = async (
+  stored: string,
+  password: string,
+  verify: typeof verifyPassword = verifyPassword,
+) => {
+  try {
+    return await verify({ hash: stored, password });
+  } catch (error) {
+    if (error instanceof Error && error.message === UNREADABLE_HASH) return false;
+    throw error;
+  }
+};
+
 /** Every seeded account's address is here (the seeds are fictional). */
 export const SEEDED_DOMAIN = "@example.com";
 
@@ -75,7 +95,7 @@ export const rotateStagingPasswords = async ({
 
   const db = getDb();
   const accounts = await db
-    .select({ id: accountSchema.id, password: accountSchema.password })
+    .select({ id: accountSchema.id, userId: accountSchema.userId, password: accountSchema.password })
     .from(accountSchema)
     .innerJoin(userSchema, eq(userSchema.id, accountSchema.userId))
     .where(
@@ -90,9 +110,7 @@ export const rotateStagingPasswords = async ({
   const current = new Map<string, Promise<boolean>>();
   const isCurrent = (stored: string) => {
     let ok = current.get(stored);
-    // A hash Better Auth can't read ("Invalid password hash") isn't current: it gets the new one
-    // rather than failing the whole seed.
-    if (!ok) current.set(stored, (ok = verifyPassword({ hash: stored, password }).catch(() => false)));
+    if (!ok) current.set(stored, (ok = isCurrentHash(stored, password)));
     return ok;
   };
   let hash: string | undefined;
@@ -104,6 +122,7 @@ export const rotateStagingPasswords = async ({
       .update(accountSchema)
       .set({ password: hash, updatedAt: new Date() })
       .where(eq(accountSchema.id, account.id));
+    console.log(`Rotated the seed password of account ${account.id} (user ${account.userId})`);
     updated++;
   }
   return { updated };
