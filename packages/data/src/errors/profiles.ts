@@ -23,6 +23,10 @@ export const PROFILES_ERRORS = {
     message: "Only owners and admins can change emergency contacts",
     statusCode: 403,
   },
+  "careRecipientHomeService:invalid": {
+    message: "Check the form and try again",
+    statusCode: 400,
+  },
   "emergencyContactService:invalid": {
     message: "Check the emergency contacts and try again",
     statusCode: 400,

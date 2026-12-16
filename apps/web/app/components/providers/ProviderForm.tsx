@@ -63,6 +63,9 @@ export function ProviderForm({
   const { submitOnce } = useSaveOnce(fetcher.state, fetcher.data);
   const formRef = useRef<HTMLFormElement>(null);
   const [type, setType] = useState<ProviderType>(provider?.type ?? initialType);
+  // A past provider is never primary (B-2510): ticking one unticks the other.
+  const [primary, setPrimary] = useState(provider?.isPrimary ?? false);
+  const [past, setPast] = useState(provider?.status === "past");
   const specialtyListId = useId();
 
   const result = fetcher.state === "idle" ? fetcher.data : undefined;
@@ -240,13 +243,21 @@ export function ProviderForm({
                     name={FIELD.isPrimary}
                     label={t("primary")}
                     help={t("form.primaryHelp")}
-                    defaultChecked={provider?.isPrimary ?? false}
+                    checked={primary}
+                    onChange={(e) => {
+                      setPrimary(e.currentTarget.checked);
+                      if (e.currentTarget.checked) setPast(false);
+                    }}
                   />
                   <CheckField
                     name={FIELD.past}
                     label={shell("past")}
                     help={t("form.pastHelp")}
-                    defaultChecked={provider?.status === "past"}
+                    checked={past}
+                    onChange={(e) => {
+                      setPast(e.currentTarget.checked);
+                      if (e.currentTarget.checked) setPrimary(false);
+                    }}
                   />
                 </fieldset>
               </div>

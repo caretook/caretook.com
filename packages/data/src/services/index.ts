@@ -59,6 +59,10 @@ export type { ContactMailer, SendResult } from "./contactMessageService";
 import * as careRecipientDetailsService from "./careRecipientDetailsService";
 export { careRecipientDetailsService };
 
+import * as careRecipientHomeService from "./careRecipientHomeService";
+export { careRecipientHomeService };
+export { careRecipientHomeZSchema } from "./careRecipientHomeService";
+
 import * as emergencyContactService from "./emergencyContactService";
 export { emergencyContactService };
 

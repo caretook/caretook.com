@@ -343,7 +343,7 @@ describe("at 420, light", () => {
       .not.toBeNull();
     await menu(pageActions, {
       name: "Actions for this note",
-      items: "Manage tags,Manage people,Print,Delete",
+      items: "Manage tags,Manage providers,Manage caretakers,Print,Delete",
     });
     await overlay(TIME_CHIP, { name: "When it happened" });
     await userEvent.click(TIME_CHIP());
@@ -363,7 +363,7 @@ describe("at 420, light", () => {
     await userEvent.keyboard("{Escape}");
   });
 
-  test("an event's page ⋯: Manage tags, Manage people, Reschedule, Cancel event, Print, Delete", async () => {
+  test("an event's page ⋯: Manage tags, Manage providers, Manage caretakers, Reschedule, Cancel event, Print, Delete", async () => {
     await open(`/app/groups/${TEST_GROUP.id}/entries/${EVENT.id}`, layout);
     await expect
       .poll(() =>
@@ -372,7 +372,7 @@ describe("at 420, light", () => {
       .not.toBeNull();
     await menu(() => must('main header [data-region="actions"] button[aria-label^="Actions for this"]'), {
       name: "Actions for this event",
-      items: "Manage tags,Manage people,Reschedule,Cancel event,Print,Delete",
+      items: "Manage tags,Manage providers,Manage caretakers,Reschedule,Cancel event,Print,Delete",
     });
   });
 

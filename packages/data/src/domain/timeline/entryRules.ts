@@ -17,6 +17,13 @@ export const LOGGED_KINDS = [
   "nutrition",
 ] as const satisfies readonly TimelineEntryKind[];
 
+/**
+ * The upload flag on an event's place filled from a provider's office: the
+ * server writes it only while the stored place is still empty, so the first
+ * fill wins and a typed place is never replaced (`timelineEntryService.fillPlace`).
+ */
+export const ENTRY_PLACE_FILL_METADATA = "timelineEntry:placeFill";
+
 /** Appointment fields only writers set: a series (and being off it), a reschedule and a cancellation. */
 export const ENTRY_SETUP_FIELDS = [
   "seriesId",

@@ -11,6 +11,8 @@ export const entrySections = defineNamespace("entrySections", {
     prefix: "Place:",
     add: "Add a place",
     from: "from {{provider}}",
+    home: "Home",
+    none: "No saved places",
   },
   repeat: {
     none: "Doesn't repeat",

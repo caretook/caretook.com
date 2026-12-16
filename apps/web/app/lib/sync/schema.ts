@@ -101,6 +101,26 @@ export const careRecipients = sqliteTable(
   (t) => [index("care_recipient_group").on(t.groupId)],
 );
 
+/**
+ * Where the recipient lives (City, State), one row per recipient, on every
+ * member's device. The server writes it; the time zone is `care_recipient`'s.
+ */
+export const careRecipientHomes = sqliteTable(
+  "care_recipient_home",
+  {
+    id: text("id").primaryKey(),
+    groupId: text("group_id"),
+    recipientId: text("recipient_id"),
+    city: text("city"),
+    state: text("state"),
+    createdAt: text("created_at"),
+    updatedAt: text("updated_at"),
+    createdBy: text("created_by"),
+    updatedBy: text("updated_by"),
+  },
+  (t) => [index("care_recipient_home_group").on(t.groupId)],
+);
+
 export const timelineEntries = sqliteTable(
   "timeline_entry",
   {
@@ -797,6 +817,7 @@ export const drizzleSchema = {
   careGroups,
   careGroupMembers,
   careRecipients,
+  careRecipientHomes,
   timelineEntries,
   noteDocuments,
   noteUpdates,
@@ -833,7 +854,7 @@ export const drizzleSchema = {
  * next occurrence, B-382); so does `medication` (a pass delete's schedule
  * rewrite, B-1006) and `timeline_entry_member` (the people a reschedule
  * copies, and a claim), `recipient_condition` (an Undo's kept change
- * history, `keptSummaries`) and `medication_pass` (an Undo's kept schedules). Drizzle queries keep `drizzleSchema`.
+ * history, `keptSummaries`), `medication_pass` (an Undo's kept schedules) and `timeline_entry` (an event's place filled from a provider's office). Drizzle queries keep `drizzleSchema`.
  * `unsaved_change` is local only: no stream, no upload, no sync-matrix row
  * (`LOCAL_ONLY_TABLES`, which the agreement tests skip).
  */
@@ -844,6 +865,7 @@ export const powerSyncSchema = {
   timelineEntryMembers: { tableDefinition: timelineEntryMembers, options: { trackMetadata: true } },
   recipientConditions: { tableDefinition: recipientConditions, options: { trackMetadata: true } },
   medicationPasses: { tableDefinition: medicationPasses, options: { trackMetadata: true } },
+  timelineEntries: { tableDefinition: timelineEntries, options: { trackMetadata: true } },
   unsavedChanges: { tableDefinition: unsavedChanges, options: { localOnly: true } },
 };
 

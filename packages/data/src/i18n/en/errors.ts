@@ -170,6 +170,9 @@ export const errors = defineNamespace("errors", {
       invalid: "Check the form and try again",
       notFound: "Care recipient not found",
     },
+    careRecipientHomeService: {
+      invalid: "Check the form and try again",
+    },
     careRecipientDetailsService: {
       invalid: "Check the form and try again",
       notAllowed: "Only owners, admins and caretakers can see or change these details",

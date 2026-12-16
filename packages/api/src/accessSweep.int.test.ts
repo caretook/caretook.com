@@ -543,6 +543,12 @@ describe("the care reads and writes over oRPC: no one outside the group", () => 
       api.careGroup.updateRecipient({ groupId: ids.groupId, preferredName: "Not theirs" }),
     "careGroup.updateRecipientDetails": (api, ids) =>
       api.careGroup.updateRecipientDetails({ groupId: ids.groupId, email: "someone@example.com" }),
+    "careGroup.saveRecipientHome": (api, ids) =>
+      api.careGroup.saveRecipientHome({
+        groupId: ids.groupId,
+        city: "Elsewhere",
+        timeZone: "America/Denver",
+      }),
   };
 
   /** A refusal's code, or "nothing" for an answer with nothing in it (an empty list or page). */

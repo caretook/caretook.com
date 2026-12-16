@@ -15,6 +15,7 @@ import {
   careGroupModel,
   carePeriodModel,
   careRecipientDetailsModel,
+  careRecipientHomeModel,
   careRecipientModel,
   conditionManagerModel,
   groupRoleModel,
@@ -94,6 +95,7 @@ export const EXPORT_SPEC = {
     // In the file as the group's `recipient`; the rest are under `tables`.
     careRecipientSchema: table(careRecipientModel),
     careRecipientDetailsSchema: table(careRecipientDetailsModel),
+    careRecipientHomeSchema: table(careRecipientHomeModel),
     careGroupMemberSchema: table(careGroupMemberModel, { omit: ["emergencyDroppedAt"] }),
     memberContactShareSchema: table(memberContactShareModel),
     carePeriodSchema: table(carePeriodModel),

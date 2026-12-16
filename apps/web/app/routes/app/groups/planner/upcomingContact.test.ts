@@ -8,18 +8,27 @@ const patel = {
   id: "p1",
   name: "Dr. Patel",
   type: "clinician" as const,
+  primary: true,
   deletedAt: null,
   phones: [{ label: "Office", number: "(555) 010-2000 x214" }],
   address: "48 Harbor Heart Center\nSpringfield, CA 90000",
 };
-const nurse = { id: "p2", name: "Maria", type: null, deletedAt: null, phones: [], address: null };
+const nurse = {
+  id: "p2",
+  name: "Maria",
+  type: null,
+  primary: false,
+  deletedAt: null,
+  phones: [],
+  address: null,
+};
 const removed = { ...patel, id: "p3", name: "Dr. Gone", deletedAt: "2026-11-01T00:00:00.000Z" };
 
 describe("contactsQuery", () => {
   it("reads every listed entry's providers in one query over the same window", () => {
     const query = contactsQuery({ sql: "FROM timeline_entry WHERE group_id = ?", params: ["g"] });
     expect(one(query.sql)).toBe(
-      "SELECT l.entry_id, l.provider_id, p.name, p.type, p.deleted_at, p.phones, p.address " +
+      "SELECT l.entry_id, l.provider_id, p.name, p.type, p.is_primary, p.deleted_at, p.phones, p.address " +
         "FROM timeline_entry_provider l JOIN provider p ON p.id = l.provider_id " +
         "WHERE l.entry_id IN (SELECT id FROM timeline_entry WHERE group_id = ?) " +
         "ORDER BY l.entry_id, l.created_at, l.id",
@@ -36,6 +45,7 @@ describe("contactsByEntry", () => {
         provider_id: "p2",
         name: "Maria",
         type: "bogus",
+        is_primary: 0,
         deleted_at: null,
         phones: null,
         address: null,
@@ -45,6 +55,7 @@ describe("contactsByEntry", () => {
         provider_id: "p1",
         name: "Dr. Patel",
         type: "clinician",
+        is_primary: 1,
         deleted_at: null,
         phones: JSON.stringify(patel.phones),
         address: patel.address,
@@ -54,6 +65,7 @@ describe("contactsByEntry", () => {
         provider_id: "p9",
         name: null,
         type: null,
+        is_primary: null,
         deleted_at: null,
         phones: "[]",
         address: null,

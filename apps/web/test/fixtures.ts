@@ -504,6 +504,21 @@ export const recipientDetails = ({
     ...v,
   });
 
+/** Where the recipient lives (`care_recipient_home`). */
+export const recipientHome = (v: Partial<Values<"careRecipientHomes">> = {}) =>
+  row("careRecipientHomes", {
+    id: newId(),
+    groupId,
+    recipientId,
+    city: "Springfield",
+    state: "OR",
+    createdAt: hoursAgo(24),
+    updatedAt: hoursAgo(24),
+    createdBy: TEST_USER.id,
+    updatedBy: TEST_USER.id,
+    ...v,
+  });
+
 /** What a member shares with the group (`member_contact_share`; its id is the membership's). */
 export const contactShare = ({
   memberId,

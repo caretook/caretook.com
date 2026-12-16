@@ -127,6 +127,12 @@ export const entryMembers = defineNamespace("entryMembers", {
       noMatch: "No one matches",
       notSaved: "Couldn't save this entry, so nothing was linked.",
     },
+    // The sheet of the providers on a note or event: its list and the box above it.
+    providers: {
+      title: "Providers",
+      label: "Providers on it",
+      search: "Add a provider",
+    },
     // What one person does there: the button on their row, and the step it opens.
     roles: {
       button: "Role",

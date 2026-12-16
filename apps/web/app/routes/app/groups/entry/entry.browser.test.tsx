@@ -154,7 +154,7 @@ const shiftDay = async (steps: number) => {
 };
 
 describe("a note in one tap", () => {
-  test("a draft has the time chip, no Share yet and a ⋯ of Manage people alone, and leaving without typing writes nothing; Note opens the draft with the cursor in it, now as its time; the first keystroke saves it and replaces the URL; a title saves", async () => {
+  test("a draft has the time chip, no Share yet and a ⋯ of Manage providers and Manage caretakers alone, and leaving without typing writes nothing; Note opens the draft with the cursor in it, now as its time; the first keystroke saves it and replaces the URL; a title saves", async () => {
     const device = await open(TIMELINE);
     await waitUntil(() => !!addButton());
     const before = await counts(device);
@@ -167,7 +167,8 @@ describe("a note in one tap", () => {
     await userEvent.click(await found(MENU));
     await waitUntil(() => document.querySelectorAll("[role=menuitem]").length > 0, "the ⋯ menu");
     expect([...document.querySelectorAll("[role=menuitem]")].map((m) => m.textContent.trim())).toEqual([
-      "Manage people",
+      "Manage providers",
+      "Manage caretakers",
     ]);
     await userEvent.keyboard("{Escape}");
     await waitUntil(() => !document.querySelector("[role=menu]"), "the ⋯ menu, closed");
