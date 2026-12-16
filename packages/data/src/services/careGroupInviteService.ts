@@ -27,6 +27,7 @@ import { groupDisplayName } from "./groupNames";
 import * as joinRequestService from "./joinRequestService";
 import * as legalAcceptanceService from "./legalAcceptanceService";
 import { makerMayStill } from "./inviteMaker";
+import { demoLocked } from "./demoLock";
 import { hasSignUpUse, markSignUpUse } from "./linkSignUpUses";
 
 export { groupDisplayName };
@@ -173,8 +174,10 @@ export const createEmail = (
   ctx: ServiceContext,
   data: InviteCreateData,
   opts: { mail?: InviteMailer; staffInvite?: boolean } = {},
-) =>
-  withTransaction(async (tx) => {
+) => {
+  const locked = demoLocked();
+  if (locked) return locked;
+  return withTransaction(async (tx) => {
     if (!opts.staffInvite) {
       const closed = await signupRefusal("emailInvites");
       if (closed) return closed;
@@ -255,13 +258,16 @@ export const createEmail = (
     if (isError(queued)) return queued;
     return { invite, token, queued };
   }, ctx);
+};
 
 /**
  * Send a pending email invite again with a new link. The old link stops
  * working, and the 7 days start again.
  */
-export const resend = (ctx: ServiceContext, id: string, opts: { mail?: InviteMailer } = {}) =>
-  withTransaction(async (tx) => {
+export const resend = async (ctx: ServiceContext, id: string, opts: { mail?: InviteMailer } = {}) => {
+  const locked = demoLocked();
+  if (locked) return locked;
+  return withTransaction(async (tx) => {
     const closed = await signupRefusal("emailInvites");
     if (closed) return closed;
     // Read in the actor's scope: only the group's owners and admins see it.
@@ -288,6 +294,7 @@ export const resend = (ctx: ServiceContext, id: string, opts: { mail?: InviteMai
     if (isError(queued)) return queued;
     return { invite, token, queued };
   }, ctx);
+};
 
 /**
  * Make an invite link (owners and admins): a role of caretaker or viewer
@@ -298,8 +305,10 @@ export const resend = (ctx: ServiceContext, id: string, opts: { mail?: InviteMai
  * request. Its token is returned now and kept sealed (INVITE_LINK_KEY), so
  * `copyLink` can give it again while the link is active.
  */
-export const createLink = (ctx: ServiceContext, data: { groupId: string } & LinkInviteOptions) =>
-  withTransaction(async (tx) => {
+export const createLink = async (ctx: ServiceContext, data: { groupId: string } & LinkInviteOptions) => {
+  const locked = demoLocked();
+  if (locked) return locked;
+  return withTransaction(async (tx) => {
     const closed = await signupRefusal("linkInvites");
     if (closed) return closed;
     if (!linkRoleAllowed(data.role)) return newError({ code: "careGroupInviteService:linkRole" });
@@ -352,6 +361,7 @@ export const createLink = (ctx: ServiceContext, data: { groupId: string } & Link
     if (!invite) return newError({ code: "careGroupInviteService:notFound" });
     return { invite, token };
   }, ctx);
+};
 
 /**
  * An active link's token again, for its group's owners and admins (to copy
@@ -359,6 +369,8 @@ export const createLink = (ctx: ServiceContext, data: { groupId: string } & Link
  * email invite's token can never be read back: only its hash is kept.
  */
 export const copyLink = async (ctx: ServiceContext, id: string) => {
+  const locked = demoLocked();
+  if (locked) return locked;
   // Read in the actor's scope: only the group's owners and admins see it.
   const invite = await careGroupInviteModel.getById(id, ctx);
   if (isError(invite)) return invite;
