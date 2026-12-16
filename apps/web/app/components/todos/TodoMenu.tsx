@@ -25,8 +25,12 @@ export const deletedLabel = (title: string, subtasks: number, words: Words = ENG
     ? words.of(tallyText)("todo.deletedWith", { title, count: subtasks })
     : words.of(tallyText)("todo.deleted", { title });
 
-/** A step's place among the siblings its tree shows (`TodoTree`): its Move up and Move down. */
-export type StepPlace = { index: number; count: number };
+/**
+ * A step's place among the siblings its tree shows (`TodoTree`): the shown
+ * one above and below it (null at either end). Move up and Move down show
+ * by them and move it past them, hidden siblings between staying put.
+ */
+export type StepPlace = { above: string | null; below: string | null };
 
 const TOAST_DATA = { "data-todo-delete-toast": "" } as const;
 
@@ -52,8 +56,8 @@ const recordDelete = (removed: RemovedTodos) =>
  * (`removeTodo`, `skipTodo`): a row leaves its list by its live query;
  * `onDelete` hears one as it's sent (the page then goes back to its list),
  * and `onDeleteFailed` each of those refused or thrown. A step in a tree
- * (`place`) has Move up (not the first) and Move down (not the last), after
- * Manage tags: a local write (`moveTodo`) swapping it with its neighbor,
+ * (`place`) has Move up (not the first shown) and Move down (not the last), after
+ * Manage tags: a local write (`moveTodo`) moving it past the shown step there,
  * focus back on this ⋯ once the row has moved.
  * Readers get nothing.
  */
@@ -96,12 +100,14 @@ export function TodoMenu({
   });
   // After a move, the row's new place takes focus back to its ⋯ (a moved row can lose it).
   const moved = useRef(false);
-  const index = place?.index;
+  const above = place?.above;
+  const below = place?.below;
+  const at = place && `${above}:${below}`;
   useEffect(() => {
     if (!moved.current) return;
     moved.current = false;
     document.querySelector<HTMLElement>(`[data-todo-menu="${todo.id}"]`)?.focus();
-  }, [index, todo.id]);
+  }, [at, todo.id]);
   if (!group.canWrite) return null;
 
   const done = !!todo.doneAt;
@@ -118,10 +124,10 @@ export function TodoMenu({
     console.error("Couldn't change the todo", e);
     setError(t("writeFailed"));
   };
-  const move = (direction: "up" | "down") => {
+  const move = (direction: "up" | "down", past: string) => {
     setError(null);
     moved.current = true;
-    moveTodo(getSync(), todo.id, direction)
+    moveTodo(getSync(), todo.id, direction, past)
       .then((result) => {
         if (result.ok) return;
         moved.current = false;
@@ -174,20 +180,18 @@ export function TodoMenu({
     },
     { id: "edit", label: t("menu.edit"), icon: Pencil, onAction: edit },
     manage.item,
-    !!place &&
-      place.index > 0 && {
-        id: "move-up",
-        label: t("menu.moveUp"),
-        icon: ArrowUp,
-        onAction: () => move("up"),
-      },
-    !!place &&
-      place.index < place.count - 1 && {
-        id: "move-down",
-        label: t("menu.moveDown"),
-        icon: ArrowDown,
-        onAction: () => move("down"),
-      },
+    !!above && {
+      id: "move-up",
+      label: t("menu.moveUp"),
+      icon: ArrowUp,
+      onAction: () => move("up", above),
+    },
+    !!below && {
+      id: "move-down",
+      label: t("menu.moveDown"),
+      icon: ArrowDown,
+      onAction: () => move("down", below),
+    },
     done && {
       id: "reopen",
       label: t("menu.reopen"),
