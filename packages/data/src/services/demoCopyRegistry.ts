@@ -264,6 +264,7 @@ export const DEMO_COPY_REGISTRY: Readonly<Record<string, CopyRule>> = {
     moved(["no_known_allergies_at", "no_known_conditions_at"], { keep: ["date_of_birth"] }),
   ),
   care_recipient_details: copy(),
+  care_recipient_home: copy(),
   condition_manager: {
     how: "derive",
     dates: moved(),
