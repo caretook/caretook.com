@@ -131,6 +131,7 @@ test("every action names the kind it writes", () => {
   expect(ACTION_KINDS).toEqual({
     logVital: "vital",
     logSymptom: "symptom",
+    logNutrition: "nutrition",
     logDose: "dose",
     addNote: "note",
     addEvent: "event",

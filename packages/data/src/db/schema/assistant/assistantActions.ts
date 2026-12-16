@@ -11,6 +11,7 @@ import { REPEAT_NEEDS_DAY_ISSUE, TODO_LIMITS, TIME_NEEDS_DAY_ISSUE } from "../to
 import { symptomDetailsZSchema, TIMELINE_LIMITS } from "../timeline/timelineEntry";
 import { timeZoneZSchema } from "../core/timeZone";
 import { vitalDetailsZSchema } from "../timeline/vitals";
+import { drinkDetailsZSchema, foodDetailsZSchema } from "../timeline/nutrition";
 
 // Assistant actions: what quick entry (and later a user's own AI, through
 // `connectors`) asks Caretook to do, one small validated shape per thing.
@@ -44,6 +45,22 @@ export const logSymptomActionZSchema = z.strictObject({
   note: optionalText(TIMELINE_LIMITS.body),
   occurredAt,
 });
+
+/**
+ * One food or one drink (a nutrition entry): a food's portion and optional
+ * energy (kcal), or a drink's volume (mL), with what it was as an optional
+ * title ("lunch", "water") and an optional note.
+ */
+const nutritionAction = {
+  type: z.literal("logNutrition"),
+  title: optionalText(TIMELINE_LIMITS.title),
+  note: optionalText(TIMELINE_LIMITS.body),
+  occurredAt,
+};
+export const logNutritionActionZSchema = z.discriminatedUnion("item", [
+  z.strictObject({ ...nutritionAction, ...foodDetailsZSchema.shape }),
+  z.strictObject({ ...nutritionAction, ...drinkDetailsZSchema.shape }),
+]);
 
 /** One medication given, skipped or refused. */
 export const logDoseActionZSchema = z.strictObject({
@@ -140,6 +157,7 @@ export const addTodoActionZSchema = z
 export const assistantActionZSchema = z.discriminatedUnion("type", [
   logVitalActionZSchema,
   logSymptomActionZSchema,
+  logNutritionActionZSchema,
   logDoseActionZSchema,
   addNoteActionZSchema,
   addEventActionZSchema,
@@ -174,6 +192,7 @@ export const actionDocument = (
 export const ACTION_KINDS = {
   logVital: "vital",
   logSymptom: "symptom",
+  logNutrition: "nutrition",
   logDose: "dose",
   addNote: "note",
   addEvent: "event",

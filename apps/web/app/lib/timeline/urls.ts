@@ -5,7 +5,7 @@ import { VITAL_TYPES } from "@caretook/data/schema";
 import { groupHome, searchString, segment } from "../core/urls";
 
 /** The kinds added in a sheet over the timeline (notes and events have a page: `newEntry`). */
-export const SHEET_KINDS = ["symptom", "vital"] as const satisfies readonly TimelineEntryKind[];
+export const SHEET_KINDS = ["symptom", "vital", "nutrition"] as const satisfies readonly TimelineEntryKind[];
 export type SheetKind = (typeof SHEET_KINDS)[number];
 export const isSheetKind = (value: unknown): value is SheetKind =>
   (SHEET_KINDS as readonly unknown[]).includes(value);

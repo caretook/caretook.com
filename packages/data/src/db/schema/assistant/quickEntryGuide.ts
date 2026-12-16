@@ -7,6 +7,7 @@ import type { VocabularyRole } from "../../../domain/assistant/quickEntryVocabul
 
 import { NEW_TAB_PHRASES, QUICK_ENTRY_PAGES } from "../../../domain/assistant/quickEntryGoTo";
 import { UNIT_WORDS, VITAL_WORDS } from "../../../domain/assistant/quickEntryVitalWords";
+import { NUTRITION_UNITS } from "../../../domain/assistant/quickEntryNutritionWords";
 import { QUICK_ENTRY_VOCABULARY } from "../../../domain/assistant/quickEntryVocabulary";
 import { UNIT_OPTIONS, VITAL_TYPES, VITALS } from "../timeline/vitals";
 import { DOSE_VERBS, PREFIXES, SYMPTOM_STEMS } from "./quickEntry";
@@ -42,6 +43,14 @@ const KIND_SECTIONS: Record<QuickEntryKind, Omit<GuideSection, "id">> = {
       { line: "sugar 142 before breakfast", says: "Blood sugar, with a note", reads: ["vital"] },
       { line: "o2 96%", says: "Oxygen", reads: ["vital"] },
       { line: "weight 154 lb", says: "Weight", reads: ["vital"] },
+    ],
+  },
+  nutrition: {
+    title: "Nutrition",
+    examples: [
+      { line: "ate half lunch", says: "Food, and how much was eaten", reads: ["nutrition"] },
+      { line: "drank 8 oz water", says: "A drink, in the unit you type", reads: ["nutrition"] },
+      { line: "ate all of dinner 600 kcal", says: "Food with its calories", reads: ["nutrition"] },
     ],
   },
   symptom: {
@@ -180,6 +189,7 @@ const entriesOf = <K extends string, V>(record: Record<K, V>) => Object.entries(
 
 const PREFIX_TITLES: Record<ActionKind, string> = {
   vital: "Starts a vital",
+  nutrition: "Starts a food or drink",
   symptom: "Starts a symptom",
   dose: "Starts a dose",
   note: "Starts a note",
@@ -309,7 +319,15 @@ const isUnitOf = (word: string, key: Measure | VitalType) => {
   const unit = UNIT_WORDS[word]!;
   return "fixed" in unit ? unit.fixed.some((type) => type === key) : unit.measure === key;
 };
-const unitsOf = (key: Measure | VitalType) => Object.keys(UNIT_WORDS).filter((word) => isUnitOf(word, key));
+/** A measure's unit words: the vitals' and a food's or drink's, each once. */
+const unitsOf = (key: Measure | VitalType) => [
+  ...new Set([
+    ...Object.keys(UNIT_WORDS).filter((word) => isUnitOf(word, key)),
+    ...Object.entries(NUTRITION_UNITS)
+      .filter(([, unit]) => unit.measure === key)
+      .map(([word]) => word),
+  ]),
+];
 
 /** Every word quick entry knows, by what it does. Times and repeats have no word table: they are examples. */
 export const QUICK_ENTRY_WORDS: readonly GuideWordGroup[] = [
@@ -325,7 +343,7 @@ export const QUICK_ENTRY_WORDS: readonly GuideWordGroup[] = [
     title: VITALS[type].label,
     words: VITAL_WORDS.filter(([, of]) => of === type).map(([words]) => words.join(" ")),
   })),
-  // A measure with no unit words yet (energy) has no group.
+  // A measure with no unit words has no group.
   ...measures
     .filter((measure) => unitsOf(measure).length > 0)
     .map((measure) => ({

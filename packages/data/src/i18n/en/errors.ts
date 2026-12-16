@@ -456,6 +456,8 @@ export const errors = defineNamespace("errors", {
     jotNoRepeat:
       "Jot can't make a repeating event, so this is only the first one. Make it a todo to repeat it.",
     readAsNote: "Couldn't read a {{kind}} in this, so it's a note.",
+    drinkAtMost: "A drink can be at most {{most}}.",
+    caloriesAtMost: "Calories can be at most {{most}}.",
   },
   device: {
     permission: "You don't have permission to do that.",
