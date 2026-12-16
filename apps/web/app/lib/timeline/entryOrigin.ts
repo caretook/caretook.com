@@ -29,6 +29,21 @@ const KEY = "entryFrom";
 export const entryOriginState = <T extends object>(opener: EntryOpener, extra?: T) =>
   ({ ...extra, [KEY]: { from: opener.from, idx: opener.idx } }) as T & { [KEY]: EntryOpener };
 
+/**
+ * The history state for a list's page links, made once for many rows: its
+ * index is set as the history moves (`setIdx`), so a tap carries the one
+ * current then without the rows being handed a new object.
+ */
+export const listOpenerState = (from: string) => {
+  const state = entryOriginState({ from, idx: null });
+  return {
+    state,
+    setIdx: (idx: number | null) => {
+      state[KEY].idx = idx;
+    },
+  };
+};
+
 /** Which screen inside the group a path (after the group's home) is, or null for one that isn't an opener. */
 const whereOf = (path: string): OriginWhere | null => {
   const [first, second, ...rest] = path.split("/").filter(Boolean);

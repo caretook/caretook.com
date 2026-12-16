@@ -1,6 +1,6 @@
 import type { ContextType } from "react";
 import type { RouteObject } from "react-router";
-import type { DeviceRoute, RouteModule } from "../../../../../test/device";
+import type { DeviceRoute } from "../../../../../test/device";
 
 import { useContext, useLayoutEffect } from "react";
 import {
@@ -38,20 +38,17 @@ function Contexts() {
   }, [ofRouter, ofFramework]);
   return null;
 }
-const Timeline = timeline.default!;
+const Timeline = timeline.default;
+function TimelineKeepingContexts(props: Parameters<typeof Timeline>[0]) {
+  return (
+    <>
+      <Contexts />
+      <Timeline {...props} />
+    </>
+  );
+}
 const ROUTES: DeviceRoute[] = [
-  {
-    path: "/app/groups/:groupId/timeline",
-    module: {
-      ...timeline,
-      default: (props: object) => (
-        <>
-          <Contexts />
-          <Timeline {...props} />
-        </>
-      ),
-    } as RouteModule,
-  },
+  { path: "/app/groups/:groupId/timeline", module: { ...timeline, default: TimelineKeepingContexts } },
   { path: "/app/groups/:groupId/entries/:entryId", module: entryRoute },
 ];
 

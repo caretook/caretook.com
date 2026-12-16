@@ -42,7 +42,7 @@ import { emptyTimelineText } from "~/lib/timeline/entryLabels";
 import { sinceHeading } from "~/lib/timeline/entrySince";
 import { searchAnnouncement, searchEndText, searchStateText } from "./timelineSearch";
 import { sheetlessSearch } from "~/lib/timeline/urls";
-import { entryOriginState } from "~/lib/timeline/entryOrigin";
+import { listOpenerState } from "~/lib/timeline/entryOrigin";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { BackToToday } from "./BackToToday";
 import { DayHeader } from "./DayHeader";
@@ -191,13 +191,10 @@ export function TimelineEntryList({
   // The rows' page links carry the timeline, with its filters, as their opener, so the entry page's Back
   // steps back to it. One object while the filters stay (the rows don't render again for it); its history
   // index is kept at this one's, so a tap carries the index current then.
-  const opener = useMemo(
-    () => entryOriginState({ from: appUrls.timeline(groupId, search), idx: null }),
-    [groupId, search],
-  );
+  const opener = useMemo(() => listOpenerState(appUrls.timeline(groupId, search)), [groupId, search]);
   useLayoutEffect(() => {
     const idx: unknown = (window.history.state as { idx?: unknown } | null)?.idx;
-    opener.entryFrom.idx = typeof idx === "number" ? idx : null;
+    opener.setIdx(typeof idx === "number" ? idx : null);
   });
   const t = useText(timeline);
   const language = useLanguage();
@@ -377,7 +374,7 @@ export function TimelineEntryList({
       units={units}
       groupId={groupId}
       search={search}
-      opener={opener}
+      opener={opener.state}
       canWrite={canWrite}
       mayChange={mayChange(entry.createdBy)}
       authorName={data.nameOf(entry.createdBy)}
