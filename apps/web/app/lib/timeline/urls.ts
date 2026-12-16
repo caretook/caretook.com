@@ -55,7 +55,7 @@ export const timelineUrls = {
   /**
    * The add sheet over a group's timeline, carrying the timeline's filters.
    * A vital can start with a reading's `type`; an unknown type, or a type on
-   * a symptom, is dropped. An unknown kind is the timeline itself. `at`
+   * any other kind, is dropped. An unknown kind is the timeline itself. `at`
    * (an ISO time) starts the form at that time.
    */
   newSheet: (
@@ -70,7 +70,7 @@ export const timelineUrls = {
     return `${groupHome(groupId)}/timeline/new/${kind}${searchString(params)}`;
   },
   /**
-   * The edit sheet for a symptom or vital over a group's timeline, carrying
+   * The edit sheet for a symptom, vital, nutrition entry or dose over a group's timeline, carrying
    * the timeline's filters (the add sheet's own `type` is dropped).
    */
   editSheet: (groupId: string, entryId: string, { search }: { search?: Search } = {}) =>

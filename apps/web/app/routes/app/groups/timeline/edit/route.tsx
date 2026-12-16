@@ -36,10 +36,10 @@ import { editSheetGuard } from "../sheetGuard";
 import { canChangeEntry, canHaveFiles } from "@caretook/data/domain";
 import { isSymptomDetails } from "@caretook/data/schema";
 
-// Shared by web + native. `timeline/:entryId/edit`: a symptom's, vital's or
-// dose's edit sheet, over the timeline. A note or event goes to its page; a
+// Shared by web + native. `timeline/:entryId/edit`: a symptom's, vital's,
+// nutrition entry's or dose's edit sheet, over the timeline. A note or event goes to its page; a
 // medication change, a missing, deleted or other group's entry, or a viewer,
-// lands on the timeline. A dose's or vital's people (`EntryPeople`) and the
+// lands on the timeline. A dose's, vital's or nutrition entry's people (`EntryPeople`) and the
 // tags (`QuickTags`) sit under the form: each tap is its own local write,
 // never part of Save. A symptom's files (`EntryFiles`) sit there too, each
 // opening over the timeline. A symptom's or vital's save offers Undo (`recordEdit`).
@@ -142,7 +142,9 @@ export default function EditEntrySheet({ loaderData, params }: Route.ComponentPr
           ? t("titles.editDose")
           : entry.kind === "vital"
             ? t("titles.editVital")
-            : t("titles.editSymptom")
+            : entry.kind === "nutrition"
+              ? t("titles.editNutrition")
+              : t("titles.editSymptom")
       }
     >
       {/* The entry as it was when the sheet opened; a new entry is a new form. */}
@@ -157,7 +159,7 @@ export default function EditEntrySheet({ loaderData, params }: Route.ComponentPr
       ) : (
         <EntryForm key={entry.id} entry={entry} units={units} onDone={close} onCancel={close} />
       )}
-      {!gone && (entry.kind === "dose" || entry.kind === "vital") && (
+      {!gone && (entry.kind === "dose" || entry.kind === "vital" || entry.kind === "nutrition") && (
         <div
           className="border-base-300 mt-4 border-t pt-4 empty:hidden"
           data-sheet-aside=""
