@@ -1295,6 +1295,19 @@ describe("a clear symptom inside a rambling line is its own entry, the chat arou
     expect(symptoms(line)).toEqual(expected);
   });
 
+  // Only chat is dropped: a piece of care beside the symptom stays a note, without the chat.
+  test.each([
+    ["ok quick one, moms got the chills, she didnt eat lunch", "Chills", "she didnt eat lunch"],
+    ["sorry its late, she has a cough, BP was high this morning", "Cough", "BP was high this morning"],
+    ["just checking in, she has a rash, she refused her shower", "Rash", "she refused her shower"],
+    ["sorry all, she is tired, skipped dinner", "Fatigue", "skipped dinner"],
+  ])("keeps the care beside it: %s", (line, name, note) => {
+    const parts = parse(line);
+    expect(parts.map((p) => p.readings[0]!.kind)).toEqual(["symptom", "note"]);
+    expect(symptoms(line)[0]).toEqual([name, null, null]);
+    expect(noteText(parts[1]!.readings[0]!)).toBe(note);
+  });
+
   test("a group's own spelling of a symptom's word is kept over the usual name", () => {
     const own = { symptoms: [{ name: "Dizzy" }] } as Partial<QuickEntryContext>;
     expect(symptoms("ok quick one, she's dizzy", own)).toEqual([["Dizzy", null, null]]);
