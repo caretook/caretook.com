@@ -1,6 +1,7 @@
 import type { ActionFunctionArgs } from "react-router";
 
 import { joining } from "@caretook/data/i18n";
+import { parseLanguage } from "@caretook/data/language";
 import { ORPCError } from "@orpc/client";
 import { useState } from "react";
 import { Form, useActionData, useNavigation } from "react-router";
@@ -19,14 +20,17 @@ import { homeContentEs } from "./content.es";
 
 // The demo build's start page (APP_ENV=demo), in place of the marketing home: the account card with the
 // join page's email field alone (no acceptance box: a visitor gives only an address), submitted once
-// to `demo.start`, then "check your inbox" naming the address. Errors read as the join page's do.
+// to `demo.start` with the page's language (the emailed link's), then "check your inbox" naming the
+// address. Errors read as the join page's do.
 
 type ActionData = { sentTo: string } | { error: string; issues: { path: string; message: string }[] };
 
 export async function demoStartAction({ request }: Pick<ActionFunctionArgs, "request">): Promise<ActionData> {
-  const email = formString(await request.formData(), "email").trim();
+  const form = await request.formData();
+  const email = formString(form, "email").trim();
+  const language = parseLanguage(formString(form, "language")) ?? undefined;
   try {
-    const answer = await rpc.demo.start({ email });
+    const answer = await rpc.demo.start({ email, ...(language ? { language } : {}) });
     return { sentTo: answer.email };
   } catch (e) {
     // Offline, fetch rejects with a TypeError (`lib/sync`'s `isNetworkError`, which marketing pages don't import).
@@ -43,7 +47,8 @@ export async function demoStartAction({ request }: Pick<ActionFunctionArgs, "req
 }
 
 export function DemoStart() {
-  const words = (useSiteLanguage() === "es" ? homeContentEs : homeContent).demoStart;
+  const language = useSiteLanguage();
+  const words = (language === "es" ? homeContentEs : homeContent).demoStart;
   const submitOnce = useSubmitOnce();
   const busy = useNavigation().state !== "idle";
   const result = useActionData<ActionData>();
@@ -61,6 +66,7 @@ export function DemoStart() {
     <AuthCard framed title={words.title}>
       <p className="text-sm">{words.intro}</p>
       <Form method="post" onSubmit={submitOnce} className="space-y-1">
+        <input type="hidden" name="language" value={language} />
         <Field
           kind="input"
           label={words.email}

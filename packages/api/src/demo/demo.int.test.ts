@@ -41,6 +41,22 @@ describe("demo.start", () => {
     while (pending.length) await Promise.allSettled(pending.splice(0));
   });
 
+  it("emails the link in the start page's language: Spanish from /es, else English", async () => {
+    vi.stubEnv("APP_ENV", "demo");
+    const htmlLang = (html: string) => /<html[^>]*\slang="([\w-]+)"/.exec(html)?.[1];
+    const startFrom = async (language?: "en" | "es") => {
+      const email = unknownEmail();
+      await visitor().demo.start({ email, ...(language ? { language } : {}) });
+      while (pending.length) await Promise.allSettled(pending.splice(0));
+      const [mail, ...others] = sharedMemorySender().sent.filter((m) => m.to === email);
+      expect(others).toEqual([]);
+      return htmlLang(mail!.html);
+    };
+    expect(await startFrom("es")).toBe("es");
+    expect(await startFrom("en")).toBe("en");
+    expect(await startFrom()).toBe("en");
+  });
+
   it("refuses a bad address at the input check", async () => {
     vi.stubEnv("APP_ENV", "demo");
     const error = await rejection(visitor().demo.start({ email: "not-an-address" }));
