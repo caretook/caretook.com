@@ -12,6 +12,8 @@ apps/web/app/routes/app/layout/useSignOut.ts session-end
 apps/web/app/routes/app/layout/          -
 apps/web/app/routes/app/home/            first-sync
 apps/web/app/components/shell/           first-sync
+# The demo build's notice: component tests beside it.
+apps/web/app/components/shell/DemoNotice.tsx -
 # How to install the app: component tests (setup's and welcome's browser tests).
 apps/web/app/components/install/         -
 # The problem report sheet: component tests beside it.

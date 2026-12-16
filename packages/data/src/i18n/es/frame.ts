@@ -95,6 +95,10 @@ export default {
       warning: "Aviso importante",
       dismiss: "Cerrar el aviso",
     },
+    demo: {
+      notice:
+        "No escribas información de salud real. Todo lo que agregues es temporal y se eliminará periódicamente.",
+    },
     error: {
       notFoundTitle: "No encontramos la página",
       notFound: "Esta página no existe o no tienes acceso a ella.",
