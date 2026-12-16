@@ -781,7 +781,7 @@ describe("the card's reading is a button that saves (B-676)", () => {
     await waitUntil(() => !!blocked.querySelector("[data-quick-blocking]"), "the block");
     // Save waits for every card, so both readings' buttons wait.
     expect(cardButton(blocked).disabled).toBe(true);
-    expect(cardButton(cardWith("Dizzy")).disabled).toBe(true);
+    expect(cardButton(cardWith("Dizziness")).disabled).toBe(true);
 
     // None of the card's other buttons is inside its reading.
     for (const card of cards()) expect(cardButton(card).querySelector("button, a, [role=button]")).toBeNull();

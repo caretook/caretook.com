@@ -749,19 +749,20 @@ button.btn[aria-disabled="true"]:not(:disabled) {
   }
 }
 
-/* The current tab's pill (`ui/tabLook.tsx`) slides from the tab that was
-   current: its edges start at that tab's (`useTabBar` sets how far off they
-   are) and end 4px inside its own. A negative delay carries on a slide begun
-   on another page's bar. */
+/* The current tab's underline (`ui/tabLook.tsx`) slides from the tab that
+   was current: it starts moved and stretched over that tab (`useTabBar` sets
+   how far, `--tab-pill-x`, and how wide, `--tab-pill-scale`) and ends on its
+   own. A transform, so it runs off the main thread; on `--motion-fast`, like
+   the tab's colour. A negative delay carries on a slide begun on another
+   page's bar. */
 @keyframes tab-pill {
   from {
-    left: calc(0.25rem + var(--tab-pill-start));
-    right: calc(0.25rem + var(--tab-pill-end));
+    transform: translateX(var(--tab-pill-x)) scaleX(var(--tab-pill-scale));
   }
 }
 @media (prefers-reduced-motion: no-preference) {
   [data-tab-pill][data-slide] {
-    animation: tab-pill var(--motion) var(--motion-ease) var(--tab-pill-delay) backwards;
+    animation: tab-pill var(--motion-fast) var(--motion-ease) var(--tab-pill-delay) backwards;
   }
 }
 

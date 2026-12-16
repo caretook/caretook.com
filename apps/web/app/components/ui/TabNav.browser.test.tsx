@@ -9,7 +9,8 @@ import { renderInRouter } from "../../../test/device";
 import { FormTabs, TabNav } from "./index";
 
 // TabNav's per-tab fields (icon, count, current, replace), its sideways
-// scroll, the current pill's place and slide (FormTabs' too). Its contract (a named nav of
+// scroll, the current tab's underline, its place and slide, and the tabs'
+// widths (FormTabs' too). Its contract (a named nav of
 // links, the first claimant current, pending navigation, prefetch) is
 // tested in primitives.browser.test.tsx.
 
@@ -159,7 +160,7 @@ describe("TabNav", () => {
     expect(getComputedStyle(pillIn(nav().element())).animationName).toBe("tab-pill");
   });
 
-  // The pill, for both kinds of tabs.
+  // The underline (`[data-tab-pill]`), for both kinds of tabs.
 
   const pillIn = (bar: Element) => bar.querySelector<HTMLElement>("[data-tab-pill]")!;
   const currentIn = (bar: Element) =>
@@ -203,35 +204,57 @@ describe("TabNav", () => {
   const THREE = ["One", "Two", "Medications"];
   const EIGHT = Array.from({ length: 8 }, (_, i) => `Section ${i + 1}`);
 
-  describe.each(KINDS)("$kind's pill", ({ kind, Tabs, bar }) => {
+  describe.each(KINDS)("$kind's underline", ({ kind, Tabs, bar }) => {
     test.each(["light", "dark"] as const)(
-      "marks selection with a tint and heavier text in %s",
+      "marks selection with a solid underline and coloured text, no change of weight, in %s",
       async (theme) => {
         await renderInRouter(<Tabs names={THREE} />, { url: "/s/1", theme });
         const style = getComputedStyle(pillIn(bar()));
         expect(style.borderTopWidth).toBe("0px");
-        expect(rgba(style.backgroundColor)[3]).toBeCloseTo(theme === "light" ? 0.2 : 0.4, 2);
-        expect(getComputedStyle(currentIn(bar())).fontWeight).toBe("600");
+        expect(style.height).toBe("3px");
+        expect(rgba(style.backgroundColor)[3]).toBe(1);
+        const [current, other] = [currentIn(bar()), bar().children[1] as HTMLElement];
+        expect(getComputedStyle(current).color).not.toBe(getComputedStyle(other).color);
+        expect(getComputedStyle(current).fontWeight).toBe(getComputedStyle(other).fontWeight);
         await userEvent.tab();
         expect(currentIn(bar()).matches(":focus-visible")).toBe(true);
         expect(getComputedStyle(currentIn(bar())).outlineStyle).toBe("solid");
       },
     );
 
-    test("shows a selection border in forced colors", async () => {
+    test("shows the underline as a border in forced colors", async () => {
       await devtools().send("Emulation.setEmulatedMedia", {
         features: [{ name: "forced-colors", value: "active" }],
       });
       await renderInRouter(<Tabs names={THREE} />, { url: "/s/1" });
-      expect(getComputedStyle(pillIn(bar())).borderTopWidth).toBe("2px");
+      expect(getComputedStyle(pillIn(bar())).borderTopWidth).toBe("3px");
     });
 
-    const expectInset = async () => {
+    const widths = () => [...bar().children].map((tab) => tab.getBoundingClientRect().width);
+
+    test("tabs share a phone's width equally when their labels fit", async () => {
+      await renderInRouter(<Tabs names={["One", "Two", "Three"]} />, { url: "/s/1", width: 420 });
+      const [one = 0, two = 0, three = 0] = widths();
+      expect(Math.abs(one - three)).toBeLessThan(1);
+      expect(Math.abs(two - three)).toBeLessThan(1);
+      const last = bar().lastElementChild!.getBoundingClientRect();
+      expect(last.right).toBeCloseTo(bar().getBoundingClientRect().right, 0);
+    });
+
+    test("from sm, tabs fit their labels", async () => {
+      await renderInRouter(<Tabs names={THREE} />, { url: "/s/1", width: 800 });
+      const [, short = 0, long = 0] = widths();
+      expect(long).toBeGreaterThan(short + 10);
+    });
+
+    const expectUnderline = async () => {
       await settled(bar());
       const p = pillIn(bar()).getBoundingClientRect();
       const t = currentIn(bar()).getBoundingClientRect();
-      const insets = [p.left - t.left, p.top - t.top, t.right - p.right, t.bottom - p.bottom];
-      for (const inset of insets) expect(inset).toBeCloseTo(4, 1);
+      expect(p.left).toBeCloseTo(t.left, 1);
+      expect(p.right).toBeCloseTo(t.right, 1);
+      expect(p.bottom).toBeCloseTo(t.bottom, 1);
+      expect(p.height).toBeCloseTo(3, 1);
     };
     const tabAt = (index: number) =>
       page
@@ -245,17 +268,17 @@ describe("TabNav", () => {
       expect(pillIn(bar())).not.toBe(before);
     };
 
-    test("is 4px inside the current tab, and slides to the next", async () => {
+    test("runs along the current tab's foot, and slides to the next", async () => {
       await renderInRouter(<Tabs names={THREE} />, { url: "/s/1", width: 420 });
-      await expectInset();
+      await expectUnderline();
       const from = pillIn(bar()).getBoundingClientRect();
       await tap(2);
-      // Frozen at its start, the slide stands where the pill was.
+      // Frozen at its start, the slide stands where the underline was.
       const pill = pillIn(bar());
       expect(getComputedStyle(pill).animationName).toBe("tab-pill");
       for (const index of [0, 2]) {
         const label = getComputedStyle(tabAt(index).element());
-        expect(label.transitionProperty).toContain("font-weight");
+        expect(label.transitionProperty).toContain("color");
         expect(label.transitionDuration.split(",")[0]).toBe(getComputedStyle(pill).animationDuration);
         expect(
           label.transitionTimingFunction.startsWith(getComputedStyle(pill).animationTimingFunction),
@@ -271,7 +294,7 @@ describe("TabNav", () => {
         expect(Math.abs(at.width - from.width)).toBeLessThan(1.5);
         slide.finish();
       }
-      await expectInset();
+      await expectUnderline();
       expect(bar().querySelectorAll("[data-tab-pill]")).toHaveLength(1);
     });
 
@@ -286,7 +309,7 @@ describe("TabNav", () => {
       const by = 60;
       bar().scrollLeft -= by;
       expect(pillIn(bar()).getBoundingClientRect().left).toBeCloseTo(x + by, 0);
-      await expectInset();
+      await expectUnderline();
     });
 
     test("doesn't slide under reduced motion", async () => {
@@ -299,7 +322,7 @@ describe("TabNav", () => {
       expect(style.animationName).toBe("none");
       expect(parseFloat(getComputedStyle(currentIn(bar())).transitionDuration)).toBe(0);
       expect(parseFloat(style.transitionDuration)).toBe(0);
-      await expectInset();
+      await expectUnderline();
     });
   });
 });

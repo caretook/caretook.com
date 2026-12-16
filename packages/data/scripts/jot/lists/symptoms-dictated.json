@@ -292,11 +292,7 @@
           "name": ["Cough", "Coughing"],
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2194"
-      }
+      ]
     },
     {
       "id": "sd-016",
