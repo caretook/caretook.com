@@ -197,7 +197,8 @@ describe("a step's Move up and Move down", () => {
     await expect.poll(steps).toEqual(["Buy the candles", "Order the cake"]);
     await expect.element(actions("Order the cake")).toHaveFocus();
 
-    // Now last: Move up only.
+    // Now last: Move up only. Reopened once the closed menu has faded out (reopened mid-fade, it gets no focus).
+    await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
     await userEvent.keyboard("{Enter}");
     await expect.element(page.getByRole("menuitem", { name: "Move up" })).toBeVisible();
     expect(document.querySelector('[role="menu"]')?.textContent).not.toContain("Move down");
