@@ -1,4 +1,4 @@
-import type { TimelineEntryCreateInput } from "../db";
+import type { TimelineEntryCreateInput, Tx } from "../db";
 
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -313,7 +313,7 @@ describe("two changes to one entry at once", () => {
     const { u, addNote } = await setup();
     const { id } = await addNote(event);
     /** `write` as an outsider, failing rather than waiting for a lock. */
-    const asOutsider = (write: (ctx: typeof u.outsider.ctx) => Promise<unknown>) =>
+    const asOutsider = (write: (ctx: typeof u.outsider.ctx & { tx: Tx }) => Promise<unknown>) =>
       withTransaction(async (tx) => {
         await tx.execute(sql`SET LOCAL lock_timeout = '500ms'`);
         return write({ ...u.outsider.ctx, tx });
