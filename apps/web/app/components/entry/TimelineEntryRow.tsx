@@ -177,12 +177,10 @@ export const TimelineEntryRow = memo(function TimelineEntryRow({
   trailing?: ReactNode;
 } & DataHooks) {
   const language = useLanguage();
-  // The recipient's place names their own zone ("in Springfield, OR").
+  // The time where the recipient lives, when the device's zone differs.
   const home = useGroupIfAny()?.recipient;
   // A condition's since is a date, not a moment: no zone note.
-  const otherZone = entrySince(entry)
-    ? null
-    : formatTimeInZone(entry.occurredAt, entry.timeZone, language, home);
+  const otherZone = entrySince(entry) ? null : formatTimeInZone(entry.occurredAt, home, language);
   // Plain icon and author: easy mode, and away from the timeline.
   const plain = easy || elsewhere;
   const full = look === "full";

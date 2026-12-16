@@ -10,8 +10,8 @@ import { zonedInstant } from "@caretook/data/domain";
 // (B-372). The recipient is in Los Angeles; `web:components` runs the device
 // there too, `web:components:ny` in New York, three hours ahead. A dose given
 // at 22:30 in Los Angeles is 01:30 the next day in New York: the timeline
-// shows it on the viewer's day at the viewer's time, with the time where it
-// was given beside it, and one at 20:30 stays on the day before in both.
+// shows it on the viewer's day at the viewer's time, with the recipient's time
+// beside it, and one at 20:30 stays on the day before in both.
 
 const inNewYork = deviceZone() === SECOND_ZONE;
 
@@ -66,9 +66,9 @@ describe("a dose across midnight", () => {
   });
 });
 
-// The time where it happened, when that isn't the viewer's zone, is the line
+// The recipient's time, when their zone isn't the viewer's, is the line
 // right under the entry's title in both looks, above its other lines.
-describe("an entry from another zone", () => {
+describe("a recipient in another zone", () => {
   const TOKYO = "Asia/Tokyo";
   const TITLE = "Clinic visit abroad";
   const TEXT = "Asked about the travel vaccines.";
@@ -80,13 +80,13 @@ describe("an entry from another zone", () => {
     text: TEXT,
   });
 
-  test("shows its zone's time directly below the title, before the details and text", async () => {
+  test("shows their time directly below the title, before the details and text", async () => {
     fixClock(zonedInstant("2027-06-09", "13:00", TEST_TIME_ZONE));
     await renderWithDevice({
       route: TIMELINE_ROUTES,
       url: TIMELINE_URL,
       role: "caretaker",
-      fixtures: [clinic, visit, fx.link(visit.id, clinic.id)],
+      fixtures: [fx.recipient({ timeZone: TOKYO }), clinic, visit, fx.link(visit.id, clinic.id)],
     });
     const row = () => rowWith(TITLE);
     for (const look of ["Condensed", "Full"] as const) {
@@ -107,8 +107,8 @@ describe("an entry from another zone", () => {
   });
 });
 
-// The recipient's place ("City, State", set on their profile) names their own
-// zone in that line; an entry from any other zone keeps its zone's city.
+// The recipient's place ("City, State", set on their profile) names their zone
+// in that line, whatever zone the entry was written in.
 describe("the recipient's place", () => {
   const TOKYO = "Asia/Tokyo";
   const home = fx.event({
@@ -122,7 +122,7 @@ describe("the recipient's place", () => {
     occurredAt: at(recipientTime(0, 8, 0)),
   });
 
-  test("names the recipient's zone in the time line; another zone keeps its city", async () => {
+  test("names their place and time on every entry, one written in a third zone too", async () => {
     fixClock(zonedInstant("2027-06-09", "13:00", TEST_TIME_ZONE));
     await renderWithDevice({
       route: TIMELINE_ROUTES,
@@ -134,7 +134,8 @@ describe("the recipient's place", () => {
       () => elsewhereOf("Walk by the river") && elsewhereOf("Call from the airport"),
       "both rows",
     );
-    expect(elsewhereOf("Walk by the river")).toMatch(/ in Ashford, Kanto$/);
-    expect(elsewhereOf("Call from the airport")).toMatch(/ in Paris$/);
+    // 9:00 and 8:00 in Los Angeles are 1:00 and 0:00 the next day in Tokyo.
+    expect(elsewhereOf("Walk by the river")).toBe("1:00 AM in Ashford, Kanto");
+    expect(elsewhereOf("Call from the airport")).toBe("12:00 AM in Ashford, Kanto");
   });
 });
