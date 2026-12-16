@@ -29,8 +29,13 @@ import {
 } from "../../../domain/assistant/quickEntryDoseWords";
 import { IMPLYING_UNITS, UNIT_WORDS, VITAL_WORDS } from "../../../domain/assistant/quickEntryVitalWords";
 import {
+  ROUGH_AMOUNT_WORDS,
   DRINK_VERBS,
   FOOD_VERBS,
+  HAD_VERBS,
+  MEAL_LEADS,
+  MEAL_PORTION,
+  MEAL_WORDS,
   NUTRITION_UNITS,
   PORTION_WORDS,
 } from "../../../domain/assistant/quickEntryNutritionWords";
@@ -1376,19 +1381,34 @@ const portionAt = (tokens: readonly Token[], i: number, free: (i: number) => boo
   return null;
 };
 
+/** A food word after a verb, past an article or a possessive: "lunch" of "had her lunch". */
+const mealAt = (tokens: readonly Token[], i: number, free: (i: number) => boolean) => {
+  while (free(i) && MEAL_LEADS.has(tokens[i]!.w)) i++;
+  return free(i) && MEAL_WORDS.has(tokens[i]!.w) ? i : null;
+};
+
 /** Words that end what was eaten or drunk: the rest is the note ("lunch with her tea"). */
 const TITLE_ENDS = new Set([
+  ...FOOD_VERBS,
+  ...DRINK_VERBS,
+  ...HAD_VERBS,
   ...["with", "for", "but", "because", "and", "then", "so", "while", "after", "before", "at", "in", "on"],
   ...["she", "he", "they", "it", "i", "we", "was", "is", "very", "not", "no"],
 ]);
 const TITLE_WORDS = 4;
 
-/** What was eaten or drunk: the words from `from` on, past "of" or "the", until one that ends it. */
+/** What was eaten or drunk: the words from `from` on, past "of" or "the", until one that ends it or names a symptom. */
 const nutritionTitleAt = (tokens: readonly Token[], from: number, free: (i: number) => boolean) => {
   let i = from;
   while (free(i) && FILLER.has(tokens[i]!.w) && !TITLE_ENDS.has(tokens[i]!.w)) i++;
   const used: number[] = [];
-  while (free(i) && !TITLE_ENDS.has(tokens[i]!.w) && !numberToken(tokens[i]!.w) && used.length < TITLE_WORDS)
+  while (
+    free(i) &&
+    !TITLE_ENDS.has(tokens[i]!.w) &&
+    !numberToken(tokens[i]!.w) &&
+    !hasSymptomWord(tokens, [i]) &&
+    used.length < TITLE_WORDS
+  )
     used.push(i++);
   return used.length ? { lead: from, used } : null;
 };
@@ -1408,12 +1428,15 @@ const nutritionLimitWarning = (amount: NutritionAmount, value: number): QuickEnt
 };
 
 /**
- * One food or one drink. A food is a food verb and the portion after it ("ate
- * half lunch", "ate all of dinner 600 kcal"); a drink, a drink verb and an
- * amount with a volume unit ("drank 8 oz water"), or that amount leading a
- * line that names no symptom ("200 ml juice"). Words a vital or dose took aren't read. What was eaten or drunk
- * is the words after the portion or amount (else after the verb); the rest,
- * the note. Forced (`f:`), a portion needs no verb ("f: half lunch").
+ * One food or one drink. A food is a food verb ("ate", or "had") and the portion
+ * after it ("ate half lunch", "had most of supper", "ate all of dinner 600 kcal"),
+ * or a food word after it, all eaten ("ate lunch", "had her snack"); a drink, a
+ * drink verb and an amount with a volume unit ("drank 8 oz water"; "had" only
+ * right before it), or that amount alone on a line that names no symptom ("200 ml
+ * juice", "juice 200 ml"). The first verb that reads one is its verb. "had" on a line naming a
+ * known medication is the dose's. Words a vital or dose took aren't read. What
+ * was eaten or drunk is the words after the portion or amount (else after the
+ * verb); the rest, the note. Forced (`f:`), a portion needs no verb ("f: half lunch").
  */
 const nutritionReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
   const free = (i: number) => i < s.tokens.length && s.free.includes(i) && !s.claimed.has(i);
@@ -1425,42 +1448,98 @@ const nutritionReadings = (s: PartState, forced: boolean): QuickEntryReading[] =
     amounts.push(amount);
     i = Math.max(...amount.used);
   }
-  const verb = s.free.find((i) => free(i) && (FOOD_VERBS.has(tokens[i]!.w) || DRINK_VERBS.has(tokens[i]!.w)));
-  const verbUsed = verb === undefined ? [] : [verb];
-  // A bare amount is a drink only leading its part, with no symptom said: "200 ml juice", not "vomited 200
-  // ml", "gave 15 ml lactulose" or "200 ml vomit".
-  const leadsAlone = (amount: NutritionAmount) =>
-    s.free.filter((i) => i < amount.used[0]!).every((i) => FILLER.has(tokens[i]!.w)) &&
-    !hasSymptomWord(tokens, s.free);
   const energy = amounts.find((a) => a.measure === "energy");
   const volume = amounts.find((a) => a.measure === "volume");
+  const namesMedication = knownMedicationWords(context, tokens, s.free.filter(free), new Set()).length > 0;
+  const word = (i: number) => tokens[i]!.w;
+  const eats = (i: number) => FOOD_VERBS.has(word(i)) || (HAD_VERBS.has(word(i)) && !namesMedication);
+  const drinks = (i: number) =>
+    DRINK_VERBS.has(word(i)) || (HAD_VERBS.has(word(i)) && !namesMedication && volume?.used[0] === i + 1);
+  // A bare amount is a drink with no symptom said, after only small words ("200 ml juice", "about 200 ml
+  // juice") or what was drunk ("juice 200 ml", its title); not "vomited 200 ml", "gave 15 ml lactulose",
+  // "drained 50 ml" or "200 ml vomit".
+  const drunkAlone = (amount: NutritionAmount) => {
+    if (hasSymptomWord(tokens, s.free)) return null;
+    const named = s.free.filter(
+      (i) => i < amount.used[0]! && !FILLER.has(word(i)) && !ROUGH_AMOUNT_WORDS.has(word(i)),
+    );
+    if (!named.length) return { title: null };
+    const ends = named.at(-1)!;
+    const between = s.free.filter((i) => i > ends && i < amount.used[0]!);
+    const names = (i: number) =>
+      free(i) &&
+      !TITLE_ENDS.has(word(i)) &&
+      !(word(i) in DOSE_VERBS) &&
+      !numberToken(word(i)) &&
+      !/(?:ed|ing)$/.test(word(i));
+    const run = named.every((i, k) => k === 0 || i === named[k - 1]! + 1);
+    if (
+      !run ||
+      named.length > TITLE_WORDS ||
+      !named.every(names) ||
+      !between.every((i) => ROUGH_AMOUNT_WORDS.has(word(i)))
+    )
+      return null;
+    return { title: { lead: named[0]!, used: named } };
+  };
+  /** The food said after the verb at `i`: its portion's words, or none for a food word alone. */
+  const foodAfter = (i: number) => {
+    const portion = portionAt(tokens, i + 1, free);
+    if (portion) return portion;
+    return mealAt(tokens, i + 1, free) !== null ? { portion: MEAL_PORTION, used: [] as number[] } : null;
+  };
+
+  type Read = {
+    verb?: number;
+    food: { portion: Portion; used: number[] } | null;
+    title?: { lead: number; used: number[] } | null;
+  };
+  let found: Read | null = null;
+  for (const i of s.free) {
+    if (!free(i)) continue;
+    const food = eats(i) ? foodAfter(i) : null;
+    if (food || (volume && drinks(i))) {
+      found = { verb: i, food };
+      break;
+    }
+  }
+  if (!found) {
+    const lead = s.free.find(free);
+    const food = forced && lead !== undefined && !eats(lead) ? portionAt(tokens, lead, free) : null;
+    if (food) found = { food };
+    else {
+      const alone = volume ? drunkAlone(volume) : null;
+      if (!alone) return [];
+      found = { food: null, title: alone.title };
+    }
+  }
+  const { verb } = found;
+  const verbUsed = verb === undefined ? [] : [verb];
 
   let details: { item: "food"; portion: Portion; energy: number | null } | { item: "drink"; volume: number };
   let core: number[];
   let used: number[];
   let warnings: QuickEntryWarning[] = [];
-  const food =
-    verb !== undefined && FOOD_VERBS.has(tokens[verb]!.w)
-      ? portionAt(tokens, verb + 1, free)
-      : forced && verb === undefined
-        ? portionAt(tokens, s.free.find(free) ?? -1, free)
-        : null;
-  if (food) {
+  if (found.food) {
     const kcal = energy ? measureFromDisplay("energy", energy.value, energy.units) : null;
-    details = { item: "food", portion: food.portion, energy: kcal };
+    details = { item: "food", portion: found.food.portion, energy: kcal };
     if (energy && kcal != null) warnings = nutritionLimitWarning(energy, kcal);
-    core = food.used;
-    used = [...verbUsed, ...food.used, ...(energy?.used ?? [])];
-  } else if (volume && (verb === undefined ? leadsAlone(volume) : DRINK_VERBS.has(tokens[verb]!.w))) {
-    const mL = measureFromDisplay("volume", volume.value, volume.units);
+    core = found.food.used.length ? found.food.used : verbUsed;
+    used = [...verbUsed, ...found.food.used, ...(energy?.used ?? [])];
+  } else {
+    const mL = measureFromDisplay("volume", volume!.value, volume!.units);
     details = { item: "drink", volume: mL };
-    warnings = nutritionLimitWarning(volume, mL);
-    core = volume.used;
-    used = [...verbUsed, ...volume.used];
-  } else return [];
+    warnings = nutritionLimitWarning(volume!, mL);
+    core = volume!.used;
+    // Words just before the amount that only say it's rough are its own: "about 200 ml".
+    const rough: number[] = [];
+    for (let i = core[0]! - 1; free(i) && ROUGH_AMOUNT_WORDS.has(word(i)); i--) rough.push(i);
+    used = [...verbUsed, ...rough, ...volume!.used];
+  }
 
   const taken = (i: number) => free(i) && !used.includes(i);
   const title =
+    found.title ??
     nutritionTitleAt(tokens, Math.max(...core) + 1, taken) ??
     (verb !== undefined && verb < core[0]! ? nutritionTitleAt(tokens, verb + 1, taken) : null);
   const titleUsed = title ? [...title.used] : [];
@@ -4983,6 +5062,46 @@ const vitalAnchors = (tokens: readonly Token[], context: QuickEntryContext) => {
 };
 
 /**
+ * Where each food or drink said after another log begins ("drank 8 oz water ate half lunch",
+ * "gave metformin ate half lunch"): at a nutrition verb whose words up to the next such verb read
+ * as a food or drink, and whose words since the last cut read whole as a log.
+ */
+const nutritionAnchors = (
+  tokens: readonly Token[],
+  context: QuickEntryContext,
+  others: readonly number[],
+) => {
+  const NUTRITION_LOGS = new Set(["logDose", "logVital", "givePass", "logNutrition"]);
+  const reads = (from: number, to: number) =>
+    best(
+      parsePart(
+        rawOf(
+          tokens,
+          tokens.slice(from, to).map((_, n) => from + n),
+        ),
+        context,
+        null,
+      ).part,
+    ).actions[0];
+  const verbs = tokens
+    .map((t, k) => k)
+    .filter((k) => {
+      const w = tokens[k]!.w;
+      return k > 0 && (FOOD_VERBS.has(w) || DRINK_VERBS.has(w) || HAD_VERBS.has(w));
+    });
+  const cuts: number[] = [];
+  for (const k of verbs) {
+    const before = Math.max(0, ...others.filter((a) => a < k), ...cuts);
+    const next = Math.min(tokens.length, ...others.filter((a) => a > k), ...verbs.filter((v) => v > k));
+    if (reads(k, next)?.type !== "logNutrition") continue;
+    const head = reads(before, k);
+    if (!head || !NUTRITION_LOGS.has(head.type) || ("note" in head && head.note)) continue;
+    cuts.push(k);
+  }
+  return cuts;
+};
+
+/**
  * Whether the words lead into what follows rather than being a log or note of
  * their own: only a time and small words ("this morning", "on 3/8"), or a
  * phrase opened by a clause word ("after lunch").
@@ -5035,7 +5154,8 @@ const segments = (candidate: Candidate, context: QuickEntryContext): Candidate[]
   );
   if (opensWithRequest) return [candidate];
   const logAnchors = [...vitalAnchors(tokens, context), ...doseAnchors(tokens, context)];
-  const others = [...logAnchors, ...medTimeAnchors(tokens, context, logAnchors)];
+  const timed = [...logAnchors, ...medTimeAnchors(tokens, context, logAnchors)];
+  const others = [...timed, ...nutritionAnchors(tokens, context, timed)];
   const sentences = sentenceSymptomAnchors(tokens, context, others);
   const anchors = [...new Set([...others, ...symptomAnchors(tokens, context, others), ...sentences])].sort(
     (a, b) => a - b,
