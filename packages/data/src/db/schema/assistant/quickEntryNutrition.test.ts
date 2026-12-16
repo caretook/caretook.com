@@ -34,6 +34,20 @@ describe("reading food and drink", () => {
     expect(lead("urine 200 ml").map((r) => r.kind)).toEqual(["vital"]);
   });
 
+  test.each(["vomited 200 ml", "threw up 200 ml", "diarrhea 300 ml", "200 ml vomit", "drained 50 ml"])(
+    "%s: a bare amount after another verb, or with a symptom, isn't a drink",
+    (line) => {
+      expect(lead(line).map((r) => r.kind)).not.toContain("nutrition");
+    },
+  );
+
+  test.each(["gave 15 ml lactulose", "gave 60 ml water via peg"])(
+    "%s: a dose of a medication not on the list isn't a drink",
+    (line) => {
+      expect(lead(line).map((r) => r.kind)).not.toContain("nutrition");
+    },
+  );
+
   test("forced with nothing to read, it's a note that says why", () => {
     const [reading] = lead("f: soup");
     expect(reading!.kind).toBe("note");
