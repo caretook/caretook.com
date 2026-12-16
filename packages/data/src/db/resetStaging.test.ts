@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { deleteOrder, KEPT_TABLES, resetRefusal, wipedTables } from "./resetStaging";
+import { KEPT_TABLES, resetRefusal, wipedTables } from "./resetStaging";
 import { APP_APPEND_ONLY_TABLES } from "./roles/rolesSql";
 
 const HOSTED = "postgresql://caretook_app:pw@ep-fictional-123.us-east-2.aws.neon.tech/caretook";
@@ -23,6 +23,12 @@ describe("resetRefusal", () => {
     expect(resetRefusal(staging)).toBe("db:seed:linkKey");
   });
 
+  it("allows the demo on the same terms", () => {
+    const demo = { marker: "demo", APP_ENV: "demo", DATABASE_URL: HOSTED, SEED_USER_PASSWORD: SECRET };
+    expect(resetRefusal({ ...demo, INVITE_LINK_KEY: "a-fictional-invite-link-key" })).toBeNull();
+    expect(resetRefusal(demo)).toBe("db:seed:linkKey");
+  });
+
   it("refuses a production marker under a staging label (B-1173)", () => {
     const env = {
       APP_ENV: "staging",
@@ -41,35 +47,6 @@ describe("resetRefusal", () => {
       expect(resetRefusal({ ...env, APP_ENV: "development" })).toBe("db:reset:notStaging");
       expect(resetRefusal(env)).toBe("db:reset:notStaging");
     }
-  });
-});
-
-describe("deleteOrder", () => {
-  it("puts a table before every table it references", () => {
-    const order = deleteOrder(
-      ["care_group", "timeline_entry", "note_update", "care_group_member"],
-      [
-        { child: "timeline_entry", parent: "care_group" },
-        { child: "note_update", parent: "timeline_entry" },
-        { child: "care_group_member", parent: "care_group" },
-        // A kept table's reference and a self-reference don't hold anything back.
-        { child: "session", parent: "care_group" },
-        { child: "timeline_entry", parent: "timeline_entry" },
-      ],
-    );
-    expect(order).toEqual(["care_group_member", "note_update", "timeline_entry", "care_group"]);
-  });
-
-  it("returns null for a cycle", () => {
-    expect(
-      deleteOrder(
-        ["a", "b"],
-        [
-          { child: "a", parent: "b" },
-          { child: "b", parent: "a" },
-        ],
-      ),
-    ).toBeNull();
   });
 });
 

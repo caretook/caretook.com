@@ -736,3 +736,45 @@ describe("sync.upload: the device's rollup (todo-subtasks)", () => {
     expect(await outcomes(owner.api, [tick(top, owner.user.id)])).toEqual(["todoService:openSubtasks"]);
   });
 });
+
+describe("sync.upload: a step's position", () => {
+  it("places a new step last, applies a writer's move and refuses a viewer's", async () => {
+    const { group, recipient, owner, viewer } = await setup();
+    const [top, first, second] = [randomUUID(), randomUUID(), randomUUID()];
+    const put = (id: string, data: Record<string, unknown>) => ({
+      op: "PUT" as const,
+      table: "todo",
+      id,
+      data: todoRow(group.id, recipient.id, data),
+    });
+    const place = (id: string, position: number) => ({
+      op: "PATCH" as const,
+      table: "todo",
+      id,
+      data: { position },
+    });
+    expect(
+      (
+        await upload(owner.api, [
+          put(top, {}),
+          put(first, { parent_id: top }),
+          put(second, { parent_id: top, position: 2 }),
+        ])
+      ).map((r) => r.status),
+    ).toEqual(["applied", "applied", "applied"]);
+    const positions = async () =>
+      Promise.all([first, second].map(async (id) => ok(await todoService.getById(owner.ctx, id))!.position));
+    expect(await positions()).toEqual([1, 2]);
+
+    expect(await upload(viewer.api, [place(second, 1)])).toEqual([
+      { id: second, status: "rejected", code: "todoService:completionOnly" },
+    ]);
+    expect(await positions()).toEqual([1, 2]);
+
+    expect((await upload(owner.api, [place(second, 1), place(first, 2)])).map((r) => r.status)).toEqual([
+      "applied",
+      "applied",
+    ]);
+    expect(await positions()).toEqual([2, 1]);
+  });
+});

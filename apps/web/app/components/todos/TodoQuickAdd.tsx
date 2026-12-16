@@ -5,6 +5,7 @@ import { todos as todoText } from "@caretook/data/i18n";
 import { ListPlus, Plus, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { afterMenuCloses, Button, Field, IconButton, Message } from "~/components/ui";
+import { TickBox } from "./TickBox";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { getSync } from "~/lib/sync";
@@ -43,10 +44,12 @@ export const mayAddSubtask = (
  * one on a tree's row, B-980) lays its parts into the row's title line: the
  * closed button at the line's end, the opened field on its own full-width
  * line below. A compact one given `open` (a list row's, opened from its ⋯'s
- * Add subtask) has no opening button: the field shows while `open`, takes
- * focus once the menu has closed, and its close button (lucide `X`, beside
- * the field, for touch) or Escape calls `onClose` (the row puts focus back on
- * its ⋯). Nothing for a non-writer or a parent that can't take a subtask.
+ * Add step) has no opening button and looks like the step it will make (the
+ * row puts it last in its steps, B-2385): a greyed tick (`GREYED_TICK`), then
+ * the name field in the title's place, the shared field at its small size. It shows while `open`, takes focus once
+ * the menu has closed, and its close button (lucide `X`, at the row's end,
+ * for touch) or Escape calls `onClose` (the row puts focus back on its ⋯).
+ * Nothing for a non-writer or a parent that can't take a subtask.
  */
 export function TodoQuickAdd({
   parent,
@@ -158,13 +161,27 @@ export function TodoQuickAdd({
           onSubmit={submit}
           data-subtask-add=""
         >
-          <div className="flex items-end gap-2">
+          <div className={opened ? "flex items-center gap-3" : "flex items-end gap-2"}>
+            {opened && (
+              // The step to be: a greyed tick where its tick will be (a context row's look, `TodoRow`).
+              <TickBox
+                greyed
+                checked={false}
+                disabled
+                readOnly
+                tabIndex={-1}
+                aria-hidden="true"
+                data-subtask-add-tick=""
+              />
+            )}
             <Field label={t(`quickAdd.${adds}.label`)} labelHidden kind="input" className="min-w-0 flex-1">
               {(control) => (
                 <input
                   {...control}
                   ref={field}
                   type="text"
+                  // As a step: the shared field, small (`-my-1` keeps the row to a title's height), in the title's weight.
+                  className={opened ? `${control.className} input-sm -my-1 font-medium` : control.className}
                   placeholder={t(`quickAdd.${adds}.placeholder`)}
                   // Opened from its button: straight to typing.
                   // eslint-disable-next-line jsx-a11y/no-autofocus -- the person just asked for the field
@@ -180,7 +197,7 @@ export function TodoQuickAdd({
                 icon={X}
                 label={t("quickAdd.close", { title: parent?.title ?? "" })}
                 onPress={close}
-                className="mb-1 shrink-0"
+                className="-my-1 -me-2 shrink-0"
               />
             )}
             {!compact && (

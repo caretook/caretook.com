@@ -29,7 +29,7 @@ import { EntryHeader, EntryTime } from "./EntryHeader";
 import { EntryPeopleSections } from "./EntryPeopleSections";
 import { EntryPlaceRow } from "./EntryPlaceRow";
 import { EntryProvidersSection } from "./EntryProvidersSection";
-import { usePeopleSheet } from "./people/usePeopleSheet";
+import { usePeopleSheet, useProvidersSheet } from "./people/usePeopleSheet";
 import { EntryRepeat } from "./EntryRepeat";
 import { EntryTimeChip } from "./EntryTimeChip";
 import { EntryTitleRegion } from "./EntryTitleRegion";
@@ -42,12 +42,12 @@ const TICK_MS = 60_000;
 /**
  * The entry page's header, filled from its live entry: the title, when it
  * happened (a chip for who may change it), who's writing, and, once there's an entry to
- * link to, Share and the ⋯ menu (for writers, Add people (the People sheet,
- * a draft's menu too), an upcoming event's Prepare for this visit (not on a
+ * link to, Share and the ⋯ menu (for writers, Manage providers and Manage
+ * caretakers (their sheets, a draft's menu too), an upcoming event's Prepare for this visit (not on a
  * cancelled or rescheduled one), an event's Reschedule, its Cancel or Undo
  * cancel, then Print and Delete (at once, back to where it was opened from,
  * with the toast's Undo: `useEntryRemoval`); for viewers, Print);
- * for events, where it is; its tags (`QuickTags`); for writers on an event
+ * for events, where it is; its tags (`QuickTags`, editable, on the time's line); for writers on an event
  * that says the recipient moved, a care period to start; then who's on it, a
  * section each: Providers, Caretakers and (events) Roles, with the roles an
  * event still to come needs.
@@ -111,7 +111,12 @@ export function EntryPageHeader({
     onRestore: live.restoreProvider,
   };
   const peopleSheet = usePeopleSheet({ ...people, pending });
-  const canAddPeople = canSetUp && !deleted && canHaveNoteDocument(entry.kind);
+  const providersSheet = useProvidersSheet({
+    entry: people.entry,
+    ensureStored: live.ensureStored,
+    pending,
+  });
+  const canManage = canSetUp && !deleted && canHaveNoteDocument(entry.kind);
   const canPrepare =
     canSetUp &&
     stored &&
@@ -161,15 +166,16 @@ export function EntryPageHeader({
           )
         }
         actions={
-          // A draft's menu is Add people alone: the People sheet saves it first.
-          (stored || canAddPeople) && (
+          // A draft's menu is Manage providers and Manage caretakers alone: each sheet saves it first.
+          (stored || canManage) && (
             <>
               {stored && <ShareButton title={heading} path={appUrls.entry(groupId, entry.id)} />}
               <EntryActions
                 kind={entry.kind}
                 entry={stored ? { id: entry.id, createdBy: entry.createdBy, label: heading } : undefined}
                 label={t(entry.kind === "event" ? "actionsLabel.event" : "actionsLabel.note")}
-                onAddPeople={canAddPeople ? peopleSheet.open : undefined}
+                onManageProviders={canManage ? providersSheet.open : undefined}
+                onManageCaretakers={canManage ? peopleSheet.open : undefined}
                 onPrepare={canPrepare ? () => prep.ask({ id: entry.id, title: entry.title }) : undefined}
                 onEdit={
                   stored && canSetUp && asksScope(entry, new Date())
@@ -215,7 +221,9 @@ export function EntryPageHeader({
         editors={editors}
         via={entry.via && <ViaTag via={entry.via} />}
         repeat={<EntryRepeat live={live} />}
-        // Tags: every chip for every role, plain; whoever may tag it does so from the ⋯ menu's Manage tags.
+        // Tags, on the time's line: every chip for every role; whoever may tag it gets the full
+        // control there (× on a chip, Add tag), the user's exception to "no inline add" (B-2464),
+        // and the ⋯ menu's Manage tags too.
         tags={
           !deleted &&
           stored && (
@@ -225,13 +233,14 @@ export function EntryPageHeader({
               label={heading}
               createdBy={entry.createdBy}
               max={null}
-              readOnly
+              align="end"
             />
           )
         }
         sections={
           !deleted && (
             <>
+              {providersSheet.element}
               {peopleSheet.element}
               <EntryProvidersSection
                 {...people}

@@ -1,17 +1,23 @@
+import type { FileStore } from "../files/fileStore";
 import type { SeedEnv, SeedRefusal } from "./seeds/guard";
 
-import { like, sql } from "drizzle-orm";
+import { getTableName, like, notInArray, sql } from "drizzle-orm";
+import { STAFF_ROLE_NAMES } from "../constants/roles";
 import { getDbConfig } from "../config";
 import { isError, newError } from "../errors";
+import { fileStore } from "../files/fileStore";
+import { logError } from "../logging";
+import type { Tx } from "./types";
 import { dbMayFail, getDb } from "./client";
+import { deleteOrder, references } from "./deleteOrder";
 import { readMarker } from "./environmentMarker";
 import { APP_APPEND_ONLY_TABLES } from "./roles/rolesSql";
-import { userSchema } from "./schema";
+import { recipientDocumentSchema, storedFileRemovalSchema, userSchema } from "./schema";
 import { seed } from "./seeds";
 import { SEEDED_DOMAIN } from "./seeds/accounts";
 import { seedRefusal } from "./seeds/guard";
 
-// Reseed staging from scratch (B-449): empty it, then run the fictional seed.
+// Reseed staging or the demo from scratch (B-449): empty it, then run the fictional seed.
 //
 // Unlike `clear` (local only), this never drops anything: it deletes rows, as
 // the app role can, so the tables, roles, grants and publication stay, and
@@ -22,6 +28,10 @@ import { seedRefusal } from "./seeds/guard";
 // Everything those accounts made (groups, entries, connector and Google
 // links) goes, and the seed then makes each an owner of every seeded group
 // (`seeds/realOwners.ts`).
+//
+// On the demo (`APP_ENV=demo`) visitors sign in with real addresses, so only
+// staff accounts (a user with a staff role) stay; every other user goes, with
+// its accounts and sessions. The demo's seed makes no kept account an owner.
 
 /**
  * Tables the wipe leaves alone: sign-ins and their second factors (seeded
@@ -47,13 +57,20 @@ export const KEPT_TABLES: readonly string[] = [
 
 export type ResetRefusal = SeedRefusal | "db:reset:notStaging";
 
+/** The environments a reset may wipe. */
+export const RESET_ENVS = ["staging", "demo"] as const;
+export type ResetEnv = (typeof RESET_ENVS)[number];
+
+const resetEnvOf = (appEnv: string | undefined): ResetEnv | null =>
+  RESET_ENVS.find((env) => env === appEnv?.trim()) ?? null;
+
 /**
  * Why the reset must not run here, or null when it may: only with
- * `APP_ENV=staging`, and only when the seed that follows would run (a secret
- * `SEED_USER_PASSWORD`), so a refusal never leaves staging empty.
+ * `APP_ENV=staging` or `demo`, and only when the seed that follows would run
+ * (a secret `SEED_USER_PASSWORD`), so a refusal never leaves it empty.
  */
 export const resetRefusal = (env: SeedEnv): ResetRefusal | null =>
-  env.APP_ENV?.trim() === "staging" ? seedRefusal(env) : "db:reset:notStaging";
+  resetEnvOf(env.APP_ENV) ? seedRefusal(env) : "db:reset:notStaging";
 
 /**
  * The tables the wipe empties, of the public schema's `tables`: all but
@@ -61,29 +78,6 @@ export const resetRefusal = (env: SeedEnv): ResetRefusal | null =>
  */
 export const wipedTables = (tables: readonly string[]): string[] =>
   tables.filter((name) => !KEPT_TABLES.includes(name) && !APP_APPEND_ONLY_TABLES.includes(name));
-
-type Reference = { child: string; parent: string };
-
-/**
- * `tables` ordered so each comes before every table it references: deleting
- * in this order never breaks a foreign key. A table's reference to itself is
- * fine (one statement); null when tables reference each other in a cycle.
- */
-export const deleteOrder = (tables: string[], references: Reference[]): string[] | null => {
-  const left = new Set(tables);
-  const order: string[] = [];
-  while (left.size) {
-    const free = [...left].filter(
-      (table) => !references.some((r) => r.parent === table && r.child !== table && left.has(r.child)),
-    );
-    if (!free.length) return null;
-    for (const table of free.sort()) {
-      left.delete(table);
-      order.push(table);
-    }
-  }
-  return order;
-};
 
 const refuse = async () => {
   const marker = await readMarker();
@@ -93,14 +87,43 @@ const refuse = async () => {
 };
 
 /**
- * Empty staging, keeping real sign-ins (above), in one transaction. Returns
- * the tables it emptied and how many seeded users it removed.
+ * Delete every row of `table` in `tx`, returning the stored-object keys the
+ * deleted rows named: each document's file and preview, and the objects
+ * queued for removal. Read from the delete itself, so a document that commits
+ * before it is counted, and one that commits after it keeps its row.
  */
-export const wipeStaging = async () => {
+const deleteRows = async (tx: Tx, table: string): Promise<(string | null)[]> => {
+  if (table === getTableName(recipientDocumentSchema)) {
+    const rows = await tx.delete(recipientDocumentSchema).returning({
+      fileKey: recipientDocumentSchema.fileKey,
+      previewKey: recipientDocumentSchema.previewKey,
+    });
+    return rows.flatMap((r) => [r.fileKey, r.previewKey]);
+  }
+  if (table === getTableName(storedFileRemovalSchema)) {
+    const rows = await tx
+      .delete(storedFileRemovalSchema)
+      .returning({ key: storedFileRemovalSchema.storageKey });
+    return rows.map((r) => r.key);
+  }
+  await tx.execute(sql`DELETE FROM ${sql.identifier(table)}`);
+  return [];
+};
+
+/**
+ * Empty staging or the demo in one transaction, keeping staging's real
+ * sign-ins or the demo's staff (above). The stored objects its deleted rows
+ * named go from `store` after it commits (`removeStoredFiles`); with such
+ * objects and no store it refuses and rolls back, so the wipe never orphans
+ * them. Returns the tables it emptied, how many users it removed and how
+ * many objects went.
+ */
+export const wipeStaging = async (store: FileStore | null) => {
   const refusal = await refuse();
   if (refusal) return refusal;
+  const demo = resetEnvOf(process.env.APP_ENV) === "demo";
 
-  return dbMayFail(
+  const wiped = await dbMayFail(
     () =>
       getDb().transaction(async (tx) => {
         // A whole table's delete may outlast the app role's own timeouts.
@@ -110,33 +133,63 @@ export const wipeStaging = async () => {
         const { rows: tableRows } = await tx.execute<{ name: string }>(
           sql`SELECT tablename AS name FROM pg_tables WHERE schemaname = 'public'`,
         );
-        const { rows: references } = await tx.execute<Reference>(sql`
-          SELECT child.relname AS child, parent.relname AS parent
-          FROM pg_constraint c
-          JOIN pg_class child ON child.oid = c.conrelid
-          JOIN pg_class parent ON parent.oid = c.confrelid
-          JOIN pg_namespace n ON n.oid = child.relnamespace
-          WHERE c.contype = 'f' AND n.nspname = 'public'`);
-
-        const tables = deleteOrder(wipedTables(tableRows.map((t) => t.name)), references);
+        const tables = deleteOrder(wipedTables(tableRows.map((t) => t.name)), await references(tx));
         if (!tables) throw newError({ code: "db:reset:cycle" });
-        for (const table of tables) await tx.execute(sql`DELETE FROM ${sql.identifier(table)}`);
+        const keys = new Set<string>();
+        for (const table of tables)
+          for (const key of await deleteRows(tx, table)) if (key !== null) keys.add(key);
+        if (keys.size && !store) throw newError({ code: "db:reset:noFileStore" });
 
         // Their accounts and sessions go with them (ON DELETE CASCADE).
         const users = await tx
           .delete(userSchema)
-          .where(like(userSchema.email, `%${SEEDED_DOMAIN}`))
+          .where(
+            demo
+              ? notInArray(userSchema.role, [...STAFF_ROLE_NAMES])
+              : like(userSchema.email, `%${SEEDED_DOMAIN}`),
+          )
           .returning({ id: userSchema.id });
-        return { tables, seededUsers: users.length };
+        return { tables, removedUsers: users.length, keys: [...keys] };
       }),
     "db:reset",
   );
+  if (isError(wiped)) return wiped;
+  const { keys, ...rest } = wiped;
+  return { ...rest, removedObjects: store ? await removeStoredFiles(store, keys) : 0 };
 };
 
-/** Wipe staging, then seed it again. Refuses anywhere but staging. */
-export const resetStaging = async () => {
-  const wiped = await wipeStaging();
+/**
+ * Remove the wiped rows' stored objects from `store`, after the wipe commits:
+ * not through the daily purge, as the reseed stores the sample files again
+ * under the same fixed keys, which a later purge of the old keys would
+ * delete. An object that fails to go is logged by its key and the rest go
+ * on. Returns how many went.
+ */
+export const removeStoredFiles = async (store: FileStore, keys: readonly string[]) => {
+  let removed = 0;
+  for (const key of keys) {
+    try {
+      await store.remove(key);
+      removed++;
+    } catch (error) {
+      logError("reset: a stored object wasn't removed", error, { recordId: key });
+    }
+  }
+  return removed;
+};
+
+/**
+ * Wipe staging or the demo, then seed it again. Refuses anywhere else.
+ * Returns the environment it reset.
+ */
+export const resetStaging = async (store: FileStore | null = fileStore()) => {
+  const refusal = await refuse();
+  if (refusal) return refusal;
+  const env = resetEnvOf(process.env.APP_ENV)!;
+  const wiped = await wipeStaging(store);
   if (isError(wiped)) return wiped;
-  console.log(`Emptied ${wiped.tables.length} table(s) and removed ${wiped.seededUsers} seeded user(s)`);
-  return seed();
+  console.log(`Emptied ${wiped.tables.length} table(s) and removed ${wiped.removedUsers} user(s)`);
+  if (wiped.removedObjects) console.log(`Removed ${wiped.removedObjects} stored object(s)`);
+  const seeded = await seed();
+  return isError(seeded) ? seeded : { env };
 };

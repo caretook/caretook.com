@@ -16,7 +16,7 @@ export const content = {
       "How Caretook collects, uses and protects your information and your family's health information, and the choices you have.",
   },
   heading: "Privacy policy",
-  lastUpdated: "2026-12-17",
+  lastUpdated: "2026-12-18",
   draft: false,
   intro: [
     "Caretook helps a family keep track of someone's care. That means you trust us with health information about a person you love. This policy explains what we collect, why, who can see it, and what you can do about it.",
@@ -268,6 +268,16 @@ export const content = {
         "Subject to verification, you may ask to access, correct, delete or receive a copy of your personal information, to learn which third parties it has been shared with, and to withdraw consent. Depending on where you live, you may have additional rights under laws such as Washington's My Health My Data Act or the California Consumer Privacy Act. We honor these requests for all users.",
         "You can do most of this yourself in the app. Settings, Account has Download my data: a file with your account and everything you can see in your care groups. Documents and photos are listed in it, not included.",
         "To make a request, write to privacy@caretook.com or use the [contact page](/contact). If we decline a request, you may appeal (see the [Consumer health data notice](/health-data-privacy#appeals)). We will not discriminate against you for exercising your rights.",
+      ],
+    },
+    {
+      id: "demo",
+      heading: "The demo",
+      summary:
+        "On demo.caretook.com, the email address you enter is used only to send you sign-in links. It is deleted, with everything else in the demo, at each reset. It's added to our waitlist only if you tick \"Also join the waitlist\", and it isn't shared.",
+      formal: [
+        "The demo at demo.caretook.com lets you try Caretook with made-up information. Please don't enter real health information there.",
+        "An email address you enter in the demo is used only to send you its sign-in links. If you tick \"Also join the waitlist\", we also add it to our waitlist, which the rest of this policy covers and which a reset doesn't empty. Otherwise we don't use it for any other purpose, and we never share it. We delete it, with your demo account and everything you typed into your copy of the demo, whenever we reset the demo.",
       ],
     },
     {

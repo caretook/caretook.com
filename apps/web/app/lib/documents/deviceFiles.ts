@@ -273,30 +273,46 @@ export const changeKeepList = async (userId: string, id: string, on: boolean) =>
 };
 
 /**
- * `userId`'s kept or waiting file `id` opened: the plain file and preview, or
- * null when this device has neither. Throws when they don't open.
+ * `userId`'s kept record of document `id`, with the id its bytes were sealed
+ * under: a kept copy holds the server's bytes as they are, sealed under
+ * `sealedId` (the document's `sealedIdOf`); a waiting file is this device's
+ * own, sealed under its id. Null when this device has neither.
  */
-export const openKept = async (userId: string, id: string): Promise<OpenedFile | null> => {
-  const record = (await kept(userId, id)) ?? (await getOne<WaitingFile>(WAITING, userId, id));
-  if (!record) return null;
+const keptOrWaiting = async (userId: string, id: string, sealedId: string) => {
+  const keptRecord = await kept(userId, id);
+  if (keptRecord) return { record: keptRecord, sealedId };
+  const waitingRecord = await getOne<WaitingFile>(WAITING, userId, id);
+  return waitingRecord ? { record: waitingRecord, sealedId: id } : null;
+};
+
+/**
+ * `userId`'s kept or waiting file `id` opened: the plain file and preview, or
+ * null when this device has neither. `sealedId`: the id a kept copy was sealed
+ * under (`sealedIdOf`; its own id unless it shares another's bytes). Throws
+ * when they don't open.
+ */
+export const openKept = async (userId: string, id: string, sealedId = id): Promise<OpenedFile | null> => {
+  const found = await keptOrWaiting(userId, id, sealedId);
+  if (!found) return null;
+  const { record } = found;
   const fileKey = await openKey(await ready(), record);
   return {
     mime: record.mime,
-    file: await open(fileKey, record.file, FILE_AAD(id)),
-    preview: record.preview ? await open(fileKey, record.preview, PREVIEW_AAD(id)) : null,
+    file: await open(fileKey, record.file, FILE_AAD(found.sealedId)),
+    preview: record.preview ? await open(fileKey, record.preview, PREVIEW_AAD(found.sealedId)) : null,
   };
 };
 
 /**
  * `userId`'s kept or waiting file `id`'s preview only: decrypted, or null
  * when this device has no such record or it has no preview. Never opens the
- * file. Throws when the preview doesn't open.
+ * file. `sealedId` as for `openKept`. Throws when the preview doesn't open.
  */
-export const openKeptPreview = async (userId: string, id: string) => {
-  const record = (await kept(userId, id)) ?? (await getOne<WaitingFile>(WAITING, userId, id));
-  if (!record?.preview) return null;
-  const fileKey = await openKey(await ready(), record);
-  return open(fileKey, record.preview, PREVIEW_AAD(id));
+export const openKeptPreview = async (userId: string, id: string, sealedId = id) => {
+  const found = await keptOrWaiting(userId, id, sealedId);
+  if (!found?.record.preview) return null;
+  const fileKey = await openKey(await ready(), found.record);
+  return open(fileKey, found.record.preview, PREVIEW_AAD(found.sealedId));
 };
 
 /** The most decrypted previews held in memory. */

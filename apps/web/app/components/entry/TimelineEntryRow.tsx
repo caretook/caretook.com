@@ -16,6 +16,7 @@ import { QuickTags } from "~/components/tags";
 import { Badge, ViaTag } from "~/components/ui";
 import { formatTime, formatTimeInZone, localTimeZone } from "~/lib/core/format";
 import { useLanguage, useText } from "~/lib/i18n/useText";
+import { useGroupIfAny } from "~/lib/app-shell/group";
 import { cancelledLabel } from "~/lib/appointments/upcomingLabels";
 import { entryLabel, rowDayLabel } from "~/lib/timeline/entryLabels";
 import { entrySince, sinceText } from "~/lib/timeline/entrySince";
@@ -24,6 +25,7 @@ import { EntryOpenTarget } from "./EntryOpenTarget";
 import { FilesMark } from "./FilesMark";
 import { LiveDot } from "./LiveDot";
 import { OpenTodosMark } from "./OpenTodosMark";
+import { entryMedication } from "~/lib/medications/medicationEntries";
 import { AUTHOR_SPAN, CONDENSED_LINE, ENTRY_COLUMNS, ENTRY_GRID } from "./layout";
 import type { ParsedSearch } from "@caretook/data/domain";
 
@@ -74,7 +76,7 @@ export type EntryViewProps = {
   fileNotice?: ReactNode;
   /**
    * Its tags, from the list's one query: two chips, then "+N", for
-   * every role and in the easy view, as chips only unless `tagsReadOnly` is
+   * every role (none in the easy view: the list passes none), as chips only unless `tagsReadOnly` is
    * false (`RowTags`); whoever may tag it does so from the ⋯ menu.
    */
   tags?: readonly { id: string; name: string; color?: string | null }[];
@@ -176,8 +178,10 @@ export const TimelineEntryRow = memo(function TimelineEntryRow({
   trailing?: ReactNode;
 } & DataHooks) {
   const language = useLanguage();
+  // The time where the recipient lives, when the device's zone differs.
+  const home = useGroupIfAny()?.recipient;
   // A condition's since is a date, not a moment: no zone note.
-  const otherZone = entrySince(entry) ? null : formatTimeInZone(entry.occurredAt, entry.timeZone, language);
+  const otherZone = entrySince(entry) ? null : formatTimeInZone(entry.occurredAt, home, language);
   // Plain icon and author: easy mode, and away from the timeline.
   const plain = easy || elsewhere;
   const full = look === "full";
@@ -192,7 +196,11 @@ export const TimelineEntryRow = memo(function TimelineEntryRow({
       data-cancelled={cancelled ? "" : undefined}
     >
       {open && <EntryOpenTarget open={open} entry={entry} />}
-      {plain ? <KindIcon kind={entry.kind} size={size} /> : <KindFilterLink kind={entry.kind} size={size} />}
+      {plain ? (
+        <KindIcon kind={entry.kind} size={size} medication={entryMedication(entry)} />
+      ) : (
+        <KindFilterLink kind={entry.kind} size={size} medication={entryMedication(entry)} />
+      )}
       <EntryBody
         entry={entry}
         units={units}
@@ -254,8 +262,9 @@ export const TimelineEntryRow = memo(function TimelineEntryRow({
 
 /**
  * An entry's time, beside its first line: "All day" or the time, a series
- * visit's repeat mark after it, and `elsewhere` (rows not grouped by day)
- * the day over it.
+ * visit's repeat mark just before it (so the times line up down the right
+ * edge, repeating or not), and `elsewhere` (rows not grouped by day) the day
+ * over it.
  */
 function EntryTime({ entry, elsewhere }: { entry: TimelineEntry; elsewhere?: boolean }) {
   const t = useText(entries);
@@ -263,7 +272,8 @@ function EntryTime({ entry, elsewhere }: { entry: TimelineEntry; elsewhere?: boo
   const words = useWords();
   const since = entrySince(entry);
   return (
-    <>
+    <span className="flex items-center gap-1" data-entry-time="">
+      <RepeatMark seriesId={entry.seriesId} className="text-muted" />
       <time
         dateTime={entry.occurredAt}
         className="text-muted text-right text-sm whitespace-nowrap tabular-nums"
@@ -287,8 +297,7 @@ function EntryTime({ entry, elsewhere }: { entry: TimelineEntry; elsewhere?: boo
           </>
         )}
       </time>
-      <RepeatMark seriesId={entry.seriesId} className="text-muted" />
-    </>
+    </span>
   );
 }
 

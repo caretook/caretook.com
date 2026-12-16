@@ -40,6 +40,10 @@ export default {
         weakPassword: "Usa al menos 12 caracteres",
         breachedPassword: "Esta contraseña apareció en una filtración de datos. Elige otra.",
       },
+      demo: {
+        off: "La demostración no está disponible aquí",
+        locked: "La demostración no hace esto: es una muestra para explorar",
+      },
       twoFactor: {
         required: "Activa la verificación en dos pasos en la configuración de tu cuenta para hacer esto",
       },
@@ -181,6 +185,9 @@ export default {
         invalidTimeZone: "La persona a tu cuidado necesita una zona horaria válida",
         invalid: "Revisa el formulario y vuelve a intentarlo",
         notFound: "No encontramos a la persona a tu cuidado",
+      },
+      careRecipientHomeService: {
+        invalid: "Revisa el formulario y vuelve a intentarlo",
       },
       careRecipientDetailsService: {
         invalid: "Revisa el formulario y vuelve a intentarlo",
@@ -477,6 +484,8 @@ export default {
       jotNoRepeat:
         "Jot no puede crear un evento que se repite, así que este es solo el primero. Conviértelo en tarea para que se repita.",
       readAsNote: "No se pudo leer esto como {{kind}}, así que es una nota.",
+      drinkAtMost: "Una bebida puede ser de {{most}} como máximo.",
+      caloriesAtMost: "Las calorías pueden ser {{most}} como máximo.",
     },
     device: {
       permission: "No tienes permiso para hacer eso.",

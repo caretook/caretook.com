@@ -3,7 +3,7 @@ import { timelineEntryContentZSchema } from "../schema";
 import { SECOND_GROUP_ENTRIES } from "./secondGroup";
 import { occurredAtOf, SEED_ENTRIES as DEV_FAMILY_ENTRIES, seedContentOf } from "./timelineEntries";
 
-// Every seeded group's entries: Edie's Family's, then Lou's Family's.
+// Every seeded group's entries: All the bells and whistles', then Lou's Family's.
 const SEED_ENTRIES = [...DEV_FAMILY_ENTRIES, ...SECOND_GROUP_ENTRIES];
 
 // Seeds write straight to the table, skipping the service's validation, so

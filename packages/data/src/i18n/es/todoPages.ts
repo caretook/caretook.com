@@ -58,7 +58,17 @@ export default {
       saveFailed: "No se guardó. Inténtalo de nuevo.",
     },
     page: {
-      back: { timeline: "Cronología", todos: "Tareas" },
+      back: {
+        timeline: "Cronología",
+        todos: "Tareas",
+        todo: "Tarea",
+        planner: "Planificador",
+        search: "Buscar",
+        provider: "Profesional de salud",
+        medication: "Medicamento",
+        note: "Nota",
+        event: "Evento",
+      },
       backTo: { timeline: "Volver a la cronología", todos: "Volver a las tareas" },
       deleted: "Se eliminó esta tarea.",
       details: { title: "Detalles", assigned: "Asignada a", due: "Fecha límite" },

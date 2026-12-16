@@ -21,6 +21,7 @@ import {
   userModel,
 } from "../models";
 import { hashFeedToken } from "../models/memberCalendarSetting/memberCalendarSettingModel";
+import { demoLocked } from "./demoLock";
 import { calendarItems, calendarWindow } from "../domain/calendars/calendarItems";
 import type { CalendarItem } from "../domain/calendars/calendarItems";
 
@@ -61,8 +62,10 @@ const ownRow = (groupId: string, userId: string, tx: Tx) =>
   });
 
 /** Store a new token's hash on the actor's row (made if there's none yet). Returns the token. */
-const store = async (ctx: ServiceContext, groupId: string, mode: "create" | "rotate") =>
-  withTransaction(async (tx) => {
+const store = async (ctx: ServiceContext, groupId: string, mode: "create" | "rotate") => {
+  const locked = demoLocked();
+  if (locked) return locked;
+  return withTransaction(async (tx) => {
     const role = await roleIn(ctx, groupId, tx);
     if (isError(role)) return role;
     const userId = ctx.authUser!.id;
@@ -82,6 +85,7 @@ const store = async (ctx: ServiceContext, groupId: string, mode: "create" | "rot
     if (isError(saved)) return saved;
     return { token };
   }, ctx);
+};
 
 /** Make the actor's feed for `groupId` (any member, viewers too). Returns its token, once. */
 export const create = (ctx: ServiceContext, groupId: string) => store(ctx, groupId, "create");

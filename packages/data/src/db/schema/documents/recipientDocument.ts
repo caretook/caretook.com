@@ -85,6 +85,9 @@ export const recipientDocumentSchema = pgTable(
     disturbingReason: text("disturbing_reason"),
     // Who among the group's members sees the file, beyond its kind's rule (fileVisibleTo).
     audience: text("audience", { enum: FILE_AUDIENCES }).notNull().default("everyone"),
+    // The id the file and preview were sealed under (`FILE_AAD`, `PREVIEW_AAD`); null: the
+    // document's own. No foreign key: the row it names may be removed first.
+    sealedAs: uuid("sealed_as"),
     deletedAt: timestampColumn("deleted_at"),
     ...timestamps,
     ...audits,

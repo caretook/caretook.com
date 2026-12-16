@@ -2,9 +2,11 @@ import type { ReactNode } from "react";
 import type { TodoTickProgress } from "./TodoTick";
 import type { GuideIndent } from "./todoGuides";
 import type { LocalTodo } from "~/lib/todos/todos.sync";
+import type { QuickAddLink } from "./TodoQuickAdd";
+import type { StepPlace } from "./TodoMenu";
 
 import { useRef, useState } from "react";
-import { Link, useLocation } from "react-router";
+import { Link } from "react-router";
 import { RowEnd } from "~/components/entry/RowEnd";
 import { QuickTags } from "~/components/tags";
 import { TodoAssignee } from "./TodoAssignee";
@@ -14,12 +16,13 @@ import { mayAddSubtask, TodoQuickAdd } from "./TodoQuickAdd";
 import { TodoRepeatMark } from "./TodoRepeatMark";
 import { TodoTick } from "./TodoTick";
 import { TodoPartOf, TodoProgressMark } from "./TodoTreeMarks";
-import { guideIndent, STEP_LINE, stepElbow, stepsBelow } from "./todoGuides";
-import { afterMenuCloses, Highlight, ViaTag } from "~/components/ui";
+import { TickBox } from "./TickBox";
+import { GUIDE_INDENT, guideIndent, STEP_LINE, stepElbow, stepsBelow } from "./todoGuides";
+import { Highlight, ViaTag } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
 import { useWords } from "~/lib/i18n/useWords";
-import { todoPageState } from "~/lib/todos/todoSheets";
+import { useTodoLinkState } from "~/lib/todos/todoOrigin";
 import type { ParsedSearch } from "@caretook/data/domain";
 import {
   canCompleteTodo,
@@ -43,21 +46,23 @@ import {
  * on open subtasks); a listed subtask "Part of <parent>".
  * The `context` look is an ancestor shown only to place a
  * branch: dimmed, no tick, still a link to its page. A tree (`TodoTree`)
- * passes a `list` row `subtaskAncestors` (its ⋯'s Add subtask opens the
- * quick add's field under the title, focus in it; Escape closes it and
- * focus goes back to the ⋯), an `easy` row `addSubtask` (its inline quick
- * add: its button right-aligned at the end of the title's line, the title
- * wrapping before it; B-980), and `children`
- * (the nested list, below the row and not dimmed with it). The `easy` look
+ * passes a `list` row `subtaskAncestors` (its ⋯'s Add step opens the
+ * quick add as a new step at the end of its steps, focus in it; Escape closes
+ * it and focus goes back to the ⋯; B-2385), an `easy` row `addSubtask` (its
+ * inline quick add: its button right-aligned at the end of the title's line,
+ * the title wrapping before it; B-980), and `children` (its steps' `<li>`s,
+ * which the row lists below itself at `stepsLevel`, not dimmed with it). The `easy` look
  * is easy mode's (the big tick and large text). With no `onTick` (easy mode's
  * Upcoming) no row has a tick. Search's rows (`list`, no tick) pass `search`
  * (the title's matches marked) and a `footer` (its notes snippet, under the
  * due line); `data-*` props go on the
  * row's `<li>`, and `planner` marks a Planner day's row (`data-planner-todo`).
  * A writer's `list` row ends with the shared ⋯ (`TodoMenu`:
- * Add subtask, Edit, Manage tags, Reopen, Delete; B-1022), the Todos list's
+ * Add subtask, Edit, Manage tags, a step's Move up and down, Reopen, Delete; B-1022), the Todos list's
  * and Upcoming's alike. Not on a `context` row (it only places a branch),
- * nor the `easy` look: easy roles don't edit. Where
+ * nor the `easy` look: easy roles don't edit. A linked list (an entry's
+ * Todos) puts its own control for a row (`action`: Remove the link) just
+ * before the ⋯, and has its steps' quick adds link them there too (`link`). Where
  * rows have ticks (`onTick`), the `list` look shows `TodoClaim` in
  * the assignee's place, for any role. The ⋯ stays at the top right.
  */
@@ -96,6 +101,11 @@ export function TodoRow({
   step,
   easyContext = false,
   children,
+  stepsLevel,
+  tickDelayMs,
+  link,
+  action,
+  place,
   ...data
 }: {
   todo: LocalTodo;
@@ -137,21 +147,26 @@ export function TodoRow({
   easyContext?: boolean;
   /** What goes under the row in its list item: a tree's next level. */
   children?: ReactNode;
+  /** Its steps' depth (`data-todo-level`). */
+  stepsLevel?: number;
+  /** Ticked with its parent: its place in the run down the tree (`TickBox`'s `delayMs`). */
+  tickDelayMs?: number;
+  /** A linked list's: a step added here is linked there too, so it lists there. */
+  link?: QuickAddLink;
+  /** A linked list's own control for a row, before the ⋯ (`list` look): an entry's Remove. */
+  action?: (todo: LocalTodo) => ReactNode;
+  /** A step's place among its shown siblings (a tree's): its ⋯'s Move up and Move down. */
+  place?: StepPlace;
 } & DataHooks) {
   const group = useGroup();
   const words = useWords();
-  const { search } = useLocation();
+  const linkState = useTodoLinkState();
   const context = look === "context";
   const [addingSubtask, setAddingSubtask] = useState(false);
   const rowRef = useRef<HTMLDivElement>(null);
   const mayAdd = !!subtaskAncestors && !context && mayAddSubtask(group.role, subtaskAncestors, todo);
-  // Asked again while open: back to its field once the menu has closed.
-  const addSubtaskHere = () =>
-    addingSubtask
-      ? void afterMenuCloses(() =>
-          rowRef.current?.querySelector<HTMLElement>("[data-subtask-add] input")?.focus(),
-        )
-      : setAddingSubtask(true);
+  // Its ⋯'s Add step is disabled while the field is open (`TodoMenu`'s `addingSubtask`).
+  const addSubtaskHere = () => setAddingSubtask(true);
   const mayTick =
     !!onTick && !context && canCompleteTodo({ role: group.role, userId: group.userId, todo: todo });
   const state = todoState(todo, now, timeZone);
@@ -182,7 +197,8 @@ export function TodoRow({
     <TodoTick
       title={todo.title}
       done={!!todo.doneAt}
-      disabled={busy}
+      busy={busy}
+      delayMs={tickDelayMs}
       progress={progress}
       showCount={false}
       large={look === "easy"}
@@ -214,10 +230,9 @@ export function TodoRow({
   // A context row in a list with ticks: a greyed tick, never ticked here (it
   // only places its branch), so the line drops from a tick like every row's.
   const placeTick = context && onTick && (
-    <input
-      type="checkbox"
-      // The box at full strength (a disabled box fades to 20%), in the guide line's colour (`todoGuides`).
-      className={`checkbox border-base-300 shrink-0 disabled:opacity-100 ${easy ? "checkbox-xl" : ""}`}
+    <TickBox
+      greyed
+      large={easy}
       checked={!!todo.doneAt}
       disabled
       readOnly
@@ -228,9 +243,35 @@ export function TodoRow({
   );
   // The tree's guide lines (`todoGuides`): on to the next step, the curve in
   // to this one's tick, and down from under it to its own steps.
+  const indent = guideIndent(easy ? "easy" : look, !!onTick);
+  // Add step's field, as the last of its steps (B-2385).
+  const newStep = mayAdd && addingSubtask && (
+    <li className={STEP_LINE[indent]} data-todo-new-step="">
+      <div className={`py-2.5 ${stepElbow(indent, false)}`}>
+        <TodoQuickAdd
+          parent={todo}
+          ancestors={subtaskAncestors}
+          link={link}
+          form="compact"
+          open
+          onClose={() => {
+            setAddingSubtask(false);
+            rowRef.current?.querySelector<HTMLElement>("[data-todo-menu]")?.focus();
+          }}
+        />
+      </div>
+    </li>
+  );
+  const steps = (children || newStep) && (
+    // To the row's text, the guide line at its tick's centre (`todoGuides`).
+    <ul className={GUIDE_INDENT[indent]} data-todo-level={stepsLevel}>
+      {children}
+      {newStep}
+    </ul>
+  );
   const guide = {
     li: step ? STEP_LINE[step] : undefined,
-    row: `${step ? stepElbow(step, easy) : ""} ${children ? stepsBelow(guideIndent(easy ? "easy" : look, !!onTick)) : ""}`,
+    row: `${step ? stepElbow(step, easy) : ""} ${steps ? stepsBelow(indent) : ""}`,
   };
 
   if (easy) {
@@ -253,7 +294,7 @@ export function TodoRow({
             {titleLine(
               <Link
                 to={appUrls.todo(group.id, todo.id)}
-                state={todoPageState(search)}
+                state={linkState}
                 className={`link link-hover block min-w-0 flex-1 text-xl font-medium break-words ${todo.doneAt ? "text-faint line-through" : ""}`}
                 data-todo-title
               >
@@ -268,13 +309,16 @@ export function TodoRow({
             <TodoPartOf groupId={group.id} parent={parent} className="text-muted block text-base" />
           </div>
         </div>
-        {children}
+        {steps}
       </li>
     );
   }
 
   const chips = tags("mt-1");
+  const rowAction = action?.(todo);
   const badge = <TodoAssignee assignee={assignee} imageOf={imageOf} />;
+  // A done todo nobody had: "Unassigned" says nothing there, so no line at all (B-2471).
+  const showsWho = !(todo.doneAt && assignee.type === "none");
   // A lone avatar (an assignee, and no claim control: "I'll take it" or my
   // claim's chip) sits under the ⋯ beside the text, as on the timeline's rows
   // (`ENTRY_GRID`), so it adds height only when the text is shorter. A claim
@@ -300,25 +344,12 @@ export function TodoRow({
               <Link
                 to={appUrls.todo(group.id, todo.id)}
                 // The page's way back keeps the list's chip.
-                state={todoPageState(search)}
+                state={linkState}
                 className={`link-hover block min-w-0 flex-1 font-medium break-words ${todo.doneAt ? "text-faint line-through" : ""}`}
                 data-todo-title
               >
                 {titleText}
               </Link>,
-            )}
-            {mayAdd && addingSubtask && (
-              <TodoQuickAdd
-                parent={todo}
-                ancestors={subtaskAncestors}
-                form="compact"
-                open
-                onClose={() => {
-                  setAddingSubtask(false);
-                  rowRef.current?.querySelector<HTMLElement>("[data-todo-menu]")?.focus();
-                }}
-                className="mt-1"
-              />
             )}
             <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
               {line && (
@@ -331,28 +362,36 @@ export function TodoRow({
               <ViaTag via={todo.via} />
             </div>
             {/* A step's claim, or "Unassigned", under its own text, so it reads as the step's. */}
-            {step && !lone && <div className="mt-1">{withClaim(badge, true)}</div>}
+            {step && !lone && showsWho && <div className="mt-1">{withClaim(badge, true)}</div>}
             {footer}
             <TodoPartOf groupId={group.id} parent={parent} className="text-muted mt-0.5 block text-sm" />
             {chips}
           </div>
-          {!context && group.canWrite && (
+          {!context && (group.canWrite || rowAction) && (
             // `-my-1` keeps it to the title's line; `-me-2`, as the entries' ⋯
             // (`EntryAside`): its dots as far from the right edge as the tick from the left.
             <div
-              className="col-start-3 row-start-1 -my-1 -me-2 flex shrink-0 flex-col items-end"
+              className="col-start-3 row-start-1 -my-1 -me-2 flex shrink-0 items-start justify-end gap-1"
               data-todo-actions=""
             >
-              <TodoMenu todo={todo} onAddSubtask={mayAdd ? addSubtaskHere : undefined} />
+              {rowAction}
+              {group.canWrite && (
+                <TodoMenu
+                  todo={todo}
+                  onAddSubtask={mayAdd ? addSubtaskHere : undefined}
+                  addingSubtask={addingSubtask}
+                  place={place}
+                />
+              )}
             </div>
           )}
           {/* The row's bottom right, under the ⋯: who has it, beside the text. */}
           {lone && <RowEnd className="col-start-3 row-start-2 -me-2 self-end">{withClaim(badge)}</RowEnd>}
         </div>
         {/* The claim, or "Unassigned", on a line of its own under the row. */}
-        {!lone && !step && <RowEnd className="mt-1 -me-2 ps-9">{withClaim(badge)}</RowEnd>}
+        {!lone && !step && showsWho && <RowEnd className="mt-1 -me-2 ps-9">{withClaim(badge)}</RowEnd>}
       </div>
-      {children}
+      {steps}
     </li>
   );
 }

@@ -234,6 +234,7 @@ const TABLES = [
   drizzleSchema.careGroups,
   drizzleSchema.careGroupMembers,
   drizzleSchema.careRecipients,
+  drizzleSchema.careRecipientHomes,
   drizzleSchema.medications,
   drizzleSchema.medicationPasses,
   drizzleSchema.timelineEntries,

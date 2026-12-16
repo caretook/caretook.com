@@ -102,7 +102,11 @@ describe("the Subtasks band", () => {
     // A child's row adds a grandchild from its ⋯ (a grandchild's ⋯ offers none: the deepest level).
     await userEvent.click(page.getByRole("button", { name: "Actions for Pack the kitchen", exact: true }));
     await userEvent.click(page.getByRole("menuitem", { name: "Add step" }));
-    const field = rowOf(PACK.id).getByRole("textbox", { name: "New step" });
+    // It opens as the last of the child's steps (B-2385).
+    const field = getByCss(`li:has(> [data-todo="${PACK.id}"]) > ul > [data-todo-new-step]`).getByRole(
+      "textbox",
+      { name: "New step" },
+    );
     await expect.element(field).toHaveFocus();
     await userEvent.fill(field, "Wrap the plates");
     await userEvent.keyboard("{Enter}");
@@ -299,6 +303,22 @@ describe("a parent's tick", () => {
     await userEvent.click(ticksToast(4).getByRole("button", { name: "Undo" }));
     await expect.poll(() => doneOf(device, all)).toEqual([false, false, false, false]);
     await expect.element(page.getByRole("button", { name: "Mark “Plan the party” done" })).toBeEnabled();
+    await device.settle();
+  });
+
+  test("the page's Reopen right after its Mark done is its Undo: the steps it ticked reopen too, the toast goes (B-2471)", async () => {
+    const device = await openParty(PARTY.id);
+    await expect.element(heading("Plan the party")).toBeInTheDocument();
+    const markDone = page.getByRole("button", { name: "Mark “Plan the party” done" });
+    await expect.element(markDone).toBeEnabled();
+    await userEvent.click(markDone);
+    const all = [PARTY.id, INVITES.id, HALL.id, LAST_CARD.id];
+    await expect.element(ticksToast(4)).toBeVisible();
+    expect(await doneOf(device, all)).toEqual([true, true, true, true]);
+
+    await userEvent.click(page.getByRole("button", { name: "Reopen “Plan the party”" }));
+    await expect.poll(() => doneOf(device, all)).toEqual([false, false, false, false]);
+    await expect.element(ticksToast(4)).not.toBeInTheDocument();
     await device.settle();
   });
 

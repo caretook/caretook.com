@@ -11,6 +11,7 @@ import { STORY_OPENING } from "../about/story";
 import { foundersPath, pagePath } from "../site/pages";
 import { homeContent } from "./content";
 import { homeContentEs } from "./content.es";
+import { DemoStart } from "./DemoStart";
 
 /** The page in each language; the route (`/` or `/es`) says which. */
 const CONTENT: Record<Language, typeof homeContentEs> = { en: homeContent, es: homeContentEs };
@@ -37,7 +38,22 @@ const PAIR =
 /** The links to Home's old sections land here, at the top of the tour. */
 const OLD_LINKS = ["what-it-helps-with", "how-it-works"];
 
+/**
+ * The demo's start page: its form posts here (nothing else on the home page does). Imported on a
+ * submit: React Router preloads a route's action chunk and its static imports with the page.
+ */
+export async function clientAction(args: Route.ClientActionArgs) {
+  const { demoStartAction } = await import("./DemoStart");
+  return demoStartAction(args);
+}
+
 export default function Home() {
+  // On the demo build the start page takes the home page's place. `DEMO_BUILD` is a literal at build
+  // (isDemoBuild's rule), so every other build's home chunk holds none of the start page's code.
+  return import.meta.env.DEMO_BUILD ? <DemoStart /> : <HomePage />;
+}
+
+function HomePage() {
   const language = useSiteLanguage();
   const words = CONTENT[language];
   return (

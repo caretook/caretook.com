@@ -79,15 +79,17 @@ const notFound = () => page.getByRole("heading", { level: 1, name: "Not found" }
 const mainText = () => document.querySelector<HTMLElement>("main")?.innerText ?? "";
 
 describe("the page", () => {
-  test("a practice: its Primary badge, type and specialty, every contact action (each number with its label, the address in maps, the website), and its notes, writable", async () => {
+  test("a practice: its Primary star, type and specialty, every contact action (each number with its label, the address in maps, the website), and its notes, writable", async () => {
     await open(providerUrl(WESTSIDE.id), { role: "caretaker" });
     await waitUntil(() => !!NOTES()?.textContent?.includes("level 2"), "the notes");
     expect(pageHeader()).toMatchObject({
       h1: "Westside Family Medicine",
-      badges: ["Primary"],
+      badges: [],
       details: "Practice · Primary care",
       practice: null,
     });
+    expect(document.querySelector('main header [data-region="media"] [data-primary]')).not.toBeNull();
+    expect(document.querySelector("main header [data-primary-word]")?.textContent).toBe("Primary");
     expect(contactLinks()).toEqual([
       ["call", "tel:5550102200"],
       ["call", "tel:5550102201"],

@@ -65,6 +65,8 @@ export type StoredDocument = {
   createdBy: string;
   /** Who can see it (FILE_AUDIENCES). */
   audience: FileAudience;
+  /** The id its file and preview were sealed under, when not its own (`sealedIdOf`). */
+  sealedAs: string | null;
   /** When `begin` made it (ms); the adder's repeat `begin` gets fresh links for `BEGIN_HOLD_MS`. */
   begunAt?: number;
 };
@@ -132,9 +134,11 @@ export type SeededDocument = {
   disturbingReason?: string | null;
   deletedAt?: string | null;
   audience?: FileAudience;
+  /** Seal its file and preview under this id instead of its own, as a copy sharing another's stored bytes. */
+  sealedAs?: string;
 };
 
-/** The document sealed as the device seals it, its objects put in the store. */
+/** The document sealed as the device seals it (under `sealedAs` when given), its objects put in the store. */
 export const sealDocument = async (store: DocumentStore, seed: SeededDocument = {}) => {
   const id = seed.id ?? newId();
   const mime = seed.mime ?? "image/jpeg";
@@ -142,8 +146,9 @@ export const sealDocument = async (store: DocumentStore, seed: SeededDocument = 
   const fileKey = newFileKey();
   const plain = seed.bytes ?? (pdf ? tinyPdf() : await drawnJpeg(320, 200));
   const plainPreview = seed.preview === undefined ? (pdf ? null : await drawnJpeg()) : seed.preview;
-  const file = await seal(fileKey, plain, FILE_AAD(id));
-  const preview = plainPreview ? await seal(fileKey, plainPreview, PREVIEW_AAD(id)) : null;
+  const sealedId = seed.sealedAs ?? id;
+  const file = await seal(fileKey, plain, FILE_AAD(sealedId));
+  const preview = plainPreview ? await seal(fileKey, plainPreview, PREVIEW_AAD(sealedId)) : null;
   const stored: StoredDocument = {
     id,
     kind: seed.kind ?? "directive",
@@ -160,6 +165,7 @@ export const sealDocument = async (store: DocumentStore, seed: SeededDocument = 
     deletedAt: seed.deletedAt ?? null,
     createdBy: TEST_USER.id,
     audience: seed.audience ?? "everyone",
+    sealedAs: seed.sealedAs ?? null,
   };
   store.objects.set(stored.fileKey, file);
   if (preview && stored.previewKey) store.objects.set(stored.previewKey, preview);
@@ -228,6 +234,7 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
           | "deletedAt"
           | "createdBy"
           | "audience"
+          | "sealedAs"
         > & {
           audience?: FileAudience;
           kind: DocumentKind | typeof ENTRY_FILE_KIND;
@@ -290,6 +297,7 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
         deletedAt: null,
         createdBy: TEST_USER.id,
         audience,
+        sealedAs: null,
         begunAt: Date.now(),
       };
       store.documents.push(stored);

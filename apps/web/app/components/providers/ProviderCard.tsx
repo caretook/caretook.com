@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { LocalProvider } from "~/lib/providers/providers.sync";
 
-import { labelWords, providerParts, providerShell, shellText } from "@caretook/data/i18n";
+import { labelWords, providerShell, shellText } from "@caretook/data/i18n";
 import { providerType } from "@caretook/data/labels/providers";
 import { Link } from "react-router";
 import { ContactActions } from "./ContactActions";
@@ -64,16 +64,18 @@ export type ProviderCardProps = {
 /**
  * One provider as a row of a list, the same in the directory, search and on
  * a medication's page: the type icon, the name stretched
- * over the row so the whole row opens them, the Primary and Past badges, and
+ * over the row so the whole row opens them, the icon in its type's color with
+ * a star on its corner for Primary (B-2510), the Past badge, and
  * their tags as `QuickTags` (two chips, then "+N"; × and Add tag for whoever
  * may tag it). Everything that acts (contact, tags, `trailing`) sits above
  * the stretched name. A past or removed provider is muted.
  *
- * Condensed is two lines at every width: the icon, name and specialty, then,
- * under the name, the badges, tags and contact actions. With none of those
- * (a viewer's untagged provider, a removed one) it's one line: the second is
- * hidden when its two groups are empty, so `QuickTags` alone decides whether
- * it shows anything.
+ * Condensed: the icon, name and specialty, then under the name the badges
+ * and tags; the contact actions in a column of their own on the right,
+ * centred on the row, so they never add a line (B-2510). With no badges or
+ * tags (a viewer's untagged provider, a removed one) it's one line: the
+ * second is hidden when empty, so `QuickTags` alone decides whether it
+ * shows anything.
  */
 export function ProviderCard({
   provider,
@@ -96,7 +98,7 @@ export function ProviderCard({
   const past = provider.status === "past";
   const muted = past || removed;
   const name = <Name provider={provider} title={title} open={open} removed={removed} muted={muted} />;
-  const badges = !removed && <Badges provider={provider} past={past} />;
+  const badges = !removed && <Badges past={past} />;
   const rowTags = !removed && (
     <QuickTags
       target="provider"
@@ -112,15 +114,23 @@ export function ProviderCard({
   const labelLine = label && <p className="text-muted text-sm">{label}</p>;
   if (look === "condensed") {
     const main = quickActions(provider, words)[0];
-    // `has-[>*>*]`: either group holds something.
+    // `has-[>*>*]`: the badges and tags hold something.
     return (
       <ListRow
-        className={`hover:bg-base-200/50 relative isolate grid grid-cols-[auto_minmax(0,1fr)_auto] items-center ${ROW_HIT_AREAS}`}
+        className={`hover:bg-base-200/50 relative isolate grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center ${ROW_HIT_AREAS}`}
         data-provider-id={provider.id}
         data-condensed=""
         {...data}
       >
-        <ProviderTypeIcon type={provider.type} past={muted} className="mr-2 size-8" />
+        <span className="mr-2 flex">
+          <ProviderTypeIcon
+            type={provider.type}
+            past={past}
+            removed={removed}
+            primary={provider.isPrimary}
+            className="size-8"
+          />
+        </span>
         <div className="min-w-0">
           {labelLine}
           <p className="flex min-w-0 items-baseline gap-1.5">
@@ -139,14 +149,19 @@ export function ProviderCard({
               {badges}
               {rowTags}
             </div>
-            <div className="ml-auto flex shrink-0 empty:hidden">
-              {actions === undefined && main ? <ContactActions actions={[main]} /> : actions}
-            </div>
+          </div>
+        )}
+        {!removed && (
+          <div
+            className={`relative z-10 col-start-3 row-span-2 row-start-1 ml-3 flex shrink-0 items-center self-center empty:hidden ${ROW_HIT_ROOM}`}
+            data-provider-actions=""
+          >
+            {actions === undefined && main ? <ContactActions actions={[main]} /> : actions}
           </div>
         )}
         {trailing && (
           <div
-            className="relative z-10 col-start-3 row-span-2 row-start-1 ml-3 flex shrink-0 items-center gap-1"
+            className="relative z-10 col-start-4 row-span-2 row-start-1 ml-3 flex shrink-0 items-center gap-1"
             data-card-trailing=""
           >
             {trailing}
@@ -164,7 +179,7 @@ export function ProviderCard({
       data-provider-id={provider.id}
       {...data}
     >
-      <ProviderTypeIcon type={provider.type} past={muted} />
+      <ProviderTypeIcon type={provider.type} past={past} removed={removed} primary={provider.isPrimary} />
       <div className="min-w-0 flex-1">
         {labelLine}
         <p className="flex min-w-0 items-center gap-1.5">
@@ -233,16 +248,10 @@ function Name({
   );
 }
 
-function Badges({ provider, past }: { provider: LocalProvider; past: boolean }) {
-  const t = useText(providerParts);
+function Badges({ past }: { past: boolean }) {
   const shell = useText(providerShell);
   return (
     <>
-      {provider.isPrimary && !past && (
-        <Badge tone={STATUS_TONE.current} className="shrink-0" data-marker="">
-          {t("primary")}
-        </Badge>
-      )}
       {past && (
         <Badge tone={STATUS_TONE.past} className="shrink-0" data-marker="">
           {shell("past")}

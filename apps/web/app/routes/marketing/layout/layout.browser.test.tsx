@@ -11,6 +11,7 @@ import * as home from "../home/route";
 import { MARKETING_LINKS } from "../site/pages";
 import { BAND_ACCENT } from "../sections/look";
 import { layoutContentEs } from "./content.es";
+import { MarketingHeader } from "./MarketingHeader";
 import * as layoutRoute from "./route";
 
 // The marketing frame on one device (moved down from marketing.spec.mjs): the
@@ -127,8 +128,19 @@ describe("the marketing frame", () => {
     await expect
       .element(banner.getByRole("link", { name: "Join the waitlist" }))
       .toHaveAttribute("href", MARKETING_LINKS.waitlist);
+    await expect
+      .element(banner.getByRole("link", { name: "View a demo" }))
+      .toHaveAttribute("href", "https://demo.caretook.com");
     await userEvent.click(banner.getByRole("link", { name: "Sign in" }).first());
     await expect.poll(() => device.location()).toBe(MARKETING_LINKS.signIn);
+  });
+
+  test("with waitlist off, neither the waitlist nor the demo link shows", async () => {
+    const { screen } = await renderInRouter(<MarketingHeader waitlist={false} />, { width: 1280 });
+    const banner = screen.getByRole("banner");
+    await expect.element(banner.getByRole("link", { name: "Sign in" }).first()).toBeVisible();
+    await expect.element(banner.getByRole("link", { name: "Join the waitlist" })).not.toBeInTheDocument();
+    await expect.element(banner.getByRole("link", { name: "View a demo" })).not.toBeInTheDocument();
   });
 });
 

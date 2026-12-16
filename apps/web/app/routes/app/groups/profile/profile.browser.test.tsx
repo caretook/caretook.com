@@ -2,10 +2,7 @@ import type { GroupRole } from "../../../../../test/fixtures";
 
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { render } from "vitest-browser-react";
-import { MemoryRouter } from "react-router";
 import * as booklet from "../booklet/route";
-import { TimeZoneLine } from "./BasicsForm";
 import { profile as profileText } from "@caretook/data/i18n";
 import { recipientDetails, fx, TEST_GROUP } from "../../../../../test/fixtures";
 import { found } from "../../../../../test/found";
@@ -26,7 +23,7 @@ import {
 } from "./profileWorld";
 
 // The recipient's profile (profiles.mjs's screen steps): the ways in, the
-// page for each role, Print into the care booklet, offline, and the Basics,
+// page for each role, Print's menu into the care booklet, offline, and the Basics,
 // Contact and Insurance sheets.
 // The server is profileWorld's stand-in (saves sync back); what the server
 // decides is in packages/{data,api}/src/profiles.int.test.ts, the form rules
@@ -35,6 +32,7 @@ import {
 
 const WRITER_SECTIONS = [
   "basics",
+  "location",
   "allergies",
   "conditions",
   "documents",
@@ -44,11 +42,14 @@ const WRITER_SECTIONS = [
   "insurance",
   "emergency",
 ];
-/** Where the profile's Print goes: the care booklet (the emergency sheet's own page is PRINT_URL). */
+/** Where the profile's Print menu goes: the care booklet (the emergency sheet's own page is PRINT_URL). */
 const BOOKLET_URL = `/app/groups/${TEST_GROUP.id}/booklet`;
 const BOOKLET_ROUTE = { path: "/app/groups/:groupId/booklet", module: booklet };
 
 const h1 = () => document.querySelector("main [data-profile-header] h1")?.textContent?.trim();
+/** The header's Print: a menu of the booklet's profile sheets. */
+const printMenu = () =>
+  document.querySelector<HTMLButtonElement>("main [data-profile-header] button[data-page-print]");
 const editLink = (sel: string) => document.querySelector<HTMLAnchorElement>(`main a${sel}`);
 const editDisabled = (sel: string) => document.querySelector<HTMLButtonElement>(`main button${sel}:disabled`);
 const sheet = () => document.querySelector("[role=dialog]");
@@ -104,8 +105,7 @@ describe("the page by role", () => {
     await expect.element(getByCss("main [data-note]")).toHaveTextContent(JUNE.notes);
     expect(sections()).toEqual(WRITER_SECTIONS);
     expect(editLink("[data-edit-basics]")?.getAttribute("href")).toBe(sheetUrl("basics"));
-    expect(editLink("[data-print-link]")?.getAttribute("href")).toBe(BOOKLET_URL);
-    expect(editLink("[data-print-link]")?.getAttribute("aria-label")).toBe("Print care booklet");
+    expect(printMenu()?.getAttribute("aria-label")).toBe("Print");
     for (const id of ["contact", "insurance", "emergency"])
       expect(editLink(`[data-edit-sheet="${id}"]`)?.getAttribute("href")).toBe(sheetUrl(id as "contact"));
     await expect.element(getByCss("main [data-viewer-more]")).not.toBeInTheDocument();
@@ -141,18 +141,18 @@ describe("the page by role", () => {
     await expect.poll(h1).toBe("Grandma June");
     expect(sections()).toEqual(WRITER_SECTIONS);
     expect(editLink("[data-edit-basics]")).not.toBeNull();
-    expect(editLink("[data-print-link]")?.getAttribute("href")).toBe(BOOKLET_URL);
+    expect(printMenu()).not.toBeNull();
     await expect.element(getByCss("main [data-viewer-more]")).not.toBeInTheDocument();
   });
 
   test("a viewer: the basics and note, Print but no Edit, no writers' cards, the caretakers line, and no details row", async () => {
     const device = await openProfile({ role: "viewer" });
     await expect.poll(h1).toBe("Grandma June");
-    expect(sections()).toEqual(["basics", "allergies", "conditions", "note"]);
+    expect(sections()).toEqual(["basics", "location", "allergies", "conditions", "note"]);
     expect(basicsLines().codeStatus).toBe("DNR");
     await expect.element(getByCss("main [data-note]")).toHaveTextContent(JUNE.notes);
     await expect.element(getByCss("main [data-edit-basics]")).not.toBeInTheDocument();
-    expect(editLink("[data-print-link]")?.getAttribute("href")).toBe(BOOKLET_URL);
+    expect(printMenu()).not.toBeNull();
     await expect.element(getByCss("main [data-viewer-more]")).toBeInTheDocument();
     expect(await detailsRows(device)).toBe(0);
   });
@@ -201,7 +201,7 @@ describe("the page by role", () => {
     await device.sync(membership("viewer"));
     await device.unsync([recipientDetails()]);
     await device.settle();
-    expect(sections()).toEqual(["basics", "allergies", "conditions", "note"]);
+    expect(sections()).toEqual(["basics", "location", "allergies", "conditions", "note"]);
     await expect.element(getByCss("main [data-viewer-more]")).toBeInTheDocument();
     await expect.element(getByCss("main [data-edit-basics]")).not.toBeInTheDocument();
 
@@ -212,22 +212,36 @@ describe("the page by role", () => {
   });
 });
 
-describe("Print opens the care booklet", () => {
+describe("Print is a menu of the booklet's profile sheets, each opening the booklet with it alone ticked", () => {
   const picks = () =>
     [...document.querySelectorAll<HTMLInputElement>("main [data-booklet-pick]")].map(
       (box) => box.dataset.bookletPick,
     );
-  const follow = async (role: GroupRole) => {
+  const ticked = () =>
+    [...document.querySelectorAll<HTMLInputElement>("main [data-booklet-pick]")]
+      .filter((box) => box.checked)
+      .map((box) => box.dataset.bookletPick);
+  const menuItems = () =>
+    [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].map((m) => m.textContent?.trim());
+  const follow = async (role: GroupRole, item: string, id: string) => {
     const device = await openProfile({ role, routes: [BOOKLET_ROUTE] });
-    await userEvent.click(page.getByRole("link", { name: "Print care booklet" }));
-    await expect.poll(device.location).toBe(BOOKLET_URL);
+    await userEvent.click(page.getByRole("button", { name: "Print", exact: true }));
+    await expect.poll(menuItems).toContain(item);
+    const items = menuItems();
+    await userEvent.click(page.getByRole("menuitem", { name: item }));
+    await expect.poll(device.location).toBe(`${BOOKLET_URL}?pages=${id}`);
     await expect.poll(picks).toContain("front");
-    return device;
+    expect(ticked()).toEqual([id]);
+    return items;
   };
 
-  test("a caretaker's booklet lists the emergency sheet and shows it, with the emergency contacts", async () => {
-    await follow("caretaker");
-    expect(picks()).toContain("emergency");
+  test("a caretaker's menu has the four sheets; the emergency sheet opens alone, with the emergency contacts", async () => {
+    expect(await follow("caretaker", "Emergency sheet", "emergency")).toEqual([
+      "Profile",
+      "Daily routine",
+      "Emergency sheet",
+      "Care team contacts",
+    ]);
     const contacts = () =>
       [
         ...document.querySelectorAll(
@@ -237,8 +251,8 @@ describe("Print opens the care booklet", () => {
     await expect.poll(contacts).toContain(SAM.name);
   });
 
-  test("a viewer's booklet lists neither the emergency sheet nor its content", async () => {
-    await follow("viewer");
+  test("a viewer's menu and booklet have neither the emergency sheet nor its content", async () => {
+    expect(await follow("viewer", "Profile", "front")).not.toContain("Emergency sheet");
     expect(picks()).not.toContain("emergency");
     expect(document.querySelector("main [data-booklet-page=emergency]")).toBeNull();
     expect(document.querySelector("main [data-emergency-sheet]")).toBeNull();
@@ -269,7 +283,7 @@ describe("offline", () => {
     await expect
       .element(getByCss("main [data-profile-header] [data-needs-connection]"))
       .toHaveTextContent(profileText.text.needsConnection);
-    expect(editLink("[data-print-link]")?.getAttribute("href")).toBe(BOOKLET_URL);
+    expect(printMenu()).not.toBeNull();
 
     device.connect(true);
     await expect.poll(() => !!editLink("[data-edit-basics]")).toBe(true);
@@ -278,14 +292,11 @@ describe("offline", () => {
     await expect.element(getByCss("main [data-needs-connection]")).not.toBeInTheDocument();
   });
 
-  test.each<GroupRole>(["viewer"])(
-    "a %s offline still has Print, linking to the care booklet",
-    async (role) => {
-      await openProfile({ role, connected: false });
-      await expect.poll(h1).toBe("Grandma June");
-      expect(editLink("[data-print-link]")?.getAttribute("href")).toBe(BOOKLET_URL);
-    },
-  );
+  test.each<GroupRole>(["viewer"])("a %s offline still has Print, the booklet's menu", async (role) => {
+    await openProfile({ role, connected: false });
+    await expect.poll(h1).toBe("Grandma June");
+    expect(printMenu()).not.toBeNull();
+  });
 
   test("a sheet opened offline says it needs a connection, and Save is disabled", async () => {
     await openProfile({ connected: false, url: sheetUrl("basics") });
@@ -324,16 +335,9 @@ describe("the Basics sheet", () => {
     expect(unlabelled).toEqual([]);
   });
 
-  test("a time zone line links to group settings' Details for a writer, a viewer sees the zone without the link; a caretaker clearing a basic removes its line, and closing lands on the profile", async () => {
+  test("a caretaker clearing a basic removes its line, and closing lands on the profile", async () => {
     const device = await openProfile({ role: "caretaker", url: sheetUrl("basics") });
     await expect.element(field("name")).toBeInTheDocument();
-    await expect
-      .element(getByCss("[role=dialog] [data-time-zone-line] a"))
-      .toHaveAttribute("href", `/app/groups/${TEST_GROUP.id}/settings/details`);
-    await expect
-      .element(getByCss("[role=dialog] [data-time-zone-line]"))
-      .toMatchTextContent(/^Time zone: America\/Los Angeles/);
-
     await userEvent.fill(page.getByRole("textbox", { name: "Pronouns" }), "");
     await userEvent.click(page.getByRole("button", { name: "Save" }));
     await expect.poll(device.location).toBe(PROFILE_URL);
@@ -341,15 +345,6 @@ describe("the Basics sheet", () => {
     expect(device.calls.of("careGroup.updateRecipient")).toEqual([
       expect.objectContaining({ pronouns: null, primaryLanguage: "English" }),
     ]);
-
-    const view = await render(
-      <MemoryRouter>
-        <TimeZoneLine groupId={TEST_GROUP.id} groupRole="viewer" timeZone="America/Los_Angeles" />
-      </MemoryRouter>,
-    );
-    const line = view.container.querySelector("[data-time-zone-line]");
-    expect(line?.textContent).toBe("Time zone: America/Los Angeles");
-    expect(line?.querySelector("a")).toBeNull();
   });
 
   test("an empty name is refused on its field, which takes focus, and nothing is sent; then a save sends one updateRecipient, closes the sheet, and the page shows the change", async () => {

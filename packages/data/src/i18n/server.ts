@@ -16,6 +16,7 @@ import { passText } from "./en/passText";
 import { medicationText } from "./en/medicationText";
 import { conditionText } from "./en/conditionText";
 import { vitalText } from "./en/vitalText";
+import { nutritionText } from "./en/nutritionText";
 import { visitText } from "./en/visitText";
 import { careText } from "./en/careText";
 import { shellText } from "./en/shellText";
@@ -91,6 +92,7 @@ export const ENGLISH: readonly Namespace[] = [
   medicationText,
   conditionText,
   vitalText,
+  nutritionText,
   visitText,
   careText,
   shellText,

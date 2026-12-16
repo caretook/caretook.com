@@ -22,7 +22,7 @@ import {
   MARIA,
   MERCY,
   NOTES,
-  offersAddPeople,
+  offersManageCaretakers,
   openPeople,
   openSection,
   option,
@@ -89,7 +89,7 @@ const REMOVE = (name: string) => () =>
 
 beforeEach(clearToasts);
 
-describe("Add people, in the page's ⋯ menu", () => {
+describe("Manage caretakers, in the page's ⋯ menu", () => {
   for (const { what, url, want } of [
     { what: "an upcoming event", url: entryUrl(UPCOMING.id), want: [sheet.list.title, sheet.needs.title] },
     { what: "a cancelled event", url: entryUrl(CANCELLED.id), want: [] },
@@ -108,14 +108,14 @@ describe("Add people, in the page's ⋯ menu", () => {
     });
 
   for (const role of ["viewer", "easy_helper", "easy_viewer"] as const)
-    test(`${role}: the chips, and no Add people`, async () => {
+    test(`${role}: the chips, and no Manage caretakers`, async () => {
       await open(entryUrl(VISIT.id), {
         role,
         fixtures: [ENTRIES, fx.link(VISIT.id, PATEL.id), fx.link(VISIT.id, CORNERSTONE.id)],
       });
       await waitUntil(() => chips().length === 2, "the chips");
       expect(chips().every((c) => !c.remove && !!c.href === (role === "viewer"))).toBe(true);
-      expect(await offersAddPeople()).toBe(false);
+      expect(await offersManageCaretakers()).toBe(false);
     });
 
   test("a viewer of an entry with nobody: no row", async () => {
@@ -208,7 +208,7 @@ describe("the sheet's Roles needed tab", () => {
       fixtures: [ENTRIES, GROUPS.map((role) => entryNeed(UPCOMING.id, role)), people],
     });
     await applyLanguage("es");
-    await openPeople("Agregar personas");
+    await openPeople("Administrar cuidadores");
     await found(PICKER);
     await userEvent.click(page.getByRole("tab").nth(1));
     const rows = () => [...(SHEET()?.querySelectorAll<HTMLElement>("[data-need-role]") ?? [])];

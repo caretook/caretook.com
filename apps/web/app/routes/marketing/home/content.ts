@@ -91,6 +91,19 @@ export const homeContent = {
     body: HOME_PRICE_PROMISE,
   },
 
+  // The demo build's start page (DemoStart.tsx), which takes the place of the whole page.
+  demoStart: {
+    title: "Try the Caretook demo",
+    intro:
+      "A private demo with made-up families, just for you. Enter your email address and we'll send a link to open it. Please don't enter real health information: everything here is temporary.",
+    email: "Email",
+    joinWaitlist: "Also join the waitlist for news when Caretook opens",
+    submit: "Email me a link",
+    sending: "Sending…",
+    sentHeading: "Check your inbox",
+    sent: (address: string) => `We've sent a link to ${address}. Open it to start your demo.`,
+  },
+
   waitlist: {
     id: "waitlist",
     heading: "Help shape Caretook",

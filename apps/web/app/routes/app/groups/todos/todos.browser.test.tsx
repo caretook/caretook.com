@@ -9,7 +9,7 @@ import * as todosRoute from "./route";
 import * as todoPage from "../todo/route";
 import { renderWithDevice } from "../../../../../test/device";
 import { holdTimers } from "../../../../../test/holdTimers";
-import { HOLD_MS } from "~/lib/core/useHold";
+import { TICK_HOLD_MS } from "~/lib/core/useHold";
 import { pageHeader } from "../../../../../test/pageHeader";
 import { found, TEST_NOW } from "../../../../../test/found";
 import {
@@ -450,7 +450,7 @@ describe("the todo list", () => {
   });
 
   test("ticks at the same points down the list land on their own rows while the lists catch up, and the rows then move together", async () => {
-    const holds = holdTimers(HOLD_MS);
+    const holds = holdTimers(TICK_HOLD_MS);
     const device = await open();
     const names = ["Call the pharmacy", "Pick up the walker", "Drive to physio"];
     const points = names.map((name) => {
@@ -509,6 +509,23 @@ describe("the todo list", () => {
     await expect.poll(() => titles("undated")).toEqual(["Book the eye exam", "Sort the batteries"]);
     // The Done list is its own query, so it can still be catching up.
     await expect.poll(() => titles("done")).toEqual([]);
+  });
+
+  test("the filter's Status Done lists only the done todos, first on the page, and a second tap brings the open ones back", async () => {
+    const device = await open();
+    await expect.poll(() => titles("done")).toEqual(["Book the eye exam"]);
+
+    await openFilters();
+    await userEvent.click(choice("Done"));
+    await expect.poll(() => device.location()).toBe(`${LIST}?status=done`);
+    await expect.poll(openTitles).toEqual([]);
+    expect(titles("done")).toEqual(["Book the eye exam"]);
+    await expect.poll(() => chips()).toEqual(["Done"]);
+    await expect.element(resultLine(1)).toBeVisible();
+
+    await userEvent.click(choice("Done"));
+    await expect.poll(() => device.location()).toBe(LIST);
+    await expect.poll(() => openTitles().length).toBe(5);
   });
 
   test("a viewer sees ticks only on their own todos and no Add, under the same header; a row opens the todo's page and its way back keeps the chip", async () => {
@@ -587,6 +604,18 @@ describe("the todo sheets", () => {
       "SELECT assignee_id, due_time FROM todo WHERE title = 'Renew the bus pass'",
     );
     expect(row).toEqual({ assignee_id: SAM_ID, due_time: null });
+  });
+
+  test("a todo added on the list filtered to Done comes back to a list that shows it, keeping the other filters", async () => {
+    const device = await open("owner", `${LIST}?who=everyone&status=done`);
+    await expect.poll(() => titles("done")).toEqual(["Book the eye exam"]);
+    await addTodo();
+    const dialog = page.getByRole("dialog", { name: "Add a todo" });
+    await userEvent.fill(dialog.getByRole("textbox", { name: "Todo" }), "Water the plants");
+    await userEvent.click(dialog.getByRole("button", { name: "Add todo" }));
+
+    await expect.poll(() => device.location()).toBe(`${LIST}?who=everyone`);
+    await expect.poll(() => titles("undated")).toContain("Water the plants");
   });
 
   test("guards: a viewer's add sheet and a missing todo's edit sheet go to the list", async () => {

@@ -109,4 +109,13 @@ describe("basicsValues", () => {
     form.set("codeStatus", "dnr");
     expect(basicsValues(form)).toEqual({ ...EMPTY, name: "Edie", codeStatus: "dnr" });
   });
+
+  it("gives a save no place, even when the form holds one", () => {
+    const form = new FormData();
+    form.set("name", "Edie");
+    form.set("place", "Springfield, OR");
+    const result = parseBasics(basicsValues(form));
+    expect(result.ok && Object.keys(result.data)).toContain("name");
+    expect(result.ok && Object.keys(result.data)).not.toContain("place");
+  });
 });

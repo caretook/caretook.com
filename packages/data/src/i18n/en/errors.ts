@@ -41,6 +41,10 @@ export const errors = defineNamespace("errors", {
       weakPassword: "Use at least 12 characters",
       breachedPassword: "This password has appeared in a data breach. Choose a different one.",
     },
+    demo: {
+      off: "The demo isn't available here",
+      locked: "The demo doesn't do this: it's a sample to look around in",
+    },
     twoFactor: { required: "Turn on two-factor sign-in in your account settings to do this" },
     calendarSettingService: {
       notMember: "Care group not found",
@@ -165,6 +169,9 @@ export const errors = defineNamespace("errors", {
       invalidTimeZone: "The care recipient needs a valid time zone",
       invalid: "Check the form and try again",
       notFound: "Care recipient not found",
+    },
+    careRecipientHomeService: {
+      invalid: "Check the form and try again",
     },
     careRecipientDetailsService: {
       invalid: "Check the form and try again",
@@ -452,6 +459,8 @@ export const errors = defineNamespace("errors", {
     jotNoRepeat:
       "Jot can't make a repeating event, so this is only the first one. Make it a todo to repeat it.",
     readAsNote: "Couldn't read a {{kind}} in this, so it's a note.",
+    drinkAtMost: "A drink can be at most {{most}}.",
+    caloriesAtMost: "Calories can be at most {{most}}.",
   },
   device: {
     permission: "You don't have permission to do that.",

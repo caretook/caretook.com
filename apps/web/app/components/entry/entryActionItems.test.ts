@@ -65,15 +65,28 @@ describe("entryActionItems", () => {
       expect(entryActionItems(kind, { canEdit: true, canPrepare: true })).not.toContain("prepare");
   });
 
-  it("gives notes and events Add people after Edit and before Prepare, and other kinds none", () => {
+  it("gives notes and events Manage providers then Manage caretakers after Edit and before Prepare, and other kinds none", () => {
     expect(
-      entryActionItems("event", { canEdit: true, canEditSeries: true, canAddPeople: true, canPrepare: true }),
-    ).toEqual(["editSeries", "addPeople", "prepare", "delete"]);
-    expect(entryActionItems("note", { canEdit: false, canAddPeople: true, canDelete: false })).toEqual([
-      "addPeople",
-    ]);
+      entryActionItems("event", {
+        canEdit: true,
+        canEditSeries: true,
+        canManageProviders: true,
+        canManageCaretakers: true,
+        canPrepare: true,
+      }),
+    ).toEqual(["editSeries", "manageProviders", "manageCaretakers", "prepare", "delete"]);
+    expect(
+      entryActionItems("note", {
+        canEdit: false,
+        canManageProviders: true,
+        canManageCaretakers: true,
+        canDelete: false,
+      }),
+    ).toEqual(["manageProviders", "manageCaretakers"]);
     for (const kind of ["symptom", "vital", "dose", "medicationChange"] as const)
-      expect(entryActionItems(kind, { canEdit: true, canAddPeople: true })).not.toContain("addPeople");
+      expect(
+        entryActionItems(kind, { canEdit: true, canManageProviders: true, canManageCaretakers: true }),
+      ).not.toContain("manageProviders");
   });
 
   it("gives notes and events Print before Delete, and other kinds none", () => {

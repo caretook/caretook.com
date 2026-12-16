@@ -38,6 +38,7 @@ const KIND_TITLES: Record<string, string> = {
   dose: "Dose",
   medicationChange: "Medication change",
   conditionChange: "Condition change",
+  nutrition: "Nutrition",
 };
 
 /** Every live record carrying one tag, by kind, each with its tags and its link. */

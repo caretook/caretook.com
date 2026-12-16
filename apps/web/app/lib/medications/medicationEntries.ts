@@ -1,5 +1,10 @@
 import type { Words } from "@caretook/data/i18n";
-import type { TimelineEntryDetails, TimelineEntryKind, SchedulePass } from "@caretook/data/schema";
+import type {
+  MedicationType,
+  TimelineEntryDetails,
+  TimelineEntryKind,
+  SchedulePass,
+} from "@caretook/data/schema";
 
 import { medications } from "@caretook/data/i18n";
 import {
@@ -25,6 +30,8 @@ export type EntryMedication = {
   id: string;
   name: string;
   strength: string | null;
+  /** Colors a dose's icon (`KindIcon`). */
+  type?: MedicationType | null;
   /** ISO 8601, or null. A deleted medication is still named, but its page is gone. */
   deletedAt: string | null;
 };

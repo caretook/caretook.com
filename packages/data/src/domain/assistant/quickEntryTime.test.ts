@@ -13,7 +13,7 @@ const NOW = new Date("2026-11-19T16:00:00Z");
 const context: QuickEntryContext = {
   now: NOW,
   timeZone: "America/Los_Angeles",
-  units: { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL" },
+  units: { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL", energy: "kcal" },
   medications: [{ id: "33333333-3333-4333-8333-333333333333", name: "Tylenol", strength: "500 mg" }],
   providers: [{ id: "55555555-5555-4555-8555-555555555555", name: "Dr. Sandra Lee", type: "clinician" }],
   members: [],
@@ -506,5 +506,54 @@ describe("wave 129 review, round 5", () => {
     ["gave tylenol nineteen hundred hours", { hour: 19, minute: 0 }],
   ])("%s: 'at' before or 'hours' after makes a spelled hundred a time", (line, clock) => {
     expect(specOf(line)?.clock).toEqual(clock);
+  });
+});
+
+describe("a symptom's part of the day and 24-hour time", () => {
+  /** The one part a line reads as: a symptom, its name and when. */
+  const symptomOf = (line: string) => {
+    const { parts } = parseQuickEntry(line, context);
+    expect(parts).toHaveLength(1);
+    const r = parts[0]!.readings[0]!;
+    expect(r.kind).toBe("symptom");
+    expect(r.actions).toHaveLength(1);
+    return r.actions[0] as { name: string; occurredAt: string; note?: string | null };
+  };
+
+  test.each([
+    ["agitated last evening", "Agitat", pst("2026-11-18", "19:00")],
+    ["nausea last afternoon", "Nausea", pst("2026-11-18", "14:00")],
+    ["Mom was confused yesterday afternoon.", "Confus", pst("2026-11-18", "14:00")],
+    ["On Tuesday evening she was nauseated.", "Nause", pst("2026-11-17", "19:00")],
+    ["confusion 0300", "Confusion", pst("2026-11-19", "03:00")],
+    ["0300 confusion", "Confusion", pst("2026-11-19", "03:00")],
+    ["dizzy 1530 hrs", "Dizz", pst("2026-11-18", "15:30")],
+    ["dizzy 1530 hours", "Dizz", pst("2026-11-18", "15:30")],
+    ["At three o'clock this morning she was confused.", "Confus", pst("2026-11-19", "03:00")],
+    ["cough this am", "Cough", pst("2026-11-19", "08:00")],
+    ["coughing in the night", "Cough", pst("2026-11-18", "22:00")],
+  ])("%s", (line, name, at) => {
+    const symptom = symptomOf(line);
+    expect(symptom.name).toMatch(new RegExp(`^${name}[a-z]*$`, "i"));
+    expect(symptom.note ?? null).toBeNull();
+    expect(symptom.occurredAt).toBe(at);
+  });
+
+  test("a dose with a padded four-digit time is given then", () => {
+    const r = top("tylenol 0500");
+    expect(r.kind).toBe("dose");
+    expect(r.actions[0]).toMatchObject({ occurredAt: pst("2026-11-19", "05:00") });
+  });
+
+  test.each([
+    "nausea 2024",
+    "gave tylenol 1000 mg",
+    "gave tylenol 500",
+    "bp 140/90",
+    "dizzy 1530",
+    "fever 0100 mg",
+  ])("%s has no clock time", (line) => {
+    expect(specOf(line)?.clock).toBeUndefined();
+    expect(top(line).actions[0]).toMatchObject({ occurredAt: NOW.toISOString() });
   });
 });

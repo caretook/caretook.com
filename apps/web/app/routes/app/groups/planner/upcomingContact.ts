@@ -19,6 +19,7 @@ import { shownPlace } from "../../../../lib/appointments/entryPlace";
 /** A linked provider as the Planner needs it: the "with …" name and type icon, plus how to reach them. */
 export type LinkedContact = LinkedProviderName & {
   type: ProviderType | null;
+  primary: boolean;
   phones: ProviderPhone[];
   address: string | null;
 };
@@ -37,6 +38,7 @@ export const contactsByEntry = (
       id: row.provider_id,
       name: row.name,
       type: isProviderType(row.type) ? row.type : null,
+      primary: !!row.is_primary,
       deletedAt: row.deleted_at ? toTimestamp(row.deleted_at) : null,
       phones: parseProviderPhones(row.phones),
       address: row.address,

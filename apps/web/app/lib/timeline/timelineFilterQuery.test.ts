@@ -182,6 +182,10 @@ describe("on a device database", () => {
   role("given-gave-ben", "gave", { userId: BEN });
   entry("vital-with-ben", "vital", ANA, "2026-11-10T13:00:00.000000Z", { details: { readings: [] } });
   role("vital-with-ben", "with", { userId: BEN });
+  // A nutrition entry is its logger's with nobody on it, and theirs alone once someone is.
+  entry("nutrition-nobody", "nutrition", ANA, "2026-11-10T14:00:00.000000Z");
+  entry("nutrition-with-ben", "nutrition", ANA, "2026-11-10T15:00:00.000000Z");
+  role("nutrition-with-ben", "assisted", { userId: BEN });
   entry("event-rosa", "event", BEN, "2026-11-11T14:00:00.000000Z");
   role("event-rosa", "going", { name: "  AUNT rosa" });
   entry("note-ben", "note", BEN, "2026-11-12T08:00:00.000000Z");
@@ -225,16 +229,21 @@ describe("on a device database", () => {
     return (db.prepare(query.sql).get(...(query.params as string[])) as { count: number }).count;
   };
 
-  it("Involved by a member: a role that fits, or a vital or given dose they logged with nobody in Gave or Measured", () => {
+  it("Involved by a member: a role that fits, a vital or given dose they logged with nobody in Gave or Measured, or nutrition with nobody on it", () => {
     // A stray Measured on a dose or Gave on a vital leaves it the logger's.
     // The skipped dose shows no Gave, so its logger isn't on it; a refused dose's old Gave row shows no one.
     expect(listed({ involved: [{ userId: ANA }] })).toEqual([
       "given-measured-ben",
       "given-nobody",
+      "nutrition-nobody",
       "vital-gave-ben",
       "vital-with-ben",
     ]);
-    expect(listed({ involved: [{ userId: BEN }] })).toEqual(["given-gave-ben", "vital-with-ben"]);
+    expect(listed({ involved: [{ userId: BEN }] })).toEqual([
+      "given-gave-ben",
+      "nutrition-with-ben",
+      "vital-with-ben",
+    ]);
   });
 
   it("Involved by a typed name folds case and spaces, and a blank one is no choice", () => {
@@ -254,9 +263,9 @@ describe("on a device database", () => {
   it("the count is the history the list shows, not what's ahead (the Today card's)", () => {
     // Everything up to the cutoff, the ongoing event included; not next week's event, the note ahead,
     // the event past the horizon, nor the note logged after NOW.
-    expect(counted(null)).toBe(12);
+    expect(counted(null)).toBe(14);
     expect(counted({ ...NO_CHOICES, kinds: ["event"] })).toBe(4);
-    expect(counted({ ...NO_CHOICES, involved: [{ userId: BEN }] })).toBe(2);
+    expect(counted({ ...NO_CHOICES, involved: [{ userId: BEN }] })).toBe(3);
   });
 
   it("a preset counts the last 7 days up to the count's moment, not what is upcoming", () => {

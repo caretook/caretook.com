@@ -17,18 +17,22 @@ import {
   TEST_USER,
 } from "../../../../../test/fixtures";
 import * as entryRoute from "./route";
+import * as todoRoute from "../todo/route";
 import { addDays, localDate } from "@caretook/data/domain";
 
 // The entry page's Todos on a stored note and event:
-// open todos in list order with ticks and Undo, done ones with who and
-// when; writers' quick add (todo-links-6: a linked todo, and each open
-// row's linked subtask), Link a todo (the picker) and Remove; a viewer ticks only their own and gets no actions;
+// open todos in list order as the shared tree (steps under their todo) with
+// ticks and Undo, done ones with who and when; writers' quick add
+// (todo-links-6: a linked todo) and each row's Add step (a linked step), Link a todo (the picker) and Remove; a viewer ticks only their own and gets no actions;
 // no section on a vital, symptom or dose; one todo on two entries. The
 // device is offline throughout, so every write here is the offline one
 // (queued for upload). The picker's options are entryTodoPicker.test.ts's.
 
 const G = "/app/groups/:groupId";
-const ROUTES: DeviceRoute[] = [{ path: `${G}/entries/:entryId`, module: entryRoute }];
+const ROUTES: DeviceRoute[] = [
+  { path: `${G}/entries/:entryId`, module: entryRoute },
+  { path: `${G}/todos/:todoId`, module: todoRoute },
+];
 const url = (path: string) => `/app/groups/${TEST_GROUP.id}/${path}`;
 
 const today = localDate(new Date(TEST_NOW), TEST_TIME_ZONE);
@@ -111,6 +115,9 @@ describe("an entry's Todos", () => {
     expect(SECTION()?.querySelector('[data-todo-state="done"] [data-todo-due]')?.textContent).toMatch(
       /^Done by Sam Okafor · /,
     );
+    // A done todo nobody had says nothing of who (no "Unassigned"; B-2471).
+    expect(SECTION()?.querySelector(`[data-todo="${DONE.id}"]`)?.textContent).not.toContain("Unassigned");
+    expect(SECTION()?.querySelector(`[data-todo="${DONE.id}"] [data-todo-claim]`)).toBeNull();
     await expect
       .element(region().getByRole("link", { name: "Ask about the stress test" }))
       .toHaveAttribute("href", url(`todos/${LATER.id}`));
@@ -119,6 +126,12 @@ describe("an entry's Todos", () => {
     await expect.poll(openTitles).toEqual(["Call the pharmacy back"]);
     // Done stays on the entry, newest first, by me.
     await expect.poll(doneTitles).toEqual(["Ask about the stress test", "Fax the referral"]);
+    // It grows into Done, having folded out of the open list, rather than popping back (B-2471).
+    const doneRow = (todoId: string) =>
+      SECTION()?.querySelector(`[data-entry-todos-done] [data-todo="${todoId}"]`)?.closest("li");
+    expect(doneRow(LATER.id)?.hasAttribute("data-ticked-in")).toBe(true);
+    expect(doneRow(DONE.id)?.hasAttribute("data-ticked-in")).toBe(false);
+    await expect.poll(() => doneRow(LATER.id)?.hasAttribute("data-ticked-in")).toBe(false);
     expect(SECTION()?.querySelector(`[data-todo="${LATER.id}"] [data-todo-due]`)?.textContent).toMatch(
       /^Done by you · /,
     );
@@ -132,6 +145,15 @@ describe("an entry's Todos", () => {
       LATER.id,
     ]);
     expect(row?.done_at).toBeNull();
+  });
+
+  test("a todo opened here goes Back to this event, named so (B-2471)", async () => {
+    await open(`entries/${VISIT.id}`);
+    await userEvent.click(region().getByRole("link", { name: "Ask about the stress test" }));
+    const back = page.getByRole("link", { name: "Event" });
+    await expect.element(back).toHaveAttribute("href", url(`entries/${VISIT.id}`));
+    await userEvent.click(back);
+    await expect.element(region()).toBeInTheDocument();
   });
 
   test("a note lists its todo too: one todo shows on two entries; unticking a done one reopens it", async () => {
@@ -172,11 +194,17 @@ describe("an entry's Todos", () => {
     expect(device.location()).toBe(url(`entries/${VISIT.id}`));
   });
 
-  test("a row's quick add on a note adds a subtask linked to the note", async () => {
+  test("a row's Add step on a note adds a step linked to the note", async () => {
     const device = await open(`entries/${NOTE.id}`);
     await waitUntil(() => openTitles().length === 1, "the note's todo");
-    await userEvent.click(region().getByRole("button", { name: "Add a step to Call the pharmacy back" }));
-    await userEvent.keyboard("Ask which store has it{Enter}");
+    await userEvent.click(
+      region().getByRole("button", { name: "Actions for Call the pharmacy back", exact: true }),
+    );
+    await userEvent.click(page.getByRole("menuitem", { name: "Add step" }));
+    await userEvent.type(
+      region().getByRole("textbox", { name: "New step" }),
+      "Ask which store has it{Enter}",
+    );
     await expect.poll(openTitles).toContain("Ask which store has it");
     const [sub] = await device.query<{ id: string; parent_id: string }>(
       "SELECT id, parent_id FROM todo WHERE title = ?",
@@ -186,6 +214,57 @@ describe("an entry's Todos", () => {
     expect(await linkedTo(device, NOTE.id)).toEqual([sub!.id, MINE.id].sort());
     // A done row has no quick add.
     expect(document.querySelector(`[data-todo="${DONE.id}"] [data-todo-quick-add]`)).toBeNull();
+  });
+
+  test("a note's linked todo shows its steps under it, as the Todos page does; Remove only on what's linked (B-2339)", async () => {
+    const STEP = t(7, { title: "Ask which store has it", parentId: MINE.id, dueOn: addDays(today, -1) });
+    const DONE_STEP = t(8, {
+      title: "Find the prescription number",
+      parentId: MINE.id,
+      doneAt: hoursAgo(2),
+      doneBy: SAM_ID,
+    });
+    await open(`entries/${NOTE.id}`, "owner", [...world(), STEP, DONE_STEP]);
+    await waitUntil(() => openTitles().length === 3, "the note's tree");
+    const parentItem = () => SECTION()?.querySelector(`[data-todo="${MINE.id}"]`)?.closest("li");
+    const under = [...(parentItem()?.querySelectorAll(":scope > ul [data-todo-title]") ?? [])].map((el) =>
+      el.textContent?.trim(),
+    );
+    expect(under).toEqual(["Ask which store has it", "Find the prescription number"]);
+    // One top row: the steps aren't rows of their own, and the done step stays in its open tree.
+    expect(SECTION()?.querySelectorAll('ul[aria-label="Open todos"] > li')).toHaveLength(1);
+    expect(doneTitles()).toEqual([]);
+    expect(SECTION()?.querySelector(`[data-todo="${DONE_STEP.id}"]`)?.getAttribute("data-todo-state")).toBe(
+      "done",
+    );
+    // Remove takes a link away: the steps listed under their linked todo have none.
+    expect(SECTION()?.querySelectorAll(`[data-todo="${MINE.id}"] [data-entry-todo-remove]`)).toHaveLength(1);
+    expect(SECTION()?.querySelector(`[data-todo="${STEP.id}"] [data-entry-todo-remove]`)).toBeNull();
+  });
+
+  test("Move down on the first of a linked todo's two steps puts it second", async () => {
+    const FIRST = t(9, { title: "Ask which store has it", parentId: MINE.id });
+    const SECOND = t(10, { title: "Find the prescription number", parentId: MINE.id });
+    await open(`entries/${NOTE.id}`, "owner", [...world(), FIRST, SECOND]);
+    await waitUntil(() => openTitles().length === 3, "the note's tree");
+    expect(openTitles()).toEqual([
+      "Call the pharmacy back",
+      "Ask which store has it",
+      "Find the prescription number",
+    ]);
+    await userEvent.click(
+      region().getByRole("button", { name: "Actions for Ask which store has it", exact: true }),
+    );
+    await userEvent.click(page.getByRole("menuitem", { name: "Move down" }));
+    await expect
+      .poll(openTitles)
+      .toEqual(["Call the pharmacy back", "Find the prescription number", "Ask which store has it"]);
+    // Both steps slide to their new places, the parent stays still (B-2471).
+    const sliding = (todoId: string) =>
+      SECTION()?.querySelector(`[data-todo="${todoId}"]`)?.closest("li")?.getAnimations().length ?? 0;
+    expect(sliding(FIRST.id)).toBeGreaterThan(0);
+    expect(sliding(SECOND.id)).toBeGreaterThan(0);
+    expect(sliding(MINE.id)).toBe(0);
   });
 
   test("Link a todo: the picker offers open todos not linked here; picking links it (queued), focus back", async () => {

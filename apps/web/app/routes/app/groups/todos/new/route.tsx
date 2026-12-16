@@ -118,8 +118,9 @@ export default function NewTodoSheet({ loaderData, params }: Route.ComponentProp
           Intl.DateTimeFormat().resolvedOptions().timeZone,
           words,
         )}
-        // From the Planner's Upcoming or Past, a save lands on the Todos tab.
-        onDone={() => close({ saved: true })}
+        // From the Planner's Upcoming or Past, a save lands on the Todos tab;
+        // from a list filtered to Done, on the list without that filter.
+        onDone={() => close({ saved: true, added: true })}
         onCancel={() => close()}
       />
     </Sheet>

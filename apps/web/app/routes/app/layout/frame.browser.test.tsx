@@ -289,13 +289,13 @@ describe("the group menu and the last group", () => {
     await expect.element(groupButton()).toHaveTextContent("Grandpa Lou");
   });
 
-  test("has New care group after the groups, then a separator, Finish setting up, the recipient's profile, Care periods and Group settings last; Group settings opens the group's settings", async () => {
+  test("has New care group after the groups, then a separator, Finish setting up, the recipient's profile, Care periods, Print care booklet and Group settings last; Group settings opens the group's settings", async () => {
     const device = await open();
     await userEvent.click(groupButton());
     await expect.element(page.getByRole("menu")).toBeVisible();
     const menu = page.getByRole("menu").element();
     const tail = [...menu.querySelectorAll('[role="menuitem"], [role="menuitemradio"], [role="separator"]')]
-      .slice(-6)
+      .slice(-7)
       .map((el) => `${el.getAttribute("role")}:${el.textContent?.trim()}`);
     expect(tail).toEqual([
       "menuitem:New care group",
@@ -303,6 +303,7 @@ describe("the group menu and the last group", () => {
       `menuitem:${textOf(frame)("group.finishSetup")}`,
       "menuitem:Grandma June's profile",
       "menuitem:Care periods",
+      "menuitem:Print care booklet",
       "menuitem:Group settings",
     ]);
     await userEvent.click(page.getByRole("menuitem", { name: "Group settings" }));
@@ -583,7 +584,7 @@ describe("the floating tab bar", () => {
       expect(onPill).toBeGreaterThanOrEqual(3);
       // A tint, not solid primary.
       const alpha = rgba(getComputedStyle(pill).backgroundColor)[3];
-      expect(alpha).toBeCloseTo(theme === "light" ? 0.16 : 0.34, 1);
+      expect(alpha).toBeCloseTo(theme === "light" ? 0.2 : 0.4, 2);
     },
   );
 });

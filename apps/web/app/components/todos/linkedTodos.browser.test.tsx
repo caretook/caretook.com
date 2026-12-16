@@ -1,9 +1,11 @@
 import type { DeviceRoute } from "../../../test/device";
 import type { GroupRole } from "../../../test/fixtures";
 
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../test/device";
+import { holdTimers } from "../../../test/holdTimers";
+import { TICK_HOLD_MS } from "~/lib/core/useHold";
 import { at, fx, todo, TEST_GROUP, TEST_TIME_ZONE, TEST_USER } from "../../../test/fixtures";
 import * as medicationRoute from "../../routes/app/groups/medication/route";
 import * as providerRoute from "../../routes/app/groups/provider/route";
@@ -12,9 +14,9 @@ import { addDays, localDate } from "@caretook/data/domain";
 // `LinkedTodos` on the pages that have it: a provider's page
 // and a medication's page (an entry's page has its own Todos:
 // entry/entryTodos.browser.test.tsx). Open linked todos
-// in list order with ticks (for whoever may complete them) and Undo; writers'
-// quick add (a linked todo, and each row's linked subtask);
-// hidden from readers when there are none.
+// in list order as the shared tree (steps under their todo), with ticks (for
+// whoever may complete them) and Undo; writers' quick add (a linked todo) and
+// each row's Add step (a linked step); hidden from readers when there are none.
 
 const G = "/app/groups/:groupId";
 const ROUTES: DeviceRoute[] = [
@@ -68,6 +70,10 @@ const titles = () =>
   [...document.querySelectorAll("[data-linked-todos] [data-todo-title]")].map((el) => el.textContent?.trim());
 const ticks = () => [...document.querySelectorAll<HTMLInputElement>("[data-linked-todos] [data-todo-tick]")];
 
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 describe("LinkedTodos", () => {
   test("a provider's page lists its open todos, overdue first, with ticks and Undo for a writer", async () => {
     const device = await open(`providers/${LARK.id}`);
@@ -98,7 +104,31 @@ describe("LinkedTodos", () => {
     expect(row?.done_at).toBeNull();
   });
 
-  test("a writer's quick add adds a todo linked here, and a row's adds a linked subtask; both list here", async () => {
+  test("a tick holds the row, done, marked to fold; unticked in the hold, it shows open again and stays (B-2427)", async () => {
+    const holds = holdTimers(TICK_HOLD_MS);
+    await open(`providers/${LARK.id}`);
+    await expect.element(region()).toBeInTheDocument();
+    const rowOf = () =>
+      document.querySelector(`[data-linked-todos] [data-todo="${linked(1, {}).id}"]`)?.closest("li");
+
+    await userEvent.click(page.getByRole("checkbox", { name: "Mark “Ask about the stress test” done" }));
+    const reopen = page.getByRole("checkbox", { name: "Reopen “Ask about the stress test”" });
+    await expect.element(reopen).toBeChecked();
+    await expect.poll(() => rowOf()?.hasAttribute("data-ticked-out")).toBe(true);
+
+    await userEvent.click(reopen);
+    await expect
+      .element(page.getByRole("checkbox", { name: "Mark “Ask about the stress test” done" }))
+      .not.toBeChecked();
+    await expect.poll(() => rowOf()?.hasAttribute("data-ticked-out")).toBe(false);
+    // The hold ends with nothing to fold: the row stays.
+    await expect.poll(() => holds.size()).toBe(1);
+    holds.run();
+    await expect.poll(() => document.querySelector("[data-todos-leaving]")).toBeNull();
+    expect(titles()).toEqual(["Call Dr. Lark's office", "Ask about the stress test"]);
+  });
+
+  test("a writer's quick add adds a todo linked here, and a row's Add step a linked step; both list here", async () => {
     const device = await open(`providers/${OTHER.id}`);
     const field = region().getByRole("textbox", { name: "New todo" });
     // With none yet, the section shows only the quick add.
@@ -117,14 +147,58 @@ describe("LinkedTodos", () => {
     expect(made).toMatchObject({ provider_id: OTHER.id, parent_id: null });
     expect(device.location()).toBe(url(`providers/${OTHER.id}`));
 
-    await userEvent.click(region().getByRole("button", { name: "Add a step to Call to confirm" }));
-    await userEvent.keyboard("Ask about the hours{Enter}");
+    await userEvent.click(region().getByRole("button", { name: "Actions for Call to confirm", exact: true }));
+    await userEvent.click(page.getByRole("menuitem", { name: "Add step" }));
+    await userEvent.type(region().getByRole("textbox", { name: "New step" }), "Ask about the hours{Enter}");
     await expect.poll(titles).toContain("Ask about the hours");
     const [sub] = await device.query<{ provider_id: string; parent_id: string }>(
       "SELECT provider_id, parent_id FROM todo WHERE title = ?",
       ["Ask about the hours"],
     );
     expect(sub).toEqual({ provider_id: OTHER.id, parent_id: made!.id });
+  });
+
+  test("a linked todo's steps show under it, done ones struck in place; a linked step of an unlinked todo stands alone with Part of (B-2339)", async () => {
+    const PARENT = linked(10, { title: "Get the referral", providerId: LARK.id, dueOn: addDays(today, 5) });
+    const STEP = linked(11, { title: "Call the clinic", parentId: PARENT.id, dueOn: addDays(today, 4) });
+    const DONE_STEP = linked(12, {
+      title: "Find the form",
+      parentId: PARENT.id,
+      doneAt: at(),
+      doneBy: SAM_ID,
+    });
+    const LOOSE_TOP = linked(13, { title: "Plan the move" });
+    const LOOSE_STEP = linked(14, {
+      title: "Ask Dr. Lark about lifting",
+      parentId: LOOSE_TOP.id,
+      providerId: LARK.id,
+    });
+    await open(`providers/${LARK.id}`, "owner", [...world(), PARENT, STEP, DONE_STEP, LOOSE_TOP, LOOSE_STEP]);
+    await expect.poll(titles).toContain("Call the clinic");
+    const under = (parentId: string) =>
+      [
+        ...(document
+          .querySelector(`[data-linked-todos] [data-todo="${parentId}"]`)
+          ?.closest("li")
+          ?.querySelectorAll(":scope > ul [data-todo-title]") ?? []),
+      ].map((el) => el.textContent?.trim());
+    // The steps are in the parent's own item, not rows of the list's top level.
+    expect(under(PARENT.id)).toEqual(["Call the clinic", "Find the form"]);
+    const top = [
+      ...document.querySelectorAll('[aria-label="Open todos"] > li > [data-todo] [data-todo-title]'),
+    ].map((el) => el.textContent?.trim());
+    expect(top).not.toContain("Call the clinic");
+    expect(top).toContain("Get the referral");
+    expect(document.querySelector(`[data-todo="${DONE_STEP.id}"]`)?.getAttribute("data-todo-state")).toBe(
+      "done",
+    );
+    // The parent isn't linked: its step is a top row, with the way up; a listed step has none.
+    expect(top).toContain("Ask Dr. Lark about lifting");
+    expect(top).not.toContain("Plan the move");
+    await expect
+      .element(region().getByRole("link", { name: "Plan the move" }))
+      .toHaveAttribute("href", url(`todos/${LOOSE_TOP.id}`));
+    expect(document.querySelector(`[data-todo="${STEP.id}"] [data-todo-part-of]`)).toBeNull();
   });
 
   test("a viewer sees the list with ticks only on their own todos, and no quick add", async () => {

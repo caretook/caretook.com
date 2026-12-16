@@ -26,7 +26,7 @@ import { encodeNoteDoc, noteDocFromText, noteText } from "../../domain/live-note
 // More care groups and a mix of users, for trying roles by hand (B-90).
 // Every name, number and address is made up. The existing seed users'
 // memberships don't change: checks rely on member@ having two groups and
-// caretaker@ and viewer@ one each. None of these users is in Edie's Family or
+// caretaker@ and viewer@ one each. None of these users is in All the bells and whistles or
 // Lou's Family.
 //
 //   trio@        owner of Rivera, caretaker in Okafor, viewer in Chen (three groups)

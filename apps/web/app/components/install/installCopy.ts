@@ -4,6 +4,9 @@
 export const INSTALL_STEPS = {
   ios: ["install.ios.share", "install.ios.choose", "install.ios.add"],
   chrome: ["install.chrome.more", "install.chrome.choose", "install.chrome.follow"],
+  samsung: ["install.samsung.menu", "install.samsung.add", "install.samsung.home"],
+  edge: ["install.edge.menu", "install.edge.add", "install.edge.follow"],
+  firefox: ["install.firefox.menu", "install.firefox.add", "install.firefox.confirm"],
   menu: ["install.menu.open", "install.menu.choose"],
 } as const;
 

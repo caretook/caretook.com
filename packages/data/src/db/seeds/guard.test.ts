@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DEV_SEED_PASSWORD, seedRefusal } from "./guard";
+import { DEV_SEED_PASSWORD, isPublicSeedEnv, seedRefusal } from "./guard";
 
 const LOCAL = "postgresql://caretook:password@localhost:5434/caretook";
 const HOSTED = "postgresql://caretook_migrations:pw@ep-fictional-123.us-east-2.aws.neon.tech/caretook";
@@ -108,5 +108,27 @@ describe("seedRefusal", () => {
 
   it("refuses an APP_ENV it doesn't know", () => {
     expect(seedRefusal({ marker: null, APP_ENV: "prod", DATABASE_URL: LOCAL })).toBe("db:seed:appEnv");
+  });
+
+  it("treats the demo like staging, and production still refuses", () => {
+    const demo = { marker: "demo", APP_ENV: "demo", DATABASE_URL: HOSTED, SEED_USER_PASSWORD: SECRET };
+    expect(seedRefusal({ ...demo, INVITE_LINK_KEY: KEY })).toBeNull();
+    expect(seedRefusal({ ...demo, marker: "staging", INVITE_LINK_KEY: KEY })).toBe("db:seed:marker");
+    expect(seedRefusal({ ...demo, marker: null, INVITE_LINK_KEY: KEY })).toBe("db:seed:noMarker");
+    expect(seedRefusal({ ...demo, SEED_USER_PASSWORD: DEV_SEED_PASSWORD, INVITE_LINK_KEY: KEY })).toBe(
+      "db:seed:password",
+    );
+    expect(seedRefusal(demo)).toBe("db:seed:linkKey");
+    expect(seedRefusal({ ...demo, APP_ENV: "production", INVITE_LINK_KEY: KEY })).toBe("db:seed:production");
+  });
+});
+
+describe("isPublicSeedEnv", () => {
+  it("is true only for staging and demo", () => {
+    expect(isPublicSeedEnv("staging")).toBe(true);
+    expect(isPublicSeedEnv("demo")).toBe(true);
+    expect(isPublicSeedEnv("production")).toBe(false);
+    expect(isPublicSeedEnv("")).toBe(false);
+    expect(isPublicSeedEnv(undefined)).toBe(false);
   });
 });

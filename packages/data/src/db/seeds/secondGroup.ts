@@ -16,7 +16,7 @@ import { encodeNoteDoc, noteDocFromText, noteText } from "../../domain/live-note
 
 // A second, smaller care group, so switching groups can be tried in dev.
 // member@ is its only member (owner); caretaker@ and viewer@ stay in one
-// group each. Its own ids (…3f1d2b8d…), so it never shifts "Edie's Family"'s.
+// group each. Its own ids (…3f1d2b8d…), so it never shifts "All the bells and whistles"'s.
 
 const seedAudits = { createdBy: SYSTEM_USER.id, updatedBy: SYSTEM_USER.id };
 

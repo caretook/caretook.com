@@ -10,6 +10,7 @@ import { useCallback } from "react";
 import { Link } from "react-router";
 import { Button, EmptyState, ICON, List, Section } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { onDemo } from "~/lib/marketing/noindex";
 import { useKeptIds } from "~/lib/documents/keptFiles";
 import { loadPreview } from "~/lib/documents/openDocument";
 import { useWaiting } from "~/lib/documents/uploadOutbox";
@@ -23,7 +24,7 @@ import { NO_PREVIEW, useBlobUrl } from "./blobUrl";
 
 export { DocumentIcon } from "./DocumentThumb";
 
-type PreviewDocument = Pick<LocalDocument, "id" | "groupId" | "previewKey" | "wrappedKey">;
+type PreviewDocument = Pick<LocalDocument, "id" | "groupId" | "previewKey" | "wrappedKey" | "sealedAs">;
 
 /** A downloaded document's decrypted preview as a blob URL (images only), or null while it loads or can't. */
 export function usePreview(document: PreviewDocument) {
@@ -42,10 +43,10 @@ export function useThumbnail(document: PreviewDocument & Pick<LocalDocument, "di
  * waits on it.
  */
 export function usePreviewState(document: PreviewDocument): PreviewState {
-  const { id, groupId, previewKey, wrappedKey } = document;
+  const { id, groupId, previewKey, wrappedKey, sealedAs } = document;
   const load = useCallback(
-    () => loadPreview({ id, groupId, previewKey, wrappedKey }),
-    [id, groupId, previewKey, wrappedKey],
+    () => loadPreview({ id, groupId, previewKey, wrappedKey, sealedAs }),
+    [id, groupId, previewKey, wrappedKey, sealedAs],
   );
   const state = useBlobUrl(load, `document ${id}`);
   return previewKey ? state : NO_PREVIEW;
@@ -55,7 +56,8 @@ export function usePreviewState(document: PreviewDocument): PreviewState {
  * The recipient's documents, after Conditions: each one's preview (a PDF's
  * icon), name and kind, opening its sheet, then this user's files waiting to
  * upload. Only the kinds the role may see show; writers get Add (offline too:
- * the file waits), and a band with nothing to show is left out.
+ * the file waits) but on the demo (`onDemo`), and a band with nothing
+ * to show is left out.
  */
 export function DocumentsSection({
   groupId,
@@ -71,12 +73,13 @@ export function DocumentsSection({
   const t = useText(profilePages);
   const shown = documents.filter((d) => documentVisibleTo(d.kind, role));
   const waiting = useWaiting(groupId, "profile");
-  if (!shown.length && !waiting.length && !canWrite) return null;
+  const canAdd = canWrite && !onDemo();
+  if (!shown.length && !waiting.length && !canAdd) return null;
   return (
     <Section
       id="documents"
       title={t("documents.title")}
-      actions={canWrite && <AddDocument groupId={groupId} />}
+      actions={canAdd && <AddDocument groupId={groupId} />}
     >
       {shown.length || waiting.length ? (
         <DocumentList

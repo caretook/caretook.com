@@ -32,14 +32,14 @@ import { encodeNoteDoc, noteDocFromText, noteText } from "../../domain/live-note
 // and Grandpa Lou's four (one every few hours). Every type is used, and Oxybutynin's isn't set (as
 // for a medication added before types). Everything here is made up.
 //
-// Grandma Edie's scheduled medications are in Edie's Family's seeded passes
+// Grandma Edie's scheduled medications are in All the bells and whistles' seeded passes
 // (Morning 08:00, Evening 20:00, `medicationPasses.ts`), with Latanoprost at
 // bedtime as a time of its own; her doses in a pass name it (`passId`) as well
 // as the time (`scheduledFor`).
 //
 // Their own ids, following list order (append only):
-//   …3f1d2b9a… Edie's Family's medications     …3f1d2b9b… Lou's Family's
-//   …3f1d2b9c… Edie's Family's dose entries
+//   …3f1d2b9a… All the bells and whistles' medications     …3f1d2b9b… Lou's Family's
+//   …3f1d2b9c… All the bells and whistles' dose entries
 // Change entries get the id the service derives (`medicationChangeId`).
 
 const TIME_ZONE = "America/Los_Angeles";
@@ -68,7 +68,7 @@ export type SeedMedication = {
 
 const { morning: MORNING_PASS, evening: EVENING_PASS } = DEV_FAMILY_PASS_IDS;
 
-/** Grandma Edie's medications (Edie's Family). */
+/** Grandma Edie's medications (All the bells and whistles). */
 export const DEV_FAMILY_MEDICATIONS: SeedMedication[] = [
   {
     key: "lisinopril",
@@ -281,7 +281,7 @@ export const SECOND_GROUP_MEDICATIONS: SeedMedication[] = [
 ];
 
 // ---------------------------------------------------------------------------
-// Doses: about a week for Edie's Family's current medications.
+// Doses: about a week for All the bells and whistles' current medications.
 // ---------------------------------------------------------------------------
 
 export type SeedDose = When & {
@@ -307,7 +307,7 @@ const EXCEPTIONS: Record<string, { status: DoseStatus; note: string }> = {
 /** Slots still ahead on a normal day: today's are left for someone to log. */
 const EVENING_HOURS = "18:00";
 
-/** Edie's Family's seeded passes: where its pass slots fall. */
+/** All the bells and whistles' seeded passes: where its pass slots fall. */
 const DEV_FAMILY_PASSES = seedPassRows().filter((p) => p.groupId === DEV_GROUP_ID);
 
 const scheduledDoses = (): SeedDose[] => {
@@ -366,7 +366,7 @@ const AS_NEEDED_DOSES: SeedDose[] = [
   },
 ];
 
-/** Edie's Family's doses, in id order: the scheduled week, then the as-needed ones. Append only. */
+/** All the bells and whistles' doses, in id order: the scheduled week, then the as-needed ones. Append only. */
 export const DEV_FAMILY_DOSES: SeedDose[] = [...scheduledDoses(), ...AS_NEEDED_DOSES];
 
 // ---------------------------------------------------------------------------

@@ -1,4 +1,4 @@
-import { useParams } from "react-router";
+import { memo } from "react";
 import { JotIcon } from "~/components/quick-entry/JotIcon";
 import { JOT } from "~/components/quick-entry/quickEntryCopy";
 import { GHOST_BG } from "~/components/ui";
@@ -25,10 +25,21 @@ import { openQuickEntry, warmQuickEntry } from "~/lib/assistant/quickEntryOpen";
  *   on-screen keyboard is open (`useKeyboardOpen`), like the tab bar.
  *   Toasts stop short of it, beside it (app.css). In a group's setup flow
  *   (`useInSetupFlow`) the corner button renders nothing (B-2083).
+ *
+ * Memoized: it reads its group from `groupId`, not the route, so a render of the
+ * frame with the same props doesn't render it again.
  */
-export function JotButton({ place, className = "" }: { place: "bar" | "corner"; className?: string }) {
+export const JotButton = memo(function JotButton({
+  place,
+  groupId,
+  className = "",
+}: {
+  place: "bar" | "corner";
+  /** The group whose page it's on (its setup flow hides the corner button). */
+  groupId: string;
+  className?: string;
+}) {
   const keyboard = useKeyboardOpen();
-  const { groupId } = useParams();
   const inFlow = useInSetupFlow(groupId);
   const corner = place === "corner";
   const hidden = corner && keyboard;
@@ -56,4 +67,4 @@ export function JotButton({ place, className = "" }: { place: "bar" | "corner"; 
       <JotIcon className="pointer-events-none size-full" />
     </button>
   );
-}
+});

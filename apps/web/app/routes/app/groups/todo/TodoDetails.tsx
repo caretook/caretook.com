@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { LocalTodo } from "~/lib/todos/todos.sync";
 
 import { Repeat } from "lucide-react";
@@ -12,7 +13,8 @@ import { todoState, todoRepeatLine } from "@caretook/data/domain";
 /**
  * Who the todo is for (taken and given back here: `TodoClaim`), when it's due (with the overdue or due line while
  * open, and the zone note when the device is elsewhere), how it repeats
- * ("Repeats weekly on Monday"), and who finished it.
+ * ("Repeats weekly on Monday"), and who finished it. `status` is the Status
+ * row (`TodoCompletion`: Mark done or Reopen), for whoever may complete it.
  */
 export function TodoDetails({
   todo,
@@ -21,6 +23,7 @@ export function TodoDetails({
   now,
   timeZone,
   zoneNote,
+  status,
 }: {
   todo: LocalTodo;
   nameOf: (userId: string) => string;
@@ -28,6 +31,7 @@ export function TodoDetails({
   now: number;
   timeZone: string;
   zoneNote: string | null;
+  status?: ReactNode;
 }) {
   const t = useText(todoPages);
   const words = useWords();
@@ -52,6 +56,7 @@ export function TodoDetails({
           )}
           {todo.dueTime && zoneNote && <span className="text-muted block">{zoneNote}</span>}
         </dd>
+        {status}
       </dl>
       {repeats && (
         <p className="text-muted flex items-center gap-1.5 text-sm" data-todo-repeat>

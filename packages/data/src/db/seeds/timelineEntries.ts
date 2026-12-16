@@ -19,6 +19,11 @@ export type SeedEntry = {
   body?: string;
   details?: TimelineEntryDetails;
   deleted?: boolean;
+  /**
+   * The sample-file slot (`SampleFile.slot`) whose picture sits on this note. Seed-only: rows
+   * are built field by field and never carry it.
+   */
+  fileSlot?: `note-${string}`;
 };
 
 // About a week of Grandma Edie's timeline, written by the owner and the caretaker.
@@ -79,6 +84,7 @@ const ENTRIES: SeedEntry[] = [
     hoursAgo: 150,
     author: "member@example.com",
     kind: "note",
+    fileSlot: "note-pill-organiser",
     body: "Reorganized the pill organizer for the week.",
   },
   {
@@ -419,6 +425,7 @@ const MORE_ENTRIES: SeedEntry[] = [
     at: at(30, "15:25"),
     author: "caretaker@example.com",
     kind: "note",
+    fileSlot: "note-walker",
     body: "Afternoon walk to the park bench at the corner with the walker, about 20 minutes in all. Sat for ten minutes watching the dogs. She wants to go again Thursday.",
   },
   {
@@ -631,7 +638,7 @@ const routineVitals = (): SeedEntry[] => {
   return out;
 };
 
-/** Every Edie's Family entry. New entries go at the end, so existing ids don't move. */
+/** Every All the bells and whistles entry. New entries go at the end, so existing ids don't move. */
 export const SEED_ENTRIES: SeedEntry[] = [...ENTRIES, ...MORE_ENTRIES, ...routineVitals()];
 
 /** The UTC instant of a wall-clock time in `timeZone` (two passes, so DST edges land right). */

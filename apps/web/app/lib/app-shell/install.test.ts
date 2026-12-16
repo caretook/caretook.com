@@ -1,3 +1,7 @@
+import { setup } from "@caretook/data/i18n";
+import { installSteps } from "~/components/install/installCopy";
+import { textOf } from "~/lib/i18n/text";
+import { textForRequest, withText } from "~/.server/text";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   STANDALONE_QUERY,
@@ -86,14 +90,25 @@ describe("installWay", () => {
   });
 
   it.each([
-    ["Samsung Internet", touch(`${BLINK} SamsungBrowser/28.0 Chrome/130.0.0.0 Mobile Safari/537.36`)],
-    ["Firefox", touch("Mozilla/5.0 (Android 14; Mobile; rv:140.0) Gecko/140.0 Firefox/140.0")],
-    ["Edge", touch(`${BLINK} Chrome/140.0.0.0 Mobile Safari/537.36 EdgA/140.0.0.0`)],
+    ["Opera", touch(`${BLINK} Chrome/140.0.0.0 Mobile Safari/537.36 OPR/80.0.0.0`)],
     ["Brave", { ...CHROME, brave: {} }],
     ["a browser with Chrome's user agent and another brand", { ...CHROME, ...brands("Chromium", "Other") }],
     ["an unknown one", ANDROID],
   ])("is the browser's menu on Android in %s, the prompt once offered", (_, nav) => {
     expect(way({ nav })).toBe("menu");
+    expect(way({ nav, hasPrompt: true })).toBe("prompt");
+  });
+
+  it.each([
+    [
+      "samsung",
+      "Samsung Internet",
+      touch(`${BLINK} SamsungBrowser/28.0 Chrome/130.0.0.0 Mobile Safari/537.36`),
+    ],
+    ["firefox", "Firefox", touch("Mozilla/5.0 (Android 14; Mobile; rv:140.0) Gecko/140.0 Firefox/140.0")],
+    ["edge", "Edge", touch(`${BLINK} Chrome/140.0.0.0 Mobile Safari/537.36 EdgA/140.0.0.0`)],
+  ] as const)("is %s in Android %s, the prompt once offered", (expected, _, nav) => {
+    expect(way({ nav })).toBe(expected);
     expect(way({ nav, hasPrompt: true })).toBe("prompt");
   });
 
@@ -106,6 +121,20 @@ describe("installWay", () => {
   ])("is null on Android in %s", (_, nav) => {
     expect(way({ nav })).toBeNull();
     expect(way({ nav, hasPrompt: true })).toBeNull();
+  });
+});
+
+describe("installSteps", () => {
+  it.each(["samsung", "edge", "firefox"] as const)("gives three steps for %s, in both languages", (name) => {
+    const english = installSteps(name, textOf(setup));
+    expect(english).toHaveLength(3);
+    const spanish = withText(
+      textForRequest(new Request("https://caretook.test/", { headers: { Cookie: "caretook:lang=es" } })),
+      () => installSteps(name, textOf(setup)),
+    );
+    expect(spanish).toHaveLength(3);
+    expect(spanish).not.toEqual(english);
+    for (const step of [...english, ...spanish]) expect(step).not.toMatch(/^install\./);
   });
 });
 

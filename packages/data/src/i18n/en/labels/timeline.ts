@@ -6,6 +6,7 @@ export const entryKind = {
   dose: "Dose",
   medicationChange: "Medication change",
   conditionChange: "Condition change",
+  nutrition: "Nutrition",
 } as const;
 
 export const entryKinds = {
@@ -16,4 +17,5 @@ export const entryKinds = {
   dose: "Doses",
   medicationChange: "Medication changes",
   conditionChange: "Condition changes",
+  nutrition: "Nutrition",
 } as const;

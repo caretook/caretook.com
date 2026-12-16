@@ -7,6 +7,7 @@ export * from "./connectors";
 export * from "./connectorAuthorize";
 export * from "./connectorToken";
 export * from "./tickets";
+export * from "./demoAccount";
 export * from "./limits";
 export * from "./staffEmails";
 export * from "./host";

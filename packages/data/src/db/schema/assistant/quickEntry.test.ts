@@ -28,7 +28,7 @@ const NOW = new Date("2026-11-19T16:00:00Z");
 const context = (over: Partial<QuickEntryContext> = {}): QuickEntryContext => ({
   now: NOW,
   timeZone: "America/Los_Angeles",
-  units: { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL" },
+  units: { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL", energy: "kcal" },
   medications: [
     { id: MET, name: "Metformin", strength: "500 mg", dose: "1 tablet" },
     { id: LIS, name: "Lisinopril", strength: "10 mg", dose: "1 tablet" },
@@ -149,9 +149,9 @@ describe("vitals", () => {
     ["weight 143 lbs", { weight: "kg" }, 64.864],
     ["sugar 6.1", { glucose: "mmol/L" }, 109.9],
     ["sugar 6.1 mmol", { glucose: "mg/dL" }, 109.9],
-    ["urine 10 oz", { volume: "mL" }, 295.7],
-    ["urine 10 fl oz", { volume: "mL" }, 295.7],
-    ["urine 300", { volume: "fl oz" }, 8872.1],
+    ["urine 10 oz", { volume: "mL", energy: "kcal" }, 295.7],
+    ["urine 10 fl oz", { volume: "mL", energy: "kcal" }, 295.7],
+    ["urine 300", { volume: "fl oz", energy: "kcal" }, 8872.1],
   ] as const)("%s in %o reads as %d (canonical)", (line, units, canonical) => {
     const r = top(line, { units: { ...context().units, ...units } });
     const a = action(r);
@@ -333,8 +333,8 @@ describe("a vital's word reads on either side of its number, spaced or not (B-11
             weight: "weight",
             glucose: "bloodGlucose",
             volume: "urineOutput",
-          } as const
-        )[spec.measure];
+          } as Partial<Record<string, VitalType>>
+        )[spec.measure]!;
   const valueOfUnit = (spec: (typeof UNIT_WORDS)[string]) =>
     ("unit" in spec && OTHER_UNIT_VALUE[spec.unit]) || SAMPLE[typeOfUnit(spec)].value;
   /** Number then word, spaced and joined; word then number, spaced and joined. */
@@ -510,7 +510,8 @@ describe("doses", () => {
     });
 
     test("a carried negation needs a given before it and only a name after it", () => {
-      expect(top("no metoprolol").kind).toBe("note");
+      // A leading "no" right before a medication says it was skipped, whatever came before.
+      expect(action(top("no metoprolol"))).toMatchObject({ medicationId: METO, status: "skipped" });
       expect(parse("skipped metformin and not metoprolol")[1]!.readings[0]!.kind).toBe("note");
       expect(parse("gave metformin, no lisinopril side effects")[1]!.readings[0]!.kind).toBe("note");
     });
@@ -1243,6 +1244,60 @@ describe("doses", () => {
     const medications = [{ id: APAP, name: "Acetaminophen", dose: "2 tablets", directions }];
     expect(parse(line, { medications })[0]!.readings.some((r) => r.kind === "dose")).toBe(false);
   });
+
+  describe("a medication with only details beside it (B-2205, B-2215)", () => {
+    /** Each part's first reading: a dose's medication, status, amount, note and time, else its kind. */
+    const entries = (line: string, over?: Partial<QuickEntryContext>) =>
+      parse(line, over).map((p) => {
+        const a = action(p.readings[0]!);
+        return a.type === "logDose"
+          ? [a.medicationId, a.status, a.amount, a.note, a.occurredAt]
+          : a.type === "logSymptom"
+            ? ["symptom", a.name, a.severity]
+            : [p.readings[0]!.kind];
+      });
+    const now = NOW.toISOString();
+
+    test.each([
+      ["Metformin with food.", [[MET, "given", "1 tablet", "with food", now]]],
+      ["Acetaminophen for knee pain.", [[APAP, "given", "2 tablets", "for knee pain", now]]],
+      ["metformin 500 mg PO", [[MET, "given", "500 mg", null, now]]],
+      ["moms lisinopril", [[LIS, "given", "1 tablet", null, now]]],
+      ["Lisinopril, with milk.", [[LIS, "given", "1 tablet", "with milk", now]]],
+      ["Metformin, PO.", [[MET, "given", "1 tablet", null, now]]],
+      // A number beside a medication counts it; it rates no symptom. An amount after a comma that only says it
+      // again joins the dose.
+      ["2 of the lisinopril for mom", [[LIS, "given", "2 tablets", null, now]]],
+      ["2 of the lisinopril for mom, two whole tabs", [[LIS, "given", "2 tablets", null, now]]],
+      ["lisinopril for mom, two whole tabs", [[LIS, "given", "two tabs", null, now]]],
+      ["Metformin went in 15 minutes ago.", [[MET, "given", "1 tablet", null, at("2026-11-19T15:45:00Z")]]],
+    ])("%s is a given dose", (line, expected) => {
+      expect(entries(line)).toEqual(expected);
+    });
+
+    test.each([
+      // A prefix or a common word names no medication beside a detail.
+      ["rest with her feet up", [{ id: "rest-1", name: "Restoril", dose: "1 capsule" }]],
+      ["tylenol for later", undefined],
+      ["metformin with lisinopril", undefined],
+    ])("%s is no dose with a note, nor a symptom", (line, medications) => {
+      const read = entries(line, medications && { medications });
+      expect(read.flat()).not.toContain("symptom");
+      expect(read.some((e) => e.length === 5 && e[3] !== null)).toBe(false);
+    });
+
+    test.each([
+      ["knee pain 6", [["symptom", "Knee pain", 6]]],
+      ["pain 2", [["symptom", "Pain", 2]]],
+      ["Metformin, she took it.", [[MET, "given", "1 tablet", null, now]]],
+    ])("%s reads as before", (line, expected) => {
+      expect(entries(line)).toEqual(expected);
+    });
+
+    test("a medication with no word of a dose, at a time ahead, is a plan: a todo", () => {
+      expect(entries("metformin tomorrow at 8")).toEqual([["todo"]]);
+    });
+  });
 });
 
 describe("passes", () => {
@@ -1425,13 +1480,58 @@ describe("symptoms", () => {
     ["headache 5 out of 10", "Headache", 5, null],
     ["6/10 pain in left knee", "Pain", 6, "left knee"],
     ["c/o back pain 8", "Back pain", 8, null],
-    ["dizzy", "Dizzy", null, null],
-    ["feeling nauseous", "Nauseous", null, null],
+    ["dizzy", "Dizziness", null, null],
+    ["feeling nauseous", "Nausea", null, null],
     ["dizzy when standing", "Dizzy when standing", null, null],
   ])("%s", (line, name, severity, note) => {
     const r = top(line);
     expect(r.kind).toBe("symptom");
     expect(action(r)).toMatchObject({ type: "logSymptom", name, severity, note });
+  });
+
+  describe("a symptom is named by its own words alone", () => {
+    test.each([
+      // Who it is about, a copula and the rating's words stay out of the name.
+      ["Her fatigue is an 8 out of 10", "Fatigue", 8],
+      ["She tells me the pain is a 7.", "Pain", 7],
+      ["Last night her cramps were 8 out of 10.", "Cramps", 8],
+      ["He rates his headache 5 out of 10.", "Headache", 5],
+      // A symptom's word said as how the person is takes the symptom's name.
+      ["Client is coughing.", "Cough", null],
+      ["Mom's nauseous.", "Nausea", null],
+      ["She's got a cough.", "Cough", null],
+      ["pt dizzy", "Dizziness", null],
+      ["My wife is short of breath.", "Shortness of breath", null],
+      ["swelling noted", "Swelling", null],
+      // Stays as today: the place stays in the name, and a word alone is the symptom.
+      ["chest pain 6", "Chest pain", 6],
+      ["pain in left knee 4", "Pain in left knee", 4],
+      ["headache", "Headache", null],
+      ["itchy scalp", "Itchy scalp", null],
+      // "PT" in capitals is physical therapy, not the patient.
+      ["PT pain 5", "PT pain", 5],
+    ])("%s", (line, name, severity) => {
+      expect(parse(line)).toHaveLength(1);
+      const r = top(line);
+      expect(r.kind).toBe("symptom");
+      expect(action(r)).toEqual({ type: "logSymptom", name, severity, note: null, occurredAt: when(r) });
+    });
+
+    test("a symptom after a held dose is named alone", () => {
+      const [dose, symptom] = parse("Lisinopril held, patient dizzy.");
+      expect(action(dose!.readings[0]!)).toMatchObject({
+        type: "logDose",
+        medicationId: LIS,
+        status: "skipped",
+      });
+      expect(symptom!.readings[0]!.kind).toBe("symptom");
+      expect(action(symptom!.readings[0]!)).toMatchObject({ name: "Dizziness", severity: null, note: null });
+    });
+
+    test("a subject with a plain note stays a note", () => {
+      for (const line of ["mom is doing well", "dad got home", "She's had a rough night"])
+        expect(top(line).kind).toBe("note");
+    });
   });
 
   describe("the group's catalog (symptom-catalog)", () => {
@@ -1505,7 +1605,7 @@ describe("symptoms", () => {
 
     test.each([
       ["Dizziness, 3 out of 10", "Dizziness", 3],
-      ["tired, 8 out 10", "Tired", 8],
+      ["tired, 8 out 10", "Fatigue", 8],
       ["Swollen fingers, 6 of 10", "Swollen fingers", 6],
       ["neck pain and I would say 6/10", "Neck pain", 6],
       ["headache and it's a 7", "Headache", 7],
@@ -1749,7 +1849,7 @@ describe("the user's lines (B-220)", () => {
     ["went to the ER at Riverside", { kind: "note", occurredAt: NOW.toISOString() }],
     ["urgent care", { kind: "note", occurredAt: NOW.toISOString() }],
     // A past-only kind reads a bare weekday back.
-    ["dizzy monday", { kind: "symptom", name: "Dizzy", occurredAt: at("2026-11-16T16:00:00Z") }],
+    ["dizzy monday", { kind: "symptom", name: "Dizziness", occurredAt: at("2026-11-16T16:00:00Z") }],
     // A note is past-only: a time ahead makes it a todo, due that day (and time).
     ["call the pharmacy tomorrow", todo("Call the pharmacy", "2026-11-20")],
     ["call the pharmacy tomorrow 3pm", todo("Call the pharmacy", "2026-11-20", "15:00")],
@@ -2900,9 +3000,9 @@ describe("a line that corrects itself", () => {
       [{ medicationId: MET, status: "refused", at: at("2026-11-19T06:00:00Z") }],
     ],
     ["pain 6 at 7am, scratch that, 6am", [{ symptom: "Pain", severity: 6, at: at("2026-11-19T14:00:00Z") }]],
-    ["tired 5 make that 6", [{ symptom: "Tired", severity: 6, at: now }]],
-    // Manners and a symptom said absent correct nothing.
-    ["so sorry all, pain 4", [{ kind: "note" }, { symptom: "Pain", severity: 4, at: now }]],
+    ["tired 5 make that 6", [{ symptom: "Fatigue", severity: 6, at: now }]],
+    // Manners and a symptom said absent correct nothing (the manners are chat, dropped beside the symptom).
+    ["so sorry all, pain 4", [{ symptom: "Pain", severity: 4, at: now }]],
     ["pain 4, no appetite", [{ symptom: "Pain", severity: 4, at: now }, { kind: "note" }]],
     // A correction with nothing of its kind before it isn't guessed at: the line is a note.
     ["metformin given, I mean 7/10", [{ kind: "note" }]],

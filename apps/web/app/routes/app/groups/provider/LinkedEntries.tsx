@@ -1,5 +1,4 @@
 import type { NoteDocRow } from "~/lib/live-notes/notes.sync";
-import type { EntryOpen } from "~/lib/timeline/entryOpen";
 import type { EntryRow, MemberRow } from "~/lib/timeline/timeline.sync";
 
 import { providers } from "@caretook/data/i18n";
@@ -15,7 +14,7 @@ import { liveDotLabel } from "~/lib/live-notes/liveText";
 import { toPreviews } from "~/lib/live-notes/notes.sync";
 import { useLiveRows } from "~/lib/sync/useLiveRows";
 import { providerEntriesQuery, providerEntryDocumentsQuery } from "~/lib/providers/providers.sync";
-import { entryOpen } from "~/lib/timeline/entryOpen";
+import { entryOpen, withOpener } from "~/lib/timeline/entryOpen";
 import { useEntryOpenerState } from "~/lib/timeline/entryOrigin";
 import { membersQuery, toMember, toTimelineEntries } from "~/lib/timeline/timeline.sync";
 // The timeline's own row, so a linked entry looks the same here (B-937).
@@ -26,9 +25,6 @@ const NO_MEMBERS: MemberRow[] = [];
 const NO_DOCUMENTS: NoteDocRow[] = [];
 /** The live dot needs only who's writing; the banner's title isn't shown here. */
 const NO_TITLE = () => "";
-/** A page link carries this page as its opener (an edit sheet's keeps its own state). */
-const withOpener = (open: EntryOpen | undefined, state: object) =>
-  open && !open.sheet ? { ...open, state } : open;
 
 /**
  * Every note and event linked to the provider, newest first, live (links

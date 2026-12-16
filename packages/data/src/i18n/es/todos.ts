@@ -25,6 +25,7 @@ export default {
         tagText:
           "No hay tareas con la etiqueta “{{tag}}” que coincidan con “{{text}}” y que necesiten a alguien.",
       },
+      done: { plain: "Aún no hay tareas hechas.", narrowed: "No hay tareas hechas que coincidan." },
     },
     section: { overdue: "Vencidas", today: "Hoy", undated: "Sin fecha de vencimiento" },
     strip: {
@@ -86,6 +87,8 @@ export default {
       label: "Acciones para {{title}}",
       addSubtask: "Agregar paso",
       edit: "Editar",
+      moveUp: "Mover arriba",
+      moveDown: "Mover abajo",
       reopen: "Reabrir",
       delete: "Eliminar",
     },

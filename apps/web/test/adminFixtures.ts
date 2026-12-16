@@ -145,6 +145,7 @@ export const adminFx = {
     memberCount: 2,
     owners: [{ id: nextId(), name: "Robin Lindqvist", email: "robin.lindqvist@example.com" }],
     createdAt: DAY,
+    lastActivityAt: DAY,
     ...v,
   }),
 

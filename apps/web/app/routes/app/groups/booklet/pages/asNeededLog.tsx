@@ -13,7 +13,7 @@ import { activeWords, useWords } from "~/lib/i18n/useWords";
 import { useLiveQuery } from "~/lib/sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import { BookletPageHeader } from "../BookletPageHeader";
-import { MarksLine, TickBox } from "../WriteIn";
+import { MarksLine, SheetTable, TickBox } from "../WriteIn";
 
 // The booklet's as-needed dose log (landscape, write-in): a key of the
 // current as-needed medications (name and strength, amount, and their
@@ -104,43 +104,45 @@ function AsNeededLogSheet({ groupId, initial, now }: BookletSheetProps<AsNeededR
           <p className="text-base-content/70">{t("asNeeded.none")}</p>
         )}
       </div>
-      <table className="w-full border-collapse text-left" data-as-needed-table="">
-        <thead className="text-base-content/70 text-xs">
-          <tr>
-            {AS_NEEDED_LOG_COLUMNS.map((column) => (
-              <th key={column.id} className={`${CELL} ${column.className}`}>
-                {column.id === "date" || column.id === "initials"
-                  ? shared(`writeIn.${column.id}`)
-                  : t(`asNeeded.columns.${column.id}`)}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {Array.from({ length: AS_NEEDED_LOG_ROWS }, (_, n) => (
-            <tr key={n} className="h-10" data-as-needed-row="">
-              {AS_NEEDED_LOG_COLUMNS.map((column) =>
-                column.id === "helped" ? (
-                  <td key={column.id} className={`${CELL} text-xs`} data-as-needed-cell={column.id}>
-                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      {HELPED_CHOICES.map((choice) => (
-                        <span key={choice.id} className="flex items-center gap-1">
-                          <TickBox data-as-needed-box={choice.id} />
-                          <span data-as-needed-box-label={choice.id}>
-                            {t(`asNeeded.helped.${choice.id}`)}
-                          </span>
-                        </span>
-                      ))}
-                    </span>
-                  </td>
-                ) : (
-                  <td key={column.id} className={CELL} data-as-needed-cell={column.id} />
-                ),
-              )}
+      <SheetTable>
+        <table className="w-full border-collapse text-left" data-as-needed-table="">
+          <thead className="text-base-content/70 text-xs">
+            <tr>
+              {AS_NEEDED_LOG_COLUMNS.map((column) => (
+                <th key={column.id} className={`${CELL} ${column.className}`}>
+                  {column.id === "date" || column.id === "initials"
+                    ? shared(`writeIn.${column.id}`)
+                    : t(`asNeeded.columns.${column.id}`)}
+                </th>
+              ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {Array.from({ length: AS_NEEDED_LOG_ROWS }, (_, n) => (
+              <tr key={n} className="h-10" data-as-needed-row="">
+                {AS_NEEDED_LOG_COLUMNS.map((column) =>
+                  column.id === "helped" ? (
+                    <td key={column.id} className={`${CELL} text-xs`} data-as-needed-cell={column.id}>
+                      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        {HELPED_CHOICES.map((choice) => (
+                          <span key={choice.id} className="flex items-center gap-1">
+                            <TickBox data-as-needed-box={choice.id} />
+                            <span data-as-needed-box-label={choice.id}>
+                              {t(`asNeeded.helped.${choice.id}`)}
+                            </span>
+                          </span>
+                        ))}
+                      </span>
+                    </td>
+                  ) : (
+                    <td key={column.id} className={CELL} data-as-needed-cell={column.id} />
+                  ),
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </SheetTable>
     </article>
   );
 }

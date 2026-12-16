@@ -18,6 +18,7 @@ export const frame = defineNamespace("frame", {
     finishSetup: "Finish setting up",
     profile: "{{name}}'s profile",
     periods: "Care periods",
+    booklet: "Print care booklet",
     settings: "Group settings",
     search: "Search this care group",
   },
@@ -84,6 +85,10 @@ export const frame = defineNamespace("frame", {
     info: "Announcement",
     warning: "Important announcement",
     dismiss: "Dismiss announcement",
+  },
+  demo: {
+    notice:
+      "Don't enter any real health information. Everything you add is temporary and will be deleted regularly.",
   },
   error: {
     notFoundTitle: "Not found",

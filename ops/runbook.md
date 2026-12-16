@@ -19,9 +19,12 @@ How staging and production are set up, deployed, rotated and recovered. Written 
 | GitHub environment  | `staging`                                | `production`                                   |
 | Data                | fictional seed only                      | real users                                     |
 
-- `APP_ENV` (`staging` | `production`) names the target; both run with `NODE_ENV=production`. The deploy derives it from the branch.
+The demo is a third environment (`demo`, below): its own database on staging's Neon server, Vercel project, PowerSync instance and GitHub environment.
+
+- `APP_ENV` (`staging` | `production` | `demo`) names the target; all run with `NODE_ENV=production`. The deploy derives it from the branch, or `demo` from a manual run.
+- **The demo** (`APP_ENV=demo`, `demo.caretook.com`; `deployEnv.ts`'s third target; [set up below](#the-demo)): staging's variables, with an **empty** `MAIL_ALLOWLIST` as production (only sign-in mail goes out, [notifications](../docs/domain/notifications.md)) and `SEED_USER_PASSWORD` as staging (the demo seed needs it). `/` is the start page; it is noindex.
 - **The app's deploy** (`.github/workflows/deploy.yml`, on a push to `staging` or `main`, unless it changes only `apps/docs/`, which [Vercel publishes by itself](#the-docs-site)): env check (`pnpm deploy:env`) → `vercel pull`, `vercel build` → migrate (`pnpm datastore:migrate`, as the migrations role) → roles (`pnpm db:roles`) → sync config (PowerSync CLI) → note the live deployment (`vercel inspect <APP_URL>`; inspect, promote and rollback pass `--scope "$VERCEL_ORG_ID"`; any failure but not-found, the first deploy, stops the run before deploying) → `vercel deploy --prebuilt --prod` → `vercel promote <that url>` (a 409 saying it is "already the current production deployment" passes: the deploy moved the domain itself) → smoke check (`pnpm deploy:smoke`) → on a failure after the deploy, `vercel rollback <the noted deployment>`. A failed step stops the run and the previous deploy stays live (after a failed promote or smoke, the rollback puts it back). One deploy per environment at a time; a newer push waits.
-- **Manual Actions** (GitHub → Actions → Run workflow): `Grant staff` (`admin-grant.yml`), `Seed staging` (`seed-staging.yml`), `Reset staging` (`reset-staging.yml`), `Database access` (`db-access.yml`), `Rotate JWT keys` (`rotate-jwks.yml`).
+- **Manual Actions** (GitHub → Actions → Run workflow): `Grant staff` (`admin-grant.yml`), `Seed staging` (`seed-staging.yml`), `Reset staging or demo` (`reset-staging.yml`), `Database access` (`db-access.yml`), `Rotate JWT keys` (`rotate-jwks.yml`).
 - **CI** (`.github/workflows/ci.yml`) runs only when requested: `risa ci run <tier>` pushes the commit to a `ci/<tier>/<name>` ref. No PR or push to `dev`, `staging` or `main` starts it. It reads no secrets, its env is fictional and generated per job, and its logs are public. Every whole run, from `static` up, has a `build` job (build budget, `build:native`, a grep of both built clients for `caretookSync`; its env from `node scripts/ci/env.mjs build`), so each landing is measured; `full` adds no job of its own. The `components` tier adds nine Chromium shards (`components-1` to `-9`); `candidate` adds a `browser` job (35-minute limit, about 7 in practice): the Docker stack, then the served check build and `browser.sh --suite` in America/Los_Angeles, with its env from `node scripts/ci/env.mjs browser`. A narrowed run starts neither `build` nor `browser`, and a failure before its setup finishes reads as `infra`. Lint runs with a 6 GB heap, since type-aware ESLint outgrew Node's default on the runner.
 - **A run's verdict** has a kind, and `risa ci run --wait` exits by it: 0 green, 1 brake, 2 file, 3 flake, 4 infra, 5 unknown, 64 usage, 75 timeout. A failed test file reruns once in its job. A flake's GitHub run shows `success`, so read the verdict, not the colour.
   - `scripts/ci/brake-list.txt` (edited by hand; a line matching no test fails `lists.test.mjs`) names the tests whose failure is a brake, and with `check:<name>` a whole browser check (the five sync checks). Its flakes are filed and never quarantined.
@@ -45,34 +48,35 @@ Every secret the workflows and `checkDeployEnv` (`apps/web/app/.server/deployEnv
 
 ### GitHub environment secrets (both `staging` and `production`)
 
-| Name                      | Where it comes from                                                                                                     | Also in Vercel |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------- |
-| `APP_URL`                 | the origin: `https://staging.caretook.com` or `https://caretook.com` (https, no path, the target's host)                | yes            |
-| `BETTER_AUTH_SECRET`      | `openssl rand -base64 32` (at least 32 characters)                                                                      | yes            |
-| `BETTER_AUTH_URL`         | the same value as `APP_URL`                                                                                             | yes            |
-| `DATABASE_URL`            | Neon's **pooled** URL (host ends in `-pooler`) as `caretook_app`, with `?sslmode=verify-full`                           | yes            |
-| `POWERSYNC_URL`           | the PowerSync Cloud instance URL (https)                                                                                | yes            |
-| `VITE_POWERSYNC_URL`      | the same value as `POWERSYNC_URL`                                                                                       | yes            |
-| `MAIL_SENDER`             | `resend`                                                                                                                | yes            |
-| `RESEND_API_KEY`          | Resend → API keys: a sending-only key restricted to this environment's domain                                           | yes            |
-| `MAIL_FROM`               | e.g. `Caretook <no-reply@mail.caretook.com>`; the domain must start with `mail.`                                        | yes            |
-| `SUPPORT_EMAIL`           | the team's real support inbox (not `@example.com`)                                                                      | yes            |
-| `CRON_SECRET`             | `openssl rand -base64 32`; Vercel sends it as the crons' bearer                                                         | yes            |
-| `HEALTH_SECRET`           | `openssl rand -base64 32` (32+ chars); `/api/cron/health`'s bearer, opens nothing else (also `production-watch`)        | yes            |
-| `INVITE_LINK_KEY`         | `openssl rand -base64 32`                                                                                               | yes            |
-| `GOOGLE_CLIENT_ID`        | optional until Google Calendar launches: Google Cloud → APIs & Services → Credentials → the OAuth client (step 5a)      | yes            |
-| `GOOGLE_CLIENT_SECRET`    | the same OAuth client's secret                                                                                          | yes            |
-| `GOOGLE_TOKEN_KEY`        | `openssl rand -base64 32`; seals Google refresh tokens. Connect is refused in production without it                     | yes            |
-| `RESEND_WEBHOOK_SECRET`   | Resend → Webhooks → this environment's endpoint → signing secret (`whsec_…`)                                            | yes            |
-| `CLIENT_IP_HEADER`        | `x-vercel-forwarded-for`                                                                                                | yes            |
-| `NATIVE_APP_ORIGINS`      | **leave unset** until the native app ships; then `1`. Anything else fails the check.                                    | same           |
-| `BETTER_AUTH_SECRETS`     | **unset** until the first rotation of `BETTER_AUTH_SECRET`; then `<version>:<secret>`, current first (see _Rotation_)   | same           |
-| `BLOB_READ_WRITE_TOKEN`   | optional, all three or none: the private Blob store's token (see _Documents storage_)                                   | yes            |
-| `FILES_KMS_KEY_ARN`       | the KMS master key's ARN (its region is in it; no `AWS_REGION`)                                                         | yes            |
-| `FILES_AWS_ROLE_ARN`      | the AWS role Vercel signs in to with its OIDC token                                                                     | yes            |
-| `MIGRATIONS_DATABASE_URL` | Neon's **direct** URL (no `-pooler`) as `caretook_migrations`, with `?sslmode=verify-full`. Only here, never in Vercel. | **no**         |
-| `VERCEL_TOKEN`            | Vercel → Account settings → Tokens, scoped to the team; CI only                                                         | no             |
-| `POWERSYNC_ADMIN_TOKEN`   | PowerSync dashboard → personal access token; the Action passes it to the CLI as `PS_ADMIN_TOKEN`; CI only               | no             |
+| Name                      | Where it comes from                                                                                                          | Also in Vercel |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| `APP_URL`                 | the origin: `https://staging.caretook.com` or `https://caretook.com` (https, no path, the target's host)                     | yes            |
+| `BETTER_AUTH_SECRET`      | `openssl rand -base64 32` (at least 32 characters)                                                                           | yes            |
+| `BETTER_AUTH_URL`         | the same value as `APP_URL`                                                                                                  | yes            |
+| `DATABASE_URL`            | Neon's **pooled** URL (host ends in `-pooler`) as `caretook_app`, with `?sslmode=verify-full`                                | yes            |
+| `POWERSYNC_URL`           | the PowerSync Cloud instance URL (https)                                                                                     | yes            |
+| `VITE_POWERSYNC_URL`      | the same value as `POWERSYNC_URL`                                                                                            | yes            |
+| `MAIL_SENDER`             | `resend`                                                                                                                     | yes            |
+| `RESEND_API_KEY`          | Resend → API keys: a sending-only key restricted to this environment's domain                                                | yes            |
+| `MAIL_FROM`               | e.g. `Caretook <no-reply@mail.caretook.com>`; the domain must start with `mail.`                                             | yes            |
+| `SUPPORT_EMAIL`           | the team's real support inbox (not `@example.com`)                                                                           | yes            |
+| `CRON_SECRET`             | `openssl rand -base64 32`; Vercel sends it as the crons' bearer                                                              | yes            |
+| `HEALTH_SECRET`           | `openssl rand -base64 32` (32+ chars); `/api/cron/health`'s bearer, opens nothing else (also `production-watch`)             | yes            |
+| `DEMO_WAITLIST_SECRET`    | `openssl rand -base64 32` (32+ chars); the bearer for `/api/waitlist/demo` and the one the demo sends; opens only that route | yes            |
+| `INVITE_LINK_KEY`         | `openssl rand -base64 32`                                                                                                    | yes            |
+| `GOOGLE_CLIENT_ID`        | optional until Google Calendar launches: Google Cloud → APIs & Services → Credentials → the OAuth client (step 5a)           | yes            |
+| `GOOGLE_CLIENT_SECRET`    | the same OAuth client's secret                                                                                               | yes            |
+| `GOOGLE_TOKEN_KEY`        | `openssl rand -base64 32`; seals Google refresh tokens. Connect is refused in production without it                          | yes            |
+| `RESEND_WEBHOOK_SECRET`   | Resend → Webhooks → this environment's endpoint → signing secret (`whsec_…`)                                                 | yes            |
+| `CLIENT_IP_HEADER`        | `x-vercel-forwarded-for`                                                                                                     | yes            |
+| `NATIVE_APP_ORIGINS`      | **leave unset** until the native app ships; then `1`. Anything else fails the check.                                         | same           |
+| `BETTER_AUTH_SECRETS`     | **unset** until the first rotation of `BETTER_AUTH_SECRET`; then `<version>:<secret>`, current first (see _Rotation_)        | same           |
+| `BLOB_READ_WRITE_TOKEN`   | optional, all three or none: the private Blob store's token (see _Documents storage_)                                        | yes            |
+| `FILES_KMS_KEY_ARN`       | the KMS master key's ARN (its region is in it; no `AWS_REGION`)                                                              | yes            |
+| `FILES_AWS_ROLE_ARN`      | the AWS role Vercel signs in to with its OIDC token                                                                          | yes            |
+| `MIGRATIONS_DATABASE_URL` | Neon's **direct** URL (no `-pooler`) as `caretook_migrations`, with `?sslmode=verify-full`. Only here, never in Vercel.      | **no**         |
+| `VERCEL_TOKEN`            | Vercel → Account settings → Tokens, scoped to the team; CI only                                                              | no             |
+| `POWERSYNC_ADMIN_TOKEN`   | PowerSync dashboard → personal access token; the Action passes it to the CLI as `PS_ADMIN_TOKEN`; CI only                    | no             |
 
 Staging only:
 
@@ -206,7 +210,7 @@ Members connect their own Google account per care group; Caretook makes a "Caret
 6. **Smoke check before launch** (`pnpm calendar:google-smoke`, manual, never in `pnpm check`; `--help` lists its flags). It connects a member, adds two made-up appointments and pushes the group, then, through Google's API, moves one, deletes the other and makes a new event, pulls, checks Caretook took each change (the move, a cancel, a new appointment tagged as ours), and removes what it made. Run it from a checkout against a local stack, with the staging OAuth client:
    1. In Google Cloud, add `http://localhost:5173/api/google/callback` to the staging client's authorised redirect URIs, and the Google account you'll use as a test user.
    2. `pnpm datastore:reset`, then put `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (staging's) in `packages/data/.env`; dev seals tokens with its fixed key, so `GOOGLE_TOKEN_KEY` can stay unset. The dev server needn't run.
-   3. `pnpm calendar:google-smoke --email caretaker@example.com` (a writer in Edie's Family only). Open the URL it prints, allow access, and paste back the address Google sends you to (the page itself may not load). Every line should be ✓; `--keep` leaves the appointments to look at in Google, `--disconnect` disconnects at the end.
+   3. `pnpm calendar:google-smoke --email caretaker@example.com` (a writer in All the bells and whistles only). Open the URL it prints, allow access, and paste back the address Google sends you to (the page itself may not load). Every line should be ✓; `--keep` leaves the appointments to look at in Google, `--disconnect` disconnects at the end.
    4. Then on staging itself, as a test member: Connect on Calendar & reminders, move an event in "Caretook: <recipient>" in Google, and within about 6 minutes see the new time in Caretook; remove the localhost redirect URI when done.
 
 ### 6. DNS
@@ -231,12 +235,37 @@ Members connect their own Google account per care group; Caretook makes a "Caret
    - **Manual Actions need the workflows on `main`** (GitHub runs `workflow_dispatch` only for workflows on the default branch). Before production exists, merge `staging` into `main` by PR once and **cancel** the production Deploy run it starts (it waits for the required reviewer). Then run each manual Action with the branch of its environment (`gh workflow run seed-staging.yml --ref staging`). `gh run list --workflow …` also 404s until then.
 2. **Staff:** sign up the first staff account through an invite or access code (it must exist), then run **Grant staff** (`admin-grant.yml`): environment, the account's email, role `admin`. It's recorded in the audit log with the system as actor. `/admin` then opens for that account.
 3. **Staging only: Seed staging** (`seed-staging.yml`). The fictional seed, idempotent; seeded accounts use `SEED_USER_PASSWORD`, the seeded invite link is sealed with `INVITE_LINK_KEY` (the staging environment's secret, Vercel's value; without it the seed and reset refuse). The seed refuses production, and any database whose environment marker names another environment than `APP_ENV` (or, on a hosted database, has no marker: migrate it first).
-   - **To start staging over: Reset staging** (`reset-staging.yml`; type `staging` to confirm). It deletes every row except real sign-ins (accounts that aren't `@example.com` keep their user, staff role, password and sessions; staff settings, bounced addresses, the signing keys and the admin audit log stay too), then seeds again. Groups people made by hand, connector and Google links all go, so reconnect those afterwards. Nothing is dropped, so devices empty and refill through sync on their own.
+   - **To start staging over: Reset staging** (`reset-staging.yml`; type `staging` to confirm). It deletes every row except real sign-ins (accounts that aren't `@example.com` keep their user, staff role, password and sessions; staff settings, bounced addresses, the signing keys and the admin audit log stay too), then seeds again. Once the wipe commits it deletes the stored files the wiped rows named (each document file and preview, and any queued for removal) from the file store, so it needs `BLOB_READ_WRITE_TOKEN` and refuses (`db:reset:noFileStore`, nothing deleted) with files stored but no store. Groups people made by hand, connector and Google links all go, so reconnect those afterwards. Nothing is dropped, so devices empty and refill through sync on their own.
    - On staging both Actions make every real account an **owner of each seeded group**, so a new tester sees the fictional data after the next seed without an invite.
 4. **Hand checks on staging:** sign in on two devices as seeded users and see an edit sync; send an invite to an allowlisted address and check it arrives in the inbox with SPF, DKIM and DMARC passing and no tracking; `robots.txt` disallows everything.
-   - **Connectors** ([connectors](../docs/domain/connectors.md)): as Edie's Family's owner (its switch is seeded on), add `https://<staging host>/mcp` as a custom connector in Claude (Settings → Connectors) and in ChatGPT (Plugins, Add custom MCP server). Each should register, send you to `/connect`, and come back connected. Ask it to read today's timeline, then to log a vital: the client asks before the write, and the entry shows "via <client>". Then disconnect in Settings → Devices, and the next call fails.
+   - **Connectors** ([connectors](../docs/domain/connectors.md)): as All the bells and whistles's owner (its switch is seeded on), add `https://<staging host>/mcp` as a custom connector in Claude (Settings → Connectors) and in ChatGPT (Plugins, Add custom MCP server). Each should register, send you to `/connect`, and come back connected. Ask it to read today's timeline, then to log a vital: the client asks before the write, and the entry shows "via <client>". Then disconnect in Settings → Devices, and the next call fails.
 5. **Staging only, your step: try Database access** ([`break-glass.md`](break-glass.md)): with a staff account, run **Database access** (`db-access.yml`) with action `grant` for 1 hour, connect with the decrypted string, run `SELECT current_user`, then run it with action `revoke`. The grant sends its random password as plain text over TLS, the only form Neon takes.
 6. Production: the same, by a PR from `staging` into `main`, then Grant staff for the dev keeper's account. No seed.
+
+## The demo
+
+The demo (`demo.caretook.com`, `APP_ENV=demo`) runs staging's code with its own data, so it is set up beside staging, not inside it. Everything here is the user's to create; no value goes in this folder.
+
+1. **The database, on staging's Neon server.** Create the database `caretook_demo`, owned by a new Neon-console role `caretook_demo_migrations` (as _Setup checklist_ step 2.3). Roles are server-wide, so the demo's three roles are named for it: `caretook_demo_migrations`, `caretook_demo_app`, `caretook_demo_replication` (`roleNamesFor` in `packages/data/src/db/roles/rolesSql.ts`). Run the bootstrap of step 2.4 with `APP_ENV=demo` and the demo's direct URL, setting passwords for `caretook_demo_app` and `caretook_demo_replication`; the first migrate marks the database `demo`.
+2. **CONNECT revoked from PUBLIC.** So that a role of one environment can't connect to the other, each as its own database's owner (`caretook_demo_migrations` for `caretook_demo`, `caretook_migrations` for staging's `caretook`):
+
+   ```sql
+   -- as caretook_demo_migrations, connected to the demo's database
+   REVOKE CONNECT ON DATABASE caretook_demo FROM PUBLIC;
+   -- as caretook_migrations, connected to staging's database
+   REVOKE CONNECT ON DATABASE caretook FROM PUBLIC;
+   ```
+
+   `db:roles` grants each environment's roles CONNECT on their own database only. Check by connecting as `caretook_demo_app` to `caretook`: it must be refused.
+
+3. **The `demo` GitHub environment.** Deployment branch: `staging` only (the demo runs staging's code), no required reviewer. Secrets: staging's set (the deploy workflow's header lists them), with no `MAIL_ALLOWLIST` (it is staging's only; the demo sends only sign-in mail), `SEED_USER_PASSWORD` a secret of its own, and the demo's own `DATABASE_URL` (pooled, `caretook_demo_app`), `MIGRATIONS_DATABASE_URL` (direct, `caretook_demo_migrations`), `BETTER_AUTH_SECRET`, `INVITE_LINK_KEY`, `APP_URL` and `BETTER_AUTH_URL` (`https://demo.caretook.com`), `POWERSYNC_URL`, `VITE_POWERSYNC_URL`, `BLOB_READ_WRITE_TOKEN` and `VERCEL_TOKEN`. Variables (not secret): `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` and `POWERSYNC_INSTANCE_ID` for its own instance.
+4. **The Vercel project and domain.** A project of its own (e.g. `caretook-demo`), set up as _Setup checklist_ step 4 with `APP_ENV=demo` among its env vars; add the domain `demo.caretook.com` (DNS as step 6: a CNAME to Vercel). The app already sends noindex on every demo page; `vercel.json`'s static-file noindex header stays staging's.
+5. **The PowerSync instance.** One of its own (step 3), with the direct Neon host, database `caretook_demo`, role `caretook_demo_replication` and its password, SSL mode verify-full, and the demo's JWKS URL (`https://demo.caretook.com/api/auth/jwks`).
+6. **First deploy.** Run **Deploy** (`deploy.yml`) manually with target `demo`, from the `staging` branch only.
+7. **First reset.** The demo database starts empty: run **Reset staging or demo** (`reset-staging.yml`) with environment `demo` and `demo` typed to confirm. It seeds the demo part (the fake users and the two groups), so the first seed of a new demo database is its first reset.
+8. **Staff.** Sign in on the demo with your address, then run **Grant staff** (`admin-grant.yml`) with environment `demo`, your email and role `admin`. Staff accounts survive every reset and aren't made owners of the template groups.
+9. **The waitlist secret (optional).** Make `DEMO_WAITLIST_SECRET` (`openssl rand -base64 32`) and set the same value where `HEALTH_SECRET`'s rows say runtime secrets go (Vercel's Production environment and the demo's project) and in GitHub's `production` and `demo` environments, then redeploy both. Unset, the demo's "Also join the waitlist" box sends nothing.
+10. **Resetting later.** Run **Reset staging or demo** with `demo` whenever you like. It deletes every account except staff, every group and the stored files, then seeds again; each visitor's demo and account goes, and they get a new one by entering their address again. **Rotate JWT keys** (`rotate-jwks.yml`) offers `demo` too; **Database access** doesn't.
 
 ## Production watch
 
@@ -290,7 +319,9 @@ The public site's app pictures live on one public Vercel Blob store, shared by s
 
    The generator writes WebP files to a `caretook-screenshots` folder in the OS temp folder; the uploader reads them (or `--dir`: an agent's capture lands in its own session temp folder, so its upload ask gives the command with `--dir <that folder>`), refuses any over 150 KB, uploads each under a name with a hash of its bytes, and rewrites the manifest (the pictures not uploaded stay as they were). Commit the manifest: a new picture reaches staging and production only through the normal promotion.
 
-4. **Old uploads stay:** the tooling never deletes one, since an older release may still point at it. The store stays a few megabytes.
+4. **Sample files** (the made-up documents and pictures the seed attaches to "All the bells and whistles"; none enters the repo): `node scripts/project/sample-files.mjs` draws six into `caretook-sample-files` in the OS temp folder, then `node scripts/project/screenshots-upload.mjs --samples <that folder>` (the user runs it) uploads each as `samples/<name>-<hash>.<ext>` and rewrites `packages/data/src/db/seeds/sampleFiles.ts`. Commit that manifest.
+
+5. **Old uploads stay:** the tooling never deletes one, since an older release may still point at it. The store stays a few megabytes.
 
 ## The docs site
 
@@ -309,7 +340,7 @@ The rules are in `apps/docs/vercel.json`:
 
 **Setup (the user's, once)**, when `apps/docs` with these rules is on `staging`; `main` can come later.
 
-1. **Import the project** (Vercel → Create New → Project → the caretook repository): name e.g. `caretook-docs`, Root Directory `apps/docs`, framework Astro, build settings as detected, no environment variables. Deploy. Vercel makes a project's first deployment production, from `main`. While `main` has no `apps/docs` it fails, which is fine: a failed one still counts as the first.
+1. **Import the project** (Vercel → Create New → Project → the caretook repository): name `caretook-help`, Root Directory `apps/docs`, framework Astro, build settings as detected, no environment variables. Deploy. Vercel makes a project's first deployment production, from `main`. While `main` has no `apps/docs` it fails, which is fine: a failed one still counts as the first.
 2. **Settings:**
    - Environments → Production → Branch Tracking: `main`.
    - Build and Deployment → Root Directory → **Skip deployment**: Disabled (it reads the root pnpm workspace, which leaves `apps/docs` out; `ignoreCommand` does this job).
@@ -324,6 +355,8 @@ The rules are in `apps/docs/vercel.json`:
 
 - **Vercel's login may stand before the staging address** (Deployment Protection covers previews by default). That's fine: sign in as a team member. The live address must open signed out.
 - **A docs fix outside a release:** a branch off `main` with only the fix, by PR into `staging` (look at it there), then by PR into `main` (live), then merged into `dev` so the next release keeps it. Neither push deploys the app if every changed file is under `apps/docs/`. Help for a new feature travels with that feature's release instead.
+- **The old addresses:** the site was first set up on `docs.caretook.com` and `docs-staging.caretook.com`. Once the help addresses answer, remove both docs domains in Vercel and their CNAMEs in Cloudflare. While `docs-staging` answers, `vercel.json` keeps it noindex too.
+- **A staging push with no docs deployment:** a push Vercel skips still leaves a sign (a Canceled deployment, or a "Vercel – caretook-help" status on the commit). If there is none, Vercel never took the push: in the project, check Deployments filtered to `staging`, Settings → Git (connected to this repository), and the team's Activity Log. Then publish it by hand (Deployments → Create Deployment → `staging`).
 - **After an Instant Rollback** of the docs, Vercel no longer moves the domain by itself: promote the next production deployment in Vercel.
 
 ## Rotation
@@ -337,6 +370,7 @@ Rotate on a schedule you choose, when someone with access leaves, and at once on
 | `GOOGLE_TOKEN_KEY`                      | new value, both places, redeploy                                                                                                                | every Google connection stops (its sealed token no longer opens) and shows "Reconnect Google"; members connect again and keep their calendar                                                                                                                                                                                                             |
 | `GOOGLE_CLIENT_SECRET`                  | Google Cloud → the OAuth client → add a secret, both places, redeploy, then delete the old secret                                               | nothing if done in that order                                                                                                                                                                                                                                                                                                                            |
 | `CRON_SECRET`                           | new value, both places, redeploy                                                                                                                | nothing (Vercel sends the new one); the outbox sweep pauses until the deploy is live                                                                                                                                                                                                                                                                     |
+| `DEMO_WAITLIST_SECRET`                  | new value on production and the demo together, redeploy both                                                                                    | demo sign-ups don't join the waitlist (the route answers 401) between the first deploy and the second                                                                                                                                                                                                                                                    |
 | `RESEND_WEBHOOK_SECRET`                 | Resend → the endpoint → roll the secret; both places; redeploy                                                                                  | webhooks between the roll and the deploy get 401 and Resend retries them                                                                                                                                                                                                                                                                                 |
 | `RESEND_API_KEY`                        | create a new key, both places, redeploy, then delete the old key                                                                                | nothing if done in that order                                                                                                                                                                                                                                                                                                                            |
 | `caretook_app` password                 | `ALTER ROLE caretook_app` as in Neon step 4 (psql as the migrations role), new `DATABASE_URL` both places, redeploy                             | the live deploy can't connect between the two steps: do it right before the redeploy                                                                                                                                                                                                                                                                     |

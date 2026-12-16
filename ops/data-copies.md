@@ -4,7 +4,7 @@ Every place a copy of care data (or of the people it's about) lives once Caretoo
 
 - **Care data** here means anything about a care recipient or their care: timeline entries, notes, vitals, medications, providers, care periods, allergies, profiles, documents and photos. **People data** means account details: names, email addresses, roles.
 - **To confirm** cells are filled in from the vendor's dashboard, plan or DPA, with the link and date, by the [restore drill](restore-drill.md)'s _Vendor checklist_, which names every one. Until then the legal pages must not promise anything those cells would decide.
-- Staging holds only the fictional seed and the team's own accounts; its rows are at the end.
+- Staging holds only the fictional seed and the team's own accounts, except the demo (demo.caretook.com), which also holds visitors' email addresses and what they type; its rows are in _Demo_, beside _Staging_.
 - Update this file whenever a copy is added (a new vendor, a log drain, an AI provider), a setting changes, or a cell is confirmed.
 
 ## Production
@@ -41,6 +41,19 @@ Every place a copy of care data (or of the people it's about) lives once Caretoo
 | Resend (staging's own team or account)          | mail to allowlisted addresses only (`MAIL_ALLOWLIST`)   | a separate account keeps production's bounce webhooks, with real addresses, away from staging (runbook, Resend) |
 | Vercel logs (staging project)                   | as production's, for fictional data                     | —                                                                                                               |
 | Document files and KMS key (staging's own)      | sealed files of the fictional seed and what testers add | the store, key and role are never shared with production                                                        |
+
+## Demo
+
+The demo (demo.caretook.com) runs staging's code with its own database on staging's Neon project. Unlike staging, it holds visitors' real email addresses and whatever they type into their own copies of the fictional groups. A manual reset deletes every visitor's account and copies; the fictional templates and staff accounts stay.
+
+| Copy                                                                         | Holds                                                                                                                                     | Notes                                                                                                                                |
+| ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Postgres, history, logs (Neon, the demo's own database on staging's project) | the fictional templates, visitors' email addresses and whatever they type in their copies, kept until the next reset                      | a reset deletes every visitor account and copy; an address is shared with no one; it reaches the waitlist only through the row below |
+| Postgres (Neon, production project): caretook.com's waitlist                 | the visitor's address, only when they tick "Also join the waitlist" on the demo start page, sent server to server with source page `demo` | kept as any waitlist entry; a demo reset doesn't remove it                                                                           |
+| PowerSync bucket storage (the demo's instance)                               | the same data                                                                                                                             | cleared with the database at a reset                                                                                                 |
+| Resend (staging's account)                                                   | sign-in mail to any address a visitor enters                                                                                              | sign-in links only; no other mail is sent from the demo; kept as Resend's other mail                                                 |
+| Document files (the shared staging store)                                    | the sample files only; uploads are locked                                                                                                 | sample files are made up and shared by every copy                                                                                    |
+| Vercel logs (the demo's project)                                             | as production's, for fictional data and visitors' addresses in sign-in requests                                                           | —                                                                                                                                    |
 
 ## What has to be true for each promise
 

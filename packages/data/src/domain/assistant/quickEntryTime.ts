@@ -288,6 +288,9 @@ const monthDayWord = (word: string | undefined, afterOn: boolean, next: string |
 
 const PERIOD_WORDS = new Set(["morning", "afternoon", "evening", "night"]);
 
+/** The part of the day "am" or "pm" names after a day ("yday am", "this pm"). */
+const MERIDIEM_PERIOD: Record<"am" | "pm", Period> = { am: "morning", pm: "afternoon" };
+
 /** A clock time starting at word `j`: "2pm", "noon", "2 pm", "at 2", "at 2pm". */
 const clockFollows = (words: readonly string[], j: number) => {
   const at = words[j] === "at" ? 1 : 0;
@@ -544,10 +547,15 @@ const spelledClock = (words: readonly string[], j: number): ClockRun | null => {
   };
 };
 
+/** Words before four digits that make them a number of something, not a time ("room 0302"). */
+const NOT_A_CLOCK_BEFORE = new Set("room rm # no number apt suite unit id ext extension bed".split(" "));
+
 /**
- * A 24-hour time in four digits ("0830", "2130", "1400 hours"), read only
- * after "at" or "@". A zero-padded hour is always one; another is no time
- * before an amount's unit or a street's word ("at 1234 elm st").
+ * A 24-hour time in four digits ("0830", "2130", "1400 hours"). After "at" or
+ * "@" any is one; without, only a zero-padded hour or one with "hours" or
+ * "hrs" after it is plainly one (`sure`), so "2024" and "1530" stay numbers.
+ * A zero-padded hour is always one; another is no time before an amount's
+ * unit or a street's word ("at 1234 elm st").
  */
 const fourDigitClock = (first: string, words: readonly string[], j: number): ClockRun | null => {
   const m = /^(\d{2})(\d{2})$/.exec(first);
@@ -559,13 +567,17 @@ const fourDigitClock = (first: string, words: readonly string[], j: number): Clo
   if (!padded && words.slice(j + 1, j + 4).some((w) => STREET_WORDS.has(w))) return null;
   const hours = ["hours", "hrs", "h"].includes(words[j + 1] ?? "") ? 1 : 0;
   if (!hours && NOT_A_CLOCK_AFTER.has(words[j + 1] ?? "")) return null;
+  // Unled, a number or a counted thing before it makes it part of a number ("555 0300", "room 0302").
+  const before = words[j - 1] ?? "";
+  const plain = padded || (words[j + 1] !== "h" && hours === 1 && !afterDurationVerb(words, j));
+  const sure = plain && !/^\d/.test(before) && !NOT_A_CLOCK_BEFORE.has(before);
   // Four digits are always the 24-hour clock, whatever part of the day is said: 0100 to 1159 is the
   // morning, 12xx noon's hour (00xx is the midnight hour, which no part of the day moves).
   const meridiem = hour >= 1 && hour <= 11 ? ("am" as const) : hour === 12 ? ("pm" as const) : undefined;
   return {
     clock: { hour, minute, ...(meridiem && { meridiem }) },
     length: 1 + hours,
-    sure: false,
+    sure,
   };
 };
 
@@ -613,9 +625,12 @@ export const findTime = (words: readonly string[], { periodAfterDay = false } = 
   };
   const takePeriodAt = (j: number, always: boolean) => {
     const word = words[j];
-    if ((!periodAfterDay && !always) || period || !word || !PERIOD_WORDS.has(word)) return;
+    if ((!periodAfterDay && !always) || period || !word) return;
+    // "yday am", "tuesday pm": that morning or afternoon.
+    const meridiem = meridiemOf(word);
+    if (!PERIOD_WORDS.has(word) && !meridiem) return;
     if (PASS_NOUNS.has(words[j + 1] ?? "")) return;
-    period = word as Period;
+    period = meridiem ? MERIDIEM_PERIOD[meridiem] : (word as Period);
     take(j, 1);
   };
 
@@ -643,8 +658,9 @@ export const findTime = (words: readonly string[], { periodAfterDay = false } = 
         take(i, ago.length + 1);
         continue;
       }
+      // "went in 2 days ago": the "in" is the words', the days are ago.
       const ahead = word === "in" ? dayCount(words, i + 1) : null;
-      if (ahead) {
+      if (ahead && words[i + 1 + ahead.length] !== "ago") {
         day = { offset: ahead.days };
         take(i, ahead.length + 1);
         continue;
@@ -660,8 +676,9 @@ export const findTime = (words: readonly string[], { periodAfterDay = false } = 
         continue;
       }
       if (word === "in") {
+        // "went in 15 minutes ago": an amount of time ago, after an "in" of the words'.
         const ahead = duration(words, i + 1);
-        if (ahead) {
+        if (ahead && words[i + 1 + ahead.length] !== "ago") {
           relativeMinutes = ahead.minutes;
           take(i, ahead.length + 1);
           continue;
@@ -699,15 +716,25 @@ export const findTime = (words: readonly string[], { periodAfterDay = false } = 
         takePeriodAt(i + 1, true);
         continue;
       }
-      if (word === "last" && dayWordOf(next) === "night") {
+      // "last night", "last evening": yesterday's part of the day.
+      const lastPart = dayWordOf(next);
+      if (word === "last" && lastPart && PERIOD_WORDS.has(lastPart)) {
         day = { offset: -1 };
-        period = "night";
+        period = lastPart as Period;
         take(i, 2);
         continue;
       }
       if (word === "this" && next && ["morning", "afternoon", "evening"].includes(next)) {
         day = { offset: 0 };
         period = next as Period;
+        take(i, 2);
+        continue;
+      }
+      // "this am", "this pm": this morning or afternoon.
+      const thisMeridiem = word === "this" ? meridiemOf(next) : undefined;
+      if (thisMeridiem) {
+        day = { offset: 0 };
+        period = MERIDIEM_PERIOD[thisMeridiem];
         take(i, 2);
         continue;
       }
@@ -788,7 +815,7 @@ export const findTime = (words: readonly string[], { periodAfterDay = false } = 
       // "half past eight", "eight forty", "at twenty one hundred", "at 0830"
       const run =
         (joined ? null : (pastOrTo(words, i + at) ?? spelledClock(words, i + at))) ??
-        (led && first ? fourDigitClock(first, words, i + at) : null);
+        (first ? fourDigitClock(first, words, i + at) : null);
       if (run && (run.sure || led)) {
         clock = run.clock;
         take(i, at + run.length);
@@ -815,12 +842,13 @@ export const findTime = (words: readonly string[], { periodAfterDay = false } = 
       }
     }
 
-    if (
-      !period &&
-      word === "in" &&
-      next === "the" &&
-      ["morning", "afternoon", "evening"].includes(words[i + 2] ?? "")
-    ) {
+    // "overnight": the night just gone, or the one ahead.
+    if (!period && word === "overnight") {
+      period = "night";
+      take(i, 1);
+      continue;
+    }
+    if (!period && word === "in" && next === "the" && PERIOD_WORDS.has(words[i + 2] ?? "")) {
       period = words[i + 2] as Period;
       take(i, 3);
       continue;

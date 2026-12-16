@@ -7,11 +7,14 @@
 //     modules: { <chunk>: [id, …] },
 //     textImporters: { <English namespace's id>: [id, …] } }
 // A budget (budget.json):
-//   { forbidden: [prefix, …], forbiddenIn: [group, …], ceilings: { <group>: gzip bytes },
+//   { forbidden: [prefix, …], forbiddenIn: [group, …], forbiddenFor: { <group>: [prefix, …] },
+//     ceilings: { <group>: gzip bytes },
 //     together: { <prefix>: [chunk name, …] }, keepOut: { <group>: [chunk name, …] }, noRoutesIn: [group, …],
 //     textIn: { <group>: [namespace, …] }, lazyOnly: [prefix, …] }
 // A forbidden prefix matches a module's package name (`@tiptap/starter-kit`,
-// `yjs`) or, for our own files, its repo-relative path. A `together` package
+// `yjs`) or, for our own files, its repo-relative path. A `forbiddenFor` group also holds none of
+// its own list's (the home page none of the demo's start page: the budget's build isn't the demo's,
+// the one build that renders it there). A `together` package
 // (lucide-react's icons, B-960) is only in the named chunks of the whole build
 // (a chunk's name is its file's, less the hash: `icons` for assets/icons-C02J4h90.js),
 // one chunk each, not split across many small ones. A `keepOut` group loads
@@ -62,15 +65,17 @@ export const chunkName = (file) => file.replace(/^.*\//, "").replace(/-[\w-]{8}\
  */
 export function checkBudget(listing, budget) {
   const violations = [];
-  for (const group of budget.forbiddenIn ?? Object.keys(listing.groups)) {
+  const forbidden = (group, patterns) => {
     for (const chunk of listing.groups[group] ?? []) {
       for (const module of listing.chunks[chunk]?.modules ?? []) {
         const name = repoPath(packageOf(module));
-        const pattern = (budget.forbidden ?? []).find((p) => name.startsWith(p));
+        const pattern = patterns.find((p) => name.startsWith(p));
         if (pattern) violations.push({ kind: "forbidden", group, chunk, module, pattern });
       }
     }
-  }
+  };
+  for (const group of budget.forbiddenIn ?? Object.keys(listing.groups)) forbidden(group, budget.forbidden ?? []);
+  for (const [group, patterns] of Object.entries(budget.forbiddenFor ?? {})) forbidden(group, patterns);
   for (const [group, limit] of Object.entries(budget.ceilings ?? {})) {
     const size = groupSize(listing, group);
     if (size > limit) violations.push({ kind: "size", group, size, limit });

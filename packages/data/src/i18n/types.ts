@@ -7,6 +7,7 @@ import type { passText } from "./en/passText";
 import type { medicationText } from "./en/medicationText";
 import type { conditionText } from "./en/conditionText";
 import type { vitalText } from "./en/vitalText";
+import type { nutritionText } from "./en/nutritionText";
 import type { visitText } from "./en/visitText";
 import type { careText } from "./en/careText";
 import type { shellText } from "./en/shellText";
@@ -74,6 +75,7 @@ export type Catalogs = {
   medicationText: (typeof medicationText)["text"];
   conditionText: (typeof conditionText)["text"];
   vitalText: (typeof vitalText)["text"];
+  nutritionText: (typeof nutritionText)["text"];
   visitText: (typeof visitText)["text"];
   careText: (typeof careText)["text"];
   shellText: (typeof shellText)["text"];

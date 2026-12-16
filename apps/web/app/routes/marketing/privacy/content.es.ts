@@ -15,7 +15,7 @@ export const contentEs = {
       "Cómo Caretook recopila, usa y protege tu información y la información de salud de tu familia, y las opciones que tienes.",
   },
   heading: "Política de privacidad",
-  lastUpdated: "2026-12-17",
+  lastUpdated: "2026-12-18",
   draft: false,
   intro: [
     "Caretook ayuda a una familia a llevar el registro del cuidado de alguien. Eso significa que nos confías información de salud de una persona que quieres. Esta política explica qué recopilamos, para qué, quién puede verla y qué puedes hacer al respecto.",
@@ -267,6 +267,16 @@ export const contentEs = {
         "Sujeto a verificación, puedes pedir acceso a tu información personal, su corrección, su borrado o una copia de ella, saber con qué terceros se ha compartido y retirar tu consentimiento. Según dónde vivas, puedes tener derechos adicionales conforme a leyes como la ley My Health My Data Act de Washington o la Ley de Privacidad del Consumidor de California. Atendemos estas solicitudes de todas las personas usuarias.",
         "Puedes hacer la mayor parte directamente en la app. En Configuración, Cuenta está Descargar mis datos: un archivo con tu cuenta y todo lo que puedes ver en tus grupos de cuidado. Los documentos y las fotos aparecen en la lista, pero no se incluyen.",
         "Para hacer una solicitud, escribe a privacy@caretook.com o usa la [página de contacto](/es/contact). Si rechazamos una solicitud, puedes apelar (consulta el [Aviso sobre datos de salud del consumidor](/es/health-data-privacy#appeals)). No te discriminaremos por ejercer tus derechos.",
+      ],
+    },
+    {
+      id: "demo",
+      heading: "La demostración",
+      summary:
+        'En demo.caretook.com, la dirección de correo que escribes se usa solo para enviarte enlaces de inicio de sesión. Se borra, con todo lo demás de la demostración, en cada restablecimiento. Se agrega a nuestra lista de espera solo si marcas "Unirme también a la lista de espera", y no se comparte.',
+      formal: [
+        "La demostración en demo.caretook.com te permite probar Caretook con información inventada. Por favor, no escribas allí información de salud real.",
+        'La dirección de correo que escribes en la demostración se usa solo para enviarte sus enlaces de inicio de sesión. Si marcas "Unirme también a la lista de espera", también la agregamos a nuestra lista de espera, que el resto de esta política cubre y que un restablecimiento no vacía. De lo contrario, no la usamos para ningún otro fin y nunca la compartimos. La borramos de la demostración, junto con tu cuenta de la demostración y todo lo que escribiste en tu copia, cada vez que restablecemos la demostración.',
       ],
     },
     {

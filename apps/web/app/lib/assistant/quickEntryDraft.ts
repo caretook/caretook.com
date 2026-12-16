@@ -3,6 +3,7 @@ import type {
   DoseStatus,
   NewMedicationDraft,
   NewProviderDraft,
+  NutritionDetails,
   SymptomDetails,
   VitalDetails,
 } from "@caretook/data/schema";
@@ -14,10 +15,12 @@ import { syncUserId } from "../sync";
 // (never in the URL), which the add sheets and the Dose sheet start from.
 // web:unit tests it.
 
-/** A symptom or vital the add sheet starts from (history state, so nothing is in the URL). */
+/** A symptom, vital or nutrition entry the add sheet starts from (history state, so nothing is in the URL). */
 export type EntryDraft = {
-  kind: "symptom" | "vital";
-  details: SymptomDetails | VitalDetails;
+  kind: "symptom" | "vital" | "nutrition";
+  details: SymptomDetails | VitalDetails | NutritionDetails;
+  /** What was eaten or drunk ("lunch"), for a nutrition entry. */
+  title?: string | null;
   body: string | null;
   occurredAt: string;
 };
@@ -53,7 +56,9 @@ const draftOf = <T>(state: unknown): T | null =>
 /** The add sheet's draft from its history state, if it was opened from quick entry. */
 export const entryDraftFrom = (state: unknown) => {
   const draft = draftOf<EntryDraft>(state);
-  return draft && (draft.kind === "symptom" || draft.kind === "vital") ? draft : null;
+  return draft && (draft.kind === "symptom" || draft.kind === "vital" || draft.kind === "nutrition")
+    ? draft
+    : null;
 };
 
 /** The Dose sheet's draft from its history state, if it was opened from quick entry. */

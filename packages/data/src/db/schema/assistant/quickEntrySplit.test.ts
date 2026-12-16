@@ -22,7 +22,7 @@ const NOW = new Date("2026-11-19T16:00:00Z");
 const context = (over: Partial<QuickEntryContext> = {}): QuickEntryContext => ({
   now: NOW,
   timeZone: "America/Los_Angeles",
-  units: { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL" },
+  units: { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL", energy: "kcal" },
   medications: [
     { id: MET, name: "Metformin", strength: "500 mg", dose: "1 tablet" },
     { id: LIS, name: "Lisinopril", strength: "10 mg", dose: "1 tablet" },
@@ -722,7 +722,7 @@ describe("a skipped or refused dose carries only where the words say so", () => 
     ["Gave metformin at 6am. Refused second dose of metformin.", [MET, "given"], [MET, "refused"]],
     // One with its own words for given keeps them.
     ["She refused lunch, gave metformin", [MET, "given"]],
-    ["Gave metformin. So no lisinopril for Mom", [MET, "given"]],
+    ["Gave metformin. So no lisinopril for Mom", [MET, "given"], [LIS, "skipped"]],
     ["Gave metformin. Lisinopril too", [MET, "given"], [LIS, "given"]],
   ])("%s", (line, ...expected) => {
     expect(doses(line)).toEqual(expected);
@@ -948,21 +948,21 @@ describe("a dose's amount, time and status past a comma", () => {
       "gave metformin yesterday and lisinopril too, 6am",
       [
         [MET, "given", "1 tablet", null, yesterday],
-        [LIS, "given", "1 tablet", "too", "2026-11-18T14:00:00.000Z"],
+        [LIS, "given", "1 tablet", null, "2026-11-18T14:00:00.000Z"],
       ],
     ],
     [
       "Gave metformin yesterday. Lisinopril too, 6am",
       [
         [MET, "given", "1 tablet", null, yesterday],
-        [LIS, "given", "1 tablet", "too", "2026-11-18T14:00:00.000Z"],
+        [LIS, "given", "1 tablet", null, "2026-11-18T14:00:00.000Z"],
       ],
     ],
     [
       "Refused metformin yesterday. Lisinopril too, she took it",
       [
         [MET, "refused", "1 tablet", null, yesterday],
-        [LIS, "given", "1 tablet", "too", yesterday],
+        [LIS, "given", "1 tablet", null, yesterday],
       ],
     ],
     // A dose given when the one before it in its sentence was takes that one's clock on the day carried;
@@ -971,16 +971,16 @@ describe("a dose's amount, time and status past a comma", () => {
       "gave metformin yesterday. Lisinopril too, 6am and acetaminophen too",
       [
         [MET, "given", "1 tablet", null, yesterday],
-        [LIS, "given", "1 tablet", "too", "2026-11-18T14:00:00.000Z"],
-        [APAP, "given", "2 tablets", "too", "2026-11-18T14:00:00.000Z"],
+        [LIS, "given", "1 tablet", null, "2026-11-18T14:00:00.000Z"],
+        [APAP, "given", "2 tablets", null, "2026-11-18T14:00:00.000Z"],
       ],
     ],
     [
       "gave metformin yesterday. Lisinopril too, 6am and acetaminophen too, 7am",
       [
         [MET, "given", "1 tablet", null, yesterday],
-        [LIS, "given", "1 tablet", "too", "2026-11-18T14:00:00.000Z"],
-        [APAP, "given", "2 tablets", "too", "2026-11-18T15:00:00.000Z"],
+        [LIS, "given", "1 tablet", null, "2026-11-18T14:00:00.000Z"],
+        [APAP, "given", "2 tablets", null, "2026-11-18T15:00:00.000Z"],
       ],
     ],
     // A thousands comma parts no detail: the day still carries.
@@ -988,7 +988,7 @@ describe("a dose's amount, time and status past a comma", () => {
       "gave lisinopril yesterday. Metformin 1,000 mg too",
       [
         [LIS, "given", "1 tablet", null, yesterday],
-        [MET, "given", "1,000 mg", "too", yesterday],
+        [MET, "given", "1,000 mg", null, yesterday],
       ],
     ],
     // A detail with its own day replaces it.
@@ -996,7 +996,7 @@ describe("a dose's amount, time and status past a comma", () => {
       "gave metformin yesterday and lisinopril too, today at 6am",
       [
         [MET, "given", "1 tablet", null, yesterday],
-        [LIS, "given", "1 tablet", "too", sixAm],
+        [LIS, "given", "1 tablet", null, sixAm],
       ],
     ],
     // A dose given when the one before was keeps that time past an amount.
@@ -1004,7 +1004,7 @@ describe("a dose's amount, time and status past a comma", () => {
       "gave metformin yesterday and lisinopril too, 2 tablets",
       [
         [MET, "given", "1 tablet", null, yesterday],
-        [LIS, "given", "2 tablets", "too", yesterday],
+        [LIS, "given", "2 tablets", null, yesterday],
       ],
     ],
     // A detail before any dose changes nothing.
@@ -1023,7 +1023,7 @@ describe("a rated symptom taken back past a comma", () => {
     ["took metformin headache 6, didn't happen", true],
     ["took metformin Headache 6, never mind", true],
     ["took metformin Headache 6, could not eat", false],
-    ["took metformin Headache 6, metformin did not happen", false],
+    ["took metformin Headache 6, the walk did not happen", false],
     ["took metformin Headache 6, not resolved", false],
     ["took metformin headache 6, not absent", false],
     ["took metformin pain 6, not none", false],
@@ -1242,5 +1242,169 @@ describe("a refusal and a given said of one dose settle by what was said last", 
     ],
   ])("%s", (line, expected) => {
     expect(entries(line)).toEqual(expected);
+  });
+});
+
+describe("a clear symptom inside a rambling line is its own entry, the chat around it dropped", () => {
+  /** Each part's best kind, and a symptom's name, severity and note. */
+  const symptoms = (line: string, over?: Partial<QuickEntryContext>) =>
+    parse(line, over).map((p) => {
+      const a = action(p.readings[0]!);
+      return a.type === "logSymptom" ? [a.name, a.severity, a.note] : [p.readings[0]!.kind];
+    });
+
+  test.each([
+    ["ok quick one im in the car park lol, moms got the chills", [["Chills", null, null]]],
+    [
+      "Okay so I'm about to run out the door, I have like two minutes, but um, Dad's got a cough, so I'm just putting that in here.",
+      [["Cough", null, null]],
+    ],
+    // A rating's own words ("0 to 10") name no symptom and rate nothing.
+    [
+      "so we did the whole 0 to 10 thing, he rolled his eyes at me obviously, headache's a 4",
+      [["Headache", 4, null]],
+    ],
+    // Care the writer gave stays a note before it; only the chat is dropped.
+    [
+      "So I'm helping Mom with her socks, and I've got a work call coming up, but anyway both her ankles are swollen, just so everybody knows.",
+      [["note"], ["Swelling", null, "both ankles"]],
+    ],
+    // A rating in a piece after its symptom's is its severity; a place after it, its note.
+    [
+      "sorry typing w one hand here, shes dizzy and i asked her for a number and she goes 5",
+      [["Dizziness", 5, null]],
+    ],
+    [
+      "gotta run but b4 i forget, mom is getting cramps, its in her calves, ok bye",
+      [["Cramps", null, "calves"]],
+    ],
+  ])("%s", (line, expected) => {
+    expect(symptoms(line)).toEqual(expected);
+  });
+
+  test.each([
+    // Prose with no clear symptom stays one note; a thing called a pain is no symptom.
+    ["Mom was in good spirits, we watched a film", [["note"]]],
+    ["Parking is a pain, I was late, she slept", [["note"]]],
+    ["she was tired, rested after lunch", [["note"]]],
+    // A line opening with an event stays an event; a forced note stays whole.
+    ["Dr Lee friday 2pm, she has a headache, I will bring the card", [["event"]]],
+    ["n: ok quick one, moms got the chills", [["note"]]],
+    // Care words beside it are no chat: they stay a note.
+    ["the client is dizzy, I called the ER", [["Dizziness", null, null], ["note"]]],
+  ])("stays as it was: %s", (line, expected) => {
+    expect(symptoms(line)).toEqual(expected);
+  });
+
+  // Only chat is dropped: a piece of care beside the symptom stays a note, without the chat.
+  test.each([
+    ["ok quick one, moms got the chills, she didnt eat lunch", "Chills", "she didnt eat lunch"],
+    ["sorry its late, she has a cough, BP was high this morning", "Cough", "BP was high this morning"],
+    ["just checking in, she has a rash, she refused her shower", "Rash", "she refused her shower"],
+    ["sorry all, she is tired, skipped dinner", "Fatigue", "skipped dinner"],
+    // Care the writer gave, told in the first person, is no chat.
+    ["she has a cough, we called her neurologist", "Cough", "we called her neurologist"],
+    ["just checking in, she has a rash, I put cream on it", "Rash", "I put cream on it"],
+    [
+      "ok quick one, moms got the chills, I gave her soup and she ate it",
+      "Chills",
+      "I gave her soup and she ate it",
+    ],
+    [
+      "sorry its late, dad has a headache, we were out of tylenol so i ran to the store",
+      "Headache",
+      "we were out of tylenol so i ran to the store",
+    ],
+    // Care missed or written down is no chat about the logging; chat in the same piece leaves the care.
+    ["she has a cough, I forgot her inhaler", "Cough", "I forgot her inhaler"],
+    ["mom has a headache, I wrote her BP down", "Headache", "I wrote her BP down"],
+  ])("keeps the care beside it: %s", (line, name, note) => {
+    const parts = parse(line);
+    expect(parts.map((p) => p.readings[0]!.kind)).toEqual(["symptom", "note"]);
+    expect(symptoms(line)[0]).toEqual([name, null, null]);
+    expect(noteText(parts[1]!.readings[0]!)).toBe(note);
+  });
+
+  test.each([
+    ["sorry its late gave her ice, dad has a headache", "Headache", "gave her ice"],
+    [
+      "she has a cough, just letting you know we called the neurologist",
+      "Cough",
+      "we called the neurologist",
+    ],
+  ])("keeps the care beside chat in its piece: %s", (line, name, care) => {
+    const parts = parse(line);
+    const symptom = parts.findIndex((p) => p.readings[0]!.kind === "symptom");
+    expect(parts.map((p) => p.readings[0]!.kind).sort()).toEqual(["note", "symptom"]);
+    expect(symptoms(line)[symptom]).toEqual([name, null, null]);
+    expect(noteText(parts[1 - symptom]!.readings[0]!)).toContain(care);
+  });
+
+  test("a group's own spelling of a symptom's word is kept over the usual name", () => {
+    const own = { symptoms: [{ name: "Dizzy" }] } as Partial<QuickEntryContext>;
+    expect(symptoms("ok quick one, she's dizzy", own)).toEqual([["Dizzy", null, null]]);
+    expect(symptoms("ok quick one, she's dizzy")).toEqual([["Dizziness", null, null]]);
+  });
+});
+
+describe("food and drink", () => {
+  /** What each part's best reading logs: a food's portion, a drink's mL, a symptom's name. */
+  const foods = (line: string) =>
+    parse(line).map((p) => {
+      const a = action(p.readings[0]!);
+      if (a.type === "logSymptom") return a.name;
+      if (a.type !== "logNutrition") return p.readings[0]!.kind;
+      return a.item === "food" ? [a.portion, a.title] : [Math.round(a.volume), a.title];
+    });
+
+  test.each([
+    ["had a quarter of breakfast", "quarter", "breakfast"],
+    ["had most of supper", "threeQuarters", "supper"],
+    ["had her lunch", "all", "lunch"],
+    ["had half lunch with her meds", "half", "lunch"],
+  ])("%s is a food", (line, portion, title) => {
+    expect(foods(line)).toEqual([[portion, title]]);
+  });
+
+  test.each(["drank 8 oz water and ate half lunch", "drank 8 oz water ate half lunch"])(
+    "%s is a drink and a food",
+    (line) => {
+      expect(foods(line)).toEqual([
+        [237, "water"],
+        ["half", "lunch"],
+      ]);
+    },
+  );
+
+  test("a food said after a dose is its own part", () => {
+    expect(read("gave metformin ate half lunch")).toEqual([
+      ["dose", "gave metformin"],
+      ["nutrition", "ate half lunch"],
+    ]);
+  });
+
+  test.each(["had tylenol", "had lunch had tylenol"])(
+    "%s: had with a known medication stays a dose",
+    (line) => {
+      const lead = parse(line).map((p) => p.readings[0]!);
+      expect(lead.map((r) => r.kind)).not.toContain("nutrition");
+      expect(lead.map(action)).toContainEqual(
+        expect.objectContaining({ type: "logDose", medicationId: APAP }),
+      );
+    },
+  );
+
+  test.each([
+    "had all her meds",
+    "had most of her meds",
+    "had half of her pills",
+    "had half of her drops",
+    "had a quarter tab",
+  ])("%s: had with a medication word is no food", (line) => {
+    expect(parse(line).flatMap((p) => p.readings.map((r) => r.kind))).not.toContain("nutrition");
+  });
+
+  test("eating nothing keeps the symptom beside it", () => {
+    expect(foods("ate nothing, nauseous")).toEqual([["none", null], "Nausea"]);
   });
 });

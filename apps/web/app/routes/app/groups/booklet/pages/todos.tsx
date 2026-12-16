@@ -17,7 +17,7 @@ import { membersQuery, readRows } from "~/lib/timeline/timeline.sync";
 import { todoTrees } from "~/lib/todos/todoTreeView";
 import { todosQuery, toTodos } from "~/lib/todos/todos.sync";
 import { BookletPageHeader } from "../BookletPageHeader";
-import { MarksLine, TickBox } from "../WriteIn";
+import { MarksLine, SheetTable, TickBox } from "../WriteIn";
 
 // The booklet's todo sheet: the group's open todos to tick off by hand, in
 // the Todos tab's order (overdue and today first, then by due day, undated
@@ -112,8 +112,7 @@ function TodosSheet({ groupId, initial, now }: BookletSheetProps<TodosRows>) {
     >
       <BookletPageHeader title={t("todos.title")} headingId={headingId} now={now} />
       <MarksLine marks={t("todos.marks")} />
-      {/* A deep row can be wider than a phone: the table scrolls in its card, not the page. */}
-      <div className="overflow-x-auto print:overflow-visible">
+      <SheetTable>
         <table className="w-full border-collapse text-left">
           <thead className="text-base-content/70 text-sm">
             <tr>
@@ -164,7 +163,7 @@ function TodosSheet({ groupId, initial, now }: BookletSheetProps<TodosRows>) {
             ))}
           </tbody>
         </table>
-      </div>
+      </SheetTable>
     </article>
   );
 }

@@ -6,7 +6,7 @@ import type {
   FilterState,
 } from "../../../../components/ui/filterModel";
 import type { TodoWho } from "~/lib/todos/todoList";
-import type { TodoView } from "~/lib/todos/todoView";
+import type { TodoStatus, TodoView } from "~/lib/todos/todoView";
 import type { Words } from "@caretook/data/i18n";
 
 import { labelWords, todoPages } from "@caretook/data/i18n";
@@ -14,16 +14,19 @@ import { filterName, todoView, todoWho } from "@caretook/data/labels/filters";
 import { TAG_PARAM } from "@caretook/data/schema";
 import { activeWords } from "../../../../lib/i18n/useWords";
 import { DEFAULT_WHO, setTodoQuery, TODO_WHO, WHO_PARAM } from "../../../../lib/todos/todoList";
-import { SUBTASKS_PARAM } from "../../../../lib/todos/todoView";
+import { STATUS_PARAM, SUBTASKS_PARAM } from "../../../../lib/todos/todoView";
 
 /**
  * The Todos tab's search and filter bar (the Planner's header puts it under
- * the tabs): the search box, and the filter sheet: "Assigned to" (pick one:
- * `?who=`); then, when the group has tags, "Tag" (any of: repeated `?tag=`);
- * then "Subtasks" (On their own: `?subtasks=own`). Nothing chosen is
- * everyone, in their trees. Pure (relative imports), so web:unit tests it.
+ * the tabs): the search box, and the filter sheet: "Status" (Done:
+ * `?status=done`, the done todos only; the tab's own, not Upcoming's);
+ * "Assigned to" (pick one: `?who=`); then, when the group has tags, "Tag"
+ * (any of: repeated `?tag=`); then "Subtasks" (On their own:
+ * `?subtasks=own`). Nothing chosen is everyone's open todos in their trees,
+ * Done below. Pure (relative imports), so web:unit tests it.
  */
 export const todoFilterBar = ({
+  status = "open",
   who,
   view,
   tags,
@@ -36,6 +39,7 @@ export const todoFilterBar = ({
   onChange,
   words = activeWords(),
 }: {
+  status?: TodoStatus;
   who: TodoWho;
   view: TodoView;
   /** The group's tags. */
@@ -61,9 +65,14 @@ export const todoFilterBar = ({
   withQuery: setTodoQuery,
   sheet: {
     title: words.of(todoPages)("filters.label"),
-    sections: todoSheetSections(tags, words),
-    specs: todoSheetSpecs(tags),
-    state: todoSheetState(who, chosenTags, view),
+    sections: [todoStatusSection(words), ...todoSheetSections(tags, words)],
+    specs: [TODO_STATUS_SPEC, ...todoSheetSpecs(tags)],
+    state: {
+      chosen: {
+        ...(status === "done" ? { [STATUS_PARAM]: ["done"] } : {}),
+        ...todoSheetState(who, chosenTags, view).chosen,
+      },
+    },
     count,
     noun: "todos",
     available,
@@ -71,7 +80,23 @@ export const todoFilterBar = ({
   },
 });
 
-/** The sheet's sections: Assigned to, Tag (when the group has tags), Subtasks. */
+/** The Todos tab's Status section: Done (the done todos only); nothing chosen is the open ones, then Done. */
+export const todoStatusSection = (words: Words = activeWords()): FilterSheetSection => ({
+  id: STATUS_PARAM,
+  title: labelWords({ filterName }, "status", words),
+  pick: "one",
+  options: [{ id: "done", label: words.of(todoPages)("list.done") }],
+});
+
+/** Where the Status section lives in the URL: `?status=done`. */
+export const TODO_STATUS_SPEC: ListChoiceSpec = {
+  section: STATUS_PARAM,
+  param: STATUS_PARAM,
+  pick: "one",
+  values: ["done"],
+};
+
+/** The sheet's sections (Upcoming's too): Assigned to, Tag (when the group has tags), Subtasks. */
 export const todoSheetSections = (
   tags: readonly { id: string; name: string }[],
   words: Words = activeWords(),

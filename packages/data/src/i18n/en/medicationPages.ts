@@ -10,7 +10,6 @@ export const medicationPages = defineNamespace("medicationPages", {
   // The header's Add menu.
   menu: { medication: "Medication", pass: "Med time" },
   print: {
-    label: "Print",
     list: { label: "Medication list", description: "Every medication, and who to call" },
     week: { label: "Weekly chart", description: "A box to tick for each dose" },
   },
@@ -73,18 +72,18 @@ export const medicationPages = defineNamespace("medicationPages", {
     current: "Current medications",
     stopped: "Completed and discontinued",
     stoppedList: "Completed and discontinued medications",
-    // Read out before a row's reason.
-    reason: "Reason:",
+    // A row's reason, with a word that says what it is (B-2497): "For Blood pressure".
+    reason: "For {{reason}}",
   },
   edit: "Edit {{medication}}",
   new: "Add a medication",
   passes: {
     title: "Med times",
     description: {
-      base: "When medications are given.",
-      zone: "When medications are given. {{note}}.",
-      viewBase: "When medications are given. You can view the med times.",
-      viewZone: "When medications are given. {{note}}. You can view the med times.",
+      base: "When groups of medications are given.",
+      zone: "When groups of medications are given. {{note}}.",
+      viewBase: "When groups of medications are given. You can view the med times.",
+      viewZone: "When groups of medications are given. {{note}}. You can view the med times.",
     },
     edit: "Edit {{name}}",
     new: "Add a med time",

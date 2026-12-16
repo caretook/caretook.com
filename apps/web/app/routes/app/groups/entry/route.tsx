@@ -13,8 +13,10 @@ import { WHEN_PARAM, WITH_PROVIDER_PARAM } from "~/lib/live-notes/urls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { useRecordView } from "~/lib/core/recentlyViewed";
 import { NEW_ENTRY } from "~/lib/live-notes/liveEntry";
+import { titleFromText } from "~/lib/live-notes/noteTitle";
 import { createNoteDoc } from "~/lib/live-notes/notes.sync";
 import { sessionContext } from "~/lib/auth/session";
+import { onDemo } from "~/lib/marketing/noindex";
 import { getSync } from "~/lib/sync";
 import { entryKind } from "@caretook/data/labels/timeline";
 import { entryPage, entryShell, labelWords } from "@caretook/data/i18n";
@@ -94,7 +96,9 @@ export default function Entry(props: Route.ComponentProps) {
 
 function EntryPage({ loaderData, params }: Route.ComponentProps) {
   const { groupId } = params;
-  const live = useLiveEntry(loaderData, groupId);
+  // The document's text, live (the print view's too): an untitled note's title follows it.
+  const printed = useEntryPrint(loaderData.entry.id, loaderData.initial);
+  const live = useLiveEntry(loaderData, groupId, printed.text);
   const { entry, canEditFields, canWriteText, deleted, saveError } = live;
   // Deleted by someone else: focus that was on what goes with it goes to the notice.
   // Its own delete leaves the page, however long after the row is gone that is.
@@ -112,7 +116,6 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
   // Read once: after sign-out closes the database, this page may render once more before it goes.
   const [db] = useState(getSync);
   const editor = useRef<LiveNotesEditorHandle>(null);
-  const printed = useEntryPrint(entry.id, loaderData.initial);
   // A mention in the text links the provider, or adds the member, as the With row does.
   const mentions = useEntryMentions({
     groupId,
@@ -120,15 +123,17 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
     kind: entry.kind,
     ensureStored: live.ensureStored,
   });
-  // A photo placed in the note is the stored entry's file, added by whoever may change its text.
+  // A photo placed in the note is the stored entry's file, added by whoever may change its text (not on the demo).
   const photo = useAddPhoto(entry.id);
-  const canAddPhoto = live.stored && canWriteText;
+  const canAddPhoto = live.stored && canWriteText && !onDemo();
 
   const label = labelWords({ entryKind }, entry.kind, words);
   // When it was opened is enough: the heading only names an unnamed event's side of now.
   const [openedAt] = useState(() => new Date());
   const timing = entry.kind === "event" ? entryTiming(entry, openedAt) : undefined;
-  const heading = entryHeading(label, entry.title, live.isNew && !live.stored, timing, words);
+  // An untitled note is named by its text's start until its title catches up (rows name it so too).
+  const named = entry.title || (entry.kind === "note" ? titleFromText(printed.text) : null);
+  const heading = entryHeading(label, named, live.isNew && !live.stored, timing, words);
   const title = titleState({
     kind: entry.kind,
     title: entry.title,

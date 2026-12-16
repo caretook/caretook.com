@@ -21,6 +21,7 @@ export default {
       finishSetup: "Terminar la configuración",
       profile: "Perfil de {{name}}",
       periods: "Períodos de cuidado",
+      booklet: "Imprimir la libreta de cuidado",
       settings: "Configuración del grupo",
       search: "Buscar en este grupo de cuidado",
     },
@@ -93,6 +94,10 @@ export default {
       info: "Aviso",
       warning: "Aviso importante",
       dismiss: "Cerrar el aviso",
+    },
+    demo: {
+      notice:
+        "No escribas información de salud real. Todo lo que agregues es temporal y se eliminará periódicamente.",
     },
     error: {
       notFoundTitle: "No encontramos la página",

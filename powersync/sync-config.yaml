@@ -48,12 +48,17 @@ streams:
       # `no_known_allergies_at`: "No known allergies" was recorded (medications-2).
       # `no_known_conditions_at`: "No known conditions" was recorded (conditions).
       # The daily routine (meals, mobility, sleep) and likes and dislikes: every member sees them.
+      # `place`: where they live ("City, State"), named by the timeline's "… in …" time text.
       - >-
         SELECT id, group_id, name, preferred_name, time_zone, date_of_birth,
         code_status, blood_type, primary_language, pronouns, notes, no_known_allergies_at,
         created_at, updated_at, created_by, updated_by, no_known_conditions_at,
-        routine_meals, routine_mobility, routine_sleep, likes, dislikes
+        routine_meals, routine_mobility, routine_sleep, likes, dislikes, place
         FROM care_recipient WHERE group_id IN my_groups
+      # Where the recipient lives (City, State): every member sees it. Its time zone is care_recipient's.
+      - >-
+        SELECT id, group_id, recipient_id, city, state, created_at, updated_at, created_by, updated_by
+        FROM care_recipient_home WHERE group_id IN my_groups
       # `ends_at`, `all_day`, `place`, the cancel fields and `rescheduled_to`:
       # appointments and reminders (future events and notes).
       # `via`: written through a member's AI assistant ("via Claude"; connectors).
@@ -123,11 +128,12 @@ streams:
       # `via`: added through a member's AI assistant (connectors). `repeat_*`:
       # a repeating todo's rule, anchor and chain (planner-2). `parent_id`: a
       # subtask's parent (todo-subtasks). `claimed`: the assignee took it themselves.
+      # `position`: a step's place among its siblings.
       - >-
         SELECT id, group_id, recipient_id, title, assignee_id, assignee_name, due_on, due_time,
         done_at, done_by, provider_id, medication_id,
         deleted_at, created_at, updated_at, created_by, updated_by, via,
-        repeat_rule, repeat_starts_on, repeat_id, parent_id, claimed
+        repeat_rule, repeat_starts_on, repeat_id, parent_id, claimed, position
         FROM todo WHERE group_id IN my_groups
       # The recipient's conditions, soft-deleted ones included (so deletes reach devices).
       - >-
@@ -195,8 +201,8 @@ streams:
       # file whose audience changes moves between them on the next sync.
       - >-
         SELECT id, group_id, recipient_id, kind, entry_id, name, mime, file_bytes, preview_bytes, file_key,
-        preview_key, wrapped_key, state, disturbing_reason, audience, deleted_at, created_at, updated_at,
-        created_by, updated_by
+        preview_key, wrapped_key, state, disturbing_reason, audience, sealed_as, deleted_at, created_at,
+        updated_at, created_by, updated_by
         FROM recipient_document WHERE group_id IN my_groups
         AND (kind = 'directive' OR kind = 'other' OR kind = 'entry') AND audience = 'everyone' AND state = 'ready'
 
@@ -222,8 +228,8 @@ streams:
       # cards at either, as the details above). `admins` is the next stream's.
       - >-
         SELECT id, group_id, recipient_id, kind, entry_id, name, mime, file_bytes, preview_bytes, file_key,
-        preview_key, wrapped_key, state, disturbing_reason, audience, deleted_at, created_at, updated_at,
-        created_by, updated_by
+        preview_key, wrapped_key, state, disturbing_reason, audience, sealed_as, deleted_at, created_at,
+        updated_at, created_by, updated_by
         FROM recipient_document WHERE group_id IN writer_groups
         AND (audience = 'everyone' OR audience = 'writers') AND state = 'ready'
 
@@ -243,8 +249,8 @@ streams:
     queries:
       - >-
         SELECT id, group_id, recipient_id, kind, entry_id, name, mime, file_bytes, preview_bytes, file_key,
-        preview_key, wrapped_key, state, disturbing_reason, audience, deleted_at, created_at, updated_at,
-        created_by, updated_by
+        preview_key, wrapped_key, state, disturbing_reason, audience, sealed_as, deleted_at, created_at,
+        updated_at, created_by, updated_by
         FROM recipient_document WHERE group_id IN manager_groups
         AND audience = 'admins' AND state = 'ready'
 

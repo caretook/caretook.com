@@ -7,7 +7,7 @@ import { linkBuilder } from "./links";
 import { inBackground, retryDelayMs, SUPPRESSION_EXEMPT, setBackgroundRunner } from "./outbox";
 import { NOTIFICATIONS } from "./registry";
 import { renderNotification } from "./render";
-import { createMemorySender, isAllowlisted, withAllowlist } from "./senders";
+import { createMemorySender, DEMO_MAIL_KINDS, isAllowlisted, withAllowlist, withMailKinds } from "./senders";
 
 const APP_URL = "https://app.example.test";
 const ctx = { recipient: "someone@example.com", appUrl: APP_URL };
@@ -252,6 +252,38 @@ describe("the allowlist", () => {
     expect(inner.sent).toHaveLength(0);
     expect(await sender.send({ ...message, to: "dev@example.com" })).toMatchObject({ status: "sent" });
     expect(inner.sent.map((m) => m.to)).toEqual(["dev@example.com"]);
+  });
+});
+
+describe("the demo's mail kinds", () => {
+  const message = {
+    to: "visitor@example.com",
+    from: "f@example.com",
+    subject: "s",
+    html: "<p>h</p>",
+    text: "t",
+    idempotencyKey: "k",
+  };
+
+  it("sends the sign-in kinds to any address and skips the rest without calling the inner sender", async () => {
+    const inner = createMemorySender();
+    const sender = withMailKinds(inner, DEMO_MAIL_KINDS);
+    for (const name of ["signInEmail", "verifyEmail"])
+      expect(await sender.send({ ...message, name })).toMatchObject({ status: "sent" });
+    for (const name of ["groupInvite", "appointmentReminder", "todoDue"])
+      expect(await sender.send({ ...message, name })).toEqual({
+        status: "skipped",
+        reason: "Only sign-in mail on the demo",
+      });
+    expect(inner.sent.map((m) => m.name)).toEqual(["signInEmail", "verifyEmail"]);
+  });
+
+  it("is a demo config that isn't allowlisted", () => {
+    const resend = { NODE_ENV: "production", APP_URL, RESEND_API_KEY: "re_x" } as const;
+    expect(getMailConfig({ ...resend, APP_ENV: " demo " })).toMatchObject({ demo: true, allowlisted: false });
+    expect(getMailConfig({ ...resend, APP_ENV: "staging" }).demo).toBe(false);
+    expect(getMailConfig({ ...resend, APP_ENV: "production" }).demo).toBe(false);
+    expect(getMailConfig({ ...resend }).demo).toBe(false);
   });
 });
 

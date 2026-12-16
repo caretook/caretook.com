@@ -59,6 +59,10 @@ export type { ContactMailer, SendResult } from "./contactMessageService";
 import * as careRecipientDetailsService from "./careRecipientDetailsService";
 export { careRecipientDetailsService };
 
+import * as careRecipientHomeService from "./careRecipientHomeService";
+export { careRecipientHomeService };
+export { careRecipientHomeZSchema } from "./careRecipientHomeService";
+
 import * as emergencyContactService from "./emergencyContactService";
 export { emergencyContactService };
 
@@ -206,6 +210,8 @@ export { recordTagService };
 
 import * as groupLimitService from "./groupLimitService";
 export { groupLimitService };
+import * as demoCopyService from "./demoCopyService";
+export { demoCopyService };
 
 // Not in `services`: it reads many tables and has no model of its own.
 import * as exportService from "./exportService";

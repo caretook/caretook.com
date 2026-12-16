@@ -1,5 +1,5 @@
 import type { TimelineEntryKind } from "@caretook/data/schema";
-import type { MenuEntry } from "~/components/ui";
+import type { MenuEntry, MenuPress } from "~/components/ui";
 import type { EntryAction } from "./entryActionItems";
 
 import {
@@ -12,13 +12,14 @@ import {
   Pencil,
   Printer,
   Repeat,
+  Stethoscope,
   Trash2,
   Undo2,
-  UserPlus,
+  UsersRound,
 } from "lucide-react";
 import { entries } from "@caretook/data/i18n";
 import { useManageTags } from "~/components/tags";
-import { Menu } from "~/components/ui";
+import { Menu, MenuStub } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { entryActionItems } from "./entryActionItems";
 
@@ -34,6 +35,37 @@ export type EntryCancelActions = {
   onReschedule?: () => void;
 };
 
+// The ⋯'s look, the same before its first press (`EntryActionsStub`) and after.
+const TRIGGER = {
+  variant: "ghost",
+  size: "sm",
+  shape: "square",
+  className: "relative z-10 -my-1 shrink-0",
+  "data-entry-actions": "",
+} as const;
+
+/**
+ * An entry's ⋯ before its first press, on rows and cards where many sit
+ * closed: the trigger alone (`MenuStub`), with the menu's look, name and
+ * place, and none of its items, tags or links built. `onPress` mounts the
+ * real `EntryActions` in its place with that `pressed`.
+ */
+export function EntryActionsStub({
+  label,
+  hitArea,
+  onPress,
+}: {
+  label: string;
+  hitArea?: boolean;
+  onPress: (press: MenuPress) => void;
+}) {
+  return (
+    <MenuStub label={label} {...TRIGGER} hitArea={hitArea} onPress={onPress}>
+      <Ellipsis className="size-5" aria-hidden="true" />
+    </MenuStub>
+  );
+}
+
 /**
  * An entry's ⋯ menu: the same items in the same order on rows, cards,
  * Upcoming and the entry page (`entryActionItems`). It sits above a row's
@@ -46,7 +78,8 @@ export function EntryActions({
   entry,
   onEdit,
   cancel,
-  onAddPeople,
+  onManageProviders,
+  onManageCaretakers,
   onPrepare,
   onRemind,
   onPrint,
@@ -54,7 +87,7 @@ export function EntryActions({
   onCopyLink,
   onDelete,
   hitArea,
-  deferred,
+  pressed,
 }: {
   kind: TimelineEntryKind;
   /** Names the entry for screen readers, e.g. "Actions for note at 2:27 PM". */
@@ -77,8 +110,10 @@ export function EntryActions({
   onEdit?: () => void;
   /** An event's Reschedule, and Cancel or Undo cancel (ignored for other kinds). */
   cancel?: EntryCancelActions;
-  /** Opens the People sheet for a note or event (Add people; the entry page). */
-  onAddPeople?: () => void;
+  /** Opens the providers sheet of a note or event (Manage providers; the entry page). */
+  onManageProviders?: () => void;
+  /** Opens the People sheet of a note or event (Manage caretakers; the entry page). */
+  onManageCaretakers?: () => void;
   /** Opens visit prep for an upcoming event (Prepare). */
   onPrepare?: () => void;
   /** Opens the "Remind me" sheet for an upcoming note or event (any role). */
@@ -93,8 +128,8 @@ export function EntryActions({
   onDelete?: () => void;
   /** A 44px tap target around the 32px button (a row's aside, `EntryAside`). */
   hitArea?: boolean;
-  /** Builds the menu on its first press (`Menu`'s `deferred`): rows and cards, where many sit closed. */
-  deferred?: boolean;
+  /** The `EntryActionsStub` press that mounted it (rows and cards): it opens at once. */
+  pressed?: MenuPress;
 }) {
   const t = useText(entries);
   const manage = useManageTags({
@@ -119,8 +154,20 @@ export function EntryActions({
         return { id: "cancel", label: t("menu.cancel"), icon: CalendarX, onAction: cancel?.onCancel };
       case "uncancel":
         return { id: "uncancel", label: t("menu.uncancel"), icon: Undo2, onAction: cancel?.onUncancel };
-      case "addPeople":
-        return { id: "addPeople", label: t("menu.addPeople"), icon: UserPlus, onAction: onAddPeople };
+      case "manageProviders":
+        return {
+          id: "manageProviders",
+          label: t("menu.manageProviders"),
+          icon: Stethoscope,
+          onAction: onManageProviders,
+        };
+      case "manageCaretakers":
+        return {
+          id: "manageCaretakers",
+          label: t("menu.manageCaretakers"),
+          icon: UsersRound,
+          onAction: onManageCaretakers,
+        };
       case "prepare":
         return { id: "prepare", label: t("menu.prepare"), icon: ClipboardList, onAction: onPrepare };
       case "remind":
@@ -141,7 +188,8 @@ export function EntryActions({
     canCancel: !!cancel,
     cancelled: cancel?.cancelled,
     canReschedule: !!cancel?.onReschedule,
-    canAddPeople: !!onAddPeople,
+    canManageProviders: !!onManageProviders,
+    canManageCaretakers: !!onManageCaretakers,
     canPrepare: !!onPrepare,
     canRemind: !!onRemind,
     canPrint: !!(onPrint || printHref),
@@ -158,17 +206,7 @@ export function EntryActions({
   if (entry && manage.item && !items.includes(manage.item)) items.unshift(manage.item);
   return (
     <>
-      <Menu
-        label={label}
-        items={items}
-        variant="ghost"
-        size="sm"
-        shape="square"
-        hitArea={hitArea}
-        deferred={deferred}
-        className="relative z-10 -my-1 shrink-0"
-        data-entry-actions=""
-      >
+      <Menu label={label} items={items} {...TRIGGER} hitArea={hitArea} pressed={pressed}>
         <Ellipsis className="size-5" aria-hidden="true" />
       </Menu>
       {entry && manage.sheet}

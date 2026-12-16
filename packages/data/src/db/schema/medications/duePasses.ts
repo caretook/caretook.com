@@ -58,12 +58,19 @@ const passNameIn = (byId: ReadonlyMap<string, Pick<PassLike, "name">>, id: strin
   return pass ? passLabel(pass) : null;
 };
 
+/** A pass's key (`DuePass.key`): `pass:<passId>`, or at a moment (ISO 8601) for one with several rounds a day. */
+export const passKey = (passId: string, at?: string | null) =>
+  at ? `pass:${passId}@${at}` : `pass:${passId}`;
+
+/** A pass of one's key (`DuePass.key`): its medication at its time ("HH:MM") or moment (ISO 8601). */
+export const medicationKey = (medicationId: string, at: string) => `${medicationId}@${at}`;
+
 /** A slot's pass key (`DuePass.key`): its pass's (an interval pass's at its moment), else its medication's at its time (an interval dose's at its moment). */
 export const passKeyOf = (slot: DoseSlot) => {
-  if (isIntervalPassSlot(slot)) return `pass:${slot.passId}@${slot.at}`;
-  if (slot.passId) return `pass:${slot.passId}`;
+  if (isIntervalPassSlot(slot)) return passKey(slot.passId!, slot.at);
+  if (slot.passId) return passKey(slot.passId);
   const at = slot.medication.schedule.type === "interval" ? slot.at : slot.time;
-  return `${slot.medication.id}@${at}`;
+  return medicationKey(slot.medication.id, at);
 };
 
 /** Today's passes: named passes in the day's order by time, then name; a time of its own after a pass at the same time. */
@@ -231,6 +238,9 @@ export const doseSlotDay = ({
   return best?.day ?? given;
 };
 
+/** The slot key (`doseSlotId`) of an interval dose: its instance's moment (ISO 8601). */
+export const momentSlotKey = (at: string) => `@${at}`;
+
 /**
  * The id two members' same answer for one slot shares: from the medication,
  * the slot's day, the slot (its pass's id, else its time) and the answer, so
@@ -297,7 +307,12 @@ export const doseSlotIdFor = (
   const known = dose.slotAt ? Math.floor(new Date(dose.slotAt).getTime() / MINUTE) * MINUTE : Number.NaN;
   if (byMoment && !Number.isNaN(known)) {
     const at = new Date(known);
-    return doseSlotId(dose.medicationId, dayInZone(at, timeZone), `@${at.toISOString()}`, dose.status);
+    return doseSlotId(
+      dose.medicationId,
+      dayInZone(at, timeZone),
+      momentSlotKey(at.toISOString()),
+      dose.status,
+    );
   }
   if (byMoment && dose.scheduledFor) {
     const at = doseSlotMoment({
@@ -306,7 +321,12 @@ export const doseSlotIdFor = (
       timeZone,
       windowMinutes: windowMinutes ?? SLOT_REACH_MINUTES,
     });
-    return doseSlotId(dose.medicationId, dayInZone(at, timeZone), `@${at.toISOString()}`, dose.status);
+    return doseSlotId(
+      dose.medicationId,
+      dayInZone(at, timeZone),
+      momentSlotKey(at.toISOString()),
+      dose.status,
+    );
   }
   const slotKey = dose.passId || dose.scheduledFor;
   if (!slotKey) return null;
@@ -464,7 +484,7 @@ export function asNeededRounds(
 const asNeededWrites = (round: AsNeededRound, at: Date): GivenAllWrite[] => {
   const minute = new Date(Math.floor(at.getTime() / MINUTE) * MINUTE);
   const passLogId = passRoundId(
-    `pass:${round.passId}@${minute.toISOString()}`,
+    passKey(round.passId, minute.toISOString()),
     dayInZone(minute, round.timeZone),
   );
   const occurredAt = at.toISOString();

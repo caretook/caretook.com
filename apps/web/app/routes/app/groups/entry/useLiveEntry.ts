@@ -9,7 +9,7 @@ import type { TimelineEntry } from "~/lib/core/rpc";
 import type { EntryRow } from "~/lib/timeline/timeline.sync";
 import type { EntryPageData } from "./loadEntry";
 
-import { entryPage, entryWords } from "@caretook/data/i18n";
+import { entryPage } from "@caretook/data/i18n";
 import { canHaveNoteDocument } from "@caretook/data/schema";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { UNSAFE_DataRouterContext, useLocation, useNavigate } from "react-router";
@@ -18,8 +18,8 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { recordEdit } from "~/lib/app-shell/editUndo";
 import { useGroup } from "~/lib/app-shell/group";
 import { isLiveEntryKind, savedTitle, shouldMaterialize } from "~/lib/live-notes/liveEntry";
+import { copiedTitle, titleFromText } from "~/lib/live-notes/noteTitle";
 import { samePageState } from "~/lib/core/samePage";
-import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
 import { getSync, useLiveQuery } from "~/lib/sync";
 import { cancelEvent, uncancelEvent } from "~/lib/appointments/appointments.sync";
@@ -168,6 +168,9 @@ export type LiveEntry = {
   onlyThisVisit: () => void;
 };
 
+/** How long typing pauses before an untitled note's title takes its text's start. */
+export const TITLE_COPY_PAUSE_MS = 1_000;
+
 /** The router's own state on the browser's history entry. */
 type HistoryEntry = { idx?: number };
 const historyEntry = () => window.history.state as HistoryEntry | null;
@@ -178,22 +181,21 @@ const historyEntry = () => window.history.state as HistoryEntry | null;
  * Then the entry and its document are saved together and the URL is
  * replaced with `/entries/:id`; the id never changes, so the page and its
  * editor stay mounted. Returns data and callbacks only.
+ *
+ * `text` is its document's text, live: while it changes, an untitled note's
+ * title follows its first line (`copiedTitle`), written on a pause.
  */
-export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
+export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): LiveEntry {
   const group = useGroup();
   const { recipient } = group;
   const navigate = useNavigate();
   const location = useLocation();
   const t = useText(entryPage);
 
-  // Opened from the Planner (B-690), or a provider's or todo's page (B-936): read once, and
-  // carried over the first save's URL replace.
+  // Opened from the Planner (B-690), or a provider's or todo's page or the Timeline (B-936): read
+  // once, and carried over the first save's URL replace.
   const [returnTo] = useState(() => plannerReturnFrom(location.state));
   const [origin] = useState(() => (returnTo ? null : entryOriginFrom(groupId, location.state)));
-  // Which screen that was, in the words the label was made in (it keeps them: a later switch doesn't change it).
-  const [originWhere] = useState<BackWhere>(() =>
-    origin?.label === textOf(entryWords)("origin.provider") ? "provider" : "todo",
-  );
   const [savedState] = useState(() =>
     returnTo ? plannerReturnState(returnTo) : origin ? entryOriginState(origin) : undefined,
   );
@@ -614,7 +616,43 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
     );
   };
 
+  // An untitled note's title follows its text (`copiedTitle`): `copied` is the title the text last gave
+  // it, null once one is typed here. Only a stored note's text counts, once it has changed since the page
+  // opened: from then on the title follows it whatever it becomes, the opening text again included. An
+  // ordinary title write (last write wins), once typing pauses, or as the page is left.
+  const copied = useRef<string | null>(titleFromText(text));
+  const [openedText] = useState(text);
+  const [textChanged, setTextChanged] = useState(false);
+  if (!textChanged && text !== openedText) setTextChanged(true);
+  const copyNow = useRef<(() => void) | null>(null);
+  const liveTitle = live?.title ?? null;
+  const copying =
+    !!live && !deleted && canEditFields && live.kind === "note" && (textChanged || text !== openedText);
+  useEffect(() => {
+    copyNow.current = null;
+    if (!copying) return;
+    const next = copiedTitle({ kind: "note", title: liveTitle, copied: copied.current, text });
+    if (next === null) {
+      if (liveTitle?.trim() === titleFromText(text)) copied.current = liveTitle.trim();
+      return;
+    }
+    const write = () => {
+      // A title typed meanwhile is the note's own.
+      if (copyNow.current !== write) return;
+      copyNow.current = null;
+      copied.current = next;
+      void updateEntry(getSync(), draft.id, { title: savedTitle("note", next) }).catch(() => undefined);
+    };
+    copyNow.current = write;
+    const timer = setTimeout(write, TITLE_COPY_PAUSE_MS);
+    return () => clearTimeout(timer);
+  }, [copying, liveTitle, text, draft]);
+  useEffect(() => () => copyNow.current?.(), []);
+
   const commitTitle = (next: string) => {
+    // Typed: the note's own title, unless cleared (then the text names it again).
+    copied.current = null;
+    copyNow.current = null;
     titleRef.current = next;
     setDraftTitle(next);
     typedRef.current.title = isLiveEntryKind(kind) ? savedTitle(kind, next) : next;
@@ -724,7 +762,7 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
           where: "planner" as const,
         }
       : origin
-        ? { label: origin.label, to: origin.from, where: originWhere }
+        ? { label: origin.label, to: origin.from, where: origin.where }
         : { label: t("back.timeline"), to: appUrls.timeline(groupId), where: "timeline" as const };
   const leave = () => {
     const { to } = backTo(seen || saved.current || !isNew, new Date());

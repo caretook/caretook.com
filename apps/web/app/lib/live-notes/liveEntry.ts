@@ -67,3 +67,10 @@ export const titleField = (
   if (!isUnnamedEvent(kind, title)) return { value: title ?? "", placeholder: say("title") };
   return { value: "", placeholder: say(saved ? "add" : "enterToSave") };
 };
+
+/** A text's first line with anything in it, trimmed ("" for none): what names an untitled note. */
+export const firstLine = (text: string | null | undefined) =>
+  (text ?? "")
+    .split("\n")
+    .map((line) => line.trim())
+    .find(Boolean) ?? "";

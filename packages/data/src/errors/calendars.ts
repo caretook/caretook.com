@@ -29,6 +29,9 @@ export const CALENDARS_ERRORS = {
     message: "You already have a calendar feed for this group. Regenerate it to get a new link",
     statusCode: 409,
   },
+  "calendarSettingService:stopReminders": {
+    message: "Failed to stop the queued reminder emails",
+  },
   "calendarSettingService:badUnsubscribe": {
     message: "This unsubscribe link isn't valid",
     statusCode: 404,

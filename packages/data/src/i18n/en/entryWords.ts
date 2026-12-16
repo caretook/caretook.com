@@ -11,6 +11,7 @@ export const entryWords = defineNamespace("entryWords", {
     dose: "dose at {{time}}",
     medicationChange: "medication change at {{time}}",
     conditionChange: "condition change at {{time}}",
+    nutrition: "nutrition at {{time}}",
     conditionSince: "condition change from {{since}}",
   },
   open: {
@@ -22,6 +23,7 @@ export const entryWords = defineNamespace("entryWords", {
     dose: "Open dose at {{time}}",
     medicationChange: "Open medication change at {{time}}",
     conditionChange: "Open condition change at {{time}}",
+    nutrition: "Open nutrition at {{time}}",
     conditionSince: "Open condition change from {{since}}",
   },
   edit: {
@@ -33,6 +35,7 @@ export const entryWords = defineNamespace("entryWords", {
     dose: "Edit dose at {{time}}",
     medicationChange: "Edit medication change at {{time}}",
     conditionChange: "Edit condition change at {{time}}",
+    nutrition: "Edit nutrition at {{time}}",
     conditionSince: "Edit condition change from {{since}}",
   },
   actions: {
@@ -43,6 +46,7 @@ export const entryWords = defineNamespace("entryWords", {
     dose: "Actions for dose at {{time}}",
     medicationChange: "Actions for medication change at {{time}}",
     conditionChange: "Actions for condition change at {{time}}",
+    nutrition: "Actions for nutrition at {{time}}",
     conditionSince: "Actions for condition change from {{since}}",
   },
   // What an empty timeline says: `what` is the kind, the readings or the symptoms looked for.
@@ -65,7 +69,7 @@ export const entryWords = defineNamespace("entryWords", {
     earlier: "No entries on {{day}}. Showing {{shown}}, the nearest earlier day.",
     earlierMatching: "No matching entries on {{day}}. Showing {{shown}}, the nearest earlier day.",
   },
-  origin: { provider: "Provider", todo: "Todo" },
+  origin: { provider: "Provider", todo: "Todo", timeline: "Timeline" },
   editor: {
     toolbar: "Formatting",
     bold: "Bold",

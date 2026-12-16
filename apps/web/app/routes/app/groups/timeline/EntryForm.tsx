@@ -4,15 +4,23 @@ import type { TimelineEntry } from "~/lib/core/rpc";
 
 import { useEffect, useState } from "react";
 import { common, timelineForms } from "@caretook/data/i18n";
-import { isKnownReading, isSymptomDetails, isVitalDetails, TIMELINE_LIMITS } from "@caretook/data/schema";
+import {
+  isKnownReading,
+  isNutritionDetails,
+  isSymptomDetails,
+  isVitalDetails,
+  TIMELINE_LIMITS,
+} from "@caretook/data/schema";
 import { Field, FormFooter, Message, revealField } from "~/components/ui";
 import { DateTimeField } from "~/components/ui/date";
 import { useGroup } from "~/lib/app-shell/group";
+import { onDemo } from "~/lib/marketing/noindex";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { FeelingFields } from "./FeelingFields";
 import { issueForIn } from "./formIssues";
 import { NewEntryFiles } from "./NewEntryFiles";
+import { NutritionFields } from "./NutritionFields";
 import { SymptomFields } from "./SymptomFields";
 import { SymptomGate } from "./SymptomGate";
 import { useEntryFormSave } from "./useEntryFormSave";
@@ -20,7 +28,7 @@ import { useSymptomGate } from "./useSymptomGate";
 import { VitalReadingsFields } from "./VitalReadingsFields";
 import { DEVICE_FUTURE_SKEW_MS } from "@caretook/data/domain";
 
-/** The latest time a symptom or vital can be given: now plus the device's skew, or a later stored time. */
+/** The latest time a symptom, vital or nutrition entry can be given: now plus the device's skew, or a later stored time. */
 const latestTime = (stored?: string) => {
   const limit = Date.now() + DEVICE_FUTURE_SKEW_MS;
   const at = stored ? new Date(stored).getTime() : 0;
@@ -28,10 +36,11 @@ const latestTime = (stored?: string) => {
 };
 
 /**
- * Add or edit a symptom or vitals entry (notes and events are written in
- * their own editor): the shell (notes, when, errors, save and cancel)
- * around the kind's own fields: a symptom's name and severity, or vitals'
- * readings in the user's `units`. Posts to the sheet route's clientAction.
+ * Add or edit a symptom, vitals or nutrition entry (notes and events are
+ * written in their own editor): the shell (notes, when, errors, save and
+ * cancel) around the kind's own fields: a symptom's name and severity,
+ * vitals' readings in the user's `units`, or a food or drink with what it
+ * was (the entry's title). Posts to the sheet route's clientAction.
  *
  * The kind comes from the route (or the edited entry, or the draft) and never
  * changes while the form is open.
@@ -44,8 +53,8 @@ const latestTime = (stored?: string) => {
  * (`useSymptomGate`): an exact match takes the catalog's spelling, a similar
  * one asks first ("Use <name>" or "Add new").
  *
- * A new symptom takes files (`NewEntryFiles`), which the action stores once it
- * has saved. A vital takes none.
+ * A new symptom takes files (`NewEntryFiles`; not on the demo, `onDemo`),
+ * which the action stores once it has saved. A vital takes none.
  */
 export function EntryForm({
   entry,
@@ -98,7 +107,7 @@ export function EntryForm({
     formRef,
     storedName: entry && isSymptomDetails(entry.details) ? entry.details.name : undefined,
   });
-  // Symptoms and vitals can't be in the future: the picker stops at now
+  // Symptoms, vitals and nutrition can't be in the future: the picker stops at now
   // (with the device's few minutes of skew), or at the stored time if later.
   const [latest] = useState(() => latestTime(entry?.occurredAt));
   const storedReadings = isVitalDetails(filled?.details)
@@ -131,6 +140,16 @@ export function EntryForm({
           units={units}
           issues={issues}
           fixed={!!easy}
+        />
+      )}
+
+      {kind === "nutrition" && (
+        <NutritionFields
+          key={resetKey}
+          stored={isNutritionDetails(filled?.details) ? filled.details : undefined}
+          storedTitle={filled?.title}
+          units={units}
+          issues={issues}
         />
       )}
 
@@ -184,7 +203,7 @@ export function EntryForm({
           </Field>
         )}
 
-        {!entry && kind === "symptom" && <NewEntryFiles key={resetKey} busy={busy} />}
+        {!entry && kind === "symptom" && !onDemo() && <NewEntryFiles key={resetKey} busy={busy} />}
       </div>
 
       {result && !result.ok && !issues.length && <Message tone="error">{result.error}</Message>}
@@ -198,7 +217,9 @@ export function EntryForm({
               ? t("actions.addToTimeline")
               : kind === "vital"
                 ? t("titles.addVital")
-                : t("titles.addSymptom")
+                : kind === "nutrition"
+                  ? t("titles.addNutrition")
+                  : t("titles.addSymptom")
         }
         busy={busy}
         busyLabel={kit("actions.saving")}

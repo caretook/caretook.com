@@ -8,8 +8,9 @@ import { useNavigate } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../../test/device";
+import { PAGE_SIZE } from "~/lib/core/paging";
 import { fixClock, found, TEST_NOW, waitUntil } from "../../../../../test/found";
-import { at, fx, tag, recordTag } from "../../../../../test/fixtures";
+import { at, fx, tag, recordTag, TEST_GROUP } from "../../../../../test/fixtures";
 import * as editSheet from "./edit/route";
 import * as newSheet from "./new/route";
 import * as timeline from "./route";
@@ -79,6 +80,19 @@ function TimelineWithNav(props: Route.ComponentProps) {
   );
 }
 
+/** Stands in for an entry's page: Back is a step back in history, as from the timeline. */
+function EntryProbe() {
+  const navigate = useNavigate();
+  return (
+    <main>
+      <h1>Entry page</h1>
+      <button type="button" onClick={() => void navigate(-1)}>
+        Go back
+      </button>
+    </main>
+  );
+}
+
 const ROUTES: DeviceRoute[] = [
   {
     path: "/app/groups/:groupId/timeline",
@@ -88,6 +102,7 @@ const ROUTES: DeviceRoute[] = [
       { path: "/app/groups/:groupId/timeline/:entryId/edit", module: editSheet },
     ],
   },
+  { path: "/app/groups/:groupId/entries/:entryId", module: { default: EntryProbe } },
 ];
 
 const SHEET = () => document.querySelector<HTMLElement>("[role=dialog]");
@@ -187,6 +202,43 @@ describe("timeline rows", () => {
     await change([care, recordTag(care.id, SAM_SYMPTOM.id)]);
     expect(new Set(renders.ids)).toEqual(new Set([SAM_SYMPTOM.id]));
     expect(renders.replaced).toEqual([]);
+  });
+
+  test("Back to a restored window renders each row once: the watches' first answers, the same rows, render none again", async () => {
+    const lisinopril = fx.medication({ name: "Lisinopril", strength: "10 mg" });
+    const doses = [5, 6].map((m) =>
+      fx.dose({ medicationId: lisinopril.id, occurredAt: at(new Date(Date.now() - m * 60_000)) }),
+    );
+    const device = await renderWithDevice({
+      route: ROUTES,
+      url: T,
+      fixtures: [...world(40), lisinopril, ...doses],
+      frame: true,
+    });
+    await found(() => rowWith("Lisinopril"));
+    // Two pages: a window past one page is the least that's restored with its rows.
+    await waitUntil(() => {
+      if (rows().length > PAGE_SIZE) return true;
+      window.scrollTo(0, document.documentElement.scrollHeight);
+      return false;
+    }, "the second page");
+    await device.settle();
+    const shown = rows().length;
+
+    go(`/app/groups/${TEST_GROUP.id}/entries/${SAM_SYMPTOM.id}`);
+    await waitUntil(() => document.querySelector("main h1")?.textContent === "Entry page", "the entry page");
+    renders.ids.length = 0;
+    await userEvent.click(
+      await found(() => [...document.querySelectorAll("button")].find((b) => b.textContent === "Go back")),
+    );
+    await waitUntil(() => rows().length > 0, "the timeline");
+    await device.settle();
+    expect(rows().length).toBe(shown);
+    // Each row once, as the restored window mounts: not again as each watch answers with what it shows.
+    const counts = new Map<string, number>();
+    for (const id of renders.ids) counts.set(id, (counts.get(id) ?? 0) + 1);
+    expect([...counts].filter(([, n]) => n > 1)).toEqual([]);
+    for (const dose of doses) expect(counts.get(dose.id)).toBe(1);
   });
 
   test("an event's Remind me goes when its time passes, with no change to the entry, rendering that row alone", async () => {

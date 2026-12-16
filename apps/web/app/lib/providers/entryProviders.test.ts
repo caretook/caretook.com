@@ -91,6 +91,7 @@ const device = () => {
     drizzleSchema.careGroups,
     drizzleSchema.careGroupMembers,
     drizzleSchema.careRecipients,
+    drizzleSchema.careRecipientHomes,
     drizzleSchema.timelineEntries,
     drizzleSchema.providers,
     drizzleSchema.timelineEntryProviders,

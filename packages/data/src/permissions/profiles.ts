@@ -37,6 +37,17 @@ export const PROFILES_PERMISSIONS = {
     delete: SYSTEM_ONLY_ENTRY,
   },
 
+  // The recipient's home (City, State): every member reads it, writers
+  // write it (through the home service).
+  careRecipientHomeSchema: {
+    groupField: "groupId",
+    read: groupEntry(ANY_GROUP_ROLE),
+    list: groupEntry(ANY_GROUP_ROLE),
+    create: groupEntry(WRITERS),
+    update: { ...groupEntry(WRITERS), fields: { groupId: SYSTEM_ONLY, recipientId: SYSTEM_ONLY } },
+    delete: SYSTEM_ONLY_ENTRY,
+  },
+
   // A member's own contact details: theirs alone (staff included), never
   // replicated. Groups see only what's shared, through member_contact_share.
   userContactSchema: {

@@ -66,11 +66,12 @@ export default {
       supplement: "Suplemento",
       other: "Otro",
     },
+    // Short, for the list's sub-pill (B-2502); never "Rx", which reads as an X-ray (radiografía).
     medicationTypeBadge: {
-      prescription: "Receta",
-      otc: "Sin receta",
-      supplement: "Suplemento",
-      other: "Otro",
+      prescription: "Rec",
+      otc: "Libre",
+      supplement: "Sup",
+      other: "?",
     },
     medicationTypeGroup: {
       prescription: "Con receta",
@@ -159,6 +160,7 @@ export default {
       dose: "Dosis",
       medicationChange: "Cambio de medicamento",
       conditionChange: "Cambio de afección",
+      nutrition: "Nutrición",
     },
     entryKinds: {
       note: "Notas",
@@ -168,9 +170,11 @@ export default {
       dose: "Dosis",
       medicationChange: "Cambios de medicamentos",
       conditionChange: "Cambios de afecciones",
+      nutrition: "Nutrición",
     },
     quickEntryKind: {
       vital: "Signo vital",
+      nutrition: "Nutrición",
       symptom: "Síntoma",
       dose: "Dosis",
       note: "Nota",

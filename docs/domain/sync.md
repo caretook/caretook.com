@@ -23,12 +23,12 @@
   - **Raw reads** (lints): `DeviceRow` rows; lists ORDER BY unless one row.
   - `schema.ts`: Drizzle sqlite tables; `LOCAL_ONLY_TABLES` (never synced, cleared with the copy): `unsaved_change`.
   - `uploader.ts` (`uploadQueued`) sends whole writes (`write`: the entry's `transactionId`): ≤ 100 ops, or one write ≤ the limit; one over goes 100 at a time, no `write`. A refused write's ops go in `unsaved_change` (a multi-op write shares `line_key` `write:<id>`; `:taken` also toasts: `takenNotice.ts`). A `failed` write: acked up to it, tries on its first entry (`uploadTries.ts`); 5 over ≥ 2 min sets it aside whole. A whole-request 400 resends write by write. "Changes not saved": a line per `line_key` (first op's label, the refusing op's reason); Try again resends it whole (`retryUnsaved`); a failure stops it and restamps the line in order.
-  - Uploads run only while open. `client.ts`: database, connector, **lazy**.
-    - One user's data per device (owner in localStorage); another's wipes it.
-    - A wipe: `disconnectAndClear`, `uploadTries` keys, `VACUUM`, **keeps the IndexedDB file** (a blocked delete blocks sign-ins); OPFS goes. `closeKept` closes without clearing (`caretook:sync-kept`, never another's).
-    - `fetchCredentials` calls `/api/auth/token` (live session: auth.md). A 401 to it or an upload asks about the session (`askAfterRefusal`): only signed out rechecks.
+  - Uploads: while open. `client.ts`: database, connector, **lazy**.
+    - One user's data per device (owner: localStorage); another's wipes it.
+    - Wipe (`wipeTables`): `disconnectAndClear`, `uploadTries` keys, `VACUUM`, **keeps the IndexedDB file** (a blocked delete blocks sign-ins); OPFS goes. `closeKept` closes without clearing (`caretook:sync-kept`, never another's).
+    - `fetchCredentials` calls `/api/auth/token` (live session: auth.md). A 401 (it or an upload) asks about the session (`askAfterRefusal`): only signed out rechecks.
   - Tile cache: `useRememberedQuery` (memory; `closeSync` clears).
-  - `pageCache.ts`: cached pages hold PowerSync's locks: freed on `pagehide`, reload on `pageshow`.
+  - `pageCache.ts`: cached pages hold PowerSync's locks: freed on `pagehide`, reload `pageshow`.
   - `resumeCheck.ts`: shown again, a read failing twice or over 8 s reloads (1/5 min); busy or refused: `stuckDatabase`.
   - `index.ts`: `getSync`, `closeSync`, `countWaiting` (`ps_crud`), `openSync`, `useLiveQuery` (loader rows stay live; a watch per SQL+params), `latestLiveRows` (a watch's, as `initial`), `useSyncState(select?)` (shared store).
   - **First sync:** `waitForFirstSync(db)` waits ≤ 1 s for `isFirstSyncDone(db)` (`useFirstSyncDone()`).

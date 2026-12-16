@@ -83,7 +83,15 @@ export function EntryProvidersSection({
     label: chipLabel(provider, words),
     to: provider.deletedAt || easyRole ? null : appUrls.provider(groupId, provider.id),
     muted: !!provider.deletedAt,
-    leading: <ProviderTypeIcon type={provider.type} past={!!provider.deletedAt} className="size-6" />,
+    leading: (
+      <ProviderTypeIcon
+        type={provider.type}
+        removed={!!provider.deletedAt}
+        primary={provider.isPrimary}
+        decorative
+        className="size-6"
+      />
+    ),
   }));
 
   return (
@@ -127,7 +135,9 @@ function ProviderIcons({ linked, names }: { linked: readonly LocalProvider[]; na
           <ProviderTypeIcon
             key={provider.id}
             type={provider.type}
-            past={!!provider.deletedAt}
+            removed={!!provider.deletedAt}
+            primary={provider.isPrimary}
+            decorative
             className="ring-base-100 size-6 ring-2"
           />
         ))}

@@ -41,6 +41,7 @@ describe("rolesFor", () => {
       dose: ["gave", "assisted", "with"],
       medicationChange: [],
       conditionChange: [],
+      nutrition: ["assisted", "with"],
     });
     expect(rolesFor("unknown")).toEqual([]);
   });
@@ -78,6 +79,7 @@ describe("offeredRoles", () => {
       dose: ["gave", "assisted", "with"],
       medicationChange: [],
       conditionChange: [],
+      nutrition: ["assisted", "with"],
     });
   });
 

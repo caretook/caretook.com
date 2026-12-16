@@ -29,7 +29,9 @@ import { isError, newError } from "../errors";
 import { fileStore, keyService, LINK_SECONDS } from "../files";
 import { careGroupModel, careRecipientModel, recipientDocumentModel, timelineEntryModel } from "../models";
 import { isSystemUser } from "../permissions";
+import { queueRemoval, removeQueued } from "./documentPurgeService";
 import { actorRole } from "./emergencyContactService";
+import { demoLocked } from "./demoLock";
 import { invalid } from "./invalid";
 
 // The recipient's documents (documents): the group's file key, adding a file
@@ -244,8 +246,10 @@ const uploadLinks = async (
  * the adder may give (`audienceChoices`); without one the file starts at the
  * group's (`defaultAudienceFor`), so the adder always sees what they added.
  */
-export const begin = (ctx: ServiceContext, input: DocumentBeginInput) =>
-  withTransaction(async (tx) => {
+export const begin = async (ctx: ServiceContext, input: DocumentBeginInput) => {
+  const locked = demoLocked();
+  if (locked) return locked;
+  return withTransaction(async (tx) => {
     const parsed = documentBeginZSchema.safeParse(input);
     if (!parsed.success) return invalid("documentService:invalid", parsed.error);
     const { id, groupId, kind, name, mime, fileBytes, wrappedKey } = parsed.data;
@@ -345,11 +349,15 @@ export const begin = (ctx: ServiceContext, input: DocumentBeginInput) =>
 
     return { document: created, ...(await uploadLinks(configured.store, created)) };
   }, ctx);
+};
 
 /**
  * Finish adding (the member who began it): each stored object must be the
- * size declared, and the document is `ready`. Otherwise the row and its
- * objects go, and it is `sizeMismatch`. A ready document is returned as is.
+ * size declared, and the document is `ready`. Otherwise the row goes, its
+ * objects queued in the same transaction and removed after it commits, and it
+ * is `sizeMismatch`. A ready document is returned as is, also when another
+ * confirm made it ready first: only a confirm that deleted the row removes
+ * its objects.
  */
 export const confirm = async (ctx: ServiceContext, id: string) => {
   const configured = storage();
@@ -367,19 +375,26 @@ export const confirm = async (ctx: ServiceContext, id: string) => {
     const storedPreview = row.previewKey === null ? null : await store.head(row.previewKey);
     if (storedFile !== row.fileBytes || storedPreview !== row.previewBytes) {
       const discarded = await recipientDocumentModel.discardPending(id, tx);
-      if (discarded) return discarded;
-      return { row: null, mismatch: [row.fileKey, row.previewKey].filter((key) => key !== null) };
+      if (isError(discarded)) return discarded;
+      if (discarded) {
+        const keys = [discarded.fileKey, discarded.previewKey];
+        const queued = await queueRemoval(tx, keys);
+        return queued ?? { row: null, mismatch: keys };
+      }
+      // Changed by someone else since it was read: made ready, or gone.
+    } else {
+      const marked = await recipientDocumentModel.markReady(id, tx);
+      if (isError(marked)) return marked;
     }
-    const marked = await recipientDocumentModel.markReady(id, tx);
-    if (marked) return marked;
     const ready = await recipientDocumentModel.getById(id, { ...ctx, tx });
     if (isError(ready)) return ready;
-    return ready ? { row: ready, mismatch: null } : notFound();
+    return ready?.state === "ready" ? { row: ready, mismatch: null } : notFound();
   }, ctx);
   if (isError(res)) return res;
   if (res.mismatch) {
-    // The row is gone (committed), so nothing points at these objects now.
-    for (const key of res.mismatch) await store.remove(key);
+    // The row is gone (committed), so nothing points at these objects now;
+    // one that fails to go stays queued for the purge.
+    await removeQueued(store, res.mismatch);
     return newError({ code: "documentService:sizeMismatch" });
   }
   return res.row;

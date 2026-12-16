@@ -4,6 +4,7 @@ import { announcement } from "./admin/announcement";
 import { calendars } from "./calendars/calendars";
 import { accessCode } from "./care-groups/groups";
 import { careGroup } from "./care-groups/careGroup";
+import { demo } from "./demo/demo";
 import { connector } from "./connectors/connector";
 import { documents } from "./documents/documents";
 import { invite } from "./care-groups/invites";
@@ -24,6 +25,7 @@ export const router = {
   invite,
   joinRequest,
   accessCode,
+  demo,
   admin,
   public: { ...publicForms, announcement },
   search,

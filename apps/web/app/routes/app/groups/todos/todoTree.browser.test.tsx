@@ -89,17 +89,20 @@ describe("the Todos tab's trees", () => {
     expect(titles('[data-todo-section="done"]')).toEqual(["Book the eye exam"]);
     expect(document.querySelector('[data-todo-section="done"] [data-done-more]')).toBeNull();
 
-    // A writer's row adds subtasks from its ⋯ (no inline button): the field opens under the row,
-    // focused, and adds two children with Enter.
+    // A writer's row adds subtasks from its ⋯ (no inline button): the field opens as a new step,
+    // the last of the row's steps (B-2385), focused, and adds two children with Enter, staying last.
     expect(document.querySelector("main [data-todo-quick-add] button")).toBeNull();
     await userEvent.click(page.getByRole("button", { name: "Actions for Get ready for the hospital stay" }));
     await userEvent.click(page.getByRole("menuitem", { name: "Add step" }));
     const field = page.getByRole("textbox", { name: "New step" });
     await expect.element(field).toHaveFocus();
-    expect(rowOf(PARENT)?.contains(field.element())).toBe(true);
+    const lastStep = () =>
+      rowOf(PARENT)?.closest("li")?.querySelector(":scope > ul > li:last-child")?.contains(field.element());
+    expect(lastStep()).toBe(true);
     await userEvent.keyboard("Buy the candles{Enter}");
     await expect.element(page.getByRole("link", { name: "Buy the candles" })).toBeVisible();
     await expect.element(field).toHaveFocus();
+    expect(lastStep()).toBe(true);
     await userEvent.keyboard("Send the invites{Enter}");
     await expect.element(page.getByRole("link", { name: "Send the invites" })).toBeVisible();
     expect(
@@ -107,6 +110,11 @@ describe("the Todos tab's trees", () => {
         (t) => t === "Buy the candles" || t === "Send the invites",
       ),
     ).toEqual(["Buy the candles", "Send the invites"]);
+    // While it's open, the ⋯'s Add step is disabled (B-2385).
+    await userEvent.click(page.getByRole("button", { name: "Actions for Get ready for the hospital stay" }));
+    await expect.element(page.getByRole("menuitem", { name: "Add step" })).toBeDisabled();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(page.getByRole("menuitem", { name: "Add step" })).not.toBeInTheDocument();
     // Its close button (a phone has no Escape) closes it, focus back on the row's ⋯.
     await userEvent.click(
       page.getByRole("button", { name: "Stop adding steps to Get ready for the hospital stay" }),
@@ -138,6 +146,89 @@ describe("the Todos tab's trees", () => {
     expect(document.querySelector("[data-todo-part-of]")).toBeNull();
     await expect.element(page.getByRole("checkbox", { name: "Mark “Order the cake” done" })).toBeEnabled();
     expect(document.querySelector("[data-todo-quick-add]")).toBeNull();
+  });
+
+  test("a parent's tick runs down its steps, each later than the one above; held done in place, the tree is marked to fold, then leaves (B-2427)", async () => {
+    await open();
+    await userEvent.click(
+      page.getByRole("checkbox", { name: "Mark “Get ready for the hospital stay” done" }),
+    );
+    await expect
+      .element(page.getByRole("checkbox", { name: "Reopen “Arrange the dog sitter”" }))
+      .toBeChecked();
+
+    // Still in the open list, done; its top row folds with the list's leaving.
+    const top = rowOf(PARENT)?.closest("li");
+    expect(top?.closest(OPEN_SECTIONS)).not.toBeNull();
+    expect(top?.hasAttribute("data-ticked-out")).toBe(true);
+    // Its whole height, read before the fold caps it, is where the fold starts.
+    expect(document.querySelector("[data-todos-leaving]")).toBeNull();
+    expect(parseFloat(top?.style.getPropertyValue("--leave-from") ?? "")).toBe(top?.offsetHeight);
+    // The steps wait their turn, top first: the parent at once, then each step later.
+    const delays = [...(top?.querySelectorAll<HTMLElement>("[data-tick-box]") ?? [])].map(
+      (box) => parseFloat(box.style.getPropertyValue("--tick-delay")) || 0,
+    );
+    expect(delays[0]).toBe(0);
+    expect(delays.slice(1).every((ms, i) => ms > (delays[i] ?? 0))).toBe(true);
+
+    await expect.poll(() => document.querySelector("[data-todos-leaving]")).not.toBeNull();
+    await expect.poll(() => rowOf(PARENT)?.closest(OPEN_SECTIONS) ?? null).toBeNull();
+  });
+});
+
+describe("a step's Move up and Move down", () => {
+  const CANDLES = id(8);
+  const steps = () =>
+    [...(rowOf(id(6))?.closest("li")?.querySelectorAll(":scope > ul [data-todo-title]") ?? [])].map((el) =>
+      el.textContent?.trim(),
+    );
+  const actions = (title: string) => page.getByRole("button", { name: `Actions for ${title}`, exact: true });
+  const withCandles = () => [...world(), todo({ id: CANDLES, title: "Buy the candles", parentId: id(6) })];
+
+  test("Move down on the first of two steps puts it second, focus back on its ⋯; the first has no Move up, the last no Move down", async () => {
+    await renderWithDevice({ route: ROUTES, url: LIST, role: "owner", fixtures: withCandles() });
+    await expect.element(page.getByText("Buy the candles")).toBeVisible();
+    expect(steps()).toEqual(["Order the cake", "Buy the candles"]);
+
+    await userEvent.click(actions("Order the cake"));
+    await expect.element(page.getByRole("menuitem", { name: "Move down" })).toBeVisible();
+    expect(document.querySelector('[role="menu"]')?.textContent).not.toContain("Move up");
+    await userEvent.click(page.getByRole("menuitem", { name: "Move down" }));
+    await expect.poll(steps).toEqual(["Buy the candles", "Order the cake"]);
+    await expect.element(actions("Order the cake")).toHaveFocus();
+
+    // Now last: Move up only. Reopened once the closed menu has faded out (reopened mid-fade, it gets no focus).
+    await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(page.getByRole("menuitem", { name: "Move up" })).toBeVisible();
+    expect(document.querySelector('[role="menu"]')?.textContent).not.toContain("Move down");
+    await userEvent.keyboard("{Escape}");
+    // A top-level todo has neither.
+    await userEvent.click(actions("Plan the birthday"));
+    await expect.element(page.getByRole("menuitem", { name: "Edit" })).toBeVisible();
+    expect(document.querySelector('[role="menu"]')?.textContent).not.toMatch(/Move (up|down)/);
+  });
+
+  test("in a filtered tree, Move down on the first shown step moves it past the next shown one, not just the hidden one between", async () => {
+    const fixtures = [
+      ...world().filter((t) => t.id !== id(7)),
+      todo({ id: id(7), title: "Order the cake", parentId: id(6), assigneeId: TEST_USER.id, position: 1 }),
+      todo({ id: id(9), title: "Wrap the gift", parentId: id(6), position: 2 }),
+      todo({ id: CANDLES, title: "Buy the candles", parentId: id(6), assigneeId: TEST_USER.id, position: 3 }),
+    ];
+    await renderWithDevice({ route: ROUTES, url: `${LIST}?who=mine`, role: "owner", fixtures });
+    await expect.element(page.getByText("Buy the candles")).toBeVisible();
+    expect(steps()).toEqual(["Order the cake", "Buy the candles"]);
+
+    await userEvent.click(actions("Order the cake"));
+    await userEvent.click(page.getByRole("menuitem", { name: "Move down" }));
+    await expect.poll(steps).toEqual(["Buy the candles", "Order the cake"]);
+  });
+
+  test("a reader sees no move actions: no ⋯ on any step", async () => {
+    await renderWithDevice({ route: ROUTES, url: LIST, role: "viewer", fixtures: withCandles() });
+    await expect.element(page.getByText("Buy the candles")).toBeVisible();
+    expect(document.querySelector("main [data-todo-menu]")).toBeNull();
   });
 });
 

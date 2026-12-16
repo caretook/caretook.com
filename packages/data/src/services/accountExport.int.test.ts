@@ -133,6 +133,7 @@ const fill = async (owner: Person, group: { id: string }, recipient: { id: strin
     address: `1 ${marker} Street`,
     email: `${marker.toLowerCase()}@example.com`,
   });
+  await db.insert(schema.careRecipientHomeSchema).values({ ...common, city: `${marker}ton`, state: "OR" });
   await db.insert(schema.recipientDocumentSchema).values({
     ...common,
     kind: "directive",
@@ -300,6 +301,7 @@ describe("deleted rows", () => {
       [
         "careGroupMemberSchema",
         "careRecipientDetailsSchema",
+        "careRecipientHomeSchema",
         "groupRoleSchema",
         "memberCalendarSettingSchema",
         "memberContactShareSchema",

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { TFunction } from "i18next";
 import type { Words } from "@caretook/data/i18n";
 import type { ProviderType } from "@caretook/data/schema";
@@ -41,7 +42,7 @@ const sections = (tags: readonly Tag[], t: TFunction<"providers">, words: Words)
  * The directory's tools: the shared search and filter bar, its Filter button
  * opening the filter sheet with Type (any of: repeated `?type=`) and, once
  * the group has tags, Tag (any of: repeated `?tag=`). Nothing chosen is all;
- * `count` is the providers listed.
+ * `count` is the providers listed; `trailing` (View options) ends the row, after Filter.
  */
 export function DirectoryFilterRow({
   value,
@@ -52,6 +53,7 @@ export function DirectoryFilterRow({
   groupTags,
   count,
   available,
+  trailing,
 }: {
   value: string;
   urlQuery: string;
@@ -65,6 +67,8 @@ export function DirectoryFilterRow({
   count: number;
   /** The choices that would show something; the open sheet calls it. */
   available?: () => AvailableChoices;
+  /** The row's last control, after Filter. */
+  trailing?: ReactNode;
 }) {
   const t = useText(providers);
   const words = useWords();
@@ -82,6 +86,7 @@ export function DirectoryFilterRow({
       urlQuery={urlQuery}
       onChange={onChange}
       withQuery={setQuery}
+      trailing={trailing}
       sheet={{
         title: t("directory.filter"),
         sections: sections(groupTags, t, words),
