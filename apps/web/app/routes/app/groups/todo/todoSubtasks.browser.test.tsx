@@ -353,11 +353,14 @@ describe("a parent's tick", () => {
   test("undone from its toast, then ticked again elsewhere: the page's Reopen reopens just the todo, not a step someone else ticked since (B-2499)", async () => {
     const device = await openParty(PARTY.id);
     await markPartyDone(device);
+    const [tickedAt] = await device.query<{ done_at: string }>("SELECT done_at FROM todo WHERE id = ?", [
+      PARTY.id,
+    ]);
     await userEvent.click(ticksToast(4).getByRole("button", { name: "Undo" }));
     await expect.poll(() => doneOf(device, ALL)).toEqual([false, false, false, false]);
 
     // Sam ticks a step; this member ticks the other step and the party on another device.
-    const later = new Date(Date.now() + 1000).toISOString();
+    const later = new Date(Date.parse(tickedAt?.done_at ?? "") + 60_000).toISOString();
     const tickedElsewhere = (f: typeof PARTY, by: string) => ({
       ...f,
       row: { ...f.row, done_at: later, done_by: by },
