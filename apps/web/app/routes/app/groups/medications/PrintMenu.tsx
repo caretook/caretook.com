@@ -1,14 +1,19 @@
-import { CalendarDays, List, Printer } from "lucide-react";
+import { CalendarDays, List } from "lucide-react";
 import { medicationPages } from "@caretook/data/i18n";
 import { useMemo } from "react";
 import { PrefetchPageLinks } from "react-router";
-import { Menu } from "~/components/ui";
+import { PagePrint } from "~/components/print/controls";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useText } from "~/lib/i18n/useText";
 
+/** The care booklet's medication sheets, in its order. */
+const MEDICATION_SHEETS = ["medications", "weekly", "schedule", "as-needed-log", "medication-changes"];
+
 /**
- * The list's Print menu: the medication list, or the weekly bedside chart.
- * Both pages' modules are fetched now, so either opens offline.
+ * The header's Print menu (the shared `PagePrint`): the medication list, the
+ * weekly bedside chart, or the care booklet with its medication sheets
+ * ticked. The two print pages' modules are fetched now, so either opens
+ * offline.
  */
 export function PrintMenu({ groupId }: { groupId: string }) {
   const t = useText(medicationPages);
@@ -35,17 +40,7 @@ export function PrintMenu({ groupId }: { groupId: string }) {
   );
   return (
     <>
-      <Menu
-        items={items}
-        label={t("print.label")}
-        menuLabel={t("print.label")}
-        variant="ghost"
-        size="sm"
-        shape="square"
-        width="lg"
-      >
-        <Printer className="size-4" aria-hidden="true" />
-      </Menu>
+      <PagePrint sheets={MEDICATION_SHEETS} items={items} />
       <PrefetchPageLinks page={list} />
       <PrefetchPageLinks page={week} />
     </>

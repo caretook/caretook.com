@@ -4,6 +4,7 @@ import type { MenuEntry, SearchFilterBarProps } from "~/components/ui";
 import { planner } from "@caretook/data/i18n";
 import { CalendarPlus, ListTodo } from "lucide-react";
 import { useLocation } from "react-router";
+import { PagePrint } from "~/components/print/controls";
 import { PageHeader, SearchFilterBar, TabNav } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
@@ -15,6 +16,14 @@ import { tabSearch } from "./upcomingFilters";
 import { usePlannerOpener } from "./usePlannerOpener";
 
 type PlannerView = "upcoming" | "past" | "tags";
+
+/** Each tab's care booklet sheets (the Todos tab has no view). */
+const PRINT_SHEETS = {
+  upcoming: ["schedule", "visit-notes"],
+  past: ["schedule", "visit-notes"],
+  todos: ["todos"],
+  tags: [],
+} as const satisfies Record<PlannerView | "todos", readonly string[]>;
 
 /**
  * The Planner section's header, the same on its tabs: the "Planner" heading;
@@ -30,7 +39,8 @@ type PlannerView = "upcoming" | "past" | "tags";
  * `view` is the Planner list on screen (none on Todos). `bar` is the open
  * tab's search and filter bar (`plannerFilters`, `todos/TodoFilters`): it
  * sits under the tabs and acts on that tab only. `actions` sit in the
- * header beside the `+` (a tab's own view menu).
+ * header beside the `+` (a tab's own view menu), then Print, the tab's
+ * booklet sheets (`PRINT_SHEETS`; Tags has none).
  */
 export function PlannerHeader({
   view,
@@ -83,7 +93,12 @@ export function PlannerHeader({
     <div className="space-y-3">
       <PageHeader
         title={t("title")}
-        actions={actions}
+        actions={
+          <>
+            {actions}
+            <PagePrint sheets={PRINT_SHEETS[view ?? "todos"]} />
+          </>
+        }
         add={canWrite && { label: t("add.label"), items: add }}
         {...section}
       />

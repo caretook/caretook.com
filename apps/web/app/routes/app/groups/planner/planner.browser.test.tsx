@@ -251,6 +251,19 @@ describe("the list", () => {
     );
   });
 
+  test("a viewer's header Print opens the booklet's schedule and visit notes; an easy role, which can't open the booklet, has no Print", async () => {
+    const viewer = await openPlanner({ role: "viewer" });
+    await expect.poll(() => !!itemEl(CARDIOLOGY.id)).toBe(true);
+    const print = () => document.querySelector<HTMLAnchorElement>("main header a[data-page-print]");
+    expect(print()?.getAttribute("href")).toBe(
+      `/app/groups/${TEST_GROUP.id}/booklet?pages=schedule,visit-notes`,
+    );
+    await viewer.screen.unmount();
+    await openPlanner({ role: "easy_viewer" });
+    await expect.poll(() => !!itemEl(CARDIOLOGY.id)).toBe(true);
+    expect(document.querySelector("main [data-page-print]")).toBeNull();
+  });
+
   test("an easy role's card keeps its footer, with no author and no filter links", async () => {
     await openPlanner({ role: "easy_viewer" });
     await expect.poll(() => itemEl(CARDIOLOGY.id)?.querySelector("[data-row-footer]")).toBeTruthy();
