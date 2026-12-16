@@ -17,13 +17,8 @@ import { toast } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { recordEdit } from "~/lib/app-shell/editUndo";
 import { useGroup } from "~/lib/app-shell/group";
-import {
-  copiedTitle,
-  isLiveEntryKind,
-  savedTitle,
-  shouldMaterialize,
-  titleFromText,
-} from "~/lib/live-notes/liveEntry";
+import { isLiveEntryKind, savedTitle, shouldMaterialize } from "~/lib/live-notes/liveEntry";
+import { copiedTitle, titleFromText } from "~/lib/live-notes/noteTitle";
 import { samePageState } from "~/lib/core/samePage";
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
