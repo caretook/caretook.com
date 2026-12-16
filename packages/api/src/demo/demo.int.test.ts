@@ -33,6 +33,14 @@ describe("demo.start", () => {
     expect(await accountsFor(email)).toEqual([]);
   });
 
+  it("reads the address as the waitlist does: trimmed and lowercased", async () => {
+    vi.stubEnv("APP_ENV", "demo");
+    const email = unknownEmail();
+    expect(await visitor().demo.start({ email: ` ${email.toUpperCase()} ` })).toEqual({ email });
+    expect(await accountsFor(email)).toHaveLength(1);
+    while (pending.length) await Promise.allSettled(pending.splice(0));
+  });
+
   it("refuses a bad address at the input check", async () => {
     vi.stubEnv("APP_ENV", "demo");
     const error = await rejection(visitor().demo.start({ email: "not-an-address" }));
