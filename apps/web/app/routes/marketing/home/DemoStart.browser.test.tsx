@@ -38,7 +38,7 @@ describe("the demo's start page", () => {
     await userEvent.fill(email(), "Visitor.Example@example.com");
     await userEvent.dblClick(submit());
     await expect.element(page.getByRole("heading", { level: 1 })).toHaveTextContent("Check your inbox");
-    await expect.element(page.getByRole("status")).toHaveTextContent("visitor.example@example.com");
+    await expect.element(page.getByRole("status")).toHaveTextContent(/visitor\.example@example\.com/);
     expect(calls.of("demo.start")).toEqual([{ email: "Visitor.Example@example.com" }]);
   });
 
