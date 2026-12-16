@@ -9,7 +9,7 @@
 # stops the run, and the previous deploy stays live; a failed promote or smoke
 # rolls the domain back to the deployment noted. GitHub emails the pusher.
 #
-# Secrets (GitHub environment secrets, set in both `staging` and `production`):
+# Secrets (GitHub environment secrets, set in `staging`, `production` and `demo`):
 #   APP_URL, BETTER_AUTH_SECRET, BETTER_AUTH_URL, DATABASE_URL, POWERSYNC_URL,
 #   VITE_POWERSYNC_URL, MAIL_SENDER, RESEND_API_KEY, MAIL_FROM, SUPPORT_EMAIL,
 #   CRON_SECRET, INVITE_LINK_KEY, RESEND_WEBHOOK_SECRET,
@@ -20,7 +20,7 @@
 #     BETTER_AUTH_SECRET on; ops/runbook.md, Rotation)
 #   BLOB_READ_WRITE_TOKEN, FILES_KMS_KEY_ARN, FILES_AWS_ROLE_ARN (optional, all
 #     or none: documents storage; ops/runbook.md, Documents storage)
-#   MAIL_ALLOWLIST, SEED_USER_PASSWORD (staging only)
+#   MAIL_ALLOWLIST (staging only), SEED_USER_PASSWORD (staging and demo)
 #   MIGRATIONS_DATABASE_URL (the migrations role's direct URL; only here)
 #   VERCEL_TOKEN, POWERSYNC_ADMIN_TOKEN (CI only)
 # Variables (GitHub environment variables, not secret):

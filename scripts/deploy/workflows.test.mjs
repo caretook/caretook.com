@@ -797,24 +797,23 @@ describe("the deploy workflows", () => {
     expect(parseYaml(read(".github/workflows/seed-staging.yml")).jobs.seed.environment).toBe("staging");
     // The reset is staging's alone too, behind a typed confirmation, and never beside a seed run.
     const reset = parseYaml(read(".github/workflows/reset-staging.yml"));
-    expect(reset.jobs.reset.environment).toBe("staging");
-    expect(reset.jobs.reset.if).toContain("inputs.confirm == 'staging'");
+    expect(reset.on.workflow_dispatch.inputs.environment.options).toEqual(["staging", "demo"]);
+    expect(reset.jobs.reset.environment).toBe("${{ inputs.environment }}");
+    expect(reset.jobs.reset.if).toContain("inputs.confirm == inputs.environment");
     expect(reset.on.workflow_dispatch.inputs.confirm.required).toBe("true");
     expect(reset.concurrency.group).toBe("seed-staging");
-    expect(reset.jobs.reset.steps.at(-1).env.APP_ENV).toBe("staging");
+    expect(reset.jobs.reset.steps.at(-1).env.APP_ENV).toBe("${{ inputs.environment }}");
     // Both seed with the server's INVITE_LINK_KEY, so seeded links open on staging (B-830).
     const seedStep = parseYaml(read(".github/workflows/seed-staging.yml")).jobs.seed.steps.at(-1);
     for (const step of [seedStep, reset.jobs.reset.steps.at(-1)]) {
       expect(step.env.INVITE_LINK_KEY).toBe("${{ secrets.INVITE_LINK_KEY }}");
     }
-    for (const path of [
-      ".github/workflows/admin-grant.yml",
-      ".github/workflows/db-access.yml",
-      ".github/workflows/rotate-jwks.yml",
-    ]) {
+    for (const path of [".github/workflows/admin-grant.yml", ".github/workflows/rotate-jwks.yml"]) {
       const doc = parseYaml(read(path));
-      expect(doc.on.workflow_dispatch.inputs.environment.options).toEqual(["staging", "production"]);
+      expect(doc.on.workflow_dispatch.inputs.environment.options).toEqual(["staging", "production", "demo"]);
     }
+    const dbAccess = parseYaml(read(".github/workflows/db-access.yml"));
+    expect(dbAccess.on.workflow_dispatch.inputs.environment.options).toEqual(["staging", "production"]);
   });
 });
 
