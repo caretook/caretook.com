@@ -253,6 +253,7 @@ const DOMAIN_EXPORTS = [
   "scrubValue",
   "scrubbedColumns",
   "seal",
+  "sealedIdOf",
   "searchSnippet",
   "seriesVisitFallbackId",
   "seriesVisitId",

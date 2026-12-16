@@ -196,8 +196,8 @@ streams:
       # file whose audience changes moves between them on the next sync.
       - >-
         SELECT id, group_id, recipient_id, kind, entry_id, name, mime, file_bytes, preview_bytes, file_key,
-        preview_key, wrapped_key, state, disturbing_reason, audience, deleted_at, created_at, updated_at,
-        created_by, updated_by
+        preview_key, wrapped_key, state, disturbing_reason, audience, sealed_as, deleted_at, created_at,
+        updated_at, created_by, updated_by
         FROM recipient_document WHERE group_id IN my_groups
         AND (kind = 'directive' OR kind = 'other' OR kind = 'entry') AND audience = 'everyone' AND state = 'ready'
 
@@ -223,8 +223,8 @@ streams:
       # cards at either, as the details above). `admins` is the next stream's.
       - >-
         SELECT id, group_id, recipient_id, kind, entry_id, name, mime, file_bytes, preview_bytes, file_key,
-        preview_key, wrapped_key, state, disturbing_reason, audience, deleted_at, created_at, updated_at,
-        created_by, updated_by
+        preview_key, wrapped_key, state, disturbing_reason, audience, sealed_as, deleted_at, created_at,
+        updated_at, created_by, updated_by
         FROM recipient_document WHERE group_id IN writer_groups
         AND (audience = 'everyone' OR audience = 'writers') AND state = 'ready'
 
@@ -244,8 +244,8 @@ streams:
     queries:
       - >-
         SELECT id, group_id, recipient_id, kind, entry_id, name, mime, file_bytes, preview_bytes, file_key,
-        preview_key, wrapped_key, state, disturbing_reason, audience, deleted_at, created_at, updated_at,
-        created_by, updated_by
+        preview_key, wrapped_key, state, disturbing_reason, audience, sealed_as, deleted_at, created_at,
+        updated_at, created_by, updated_by
         FROM recipient_document WHERE group_id IN manager_groups
         AND audience = 'admins' AND state = 'ready'
 

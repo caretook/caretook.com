@@ -14,6 +14,13 @@ export const FILE_AAD = (documentId: string) => `${documentId}:file`;
 /** The additional data a document's preview is sealed with. */
 export const PREVIEW_AAD = (documentId: string) => `${documentId}:preview`;
 
+/**
+ * The id a document's file and preview were sealed under, for `FILE_AAD` and
+ * `PREVIEW_AAD`: `sealedAs` when the row shares another document's stored bytes,
+ * else its own id. The file key is still unwrapped with the document's own id.
+ */
+export const sealedIdOf = (doc: { id: string; sealedAs: string | null }) => doc.sealedAs ?? doc.id;
+
 const aesKey = (raw: Uint8Array<ArrayBuffer>, use: "encrypt" | "decrypt") => {
   if (raw.byteLength !== KEY_BYTES) throw new Error(`A key is ${KEY_BYTES} bytes`);
   return crypto.subtle.importKey("raw", raw, "AES-GCM", false, [use]);
