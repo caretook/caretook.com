@@ -47,7 +47,7 @@
   - A centred `Sheet` grows ~40 ms late: fit it (`test/sheet.ts`) first.
   - A closed `<dialog>` leaves `getByRole` (assert `dialog.open`; poll `dialog[open]` after a `ConfirmDialog`). So is a menu popover: find sheets by name.
   - Click a row's text `{ force: true }` (a link covers it); `hover` needs a locator. Await a renamed button.
-  - `preventScrollReset`: only by `keepsScroll` (`lib/app-shell`).
+  - `preventScrollReset`: only `keepsScroll` (`lib/app-shell`).
   - Set a caret by `setSelectionRange`/Selection: `{Home}`/`{End}` scroll on macOS.
   - A `DeviceRoute` child on its parent's path takes an `id`.
   - Encode with `toDataURL`, not `toBlob` (~1 s idle).
