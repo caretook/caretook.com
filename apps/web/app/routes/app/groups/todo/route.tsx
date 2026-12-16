@@ -1,5 +1,5 @@
 import type { Route } from "./+types/route";
-import type { DeviceRow, timelineEntries } from "~/lib/sync/schema";
+import type { EntryKindRow } from "~/lib/timeline/entryPage.sync";
 
 import { todoPages } from "@caretook/data/i18n";
 import { type MouseEvent, useCallback, useEffect, useRef, useState } from "react";
@@ -14,6 +14,7 @@ import { sessionContext } from "~/lib/auth/session";
 import { useText } from "~/lib/i18n/useText";
 import { backIsHistoryStep } from "~/lib/appointments/plannerReturn";
 import { getSync, useLiveQuery } from "~/lib/sync";
+import { entryKindQuery } from "~/lib/timeline/entryPage.sync";
 import { todoOriginFromState } from "~/lib/todos/todoOrigin";
 import { useMentionProviders } from "~/lib/providers/mentionProviders.sync";
 import { loadTodo } from "./loadTodo";
@@ -38,7 +39,6 @@ import { canCompleteTodo } from "@caretook/data/domain";
 // links onward to the Todos list, providers or medications. Status (Mark done) is a Details row;
 // the links come after the notes (B-2471).
 
-type EntryKindRow = DeviceRow<typeof timelineEntries, "kind">;
 const NO_ENTRY: EntryKindRow[] = [];
 
 export function meta({ loaderData }: Route.MetaArgs) {
@@ -69,11 +69,8 @@ function TodoPage({ loaderData, params }: Route.ComponentProps) {
   // Read once, as the page opens: a sheet opened over it and closed keeps its way back.
   const [origin] = useState(() => todoOriginFromState(groupId, location.state as unknown, group.easyRole));
   const listUrl = origin.url;
-  const [entry] = useLiveQuery<EntryKindRow>(
-    "SELECT kind FROM timeline_entry WHERE id = ?",
-    [origin.entryId ?? ""],
-    NO_ENTRY,
-  );
+  const entryKind = entryKindQuery(origin.entryId ?? "", groupId);
+  const [entry] = useLiveQuery<EntryKindRow>(entryKind.sql, entryKind.params, NO_ENTRY);
   const listLabel = t(
     `page.back.${origin.where === "entry" ? (entry?.kind === "event" ? "event" : "note") : origin.where}`,
   );
