@@ -33,21 +33,51 @@ import {
 export type TemplateRow = Record<string, unknown>;
 
 /**
- * One way a row's id could be built: from the values `at` gives it. With
- * values unchanged it must give the template row's id (that's how the copier
- * knows the row's id was built this way); with each id in them swapped for its
- * copy's, it gives the copy's id. `at` maps a whole value, so a stored role
- * naming a group role (`custom-<id>`) or a pass key (`pass:<id>`) maps too.
+ * How a copy moves one row's dates: an instant (keeping its wall-clock time in
+ * the row's zone), a calendar day, and a repeat rule (RRULE text), each by the
+ * copy's days.
  */
-export type Candidate = (at: (value: string) => string) => string;
+export type DateMover = {
+  instant: (iso: string) => string;
+  date: (day: string) => string;
+  rule: (rule: string) => string;
+};
+
+/** The mover that moves nothing: the template's own dates. */
+export const UNMOVED: DateMover = { instant: (v) => v, date: (v) => v, rule: (v) => v };
+
+/**
+ * One way a row's id could be built: from the values `at` gives it and the
+ * dates `move` gives it. With values and dates unchanged it must give the
+ * template row's id (that's how the copier knows the row's id was built this
+ * way); with each id in them swapped for its copy's and each date moved, it
+ * gives the copy's id. `at` maps a whole value, so a stored role naming a group
+ * role (`custom-<id>`) or a pass key (`pass:<id>`) maps too.
+ */
+export type Candidate = (at: (value: string) => string, move: DateMover) => string;
+
+/**
+ * A copied table's date and time columns (`date`, `timestamp`): each moved
+ * with the copy or kept as it is. Times of day ("08:00") aren't dates. `json`
+ * names, per JSON column, the paths of the dates inside it: dot-separated keys,
+ * `*` for any one key or array element, `**` for any depth. `rules` names the
+ * columns holding a repeat rule (RRULE text).
+ */
+export type DateRule = {
+  move: readonly string[];
+  keep?: readonly string[];
+  json?: Readonly<Record<string, readonly string[]>>;
+  rules?: readonly string[];
+};
 
 /** An id inside a row that no row holds (a dose round's, a repeating todo chain's), and how it could be built. */
 export type LocalId = { id: string; candidates: Candidate[] };
 
 export type CopyRule =
-  | { how: "copy" }
+  | { how: "copy"; dates: DateRule }
   | {
       how: "derive";
+      dates: DateRule;
       /** How the id is built (for readers; `candidates` does it). */
       derivation: string;
       /** The ways this row's id could be built; none matching: a fresh id. */
@@ -107,9 +137,9 @@ const detailIds = (row: TemplateRow) =>
 const changeCandidates = (row: TemplateRow): Candidate[] =>
   detailIds(row).flatMap((source) =>
     changeTimes(row).flatMap((time): Candidate[] => [
-      (at) => medicationChangeId(at(source), time),
-      (at) => conditionChangeId(at(source), time),
-      (at) => passMovedId(at(source), time),
+      (at, move) => medicationChangeId(at(source), move.instant(time)),
+      (at, move) => conditionChangeId(at(source), move.instant(time)),
+      (at, move) => passMovedId(at(source), move.instant(time)),
     ]),
   );
 
@@ -125,13 +155,18 @@ const doseCandidates = (row: TemplateRow): Candidate[] => {
   const slots = present<Candidate>([
     pass ? (at) => at(pass) : null,
     time ? () => time : null,
-    moment ? () => momentSlotKey(moment) : null,
+    moment ? (_, move) => momentSlotKey(move.instant(moment)) : null,
   ]);
   return daysAround(occurred).flatMap((day) =>
     slots.map(
       (slot): Candidate =>
-        (at) =>
-          doseSlotId(at(medication), day, slot(at), status as Parameters<typeof doseSlotId>[3]),
+        (at, move) =>
+          doseSlotId(
+            at(medication),
+            move.date(day),
+            slot(at, move),
+            status as Parameters<typeof doseSlotId>[3],
+          ),
     ),
   );
 };
@@ -147,15 +182,15 @@ const roundIds = (row: TemplateRow): LocalId[] => {
   const moment = minuteOf(occurred);
   const keys = present<Candidate>([
     pass ? (at) => passKey(at(pass)) : null,
-    pass && moment ? (at) => passKey(at(pass), moment) : null,
+    pass && moment ? (at, move) => passKey(at(pass), move.instant(moment)) : null,
     medication && time ? (at) => medicationKey(at(medication), time) : null,
-    medication && moment ? (at) => medicationKey(at(medication), moment) : null,
+    medication && moment ? (at, move) => medicationKey(at(medication), move.instant(moment)) : null,
   ]);
   const candidates = daysAround(occurred).flatMap((day) =>
     keys.map(
       (key): Candidate =>
-        (at) =>
-          passRoundId(key(at), day),
+        (at, move) =>
+          passRoundId(key(at, move), move.date(day)),
     ),
   );
   return [{ id: round, candidates }];
@@ -166,7 +201,10 @@ const visitCandidates = (row: TemplateRow): Candidate[] => {
   const series = text(row, "series_id");
   const day = text(row, "series_day");
   if (!series || !day) return [];
-  return [(at) => seriesVisitId(at(series), day), (at) => seriesVisitFallbackId(at(series), day)];
+  return [
+    (at, move) => seriesVisitId(at(series), move.date(day)),
+    (at, move) => seriesVisitFallbackId(at(series), move.date(day)),
+  ];
 };
 
 const link =
@@ -178,13 +216,40 @@ const link =
   };
 
 const skip = (why: string): CopyRule => ({ how: "skip", why });
-const copy: CopyRule = { how: "copy" };
+
+/** A date rule moving every row's `created_at` and `updated_at`, and `more`. */
+const moved = (more: readonly string[] = [], rest: Omit<DateRule, "move"> = {}): DateRule => ({
+  move: ["created_at", "updated_at", ...more],
+  ...rest,
+});
+
+const copy = (dates: DateRule = moved()): CopyRule => ({ how: "copy", dates });
+
+/** The template group's own row's (`care_group`, copied by its id, not a `group_id`). */
+export const DEMO_GROUP_DATES: DateRule = moved();
+
+/** Whether `path` (keys and array indexes) inside a JSON value matches one of `patterns` (`DateRule.json`). */
+export const namesDatePath = (patterns: readonly string[], path: readonly string[]) => {
+  const matches = (pattern: readonly string[], at: readonly string[]): boolean => {
+    if (!pattern.length) return !at.length;
+    const [head, ...rest] = pattern;
+    if (head === "**") return matches(rest, at) || (at.length > 0 && matches(pattern, at.slice(1)));
+    return at.length > 0 && (head === "*" || head === at[0]) && matches(rest, at.slice(1));
+  };
+  return patterns.some((p) => matches(p.split("."), path));
+};
+
+/** An ISO date-time ("2026-12-16T09:30…"). */
+export const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+/** An ISO calendar date ("2026-12-16"). */
+export const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Every table with a `group_id` column, by name. */
 export const DEMO_COPY_REGISTRY: Readonly<Record<string, CopyRule>> = {
-  appointment_series: copy,
+  appointment_series: copy(moved(["deleted_at", "starts_on", "topped_up_through"], { rules: ["rule"] })),
   appointment_series_role: {
     how: "derive",
+    dates: moved(),
     derivation: "seriesRoleId(series, role, member or null)",
     candidates: (row) => {
       const series = text(row, "series_id");
@@ -193,17 +258,21 @@ export const DEMO_COPY_REGISTRY: Readonly<Record<string, CopyRule>> = {
       return series && role ? [(at) => seriesRoleId(at(series), at(role) as never, user && at(user))] : [];
     },
   },
-  care_group_member: copy,
-  care_period: copy,
-  care_recipient: copy,
-  care_recipient_details: copy,
+  care_group_member: copy(moved(["emergency_dropped_at"])),
+  care_period: copy(moved(["deleted_at", "started_at"])),
+  care_recipient: copy(
+    moved(["no_known_allergies_at", "no_known_conditions_at"], { keep: ["date_of_birth"] }),
+  ),
+  care_recipient_details: copy(),
   condition_manager: {
     how: "derive",
+    dates: moved(),
     derivation: "conditionManagerId(condition, provider)",
     candidates: link(conditionManagerId, "condition_id", "provider_id"),
   },
   group_role: {
     how: "derive",
+    dates: moved(),
     derivation:
       "groupRoleId(group, name), hereOnlyRoleId(group, entry, name) or builtInRoleRowId(group, built-in)",
     candidates: (row) => {
@@ -219,16 +288,20 @@ export const DEMO_COPY_REGISTRY: Readonly<Record<string, CopyRule>> = {
       ];
     },
   },
-  medication: copy,
+  medication: copy(
+    moved(["deleted_at", "started_on", "stopped_on", "last_filled_on"], { json: { schedule: ["startsAt"] } }),
+  ),
   medication_condition: {
     how: "derive",
+    dates: moved(),
     derivation: "medicationConditionId(medication, condition)",
     candidates: link(medicationConditionId, "medication_id", "condition_id"),
   },
-  medication_pass: copy,
-  member_contact_share: copy,
+  medication_pass: copy(moved(["deleted_at"], { json: { timing: ["startsAt"] } })),
+  member_contact_share: copy(),
   note_document: {
     how: "derive",
+    dates: moved([], { json: { editors: ["*"] } }),
     derivation: "its owner's id (entry, provider, medication, care period or todo)",
     candidates: (row) =>
       present(
@@ -239,12 +312,13 @@ export const DEMO_COPY_REGISTRY: Readonly<Record<string, CopyRule>> = {
             at(owner),
       ),
   },
-  note_update: copy,
-  provider: copy,
-  recipient_allergy: copy,
-  recipient_condition: copy,
+  note_update: copy(),
+  provider: copy(moved(["deleted_at"])),
+  recipient_allergy: copy(moved(["deleted_at"])),
+  recipient_condition: copy(moved(["deleted_at"])),
   record_tag: {
     how: "derive",
+    dates: moved(),
     derivation: "recordTagId(tag, entry, todo, provider or medication)",
     candidates: (row) => {
       const tag = text(row, "tag_id");
@@ -256,6 +330,7 @@ export const DEMO_COPY_REGISTRY: Readonly<Record<string, CopyRule>> = {
   },
   symptom_type: {
     how: "derive",
+    dates: moved(["archived_at"]),
     derivation: "symptomTypeId(group, name)",
     candidates: (row) => {
       const group = text(row, "group_id");
@@ -265,6 +340,7 @@ export const DEMO_COPY_REGISTRY: Readonly<Record<string, CopyRule>> = {
   },
   tag: {
     how: "derive",
+    dates: moved(),
     derivation: "tagId(group, name key, counter): a renamed tag's id, from a former name, is fresh",
     candidates: (row) => {
       const group = text(row, "group_id");
@@ -280,6 +356,9 @@ export const DEMO_COPY_REGISTRY: Readonly<Record<string, CopyRule>> = {
   },
   timeline_entry: {
     how: "derive",
+    dates: moved(["deleted_at", "occurred_at", "ends_at", "cancelled_at", "series_day"], {
+      json: { details: ["**"] },
+    }),
     derivation:
       "a change entry's medicationChangeId, conditionChangeId or passMovedId (its subject and time); " +
       "a dose's doseSlotId (medication, day, slot, answer); a series visit's seriesVisitId " +
@@ -289,6 +368,7 @@ export const DEMO_COPY_REGISTRY: Readonly<Record<string, CopyRule>> = {
   },
   timeline_entry_member: {
     how: "derive",
+    dates: moved(),
     derivation: "entryMemberId(entry, role, member); a name without a member: fresh",
     candidates: (row) => {
       const entry = text(row, "entry_id");
@@ -299,6 +379,7 @@ export const DEMO_COPY_REGISTRY: Readonly<Record<string, CopyRule>> = {
   },
   timeline_entry_need: {
     how: "derive",
+    dates: moved(),
     derivation: "entryNeedId(entry, role)",
     candidates: (row) => {
       const entry = text(row, "entry_id");
@@ -308,22 +389,25 @@ export const DEMO_COPY_REGISTRY: Readonly<Record<string, CopyRule>> = {
   },
   timeline_entry_provider: {
     how: "derive",
+    dates: moved(),
     derivation: "entryProviderId(entry, provider)",
     candidates: link(entryProviderId, "entry_id", "provider_id"),
   },
   timeline_entry_todo: {
     how: "derive",
+    dates: moved(),
     derivation: "entryTodoId(entry, todo)",
     candidates: link(entryTodoId, "entry_id", "todo_id"),
   },
   todo: {
     how: "derive",
+    dates: moved(["deleted_at", "done_at", "due_on", "repeat_starts_on"], { rules: ["repeat_rule"] }),
     derivation:
       "a later occurrence's nextTodoId(chain, due day); others fresh. The chain id maps as a todo's",
     candidates: (row) => {
       const chain = text(row, "repeat_id");
       const due = text(row, "due_on");
-      return chain && due ? [(at) => nextTodoId(at(chain), due)] : [];
+      return chain && due ? [(at, move) => nextTodoId(at(chain), move.date(due))] : [];
     },
     localIds: (row) => present([text(row, "repeat_id")]).map((id) => ({ id, candidates: [] })),
   },

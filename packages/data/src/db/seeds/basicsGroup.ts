@@ -875,10 +875,17 @@ export const seed = async (now: number) => {
     doc.destroy();
   };
 
-  // Group, recipient, members, profile.
+  // Group (created at the seed's now: a demo copy's dates move from its day), recipient, members, profile.
+  const seededAt = new Date(now).toISOString();
   await db
     .insert(careGroupSchema)
-    .values({ id: BASICS_GROUP_ID, name: BASICS_GROUP_NAME, ...owner })
+    .values({
+      id: BASICS_GROUP_ID,
+      name: BASICS_GROUP_NAME,
+      createdAt: seededAt,
+      updatedAt: seededAt,
+      ...owner,
+    })
     .onConflictDoNothing({ target: careGroupSchema.id });
   await db
     .insert(careRecipientSchema)
