@@ -15,4 +15,7 @@ CREATE TABLE "care_recipient_home" (
 ALTER TABLE "care_recipient_home" ADD CONSTRAINT "care_recipient_home_group_id_care_group_id_fk" FOREIGN KEY ("group_id") REFERENCES "public"."care_group"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "care_recipient_home" ADD CONSTRAINT "care_recipient_home_recipient_fk" FOREIGN KEY ("group_id","recipient_id") REFERENCES "public"."care_recipient"("group_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE UNIQUE INDEX "care_recipient_home_recipient_unique" ON "care_recipient_home" USING btree ("recipient_id");--> statement-breakpoint
-CREATE INDEX "care_recipient_home_group_idx" ON "care_recipient_home" USING btree ("group_id");
+CREATE INDEX "care_recipient_home_group_idx" ON "care_recipient_home" USING btree ("group_id");--> statement-breakpoint
+-- Hand-written (not generated): a recipient's home syncs to the group's members
+-- (powersync/sync-config.yaml).
+ALTER PUBLICATION "powersync" ADD TABLE "care_recipient_home";

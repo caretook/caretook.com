@@ -67,7 +67,7 @@ export const seed = async (now: number) => {
       state: "OR",
       ...seedAudits,
     })
-    .onConflictDoNothing({ target: careRecipientHomeSchema.id });
+    .onConflictDoNothing({ target: careRecipientHomeSchema.recipientId });
 
   const users = await db
     .select({ id: userSchema.id, email: userSchema.email })
