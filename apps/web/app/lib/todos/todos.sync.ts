@@ -50,6 +50,7 @@ import {
   groupFor,
   myGroupQuery,
   nowTimestamp,
+  readIn,
   readRows,
 } from "../timeline/timeline.sync";
 import { entryTodoRow } from "./entryTodos.sync";
@@ -271,14 +272,6 @@ export const liveTodoIn = async (tx: Tx, id: string) => {
   const todo = row ? toTodo(row) : null;
   return todo && !todo.deletedAt ? todo : null;
 };
-
-/** `readRows` inside a local write: the query's rows as the write finds them. */
-const readIn = <T>(tx: Tx, { sql: text, params }: LocalQuery) =>
-  tx.all<T>(
-    sql.join(
-      text.split("?").flatMap((part, i) => (i ? [sql`${params[i - 1]}`, sql.raw(part)] : sql.raw(part))),
-    ),
-  );
 
 /** This member's role in the group inside a local write (as `groupFor` reads it). */
 const roleIn = async (tx: Tx, db: SyncDb, groupId: string) => {
