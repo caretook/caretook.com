@@ -14,7 +14,7 @@ import {
 } from "./timelineWorld";
 
 // Authors on the Timeline and Planner wear their member look: rows, pass rows,
-// the easy and read-only circles, the filter chip and the tooltip. The filter
+// the read-only circles, the filter chip and the tooltip (easy mode's rows have none). The filter
 // link, `data-author` and the screen-reader name stay; a former member stays
 // neutral with initials.
 
@@ -101,14 +101,11 @@ describe("on the Timeline", () => {
     expectRosa(avatarIn(cardLink));
   });
 
-  test("the easy circle shows the look, with no link and its screen-reader name", async () => {
+  test("easy mode's rows show no author at all", async () => {
     chooseEasyMode();
     await openTimeline({ fixtures: [PEOPLE, NOTES] });
-    const circle = await found(() => document.querySelector<HTMLElement>(`span[data-author="${ROSA_ID}"]`));
-    expect(circle.closest("a")).toBeNull();
-    expect(circle.querySelector(".sr-only")?.textContent).toBe("By Rosa Delgado");
-    await waitUntil(() => avatarIn(circle)?.dataset.avatarIcon === "bird", "Rosa's look");
-    expectRosa(avatarIn(circle));
+    await waitUntil(() => !!rowWith("Rosa's walk note"), "Rosa's row");
+    expect(document.querySelector("main [data-author]")).toBeNull();
   });
 
   test("the filter chip and the tooltip match the row", async () => {

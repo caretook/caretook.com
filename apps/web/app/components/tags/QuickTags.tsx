@@ -32,6 +32,12 @@ type QuickTagsProps = {
   tags?: readonly QuickTag[];
   /** Chips only, whoever's looking (a deleted or unsaved record). */
   readOnly?: boolean;
+  /**
+   * `end`: right-aligned beside something on its left (the entry page's time line): every
+   * row of chips to the right edge, and Add tag apart at the top row's right end, the chips
+   * wrapping to its left, so it never moves as tags come and go.
+   */
+  align?: "start" | "end";
   className?: string;
 };
 
@@ -66,6 +72,7 @@ function QuickTagsView({
   max,
   tags,
   readOnly,
+  align = "start",
   className = "",
 }: QuickTagsProps & { tags: readonly QuickTag[] }) {
   const group = useGroup();
@@ -73,7 +80,10 @@ function QuickTagsView({
   const picker = useTagPicker();
   const [error, setError] = useState<string | null>(null);
   const editable = !readOnly && canTagRecord(group.role, { target, createdBy }, group.userId);
-  if (!editable) return <TagChips tags={tags} max={max} className={className} />;
+  if (!editable)
+    return (
+      <TagChips tags={tags} max={max} className={`${align === "end" ? "justify-end" : ""} ${className}`} />
+    );
 
   const pick = () => picker.ask({ target, recordIds: [recordId], label });
   const remove = async (tag: QuickTag) => {
@@ -91,25 +101,40 @@ function QuickTagsView({
       toastData: { "data-tag-removed": tag.id },
     });
   };
+  const end = align === "end";
+  const addButton = (
+    <Button
+      variant="ghost"
+      size="xs"
+      icon={TagPlus}
+      label={t("chips.add")}
+      onClick={pick}
+      aria-haspopup="dialog"
+      data-quick-tag-add=""
+    />
+  );
+  const chips = (
+    <TagChips
+      tags={tags}
+      max={max}
+      onRemove={(tag) => void remove(tag)}
+      onMore={pick}
+      add={end ? undefined : addButton}
+      className={end ? "min-w-0 flex-1 justify-end" : ""}
+    />
+  );
   return (
     <div className={`relative z-10 w-fit space-y-1 ${className}`} data-quick-tags="">
-      <TagChips
-        tags={tags}
-        max={max}
-        onRemove={(tag) => void remove(tag)}
-        onMore={pick}
-        add={
-          <Button
-            variant="ghost"
-            size="xs"
-            icon={TagPlus}
-            label={t("chips.add")}
-            onClick={pick}
-            aria-haspopup="dialog"
-            data-quick-tag-add=""
-          />
-        }
-      />
+      {end ? (
+        // 10px between the chips and Add tag, as in the wrap (B-1023), so a tap meant for one
+        // doesn't hit the other.
+        <div className="flex items-start justify-end gap-2.5">
+          {chips}
+          <div className="flex shrink-0">{addButton}</div>
+        </div>
+      ) : (
+        chips
+      )}
       {error && <Message tone="error">{error}</Message>}
       {picker.sheet}
     </div>

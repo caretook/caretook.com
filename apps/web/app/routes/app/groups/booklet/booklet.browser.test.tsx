@@ -14,6 +14,7 @@ import { applyLanguage } from "~/lib/i18n/language";
 import { renderWithDevice } from "../../../../../test/device";
 import { allergy, condition, fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { getByCss } from "../../../../../test/locators";
+import { PROBE } from "../../../../../test/probe";
 
 // The care booklet's page: the checklist and `?pages=`, Print, the front
 // page from the device's copy, and how it prints (only the ticked pages,
@@ -101,12 +102,30 @@ afterEach(async () => {
 });
 
 describe("the care booklet", () => {
-  test("an owner sees the checklist, all ticked, with no Back link, and the front page: the profile, allergies and conditions, the header in her zone; unticking the front page empties ?pages= and disables Print; Print prints the ticked pages", async () => {
+  test("on a phone the page never scrolls sideways: a wide sheet's table scrolls in its own box", async () => {
+    await open({ width: 375 });
+    await expect.poll(() => ticked().front).toBe(true);
+    await expect
+      .poll(() => document.querySelector(`main [data-booklet-page="${timelinePage.id}"] table`))
+      .not.toBeNull();
+    expect(document.documentElement.scrollWidth).toBe(document.documentElement.clientWidth);
+    // Every sheet's table, the wide write-in ones included, sits in a box that scrolls sideways.
+    const tables = [...document.querySelectorAll("main [data-booklet-page] table")];
+    expect(tables.length).toBeGreaterThan(0);
+    expect(
+      tables.map((table) => table.parentElement && getComputedStyle(table.parentElement).overflowX),
+    ).toEqual(tables.map(() => "auto"));
+  });
+
+  test("an owner sees the checklist, all ticked, under a Back link, and the front page: the profile, allergies and conditions, the header in her zone; unticking the front page empties ?pages= and disables Print; Print prints the ticked pages", async () => {
     const device = await open();
     await expect.poll(() => ticked().front).toBe(true);
     expect(picks().every((p) => p.endsWith("+"))).toBe(true);
-    // A primary page (the group menu opens it): no Back link, nor any other link, above the checklist.
-    expect(document.querySelector("main [data-booklet-controls] a")).toBeNull();
+    // Back, the one link above the checklist: opened first (no page before it), it goes to the timeline.
+    const links = [...document.querySelectorAll<HTMLAnchorElement>("main [data-booklet-controls] a")];
+    expect(links.map((a) => [a.textContent?.trim(), a.getAttribute("href")])).toEqual([
+      ["Back", `/app/groups/${TEST_GROUP.id}/timeline`],
+    ]);
     await expect.element(page.getByRole("checkbox", { name: /Profile/ })).toBeChecked();
     await expect.poll(lines).toEqual({
       name: "June Moreno",
@@ -147,6 +166,15 @@ describe("the care booklet", () => {
     await expect.poll(device.location).toBe(`${URL}?pages=`);
     await expect.poll(() => picks().every((p) => p.endsWith("-"))).toBe(true);
     await expect.element(printButton()).toBeDisabled();
+  });
+
+  test("opened first, Back goes to the timeline even after a tick replaced the entry", async () => {
+    const device = await open({ route: [ROUTE, PROBE] });
+    await expect.poll(() => ticked().front).toBe(true);
+    await userEvent.click(page.getByRole("checkbox", { name: /Profile/ }));
+    await expect.poll(device.location).not.toBe(URL);
+    await userEvent.click(page.getByRole("link", { name: "Back", exact: true }));
+    await expect.poll(device.location).toBe(`/app/groups/${TEST_GROUP.id}/timeline`);
   });
 
   test("two unticks before the URL catches up both count", async () => {

@@ -14,7 +14,7 @@ import { useLiveQuery } from "~/lib/sync";
 import { symptomTypesQuery } from "~/lib/timeline/symptomTypes.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import { BookletPageHeader } from "../BookletPageHeader";
-import { MarksLine, WriteInLines } from "../WriteIn";
+import { MarksLine, SheetTable, WriteInLines } from "../WriteIn";
 
 // The booklet's Timeline sheet: one landscape table to write the day on, a
 // row per time (pain, temperature, blood pressure, meals, fluids, symptoms
@@ -95,30 +95,32 @@ function TimelineSheet({ groupId, initial, now }: BookletSheetProps<TimelineRows
         <dt className="font-semibold">{t("timeline.key.temperature")}</dt>
         <dd data-timeline-unit={initial.temperature}>{t("timeline.key.unit", { unit })}</dd>
       </dl>
-      <table className="w-full border-collapse text-left" data-timeline-table="">
-        <thead className="text-base-content/70 text-xs">
-          <tr>
-            {TIMELINE_COLUMNS.map((column) => (
-              <th key={column.id} className={`${CELL} ${column.className}`}>
-                {column.id === "temperature"
-                  ? t("timeline.temperatureIn", { label: t("timeline.columns.temperature"), unit })
-                  : column.id === "time" || column.id === "initials"
-                    ? shared(`writeIn.${column.id}`)
-                    : t(`timeline.columns.${column.id}`)}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {Array.from({ length: TIMELINE_ROWS }, (_, n) => (
-            <tr key={n} className="h-10" data-timeline-row="">
+      <SheetTable>
+        <table className="w-full border-collapse text-left" data-timeline-table="">
+          <thead className="text-base-content/70 text-xs">
+            <tr>
               {TIMELINE_COLUMNS.map((column) => (
-                <td key={column.id} className={CELL} data-timeline-cell={column.id} />
+                <th key={column.id} className={`${CELL} ${column.className}`}>
+                  {column.id === "temperature"
+                    ? t("timeline.temperatureIn", { label: t("timeline.columns.temperature"), unit })
+                    : column.id === "time" || column.id === "initials"
+                      ? shared(`writeIn.${column.id}`)
+                      : t(`timeline.columns.${column.id}`)}
+                </th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {Array.from({ length: TIMELINE_ROWS }, (_, n) => (
+              <tr key={n} className="h-10" data-timeline-row="">
+                {TIMELINE_COLUMNS.map((column) => (
+                  <td key={column.id} className={CELL} data-timeline-cell={column.id} />
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </SheetTable>
       <section
         className="border-base-content/60 space-y-2 border-2 p-3 print:break-inside-avoid"
         aria-labelledby={`${headingId}-handoff`}

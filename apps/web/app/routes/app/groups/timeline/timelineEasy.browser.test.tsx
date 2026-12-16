@@ -8,10 +8,12 @@ import * as settingsLayout from "~/routes/app/settings/layout/route";
 import * as timelineSettings from "~/routes/app/settings/timeline/route";
 import { jot as jotText } from "@caretook/data/i18n";
 import { cacheSettings } from "~/lib/app-shell/me";
+import { applyLanguage } from "~/lib/i18n/language";
+import spanishJot from "../../../../../../../packages/data/src/i18n/es/jot";
 import { apiCalls } from "../../../../../test/api";
 import { found, waitUntil } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
-import { at, fx, TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../../../test/fixtures";
+import { at, fx, recordTag, tag, TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../../../test/fixtures";
 import * as editSheet from "./edit/route";
 import * as newSheet from "./new/route";
 import * as timeline from "./route";
@@ -114,9 +116,41 @@ describe("the mic tip", () => {
       await waitUntil(isEasy, "the easy view");
       await expect.element(page.getByText(jotText.text.box.dictationHint)).toBeVisible();
       expect(document.querySelectorAll("[data-dictation-hint]")).toHaveLength(1);
+      // The ? first, then the tip, on one line in the help row.
+      const help = await found(() =>
+        document.querySelector<HTMLElement>('[data-quick-help-row] button[aria-label="Quick tips"]'),
+      );
+      const tip = await found(() =>
+        document.querySelector<HTMLElement>("[data-quick-help-row] [data-dictation-hint]"),
+      );
+      expect(help.compareDocumentPosition(tip)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      const middle = (el: HTMLElement) =>
+        el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2;
+      expect(Math.abs(middle(help) - middle(tip))).toBeLessThan(12);
     } finally {
       matchSpy.mockRestore();
       uaSpy.mockRestore();
+    }
+  });
+
+  test("in Spanish (the plain box, no tips) the tip still shows, without a ?", async () => {
+    const media = window.matchMedia.bind(window);
+    const matchSpy = vi
+      .spyOn(window, "matchMedia")
+      .mockImplementation((q) => (q.includes("pointer: coarse") ? { ...media(q), matches: true } : media(q)));
+    const uaSpy = vi
+      .spyOn(navigator, "userAgent", "get")
+      .mockReturnValue("Mozilla/5.0 (Linux; Android 14; Pixel 8)");
+    try {
+      await applyLanguage("es");
+      await open({ easyMode: true });
+      await waitUntil(isEasy, "the easy view");
+      await expect.element(page.getByText(spanishJot.text.box.dictationHint)).toBeVisible();
+      expect(document.querySelectorAll("[data-quick-help-row] button")).toHaveLength(0);
+    } finally {
+      matchSpy.mockRestore();
+      uaSpy.mockRestore();
+      await applyLanguage("en");
     }
   });
 });
@@ -243,6 +277,19 @@ describe("the easy view", () => {
     const link = document.querySelector<HTMLAnchorElement>("[data-easy-list] [data-period-current]")!;
     expect(link.getAttribute("href")).toBe(`/app/groups/${TEST_GROUP.id}/periods/${home.id}`);
     expect(document.querySelector("[data-period-change]")).toBeNull();
+  });
+
+  test("a row shows no author and no tags, where the full timeline's same row shows its tag (its author: authorAvatars.browser.test.tsx)", async () => {
+    const NAP = fx.note({ occurredAt: minutesAgo(5), text: "Napped in the chair" });
+    const MOOD = tag("Good days");
+    await open({ extra: [NAP, MOOD, recordTag(MOOD.id, NAP.id)] });
+    await waitUntil(() => !!document.querySelector("main [data-tag-chip]"), "the full row's tag");
+
+    await pressEasyMode();
+    await waitUntil(isEasy, "the easy view");
+    await waitUntil(() => rows().some((row) => row.textContent?.includes("Napped in the chair")), "the row");
+    expect(document.querySelector("[data-easy-list] [data-author]")).toBeNull();
+    expect(document.querySelector("[data-easy-list] [data-tag-chip]")).toBeNull();
   });
 
   test("still saves through the box, on the device", async () => {

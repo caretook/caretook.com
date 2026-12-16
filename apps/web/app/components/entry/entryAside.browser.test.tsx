@@ -181,13 +181,13 @@ describe("the ⋯ at the top right, the avatar at the bottom right", () => {
     expect(classes.size).toBe(1);
   });
 
-  test("easy mode's plain avatar, in the same place", async () => {
+  test("easy mode's rows: no avatar, the ⋯ still at the top right", async () => {
     chooseEasyMode();
     await openTimeline();
     await waitUntil(() => rows().some((li) => li.dataset.easy !== undefined), "the easy rows");
     for (const li of rows().filter((r) => r.dataset.easy !== undefined)) {
-      expect(parts(li).avatar.tagName).toBe("SPAN");
-      await expectMenuTopAvatarBottom(li);
+      expect(li.querySelector("[data-author]")).toBeNull();
+      expect(li.querySelector('[data-entry-aside] button[aria-label^="Actions"]')).not.toBeNull();
     }
   });
 });

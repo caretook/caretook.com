@@ -4,7 +4,7 @@ import type { EasyModeState } from "~/lib/assistant/useEasyMode";
 import type { TimelineData } from "./useTimelineData";
 import type { TimelineEntryListFilters } from "./TimelineEntryList";
 
-import { jot, timelineToday } from "@caretook/data/i18n";
+import { timelineToday } from "@caretook/data/i18n";
 import { isManagerRole } from "@caretook/data/permissions";
 import { QuickEntryBox } from "~/components/quick-entry";
 import { Page, TITLE_PAGE } from "~/components/ui";
@@ -17,7 +17,6 @@ import { EasyTodos } from "./EasyTodos";
 import { COLUMN_CAP, TimelineEntryList } from "./TimelineEntryList";
 import { EasyModeToggle } from "./EasyModeToggle";
 import { EasyTiles, EasyTilesSkeleton } from "./EasyTiles";
-import { useCanDictate } from "~/lib/assistant/canDictate";
 import { useFormat } from "~/lib/i18n/useFormat";
 import { useText } from "~/lib/i18n/useText";
 import { useEasyTiles } from "./useEasyTiles";
@@ -33,7 +32,7 @@ export const easyTodayText = (now: Date, locale?: string) =>
  * the next appointment, which opens the next five; for viewers as text); "My todos" (mine, with big ticks;
  * viewers too); for loggers (writers and an Easy helper) the four tiles in one row and "Remove my last
  * entry", then the quick-entry box (normal size, with a hint to dictate on
- * phones and tablets), the full timeline's search, Filter button and chips
+ * phones and tablets beside its ?), the full timeline's search, Filter button and chips
  * (`chips`), then the timeline's rows (`TimelineEntryList`'s `easy`: the
  * full ⋯ menus and sheets for writers, and an Easy helper's on the rows they made). No strips, add menu or layout switch;
  * the /app header is reduced to match (`useEasyFrame`).
@@ -60,9 +59,7 @@ export function EasyTimeline({
   children?: ReactNode;
 }) {
   const group = useGroup();
-  const dictate = useCanDictate();
   const t = useText(timelineToday);
-  const jotText = useText(jot);
   const format = useFormat();
   return (
     <Page data-easy-timeline="">
@@ -94,12 +91,7 @@ export function EasyTimeline({
       )}
       {mode.inputs && (
         <div className={`space-y-2 ${EASY_BLOCK} ${COLUMN_CAP}`}>
-          <QuickEntryBox groupId={group.id} units={units} size="md" passChips={false} hintShown={dictate} />
-          {dictate && (
-            <p className="text-muted text-sm" data-dictation-hint="">
-              {jotText("box.dictationHint")}
-            </p>
-          )}
+          <QuickEntryBox groupId={group.id} units={units} size="md" passChips={false} dictationLine />
         </div>
       )}
       {chips}

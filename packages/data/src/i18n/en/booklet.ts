@@ -5,6 +5,7 @@ import { defineNamespace } from "../namespace";
 export const booklet = defineNamespace("booklet", {
   setup: {
     meta: "Care booklet",
+    back: "Back",
     title: "Care booklet",
     pagesToPrint: "Pages to print",
     selectAll: "Select all",

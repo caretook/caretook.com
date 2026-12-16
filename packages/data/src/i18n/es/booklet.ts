@@ -7,6 +7,7 @@ export default {
   text: {
     setup: {
       meta: "Libreta de cuidado",
+      back: "Volver",
       title: "Libreta de cuidado",
       pagesToPrint: "Páginas para imprimir",
       selectAll: "Seleccionar todo",
