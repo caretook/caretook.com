@@ -62,5 +62,7 @@ export default {
       stack_other: "{{count}} archivos",
     },
     photo: "Foto",
+    home: "Casa",
+    none: "No hay lugares guardados",
   },
 } satisfies Translation<typeof entrySections>;
