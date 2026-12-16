@@ -76,8 +76,9 @@ export async function clientLoader({ context }: Route.ClientLoaderArgs) {
  * - header `sections` (wide screens): `SectionNav` on group routes;
  * - header `search`: the magnifier that opens the group's search, on group routes;
  * - header `user`: `UserMenu`;
- * - `announcement`: staff's banner (`Announcement`), when there is one, then
- *   `TwoFactorNotice`, for someone who must turn on two-factor sign-in;
+ * - `announcement`: `DemoNotice` on the demo build, then staff's banner
+ *   (`Announcement`), when there is one, then `TwoFactorNotice`, for someone
+ *   who must turn on two-factor sign-in;
  * - the outlet, under `PageSearch` (the page's search for its filter links);
  * - `TabBar` (phones) under the outlet, on group routes, with the Jot circle;
  * - from `sm`, the Jot button fixed lower right (`JotButton place="corner"`:

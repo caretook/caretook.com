@@ -7,7 +7,7 @@ import { memo } from "react";
 import { Link, Outlet } from "react-router";
 import { Search } from "lucide-react";
 import { FullLogo } from "~/components/brand";
-import { PageSearch } from "~/components/shell";
+import { DemoNotice, PageSearch } from "~/components/shell";
 import { IconButton, ToastRegion } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useText } from "~/lib/i18n/useText";
@@ -106,6 +106,7 @@ export const FrameAnnouncement = memo(function FrameAnnouncement({
 }) {
   return (
     <div data-region="announcement" className="print:hidden">
+      <DemoNotice />
       <Announcement pathname={pathname} />
       <TwoFactorNotice key={user.id} user={user} pathname={pathname} />
     </div>

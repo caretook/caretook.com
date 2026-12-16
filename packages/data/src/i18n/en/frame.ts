@@ -86,6 +86,10 @@ export const frame = defineNamespace("frame", {
     warning: "Important announcement",
     dismiss: "Dismiss announcement",
   },
+  demo: {
+    notice:
+      "Don't enter any real health information. Everything you add is temporary and will be deleted regularly.",
+  },
   error: {
     notFoundTitle: "Not found",
     notFound: "This page doesn't exist, or you don't have access to it.",
