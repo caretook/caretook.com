@@ -94,11 +94,13 @@ const minuteOf = (at: string): string | null => {
   return Number.isNaN(ms) ? null : new Date(Math.floor(ms / 60_000) * 60_000).toISOString();
 };
 
+/** The pattern of one uuid, for the demo copier's regexes. */
+export const UUID_PATTERN = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+
 /** The uuid values at the top of an entry's details: the medication, condition or pass a change entry is about. */
 const detailIds = (row: TemplateRow) =>
   Object.values(details(row)).filter(
-    (v): v is string =>
-      typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v),
+    (v): v is string => typeof v === "string" && new RegExp(`^${UUID_PATTERN}$`, "i").test(v),
   );
 
 /** A change entry's ids: the medication's, condition's or pass's change at one of its times. */
