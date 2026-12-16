@@ -37,7 +37,7 @@ const setup = async () => {
       occurred_at: sqliteTime(kind === "note" ? -HOUR : 48 * HOUR),
       time_zone: "America/Los_Angeles",
       title: "Annual checkup",
-      body: kind === "note" ? "Bring the insurance card" : null,
+      body: null,
       details: null,
       all_day: 0,
       place: null,
