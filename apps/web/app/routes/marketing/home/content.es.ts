@@ -87,6 +87,17 @@ export const homeContentEs = {
     body: HOME_PRICE_PROMISE_ES,
   },
 
+  demoStart: {
+    title: "Prueba la demostración de Caretook",
+    intro:
+      "Una demostración privada con familias inventadas, solo para ti. Escribe tu correo electrónico y te enviaremos un enlace para abrirla. Por favor, no escribas información de salud real: todo aquí es temporal.",
+    email: "Correo electrónico",
+    submit: "Envíame un enlace",
+    sending: "Enviando…",
+    sentHeading: "Revisa tu bandeja de entrada",
+    sent: "Enviamos un enlace a {address}. Ábrelo para empezar tu demostración.",
+  },
+
   waitlist: {
     id: "waitlist",
     heading: "Ayúdanos a mejorar Caretook",

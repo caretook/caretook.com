@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Outlet, useLocation } from "react-router";
 
+import { BUILD_APP_ENV, isDemoBuild } from "~/lib/marketing/noindex";
 import { WaitlistDialog } from "../home/WaitlistDialog";
 import { resolveSiteUrl } from "../site/meta";
 import { MarketingAnalytics } from "./MarketingAnalytics";
@@ -42,7 +43,9 @@ export default function MarketingLayout() {
           <Outlet />
         </main>
         <MarketingFooter />
-        <WaitlistDialog openedHere={openedOn === key} onClosed={() => setOpenedOn(null)} />
+        {!isDemoBuild(BUILD_APP_ENV) && (
+          <WaitlistDialog openedHere={openedOn === key} onClosed={() => setOpenedOn(null)} />
+        )}
         <MarketingAnalytics />
       </div>
     </WaitlistLinkContext>
