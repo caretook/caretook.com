@@ -102,7 +102,11 @@ describe("the Subtasks band", () => {
     // A child's row adds a grandchild from its ⋯ (a grandchild's ⋯ offers none: the deepest level).
     await userEvent.click(page.getByRole("button", { name: "Actions for Pack the kitchen", exact: true }));
     await userEvent.click(page.getByRole("menuitem", { name: "Add step" }));
-    const field = rowOf(PACK.id).getByRole("textbox", { name: "New step" });
+    // It opens as the last of the child's steps (B-2385).
+    const field = getByCss(`li:has(> [data-todo="${PACK.id}"]) > ul > [data-todo-new-step]`).getByRole(
+      "textbox",
+      { name: "New step" },
+    );
     await expect.element(field).toHaveFocus();
     await userEvent.fill(field, "Wrap the plates");
     await userEvent.keyboard("{Enter}");
