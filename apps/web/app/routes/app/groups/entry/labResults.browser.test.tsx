@@ -4,7 +4,7 @@ import { entryKind } from "@caretook/data/labels/timeline";
 import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../../test/device";
-import { found, waitUntil } from "../../../../../test/found";
+import { found, TEST_NOW, waitUntil } from "../../../../../test/found";
 import { fx, hoursAgo, TEST_GROUP } from "../../../../../test/fixtures";
 import * as entryRoute from "./route";
 
@@ -57,7 +57,7 @@ test("a draft: past days only, all day, no repeat, end or place, nothing written
   await userEvent.click(page.getByRole("button", { name: "Done" }));
   await waitUntil(() => !CHIP_DIALOG(), "the time, closed");
   const day = TIME()?.dateTime;
-  expect(Date.parse(day ?? "")).toBeLessThan(Date.now());
+  expect(Date.parse(day ?? "")).toBeLessThan(TEST_NOW);
   expect(await device.queued()).toEqual([]);
 
   await userEvent.click(await found(EDITOR));
@@ -69,7 +69,7 @@ test("a draft: past days only, all day, no repeat, end or place, nothing written
      FROM timeline_entry e LEFT JOIN note_document d ON d.entry_id = e.id`,
   );
   expect(rows).toMatchObject([{ kind: "labResults", title: null, all_day: 1, documented: 1 }]);
-  expect(Date.parse(rows[0]!.occurred_at)).toBe(Date.parse(day ?? ""));
+  expect(Date.parse(rows[0]?.occurred_at ?? "")).toBe(Date.parse(day ?? ""));
 
   await waitUntil(() => !!region("files") && !!region("with") && !!TODOS(), "Files, With and Todos");
   await expect.element(page.getByRole("button", { name: actionsLabel.labResults })).toBeVisible();
@@ -77,7 +77,7 @@ test("a draft: past days only, all day, no repeat, end or place, nothing written
   await userEvent.click(field);
   await userEvent.keyboard("Ask about the iron{Enter}");
   await waitUntil(() => !!TODOS()?.querySelector("[data-todo-title]"), "the todo, listed");
-  expect(await device.query("SELECT entry_id FROM timeline_entry_todo")).toEqual([{ entry_id: rows[0]!.id }]);
+  expect(await device.query("SELECT entry_id FROM timeline_entry_todo")).toEqual([{ entry_id: rows[0]?.id }]);
 });
 
 test("a viewer reads the text and gets no controls", async () => {
