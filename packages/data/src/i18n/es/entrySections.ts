@@ -14,6 +14,8 @@ export default {
       prefix: "Lugar:",
       add: "Agregar un lugar",
       from: "de {{provider}}",
+      home: "Casa",
+      none: "No hay lugares guardados",
     },
     repeat: {
       none: "No se repite",
@@ -62,7 +64,5 @@ export default {
       stack_other: "{{count}} archivos",
     },
     photo: "Foto",
-    home: "Casa",
-    none: "No hay lugares guardados",
   },
 } satisfies Translation<typeof entrySections>;

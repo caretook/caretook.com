@@ -14,7 +14,7 @@ const PRACTICE = fx.provider({ name: "Elm Practice", type: "practice", address: 
 const DOCTOR = fx.provider({
   name: "Dr. Alvarez",
   type: "clinician",
-  practiceId: PRACTICE.row.id as string,
+  practiceId: PRACTICE.row.id,
   address: "9 Oak Ave",
 });
 const DRUGSTORE = fx.provider({ name: "Corner Pharmacy", type: "pharmacy", address: "5 Main St" });
@@ -28,7 +28,7 @@ const BASE = [
   ROSA,
   MEMBER,
   recipientDetails({ address: "1 Birch Ln" }),
-  contactShare({ memberId: MEMBER.row.id as string, userId: ROSA.id, address: "8 Pine Ct" }),
+  contactShare({ memberId: MEMBER.row.id, userId: ROSA.id, address: "8 Pine Ct" }),
   fx.link(VISIT.id, DOCTOR.id),
 ];
 
