@@ -19,6 +19,7 @@ import {
   doseWarningText,
   dueDoses,
   givenInBatch,
+  nutritionDetailsOf,
   similarSymptoms,
   symptomKey,
   symptomName,
@@ -530,10 +531,7 @@ export const editTarget = (
         to: appUrls.newSheet(groupId, "nutrition", { search }),
         state: state({
           kind: "nutrition",
-          details:
-            action.item === "food"
-              ? { item: action.item, portion: action.portion, energy: action.energy ?? null }
-              : { item: action.item, volume: action.volume },
+          details: nutritionDetailsOf(action),
           title: action.title ?? null,
           body: action.note ?? null,
           occurredAt: action.occurredAt,
