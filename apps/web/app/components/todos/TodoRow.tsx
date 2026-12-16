@@ -3,6 +3,7 @@ import type { TodoTickProgress } from "./TodoTick";
 import type { GuideIndent } from "./todoGuides";
 import type { LocalTodo } from "~/lib/todos/todos.sync";
 import type { QuickAddLink } from "./TodoQuickAdd";
+import type { StepPlace } from "./TodoMenu";
 
 import { useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
@@ -57,7 +58,7 @@ import {
  * due line); `data-*` props go on the
  * row's `<li>`, and `planner` marks a Planner day's row (`data-planner-todo`).
  * A writer's `list` row ends with the shared ⋯ (`TodoMenu`:
- * Add subtask, Edit, Manage tags, Reopen, Delete; B-1022), the Todos list's
+ * Add subtask, Edit, Manage tags, a step's Move up and down, Reopen, Delete; B-1022), the Todos list's
  * and Upcoming's alike. Not on a `context` row (it only places a branch),
  * nor the `easy` look: easy roles don't edit. A linked list (an entry's
  * Todos) puts its own control for a row (`action`: Remove the link) just
@@ -104,6 +105,7 @@ export function TodoRow({
   tickDelayMs,
   link,
   action,
+  place,
   ...data
 }: {
   todo: LocalTodo;
@@ -153,6 +155,8 @@ export function TodoRow({
   link?: QuickAddLink;
   /** A linked list's own control for a row, before the ⋯ (`list` look): an entry's Remove. */
   action?: (todo: LocalTodo) => ReactNode;
+  /** A step's place among its shown siblings (a tree's): its ⋯'s Move up and Move down. */
+  place?: StepPlace;
 } & DataHooks) {
   const group = useGroup();
   const words = useWords();
@@ -374,6 +378,7 @@ export function TodoRow({
                   todo={todo}
                   onAddSubtask={mayAdd ? addSubtaskHere : undefined}
                   addingSubtask={addingSubtask}
+                  place={place}
                 />
               )}
             </div>

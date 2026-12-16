@@ -78,6 +78,8 @@ export const todos = defineNamespace("todos", {
     label: "Actions for {{title}}",
     addSubtask: "Add step",
     edit: "Edit",
+    moveUp: "Move up",
+    moveDown: "Move down",
     reopen: "Reopen",
     delete: "Delete",
   },
