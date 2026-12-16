@@ -133,12 +133,21 @@ describe("the + menu", () => {
       "Event",
       "Dose",
       "Symptom",
+      "Nutrition",
       "Vitals",
     ]);
     await userEvent.click(page.getByRole("menuitem", { name: "Vitals" }));
     await expect
       .poll(() => menuItems().map((el) => el.textContent?.trim()))
-      .toEqual(["Note", "Event", "Dose", "Symptom", "Vitals", ...VITAL_TYPES.map((t) => VITALS[t].label)]);
+      .toEqual([
+        "Note",
+        "Event",
+        "Dose",
+        "Symptom",
+        "Nutrition",
+        "Vitals",
+        ...VITAL_TYPES.map((t) => VITALS[t].label),
+      ]);
     await userEvent.keyboard("{Escape}");
 
     // Every day heading has its own +, named for the day, beside its heading; the timeline header has none.

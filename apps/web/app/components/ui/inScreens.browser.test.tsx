@@ -236,7 +236,7 @@ describe("at 420, light", () => {
       name: /^Actions for symptom at /,
       items: "Edit,Manage tags,Copy link,Delete",
     });
-    await menu(addButton, { name: "Add to Today", count: 5 });
+    await menu(addButton, { name: "Add to Today", count: 6 });
     expect(device.location()).toBe(TIMELINE);
   });
 
