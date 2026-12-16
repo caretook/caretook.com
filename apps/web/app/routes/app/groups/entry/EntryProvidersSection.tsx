@@ -19,6 +19,7 @@ import { useWords } from "~/lib/i18n/useWords";
 import { getSync, useLiveQuery } from "~/lib/sync";
 import { pendingProvidersQuery } from "~/lib/timeline/entryPage.sync";
 import { EntrySection } from "./EntrySection";
+import { usePlaceFill } from "./usePlaceFill";
 
 const NO_PENDING: PendingProviderRow[] = [];
 
@@ -33,8 +34,9 @@ const NOT_READ_YET: ProviderRow[] = [];
  * menu. While nothing is linked,
  * writers also get up to 5 suggested providers (named in the title or text,
  * linked to entries with this title before, or linked recently), each linked
- * in one tap; on a draft that saves it first (`ensureStored`), and the editor
- * stays where it is. Viewers see the chips only. With nothing linked and nothing suggested,
+ * in one tap, which fills an event's empty place too (`usePlaceFill`); on a
+ * draft that saves it first (`ensureStored`), and the editor stays
+ * where it is. Viewers see the chips only. With nothing linked and nothing suggested,
  * the section isn't shown.
  * Closed, it shows each linked provider's type icon and a count, or "None" and
  * how many are suggested.
@@ -68,6 +70,7 @@ export function EntryProvidersSection({
   // The easy roles can't open a provider's page: their chips are names.
   const { easyRole } = useGroup();
   const [error, setError] = useState<string | null>(null);
+  const filled = usePlaceFill();
   const suggesting = canWrite && linked.length === 0;
   // Only while nothing is linked: no suggesting on every key typed in the title.
   const suggested = useProviderSuggestions({ groupId, entryId: entry.id, title: suggesting ? title : null });
@@ -76,6 +79,7 @@ export function EntryProvidersSection({
     if (!(await ensureStored())) return setError(text("providers.notSaved"));
     const res = await linkProvider(getSync(), entry.id, providerId);
     setError(res.ok ? null : res.error);
+    if (res.ok) await filled?.(providerId);
   };
 
   // Nothing until the links are read, so "None" never flashes before them.
