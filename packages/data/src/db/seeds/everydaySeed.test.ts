@@ -11,6 +11,7 @@ import { DEV_FAMILY_TAGS } from "./tags";
 import { seedRows } from "./todos";
 import { addDays, localDate } from "../../domain/core/entryTiming";
 import { seedNowOf } from "./now";
+import { SAMPLE_FILES } from "./sampleFiles";
 import { SEED_ENTRIES } from "./timelineEntries";
 
 // All the bells and whistles is what the marketing pictures show, so its story stays
@@ -100,6 +101,21 @@ describe("All the bells and whistles' seed stays everyday", () => {
       (todo) => todo.groupId === DEV_GROUP_ID && !todo.doneAt && todo.dueOn && todo.dueOn < today,
     );
     expect(overdue).toHaveLength(1);
+  });
+});
+
+describe("All the bells and whistles' sample pictures on notes", () => {
+  it("each name exactly one live seeded note by its slot", () => {
+    const slots = new Set([
+      ...SAMPLE_FILES.filter((f) => f.slot.startsWith("note-")).map((f) => f.slot),
+      ...SEED_ENTRIES.flatMap((e) => (e.fileSlot ? [e.fileSlot] : [])),
+    ]);
+    // A slot on no entry, on two, or on a deleted entry or a non-note leaves its picture unseeded.
+    const namesOneNote = (slot: string) => {
+      const holders = SEED_ENTRIES.filter((e) => e.fileSlot === slot);
+      return holders.length === 1 && holders[0]?.kind === "note" && !holders[0].deleted;
+    };
+    expect([...slots].filter((slot) => !namesOneNote(slot))).toEqual([]);
   });
 });
 
