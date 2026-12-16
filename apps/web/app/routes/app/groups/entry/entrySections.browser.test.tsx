@@ -21,7 +21,7 @@ import {
 } from "../providers/providerWorld";
 
 // The entry page's header: the title row (Share and ⋯ beside the title), then
-// the details (the People sheet is the ⋯ menu's Manage people), then
+// the details (the People sheet is the ⋯ menu's Manage caretakers), then
 // who's on it in sections (Providers, Caretakers, and Needs someone on
 // events), each only when it holds someone; Caretakers by role, Needs someone
 // the roles nobody fills; each closed to a summary line (Needs someone open

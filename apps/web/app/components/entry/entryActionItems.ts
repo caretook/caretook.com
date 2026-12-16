@@ -5,7 +5,8 @@ import { canHaveNoteDocument, isSystemWrittenKind } from "@caretook/data/schema"
 export type EntryAction =
   | "edit"
   | "editSeries"
-  | "addPeople"
+  | "manageProviders"
+  | "manageCaretakers"
   | "reschedule"
   | "cancel"
   | "uncancel"
@@ -24,8 +25,9 @@ export type EntryAction =
  * medication (deleting one is a correction), so they never get Edit.
  * Reschedule comes before Cancel for an event the caller can reschedule (one
  * already rescheduled to another isn't offered: follow its link instead).
- * Add people (the People sheet; the entry page's, for a note or event the
- * caller can change the people of) comes after Edit, then
+ * Manage providers, then Manage caretakers (each its own sheet; the entry
+ * page's, for a note or event the caller can change the people of), come
+ * after Edit, then
  * Prepare (visit prep) for an upcoming event the caller can
  * prepare, Remind me (the member's own reminder for this one; any role)
  * before Print for an upcoming event, and Print before Delete for every note and event the caller can
@@ -44,7 +46,8 @@ export function entryActionItems(
     canCancel = false,
     cancelled = false,
     canReschedule = false,
-    canAddPeople = false,
+    canManageProviders = false,
+    canManageCaretakers = false,
     canPrepare = false,
     canRemind = false,
     canPrint = false,
@@ -56,7 +59,8 @@ export function entryActionItems(
     canCancel?: boolean;
     cancelled?: boolean;
     canReschedule?: boolean;
-    canAddPeople?: boolean;
+    canManageProviders?: boolean;
+    canManageCaretakers?: boolean;
     canPrepare?: boolean;
     canRemind?: boolean;
     canPrint?: boolean;
@@ -68,7 +72,8 @@ export function entryActionItems(
   const items: EntryAction[] = [];
   if (canEditSeries && canHaveNoteDocument(kind)) items.push("editSeries");
   if (canEdit && !canHaveNoteDocument(kind) && !isSystemWrittenKind(kind)) items.push("edit");
-  if (canAddPeople && canHaveNoteDocument(kind)) items.push("addPeople");
+  if (canManageProviders && canHaveNoteDocument(kind)) items.push("manageProviders");
+  if (canManageCaretakers && canHaveNoteDocument(kind)) items.push("manageCaretakers");
   if (canPrepare && kind === "event") items.push("prepare");
   if (canReschedule && kind === "event") items.push("reschedule");
   if (canCancel && kind === "event") items.push(cancelled ? "uncancel" : "cancel");
