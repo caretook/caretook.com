@@ -8,7 +8,7 @@ import { isKnownReading, isSymptomDetails, isVitalDetails, TIMELINE_LIMITS } fro
 import { Field, FormFooter, Message, revealField } from "~/components/ui";
 import { DateTimeField } from "~/components/ui/date";
 import { useGroup } from "~/lib/app-shell/group";
-import { filesAddable } from "~/lib/documents/filesAddable";
+import { onDemo } from "~/lib/marketing/noindex";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { FeelingFields } from "./FeelingFields";
@@ -45,7 +45,7 @@ const latestTime = (stored?: string) => {
  * (`useSymptomGate`): an exact match takes the catalog's spelling, a similar
  * one asks first ("Use <name>" or "Add new").
  *
- * A new symptom takes files (`NewEntryFiles`; not on the demo, `filesAddable`),
+ * A new symptom takes files (`NewEntryFiles`; not on the demo, `onDemo`),
  * which the action stores once it has saved. A vital takes none.
  */
 export function EntryForm({
@@ -185,7 +185,7 @@ export function EntryForm({
           </Field>
         )}
 
-        {!entry && kind === "symptom" && filesAddable() && <NewEntryFiles key={resetKey} busy={busy} />}
+        {!entry && kind === "symptom" && !onDemo() && <NewEntryFiles key={resetKey} busy={busy} />}
       </div>
 
       {result && !result.ok && !issues.length && <Message tone="error">{result.error}</Message>}
