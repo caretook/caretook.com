@@ -1327,7 +1327,11 @@ describe("a clear symptom inside a rambling line is its own entry, the chat arou
 
   test.each([
     ["sorry its late gave her ice, dad has a headache", "Headache", "gave her ice"],
-    ["she has a cough, just letting you know we called the neurologist", "Cough", "we called the neurologist"],
+    [
+      "she has a cough, just letting you know we called the neurologist",
+      "Cough",
+      "we called the neurologist",
+    ],
   ])("keeps the care beside chat in its piece: %s", (line, name, care) => {
     const parts = parse(line);
     const symptom = parts.findIndex((p) => p.readings[0]!.kind === "symptom");
