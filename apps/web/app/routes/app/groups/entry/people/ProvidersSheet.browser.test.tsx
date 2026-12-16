@@ -4,6 +4,7 @@ import type { EntryPageData } from "../loadEntry";
 import type { LiveEntry } from "../useLiveEntry";
 
 import { entryMembers as words, shellText } from "@caretook/data/i18n";
+import { PROVIDER_LIMITS } from "@caretook/data/schema";
 import { useEffect, useState } from "react";
 import { beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -33,6 +34,9 @@ const fill = (text: string, name: string) => text.replaceAll("{{name}}", name);
 
 /** The entry's live state, as the page last rendered it. */
 const live: { current: LiveEntry | null } = { current: null };
+/** Whether saving a draft fails. */
+const saving = { fails: false };
+const failedSave = () => Promise.resolve(false);
 
 function Page({ loaderData, params }: { loaderData: EntryPageData; params: { groupId: string } }) {
   const entry = useLiveEntry(loaderData, params.groupId);
@@ -49,7 +53,7 @@ function Page({ loaderData, params }: { loaderData: EntryPageData; params: { gro
       <ProvidersSheet
         isOpen={isOpen}
         onClose={onClose}
-        ensureStored={entry.ensureStored}
+        ensureStored={saving.fails ? failedSave : entry.ensureStored}
         entry={{ id: entry.entry.id, kind: entry.entry.kind, createdBy: entry.entry.createdBy }}
         pending={{
           ids: entry.pendingProviders,
@@ -119,6 +123,7 @@ const linked = async (device: Awaited<ReturnType<typeof open>>) =>
 beforeEach(() => {
   clearToasts();
   live.current = null;
+  saving.fails = false;
 });
 
 describe("linking", () => {
@@ -156,6 +161,34 @@ describe("linking", () => {
     );
     expect(copies).toHaveLength(1);
     expect(copies[0]?.id).not.toBe(LINDQVIST.id);
+  });
+});
+
+describe("what can't be linked", () => {
+  test("a draft's failed save links nothing and says so: one of the group's, a new one, another group's", async () => {
+    saving.fails = true;
+    const device = await mount("new?kind=event", secondGroup());
+    for (const [typed, choice] of [
+      ["lee", "Dr. Sandra Lee"],
+      ["Dr. Ana Wren", fill(sheet.search.addProvider, "Dr. Ana Wren")],
+      ["grace", "Dr. Grace Lindqvist"],
+    ] as const) {
+      await pick(typed, choice);
+      const error = await found(() => SHEET()?.querySelector('[role="alert"]:not(:empty)'));
+      expect(error.textContent).toBe(sheet.search.notSaved);
+      expect(await linked(device)).toEqual([]);
+      expect(await device.queued()).toEqual([]);
+    }
+  });
+
+  test("a new name over the limit isn't offered", async () => {
+    await open();
+    const long = "a".repeat(PROVIDER_LIMITS.name);
+    await userEvent.fill(await found(BOX), long);
+    await found(OPTION(fill(sheet.search.addProvider, long)));
+    await userEvent.fill(await found(BOX), `${long}a`);
+    await found(OPTION(sheet.search.noMatch));
+    expect(OPTION(fill(sheet.search.addProvider, `${long}a`))()).toBeUndefined();
   });
 });
 

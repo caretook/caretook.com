@@ -109,7 +109,7 @@ export const entryMembers = defineNamespace("entryMembers", {
     needed_one: "{{count}} needed",
     needed_other: "{{count}} needed",
   },
-  // The sheet that lists everyone on a note or event.
+  // The sheet of the caretakers on a note or event; the providers' sheet shares its row and search words.
   sheet: {
     list: {
       title: "Caretakers",
@@ -118,7 +118,7 @@ export const entryMembers = defineNamespace("entryMembers", {
       remove: "Remove {{name}}",
       confirmTitle: "Remove “{{name}}”?",
     },
-    // The box above the list: anyone who can go on it.
+    // The box above the list.
     search: {
       label: "Add a member or name",
       newProvider: "New provider",
