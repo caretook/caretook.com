@@ -33,6 +33,11 @@ function anchorIn(list: Element): RowAnchor | undefined {
   return { day, index, top: li.getBoundingClientRect().top };
 }
 
+const onScreen = (el: Element) => {
+  const { top, bottom } = el.getBoundingClientRect();
+  return bottom > 0 && top < window.innerHeight;
+};
+
 function rowAt(list: Element, { day, index }: RowAnchor) {
   return list.querySelector(`section[aria-labelledby='day-${CSS.escape(day)}'] > ol`)?.children[index];
 }
@@ -43,7 +48,10 @@ function rowAt(list: Element, { day, index }: RowAnchor) {
  * unless the page is at its top (the newest rows stay the top). Back to the same
  * history entry (`returning`) finds it a frame later, after the router's own
  * scroll restoration, and holds it at its old top while the rows above settle
- * (`holdInPlace`), until the reader scrolls, taps or types.
+ * (`holdInPlace`), until the reader scrolls, taps or types. Only when that
+ * restoration left the row on the screen: the hold refines the router's
+ * restore, it doesn't stand in for one (a Back the router didn't put back
+ * stays where it is, `timelineJump.browser.test.tsx`).
  */
 export function useReturnAnchor(
   list: RefObject<HTMLElement | null>,
@@ -75,7 +83,7 @@ export function useReturnAnchor(
     const frame = requestAnimationFrame(() => {
       const el = list.current;
       const target = el && rowAt(el, start);
-      if (target) release = holdInPlace(target, el, () => start.top);
+      if (target && onScreen(target)) release = holdInPlace(target, el, () => start.top);
     });
     return () => {
       cancelAnimationFrame(frame);
