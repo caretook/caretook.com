@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { entryLinkOptions, firstLine, linkedEntryName, openTodosMark } from "./entryTodoDisplay";
+import { firstLine } from "../live-notes/liveEntry";
+import { entryLinkOptions, linkedEntryName, openTodosMark } from "./entryTodoDisplay";
 
 describe("the timeline's open-todo mark", () => {
   it("says 1 todo, 2 todos, and nothing at 0", () => {

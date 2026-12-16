@@ -22,6 +22,8 @@ const TOOLBAR = () => document.querySelector<HTMLElement>('[role=toolbar][aria-l
 /** The editor frame's bar (the toolbar and the full-screen button; full screen, the title and avatars too). */
 const BAR = () => document.querySelector<HTMLElement>("[data-note-bar]");
 const BAR_TITLE = () => BAR()?.querySelector("h2");
+/** The page's title field. */
+const TITLE = () => document.querySelector<HTMLInputElement>("main header input");
 const BAR_AVATARS = () => [...(BAR()?.querySelectorAll("[data-person]") ?? [])];
 /** The editor's frame while it reads as plain text (a note you can't edit, on the page). */
 const PLAIN = () => document.querySelector<HTMLElement>("[data-note-plain]");
@@ -191,6 +193,21 @@ describe("full screen", () => {
     expect(dialog.querySelectorAll("h1, h2, h3").length).toBe(1);
     // Edge to edge: the bar spans the dialog's width.
     expect(bar.getBoundingClientRect().width).toBe(dialog.getBoundingClientRect().width);
+  });
+
+  test("typing into an untitled note fills its title after a pause; full screen shows it", async () => {
+    const entry = fx.note({ title: null, text: "", occurredAt: hoursAgo(3) });
+    const device = await renderWithDevice({ route: ROUTE, url: entryPath(entry.id), fixtures: [SAM, entry] });
+    await userEvent.click(await found(EDITOR));
+    await userEvent.keyboard("Called the pharmacy{Enter}They said Friday");
+    await waitUntil(() => TITLE()?.value === "Called the pharmacy", "the title taken from the text");
+    await expect
+      .poll(async () => (await device.query<{ title: string }>("SELECT title FROM timeline_entry"))[0]?.title)
+      .toBe("Called the pharmacy");
+
+    await userEvent.click(await found(OPEN));
+    await waitUntil(() => !!FULL()?.open, "the full-screen dialog");
+    expect(BAR_TITLE()?.textContent).toBe("Called the pharmacy");
   });
 
   test.each([

@@ -17,7 +17,13 @@ import { toast } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { recordEdit } from "~/lib/app-shell/editUndo";
 import { useGroup } from "~/lib/app-shell/group";
-import { isLiveEntryKind, savedTitle, shouldMaterialize } from "~/lib/live-notes/liveEntry";
+import {
+  copiedTitle,
+  isLiveEntryKind,
+  savedTitle,
+  shouldMaterialize,
+  titleFromText,
+} from "~/lib/live-notes/liveEntry";
 import { samePageState } from "~/lib/core/samePage";
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
@@ -168,6 +174,9 @@ export type LiveEntry = {
   onlyThisVisit: () => void;
 };
 
+/** How long typing pauses before an untitled note's title takes its text's start. */
+export const TITLE_COPY_PAUSE_MS = 1_000;
+
 /** The router's own state on the browser's history entry. */
 type HistoryEntry = { idx?: number };
 const historyEntry = () => window.history.state as HistoryEntry | null;
@@ -178,8 +187,11 @@ const historyEntry = () => window.history.state as HistoryEntry | null;
  * Then the entry and its document are saved together and the URL is
  * replaced with `/entries/:id`; the id never changes, so the page and its
  * editor stay mounted. Returns data and callbacks only.
+ *
+ * `text` is its document's text, live: while it changes, an untitled note's
+ * title follows its first line (`copiedTitle`), written on a pause.
  */
-export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
+export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): LiveEntry {
   const group = useGroup();
   const { recipient } = group;
   const navigate = useNavigate();
@@ -614,7 +626,37 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
     );
   };
 
+  // An untitled note's title follows its text (`copiedTitle`): `copied` is the title the text last gave
+  // it, null once one is typed here. Only text typed since the page opened counts, and only a stored
+  // note's: an ordinary title write (last write wins), once typing pauses, or as the page is left.
+  const copied = useRef<string | null>(titleFromText(text));
+  const [openedText] = useState(text);
+  const copyNow = useRef<(() => void) | null>(null);
+  const liveTitle = live?.title ?? null;
+  const copying = !!live && !deleted && canEditFields && live.kind === "note" && text !== openedText;
+  useEffect(() => {
+    copyNow.current = null;
+    if (!copying) return;
+    const next = copiedTitle({ kind: "note", title: liveTitle, copied: copied.current, text });
+    if (next === null) {
+      if (liveTitle?.trim() === titleFromText(text)) copied.current = liveTitle.trim();
+      return;
+    }
+    const write = () => {
+      copyNow.current = null;
+      copied.current = next;
+      void updateEntry(getSync(), draft.id, { title: savedTitle("note", next) }).catch(() => undefined);
+    };
+    copyNow.current = write;
+    const timer = setTimeout(write, TITLE_COPY_PAUSE_MS);
+    return () => clearTimeout(timer);
+  }, [copying, liveTitle, text, draft]);
+  useEffect(() => () => copyNow.current?.(), []);
+
   const commitTitle = (next: string) => {
+    // Typed: the note's own title, unless cleared (then the text names it again).
+    copied.current = null;
+    copyNow.current = null;
     titleRef.current = next;
     setDraftTitle(next);
     typedRef.current.title = isLiveEntryKind(kind) ? savedTitle(kind, next) : next;
