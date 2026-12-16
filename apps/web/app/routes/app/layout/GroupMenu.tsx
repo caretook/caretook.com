@@ -5,11 +5,11 @@ import type { MenuPeriod } from "./GroupMenuPeriod";
 import type { SetupMenu } from "./SetupMenuStep";
 import type { GroupRow } from "~/lib/care-groups/myGroups.sync";
 
-import { ChevronDown, MapPin, Plus, Settings, UserRound } from "lucide-react";
+import { ChevronDown, MapPin, Plus, Printer, Settings, UserRound } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { useLocation, useNavigate, useNavigation, useRouteLoaderData } from "react-router";
 import { frame } from "@caretook/data/i18n";
-import { isOwnerRole } from "@caretook/data/permissions";
+import { isEasyRole, isOwnerRole } from "@caretook/data/permissions";
 import { Menu, SEPARATOR } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useText } from "~/lib/i18n/useText";
@@ -40,7 +40,8 @@ startChunk(loadPeriod);
  * comes back); then, after a separator, "Finish setting up" (for the person
  * who sets the group up, while a setup step is left: it opens the first
  * unfinished one, whatever nudge they turned off), "<Name>'s profile", "Care
- * periods" and "Group settings" (last).
+ * periods", "Print care booklet" (the whole booklet; not for the easy roles,
+ * whom the booklet turns away) and "Group settings" (last).
  *
  * With a care period, the button shows the current period's type icon after
  * the name (the period's name as its text and hover hint).
@@ -87,11 +88,13 @@ export function GroupMenu({ groupId, rows }: { groupId: string; rows: GroupRow[]
   const name = displayName(current);
   const periodLabel = period?.label ?? null;
   const PeriodIcon = period?.Icon ?? null;
+  const booklet = !isEasyRole(current.role);
   const destinations = [
     ...groups.filter((g) => g.id !== groupId).map((g) => appUrls.timeline(g.id)),
     appUrls.newGroup(),
     appUrls.profile(groupId),
     appUrls.periods(groupId),
+    ...(booklet ? [appUrls.booklet(groupId)] : []),
     appUrls.groupSettings(groupId),
     ...setup.destinations(pathname),
   ];
@@ -154,6 +157,9 @@ export function GroupMenu({ groupId, rows }: { groupId: string; rows: GroupRow[]
             icon: MapPin,
             href: appUrls.periods(groupId),
           },
+          ...(booklet
+            ? [{ id: "booklet", label: t("group.booklet"), icon: Printer, href: appUrls.booklet(groupId) }]
+            : []),
           {
             id: "group-settings",
             label: t("group.settings"),

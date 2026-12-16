@@ -148,7 +148,7 @@ describe("the group menu's care period", () => {
     await periodsFlow(device);
   });
 
-  test("at 420: the open menu lists the groups, New care group, then Finish setting up, the profile, Care periods and Group settings last, with no Now item; a group without periods has no icon (Care periods stays); a period arriving there shows without a reload; switching back shows the first group's own; the icon on the periods page and a period's page", async () => {
+  test("at 420: the open menu lists the groups, New care group, then Finish setting up, the profile, Care periods, Print care booklet and Group settings last, with no Now item; a group without periods has no icon (Care periods stays); a period arriving there shows without a reload; switching back shows the first group's own; the icon on the periods page and a period's page", async () => {
     const device = await open();
     await waitUntil(() => menuState().type !== null, "the icon");
     expect(menuState(), "the timeline").toEqual(HOME_STATE);
@@ -160,6 +160,7 @@ describe("the group menu's care period", () => {
       finishSetup(),
       "Grandma June's profile",
       "Care periods",
+      "Print care booklet",
       "Group settings",
     ]);
     await userEvent.click(page.getByRole("menuitemradio", { name: /Grandpa Lou/ }));
