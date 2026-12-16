@@ -4,6 +4,11 @@
     "apps/web/app/lib/care-periods/periodDisplay.ts", "apps/web/app/lib/providers/providers.sync.ts",
     "apps/web/app/lib/timeline/timeline.sync.ts", "apps/web/app/lib/sync/schema.ts"],
   "forbiddenIn": ["entry", "app"],
+  "forbiddenFor": {
+    "home": ["apps/web/app/routes/marketing/home/DemoStart.tsx", "apps/web/app/routes/account/AuthCard.tsx",
+      "apps/web/app/routes/account/callRefusal.ts", "apps/web/app/lib/auth/useSubmitOnce.ts",
+      "apps/web/app/lib/auth/authMessages.ts"]
+  },
   "together": { "lucide-react": ["icons", "icons-pages", "icons-marketing", "icons-public"] },
   "keepOut": { "public": ["icons", "icons-pages"], "sign-in": ["icons-marketing"], "app": ["icons-pages"] },
   "lazyOnly": ["@tiptap/", "prosemirror-"],

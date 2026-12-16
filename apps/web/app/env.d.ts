@@ -5,6 +5,8 @@ interface ImportMetaEnv {
   readonly VITE_API_ORIGIN?: string;
   /** The deploy target (`staging` | `production`), baked in at build; unset in dev, tests and check builds. */
   readonly APP_ENV?: string;
+  /** Is this the demo build (`APP_ENV` is `demo`)? A literal the build folds (vite.config.ts's `demoStart`). */
+  readonly DEMO_BUILD: boolean;
   /** The build target (`web` | `native`), from build-target.ts (vite.config.ts's `define`). */
   readonly BUILD_TARGET: "web" | "native";
   /** The build's short commit id, or `dev` (vite.config.ts's `define`). Only entry.server.tsx reads it. */
