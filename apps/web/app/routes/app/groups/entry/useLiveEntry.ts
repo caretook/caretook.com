@@ -638,6 +638,8 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
       return;
     }
     const write = () => {
+      // A title typed meanwhile is the note's own.
+      if (copyNow.current !== write) return;
       copyNow.current = null;
       copied.current = next;
       void updateEntry(getSync(), draft.id, { title: savedTitle("note", next) }).catch(() => undefined);

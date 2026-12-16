@@ -194,7 +194,9 @@ describe("a note in one tap", () => {
     await expect.poll(() => EDITOR()?.textContent).toContain("first words");
     expect(editorFocused()).toBe(true);
 
+    // The text's start may be in the title by now: a typed title replaces it.
     (await found(TITLE)).focus();
+    (await found(TITLE)).select();
     await userEvent.keyboard("Morning");
     (await found(TITLE)).blur();
     await expect.poll(async () => (await stored(device, id))?.title).toBe("Morning");
