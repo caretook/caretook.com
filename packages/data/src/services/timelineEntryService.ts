@@ -723,112 +723,148 @@ export const createMany = (
   }, ctx);
 
 /**
+ * The entry as the actor sees it, or `notFound`. `lock` holds its row
+ * (`lockEntryForClaim`) to the end of `tx` and reads it fresh under the lock:
+ * call it only once this has found the entry without, so someone who can't
+ * see an entry never holds its lock.
+ */
+const visibleEntry = async (ctx: ServiceContext, tx: Tx, id: string, { lock = false } = {}) => {
+  const live = lock ? await timelineEntryMemberModel.lockEntryForClaim(id, tx) : true;
+  if (isError(live)) return live;
+  const entry = live ? await timelineEntryModel.getById(id, { ...ctx, tx }) : null;
+  return entry ?? notFound();
+};
+
+/**
+ * `patch` over `existing`, checked: the merged content with its symptom type
+ * (added when new), or why it's refused.
+ */
+const checkUpdate = async (
+  ctx: ServiceContext,
+  tx: Tx,
+  existing: TimelineEntry,
+  patch: TimelineEntryUpdateInput,
+  now: Date,
+) => {
+  const { id } = existing;
+  const refused = refuseSystemWritten(ctx, existing.kind);
+  if (refused) return refused;
+
+  const loggerOnly = await refuseLoggerOnly(ctx, tx, existing.groupId, existing.kind, patch, existing);
+  if (loggerOnly) return loggerOnly;
+  // Seen but not theirs to change (a viewer; an Easy helper on another
+  // member's entry): refused cleanly, before any write.
+  const mayUpdate = await timelineEntryModel.mayChange(id, "update", { ...ctx, tx });
+  if (isError(mayUpdate)) return mayUpdate;
+  if (!mayUpdate) return rejectError(ctx.authUser);
+
+  const merged = timelineEntryContentZSchema.safeParse({
+    kind: existing.kind,
+    title: existing.title,
+    body: existing.body,
+    occurredAt: toIso(existing.occurredAt),
+    timeZone: existing.timeZone,
+    details: existing.details,
+    allDay: existing.allDay,
+    endsAt: toIsoOrNull(existing.endsAt),
+    place: existing.place,
+    cancelledAt: toIsoOrNull(existing.cancelledAt),
+    cancelReason: existing.cancelReason,
+    rescheduledTo: existing.rescheduledTo,
+    seriesId: existing.seriesId,
+    seriesDay: existing.seriesDay,
+    seriesDetached: existing.seriesDetached,
+    ...patch,
+  });
+  if (!merged.success) return invalid("timelineEntryService:invalid", merged.error);
+  const { kind: _kind, ...content } = merged.data;
+
+  // Checked only when the time moves, so an entry stored before the rule
+  // (or by a fast clock, within the skew) can still be edited.
+  if (new Date(content.occurredAt).getTime() !== new Date(existing.occurredAt).getTime()) {
+    const future = refuseFuture(existing.kind, content.occurredAt);
+    if (future) return future;
+  }
+
+  const medication = await checkDoseMedication(ctx, tx, existing.groupId, content.details);
+  if (medication) return medication;
+
+  if ((content.rescheduledTo ?? null) !== existing.rescheduledTo) {
+    const moved = await checkRescheduledTo(ctx, tx, { ...content, id, groupId: existing.groupId });
+    if (moved) return moved;
+  }
+
+  if (
+    (content.seriesId ?? null) !== existing.seriesId ||
+    (content.seriesDay ?? null) !== existing.seriesDay
+  ) {
+    const series = await checkSeries(ctx, tx, {
+      ...content,
+      id,
+      kind: existing.kind,
+      groupId: existing.groupId,
+    });
+    if (series) return series;
+  }
+
+  // A series edit ("This and later") moves visits onto the new series; it
+  // never rewrites one that has already started.
+  if (
+    existing.seriesId &&
+    content.seriesId &&
+    content.seriesId !== existing.seriesId &&
+    isPastVisit({ occurredAt: toIso(existing.occurredAt), allDay: existing.allDay }, existing.timeZone, now)
+  )
+    return newError({
+      code: "timelineEntryService:pastVisit",
+      meta: { issues: [{ path: "seriesId", message: "A past visit stays as it was" }] },
+    });
+
+  // A renamed symptom moves to its name's type (added when new); a stored
+  // pointer that's missing or stale is put right on any edit.
+  const symptomType = await symptomTypeFor(
+    ctx,
+    tx,
+    existing.groupId,
+    existing.kind,
+    content.details,
+    existing.symptomTypeId,
+  );
+  if (isError(symptomType)) return symptomType;
+  return { content, symptomType };
+};
+
+/**
  * Edit an entry's content. Group, recipient and kind are fixed. The merged
- * entry must still be valid for its kind (a note can't lose its body).
+ * entry must still be valid for its kind (a note can't lose its body). The
+ * patch is merged over the row as it is under its lock, since every content
+ * column is written: an edit or a place fill at the same moment is kept.
  */
 export const update = (
   ctx: ServiceContext,
   id: string,
   input: TimelineEntryUpdateInput,
-  opts: { now?: Date } = {},
+  { now = new Date() }: { now?: Date } = {},
 ) =>
   withTransaction(async (tx) => {
     const parsed = timelineEntryUpdateZSchema.safeParse(input);
     if (!parsed.success) return invalid("timelineEntryService:invalid", parsed.error);
     const patch = Object.fromEntries(Object.entries(parsed.data).filter(([, v]) => v !== undefined));
 
-    const existing = await timelineEntryModel.getById(id, { ...ctx, tx });
+    const seen = await visibleEntry(ctx, tx, id);
+    if (isError(seen)) return seen;
+    // A symptom's check takes the catalog's and its name's locks, and may add a
+    // catalog row: all ahead of the entry's lock, the order `symptomTypeService.replace`
+    // takes them in, so the check under the entry's lock waits for nothing.
+    if (seen.kind === "symptom") {
+      const early = await checkUpdate(ctx, tx, seen, patch, now);
+      if (isError(early)) return early;
+    }
+    const existing = await visibleEntry(ctx, tx, id, { lock: true });
     if (isError(existing)) return existing;
-    if (!existing) return notFound();
-
-    const refused = refuseSystemWritten(ctx, existing.kind);
-    if (refused) return refused;
-
-    const loggerOnly = await refuseLoggerOnly(ctx, tx, existing.groupId, existing.kind, patch, existing);
-    if (loggerOnly) return loggerOnly;
-    // Seen but not theirs to change (a viewer; an Easy helper on another
-    // member's entry): refused cleanly, before any write.
-    const mayUpdate = await timelineEntryModel.mayChange(id, "update", { ...ctx, tx });
-    if (isError(mayUpdate)) return mayUpdate;
-    if (!mayUpdate) return rejectError(ctx.authUser);
-
-    const merged = timelineEntryContentZSchema.safeParse({
-      kind: existing.kind,
-      title: existing.title,
-      body: existing.body,
-      occurredAt: toIso(existing.occurredAt),
-      timeZone: existing.timeZone,
-      details: existing.details,
-      allDay: existing.allDay,
-      endsAt: toIsoOrNull(existing.endsAt),
-      place: existing.place,
-      cancelledAt: toIsoOrNull(existing.cancelledAt),
-      cancelReason: existing.cancelReason,
-      rescheduledTo: existing.rescheduledTo,
-      seriesId: existing.seriesId,
-      seriesDay: existing.seriesDay,
-      seriesDetached: existing.seriesDetached,
-      ...patch,
-    });
-    if (!merged.success) return invalid("timelineEntryService:invalid", merged.error);
-    const { kind: _kind, ...content } = merged.data;
-
-    // Checked only when the time moves, so an entry stored before the rule
-    // (or by a fast clock, within the skew) can still be edited.
-    if (new Date(content.occurredAt).getTime() !== new Date(existing.occurredAt).getTime()) {
-      const future = refuseFuture(existing.kind, content.occurredAt);
-      if (future) return future;
-    }
-
-    const medication = await checkDoseMedication(ctx, tx, existing.groupId, content.details);
-    if (medication) return medication;
-
-    if ((content.rescheduledTo ?? null) !== existing.rescheduledTo) {
-      const moved = await checkRescheduledTo(ctx, tx, { ...content, id, groupId: existing.groupId });
-      if (moved) return moved;
-    }
-
-    if (
-      (content.seriesId ?? null) !== existing.seriesId ||
-      (content.seriesDay ?? null) !== existing.seriesDay
-    ) {
-      const series = await checkSeries(ctx, tx, {
-        ...content,
-        id,
-        kind: existing.kind,
-        groupId: existing.groupId,
-      });
-      if (series) return series;
-    }
-
-    // A series edit ("This and later") moves visits onto the new series; it
-    // never rewrites one that has already started.
-    if (
-      existing.seriesId &&
-      content.seriesId &&
-      content.seriesId !== existing.seriesId &&
-      isPastVisit(
-        { occurredAt: toIso(existing.occurredAt), allDay: existing.allDay },
-        existing.timeZone,
-        opts.now ?? new Date(),
-      )
-    )
-      return newError({
-        code: "timelineEntryService:pastVisit",
-        meta: { issues: [{ path: "seriesId", message: "A past visit stays as it was" }] },
-      });
-
-    // A renamed symptom moves to its name's type (added when new); a stored
-    // pointer that's missing or stale is put right on any edit.
-    const symptomType = await symptomTypeFor(
-      ctx,
-      tx,
-      existing.groupId,
-      existing.kind,
-      content.details,
-      existing.symptomTypeId,
-    );
-    if (isError(symptomType)) return symptomType;
+    const checked = await checkUpdate(ctx, tx, existing, patch, now);
+    if (isError(checked)) return checked;
+    const { content, symptomType } = checked;
 
     const updated = await timelineEntryModel.update({
       ...ctx,
@@ -849,24 +885,23 @@ export const update = (
 
 /**
  * Fill an event's empty place (a provider's office, picked on a device): the
- * first fill to arrive wins. Under the entry's row lock, as an entry's claims
- * take it, the stored place is read fresh; the actor must be one who may
- * change the entry (`update`'s refusals). Only an event whose place is empty
- * or blank is written (`place`, and the audit columns); anything else (a
- * place already set, by a fill or by hand, or another kind) is returned as
- * it is, so the upload is applied and the device's copy is corrected by its
- * next download.
+ * first fill to arrive wins. The actor must see the entry, read before any
+ * lock; then, under its row lock, as an entry's claims take it, the stored
+ * place is read fresh. The actor must be one who may change the entry
+ * (`update`'s refusals). Only an event whose place is empty or blank is
+ * written (`place`, and the audit columns); anything else (a place already
+ * set, by a fill or by hand, or another kind) is returned as it is, so the
+ * upload is applied and the device's copy is corrected by its next download.
  */
 export const fillPlace = (ctx: ServiceContext, id: string, place: string | null | undefined) =>
   withTransaction(async (tx) => {
     const parsed = timelineEntryUpdateZSchema.safeParse({ place });
     if (!parsed.success) return invalid("timelineEntryService:invalid", parsed.error);
 
-    const live = await timelineEntryMemberModel.lockEntryForClaim(id, tx);
-    if (isError(live)) return live;
-    const existing = await timelineEntryModel.getById(id, { ...ctx, tx });
+    const seen = await visibleEntry(ctx, tx, id);
+    if (isError(seen)) return seen;
+    const existing = await visibleEntry(ctx, tx, id, { lock: true });
     if (isError(existing)) return existing;
-    if (!live || !existing) return notFound();
 
     const refused = refuseSystemWritten(ctx, existing.kind);
     if (refused) return refused;
