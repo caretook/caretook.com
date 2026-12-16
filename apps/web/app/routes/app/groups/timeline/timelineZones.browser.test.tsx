@@ -107,7 +107,7 @@ describe("a recipient in another zone", () => {
   });
 });
 
-// The recipient's place ("City, State", set on their profile) names their zone
+// The recipient's place (their home's "City, State") names their zone
 // in that line, whatever zone the entry was written in.
 describe("the recipient's place", () => {
   const TOKYO = "Asia/Tokyo";
@@ -128,7 +128,12 @@ describe("the recipient's place", () => {
       route: TIMELINE_ROUTES,
       url: TIMELINE_URL,
       role: "caretaker",
-      fixtures: [fx.recipient({ timeZone: TOKYO, place: "Ashford, Kanto" }), home, away],
+      fixtures: [
+        fx.recipient({ timeZone: TOKYO }),
+        fx.recipientHome({ city: "Ashford", state: "Kanto" }),
+        home,
+        away,
+      ],
     });
     await waitUntil(
       () => elsewhereOf("Walk by the river") && elsewhereOf("Call from the airport"),

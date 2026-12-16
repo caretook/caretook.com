@@ -19,7 +19,7 @@ export type GroupRecipient = Readonly<{
   timeZone: string | null;
   /** Their home's City, State, as saved; null when they have no home row. */
   home: Readonly<{ city: string | null; state: string | null }> | null;
-  /** Where they live as people say it ("Springfield, OR"): the home's, else the older place text, else null. */
+  /** Where they live as people say it ("Springfield, OR"): from their home; null with no home, or a blank one. */
   place: string | null;
 }>;
 
@@ -53,7 +53,7 @@ export const toGroupContext = (row: GroupRow, userId: string): GroupContext => {
         displayName: row.recipient_preferred_name || row.recipient_name || "",
         timeZone: row.recipient_time_zone || null,
         home,
-        place: homePlace(home) ?? (row.recipient_place?.trim() || null),
+        place: homePlace(home),
       }
     : null;
   const name = row.name ?? "";

@@ -659,6 +659,13 @@
       "when": 1797461632511,
       "tag": "0093_recipient_home_address",
       "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1797463235217,
+      "tag": "0094_retire_recipient_place",
+      "breakpoints": true
     }
   ]
 }

@@ -172,7 +172,12 @@ describe("the tab", () => {
 
 describe("the tab's description", () => {
   test("says what med times are and, on a device elsewhere, whose time, by the recipient's place (B-2498)", async () => {
-    await open({ extra: [fx.recipient({ timeZone: "Asia/Tokyo", place: "Ashford, Kanto" })] });
+    await open({
+      extra: [
+        fx.recipient({ timeZone: "Asia/Tokyo" }),
+        fx.recipientHome({ city: "Ashford", state: "Kanto" }),
+      ],
+    });
     await expect
       .poll(description)
       .toBe("When groups of medications are given. Times are in Ashford, Kanto time.");

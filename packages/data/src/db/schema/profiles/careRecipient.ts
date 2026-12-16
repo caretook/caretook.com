@@ -26,7 +26,6 @@ export const RECIPIENT_LIMITS = {
   routineSleep: 500,
   likes: 500,
   dislikes: 500,
-  place: 80,
 } as const;
 
 // The person a care group looks after: a profile, not an account. Exactly
@@ -55,9 +54,6 @@ export const careRecipientSchema = pgTable(
     // The recipient's IANA time zone: where they live. A medication's schedule
     // times are in it, so "8:00" is the same moment for a caretaker elsewhere.
     timeZone: text("time_zone").notNull(),
-    // Where they live as people say it ("Springfield, OR"): the timeline's
-    // "8:00 AM in …" names it in place of the time zone's city.
-    place: text("place"),
     // The medical basics every member sees (profiles).
     codeStatus: text("code_status", { enum: CODE_STATUSES }),
     bloodType: text("blood_type", { enum: BLOOD_TYPES }),
@@ -126,7 +122,6 @@ const routineMobility = optionalText(RECIPIENT_LIMITS.routineMobility);
 const routineSleep = optionalText(RECIPIENT_LIMITS.routineSleep);
 const likes = optionalText(RECIPIENT_LIMITS.likes);
 const dislikes = optionalText(RECIPIENT_LIMITS.dislikes);
-const place = optionalText(RECIPIENT_LIMITS.place);
 
 export const careRecipientSelectZSchema = /* @__PURE__ */ createSelectSchema(careRecipientSchema);
 export const careRecipientInsertZSchema = /* @__PURE__ */ createInsertSchema(careRecipientSchema, {
@@ -144,7 +139,6 @@ export const careRecipientInsertZSchema = /* @__PURE__ */ createInsertSchema(car
   routineSleep,
   likes,
   dislikes,
-  place,
 });
 export const careRecipientUpdateZSchema = /* @__PURE__ */ createUpdateSchema(careRecipientSchema, {
   name,
@@ -161,14 +155,13 @@ export const careRecipientUpdateZSchema = /* @__PURE__ */ createUpdateSchema(car
   routineSleep,
   likes,
   dislikes,
-  place,
 });
 
 /**
  * The profile fields every member sees and writers edit: the name, preferred
  * name and birthday, the medical basics, the note for helpers, the daily
- * routine, the place they live and the time zone (edited in group settings). Each is optional: what's left out keeps
- * its value, and an empty text clears it.
+ * routine and the time zone (edited in group settings). Each is optional:
+ * what's left out keeps its value, and an empty text clears it.
  * Plain zod, not a pick of `careRecipientUpdateZSchema`: the web app parses
  * with it, and drizzle-zod keeps all of zod (its locales, JSON Schema) in the
  * app's first chunks (B-872).
@@ -188,7 +181,6 @@ export const careRecipientProfileZSchema = z
     routineSleep,
     likes,
     dislikes,
-    place,
     timeZone,
   })
   .partial();
