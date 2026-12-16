@@ -186,6 +186,9 @@ export default {
         invalid: "Revisa el formulario y vuelve a intentarlo",
         notFound: "No encontramos a la persona a tu cuidado",
       },
+      careRecipientHomeService: {
+        invalid: "Revisa el formulario y vuelve a intentarlo",
+      },
       careRecipientDetailsService: {
         invalid: "Revisa el formulario y vuelve a intentarlo",
         notAllowed: "Solo los propietarios, administradores y cuidadores pueden ver o cambiar estos datos",
