@@ -1,3 +1,4 @@
+import type { MenuPress } from "~/components/ui";
 import type { EntryViewProps } from "./TimelineEntryRow";
 
 import { entries } from "@caretook/data/i18n";
@@ -7,8 +8,9 @@ import { localTimeZone } from "~/lib/core/format";
 import { useLanguage, useText } from "~/lib/i18n/useText";
 import { actionsLabel, entryLabel } from "~/lib/timeline/entryLabels";
 import { entryLinkPath } from "~/lib/timeline/timelineLinks";
+import { useState } from "react";
 import { useCopyLink } from "./CopyLinkButton";
-import { EntryActions } from "./EntryActions";
+import { EntryActions, EntryActionsStub } from "./EntryActions";
 import { AuthorCircle, AuthorFilterLink } from "./KindIcon";
 import { RowEnd } from "./RowEnd";
 
@@ -31,8 +33,28 @@ type EntryMenuProps = Pick<EntryViewProps, "entry" | "onEdit" | "cancel" | "onRe
  * `label` names it for screen readers (default "Actions for <kind> at <time>";
  * the Planner's cards say "Actions for <title>"); `onPrepare` is the
  * Planner's Prepare; `tagging`, a pass log's whole round for Manage tags.
+ *
+ * Until its first press it's the ⋯ alone (`EntryActionsStub`), looking and
+ * reading the same: a long timeline mounts none of its menus, links or tag
+ * pickers. That press mounts the menu, which opens at once.
  */
-export function EntryMenu({
+export function EntryMenu(props: EntryMenuProps) {
+  const language = useLanguage();
+  const [pressed, setPressed] = useState<MenuPress>();
+  const label = props.label ?? actionsLabel(props.entry, language);
+  if (!pressed)
+    return (
+      <div className={MENU_CLASS} data-copy-link="">
+        <EntryActionsStub label={label} hitArea={props.hitArea} onPress={setPressed} />
+      </div>
+    );
+  return <PressedEntryMenu {...props} label={label} pressed={pressed} />;
+}
+
+const MENU_CLASS = "relative z-10 flex shrink-0";
+
+/** `EntryMenu` once pressed: the menu itself, with Copy link and its "Link copied". */
+function PressedEntryMenu({
   entry,
   label,
   tagging,
@@ -42,14 +64,15 @@ export function EntryMenu({
   onRemind,
   onDelete,
   hitArea,
-}: EntryMenuProps) {
+  pressed,
+}: EntryMenuProps & { label: string; pressed: MenuPress }) {
   const language = useLanguage();
   const link = useCopyLink(entryLinkPath(entry, localTimeZone()));
   return (
-    <div className="relative z-10 flex shrink-0" data-copy-link="">
+    <div className={MENU_CLASS} data-copy-link="">
       <EntryActions
         kind={entry.kind}
-        label={label ?? actionsLabel(entry, language)}
+        label={label}
         entry={{ id: entry.id, createdBy: entry.createdBy, label: entryLabel(entry, language), ...tagging }}
         onEdit={onEdit}
         cancel={cancel}
@@ -59,7 +82,7 @@ export function EntryMenu({
         onCopyLink={link.copy}
         onDelete={onDelete}
         hitArea={hitArea}
-        deferred
+        pressed={pressed}
       />
       {link.feedback}
     </div>
