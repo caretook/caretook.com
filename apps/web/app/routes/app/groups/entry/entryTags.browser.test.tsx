@@ -77,9 +77,21 @@ describe("tags on the entry page", () => {
     const device = await openEntry("caretaker");
     await expect.poll(chips).toBe("Knee,Urgent");
     expect(tagButtons()).toEqual(["Remove tag Knee", "Remove tag Urgent", "Add tag"]);
-    expect(document.querySelector('[data-region="tags"]')?.parentElement).toBe(
-      document.querySelector('[data-region="time"]')?.parentElement,
-    );
+    // Beside the time, not under it, and flush with the line's right edge.
+    const box = (region: string) =>
+      document.querySelector<HTMLElement>(`[data-region="${region}"]`)!.getBoundingClientRect();
+    const line = document.querySelector<HTMLElement>('[data-region="time"]')!.parentElement!;
+    expect(box("tags").top).toBeLessThan(box("time").bottom);
+    expect(box("tags").left).toBeGreaterThanOrEqual(box("time").right);
+    const chipsRight = document
+      .querySelector('[data-region="tags"] [data-tag-chips]')!
+      .getBoundingClientRect().right;
+    const add = document.querySelector('[data-region="tags"] [data-quick-tag-add]')!.getBoundingClientRect();
+    const firstChip = document.querySelector('[data-region="tags"] [data-tag-chip]')!.getBoundingClientRect();
+    // Add tag at the top row's right end, the chips to its left.
+    expect(Math.round(add.right)).toBe(Math.round(line.getBoundingClientRect().right));
+    expect(add.top).toBeLessThan(firstChip.bottom);
+    expect(chipsRight).toBeLessThan(add.left);
 
     await openPicker();
     await userEvent.click(page.getByRole("checkbox", { name: "Urgent" }));

@@ -26,7 +26,7 @@ import { useLanguage, useText } from "~/lib/i18n/useText";
  * - `via`: the member's AI assistant it was added through (`ViaTag`), after the time.
  * - `repeat`: how it repeats (`EntryRepeat`: a series visit's rule, a new entry's Repeat button).
  * - `place`: where an event is (an appointment's address).
- * - `tags`: its tags (chips, every role), on the time's line at its right end (wrapping under it, still right, when it's full).
+ * - `tags`: its tags (chips, every role), beside the time, to the right edge: they wrap within what's left of the line, each row right-aligned, the first on the time's baseline.
  * - `suggestion`: an offer drawn from the entry (an event's care period).
  * - `sections`: who's on it, each under its heading (Providers, Caretakers, Needs someone).
  *
@@ -79,8 +79,10 @@ export function EntryHeader({
         )}
       </div>
       <div className="space-y-1">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <div data-region="time" className="text-muted text-sm">
+        {/* The tags beside the time, never under it: they take what's left of the line and wrap
+            within it, every row to the right edge, the first on the time's baseline. */}
+        <div className="flex items-baseline gap-x-3">
+          <div data-region="time" className="text-muted shrink-0 text-sm">
             {time}
             {via && (
               <span data-region="via" className="ml-2">
@@ -89,7 +91,7 @@ export function EntryHeader({
             )}
           </div>
           {tags && (
-            <div data-region="tags" className="ms-auto empty:hidden">
+            <div data-region="tags" className="flex min-w-0 flex-1 justify-end empty:hidden">
               {tags}
             </div>
           )}

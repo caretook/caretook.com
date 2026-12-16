@@ -227,6 +227,7 @@ export function EntryPageHeader({
               label={heading}
               createdBy={entry.createdBy}
               max={null}
+              align="end"
             />
           )
         }
