@@ -15,7 +15,7 @@ const json = (body: unknown, status: number) =>
     headers: { "content-type": "application/json", "cache-control": "no-store" },
   });
 
-export const handleDemoWaitlist = async (request: Request, env: NodeJS.ProcessEnv = process.env) => {
+const handleDemoWaitlist = async (request: Request, env: NodeJS.ProcessEnv = process.env) => {
   const secret = env.DEMO_WAITLIST_SECRET?.trim();
   if (!secret) return json({ error: "DEMO_WAITLIST_SECRET is not set" }, 503);
   if (isDemoEnv(env.APP_ENV)) return json({ error: "Not found" }, 404);
