@@ -206,7 +206,7 @@ describe("taking one off", () => {
     await expect.poll(() => rows().length).toBe(2);
   });
 
-  test("a draft's provider is listed and can be taken off, storing nothing", async () => {
+  test("a draft's provider goes and Undo brings it back, storing nothing; the save then links it", async () => {
     const device = await mount(`new?kind=event&provider=${LEE.id}`, []);
     await shows(["Dr. Sandra Lee"]);
     await userEvent.click(await found(REMOVE("Dr. Sandra Lee")));
@@ -215,6 +215,9 @@ describe("taking one off", () => {
     await undo("Dr. Sandra Lee");
     await shows(["Dr. Sandra Lee"]);
     expect(await device.queued()).toEqual([]);
+    expect(await live.current?.ensureStored()).toBe(true);
+    await expect.poll(() => linked(device)).toEqual(["clinician:Dr. Sandra Lee"]);
+    await shows(["Dr. Sandra Lee"]);
   });
 });
 
