@@ -35,7 +35,7 @@ const EVERY_KIND = [
   conditionChangeEntry({ occurredAt: minutesAgo(35), conditionId: HIP.id, conditionName: "Hip fracture" }),
 ];
 
-// The kinds the Timeline lists; slice 5 adds nutrition there and a fixture to EVERY_KIND.
+// Only the kinds the Timeline lists show a row; a kind joining TIMELINE_KINDS needs a fixture in EVERY_KIND.
 const KINDS = (Object.keys(KIND_META) as TimelineEntryKind[]).filter((kind) => isTimelineKind(kind));
 const STATUSES = ["bg-warning", "bg-error", "bg-success", "bg-info"];
 
