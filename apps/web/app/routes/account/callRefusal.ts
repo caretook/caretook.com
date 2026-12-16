@@ -11,9 +11,9 @@ import { textOf } from "~/lib/i18n/text";
 /**
  * A sign-up call that failed, kept as what happened rather than in words, so the page says it in its
  * own language where it's shown (a public page's is its address's, not the device's): a message of
- * the account pages', or the API's refusal.
+ * the account pages', or the API's refusal (an `ORPCError`).
  */
-export type CallRefusal = { said: PlainAuthMessage } | { refused: ORPCError<string, unknown> };
+export type CallRefusal = { said: PlainAuthMessage } | { refused: Error };
 
 /**
  * The call's refusal, after the caller has told offline apart (how it does depends on what the page
