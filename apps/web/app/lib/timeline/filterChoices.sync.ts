@@ -4,8 +4,10 @@ import type { Computed } from "~/lib/sync/deviceRow";
 
 import { useLiveQuery } from "~/lib/sync";
 import { FITTING_ROW, LOGGERS_OWN, TRIMMED_NAME } from "./timelineFilterQuery.sync";
+import { KINDS_SHOWN_WHEN_USED, TIMELINE_KINDS } from "./timelineFilters";
 import {
   INVOLVED_SECTION,
+  KIND_SECTION,
   LOGGED_BY_SECTION,
   nameChoiceId,
   SYMPTOM_SECTION,
@@ -13,15 +15,17 @@ import {
   VITAL_SECTION,
 } from "./timelineFilterSet";
 
-// Which filter choices would show something: per section (Logged by,
+// Which filter choices would show something: per section (Kind, Logged by,
 // Involved, Tag, vital types, symptom types), the choices with at least one
 // listed entry under the other sections' choices, so the sheet can leave out
-// the rest. Kind and When always show every choice. Option ids are the
+// the rest. Kind always offers every kind but those shown only when used
+// (`KINDS_SHOWN_WHEN_USED`); When always shows every choice. Option ids are the
 // sheet's (`timelineFilterSet`): ids in lower case, a typed name as
 // `nameChoiceId`, vital types as the spec names them.
 
 /** The sections whose choices are checked, in the sheet's order. */
 export const CHECKED_SECTIONS = [
+  KIND_SECTION,
   LOGGED_BY_SECTION,
   INVOLVED_SECTION,
   TAG_SECTION,
@@ -36,6 +40,11 @@ export type ListedFrom = (state: FilterState) => LocalQuery | null | undefined;
 /** Per checked section, the option ids with at least one entry. */
 export type AvailableChoices = Readonly<Partial<Record<CheckedSection, ReadonlySet<string>>>>;
 
+/** The kinds Kind offers with or without entries. */
+const ALWAYS_SHOWN_KINDS: readonly string[] = TIMELINE_KINDS.filter(
+  (kind) => !(KINDS_SHOWN_WHEN_USED as readonly string[]).includes(kind),
+);
+
 /** The ids of the entries `listed` holds, for `timeline_entry.id IN …`. */
 const ids = (listed: LocalQuery) => `(SELECT timeline_entry.id ${listed.sql})`;
 
@@ -43,6 +52,15 @@ const ids = (listed: LocalQuery) => `(SELECT timeline_entry.id ${listed.sql})`;
 export const sectionChoicesQuery = (section: CheckedSection, listed: LocalQuery): LocalQuery => {
   const params = [...listed.params];
   switch (section) {
+    case KIND_SECTION:
+      return {
+        sql: `SELECT value AS id FROM json_each('${JSON.stringify(ALWAYS_SHOWN_KINDS)}')
+              UNION
+              SELECT DISTINCT timeline_entry.kind FROM timeline_entry
+              WHERE timeline_entry.kind IN (${KINDS_SHOWN_WHEN_USED.map((k) => `'${k}'`).join(", ")})
+                AND timeline_entry.id IN ${ids(listed)} ORDER BY id`,
+        params,
+      };
     case LOGGED_BY_SECTION:
       return {
         sql: `SELECT DISTINCT lower(timeline_entry.created_by) AS id FROM timeline_entry
@@ -50,8 +68,8 @@ export const sectionChoicesQuery = (section: CheckedSection, listed: LocalQuery)
         params,
       };
     case INVOLVED_SECTION:
-      // A member or typed name in a role that fits the entry, or the logger of
-      // a vital or given dose with nobody in Gave or Measured (`choicesCondition`).
+      // A member or typed name in a role that fits the entry, or the logger
+      // where `LOGGERS_OWN` makes them Involved (`choicesCondition`).
       return {
         // A typed name comes back trimmed, its letter case folded by `availableFromRow`.
         sql: `SELECT CASE WHEN m.user_id IS NULL THEN 'name:' || ${TRIMMED_NAME} ELSE lower(m.user_id) END AS id

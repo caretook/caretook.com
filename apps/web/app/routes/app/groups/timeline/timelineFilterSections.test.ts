@@ -8,6 +8,7 @@ import {
   SYMPTOM_SECTION,
   WHEN_SECTION,
 } from "~/lib/timeline/timelineFilterSet";
+import { TIMELINE_KINDS } from "~/lib/timeline/timelineFilters";
 
 import {
   timelineAnyLabels,
@@ -90,5 +91,29 @@ describe("timelineFilterSections: Spanish", () => {
     );
     expect(logged?.options.map((o) => o.label)).toEqual(["Exmiembro"]);
     expect(timelineAnyLabels(spanish)[KIND_SECTION]).toBe("Todos los tipos");
+  });
+});
+
+describe("timelineFilterSections: the Nutrition kind", () => {
+  const others = TIMELINE_KINDS.filter((kind) => kind !== "nutrition");
+  /** The Kind options with Kind's choices as `filterChoices` gives them (every kind but Nutrition, plus `used`). */
+  const kindIds = (search: string, used: readonly string[]) =>
+    timelineFilterSections(data([]), readChoices(search), { [KIND_SECTION]: new Set([...others, ...used]) })
+      .find((s) => s.id === KIND_SECTION)
+      ?.options.map((o) => o.id);
+
+  it("is a Timeline kind, so the Timeline lists its entries", () => {
+    expect(TIMELINE_KINDS).toContain("nutrition");
+  });
+
+  it("shows its chip while the group has a nutrition entry, and hides it without one", () => {
+    expect(kindIds("", ["nutrition"])).toContain("nutrition");
+    expect(kindIds("", [])).toEqual(others);
+  });
+
+  it("reads ?kind=nutrition back as its chip, on, even with no entries", () => {
+    const state = readChoices("?kind=nutrition");
+    expect(state.chosen[KIND_SECTION]).toEqual(["nutrition"]);
+    expect(kindIds("?kind=nutrition", [])).toContain("nutrition");
   });
 });
