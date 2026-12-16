@@ -34,7 +34,7 @@ import { seriesVisitId } from "../domain/appointments";
 import { nextTodoId } from "../domain/appointments/todoRepeat";
 import { customRole } from "../domain/timeline";
 import { isError } from "../errors";
-import { DEMO_COPY_REGISTRY } from "./demoCopyRegistry";
+import { DEMO_COPY_REGISTRY, UUID_PATTERN } from "./demoCopyRegistry";
 import { copyFor, TEMPLATE_GROUP_IDS } from "./demoCopyService";
 
 // The demo copier on the seeded database: two copies for two people,
@@ -42,7 +42,7 @@ import { copyFor, TEMPLATE_GROUP_IDS } from "./demoCopyService";
 
 const TEMPLATES = Object.values(TEMPLATE_GROUP_IDS);
 const DEV = TEMPLATE_GROUP_IDS.bells;
-const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+const UUID = new RegExp(UUID_PATTERN, "gi");
 
 const copiedTables = Object.entries(DEMO_COPY_REGISTRY)
   .filter(([, rule]) => rule.how !== "skip")

@@ -2,6 +2,7 @@ import { profilePages } from "@caretook/data/i18n";
 import { useMemo } from "react";
 import { refusedWords, useRetryWaiting } from "~/components/documents/WaitingRow";
 import { useGroup } from "~/lib/app-shell/group";
+import { refusalWhileRetried } from "~/lib/documents/refusalWhileRetried";
 import { removeWaiting } from "~/lib/documents/removeDocument";
 import { useWaiting } from "~/lib/documents/uploadOutbox";
 import { useText } from "~/lib/i18n/useText";
@@ -19,12 +20,11 @@ export function RefusedFiles({ entryId, mayRetry }: { entryId: string; mayRetry:
   const t = useText(profilePages);
   const waiting = useWaiting(groupId, { entryId });
   const { trying, retry } = useRetryWaiting();
-  // A retry clears the refusal as it starts: its words stay until it ends.
   const refused = useMemo(
     () =>
       waiting.flatMap((entry) => {
-        const code = entry.refused ?? trying.get(entry.firstId);
-        return code ? [{ entry, code, busy: trying.has(entry.firstId) }] : [];
+        const { code, busy } = refusalWhileRetried(entry, trying);
+        return code ? [{ entry, code, busy }] : [];
       }),
     [waiting, trying],
   );
