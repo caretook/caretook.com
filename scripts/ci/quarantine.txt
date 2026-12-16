@@ -16,3 +16,4 @@ packages/auth/src/demoFirstSignIn.int.test.ts	the demo's first sign-in makes one
 packages/auth/src/demoFirstSignIn.int.test.ts	the demo's first sign-in logs a copier refusal, keeps the session, and copies at the next sign-in	B-2462
 apps/web/app/routes/app/groups/entry/entryProvidersLost.browser.test.tsx	made an Easy helper with a provider on the draft the page says it won't have any, and the title being typed saves the event	B-2509
 apps/web/app/components/ui/Toast.browser.test.tsx	the room a toast takes at the page's end at 320 px, tab bar false: scrolled to its end, the last control is wholly above the toast	B-2530
+apps/web/app/routes/app/groups/entry/entryPickersLost.browser.test.tsx	the People sheet, open as the role changes made easy_helper and back: the sheet is closed, its provider kept, focus not taken	B-2531
