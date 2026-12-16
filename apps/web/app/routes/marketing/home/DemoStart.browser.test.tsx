@@ -24,8 +24,9 @@ describe("the demo's start page", () => {
   test("asks only for an address: no acceptance box, and the button waits for one", async () => {
     await open({});
     await expect.element(email()).toBeVisible();
-    expect(document.querySelectorAll("input:not([type=hidden])")).toHaveLength(1);
-    expect(document.querySelector('[type="checkbox"]')).toBeNull();
+    const form = document.querySelector("[data-demo-start]");
+    expect(form?.querySelectorAll("input:not([type=hidden])")).toHaveLength(1);
+    expect(form?.querySelector('[type="checkbox"]')).toBeNull();
     await expect.element(submit()).toBeDisabled();
     await userEvent.fill(email(), "visitor.example@example.com");
     await expect.element(submit()).toBeEnabled();
