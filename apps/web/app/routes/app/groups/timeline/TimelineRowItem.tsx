@@ -11,7 +11,7 @@ import { canReschedule } from "~/lib/appointments/eventReschedule";
 import { asksScope } from "~/lib/appointments/seriesScope";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { canRemind } from "~/lib/calendars/remindMe";
-import { entryOpen } from "~/lib/timeline/entryOpen";
+import { entryOpen, withOpener } from "~/lib/timeline/entryOpen";
 import { FailedFiles } from "./FailedFiles";
 import { RefusedFiles } from "./RefusedFiles";
 
@@ -38,6 +38,8 @@ type RowItemProps = {
   groupId: string;
   /** The page's search, a sheet's own parameters left out (`sheetlessSearch`): its sheet links carry it. */
   search: string;
+  /** The timeline as a page link's opener (`entryOriginState`): the entry page's Back returns to it. */
+  opener: object;
   /** The list's: reschedule, cancel and a series visit's Edit. */
   canWrite: boolean;
   /** Edit and Delete on this one (`canChangeEntry`). */
@@ -99,6 +101,7 @@ function RowItem({
   entry,
   groupId,
   search,
+  opener,
   canWrite,
   mayChange,
   fileCount,
@@ -106,7 +109,7 @@ function RowItem({
   actions,
   ...shown
 }: RowItemProps) {
-  const open = entryOpen({ groupId, entry, canWrite: mayChange, search });
+  const open = withOpener(entryOpen({ groupId, entry, canWrite: mayChange, search }), opener);
   const remindable = useNowAnswer((now) => canRemind(entry, now));
   const asksScopeNow = useNowAnswer((now) => canWrite && asksScope(entry, now));
   const event = canWrite && entry.kind === "event";

@@ -46,3 +46,7 @@ export const entryOpen = ({
   if (rule === "editSheet") return { to: appUrls.editSheet(groupId, entry.id, { search }), sheet: true };
   return undefined;
 };
+
+/** A page link carrying its opener's history state (`entryOriginState`); an edit sheet's keeps its own. */
+export const withOpener = (open: EntryOpen | undefined, state: object): EntryOpen | undefined =>
+  open && !open.sheet ? { ...open, state } : open;

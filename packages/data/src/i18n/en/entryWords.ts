@@ -65,7 +65,7 @@ export const entryWords = defineNamespace("entryWords", {
     earlier: "No entries on {{day}}. Showing {{shown}}, the nearest earlier day.",
     earlierMatching: "No matching entries on {{day}}. Showing {{shown}}, the nearest earlier day.",
   },
-  origin: { provider: "Provider", todo: "Todo" },
+  origin: { provider: "Provider", todo: "Todo", timeline: "Timeline" },
   editor: {
     toolbar: "Formatting",
     bold: "Bold",
