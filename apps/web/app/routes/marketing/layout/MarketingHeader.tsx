@@ -17,7 +17,7 @@ const FADE =
   "motion-safe:transition-opacity motion-safe:duration-(--motion) motion-safe:ease-(--motion-ease)";
 
 /**
- * The marketing header: the wordmark, the header pages, Sign in and Join the waitlist (left out when
+ * The marketing header: the wordmark, the header pages, Sign in, View a demo and Join the waitlist (left out when
  * `waitlist` is false), in the page's
  * language (a page not written in it is linked at its English address; the browser's language picks the page, there is no switch). Below `md` the pages and Sign in move into a disclosure menu: a
  * button with `aria-expanded` that slides and fades open a panel under the
@@ -81,6 +81,14 @@ export function MarketingHeader({ waitlist = true }: { waitlist?: boolean }) {
           </Link>
         </nav>
         {waitlist && (
+          <a
+            href={MARKETING_LINKS.demo}
+            className="hidden rounded-2xl px-3 py-2 font-medium hover:bg-base-200 max-[900px]:px-2 md:block"
+          >
+            {words.demo}
+          </a>
+        )}
+        {waitlist && (
           <Link
             {...waitlistLink}
             onClick={(event) => {
@@ -135,6 +143,17 @@ export function MarketingHeader({ waitlist = true }: { waitlist?: boolean }) {
                 {words.signIn}
               </Link>
             </li>
+            {waitlist && (
+              <li>
+                <a
+                  href={MARKETING_LINKS.demo}
+                  onClick={close}
+                  className="block rounded-2xl px-3 py-3 font-medium hover:bg-base-200"
+                >
+                  {words.demo}
+                </a>
+              </li>
+            )}
           </ul>
         </nav>
       </Collapse>

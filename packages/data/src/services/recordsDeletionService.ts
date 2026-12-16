@@ -15,7 +15,7 @@ import { deleteTodosOf } from "./todoRecordsDeletion";
 // care periods, event series) and the change entries written with them stay.
 
 /** The kinds that go: what a member logs. The system-written ones are the shared lists' history. */
-const ENTRY_KINDS = ["note", "event", "dose", "vital", "symptom"] as const;
+const ENTRY_KINDS = ["note", "event", "dose", "vital", "symptom", "nutrition"] as const;
 
 const BATCH = 500;
 

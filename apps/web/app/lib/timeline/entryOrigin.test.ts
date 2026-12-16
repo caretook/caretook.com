@@ -8,11 +8,26 @@ const from = (url: string, idx: number | null = 2) =>
 
 describe("entryOriginFrom", () => {
   it("names a provider's page and a todo's, keeping the search and the index", () => {
-    expect(from(`${HOME}/providers/p1`)).toEqual({ from: `${HOME}/providers/p1`, idx: 2, label: "Provider" });
+    expect(from(`${HOME}/providers/p1`)).toEqual({
+      from: `${HOME}/providers/p1`,
+      idx: 2,
+      label: "Provider",
+      where: "provider",
+    });
     expect(from(`${HOME}/todos/t1?x=1`, null)).toEqual({
       from: `${HOME}/todos/t1?x=1`,
       idx: null,
       label: "Todo",
+      where: "todo",
+    });
+  });
+
+  it("names the Timeline, keeping its filters", () => {
+    expect(from(`${HOME}/timeline?kind=note&when=7d`, 4)).toEqual({
+      from: `${HOME}/timeline?kind=note&when=7d`,
+      idx: 4,
+      label: "Timeline",
+      where: "timeline",
     });
   });
 
@@ -24,7 +39,8 @@ describe("entryOriginFrom", () => {
 
   it("is null for a screen that isn't an opener, another group, or another origin", () => {
     for (const url of [
-      `${HOME}/timeline`,
+      `${HOME}/timeline/new/vital`,
+      `${HOME}/timeline/e1/edit`,
       `${HOME}/providers`,
       `${HOME}/providers/new`,
       `${HOME}/providers/import`,

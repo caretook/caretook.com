@@ -37,6 +37,7 @@ export const entries = defineNamespace("entries", {
     dose: "Show only doses",
     medicationChange: "Show only medication changes",
     conditionChange: "Show only condition changes",
+    nutrition: "Show only nutrition",
     author: "Show only {{name}}'s entries",
   },
   showingOnly: {
@@ -47,6 +48,7 @@ export const entries = defineNamespace("entries", {
     dose: "Showing only doses",
     medicationChange: "Showing only medication changes",
     conditionChange: "Showing only condition changes",
+    nutrition: "Showing only nutrition",
     author: "Showing only {{name}}'s entries",
   },
   deleted: {
@@ -57,6 +59,7 @@ export const entries = defineNamespace("entries", {
     dose: "Dose deleted",
     medicationChange: "Medication change deleted",
     conditionChange: "Condition change deleted",
+    nutrition: "Nutrition entry deleted",
     other: "Entry deleted",
   },
   copyLink: {

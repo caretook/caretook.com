@@ -42,6 +42,7 @@ import { emptyTimelineText } from "~/lib/timeline/entryLabels";
 import { sinceHeading } from "~/lib/timeline/entrySince";
 import { searchAnnouncement, searchEndText, searchStateText } from "./timelineSearch";
 import { sheetlessSearch } from "~/lib/timeline/urls";
+import { listOpenerState } from "~/lib/timeline/entryOrigin";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { BackToToday } from "./BackToToday";
 import { DayHeader } from "./DayHeader";
@@ -59,6 +60,7 @@ import { dayKeyIn, shortDayLabel, withMarkers } from "~/lib/timeline/timelineDay
 import { QuickAddPrefetch } from "./QuickAddMenu";
 import { usePassLogRemoval } from "./usePassLogRemoval";
 import { useJumpLanding } from "./useJumpLanding";
+import { useReturnAnchor } from "./useReturnAnchor";
 import { useGroupRecordTags } from "~/components/tags";
 
 // The entries' column (1024 px from `lg`), shared with the quick-add bar and the filter chips.
@@ -187,6 +189,14 @@ export function TimelineEntryList({
   const { search: located } = useLocation();
   // What rows' sheet links carry: the same string while a sheet opens and closes over the list.
   const search = sheetlessSearch(located);
+  // The rows' page links carry the timeline, with its filters, as their opener, so the entry page's Back
+  // steps back to it. One object while the filters stay (the rows don't render again for it); its history
+  // index is kept at this one's, so a tap carries the index current then.
+  const opener = useMemo(() => listOpenerState(appUrls.timeline(groupId, search)), [groupId, search]);
+  useLayoutEffect(() => {
+    const idx: unknown = (window.history.state as { idx?: unknown } | null)?.idx;
+    opener.setIdx(typeof idx === "number" ? idx : null);
+  });
   const t = useText(timeline);
   const language = useLanguage();
   const words = useWords();
@@ -329,6 +339,8 @@ export function TimelineEntryList({
   }, [filterKey]);
   // A jump lands on its day (only a jump: sheets and Back keep the scroll).
   const landed = useJumpLanding(list, !!data.jump, data.returning);
+  // Back puts the row that was at the screen's top there again, as the rows above it settle.
+  useReturnAnchor(list, { userId: group.userId, groupId, returning: data.returning });
 
   // The symptom-type filter's names, for the empty list ("No pain or nausea …"), with a way back to every symptom.
   const symptomTypes = useSymptomFilterTypes(groupId);
@@ -365,6 +377,7 @@ export function TimelineEntryList({
       units={units}
       groupId={groupId}
       search={search}
+      opener={opener.state}
       canWrite={canWrite}
       mayChange={mayChange(entry.createdBy)}
       authorName={data.nameOf(entry.createdBy)}

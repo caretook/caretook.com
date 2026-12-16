@@ -3,7 +3,7 @@ import type { RoleNames } from "./rolesSql";
 import { readFileSync } from "node:fs";
 import { sql } from "drizzle-orm";
 import { dbMayFail, getDb, withOwnClient } from "../client";
-import { DEFAULT_ROLE_NAMES, rolesSql } from "./rolesSql";
+import { DEFAULT_ROLE_NAMES, roleNamesFor, rolesSql } from "./rolesSql";
 import { schemaTables } from "./schemaTables";
 
 // `pnpm db:roles`: apply `rolesSql` in one transaction, with
@@ -91,13 +91,16 @@ export const rolesSummary = async (names: RoleNames = DEFAULT_ROLE_NAMES): Promi
   return { roles, publication };
 };
 
-/** Apply the roles SQL for the current sync config and schema, then summarize. */
+/**
+ * Apply the roles SQL for the current sync config and schema, then summarize.
+ * The names default to the environment's (`APP_ENV`, `roleNamesFor`).
+ */
 export const applyRoles = (opts: { names?: RoleNames; syncConfig?: string } = {}) =>
   dbMayFail(async () => {
     const generated = rolesSql({
       syncConfig: opts.syncConfig ?? readSyncConfig(),
       tables: schemaTables(),
-      names: opts.names,
+      names: opts.names ?? roleNamesFor(process.env.APP_ENV),
     });
     await withOwnClient(async (db, client) => {
       // What the SQL warns about (a setting only the owner can make), in the deploy's log.

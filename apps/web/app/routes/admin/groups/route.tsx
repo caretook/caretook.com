@@ -76,7 +76,9 @@ export default function Groups({ loaderData }: Route.ComponentProps) {
                 <Link to={adminUrls.group(g.id)} className={`${LINK} font-medium`}>
                   {g.name}
                 </Link>
-                <span className="text-muted text-xs">Created {dayText(g.createdAt)}</span>
+                <span className="text-muted text-xs">
+                  Created {dayText(g.createdAt)} · Last activity {dayText(g.lastActivityAt)}
+                </span>
               </div>
               <p>
                 For {recipientLabel(g)} · {countText(g.memberCount, "member", "members")}

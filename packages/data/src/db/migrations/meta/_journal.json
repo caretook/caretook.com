@@ -631,6 +631,13 @@
       "when": 1797431952686,
       "tag": "0089_recipient_place",
       "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1797436156964,
+      "tag": "0090_nutrition_kind",
+      "breakpoints": true
     }
   ]
 }

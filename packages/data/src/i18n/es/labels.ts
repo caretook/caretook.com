@@ -159,6 +159,7 @@ export default {
       dose: "Dosis",
       medicationChange: "Cambio de medicamento",
       conditionChange: "Cambio de afección",
+      nutrition: "Nutrición",
     },
     entryKinds: {
       note: "Notas",
@@ -168,6 +169,7 @@ export default {
       dose: "Dosis",
       medicationChange: "Cambios de medicamentos",
       conditionChange: "Cambios de afecciones",
+      nutrition: "Nutrición",
     },
     quickEntryKind: {
       vital: "Signo vital",
