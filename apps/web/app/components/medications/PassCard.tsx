@@ -45,6 +45,7 @@ export function PassCard({
   nameOf,
   onMark,
   defaultExpanded = false,
+  underTime = false,
 }: {
   pass: DuePass;
   groupId: string;
@@ -54,6 +55,8 @@ export function PassCard({
   nameOf: (userId: string) => string;
   onMark: (slot: DoseSlot, status: MarkStatus, passLogId: string) => void;
   defaultExpanded?: boolean;
+  /** Under a time header (Schedule's Today): the header says the time, so the card's title doesn't, one level down. */
+  underTime?: boolean;
 }) {
   const t = useText(medications);
   const words = useWords();
@@ -65,6 +68,7 @@ export function PassCard({
   const listId = useId();
   const title = passTitle(pass);
   const logged = passLoggedText(pass, nameOf, words);
+  const Heading = underTime ? "h4" : "h3";
 
   return (
     <section
@@ -76,10 +80,15 @@ export function PassCard({
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
         <div className="min-w-0 flex-1">
-          <h3 className={TITLE_SECTION}>
-            <span data-pass-name>{title}</span>{" "}
-            <time className="text-muted font-normal tabular-nums">{clockText(pass.time, words)}</time>
-          </h3>
+          <Heading className={TITLE_SECTION}>
+            <span data-pass-name>{title}</span>
+            {!underTime && (
+              <>
+                {" "}
+                <time className="text-muted font-normal tabular-nums">{clockText(pass.time, words)}</time>
+              </>
+            )}
+          </Heading>
           <p className="text-muted text-sm" data-pass-summary>
             {logged ??
               listWords(

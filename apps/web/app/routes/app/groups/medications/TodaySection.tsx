@@ -22,27 +22,30 @@ import {
 
 const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-/** Today in order: each named pass on its own, and times of their own grouped by time, as before. */
-type Block = { type: "pass"; pass: DuePass } | { type: "time"; time: string; slots: DoseSlot[] };
+/**
+ * Today in order, one time display (B-2494): each time once, as a header,
+ * then what is due then: its named passes (cards) and the medications at a
+ * time of their own (rows).
+ */
+type Block = { at: string; time: string; passes: DuePass[]; slots: DoseSlot[] };
 const blocksOf = (passes: readonly DuePass[]): Block[] => {
   const blocks: Block[] = [];
   for (const pass of passes) {
-    if (isNamedPass(pass)) {
-      blocks.push({ type: "pass", pass });
-      continue;
-    }
-    const last = blocks.at(-1);
-    if (last?.type === "time" && last.time === pass.time) last.slots.push(...pass.slots);
-    else blocks.push({ type: "time", time: pass.time, slots: [...pass.slots] });
+    let block = blocks.at(-1);
+    if (block?.time !== pass.time)
+      blocks.push((block = { at: pass.at, time: pass.time, passes: [], slots: [] }));
+    if (isNamedPass(pass)) block.passes.push(pass);
+    else block.slots.push(...pass.slots);
   }
   return blocks;
 };
 
 /**
  * Today, at the top of the medication list, by pass (in the recipient's
- * zone): each pass with its state, who logged what, Given all for writers
- * and an expand with each medication; times of their own as
- * before, each medication with its state; under As needed, each as-needed
+ * zone), one time header for each time, then what is due then: each named
+ * pass as a card (its name, state, who logged what, Given all for writers
+ * and an expand with each medication) and each medication at a time of its
+ * own as a row with its state; under As needed, each as-needed
  * Med time as one group (`AsNeededPassGroup`, in the passes' order), then the
  * as-needed medications in none, each with today's count; and yesterday's missed doses on one line. Viewers see it
  * all without logging controls. Hidden when there's nothing scheduled or as
@@ -86,27 +89,29 @@ export function TodaySection({
           {zoneNote && <p className="text-muted text-sm">{zoneNote}</p>}
         </div>
 
-        {blocks.map((block) =>
-          block.type === "pass" ? (
-            <PassCard
-              key={block.pass.key}
-              pass={block.pass}
-              groupId={groupId}
-              timeZone={due.timeZone}
-              canWrite={canWrite}
-              nameOf={nameOf}
-              onMark={(slot, status, passLogId) => setMarking({ slot, status, passLogId })}
-            />
-          ) : (
-            <section
-              key={`time-${block.time}`}
-              aria-labelledby={`today-${block.time}`}
-              className="space-y-1"
-              data-slot-time={block.time}
-            >
-              <h3 id={`today-${block.time}`} className={`${TITLE_SUB} text-muted`}>
-                {clockText(block.time, words)}
-              </h3>
+        {blocks.map((block) => (
+          <section
+            key={block.at}
+            aria-labelledby={`today-${block.time}`}
+            className="space-y-1"
+            data-slot-time={block.time}
+          >
+            <h3 id={`today-${block.time}`} className={`${TITLE_SUB} text-muted`}>
+              {clockText(block.time, words)}
+            </h3>
+            {block.passes.map((pass) => (
+              <PassCard
+                key={pass.key}
+                pass={pass}
+                groupId={groupId}
+                timeZone={due.timeZone}
+                canWrite={canWrite}
+                nameOf={nameOf}
+                underTime
+                onMark={(slot, status, passLogId) => setMarking({ slot, status, passLogId })}
+              />
+            ))}
+            {block.slots.length > 0 && (
               <List>
                 {block.slots.map((slot) => (
                   <DoseSlotRow
@@ -120,9 +125,9 @@ export function TodaySection({
                   />
                 ))}
               </List>
-            </section>
-          ),
-        )}
+            )}
+          </section>
+        ))}
 
         {due.asNeeded.length > 0 && (
           <section aria-labelledby="today-as-needed" className="space-y-2">

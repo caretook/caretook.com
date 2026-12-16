@@ -456,7 +456,11 @@ describe("passes", () => {
     const shown = clockText(R1, activeWords());
     expect(shown).not.toBe(R1);
     expect(card(ROUNDS.id)?.getAttribute("aria-label")).toContain(shown);
-    expect(card(ROUNDS.id)?.querySelector("time")?.textContent).toBe(shown);
+    // One time display (B-2494): the time header above the card says the time, the card's title doesn't.
+    const block = card(ROUNDS.id)?.closest<HTMLElement>("[data-slot-time]");
+    expect(block?.dataset.slotTime).toBe(R1);
+    expect(block?.querySelector("h3")?.textContent).toBe(shown);
+    expect(card(ROUNDS.id)?.querySelector("h4")?.textContent).toBe("Rounds");
     expect(card(ROUNDS.id)?.querySelector("[data-pass-name]")?.textContent).toBe("Rounds");
     expect(card(ROUNDS.id)?.querySelector("[data-pass-badge]")?.textContent).toBe(
       passStateText({ state: "due", partly: false, open: [] }),
@@ -465,6 +469,24 @@ describe("passes", () => {
     await expand(ROUNDS.id);
     expect(slot(XA.id, R1, card(ROUNDS.id))?.textContent).toContain("2 tablets");
     expect(slot(YB.id, R1, card(ROUNDS.id))?.textContent).not.toContain("2 tablets");
+  });
+
+  test("a pass and a medication at a time of its own at the same time share one time header (B-2494)", async () => {
+    const OWN = fx.medication({
+      name: "Vb",
+      dose: "1 tablet",
+      schedule: { type: "scheduled", slots: [{ time: R1 }] },
+    });
+    await open([...passWorld, OWN]);
+    await expect.poll(() => card(ROUNDS.id)).toBeTruthy();
+    const blocks = [...(TODAY()?.querySelectorAll<HTMLElement>(`[data-slot-time="${R1}"]`) ?? [])];
+    expect(blocks).toHaveLength(1);
+    const block = await found(() => blocks[0]);
+    expect(block.querySelectorAll("h3")).toHaveLength(1);
+    expect(block.contains(card(ROUNDS.id))).toBe(true);
+    expect(block.contains(slot(OWN.id, R1))).toBe(true);
+    // Every pass sits under its time's header too.
+    expect(card(ROUND_2.id)?.closest<HTMLElement>("[data-slot-time]")?.dataset.slotTime).toBe(clockAt(-4));
   });
 
   test("a pass slot's Given logs the dose with its pass and amount; once the pass moves, that dose still answers its slot", async () => {
