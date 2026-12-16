@@ -48,6 +48,16 @@ export const PROFILES_PERMISSIONS = {
     delete: SYSTEM_ONLY_ENTRY,
   },
 
+  // The home's street address and ZIP: writers only, as the details are.
+  careRecipientHomeAddressSchema: {
+    groupField: "groupId",
+    read: groupEntry(WRITERS),
+    list: groupEntry(WRITERS),
+    create: groupEntry(WRITERS),
+    update: { ...groupEntry(WRITERS), fields: { groupId: SYSTEM_ONLY, homeId: SYSTEM_ONLY } },
+    delete: SYSTEM_ONLY_ENTRY,
+  },
+
   // A member's own contact details: theirs alone (staff included), never
   // replicated. Groups see only what's shared, through member_contact_share.
   userContactSchema: {

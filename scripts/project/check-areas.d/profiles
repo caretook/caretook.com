@@ -12,6 +12,7 @@ apps/web/app/lib/profiles/recipientDetails.sync.ts app-shell
 packages/data/src/db/schema/profiles/careRecipientDetails.ts roundtrip app-shell
 packages/data/src/db/schema/profiles/careRecipient.ts roundtrip
 packages/data/src/db/schema/profiles/careRecipientHome.ts roundtrip
+packages/data/src/db/schema/profiles/careRecipientHomeAddress.ts roundtrip app-shell
 packages/data/src/domain/profiles/profileVisibility.ts app-shell
 # Your contact details, what each member shares and your own choices
 # (profiles slice 4) are component tests (settings/contact/contact and
