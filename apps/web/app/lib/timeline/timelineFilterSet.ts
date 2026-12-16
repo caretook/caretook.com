@@ -162,8 +162,9 @@ const clean = (state: FilterState): FilterState => {
 };
 
 /** The timeline's choices in a search string (`location.search`, with or without the `?`). */
-export const readChoices = (search: string): FilterState => {
-  const params = new URLSearchParams(search);
+export const readChoices = (search: string): FilterState => readParams(new URLSearchParams(search));
+
+const readParams = (params: URLSearchParams): FilterState => {
   const all = (key: string) => params.getAll(key);
   const when = params.get(WHEN_PARAM);
   const period = params.get(PERIOD_PARAM);
@@ -193,12 +194,22 @@ export const readChoices = (search: string): FilterState => {
  * included). Kinds and vital types in their lists' order, ids in the
  * state's. Empty when nothing is left.
  */
-export const writeChoices = (search: string, state: FilterState) => {
+export const writeChoices = (search: string, state: FilterState) =>
+  writeKept(keptParams(new URLSearchParams(search)), state);
+
+/** What a write keeps from a search: its `?q=` values, and every parameter the choices don't own, in order. */
+type Kept = { q: string[]; rest: [string, string][] };
+
+const OWNED = new Set<string>([...CHOICE_PARAMS, QUERY_PARAM]);
+
+const keptParams = (params: URLSearchParams): Kept => ({
+  q: params.getAll(QUERY_PARAM),
+  rest: [...params].filter(([key]) => !OWNED.has(key)),
+});
+
+const writeKept = ({ q, rest }: Kept, state: FilterState) => {
   const { chosen, range } = clean(state);
   const ids = (section: string) => chosen[section] ?? [];
-  const params = new URLSearchParams(search);
-  const q = params.getAll(QUERY_PARAM);
-  for (const key of [...CHOICE_PARAMS, QUERY_PARAM]) params.delete(key);
   const out = new URLSearchParams();
   const put = (key: string, values: readonly string[]) => values.forEach((v) => out.append(key, v));
   put(KIND_PARAM, ids(KIND_SECTION));
@@ -216,7 +227,7 @@ export const writeChoices = (search: string, state: FilterState) => {
     ids(INVOLVED_SECTION).flatMap((id) => involvedParam(id) ?? []),
   );
   put(TAG_PARAM, ids(TAG_SECTION));
-  for (const [key, value] of params) out.append(key, value);
+  for (const [key, value] of rest) out.append(key, value);
   const text = out.toString();
   return text ? `?${text}` : "";
 };
@@ -275,6 +286,41 @@ export const showOnlyChoice = (search: string, sectionId: string, optionId: stri
     search,
     showOnly(ruleSections(state, { sectionId, optionId }), state, sectionId, optionId),
   );
+};
+
+/**
+ * A row's show-only link (`showOnlyChoice`), or `search` itself when that
+ * already shows (however its parameters are ordered). The page's search is
+ * read once and each choice's link made once, for as long as the search
+ * stays the same; another search starts again.
+ */
+export const showOnlyLinks = () => {
+  let last: { search: string; link: (sectionId: string, optionId: string) => string } | null = null;
+  return (search: string, sectionId: string, optionId: string) => {
+    if (last?.search !== search) last = { search, link: linksFor(search) };
+    return last.link(sectionId, optionId);
+  };
+};
+
+const linksFor = (search: string) => {
+  const params = new URLSearchParams(search);
+  const state = readParams(params);
+  const kept = keptParams(params);
+  const shown = writeKept(kept, state);
+  const made = new Map<string, string>();
+  return (sectionId: string, optionId: string) => {
+    const key = `${sectionId}\n${optionId}`;
+    let link = made.get(key);
+    if (link === undefined) {
+      const next = writeKept(
+        kept,
+        showOnly(ruleSections(state, { sectionId, optionId }), state, sectionId, optionId),
+      );
+      link = next === shown ? search : next;
+      made.set(key, link);
+    }
+    return link;
+  };
 };
 
 /** Clear one section (a kind's types with Kind), or every choice with no section; the search and the rest stay. */
