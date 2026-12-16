@@ -162,7 +162,7 @@ export const seed = async (options: SampleDocumentOptions = {}) => {
       const audience = defaultAudienceFor(kind, group, owner ? roleOf.get(owner) : null);
       if (!audience) throw skipped("its adder may give it no audience");
 
-      let bytes: Uint8Array;
+      let bytes: Uint8Array<ArrayBuffer>;
       try {
         const response = await fetchFile(sample.url);
         if (!response.ok) throw skipped(`not fetched (HTTP ${response.status})`);
