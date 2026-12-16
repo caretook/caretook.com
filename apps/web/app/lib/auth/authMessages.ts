@@ -2,6 +2,7 @@
 // address is the same whether or not it has an account (so a stranger can't
 // use these pages to find out who uses Caretook). Pure; unit-tested.
 
+import type { Language } from "@caretook/data/language";
 import type { TwoFactorEnd } from "./accountUrls";
 
 import { auth } from "@caretook/data/i18n";
@@ -22,6 +23,13 @@ export type PlainAuthMessage = Exclude<
 const said = (key: PlainAuthMessage) => textOf(auth)(`messages.${key}`);
 const saidTo = (key: Exclude<AuthMessage, PlainAuthMessage>, email: string) =>
   textOf(auth)(`messages.${key}`, { email });
+
+/**
+ * A message in `language`, whatever the language in use: for a page whose words follow its address
+ * (`/es`), read where it's shown. Its text must be here (`pageText`), else it's English.
+ */
+export const authMessageIn = (key: PlainAuthMessage, language: Language) =>
+  textOf(auth)(`messages.${key}`, { lng: language });
 
 export const authMessages = {
   get wrongPassword() {

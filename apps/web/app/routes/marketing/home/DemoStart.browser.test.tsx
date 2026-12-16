@@ -5,19 +5,36 @@ import { renderWithDevice } from "../../../../test/device";
 import { labelled } from "../../../../test/required";
 import { ERRORS } from "@caretook/data/errors";
 import { authMessages } from "~/lib/auth/authMessages";
+import spanish from "../../../../../../packages/data/src/i18n/es/auth";
 import { homeContent } from "./content";
+import { homeContentEs } from "./content.es";
 import { DemoStart, demoStartAction } from "./DemoStart";
 
 // The demo build's start page: one email field in the account card, one `demo.start` call, then "check
 // your inbox" naming the address. The server's side (the account, the emailed link) is demo.int.test.ts's.
 
-const open = (api: Record<string, (input: unknown) => unknown>) =>
+const open = (api: Record<string, (input: unknown) => unknown>, path: "/" | "/es" = "/") =>
   renderWithDevice({
-    route: { path: "/", module: { default: DemoStart, clientAction: demoStartAction } },
-    url: "/",
+    route: {
+      path,
+      // A translated page's route id starts with its language, as routes/marketing/routes.ts names them.
+      id: path === "/es" ? "es/home" : "home",
+      module: { default: DemoStart, clientAction: demoStartAction },
+    },
+    url: path,
     role: null,
     api,
   });
+
+/** The rate limit's answer, as oRPC sends it. */
+const tooManyTries = () =>
+  Response.json(
+    {
+      json: { defined: false, code: "TOO_MANY_REQUESTS", status: 429, message: "Too many requests" },
+      meta: [],
+    },
+    { status: 429 },
+  );
 
 const email = () => page.getByLabelText(labelled("Email"));
 const submit = () => page.getByRole("button", { name: "Email me a link" });
@@ -33,7 +50,7 @@ describe("the demo's start page", () => {
     await expect.element(submit()).toBeEnabled();
   });
 
-  test("one submit, even a double tap, calls demo.start once and says to check the inbox", async () => {
+  test("one submit, even a double tap, calls demo.start once in the page's language and says to check the inbox", async () => {
     const calls = apiCalls();
     await open(calls.record({ "demo.start": () => ({ email: "visitor.example@example.com" }) }));
     await userEvent.fill(email(), "Visitor.Example@example.com");
@@ -42,7 +59,7 @@ describe("the demo's start page", () => {
     await expect
       .element(page.getByRole("status"))
       .toHaveTextContent(homeContent.demoStart.sent("visitor.example@example.com"));
-    expect(calls.of("demo.start")).toEqual([{ email: "Visitor.Example@example.com" }]);
+    expect(calls.of("demo.start")).toEqual([{ email: "Visitor.Example@example.com", language: "en" }]);
   });
 
   test("an error from the call shows the join page's error, and the form stays", async () => {
@@ -55,10 +72,26 @@ describe("the demo's start page", () => {
     await expect.element(email()).toBeVisible();
   });
 
-  test("offline, it says it couldn't reach Caretook", async () => {
-    await open({});
-    await userEvent.fill(email(), "visitor.example@example.com");
-    await userEvent.click(submit());
-    await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.offline);
-  });
+  // The device stays in English: the error words follow the page's address, as its other words do.
+  test.for([
+    ["/", homeContent.demoStart, authMessages.tooManyTries, authMessages.offline],
+    ["/es", homeContentEs.demoStart, spanish.text.messages.tooManyTries, spanish.text.messages.offline],
+  ] as const)(
+    "on %s, too many tries and offline are said in the page's language",
+    async ([path, words, tooMany, offline]) => {
+      let refuse = true;
+      const answer = () => {
+        if (!refuse) throw new TypeError("Failed to fetch");
+        return tooManyTries();
+      };
+      await open({ "demo.start": answer }, path);
+      await userEvent.fill(page.getByLabelText(labelled(words.email)), "visitor.example@example.com");
+      const send = page.getByRole("button", { name: words.submit });
+      await userEvent.click(send);
+      await expect.element(page.getByRole("alert")).toHaveTextContent(tooMany);
+      refuse = false;
+      await userEvent.click(send);
+      await expect.element(page.getByRole("alert")).toHaveTextContent(offline);
+    },
+  );
 });
