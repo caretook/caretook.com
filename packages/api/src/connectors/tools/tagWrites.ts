@@ -19,6 +19,7 @@ import {
   timelineEntryModel,
   todoService,
 } from "@caretook/data";
+import { entryKind } from "@caretook/data/labels/timeline";
 import { z } from "zod";
 import { entryPath, linkTo, medicationPath, providerPath, todoPath } from "../links";
 import { defineTool, WRITE_ANNOTATIONS } from "../registry";
@@ -53,17 +54,6 @@ const recordInput = {
 const tagNames = (what: string) => z.array(tagNameZSchema).min(1).max(TAGS_MAX).describe(what);
 
 /** A record's title, for the answer. */
-const ENTRY_TITLES: Record<string, string> = {
-  note: "Note",
-  symptom: "Symptom",
-  event: "Event",
-  vital: "Vitals",
-  dose: "Dose",
-  medicationChange: "Medication change",
-  conditionChange: "Condition change",
-  nutrition: "Nutrition",
-};
-
 type Found = { title: string; createdBy: string | null; url: string };
 
 /** The record as the member sees it, live and in the grant's group, or the refusal. */
@@ -80,9 +70,7 @@ const findRecord = async (ctx: ToolContext, target: TagTarget, recordId: string)
           groupId: e.groupId,
           createdBy: e.createdBy,
           title:
-            e.title?.trim() ||
-            (isSymptomDetails(e.details) ? e.details.name : null) ||
-            (ENTRY_TITLES[e.kind] ?? e.kind),
+            e.title?.trim() || (isSymptomDetails(e.details) ? e.details.name : null) || entryKind[e.kind],
           url: url(entryPath(ctx.groupId, e)),
         };
       break;
