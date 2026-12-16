@@ -154,4 +154,12 @@ export const CARE_GROUPS_ERRORS = {
     message: "You've started as many care groups as the free plan allows. Contact us if you need more.",
     statusCode: 409,
   },
+  "demoCopyService:unlisted": {
+    message: "A table with group data isn't in the demo copier's registry",
+    statusCode: 500,
+  },
+  "demoCopyService:noTemplate": {
+    message: "The demo's template groups aren't seeded",
+    statusCode: 500,
+  },
 } as const;

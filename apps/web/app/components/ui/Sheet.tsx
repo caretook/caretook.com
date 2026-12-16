@@ -60,10 +60,11 @@ function FocusedDialog(props: ComponentProps<typeof Dialog>) {
 
 // The mask: a dark tint of primary over a light blur (`--sheet-scrim`, app.css).
 const OVERLAY = "fixed inset-0 z-50 flex justify-center bg-(--sheet-scrim) backdrop-blur-sm";
-const FULL_OVERLAY = `${OVERLAY} items-stretch sm:items-center sm:p-4`;
+// Below `sm` the full sheet starts at the top of the visible area (`--sheet-top`), not the layout's.
+const FULL_OVERLAY = `${OVERLAY} items-stretch pt-(--sheet-top) sm:items-center sm:p-4`;
 const CENTER_OVERLAY = `${OVERLAY} items-center pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))]`;
 const FULL_PANEL =
-  "bg-base-100 sm:rounded-box h-dvh w-full overflow-y-auto overscroll-contain pt-[max(0.75rem,env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] shadow-xl sm:h-auto sm:max-h-[92dvh] sm:max-w-lg sm:px-11 sm:pt-0 sm:pb-11";
+  "bg-base-100 sm:rounded-box h-[calc(100dvh-var(--sheet-top))] w-full overflow-y-auto overscroll-contain pt-[max(0.75rem,env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] shadow-xl sm:h-auto sm:max-h-[92dvh] sm:max-w-lg sm:px-11 sm:pt-0 sm:pb-11";
 // A card's title and Close sit in its top padding: the padding is 44px on
 // every side (`p-11`), the title row fills the top band, and Close (32px, its
 // hit area 44px) is centred in the top-right corner's 44px square, so the
@@ -82,7 +83,8 @@ const CENTER_PANEL =
 
 /**
  * `placement="full"` (the default): the full screen on phones (below `sm`: the whole viewport, no gap above for
- * the header, the safe-area insets kept, its own scroll), a centered dialog on
+ * the header, the safe-area insets kept, its own scroll, its top the visible area's:
+ * `useViewportInsets`), a centered dialog on
  * wider screens, named by its
  * `title` (React Aria: focus moves in and is trapped, Escape, a tap outside
  * and Close close it, and focus returns to the opener). Its overlay is
@@ -217,6 +219,11 @@ export function Sheet({
       // `visible.top` inside the layout viewport in iOS's installed app) and the
       // top safe-area inset, above the keyboard. Padding only by the keyboard
       // let the installed app's scroll carry the card's top under the status bar.
+      // A full one, below `sm`, starts `visible.top` down too: laid out from the
+      // layout's top, with the visible area scrolled down inside it (the
+      // installed app on iOS, after the keyboard or with it up as Jot's Edit
+      // opens a sheet), its title and first fields opened above the screen, as
+      // if scrolled down. Its bottom stays the layout's, so a keyboard is as before.
       style={
         center
           ? ({
@@ -224,7 +231,7 @@ export function Sheet({
               paddingTop: `calc(max(1rem, env(safe-area-inset-top)) + ${visible.top}px)`,
               paddingBottom: `calc(max(1rem, env(safe-area-inset-bottom)) + ${visible.bottom}px)`,
             } as CSSProperties)
-          : undefined
+          : ({ "--sheet-top": `${visible.top}px` } as CSSProperties)
       }
     >
       {hold && <NavigationHold {...hold} />}
