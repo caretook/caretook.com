@@ -16,9 +16,14 @@ const lockWaiters = async () => {
 /**
  * The interleaving: `first` runs in a transaction held open; `second` starts
  * on another connection then, and once it waits on a lock, the first
- * commits and the second finishes after it.
+ * commits and the second finishes after it. `then`, when given, runs in the
+ * first's transaction while the second waits, before that commit.
  */
-export const racing = async <A, B>(first: (tx: Tx) => Promise<A>, second: () => Promise<B>) => {
+export const racing = async <A, B>(
+  first: (tx: Tx) => Promise<A>,
+  second: () => Promise<B>,
+  then?: (tx: Tx) => Promise<unknown>,
+) => {
   let release = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
   let ran = () => {};
@@ -26,7 +31,9 @@ export const racing = async <A, B>(first: (tx: Tx) => Promise<A>, second: () => 
   const committed = withTransaction(async (tx) => {
     const res = await first(tx);
     ran();
-    if (!isError(res)) await held;
+    if (isError(res)) return res;
+    await held;
+    await then?.(tx);
     return res;
   });
   try {
