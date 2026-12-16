@@ -7,7 +7,7 @@ import { providerService, recipientConditionService, timelineEntryService } from
 // Who diagnosed a condition and who manages it: both
 // must be live providers in the condition's group (another group's is
 // `unauthorized`, a deleted one refused), manager links replay, viewers are
-// refused, and every save is one change entry with the providers by name,
+// refused, a lab can't be newly chosen, and every save is one change entry with the providers by name,
 // however many links it makes. Every test builds its own group and users.
 
 const codeOf = (res: unknown) => (isError(res) ? res.code : "ok");
@@ -272,5 +272,89 @@ describe("recipientConditionService: managed by", () => {
     );
     ok(await providerService.remove(owner.ctx, lee.id));
     expect(await managers()).toEqual([lee.id]);
+  });
+});
+
+describe("recipientConditionService: a lab can't diagnose or manage a condition", () => {
+  const LAB = "recipientConditionService:labProvider";
+
+  it("refuses one newly set, on its field, and writes nothing", async () => {
+    const { owner, caretaker, viewer, group, lee, condition, changes, managers } = await setup();
+    const lab = ok(
+      await providerService.create(owner.ctx, { groupId: group.id, type: "lab", name: "Example Lab" }),
+    )!;
+    const issueOn = (path: string) => ({ code: LAB, meta: { issues: [{ path }] } });
+    const ids = { groupId: group.id, conditionId: condition.id };
+
+    expect(
+      await recipientConditionService.create(caretaker.ctx, {
+        groupId: group.id,
+        name: "Gout",
+        diagnosedById: lab.id,
+      }),
+    ).toMatchObject(issueOn("diagnosedById"));
+    expect(
+      await recipientConditionService.update(caretaker.ctx, condition.id, {
+        note: "Rate-controlled",
+        diagnosedById: lab.id,
+      }),
+    ).toMatchObject(issueOn("diagnosedById"));
+    expect(
+      await recipientConditionService.linkManager(caretaker.ctx, { ...ids, providerId: lab.id }),
+    ).toMatchObject(issueOn("managedBy"));
+    expect(
+      await recipientConditionService.setManagers(caretaker.ctx, {
+        conditionId: condition.id,
+        providerIds: [lee.id, lab.id],
+      }),
+    ).toMatchObject(issueOn("managedBy"));
+
+    const stored = ok(await recipientConditionService.list(viewer.ctx, { groupId: group.id })).data;
+    expect(stored).toMatchObject([{ id: condition.id, note: null, diagnosedById: null }]);
+    expect(await managers()).toEqual([]);
+    expect((await changes()).map((e) => e.id)).toEqual([conditionChangeId(condition.id, at(0))]);
+  });
+
+  it("keeps one that became a lab since: edits save, setManagers may keep it, its link replays", async () => {
+    const { owner, caretaker, group, lee, moss, condition, managers } = await setup();
+    const input = { groupId: group.id, conditionId: condition.id, providerId: lee.id };
+    ok(await recipientConditionService.update(caretaker.ctx, condition.id, { diagnosedById: lee.id }));
+    const link = ok(await recipientConditionService.linkManager(caretaker.ctx, input))!;
+    ok(await providerService.update(owner.ctx, lee.id, { type: "lab" }));
+
+    const edited = ok(
+      await recipientConditionService.update(caretaker.ctx, condition.id, {
+        note: "Rate-controlled",
+        diagnosedById: lee.id,
+      }),
+    )!;
+    expect(edited).toMatchObject({ note: "Rate-controlled", diagnosedById: lee.id });
+    expect(ok(await recipientConditionService.linkManager(caretaker.ctx, input))?.id).toBe(link.id);
+    ok(
+      await recipientConditionService.setManagers(caretaker.ctx, {
+        conditionId: condition.id,
+        providerIds: [lee.id, moss.id],
+      }),
+    );
+    expect((await managers()).sort()).toEqual([lee.id, moss.id].sort());
+  });
+
+  it("still accepts a pharmacy", async () => {
+    const { owner, caretaker, group, condition, managers } = await setup();
+    const pharmacy = ok(
+      await providerService.create(owner.ctx, {
+        groupId: group.id,
+        type: "pharmacy",
+        name: "Example Pharmacy",
+      }),
+    )!;
+    ok(await recipientConditionService.update(caretaker.ctx, condition.id, { diagnosedById: pharmacy.id }));
+    ok(
+      await recipientConditionService.setManagers(caretaker.ctx, {
+        conditionId: condition.id,
+        providerIds: [pharmacy.id],
+      }),
+    );
+    expect(await managers()).toEqual([pharmacy.id]);
   });
 });

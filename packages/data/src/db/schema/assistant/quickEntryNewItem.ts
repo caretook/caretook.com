@@ -253,12 +253,12 @@ const PRACTICE_WORDS = new Set([
   "practice",
   "medical",
   "dialysis",
-  "lab",
-  "labs",
   "imaging",
   "associates",
 ]);
 const PHARMACY_WORDS = new Set(["pharmacy", "drugstore"]);
+/** Words in a name that make it a lab, ahead of the practice words ("Example Medical Lab"). */
+const LAB_WORDS = new Set(["lab", "labs", "laboratory"]);
 
 const PHONE_PART = /^\+?[\d(][\d().+-]*$/;
 const digits = (text: string) => text.replace(/\D/g, "").length;
@@ -338,9 +338,11 @@ const readProvider = (words: readonly Word[], practices: readonly Practice[]): N
   const nameWords = name.map((w) => w.w);
   const type: ProviderType = nameWords.some((w) => PHARMACY_WORDS.has(w))
     ? "pharmacy"
-    : nameWords.some((w) => PRACTICE_WORDS.has(w))
-      ? "practice"
-      : "clinician";
+    : nameWords.some((w) => LAB_WORDS.has(w))
+      ? "lab"
+      : nameWords.some((w) => PRACTICE_WORDS.has(w))
+        ? "practice"
+        : "clinician";
   const practice = type === "clinician" ? practiceNamed(place, practices) : null;
   return {
     kind: "provider",

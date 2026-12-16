@@ -97,6 +97,7 @@ const KIND_TITLES: Record<string, string> = {
   medicationChange: "Medication change",
   conditionChange: "Condition change",
   nutrition: "Nutrition",
+  labResults: "Lab results",
 };
 
 /** A vital reading type → its label ("bloodPressure" → "Blood pressure"), as the device indexes it. */

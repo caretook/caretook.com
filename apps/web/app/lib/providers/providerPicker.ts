@@ -1,6 +1,7 @@
 import type { ProviderStatus, ProviderType } from "@caretook/data/schema";
 
 import { ENGLISH, providerParts, shellText, type Words } from "@caretook/data/i18n";
+import { canTreatConditions } from "@caretook/data/schema";
 import { compareProviders, fold, matchesQuery, queryTokens } from "./providerDirectory";
 import { providerDescription } from "./providerText";
 
@@ -83,5 +84,5 @@ export const chosenLabel = (name: string, { deleted = false, isNew = false } = {
       ? words.of(shellText)("removedProvider")
       : name;
 
-/** Who can diagnose or manage a condition: anyone but a pharmacy. */
-export const fitsCondition: ProviderFit = (type) => type !== "pharmacy";
+/** Who can diagnose or manage a condition: anyone but a pharmacy or a lab. */
+export const fitsCondition: ProviderFit = (type) => type !== "pharmacy" && canTreatConditions(type);
