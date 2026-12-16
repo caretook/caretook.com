@@ -508,6 +508,7 @@ const SCHEMA_EXPORTS = [
   "nothingAtThatTime",
   "nothingLeftToday",
   "notificationOutboxSchema",
+  "nutritionDetailsOf",
   "nutritionDetailsZSchema",
   "nutritionLine",
   "nutritionTitle",
