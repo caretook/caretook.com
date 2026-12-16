@@ -27,3 +27,15 @@ export const withAllowlist = (sender: Sender, allowlist: Allowlist): Sender => (
       : { status: "skipped", reason: "Not on the email allowlist (outside production)" };
   },
 });
+
+/**
+ * Sends only the notifications named in `kinds`; any other is skipped
+ * (recorded, not sent, not retried), as `withAllowlist` skips an address.
+ */
+export const withMailKinds = (sender: Sender, kinds: readonly string[]): Sender => ({
+  name: `${sender.name}+kinds`,
+  send: async (message) =>
+    kinds.includes(message.name)
+      ? sender.send(message)
+      : { status: "skipped", reason: "Only sign-in mail on the demo" },
+});
