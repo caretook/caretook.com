@@ -147,6 +147,8 @@ describe("made an Easy helper with a provider on the draft", () => {
 
   test("focus on the ⋯ menu goes to the notice; put away before the save, it stays away", async () => {
     const device = await openDraft();
+    // The draft's editor loads late and takes focus as it does, even from the ⋯.
+    await waitUntil(() => document.activeElement === EDITOR(), "the editor focused");
     await openSection("with");
     (await found(ADD_LINK)).focus();
     await become(device, "easy_helper");

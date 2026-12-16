@@ -45,6 +45,7 @@ export default {
       addReading: "Agregar una medición",
       editSymptom: "Editar síntoma",
       editVital: "Editar signos vitales",
+      editNutrition: "Editar nutrición",
       editDose: "Editar dosis",
       logDose: "Registrar una dosis",
       editPass: "Editar el registro de {{name}}",

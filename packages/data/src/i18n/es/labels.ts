@@ -174,6 +174,7 @@ export default {
     },
     quickEntryKind: {
       vital: "Signo vital",
+      nutrition: "Nutrición",
       symptom: "Síntoma",
       dose: "Dosis",
       note: "Nota",
