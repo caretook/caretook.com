@@ -14,15 +14,9 @@ export const DRINK_VERBS: ReadonlySet<string> = new Set(["drank", "drink"]);
 /**
  * Verbs that say a food or a drink was had, but only beside a portion, a food word or a
  * drink's volume ("had half lunch", "had a snack", "had 200 ml juice"); never on a line
- * naming a known medication ("had tylenol" is a dose).
+ * naming a known medication ("had tylenol" is a dose), nor of a medication's form ("had half of her pills").
  */
 export const HAD_VERBS: ReadonlySet<string> = new Set(["had"]);
-
-/** Words for a medication or its form: "had" on a line with one is no food ("had half of her pills"). */
-export const MEDICATION_WORDS: ReadonlySet<string> = new Set([
-  ...["med", "meds", "medication", "medications", "medicine", "medicines", "dose", "doses"],
-  ...["pill", "pills", "tab", "tabs", "tablet", "tablets", "cap", "caps", "capsule", "capsules"],
-]);
 
 /** Words naming a food by when it's eaten: "ate lunch", "had a snack". */
 export const MEAL_WORDS: ReadonlySet<string> = new Set([

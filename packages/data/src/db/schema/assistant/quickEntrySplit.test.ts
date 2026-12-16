@@ -1361,6 +1361,7 @@ describe("food and drink", () => {
     ["had a quarter of breakfast", "quarter", "breakfast"],
     ["had most of supper", "threeQuarters", "supper"],
     ["had her lunch", "all", "lunch"],
+    ["had half lunch with her meds", "half", "lunch"],
   ])("%s is a food", (line, portion, title) => {
     expect(foods(line)).toEqual([[portion, title]]);
   });
@@ -1393,12 +1394,15 @@ describe("food and drink", () => {
     },
   );
 
-  test.each(["had all her meds", "had most of her meds", "had half of her pills", "had a quarter tab"])(
-    "%s: had with a medication word is no food",
-    (line) => {
-      expect(parse(line).flatMap((p) => p.readings.map((r) => r.kind))).not.toContain("nutrition");
-    },
-  );
+  test.each([
+    "had all her meds",
+    "had most of her meds",
+    "had half of her pills",
+    "had half of her drops",
+    "had a quarter tab",
+  ])("%s: had with a medication word is no food", (line) => {
+    expect(parse(line).flatMap((p) => p.readings.map((r) => r.kind))).not.toContain("nutrition");
+  });
 
   test("eating nothing keeps the symptom beside it", () => {
     expect(foods("ate nothing, nauseous")).toEqual([["none", null], "Nausea"]);
