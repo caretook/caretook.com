@@ -13,22 +13,22 @@
   },
   "symptoms-dictated": {
     "version": 1,
-    "bare": 10.1
+    "bare": 9.8
   },
   "symptoms-typed": {
     "version": 1,
-    "bare": 31.2
+    "bare": 29.7
   },
   "typed": {
-    "2": 12.5,
-    "3": 3.4,
+    "2": 11.9,
+    "3": 3.2,
     "4": 0.8,
     "versions": {
       "doses-typed": 1,
       "known": 1,
       "symptoms-typed": 1
     },
-    "joining": 91.2
+    "joining": 91.1
   },
   "dictated": {
     "2": 5.1,
