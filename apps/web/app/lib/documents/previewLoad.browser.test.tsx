@@ -10,10 +10,13 @@ import { GROUP_KEY } from "~/routes/app/groups/profile/documentsWorld";
 
 // A thumbnail's preview: a kept file's preview opens without the file, a
 // second load comes from memory (no server call), and the memory goes with
-// the device's files, even for a load still fetching when they went.
+// the device's files, even for a load still fetching when they went. A
+// document sharing another's stored bytes opens them under that one's id.
 // Fictional drawn images only.
 
 const DNR = { id: "6c1d5f20-9b32-4d8f-8e22-1b2c3d4e5f31", kind: "directive", name: "DNR 2026" } as const;
+/** The document whose stored bytes a copy shares: its file and preview are sealed under this id. */
+const TEMPLATE_ID = "0b7e9c3a-4d21-4f6e-8a15-7c2d9e4f1a60";
 const thumb = () =>
   found(() =>
     document.querySelector<HTMLImageElement>(`[data-document="${DNR.id}"] img[data-document-preview]`),
@@ -48,6 +51,38 @@ describe("loading a preview", () => {
     expect(logged).not.toHaveBeenCalled();
   });
 
+  test("a copy's preview opens from the server's bytes sealed under the id it names", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await openProfile({ documents: [{ ...DNR, sealedAs: TEMPLATE_ID }] });
+    const img = await thumb();
+    await expect.poll(() => img.complete && img.naturalWidth).toBe(64);
+    expect(logged).not.toHaveBeenCalled();
+  });
+
+  test("a copy's kept preview opens offline under the id it names", async () => {
+    const store = newDocumentStore();
+    const stored = await sealDocument(store, {
+      ...DNR,
+      sealedAs: TEMPLATE_ID,
+      preview: await drawnJpeg(48, 30),
+    });
+    await keep({
+      userId: TEST_USER.id,
+      id: stored.id,
+      groupId: TEST_GROUP.id,
+      mime: stored.mime,
+      file: store.objects.get(stored.fileKey)!,
+      preview: store.objects.get(stored.previewKey!)!,
+      // The file key is wrapped under the document's own id, not the one its bytes were sealed under.
+      fileKey: await unwrapFileKey(GROUP_KEY, stored.wrappedKey, stored.id),
+    });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await openProfile({ documents: [{ ...DNR, sealedAs: TEMPLATE_ID }], api: offline });
+    const img = await thumb();
+    await expect.poll(() => img.complete && img.naturalWidth).toBe(48);
+    expect(logged).not.toHaveBeenCalled();
+  });
+
   test("a second load makes no server call, and forgetting the device's files empties the memory", async () => {
     const device = await openProfile({ documents: [DNR] });
     const img = await thumb();
@@ -63,6 +98,7 @@ describe("loading a preview", () => {
       groupId: TEST_GROUP.id,
       previewKey: row.previewKey,
       wrappedKey: row.wrappedKey,
+      sealedAs: row.sealedAs,
     });
     expect(again).toBe(remembered);
     expect(device.calls.of("documents.links").length).toBe(asked);
@@ -98,6 +134,7 @@ describe("loading a preview", () => {
         groupId: TEST_GROUP.id,
         previewKey: row.previewKey,
         wrappedKey: row.wrappedKey,
+        sealedAs: row.sealedAs,
       });
       await expect.poll(() => asked).toBe(true);
       await forgetDeviceFiles({ keepWaiting: true });

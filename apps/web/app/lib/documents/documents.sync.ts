@@ -43,6 +43,8 @@ export type LocalDocument = {
   disturbingReason: string | null;
   /** Who among the group's members sees the file. */
   audience: FileAudience;
+  /** The id its file and preview were sealed under, when it shares another document's stored bytes (`sealedIdOf`). */
+  sealedAs: string | null;
   /** ISO 8601. */
   createdAt: string;
   createdBy: string;
@@ -77,6 +79,7 @@ export const toDocument = (row: DocumentRow): LocalDocument | null => {
     wrappedKey: row.wrapped_key,
     disturbingReason: row.disturbing_reason ?? null,
     audience: isAudience(row.audience) ? row.audience : (FILE_AUDIENCES.at(-1) ?? "admins"),
+    sealedAs: row.sealed_as ?? null,
     createdAt: row.created_at ? fromLocalTimestamp(row.created_at) : "",
     createdBy: row.created_by ?? "",
   };

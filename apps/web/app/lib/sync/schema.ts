@@ -745,6 +745,8 @@ export const recipientDocuments = sqliteTable(
     disturbingReason: text("disturbing_reason"),
     // Who among the members sees the file, beyond its kind's rule (FILE_AUDIENCES).
     audience: text("audience"),
+    // The id its file and preview were sealed under (`sealedIdOf`); null for its own.
+    sealedAs: text("sealed_as"),
     deletedAt: text("deleted_at"),
     createdAt: text("created_at"),
     updatedAt: text("updated_at"),

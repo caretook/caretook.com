@@ -22,12 +22,12 @@ import { failedSaveText } from "~/lib/profiles/profileSave";
  * or why not. The URL is revoked when the sheet closes or the document changes.
  */
 function useOpenedDocument(document: LocalDocument) {
-  const { id, groupId, mime, wrappedKey } = document;
+  const { id, groupId, mime, wrappedKey, sealedAs } = document;
   const [opened, setOpened] = useState<{ id: string; result: OpenedDocument } | null>(null);
   useEffect(() => {
     let cancelled = false;
     let made: string | null = null;
-    void openDocument({ id, groupId, mime, wrappedKey }).then((result) => {
+    void openDocument({ id, groupId, mime, wrappedKey, sealedAs }).then((result) => {
       // Only the document's id and the error are logged, never a key or its bytes.
       if (!result.ok && result.refusal === "failed")
         console.error(`Couldn't open document ${id}`, result.error);
@@ -41,7 +41,7 @@ function useOpenedDocument(document: LocalDocument) {
       cancelled = true;
       if (made) URL.revokeObjectURL(made);
     };
-  }, [id, groupId, mime, wrappedKey]);
+  }, [id, groupId, mime, wrappedKey, sealedAs]);
   return opened?.id === id ? opened.result : null;
 }
 

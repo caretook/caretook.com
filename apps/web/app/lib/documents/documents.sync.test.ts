@@ -36,6 +36,7 @@ const row = (overrides: Partial<DocumentRow> = {}): DocumentRow => ({
   state: "ready",
   disturbing_reason: null,
   audience: "everyone",
+  sealed_as: null,
   deleted_at: null,
   created_at: "2026-11-12T22:20:00.000000Z",
   updated_at: "2026-11-12T22:20:00.000000Z",
