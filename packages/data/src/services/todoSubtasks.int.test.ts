@@ -458,7 +458,7 @@ describe("todoService: step order", () => {
     const rows = ok(
       await todoModel.list({ authUser: SYSTEM_USER, filter: { parentId: { type: "eq", value: parentId } } }),
     );
-    return siblingOrder(rows!.data).map((t) => t.title);
+    return siblingOrder(rows.data).map((t) => t.title);
   };
 
   it("puts new steps last; moving one up swaps it with the one above", async () => {
