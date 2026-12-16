@@ -231,12 +231,14 @@ export default {
       clinician: "Profesional clínico",
       practice: "Consultorio",
       pharmacy: "Farmacia",
+      lab: "Laboratorio",
       other: "Otro contacto",
     },
     providerTypes: {
       clinician: "Profesionales clínicos",
       practice: "Consultorios",
       pharmacy: "Farmacias",
+      lab: "Laboratorios",
       other: "Otros",
     },
     periodType: {

@@ -260,6 +260,7 @@ const SCHEMA_EXPORTS = [
   "canLinkProviders",
   "canRenameTag",
   "canTagRecord",
+  "canTreatConditions",
   "careGroupConsentSchema",
   "careGroupConsentSelectZSchema",
   "careGroupInsertZSchema",
