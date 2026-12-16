@@ -46,7 +46,16 @@ import {
   isTodoWriter,
   repeatColumnsFor,
 } from "../domain/todos/todoRules";
-import { canHaveSubtask, clampDue, inheritedDue, MAX_TODO_DEPTH, rollupOf } from "../domain/todos/todoTree";
+import type { StepMove } from "../domain/todos/todoTree";
+import {
+  canHaveSubtask,
+  clampDue,
+  inheritedDue,
+  MAX_TODO_DEPTH,
+  movedPositions,
+  nextPosition,
+  rollupOf,
+} from "../domain/todos/todoTree";
 import { localDate } from "../domain/core/entryTiming";
 
 // Todos: the group's shared todo list. Write through here, not the model:
@@ -419,6 +428,17 @@ const checkParent = async (ctx: ServiceContext, tx: Tx, groupId: string, parentI
   return canHaveSubtask(ancestors, parent) ? null : badParent();
 };
 
+/** The position a new step under `parentId` takes: after its siblings' (deleted ones too, so an Undo never ties). */
+const lastPosition = async (tx: Tx, parentId: string) => {
+  const siblings = await todoModel.list({
+    ...system(tx),
+    includeDeleted: true,
+    filter: { parentId: { type: "eq", value: parentId } },
+  });
+  if (isError(siblings)) return siblings;
+  return nextPosition(siblings.data.map((s) => s.position));
+};
+
 /** Whether the todo has a live subtask. */
 const hasLiveSubtasks = async (tx: Tx, todo: Todo) => {
   const child = await todoModel.get({
@@ -695,6 +715,9 @@ export const create = (ctx: ServiceContext, input: TodoCreateInput, opts: TodoWr
     const parentRow = await liveParentOf(tx, data.parentId);
     if (isError(parentRow)) return parentRow;
     const due = parentRow ? clampDue(data.dueOn ? data : inheritedDue(parentRow), parentRow) : null;
+    // A step goes where the device placed it, else last; a top-level todo keeps the date order.
+    const position = data.parentId ? (data.position ?? (await lastPosition(tx, data.parentId))) : null;
+    if (isError(position)) return position;
 
     const id = data.id ?? randomUUID();
     const created = await todoModel.create({
@@ -704,6 +727,7 @@ export const create = (ctx: ServiceContext, input: TodoCreateInput, opts: TodoWr
         ...data,
         assigneeId: assignee,
         ...(due ? { dueOn: due.dueOn, dueTime: due.dueTime } : {}),
+        position,
         id,
         recipientId: recipient.id,
         ...repeatColumnsFor(id, null, data),
@@ -796,6 +820,87 @@ export const update = (ctx: ServiceContext, id: string, input: TodoUpdateInput) 
       if (clamped) return clamped;
     }
     return written;
+  }, ctx);
+
+// ---------------------------------------------------------------------------
+// A step's order: its place among its siblings (`compareSiblings`), set by
+// a writer as any edit is. Viewers and the easy roles are refused
+// (`completionOnly`); a top-level todo keeps the date order, so moving or
+// placing one writes nothing.
+// ---------------------------------------------------------------------------
+
+/** The actor may reorder steps in the group: a writer; a completer's refusal, else RBAC's. */
+const orderRefusal = (ctx: ServiceContext, role: string | null | undefined) => {
+  if (isTodoWriter(role)) return null;
+  return isTodoCompleter(role) ? completionRefused() : rejectError(ctx.authUser);
+};
+
+/** Write a step's position, as the actor, with no calendar push (the order isn't on a calendar). */
+const writePosition = async (ctx: ServiceContext, tx: Tx, id: string, position: number) => {
+  const updated = await todoModel.update({
+    ...ctx,
+    tx,
+    filter: { id: { type: "eq", value: id } },
+    data: { position },
+  });
+  if (isError(updated) && updated.code === "baseModel:update:nothingUpdated")
+    return rejectError(ctx.authUser);
+  return isError(updated) ? updated : null;
+};
+
+/**
+ * Move step `id` one place up or down among its live siblings
+ * (`movedPositions`): it swaps with its neighbor, and the siblings are
+ * numbered in the new order. Rows are written in id order, so two moves
+ * under one parent never deadlock; the later one's positions win per row,
+ * as two devices' do. First (up) or last (down): no change. Returns the step.
+ */
+export const move = (ctx: ServiceContext, id: string, direction: StepMove) =>
+  withTransaction(async (tx) => {
+    const seen = await todoModel.getById(id, { ...ctx, tx });
+    if (isError(seen)) return seen;
+    if (!seen) return notFound();
+    const role = await roleIn(ctx, tx, seen.groupId);
+    if (isError(role)) return role;
+    const refused = orderRefusal(ctx, role);
+    if (refused) return refused;
+    if (!seen.parentId) return seen;
+
+    const siblings = await todoModel.list({
+      ...system(tx),
+      filter: {
+        groupId: { type: "eq", value: seen.groupId },
+        parentId: { type: "eq", value: seen.parentId },
+      },
+    });
+    if (isError(siblings)) return siblings;
+    const writes = movedPositions(siblings.data, id, direction).sort((a, b) => (a.id < b.id ? -1 : 1));
+    for (const write of writes) {
+      const written = await writePosition(ctx, tx, write.id, write.position);
+      if (written) return written;
+    }
+    return todoModel.getById(id, { ...ctx, tx });
+  }, ctx);
+
+/**
+ * A device's position for a step (the upload of its move, one PATCH per
+ * sibling renumbered): written as it is, last write wins per row, by a
+ * writer. A top-level todo's is ignored. Returns the todo.
+ */
+export const place = (ctx: ServiceContext, id: string, position: unknown) =>
+  withTransaction(async (tx) => {
+    const parsed = z.number().int().positive().safeParse(position);
+    if (!parsed.success) return invalid("todoService:invalid", parsed.error);
+    const existing = await lockVisible(ctx, tx, id);
+    if (isError(existing)) return existing;
+    if (!existing) return notFound();
+    const role = await roleIn(ctx, tx, existing.groupId);
+    if (isError(role)) return role;
+    const refused = orderRefusal(ctx, role);
+    if (refused) return refused;
+    if (!existing.parentId || existing.position === parsed.data) return existing;
+    const written = await writePosition(ctx, tx, id, parsed.data);
+    return written ?? todoModel.getById(id, { ...ctx, tx });
   }, ctx);
 
 /** Someone has the todo: their name, in the issues' shape, for the one refused. */

@@ -8,6 +8,7 @@ import {
   date,
   foreignKey,
   index,
+  integer,
   pgTable,
   text,
   timestamp,
@@ -82,6 +83,10 @@ export const todoSchema = pgTable(
     // FK, NO ACTION: todos are only soft-deleted). Null for a top-level todo.
     // Set on create only; the tree's rules are in todoTree.ts.
     parentId: uuid("parent_id"),
+    // A step's set place among its siblings (`compareSiblings`): a new step
+    // goes last, a move renumbers them. Null on a top-level todo and on a step
+    // never placed, which keeps the date order.
+    position: integer("position"),
     ...timestamps,
     ...audits,
   },
@@ -206,6 +211,14 @@ const repeatRule = z
     if (!parsed.ok) ctx.addIssue({ code: "custom", message: parsed.problem });
   });
 
+/** A step's place among its siblings (`movedPositions`); a top-level todo's is ignored. */
+const position = z
+  .number()
+  .int()
+  .positive()
+  .nullish()
+  .transform((v) => v ?? null);
+
 const todoFields = {
   title: todoTitle,
   assigneeId: optionalId,
@@ -279,7 +292,8 @@ export type TodoContentInput = z.input<typeof todoContentZSchema>;
 /**
  * Create input. `id` may come from an offline device; `recipientId` defaults
  * to the group's recipient; `parentId` makes it a subtask (create only: the
- * parent never changes).
+ * parent never changes), and `position` is its place among its siblings
+ * (none: last).
  */
 export const todoCreateZSchema = z
   .object({
@@ -287,6 +301,7 @@ export const todoCreateZSchema = z
     groupId: z.uuid(),
     recipientId: z.uuid().optional(),
     parentId: optionalId,
+    position,
     ...todoFields,
   })
   .superRefine(crossFields);
@@ -299,6 +314,7 @@ export const todoUpsertZSchema = z
     groupId: z.uuid(),
     recipientId: z.uuid().optional(),
     parentId: optionalId,
+    position,
     ...todoFields,
   })
   .superRefine(crossFields);

@@ -531,8 +531,9 @@ const todoRow = softDelete({
   errors: "todoService",
   fixed: GROUP_RECIPIENT,
   content: TODO_CONTENT,
-  // A subtask's parent: on create only; the service checks it.
-  createOnly: { parent_id: text },
+  // A subtask's parent: on create only; the service checks it. A step's
+  // position: on create (none: last), and a PATCH's is its move (`place`).
+  createOnly: { parent_id: text, position: int },
   handled: ["done_at", "repeat_id", "repeat_starts_on"],
   serverSet: ["done_by", "via", "event_id", "claimed"],
   // A repeating todo's later occurrence (its chain is another todo's): the
@@ -583,6 +584,11 @@ const todoRow = softDelete({
     // A tick or reopen decides the repeat on the server (a reopen whose next
     // was edited stops repeating there too), so a device's copy of it is ignored.
     if ("done_at" in data) delete content.repeatRule;
+    // A step's move: its new place, a writer's, as any edit.
+    if ("position" in data) {
+      const placed = await todoService.place(ctx, op.id, int(data.position));
+      if (isError(placed)) return placed;
+    }
     if (Object.keys(content).length > 0) {
       const res = await update(ctx, op, content);
       if (isError(res)) return res;
