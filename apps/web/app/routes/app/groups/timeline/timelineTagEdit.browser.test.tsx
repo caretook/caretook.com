@@ -121,9 +121,12 @@ describe("renaming a tag", () => {
     await device.settle();
     await expect.poll(EDITOR).toBeNull();
     await expect.poll(listed).toBe("Care home move,Knee,Pressing");
-    await expect.poll(() => chipsOf("Walked to the mailbox")).toBe("Knee,Pressing");
-    await expect.poll(() => chipsOf("Sam's visit notes")).toBe("Knee,Pressing");
-    expect(await device.query("SELECT id FROM tag")).toHaveLength(3);
+    // The easy view's rows show no chips: the rename is the tag's own row.
+    await expect
+      .poll(async () =>
+        (await device.query<{ name: string }>("SELECT name FROM tag ORDER BY name")).map((t) => t.name),
+      )
+      .toEqual(["Care home move", "Knee", "Pressing"]);
   });
 });
 
