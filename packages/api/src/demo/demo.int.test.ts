@@ -120,8 +120,20 @@ describe("demo.start", () => {
       await drain();
       expect(fetchMock).toHaveBeenCalledTimes(1);
       const lines = logged.mock.calls.map((c) => String(c[0]));
-      expect(lines.some((l) => l.includes("demo: "))).toBe(true);
+      expect(lines.some((l) => l.includes("waitlist"))).toBe(true);
       expect(lines.join("\n")).not.toContain(email);
+    });
+
+    it("ticked past the sign-up limits answers the address and sends nothing", async () => {
+      const fetchMock = setup(ok);
+      // In production a caller with no client IP is past the per-IP sign-up limit.
+      vi.stubEnv("NODE_ENV", "production");
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const email = unknownEmail();
+      expect(await clientFor(null).demo.start({ email, joinWaitlist: true })).toEqual({ email });
+      await drain();
+      expect(await accountsFor(email)).toEqual([]);
+      expect(fetchMock).not.toHaveBeenCalled();
     });
 
     it("outside the demo sends nothing", async () => {
