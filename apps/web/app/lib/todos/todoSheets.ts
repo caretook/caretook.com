@@ -78,13 +78,3 @@ export const onlyTodoSheetChanged = (groupId: string, current: URL, next: URL) =
     pathname === base || pathname === `${base}/new` || /\/todos\/[^/]+\/edit$/.test(pathname);
   return isListOrSheet(current.pathname) && isListOrSheet(next.pathname) && current.pathname.startsWith(base);
 };
-
-/** History state on a list row's link to a todo's page: the list's chip, for the page's way back. */
-export const todoPageState = (search: string) => ({ todoListSearch: listSearch(search) });
-
-/** The list's chip a todo's page was opened with (`todoPageState`), or "" (the list's default). */
-export const listSearchFromState = (state: unknown) => {
-  if (typeof state !== "object" || state === null || !("todoListSearch" in state)) return "";
-  const search = state.todoListSearch;
-  return typeof search === "string" ? listSearch(search) : "";
-};

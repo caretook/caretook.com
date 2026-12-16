@@ -6,6 +6,7 @@ import { Link } from "react-router";
 import { LINK } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { RichText } from "~/lib/i18n/RichText";
+import { useTodoLinkState } from "~/lib/todos/todoOrigin";
 import { activeWords, useWords } from "~/lib/i18n/useWords";
 
 /** A parent's subtasks done: "2 of 3 done". */
@@ -46,13 +47,14 @@ export function TodoPartOf({
   parent: { id: string; title: string } | undefined;
   className?: string;
 }) {
+  const linkState = useTodoLinkState();
   if (!parent) return null;
   return (
     <span className={`min-w-0 break-words ${className}`} data-todo-part-of>
       <RichText
         of={todoText}
         k="row.partOf"
-        parts={{ parent: <Link to={appUrls.todo(groupId, parent.id)} className={LINK} /> }}
+        parts={{ parent: <Link to={appUrls.todo(groupId, parent.id)} state={linkState} className={LINK} /> }}
         values={{ title: parent.title }}
       />
     </span>

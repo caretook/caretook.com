@@ -6,7 +6,7 @@ import type { QuickAddLink } from "./TodoQuickAdd";
 import type { StepPlace } from "./TodoMenu";
 
 import { useRef, useState } from "react";
-import { Link, useLocation } from "react-router";
+import { Link } from "react-router";
 import { RowEnd } from "~/components/entry/RowEnd";
 import { QuickTags } from "~/components/tags";
 import { TodoAssignee } from "./TodoAssignee";
@@ -22,7 +22,7 @@ import { Highlight, ViaTag } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
 import { useWords } from "~/lib/i18n/useWords";
-import { todoPageState } from "~/lib/todos/todoSheets";
+import { useTodoLinkState } from "~/lib/todos/todoOrigin";
 import type { ParsedSearch } from "@caretook/data/domain";
 import {
   canCompleteTodo,
@@ -160,7 +160,7 @@ export function TodoRow({
 } & DataHooks) {
   const group = useGroup();
   const words = useWords();
-  const { search } = useLocation();
+  const linkState = useTodoLinkState();
   const context = look === "context";
   const [addingSubtask, setAddingSubtask] = useState(false);
   const rowRef = useRef<HTMLDivElement>(null);
@@ -294,7 +294,7 @@ export function TodoRow({
             {titleLine(
               <Link
                 to={appUrls.todo(group.id, todo.id)}
-                state={todoPageState(search)}
+                state={linkState}
                 className={`link link-hover block min-w-0 flex-1 text-xl font-medium break-words ${todo.doneAt ? "text-faint line-through" : ""}`}
                 data-todo-title
               >
@@ -317,6 +317,8 @@ export function TodoRow({
   const chips = tags("mt-1");
   const rowAction = action?.(todo);
   const badge = <TodoAssignee assignee={assignee} imageOf={imageOf} />;
+  // A done todo nobody had: "Unassigned" says nothing there, so no line at all (B-2471).
+  const showsWho = !(todo.doneAt && assignee.type === "none");
   // A lone avatar (an assignee, and no claim control: "I'll take it" or my
   // claim's chip) sits under the ⋯ beside the text, as on the timeline's rows
   // (`ENTRY_GRID`), so it adds height only when the text is shorter. A claim
@@ -342,7 +344,7 @@ export function TodoRow({
               <Link
                 to={appUrls.todo(group.id, todo.id)}
                 // The page's way back keeps the list's chip.
-                state={todoPageState(search)}
+                state={linkState}
                 className={`link-hover block min-w-0 flex-1 font-medium break-words ${todo.doneAt ? "text-faint line-through" : ""}`}
                 data-todo-title
               >
@@ -360,7 +362,7 @@ export function TodoRow({
               <ViaTag via={todo.via} />
             </div>
             {/* A step's claim, or "Unassigned", under its own text, so it reads as the step's. */}
-            {step && !lone && <div className="mt-1">{withClaim(badge, true)}</div>}
+            {step && !lone && showsWho && <div className="mt-1">{withClaim(badge, true)}</div>}
             {footer}
             <TodoPartOf groupId={group.id} parent={parent} className="text-muted mt-0.5 block text-sm" />
             {chips}
@@ -387,7 +389,7 @@ export function TodoRow({
           {lone && <RowEnd className="col-start-3 row-start-2 -me-2 self-end">{withClaim(badge)}</RowEnd>}
         </div>
         {/* The claim, or "Unassigned", on a line of its own under the row. */}
-        {!lone && !step && <RowEnd className="mt-1 -me-2 ps-9">{withClaim(badge)}</RowEnd>}
+        {!lone && !step && showsWho && <RowEnd className="mt-1 -me-2 ps-9">{withClaim(badge)}</RowEnd>}
       </div>
       {steps}
     </li>
