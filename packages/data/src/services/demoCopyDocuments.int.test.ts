@@ -165,13 +165,15 @@ describe("demoCopyService.copyFor, documents", () => {
   });
 
   it("leaves the shared objects in the store when the purge takes a copy's removed documents", async () => {
-    const removed = new Date(Date.now() - 40 * DAY_MS).toISOString();
-    const ids = (await documentsOf(copyB.bells)).map((d) => d.id);
+    const docs = await documentsOf(copyB.bells);
+    const ids = docs.map((d) => d.id);
+    // Removed when last updated; the purge runs 40 days after.
+    const removed = docs[0]!.updatedAt;
     await getDb()
       .update(recipientDocumentSchema)
       .set({ deletedAt: removed })
       .where(inArray(recipientDocumentSchema.id, ids));
-    const res = await purge({ store: fileStore() });
+    const res = await purge({ now: Date.parse(removed) + 40 * DAY_MS, store: fileStore() });
     if (isError(res) || "skipped" in res) throw new Error("The purge didn't run");
     expect(res.removed).toBeGreaterThanOrEqual(ids.length);
     expect(await documentsOf(copyB.bells)).toEqual([]);
