@@ -3,7 +3,13 @@ import type { GroupRoleName } from "../../constants";
 import { inArray } from "drizzle-orm";
 import { SYSTEM_USER } from "../../constants";
 import { getDb } from "../client";
-import { careGroupMemberSchema, careGroupSchema, careRecipientSchema, userSchema } from "../schema";
+import {
+  careGroupMemberSchema,
+  careGroupSchema,
+  careRecipientHomeSchema,
+  careRecipientSchema,
+  userSchema,
+} from "../schema";
 import { DEV_GROUP_ID } from "./templateGroupIds";
 
 const seedAudits = { createdBy: SYSTEM_USER.id, updatedBy: SYSTEM_USER.id };
@@ -15,6 +21,7 @@ const seedAudits = { createdBy: SYSTEM_USER.id, updatedBy: SYSTEM_USER.id };
 // Fixed ids keep the seed idempotent and easy to reference in dev.
 export { DEV_GROUP_ID };
 export const DEV_RECIPIENT_ID = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c0002";
+export const DEV_RECIPIENT_HOME_ID = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c0003";
 export const DEV_GROUP_NAME = "All the bells and whistles";
 
 // One member per role. admin@example.com (Caretook staff) is deliberately
@@ -49,6 +56,18 @@ export const seed = async (now: number) => {
       ...seedAudits,
     })
     .onConflictDoNothing({ target: careRecipientSchema.id });
+
+  await db
+    .insert(careRecipientHomeSchema)
+    .values({
+      id: DEV_RECIPIENT_HOME_ID,
+      groupId: DEV_GROUP_ID,
+      recipientId: DEV_RECIPIENT_ID,
+      city: "Springfield",
+      state: "OR",
+      ...seedAudits,
+    })
+    .onConflictDoNothing({ target: careRecipientHomeSchema.recipientId });
 
   const users = await db
     .select({ id: userSchema.id, email: userSchema.email })

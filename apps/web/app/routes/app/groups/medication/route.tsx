@@ -187,8 +187,6 @@ function MedicationPage({ loaderData, params }: Route.ComponentProps) {
 
           <MedicationRefills medication={medication} />
 
-          <LinkedTodos link={{ medicationId }} band />
-
           <Section
             title={t("page.notes.title")}
             id="notes"
@@ -207,6 +205,8 @@ function MedicationPage({ loaderData, params }: Route.ComponentProps) {
               providers={mentionProviders}
             />
           </Section>
+
+          <LinkedTodos link={{ medicationId }} band />
 
           <MedicationHistory
             groupId={groupId}

@@ -4,7 +4,7 @@ import type { LocalProvider, ProviderRow } from "~/lib/providers/providers.sync"
 import { labelWords, providerParts, providerShell, shellText } from "@caretook/data/i18n";
 import { providerType } from "@caretook/data/labels/providers";
 import { Link } from "react-router";
-import { PROVIDER_TYPE_ICONS } from "~/components/providers";
+import { ProviderTypeIcon } from "~/components/providers";
 import { Badge, DetailHeader, LINK, STATUS_TONE } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useText } from "~/lib/i18n/useText";
@@ -15,8 +15,8 @@ import { providerQuery, toProvider } from "~/lib/providers/providers.sync";
 const NO_ROWS: ProviderRow[] = [];
 
 /**
- * The provider's header (`DetailHeader`): its type's icon, its name with a
- * Primary or Past badge, and its type, specialty and practice (a link).
+ * The provider's header (`DetailHeader`): its type's icon (Primary its
+ * star), its name with a Past badge, and its type, specialty and practice (a link).
  *
  * - `editors`: who is editing the notes now (avatars).
  * - `actions`: Edit and a ⋯ menu (`ProviderActions`), for writers.
@@ -39,13 +39,15 @@ export function ProviderHeader({
   const past = provider.status === "past";
   return (
     <DetailHeader
-      icon={PROVIDER_TYPE_ICONS[provider.type]}
-      tone={past ? "muted" : "neutral"}
+      media={<ProviderTypeIcon type={provider.type} past={past} primary={provider.isPrimary} />}
       title={provider.name}
       titleProps={{ "data-provider-name": "" }}
       badges={
+        // Primary is the icon's star (B-2510); the media region is hidden, so its word is here.
         provider.isPrimary && !past ? (
-          <Badge tone={STATUS_TONE.current}>{parts("primary")}</Badge>
+          <span className="sr-only" data-primary-word="">
+            {parts("primary")}
+          </span>
         ) : (
           past && <Badge tone={STATUS_TONE.past}>{shell("past")}</Badge>
         )

@@ -21,3 +21,4 @@ export { MedicationForm } from "./MedicationForm";
 // Every few hours and as needed, on the medication form and the Med time form.
 export { IntervalFields } from "./IntervalFields";
 export { AsNeededFields } from "./AsNeededFields";
+export { MedicationTypeIcon, MedicationTypePill, medicationTypeFill } from "./MedicationTypePill";

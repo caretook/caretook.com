@@ -67,7 +67,14 @@ export function ProviderSheetRow({ provider, removals }: { provider: SheetProvid
       trailing={<RemoveButton name={name} onPress={() => removals.removeProvider(key, name, provider)} />}
     >
       <RowText
-        icon={<ProviderTypeIcon type={provider.type} className="size-7" />}
+        icon={
+          <ProviderTypeIcon
+            type={provider.type}
+            removed={!!provider.deletedAt}
+            primary={provider.isPrimary}
+            className="size-7"
+          />
+        }
         name={name}
         detail={t("sheet.list.provider")}
         muted={!!provider.deletedAt}

@@ -1,5 +1,6 @@
 export * from "./careRecipient";
 export * from "./careRecipientDetails";
+export * from "./careRecipientHome";
 export * from "./conditionChange";
 export * from "./conditionChangeText";
 export * from "./emergencyContacts";

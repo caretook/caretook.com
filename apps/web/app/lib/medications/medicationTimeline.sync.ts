@@ -5,12 +5,16 @@ import type { EntryFilters, LocalQuery } from "../timeline/timeline.sync";
 import { useMemo } from "react";
 import { useLiveQuery } from "../sync/index";
 import { entryWindow, fromLocalTimestamp, historyWindow } from "../timeline/timeline.sync";
+import { isMedicationType } from "./medicationList";
 
 // Medications as the timeline needs them: the names behind its doses and
 // changes, and the Dose sheet's choices. Local reads for `useLiveQuery` and
 // loaders; the writes are `medications.ts`'s (`logDose`, `updateDose`).
 
-export type EntryMedicationRow = DeviceRow<typeof medications, "id" | "name" | "strength" | "deleted_at">;
+export type EntryMedicationRow = DeviceRow<
+  typeof medications,
+  "id" | "name" | "strength" | "type" | "deleted_at"
+>;
 
 /**
  * The medications the timeline's doses and changes name, deleted ones too (a
@@ -29,7 +33,7 @@ export const timelineMedicationsQuery = (
     ? historyWindow(groupId, filters, limit, cutoff, before)
     : entryWindow(groupId, filters, limit);
   return {
-    sql: `SELECT m.id, m.name, m.strength, m.deleted_at FROM medication m
+    sql: `SELECT m.id, m.name, m.strength, m.type, m.deleted_at FROM medication m
           WHERE m.group_id = ?
             AND m.id IN (SELECT json_extract(details, '$.medicationId') ${window.sql})`,
     params: [groupId, ...window.params],
@@ -40,6 +44,7 @@ export const toEntryMedication = (row: EntryMedicationRow): EntryMedication => (
   id: row.id,
   name: row.name ?? "",
   strength: row.strength,
+  type: isMedicationType(row.type) ? row.type : null,
   deletedAt: row.deleted_at ? fromLocalTimestamp(row.deleted_at) : null,
 });
 

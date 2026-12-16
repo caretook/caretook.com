@@ -41,6 +41,8 @@ describe("an open easy sheet", () => {
     const device = await open();
     await openSheet("provider");
     expect(dialogText()).toContain("555-0100");
+    // The one provider icon (B-2510).
+    expect(sheet()?.querySelector("[data-provider-type]")).not.toBeNull();
 
     // Renamed so it no longer matches "lark": the open sheet still follows it.
     await device.sync([
@@ -64,6 +66,8 @@ describe("an open easy sheet", () => {
     const device = await open();
     await openSheet("medication");
     expect(fact("schedule")).toContain("2 drops");
+    // The one medication icon (B-2510).
+    expect(sheet()?.querySelector("[data-medication-icon]")).not.toBeNull();
 
     await device.sync([fx.medication({ ...DROPS_VALUES, id: DROPS.id, dose: "3 drops" })]);
     await device.settle();
