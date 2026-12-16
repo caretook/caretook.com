@@ -3,6 +3,8 @@ import { todos as todoText } from "@caretook/data/i18n";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 
+import { TickBox } from "./TickBox";
+
 /**
  * A parent's subtask progress (`subtaskProgress`, `progressByParent`): live subtasks, how many
  * are done, and its open descendants' assignees, every level (null: unassigned or a name).
@@ -27,7 +29,7 @@ export const waitsOnSubtasks = (done: boolean, progress: TodoTickProgress | unde
 /**
  * A todo's tick box: checked when done. Only rendered for someone who may
  * complete the todo (`canCompleteTodo`), so viewers see it on their own
- * todos only. A big hit area for phones. Given a parent's `progress`,
+ * todos only. Its box is the shared `TickBox` (the logo's mark draws in). A big hit area for phones. Given a parent's `progress`,
  * its tick ticks its open subtasks too; an open one with an open subtask
  * this member may not tick is disabled and reads "n of m"
  * (`waitsOnSubtasks`).
@@ -35,7 +37,8 @@ export const waitsOnSubtasks = (done: boolean, progress: TodoTickProgress | unde
 export function TodoTick({
   title,
   done,
-  disabled,
+  busy,
+  delayMs,
   onChange,
   progress,
   showCount = true,
@@ -43,7 +46,10 @@ export function TodoTick({
 }: {
   title: string;
   done: boolean;
-  disabled?: boolean;
+  /** A write is out: taps wait (`TickBox`'s `busy`). */
+  busy?: boolean;
+  /** Ticked with its parent: its place in the run down the tree (`TickBox`'s `delayMs`). */
+  delayMs?: number;
   onChange: (done: boolean) => void;
   /** Its subtasks' progress, when it has any. */
   progress?: TodoTickProgress;
@@ -59,11 +65,12 @@ export function TodoTick({
     <label
       className={`flex shrink-0 items-center gap-1.5 ${waiting ? "" : "cursor-pointer"} ${large ? "-m-3 p-3" : "-m-2 p-2"}`}
     >
-      <input
-        type="checkbox"
-        className={`checkbox checkbox-primary ${large ? "checkbox-xl" : ""}`}
+      <TickBox
+        large={large}
         checked={done}
-        disabled={disabled || waiting}
+        busy={busy}
+        delayMs={delayMs}
+        disabled={waiting}
         aria-label={
           done
             ? t("tick.reopen", { title })

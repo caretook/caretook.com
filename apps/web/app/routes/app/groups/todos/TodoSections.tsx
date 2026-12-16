@@ -1,8 +1,10 @@
 import type { LocalTodo } from "~/lib/todos/todos.sync";
 import type { TodoSection } from "~/lib/todos/todoList";
 
+import { useRef } from "react";
+
 import { EmptyState, TITLE_SUB } from "~/components/ui";
-import { TodoTree } from "~/components/todos";
+import { TodoTree, useFoldFrom } from "~/components/todos";
 
 type TreeProps = Omit<
   Parameters<typeof TodoTree>[0],
@@ -17,23 +19,34 @@ type TreeProps = Omit<
 export function TodoSections({
   sections,
   empty,
+  leaving = false,
   ...row
 }: {
   sections: TodoSection<LocalTodo>[];
   empty: string;
+  /** The hold's last moment (`useHeldRows`): its ticked top-level rows fade and fold away (app.css). */
+  leaving?: boolean;
 } & TreeProps) {
+  const list = useRef<HTMLDivElement>(null);
+  useFoldFrom(list, leaving);
   if (!sections.length) return <EmptyState data-todos-empty="">{empty}</EmptyState>;
   return (
-    <div className="space-y-4">
+    <div ref={list} className="space-y-4" data-todos-leaving={leaving ? "" : undefined}>
       {sections.map((section) => (
-        <section key={section.key} aria-labelledby={`todos-${section.key}`} data-todo-section={section.key}>
+        <section
+          key={section.key}
+          aria-labelledby={`todos-${section.key}`}
+          data-todo-section={section.key}
+          // A section of only ticked trees folds with them.
+          data-ticked-out={section.trees.every((tree) => tree.todo.doneAt) ? "" : undefined}
+        >
           <h2
             id={`todos-${section.key}`}
             className={`${TITLE_SUB} ${section.key === "overdue" ? "text-error-ink" : "text-muted"}`}
           >
             {section.label}
           </h2>
-          <TodoTree trees={section.trees} adding className="divide-base-300 divide-y" {...row} />
+          <TodoTree trees={section.trees} adding ticksLeave className="divide-base-300 divide-y" {...row} />
         </section>
       ))}
     </div>

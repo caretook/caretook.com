@@ -147,6 +147,33 @@ describe("the Todos tab's trees", () => {
     await expect.element(page.getByRole("checkbox", { name: "Mark “Order the cake” done" })).toBeEnabled();
     expect(document.querySelector("[data-todo-quick-add]")).toBeNull();
   });
+
+  test("a parent's tick runs down its steps, each later than the one above; held done in place, the tree is marked to fold, then leaves (B-2427)", async () => {
+    await open();
+    await userEvent.click(
+      page.getByRole("checkbox", { name: "Mark “Get ready for the hospital stay” done" }),
+    );
+    await expect
+      .element(page.getByRole("checkbox", { name: "Reopen “Arrange the dog sitter”" }))
+      .toBeChecked();
+
+    // Still in the open list, done; its top row folds with the list's leaving.
+    const top = rowOf(PARENT)?.closest("li");
+    expect(top?.closest(OPEN_SECTIONS)).not.toBeNull();
+    expect(top?.hasAttribute("data-ticked-out")).toBe(true);
+    // Its whole height, read before the fold caps it, is where the fold starts.
+    expect(document.querySelector("[data-todos-leaving]")).toBeNull();
+    expect(parseFloat(top?.style.getPropertyValue("--leave-from") ?? "")).toBe(top?.offsetHeight);
+    // The steps wait their turn, top first: the parent at once, then each step later.
+    const delays = [...(top?.querySelectorAll<HTMLElement>("[data-tick-box]") ?? [])].map(
+      (box) => parseFloat(box.style.getPropertyValue("--tick-delay")) || 0,
+    );
+    expect(delays[0]).toBe(0);
+    expect(delays.slice(1).every((ms, i) => ms > (delays[i] ?? 0))).toBe(true);
+
+    await expect.poll(() => document.querySelector("[data-todos-leaving]")).not.toBeNull();
+    await expect.poll(() => rowOf(PARENT)?.closest(OPEN_SECTIONS) ?? null).toBeNull();
+  });
 });
 
 describe("the Todos tab's Done trees", () => {

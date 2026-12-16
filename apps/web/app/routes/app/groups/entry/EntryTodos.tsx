@@ -6,7 +6,16 @@ import { entrySections as sectionText } from "@caretook/data/i18n";
 import { Link2, UserRound, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
-import { TodoQuickAdd, TodoRepeatMark, TodoTick, useQuickAddChains, useTodoTick } from "~/components/todos";
+import {
+  asTicked,
+  TodoQuickAdd,
+  TodoRepeatMark,
+  TodoTick,
+  useFoldFrom,
+  useQuickAddChains,
+  useTickHold,
+  useTodoTick,
+} from "~/components/todos";
 import { TodoClaim } from "~/components/todos/TodoClaim";
 import { Badge, Button, ComboBox, IconButton, Message, TITLE_SECTION } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -60,7 +69,7 @@ export function EntryTodos({ entryId, kind }: { entryId: string; kind: "note" | 
   const { rows: members, fresh: membersAnswered } = useLiveRows<MemberRow>(mq.sql, mq.params, NO_MEMBERS);
   // The todos wait for the members' first answer, so an assignee is never "Former member" just because the names haven't loaded.
   const todos = useMemo(() => (membersAnswered ? toTodos(rows) : []), [membersAnswered, rows]);
-  const open = useMemo(
+  const liveOpen = useMemo(
     () =>
       todoOrder(
         todos.filter((t) => !t.doneAt),
@@ -69,7 +78,21 @@ export function EntryTodos({ entryId, kind }: { entryId: string; kind: "note" | 
       ),
     [todos, now, timeZone],
   );
-  const done = useMemo(() => doneOrder(todos.filter((t) => t.doneAt)).slice(0, ENTRY_DONE_LIMIT), [todos]);
+  const liveDone = useMemo(
+    () => doneOrder(todos.filter((t) => t.doneAt)).slice(0, ENTRY_DONE_LIMIT),
+    [todos],
+  );
+  // A ticked todo holds in the open list, done, then folds away into Done (B-2427).
+  const live = useMemo(() => ({ open: liveOpen, done: liveDone }), [liveOpen, liveDone]);
+  const tickHold = useTickHold(group.id, live);
+  const { ticked } = tickHold;
+  const open = useMemo(
+    () => tickHold.shown.open.map((todo) => (ticked.has(todo.id) ? asTicked(todo) : todo)),
+    [tickHold.shown.open, ticked],
+  );
+  const { done } = tickHold.shown;
+  const openList = useRef<HTMLUListElement>(null);
+  useFoldFrom(openList, tickHold.leaving);
   const nameOf = useCallback(
     (userId: string) =>
       userId === group.userId
@@ -102,7 +125,8 @@ export function EntryTodos({ entryId, kind }: { entryId: string; kind: "note" | 
     report(await linkTodo(getSync(), entryId, todoId));
   };
   const unlink = async (todoId: string) => report(await unlinkTodo(getSync(), entryId, todoId));
-  const tick = (todo: LocalTodo, isDone: boolean) => void (isDone ? complete(todo) : reopen(todo));
+  const tick = (todo: LocalTodo, isDone: boolean) =>
+    tickHold.hold(todo, isDone, () => (isDone ? complete(todo) : reopen(todo)));
 
   const row = (todo: LocalTodo) => (
     <EntryTodoRow
@@ -119,6 +143,7 @@ export function EntryTodos({ entryId, kind }: { entryId: string; kind: "note" | 
       }
       key={todo.id}
       todo={todo}
+      tickedOut={ticked.has(todo.id)}
       nameOf={nameOf}
       now={now}
       timeZone={timeZone}
@@ -161,7 +186,12 @@ export function EntryTodos({ entryId, kind }: { entryId: string; kind: "note" | 
         />
       )}
       {open.length > 0 && (
-        <ul className={list} aria-label={t("todos.open")}>
+        <ul
+          ref={openList}
+          className={list}
+          aria-label={t("todos.open")}
+          data-todos-leaving={tickHold.leaving ? "" : undefined}
+        >
           {open.map(row)}
         </ul>
       )}
@@ -182,6 +212,7 @@ export function EntryTodos({ entryId, kind }: { entryId: string; kind: "note" | 
 /** One linked todo: tick, title (opening its page), due or done line, repeat mark, assignee (or the control to take it), an open one's quick add, and a writer's Remove. */
 function EntryTodoRow({
   todo,
+  tickedOut,
   quickAdd,
   nameOf,
   now,
@@ -192,6 +223,8 @@ function EntryTodoRow({
   kind,
 }: {
   todo: LocalTodo;
+  /** Ticked here, held in the open list until it folds away (`useTickHold`). */
+  tickedOut: boolean;
   /** Its compact subtask quick add (open rows). */
   quickAdd?: ReactNode;
   nameOf: (userId: string) => string;
@@ -211,12 +244,17 @@ function EntryTodoRow({
     ? doneText(todo, nameOf, now, timeZone, group.userId, words)
     : dueText(todo, now, timeZone, words);
   return (
-    <li className="flex items-start gap-3 py-2.5" data-todo={todo.id} data-todo-state={state}>
+    <li
+      className="flex items-start gap-3 py-2.5"
+      data-todo={todo.id}
+      data-todo-state={state}
+      data-ticked-out={tickedOut ? "" : undefined}
+    >
       {canCompleteTodo({ role: group.role, userId: group.userId, todo }) ? (
         <TodoTick
           title={todo.title}
           done={!!todo.doneAt}
-          disabled={busy}
+          busy={busy}
           onChange={(isDone) => onTick(todo, isDone)}
         />
       ) : (
