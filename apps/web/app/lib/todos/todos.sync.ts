@@ -1456,22 +1456,38 @@ export const linkOf = (link: TodoLink): { field: "providerId" | "medicationId" |
   return { field: "eventId", id: link.eventId };
 };
 
+/** A linked-todos row: the todo, and whether it's linked itself (1) or only listed under one that is (0). */
+export type LinkedTodoRow = TodoRow & { linked: number };
+
 /**
- * A group's open (not done, not deleted) todos linked to one provider,
- * medication or event (through its link rows), by due day (sort with
- * `todoOrder`, which knows the zone).
+ * A group's live todos linked to one provider, medication or entry (`eventId`,
+ * through its link rows), open ones only unless `done`, each with every
+ * live todo under it (open and done, to `MAX_TODO_DEPTH`), once each:
+ * the rows a linked list builds its trees from (`todoTrees`), `linked` on
+ * the ones linked themselves. Sort with `todoTrees`, which knows the zone.
  */
-export const linkedTodosQuery = (groupId: string, link: TodoLink): LocalQuery => {
+export const linkedTodosQuery = (
+  groupId: string,
+  link: TodoLink,
+  { done = false }: { done?: boolean } = {},
+): LocalQuery => {
   const { field, id } = linkOf(link);
   const linked =
     field === "eventId"
       ? "id IN (SELECT todo_id FROM timeline_entry_todo WHERE entry_id = ? AND group_id = todo.group_id)"
       : `${LINK_COLUMNS[field]} = ?`;
   return {
-    sql: `SELECT * FROM todo WHERE group_id = ? AND ${linked}
-            AND deleted_at IS NULL AND done_at IS NULL
-          ORDER BY due_on IS NULL, due_on, due_time, created_at, id`,
-    params: [groupId, id],
+    sql: `WITH RECURSIVE listed(id, depth) AS (
+            SELECT id, 0 FROM todo WHERE group_id = ? AND ${linked}
+              AND deleted_at IS NULL${done ? "" : " AND done_at IS NULL"}
+            UNION
+            SELECT t.id, listed.depth + 1 FROM todo t JOIN listed ON t.parent_id = listed.id
+              WHERE t.deleted_at IS NULL AND listed.depth < ?
+          )
+          SELECT todo.*, todo.id IN (SELECT id FROM listed WHERE depth = 0) AS linked FROM todo
+          WHERE todo.id IN (SELECT id FROM listed)
+          ORDER BY todo.created_at, todo.id`,
+    params: [groupId, id, MAX_TODO_DEPTH],
   };
 };
 
@@ -1540,13 +1556,20 @@ export const subtasksQuery = (todoId: string): LocalQuery => ({
 });
 
 /**
- * The parents of `parentIds`' todos, deleted ones too (they count for
- * depth): each one's own parent, for a flat list's quick adds
- * (`useQuickAddChains`).
+ * The todos above `parentIds` (each id's todo, its parent, and on up to
+ * `MAX_TODO_DEPTH`), deleted ones too (they count for depth): a linked
+ * list's "Part of" and quick-add chain for a step whose parent isn't listed
+ * (`useLinkedTodos`).
  */
-export const todoParentLinksQuery = (parentIds: readonly string[]): LocalQuery => ({
-  sql: `SELECT id, parent_id FROM todo WHERE id IN (${parentIds.map(() => "?").join(", ") || "NULL"})`,
-  params: [...parentIds],
+export const todoAncestorsQuery = (parentIds: readonly string[]): LocalQuery => ({
+  sql: `WITH RECURSIVE up(id, depth) AS (
+          SELECT id, 1 FROM todo WHERE id IN (${parentIds.map(() => "?").join(", ") || "NULL"})
+          UNION
+          SELECT t.parent_id, up.depth + 1 FROM todo t JOIN up ON t.id = up.id
+            WHERE t.parent_id IS NOT NULL AND up.depth < ?
+        )
+        SELECT id, parent_id, title FROM todo WHERE id IN (SELECT id FROM up) ORDER BY id`,
+  params: [...parentIds, MAX_TODO_DEPTH],
 });
 
 /**
