@@ -58,7 +58,7 @@ export type SignUpWithTicketOptions = {
  * The account whose inbox `address` delivers to (`email_key`), whatever
  * alias of it was typed, or null. Read as the system: no one is signed in.
  */
-const accountForInbox = (address: string, tx?: Tx) =>
+export const accountForInbox = (address: string, tx?: Tx) =>
   userModel.getWhole({
     authUser: SYSTEM_USER,
     ...(tx ? { tx } : {}),
@@ -97,7 +97,7 @@ const createAccount = async (
 const INBOX_KEYS = ["user_email_unique", "user_email_key_unique"];
 
 /** Whether `error`, or a cause of it, is Postgres refusing a second account for one inbox. */
-const isInboxTaken = (error: unknown) => isUniqueRefusal(error, INBOX_KEYS);
+export const isInboxTaken = (error: unknown) => isUniqueRefusal(error, INBOX_KEYS);
 
 const NUL = "\u0000";
 
@@ -110,7 +110,7 @@ const NUL = "\u0000";
  * counted, hashed or looked up by address: the answer is then the same for
  * every address. The error is the form's, whatever the ticket.
  */
-const inputRefusal = (name: string, address: string, group?: NewCareGroupInput) => {
+export const inputRefusal = (name: string, address: string, group?: NewCareGroupInput) => {
   const texts: [string, unknown][] = [
     ["name", name],
     ["email", address],
@@ -128,8 +128,12 @@ const inputRefusal = (name: string, address: string, group?: NewCareGroupInput) 
 let defaultLimits: AuthLimits | undefined;
 const limitsOf = (opts: SignUpWithTicketOptions) => opts.limits ?? (defaultLimits ??= createAuthLimits());
 
-/** Which ticket a sign-up uses: a link's limits also count per link. */
-type SignUpKind = { kind: "invite" } | { kind: "link"; inviteId: string } | { kind: "accessCode" };
+/**
+ * Which ticket a sign-up uses: a link's limits also count per link. `demo`:
+ * the demo's start page (demoAccount.ts), which needs no ticket.
+ */
+type SignUpKind =
+  { kind: "invite" } | { kind: "link"; inviteId: string } | { kind: "accessCode" } | { kind: "demo" };
 
 /**
  * The sign-up limits, one set for every ticket: per client IP
@@ -137,11 +141,12 @@ type SignUpKind = { kind: "invite" } | { kind: "link"; inviteId: string } | { ki
  * public provider's (PUBLIC_MAIL_DOMAINS), then a link's per link (B-333).
  * Past any, or in production without a client IP (logged), the answer is a
  * used-up ticket's: `ticket:invalid` for an invite or a link,
- * `accessCodeService:unusable` (`usedUp`) for a code. Checked before the
+ * `accessCodeService:unusable` (`usedUp`) for a code, `ticket:invalid` for
+ * the demo (whose caller answers as it does for any address). Checked before the
  * password is hashed and the address looked up, so an address with an
  * account counts as a new one does.
  */
-const signUpRefusal = async (ticket: SignUpKind, address: string, opts: SignUpWithTicketOptions) => {
+export const signUpRefusal = async (ticket: SignUpKind, address: string, opts: SignUpWithTicketOptions) => {
   const refused = () =>
     ticket.kind === "accessCode"
       ? newError({ code: "accessCodeService:unusable", meta: { state: "usedUp" } })

@@ -13,6 +13,7 @@
     "./i18n/server": "./src/i18n/server.ts",
     "./labels/*": "./src/i18n/en/labels/*.ts",
     "./language": "./src/db/schema/app-shell/language.ts",
+    "./deployedEnvs": "./src/utils/deployedEnvs.ts",
     "./series": "./src/db/schema/appointments/series.ts"
   },
   "scripts": {
