@@ -67,7 +67,7 @@ const input = z.object({
 
 type Author = { id: string; name: string | null };
 
-/** One entry as the assistant sees it: what happened, when, who wrote it, a note's or event's text, and its tags. */
+/** One entry as the assistant sees it: what happened, when, who wrote it, a note's, event's or lab results' text, and its tags. */
 const toEntry = (
   entry: TimelineEntryModel,
   timeZone: string,
@@ -176,13 +176,13 @@ const authorsOf = async (ctx: ToolContext) => {
 
 /**
  * The group's timeline, newest first, paged (at most 50): notes, events,
- * symptoms, vitals, doses, medication changes and condition changes, with notes' and events'
- * text. Defaults to the last 90 days.
+ * lab results, symptoms, vitals, doses, medication changes and condition changes, with the text
+ * of notes, events and lab results. Defaults to the last 90 days.
  */
 export const listTimeline = defineTool({
   name: "list_timeline",
   title: "List timeline entries",
-  description: `The care group's timeline, newest first: notes, events (appointments), symptoms, vitals, doses, medication changes and condition changes, with notes' and events' text, who wrote each and its tags. Filter by time range, kinds or author. At most ${TIMELINE_PAGE_MAX} a page; pass nextCursor back for more. Without from, the last ${TIMELINE_DEFAULT_DAYS} days.`,
+  description: `The care group's timeline, newest first: notes, events (appointments), lab results, symptoms, vitals, doses, medication changes and condition changes, with the text of notes, events and lab results, who wrote each and its tags. Filter by time range, kinds or author. At most ${TIMELINE_PAGE_MAX} a page; pass nextCursor back for more. Without from, the last ${TIMELINE_DEFAULT_DAYS} days.`,
   scope: "read",
   input,
   annotations: READ_ANNOTATIONS,
