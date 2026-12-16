@@ -13,6 +13,7 @@ import type { DeviceRow } from "../sync/schema";
 import type { LocalQuery } from "../timeline/timeline.sync";
 
 import {
+  canTreatConditions,
   CONDITION_STATUSES,
   conditionAddedTime,
   conditionChange,
@@ -289,28 +290,35 @@ export type ConditionProviders = {
 
 export const BAD_CONDITION_PROVIDER_MESSAGE = "Choose a provider in this care group";
 const PROVIDER_GONE_MESSAGE = "That provider is gone. It may have been deleted.";
+const LAB_PROVIDER_MESSAGE = "A lab can't diagnose or manage a condition";
 const providerRefusal = (path: string, message: string) => refuse(message, [{ path, message }]);
 
 type ProviderRowToAdd = Exclude<Awaited<ReturnType<typeof newProviderRow>>, Refusal>;
-type LocalProviderRef = ConditionProviderRef & { groupId: string | null; deletedAt: string | null };
+type LocalProviderRef = ConditionProviderRef & {
+  type: string | null;
+  groupId: string | null;
+  deletedAt: string | null;
+};
 
 /** Providers on this device by id (deleted ones too: a change records names). */
 const providerRefs = async (db: SyncDb, ids: readonly string[]) => {
   const unique = [...new Set(ids)];
   if (!unique.length) return new Map<string, LocalProviderRef>();
-  const rows = await readRows<DeviceRow<typeof providerTable, "id" | "group_id" | "name" | "deleted_at">>(
-    db,
-    {
-      sql: `SELECT id, group_id, name, deleted_at FROM provider WHERE id IN (${unique.map(() => "?").join(", ")})`,
-      params: unique,
-    },
-  );
+  const rows = await readRows<
+    DeviceRow<typeof providerTable, "id" | "group_id" | "type" | "name" | "deleted_at">
+  >(db, {
+    sql: `SELECT id, group_id, type, name, deleted_at FROM provider WHERE id IN (${unique.map(() => "?").join(", ")})`,
+    params: unique,
+  });
   return new Map(
-    rows.map((r) => [r.id, { id: r.id, name: r.name ?? "", groupId: r.group_id, deletedAt: r.deleted_at }]),
+    rows.map((r) => [
+      r.id,
+      { id: r.id, type: r.type, name: r.name ?? "", groupId: r.group_id, deletedAt: r.deleted_at },
+    ]),
   );
 };
 
-/** The live providers chosen for `path` must be in the group (see recipientConditionService's checkProvider). */
+/** Providers newly chosen for `path` must be live, in the group and no lab (see recipientConditionService's checkProvider). */
 const checkChosen = (
   known: Map<string, LocalProviderRef>,
   groupId: string,
@@ -321,6 +329,7 @@ const checkChosen = (
     const p = known.get(id);
     if (!p || p.groupId !== groupId) return providerRefusal(path, BAD_CONDITION_PROVIDER_MESSAGE);
     if (p.deletedAt) return providerRefusal(path, PROVIDER_GONE_MESSAGE);
+    if (p.type && !canTreatConditions(p.type)) return providerRefusal(path, LAB_PROVIDER_MESSAGE);
   }
   return null;
 };
@@ -370,7 +379,7 @@ const refsOf = (known: Map<string, ConditionProviderRef>, ids: readonly string[]
 /**
  * What a save asks of the providers: the new rows, who diagnosed it, and
  * the managers before and after, checked. A provider chosen anew must be a
- * live one in the group; one already on the condition may be deleted since.
+ * live one in the group and no lab; one already on the condition may be either since.
  */
 const planProviders = async (
   db: SyncDb,
@@ -391,7 +400,8 @@ const planProviders = async (
     db,
     [...before, ...wanted, diagnosed.before, diagnosedById].filter((v): v is string => !!v),
   );
-  for (const row of added.rows) known.set(row.id, { id: row.id, name: row.name, groupId, deletedAt: null });
+  for (const row of added.rows)
+    known.set(row.id, { id: row.id, type: row.type, name: row.name, groupId, deletedAt: null });
   const diagnosedRefusal =
     diagnosedById && diagnosedById !== diagnosed.before && !newIds.has(diagnosedById)
       ? checkChosen(known, groupId, [diagnosedById], "diagnosedById")
