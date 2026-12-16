@@ -7,8 +7,8 @@ import { activeLanguage, textOf } from "../i18n/text";
 
 // Dates, times, numbers and lists as people read them, in the language in use
 // (a component gets them bound to the live one: `useFormat`). Times show in the
-// viewer's time zone, with the entry's own zone noted when it differs ("8:00
-// AM, 11:00 AM in New York").
+// viewer's time zone, with the care recipient's time noted when their zone differs
+// ("8:00 AM, 11:00 AM in New York").
 
 let deviceTimeZone: string | null = null;
 
@@ -82,21 +82,18 @@ export const formatHour = (hour: number, language = activeLanguage()) =>
 export type HomePlace = { timeZone: string | null; place: string | null };
 
 /**
- * The time where the entry was written, when that's a different zone; else
- * null. In the recipient's own zone it names their place when one is set
- * ("1:15 PM in Springfield, OR"); otherwise the zone's city ("in Los Angeles").
+ * The time where the care recipient lives, when the device's zone differs; null
+ * when it's the same or theirs isn't set. It names their place when one is set
+ * ("1:15 PM in Springfield, OR"), else their zone's city ("in Los Angeles").
  */
 export const formatTimeInZone = (
   iso: string,
-  timeZone: string,
+  home: HomePlace | null | undefined,
   language = activeLanguage(),
-  home?: HomePlace | null,
 ) => {
-  if (timeZone === localTimeZone()) return null;
-  const place =
-    (home?.place && home.timeZone === timeZone ? home.place : null) ??
-    timeZone.split("/").at(-1)?.replaceAll("_", " ") ??
-    timeZone;
+  const timeZone = home?.timeZone;
+  if (!timeZone || timeZone === localTimeZone()) return null;
+  const place = home.place || (timeZone.split("/").at(-1)?.replaceAll("_", " ") ?? timeZone);
   const time = timeFormat(language, timeZone).format(new Date(iso));
   return textOf(common)("time.inPlace", { time, place, lng: language });
 };
