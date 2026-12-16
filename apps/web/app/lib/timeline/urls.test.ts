@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { appUrls } from "../app-shell/appUrls";
-import { startAtFrom, withoutSheetParams } from "./urls";
+import { isSheetKind, startAtFrom, withoutSheetParams } from "./urls";
 import { NEW_ENTRY } from "../live-notes/liveEntry";
 
 const G = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c0001";
@@ -44,6 +44,16 @@ describe("timelineUrls", () => {
     expect(appUrls.newSheet("g", "symptom", { type: "spo2" })).toBe("/app/groups/g/timeline/new/symptom");
     // @ts-expect-error: notes and events have a page (`newEntry`), not a sheet.
     expect(appUrls.newSheet("g", "note", { search: "?kind=note" })).toBe("/app/groups/g/timeline?kind=note");
+  });
+
+  it("builds the nutrition sheet's path, dropping a vital's type", () => {
+    expect(isSheetKind("nutrition")).toBe(true);
+    expect(appUrls.newSheet("g", "nutrition", { search: "?kind=nutrition&type=spo2" })).toBe(
+      "/app/groups/g/timeline/new/nutrition?kind=nutrition",
+    );
+    expect(appUrls.editSheet("g", "e1", { search: "?kind=nutrition" })).toBe(
+      "/app/groups/g/timeline/e1/edit?kind=nutrition",
+    );
   });
 
   it("builds the edit sheet's path, carrying the timeline's filters", () => {

@@ -126,6 +126,18 @@ const contentOf = (action: Exclude<AssistantAction, { type: "givePass" | "addTod
         body: action.note ?? null,
         details: { name: action.name, severity: action.severity ?? null },
       };
+    case "logNutrition":
+      return {
+        kind: "nutrition",
+        title: action.title ?? null,
+        occurredAt: action.occurredAt,
+        timeZone,
+        body: action.note ?? null,
+        details:
+          action.item === "food"
+            ? { item: action.item, portion: action.portion, energy: action.energy ?? null }
+            : { item: action.item, volume: action.volume },
+      };
     case "logDose":
       return {
         kind: "dose",

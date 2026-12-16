@@ -43,6 +43,7 @@ export const timelineForms = defineNamespace("timelineForms", {
     addReading: "Add a reading",
     editSymptom: "Edit symptom",
     editVital: "Edit vitals",
+    editNutrition: "Edit nutrition",
     editDose: "Edit dose",
     logDose: "Log a dose",
     editPass: "Edit {{name}} log",

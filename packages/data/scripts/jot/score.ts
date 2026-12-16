@@ -88,6 +88,9 @@ const entryOf = (action: AssistantAction): Entry => {
     }
     case "addNote":
       return { kind: "note", text: [action.title, action.text].filter(Boolean).join("\n") };
+    case "logNutrition":
+      // No list asks for food or drink yet: one read is scored as the note it would otherwise be.
+      return { kind: "note", text: [action.title, action.note].filter(Boolean).join("\n") };
     case "logVital":
       return {
         kind: "vital",

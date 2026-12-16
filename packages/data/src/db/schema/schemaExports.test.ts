@@ -448,6 +448,7 @@ const SCHEMA_EXPORTS = [
   "linkRoleAllowed",
   "listText",
   "logDoseActionZSchema",
+  "logNutritionActionZSchema",
   "logSymptomActionZSchema",
   "logVitalActionZSchema",
   "mailErrorCode",

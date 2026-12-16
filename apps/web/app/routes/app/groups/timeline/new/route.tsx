@@ -22,7 +22,7 @@ import { feelLabel } from "~/lib/assistant/easyTiles";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 
-// Shared by web + native. `timeline/new/symptom` and `timeline/new/vital`
+// Shared by web + native. `timeline/new/symptom`, `timeline/new/nutrition` and `timeline/new/vital`
 // (`?type=heartRate` starts with that reading): the add sheet, over the
 // timeline (`?at=<ISO>` starts it at that time: a past day's +). Notes and events have a page instead (`entries/new?kind=`), so
 // any other kind, or someone who doesn't log care, lands on the timeline. In easy mode (the
@@ -71,15 +71,18 @@ export default function NewEntrySheet({ loaderData, params }: Route.ComponentPro
   // Opened from quick entry's Edit: the card's reading, filled in.
   const draft = entryDraftFrom(location.state as unknown);
   const feel = feelLabel(recipient, words);
-  const title = !easy
-    ? loaderData.kind === "vital"
-      ? t("titles.addVital")
-      : t("titles.addSymptom")
-    : loaderData.kind === "symptom"
-      ? feel
-      : loaderData.vitalType
-        ? labelWords({ vital }, loaderData.vitalType, words)
-        : t("titles.addReading");
+  const title =
+    loaderData.kind === "nutrition"
+      ? t("titles.addNutrition")
+      : !easy
+        ? loaderData.kind === "vital"
+          ? t("titles.addVital")
+          : t("titles.addSymptom")
+        : loaderData.kind === "symptom"
+          ? feel
+          : loaderData.vitalType
+            ? labelWords({ vital }, loaderData.vitalType, words)
+            : t("titles.addReading");
   return (
     <Sheet guardChanges isOpen onOpenChange={(open) => !open && close()} title={title}>
       <EntryForm
