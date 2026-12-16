@@ -13,10 +13,9 @@ import { useLanguage, useText } from "~/lib/i18n/useText";
  * The entry page's header, in regions so each feature fills only its own:
  *
  *   [icon] [title ............] [editors] [actions]
- *   [time] [via]
+ *   [time] [via] ............. [tags]
  *   [repeat ..........................]
  *   [place ...........................]
- *   [tags ............................]
  *   [suggestion ......................]
  *   [sections ........................]
  *
@@ -27,7 +26,7 @@ import { useLanguage, useText } from "~/lib/i18n/useText";
  * - `via`: the member's AI assistant it was added through (`ViaTag`), after the time.
  * - `repeat`: how it repeats (`EntryRepeat`: a series visit's rule, a new entry's Repeat button).
  * - `place`: where an event is (an appointment's address).
- * - `tags`: its tags (chips, every role).
+ * - `tags`: its tags (chips, every role), on the time's line at its right end (wrapping under it, still right, when it's full).
  * - `suggestion`: an offer drawn from the entry (an event's care period).
  * - `sections`: who's on it, each under its heading (Providers, Caretakers, Needs someone).
  *
@@ -80,12 +79,19 @@ export function EntryHeader({
         )}
       </div>
       <div className="space-y-1">
-        <div data-region="time" className="text-muted text-sm">
-          {time}
-          {via && (
-            <span data-region="via" className="ml-2">
-              {via}
-            </span>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <div data-region="time" className="text-muted text-sm">
+            {time}
+            {via && (
+              <span data-region="via" className="ml-2">
+                {via}
+              </span>
+            )}
+          </div>
+          {tags && (
+            <div data-region="tags" className="ms-auto empty:hidden">
+              {tags}
+            </div>
           )}
         </div>
         {repeat && (
@@ -96,11 +102,6 @@ export function EntryHeader({
         {place && (
           <div data-region="place" className="empty:hidden">
             {place}
-          </div>
-        )}
-        {tags && (
-          <div data-region="tags" className="py-2 empty:hidden">
-            {tags}
           </div>
         )}
         {suggestion && (

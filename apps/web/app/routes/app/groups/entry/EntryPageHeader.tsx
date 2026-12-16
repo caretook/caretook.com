@@ -47,7 +47,7 @@ const TICK_MS = 60_000;
  * cancelled or rescheduled one), an event's Reschedule, its Cancel or Undo
  * cancel, then Print and Delete (at once, back to where it was opened from,
  * with the toast's Undo: `useEntryRemoval`); for viewers, Print);
- * for events, where it is; its tags (`QuickTags`); for writers on an event
+ * for events, where it is; its tags (`QuickTags`, editable, on the time's line); for writers on an event
  * that says the recipient moved, a care period to start; then who's on it, a
  * section each: Providers, Caretakers and (events) Roles, with the roles an
  * event still to come needs.
@@ -215,7 +215,9 @@ export function EntryPageHeader({
         editors={editors}
         via={entry.via && <ViaTag via={entry.via} />}
         repeat={<EntryRepeat live={live} />}
-        // Tags: every chip for every role, plain; whoever may tag it does so from the ⋯ menu's Manage tags.
+        // Tags, on the time's line: every chip for every role; whoever may tag it gets the full
+        // control there (× on a chip, Add tag), the user's exception to "no inline add" (B-2464),
+        // and the ⋯ menu's Manage tags too.
         tags={
           !deleted &&
           stored && (
@@ -225,7 +227,6 @@ export function EntryPageHeader({
               label={heading}
               createdBy={entry.createdBy}
               max={null}
-              readOnly
             />
           )
         }

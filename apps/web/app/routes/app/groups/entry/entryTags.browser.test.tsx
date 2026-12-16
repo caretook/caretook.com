@@ -9,8 +9,8 @@ import { at, fx, recordTag, tag, TEST_GROUP } from "../../../../../test/fixtures
 import * as entryRoute from "./route";
 
 // Tags on the entry page, with quick tags: every
-// chip under the time, plain, for every role; whoever may tag it does so
-// from ⋯ → Manage tags (the picker). The
+// chip on the time's line, for every role; whoever may tag it gets an × on
+// each chip and Add tag there, and ⋯ → Manage tags (the picker). The
 // chips follow live. Adding a tag in the picker gives it a color no other
 // group tag has. The rows' chips and the roles in full are
 // timeline/timelineTags.browser.test.tsx's.
@@ -73,10 +73,13 @@ const linksOf = async (device: Awaited<ReturnType<typeof openEntry>>, entryId: s
   ).map((r) => r.name);
 
 describe("tags on the entry page", () => {
-  test("a caretaker's chips are plain; Manage tags removes and adds a tag", async () => {
+  test("a caretaker's chips sit on the time's line with × and Add tag; Manage tags removes and adds a tag", async () => {
     const device = await openEntry("caretaker");
     await expect.poll(chips).toBe("Knee,Urgent");
-    expect(tagButtons()).toEqual([]);
+    expect(tagButtons()).toEqual(["Remove tag Knee", "Remove tag Urgent", "Add tag"]);
+    expect(document.querySelector('[data-region="tags"]')?.parentElement).toBe(
+      document.querySelector('[data-region="time"]')?.parentElement,
+    );
 
     await openPicker();
     await userEvent.click(page.getByRole("checkbox", { name: "Urgent" }));
@@ -141,10 +144,10 @@ describe("tags on the entry page", () => {
     expect(menuItems()).toEqual(["Print"]);
   });
 
-  test("an Easy helper gets Manage tags on their own entry only", async () => {
+  test("an Easy helper gets the tag controls and Manage tags on their own entry only", async () => {
     const own = await openEntry("easy_helper");
     await expect.poll(chips).toBe("Knee,Urgent");
-    expect(tagButtons()).toEqual([]);
+    expect(tagButtons()).toEqual(["Remove tag Knee", "Remove tag Urgent", "Add tag"]);
     await openPicker();
     await userEvent.click(page.getByRole("checkbox", { name: "Knee" }));
     await own.settle();
