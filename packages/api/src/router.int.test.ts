@@ -210,6 +210,7 @@ describe("careGroup: group settings", () => {
     primaryLanguage: null,
     pronouns: null,
     notes: null,
+    place: null,
     timeZone: "America/Los_Angeles",
     ...over,
   });

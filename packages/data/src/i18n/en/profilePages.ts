@@ -45,6 +45,8 @@ export const profilePages = defineNamespace("profilePages", {
     preferredName: "Preferred name",
     preferredNameHelp: "What everyone calls them. Shown in place of the name.",
     birthday: "Birthday",
+    place: "City, State",
+    placeHelp: "Where they live. The timeline shows times there as “1:15 PM in Springfield, OR”.",
     notSet: "Not set",
     note: "Note for helpers",
     noteHelp: "What anyone helping should know, such as “hard of hearing on the left; uses a walker”.",
