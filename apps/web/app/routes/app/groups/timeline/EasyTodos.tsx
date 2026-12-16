@@ -2,8 +2,9 @@ import type { LocalTodo } from "~/lib/todos/todos.sync";
 
 import { timelineToday } from "@caretook/data/i18n";
 import { ListChecks } from "lucide-react";
+import { useMemo, useRef } from "react";
 import { Link } from "react-router";
-import { TodoTree, useTodoTick } from "~/components/todos";
+import { hasTicked, TodoTree, useFoldFrom, useTickHold, useTodoTick, withTicked } from "~/components/todos";
 import { ICON_LG, LINK, Message, Skeleton } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
@@ -37,8 +38,23 @@ export function EasyTodos({
 }) {
   const group = useGroup();
   const t = useText(timelineToday);
-  const { trees, count, total, shown, ready, fresh, now, timeZone, progressOf } = useEasyTodos(group.id);
+  const easy = useEasyTodos(group.id);
+  const { count, total, ready, fresh, now, timeZone, progressOf } = easy;
   const { complete, reopen, busy, error } = useTodoTick(group.id);
+  // A ticked tree holds, done, then folds away (B-2427); the card stays while it does.
+  const live = useMemo(() => ({ trees: easy.trees, shown: easy.shown }), [easy.trees, easy.shown]);
+  const tickHold = useTickHold(group.id, live);
+  const { ticked } = tickHold;
+  const { shown } = tickHold.shown;
+  const trees = useMemo(
+    () =>
+      ticked.size
+        ? tickHold.shown.trees.map((tree) => (hasTicked(tree, ticked) ? withTicked(tree, ticked) : tree))
+        : tickHold.shown.trees,
+    [tickHold.shown.trees, ticked],
+  );
+  const card = useRef<HTMLElement>(null);
+  useFoldFrom(card, tickHold.leaving);
   if (!ready)
     return (
       <div className={`h-32 ${className}`} aria-hidden="true" data-easy-skeleton="todos">
@@ -47,9 +63,12 @@ export function EasyTodos({
     );
   if (!shown) return null;
 
-  const tick = (todo: LocalTodo, done: boolean) => void (done ? complete(todo) : reopen(todo));
+  const tick = (todo: LocalTodo, done: boolean) =>
+    tickHold.hold(todo.id, done, () => (done ? complete(todo) : reopen(todo)));
   return (
     <section
+      ref={card}
+      data-todos-leaving={tickHold.leaving ? "" : undefined}
       aria-label={t("todos.heading")}
       className={`space-y-3 ${EASY_BLOCK} ${fresh ? "" : STALE} ${className}`}
       data-easy-todos=""
@@ -63,6 +82,7 @@ export function EasyTodos({
         <TodoTree
           trees={trees}
           look="easy"
+          ticksLeave
           className="space-y-1"
           nameOf={nameOf}
           now={now}

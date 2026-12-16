@@ -5,7 +5,7 @@ import { todos as todoText } from "@caretook/data/i18n";
 import { ListPlus, Plus, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { afterMenuCloses, Button, Field, IconButton, Message } from "~/components/ui";
-import { GREYED_TICK } from "./todoGuides";
+import { TickBox } from "./TickBox";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { getSync } from "~/lib/sync";
@@ -164,9 +164,9 @@ export function TodoQuickAdd({
           <div className={opened ? "flex items-center gap-3" : "flex items-end gap-2"}>
             {opened && (
               // The step to be: a greyed tick where its tick will be (a context row's look, `TodoRow`).
-              <input
-                type="checkbox"
-                className={GREYED_TICK}
+              <TickBox
+                greyed
+                checked={false}
                 disabled
                 readOnly
                 tabIndex={-1}

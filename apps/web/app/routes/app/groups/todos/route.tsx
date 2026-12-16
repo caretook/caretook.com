@@ -128,6 +128,7 @@ export default function Todos({ loaderData, params }: Route.ComponentProps) {
       ) : (
         <TodoSections
           sections={list.sections}
+          leaving={list.leaving}
           empty={emptyTodosText(
             list.who,
             text,

@@ -11,8 +11,12 @@ import { guideIndent } from "./todoGuides";
 
 type RowProps = Omit<
   Parameters<typeof TodoRow>[0],
-  "todo" | "look" | "addSubtask" | "subtaskAncestors" | "planner" | "children" | "stepsLevel"
+  "todo" | "look" | "addSubtask" | "subtaskAncestors" | "planner" | "children" | "stepsLevel" | "tickDelayMs"
 >;
+
+/** The run down a ticked parent's steps: each step's tick this much after the one above, all of them within `RUN_MS`. */
+const STEP_MS = 90;
+const RUN_MS = 700;
 
 /**
  * The one tree display: `trees` (`todoTrees`,
@@ -29,7 +33,10 @@ type RowProps = Omit<
  * is every level's; a context row keeps its look but at easy mode's size (`easyContext`). A split list (subtasks on their
  * own) passes `parentOf`: a top row that is a subtask then
  * takes its quick add's chain from it (`ancestorChain`, B-994), so a todo at
- * `MAX_TODO_DEPTH` offers none there either.
+ * `MAX_TODO_DEPTH` offers none there either. A ticked parent's steps tick
+ * one after another down the tree (`tickDelayMs`, B-2427). With `ticksLeave`
+ * (a list of open todos) a done top row is on its way out: `data-ticked-out`,
+ * which folds while its list is `data-todos-leaving` (`useTickHold`).
  */
 export function TodoTree({
   trees,
@@ -38,6 +45,7 @@ export function TodoTree({
   ancestors = [],
   className = "",
   planner = false,
+  ticksLeave = false,
   ...row
 }: {
   trees: readonly TodoTreeNode<LocalTodo>[];
@@ -49,7 +57,10 @@ export function TodoTree({
   className?: string;
   /** The Planner's days: the top rows are its rows (`data-planner-todo`). */
   planner?: boolean;
+  /** A list of open todos: a done top row folds away (`data-ticked-out`). */
+  ticksLeave?: boolean;
 } & RowProps) {
+  const delays = tickDelays(trees);
   const level = (
     nodes: readonly TodoTreeNode<LocalTodo>[],
     above: readonly unknown[],
@@ -66,6 +77,7 @@ export function TodoTree({
           ? ancestorChain(node.todo, row.parentOf)
           : above;
       const adds = adding && !node.context;
+      const delay = delays.get(node.todo.id);
       return (
         <TodoRow
           key={node.todo.id}
@@ -81,6 +93,8 @@ export function TodoTree({
           step={under}
           easyContext={look === "easy"}
           stepsLevel={above.length + 2}
+          tickDelayMs={delay}
+          data-ticked-out={ticksLeave && top && node.todo.doneAt ? "" : undefined}
           {...row}
         >
           {/* Its steps: the row lists them (with Add step's new one last), indented to its text. */}
@@ -95,3 +109,28 @@ export function TodoTree({
     </ul>
   );
 }
+
+const countRows = (node: TodoTreeNode<LocalTodo>): number =>
+  1 + node.children.reduce((n, child) => n + countRows(child), 0);
+
+/**
+ * The run down each done top row's tree: each done row's wait, top first, `STEP_MS` apart,
+ * all within `RUN_MS`. A step ticked alone under an open top draws at once (none listed).
+ */
+const tickDelays = (trees: readonly TodoTreeNode<LocalTodo>[]) => {
+  const delays = new Map<string, number>();
+  for (const top of trees) {
+    if (!top.todo.doneAt) continue;
+    const step = Math.min(STEP_MS, RUN_MS / Math.max(1, countRows(top) - 1));
+    let order = 0;
+    const walk = (node: TodoTreeNode<LocalTodo>) => {
+      if (node.todo.doneAt) {
+        if (order) delays.set(node.todo.id, order * step);
+        order += 1;
+      }
+      node.children.forEach(walk);
+    };
+    walk(top);
+  }
+  return delays;
+};

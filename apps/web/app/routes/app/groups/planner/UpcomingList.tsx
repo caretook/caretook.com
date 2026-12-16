@@ -14,7 +14,7 @@ import {
   useRemindMe,
   useSeriesScope,
 } from "~/components/entry";
-import { TodoTree, useTodoTick } from "~/components/todos";
+import { hasTicked, TodoTree, useFoldFrom, useTickHold, useTodoTick, withTicked } from "~/components/todos";
 import { EmptyState, Message, TITLE_SECTION } from "~/components/ui";
 import { useVisitPrep } from "~/components/visitPrep";
 import { useText } from "~/lib/i18n/useText";
@@ -79,6 +79,25 @@ export function UpcomingList({
   const rescheduling = useEventReschedule(groupId, canWrite);
   const remind = useRemindMe(groupId);
   const tick = useTodoTick(groupId);
+  // A ticked todo's tree holds, done, then folds away (B-2427): Upcoming lists only open todos.
+  const tickHold = useTickHold(groupId, data.sections);
+  const { ticked } = tickHold;
+  const sections = useMemo(
+    () =>
+      ticked.size
+        ? tickHold.shown.map((section) => ({
+            ...section,
+            items: section.items.map((item) =>
+              isPlannerTree(item) && hasTicked(item.tree, ticked)
+                ? { ...item, tree: withTicked(item.tree, ticked) }
+                : item,
+            ),
+          }))
+        : tickHold.shown,
+    [tickHold.shown, ticked],
+  );
+  const listRef = useRef<HTMLElement>(null);
+  useFoldFrom(listRef, tickHold.leaving);
   const removal = useEntryRemoval();
   const scope = useSeriesScope(canWrite);
   const navigate = useNavigate();
@@ -142,16 +161,32 @@ export function UpcomingList({
   );
 
   return (
-    <section aria-labelledby="upcoming-list-heading" className="space-y-4" data-upcoming-list>
+    <section
+      ref={listRef}
+      aria-labelledby="upcoming-list-heading"
+      className="space-y-4"
+      data-upcoming-list
+      data-todos-leaving={tickHold.leaving ? "" : undefined}
+    >
       <h2 id="upcoming-list-heading" className="sr-only">
         {label}
       </h2>
       {(removal.error || cancelling.error || scope.error || tick.error) && (
         <Message tone="error">{removal.error ?? cancelling.error ?? scope.error ?? tick.error}</Message>
       )}
-      {data.sections.length === 0 && <EmptyState data-empty="">{empty}</EmptyState>}
-      {data.sections.map((section) => (
-        <section key={section.key} aria-labelledby={`day-${section.key}`} data-day={section.key}>
+      {sections.length === 0 && <EmptyState data-empty="">{empty}</EmptyState>}
+      {sections.map((section) => (
+        <section
+          key={section.key}
+          aria-labelledby={`day-${section.key}`}
+          data-day={section.key}
+          // A day of only what's leaving folds with it.
+          data-ticked-out={
+            ticked.size && section.items.every((item) => isPlannerTree(item) && hasTicked(item.tree, ticked))
+              ? ""
+              : undefined
+          }
+        >
           <h3
             id={`day-${section.key}`}
             className={`${TITLE_SECTION} bg-base-200/95 text-base-content sticky top-(--app-header-h) z-10 -mx-1 px-1 py-2 backdrop-blur lg:text-lg`}
@@ -162,7 +197,12 @@ export function UpcomingList({
             {section.items.map((entry) =>
               isPlannerTree(entry) ? (
                 // Padded as the day's event cards are.
-                <li key={entry.key} className="px-3" data-planner-tree={entry.key}>
+                <li
+                  key={entry.key}
+                  className="px-3"
+                  data-planner-tree={entry.key}
+                  data-ticked-out={ticked.size && hasTicked(entry.tree, ticked) ? "" : undefined}
+                >
                   <TodoTree
                     trees={[entry.tree]}
                     planner
@@ -171,7 +211,9 @@ export function UpcomingList({
                     imageOf={data.imageOf}
                     now={data.now.getTime()}
                     timeZone={data.todoZone ?? "UTC"}
-                    onTick={(todo, done) => void (done ? tick.complete(todo) : tick.reopen(todo))}
+                    onTick={(todo, done) =>
+                      tickHold.hold(todo.id, done, () => (done ? tick.complete(todo) : tick.reopen(todo)))
+                    }
                     busy={tick.busy}
                     tagsOf={(id) => data.tagsOf("todo", id)}
                     progressOf={data.progressOf}

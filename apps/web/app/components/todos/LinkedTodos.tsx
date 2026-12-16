@@ -2,6 +2,7 @@ import type { LocalTodo, TodoLink } from "~/lib/todos/todos.sync";
 
 import { todos as todoText } from "@caretook/data/i18n";
 import { UserRound } from "lucide-react";
+import { useMemo, useRef } from "react";
 import { Link } from "react-router";
 import { Badge, Message, Section, TITLE_SECTION } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -14,6 +15,7 @@ import { mayAddTodo, TodoQuickAdd } from "./TodoQuickAdd";
 import { TodoTick } from "./TodoTick";
 import { useLinkedTodos } from "./useLinkedTodos";
 import { useQuickAddChains } from "./useQuickAddChains";
+import { asTicked, useFoldFrom, useTickHold } from "./useTickHold";
 import { useTodoTick } from "./useTodoTick";
 import { canCompleteTodo, todoState, assigneeLabel, dueText } from "@caretook/data/domain";
 
@@ -43,18 +45,33 @@ export function LinkedTodos({
   const group = useGroup();
   const t = useText(todoText);
   const words = useWords();
-  const { todos, nameOf, now, timeZone, shown } = useLinkedTodos(link);
+  const linked = useLinkedTodos(link);
+  const { nameOf, now, timeZone } = linked;
   const { complete, reopen, busy, error } = useTodoTick(group.id);
+  // A ticked todo holds, done, then folds away (B-2427): the list is of open todos.
+  const live = useMemo(() => ({ todos: linked.todos, shown: linked.shown }), [linked.todos, linked.shown]);
+  const tickHold = useTickHold(group.id, live);
+  const { ticked } = tickHold;
+  const { shown } = tickHold.shown;
+  const todos = useMemo(
+    () => tickHold.shown.todos.map((todo) => (ticked.has(todo.id) ? asTicked(todo) : todo)),
+    [tickHold.shown.todos, ticked],
+  );
+  const listRef = useRef<HTMLUListElement>(null);
+  useFoldFrom(listRef, tickHold.leaving);
   const chainOf = useQuickAddChains(todos);
   const { id } = linkOf(link);
   const writer = mayAddTodo(group.role);
   if (!shown && !writer) return null;
 
-  const tick = (todo: LocalTodo, done: boolean) => void (done ? complete(todo) : reopen(todo));
+  const tick = (todo: LocalTodo, done: boolean) =>
+    tickHold.hold(todo.id, done, () => (done ? complete(todo) : reopen(todo)));
   const list = (
     <>
       {todos.length > 0 && (
         <ul
+          ref={listRef}
+          data-todos-leaving={tickHold.leaving ? "" : undefined}
           className="rounded-box border-base-300 bg-base-100 divide-base-200 divide-y border px-3"
           aria-label={t("linked.list")}
         >
@@ -67,12 +84,13 @@ export function LinkedTodos({
                 className="flex items-start gap-3 py-2.5"
                 data-todo={todo.id}
                 data-todo-state={state}
+                data-ticked-out={ticked.has(todo.id) ? "" : undefined}
               >
                 {canCompleteTodo({ role: group.role, userId: group.userId, todo: todo }) ? (
                   <TodoTick
                     title={todo.title}
                     done={!!todo.doneAt}
-                    disabled={busy}
+                    busy={busy}
                     onChange={(done) => tick(todo, done)}
                   />
                 ) : (

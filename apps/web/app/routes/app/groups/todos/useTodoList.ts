@@ -135,7 +135,7 @@ export function useTodoList(groupId: string, initial: TodoListRows, text = "") {
   const doneRows = useLiveQuery<TodoRow>(doneQuery.sql, doneQuery.params, initial.doneRows);
   const liveDone = useMemo(() => toTodos(doneRows), [doneRows]);
   // While a tick's hold lasts, the lists are placed by the rows as they were, each shown as it is now.
-  const { open, done: doneAll, asNow, holdFor } = useHeldRows(groupId, liveOpen, liveDone);
+  const { open, done: doneAll, asNow, holdFor, leaving } = useHeldRows(groupId, liveOpen, liveDone);
   const whoAndTextMatch = useCallback(
     (t: LocalTodo) => showsTodo(who, t, group.userId) && matches(t),
     [who, group.userId, matches],
@@ -233,6 +233,7 @@ export function useTodoList(groupId: string, initial: TodoListRows, text = "") {
     progressOf,
     parentOf,
     holdFor,
+    leaving,
     now,
     timeZone,
   };
