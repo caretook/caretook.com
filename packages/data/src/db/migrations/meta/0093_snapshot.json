@@ -1,5 +1,5 @@
 {
-  "id": "22046d0f-52c1-40a6-a68f-00ec826f2642",
+  "id": "11a6000c-667b-488f-b7b5-dd49af464160",
   "prevId": "38594065-22a0-4e63-82e3-be1d792ee1b7",
   "version": "7",
   "dialect": "postgresql",
@@ -7713,7 +7713,16 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "care_recipient_home_group_id_id_unique": {
+          "name": "care_recipient_home_group_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "group_id",
+            "id"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {
         "care_recipient_home_city_length": {
@@ -7723,6 +7732,138 @@
         "care_recipient_home_state_length": {
           "name": "care_recipient_home_state_length",
           "value": "char_length(\"care_recipient_home\".\"state\") <= 40"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.care_recipient_home_address": {
+      "name": "care_recipient_home_address",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "group_id": {
+          "name": "group_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "home_id": {
+          "name": "home_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "street": {
+          "name": "street",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "zip": {
+          "name": "zip",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp(3) with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp(3) with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "care_recipient_home_address_group_idx": {
+          "name": "care_recipient_home_address_group_idx",
+          "columns": [
+            {
+              "expression": "group_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "care_recipient_home_address_group_id_care_group_id_fk": {
+          "name": "care_recipient_home_address_group_id_care_group_id_fk",
+          "tableFrom": "care_recipient_home_address",
+          "tableTo": "care_group",
+          "columnsFrom": [
+            "group_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "care_recipient_home_address_home_fk": {
+          "name": "care_recipient_home_address_home_fk",
+          "tableFrom": "care_recipient_home_address",
+          "tableTo": "care_recipient_home",
+          "columnsFrom": [
+            "group_id",
+            "home_id"
+          ],
+          "columnsTo": [
+            "group_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "care_recipient_home_address_home_id_unique": {
+          "name": "care_recipient_home_address_home_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "home_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "care_recipient_home_address_street_length": {
+          "name": "care_recipient_home_address_street_length",
+          "value": "char_length(\"care_recipient_home_address\".\"street\") <= 200"
+        },
+        "care_recipient_home_address_zip_length": {
+          "name": "care_recipient_home_address_zip_length",
+          "value": "char_length(\"care_recipient_home_address\".\"zip\") <= 20"
         }
       },
       "isRLSEnabled": false
@@ -10033,7 +10174,7 @@
       "checkConstraints": {
         "timeline_entry_kind_check": {
           "name": "timeline_entry_kind_check",
-          "value": "\"timeline_entry\".\"kind\" IN ('note', 'symptom', 'event', 'vital', 'dose', 'medicationChange', 'conditionChange', 'nutrition', 'labResults')"
+          "value": "\"timeline_entry\".\"kind\" IN ('note', 'symptom', 'event', 'vital', 'dose', 'medicationChange', 'conditionChange', 'nutrition')"
         }
       },
       "isRLSEnabled": false

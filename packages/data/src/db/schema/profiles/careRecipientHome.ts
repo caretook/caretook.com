@@ -3,7 +3,7 @@ import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { ProtectedField } from "../core/columns";
 
 import { sql } from "drizzle-orm";
-import { check, foreignKey, index, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { check, foreignKey, index, pgTable, text, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { careGroupSchema } from "../care-groups/careGroup";
 import { careRecipientSchema } from "./careRecipient";
 import { audits, id, timestamps } from "../core/columns";
@@ -34,6 +34,8 @@ export const careRecipientHomeSchema = pgTable(
       foreignColumns: [careRecipientSchema.groupId, careRecipientSchema.id] as [AnyPgColumn, AnyPgColumn],
     }).onDelete("cascade"),
     uniqueIndex("care_recipient_home_recipient_unique").on(t.recipientId),
+    // The target of the address's (group_id, home_id) foreign key.
+    unique("care_recipient_home_group_id_id_unique").on(t.groupId, t.id),
     index("care_recipient_home_group_idx").on(t.groupId),
     check(
       "care_recipient_home_city_length",

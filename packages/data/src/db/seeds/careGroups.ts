@@ -1,11 +1,12 @@
 import type { GroupRoleName } from "../../constants";
 
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { SYSTEM_USER } from "../../constants";
 import { getDb } from "../client";
 import {
   careGroupMemberSchema,
   careGroupSchema,
+  careRecipientHomeAddressSchema,
   careRecipientHomeSchema,
   careRecipientSchema,
   userSchema,
@@ -22,6 +23,7 @@ const seedAudits = { createdBy: SYSTEM_USER.id, updatedBy: SYSTEM_USER.id };
 export { DEV_GROUP_ID };
 export const DEV_RECIPIENT_ID = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c0002";
 export const DEV_RECIPIENT_HOME_ID = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c0003";
+export const DEV_RECIPIENT_HOME_ADDRESS_ID = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c0004";
 export const DEV_GROUP_NAME = "All the bells and whistles";
 
 // One member per role. admin@example.com (Caretook staff) is deliberately
@@ -68,6 +70,25 @@ export const seed = async (now: number) => {
       ...seedAudits,
     })
     .onConflictDoNothing({ target: careRecipientHomeSchema.recipientId });
+
+  // A home saved in the app before this seed has its own id.
+  const homes = await db
+    .select({ homeId: careRecipientHomeSchema.id })
+    .from(careRecipientHomeSchema)
+    .where(eq(careRecipientHomeSchema.recipientId, DEV_RECIPIENT_ID));
+  await db
+    .insert(careRecipientHomeAddressSchema)
+    .values(
+      homes.map(({ homeId }) => ({
+        id: DEV_RECIPIENT_HOME_ADDRESS_ID,
+        groupId: DEV_GROUP_ID,
+        homeId,
+        street: "1428 Elm Street",
+        zip: "97477",
+        ...seedAudits,
+      })),
+    )
+    .onConflictDoNothing({ target: careRecipientHomeAddressSchema.homeId });
 
   const users = await db
     .select({ id: userSchema.id, email: userSchema.email })

@@ -65,8 +65,8 @@ export const US_STATES: readonly UsState[] = [
   state("MP", "Northern Mariana Islands", "Pacific/Saipan"),
 ];
 
-/** The longest city and state a home holds. */
-export const HOME_LIMITS = { city: 80, state: 40 } as const;
+/** The longest city, state, street and ZIP a home holds. */
+export const HOME_LIMITS = { city: 80, state: 40, street: 200, zip: 20 } as const;
 
 const stateKey = (value: string) => value.trim().replace(/\s+/g, " ").toLowerCase();
 
@@ -93,3 +93,19 @@ export const homePlace = (home: { city: string | null; state: string | null } | 
     .map((part) => part?.trim())
     .filter(Boolean)
     .join(", ") || null;
+
+/** The whole address: the street's lines, then "City, State ZIP". Blank parts are left out; null when all are blank. */
+export const homeAddress = (home: {
+  street: string | null;
+  city: string | null;
+  state: string | null;
+  zip: string | null;
+}): string | null => {
+  const lastLine = [homePlace(home), home.zip?.trim()].filter(Boolean).join(" ");
+  return (
+    [...(home.street ?? "").split("\n"), lastLine]
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .join("\n") || null
+  );
+};
