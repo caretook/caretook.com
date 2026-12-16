@@ -18,6 +18,7 @@ on:
         options:
           - staging
           - production
+          - demo
       reason:
         description: Why (recorded in the audit log)
         type: string
