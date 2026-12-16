@@ -236,7 +236,8 @@ jobs:
       failures: ${{ steps.report.outputs.failures }}
     services:
       postgres:
-        image: postgres:18.7-alpine
+        # The official image from AWS's public mirror: Docker Hub refuses runners' anonymous pulls (429).
+        image: public.ecr.aws/docker/library/postgres:18.7-alpine
         env:
           POSTGRES_USER: caretook
           POSTGRES_DB: caretook
