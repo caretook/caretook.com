@@ -11,6 +11,7 @@ const row = (patch: Partial<GroupRow> = {}): GroupRow => ({
   recipient_name: "Edith",
   recipient_preferred_name: "Grandma Edie",
   recipient_time_zone: "America/Los_Angeles",
+  recipient_place: null,
   ...patch,
 });
 
@@ -31,6 +32,7 @@ describe("toGroupContext", () => {
         preferredName: "Grandma Edie",
         displayName: "Grandma Edie",
         timeZone: "America/Los_Angeles",
+        place: null,
       },
     });
   });

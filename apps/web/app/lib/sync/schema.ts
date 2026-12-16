@@ -95,6 +95,8 @@ export const careRecipients = sqliteTable(
     routineSleep: text("routine_sleep"),
     likes: text("likes"),
     dislikes: text("dislikes"),
+    // Where they live ("Springfield, OR"): the timeline's "… in …" time text (profiles).
+    place: text("place"),
   },
   (t) => [index("care_recipient_group").on(t.groupId)],
 );

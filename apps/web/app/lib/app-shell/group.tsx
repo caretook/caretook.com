@@ -104,6 +104,9 @@ export function GroupProvider({ group, children }: { group: GroupContext; childr
   return <LiveGroup.Provider value={live ?? last}>{children}</LiveGroup.Provider>;
 }
 
+/** The current group, live, or null outside the group route (a shared display used elsewhere too). */
+export const useGroupIfAny = (): GroupContext | null => useContext(LiveGroup);
+
 /** The current group, live. Only for components under the group route. */
 export function useGroup(): GroupContext {
   const group = useContext(LiveGroup);

@@ -17,7 +17,8 @@ import { openedField } from "./basicsFormData";
 import { SheetButtons } from "./SheetButtons";
 
 /**
- * The Basics sheet's form: name, preferred name, birthday, code status, blood
+ * The Basics sheet's form: name, preferred name, birthday, place ("City, State") above
+ * where the time zone is set, code status, blood
  * type, language, pronouns, the note for helpers and the daily routine. It posts every field to
  * the sheet's action (online only), with the routine as it opened, so only edited routine fields are saved; a save closes the sheet, and an error
  * shows on its field, which takes focus.
@@ -78,6 +79,15 @@ export function BasicsForm({
           <input {...control} name="dateOfBirth" type="date" defaultValue={profile.dateOfBirth ?? ""} />
         )}
       </Field>
+      <TextInput
+        label={t("basicsForm.place")}
+        name="place"
+        value={profile.place}
+        error={error("place")}
+        max={RECIPIENT_LIMITS.place}
+        help={t("basicsForm.placeHelp")}
+      />
+      <TimeZoneLine groupId={profile.groupId} groupRole={role} timeZone={profile.timeZone} />
       <ChoiceGroup
         label={words.of(profileWords)("basics.codeStatus")}
         name="codeStatus"
@@ -147,8 +157,6 @@ export function BasicsForm({
           <input key={id} type="hidden" name={openedField(id)} value={value} />
         ))}
       </fieldset>
-
-      <TimeZoneLine groupId={profile.groupId} groupRole={role} timeZone={profile.timeZone} />
 
       <SheetButtons busy={busy} result={result} onCancel={onCancel} />
     </fetcher.Form>

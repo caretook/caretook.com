@@ -47,6 +47,8 @@ export default {
       preferredName: "Nombre preferido",
       preferredNameHelp: "Cómo le dicen todos. Se muestra en lugar del nombre.",
       birthday: "Fecha de nacimiento",
+      place: "Ciudad, estado",
+      placeHelp: "Dónde vive. La cronología muestra las horas de allí como “1:15 p. m. en Springfield, OR”.",
       notSet: "Sin definir",
       note: "Nota para ayudantes",
       noteHelp: "Lo que debería saber quien ayude, por ejemplo “oye poco del lado izquierdo; usa andador”.",
