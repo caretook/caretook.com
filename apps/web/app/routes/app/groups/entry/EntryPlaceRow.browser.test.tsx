@@ -42,6 +42,7 @@ const open = (options: Partial<Parameters<typeof renderWithDevice>[0]> = {}) =>
 
 const REGION = () => document.querySelector<HTMLElement>('main [data-region="place"]');
 const INPUT = () => REGION()?.querySelector<HTMLInputElement>("input") ?? null;
+const MAP_LINK = () => REGION()?.querySelector<HTMLAnchorElement>('a[data-action="map"]') ?? null;
 const OPTIONS = () => [...document.querySelectorAll<HTMLElement>("[role=option]")];
 const names = () => OPTIONS().map((o) => o.firstElementChild?.textContent);
 type Device = Awaited<ReturnType<typeof open>>;
@@ -78,6 +79,42 @@ describe("the event's place", () => {
     await userEvent.clear(await found(INPUT));
     (await found(INPUT)).blur();
     await expect.poll(() => place(device)).toBeNull();
+  });
+
+  test("choosing the typed text saves it and closes the list", async () => {
+    const device = await open();
+    await userEvent.fill(await found(INPUT), "corn");
+    await expect.poll(names).toEqual(["Corner Pharmacy", "corn"]);
+    await userEvent.click(await found(() => OPTIONS()[1]));
+    await expect.poll(() => place(device)).toBe("corn");
+    await device.settle();
+    expect(names()).toEqual([]);
+  });
+
+  test("Enter on the map link opens it", async () => {
+    await open();
+    const link = await found(MAP_LINK);
+    let opened = 0;
+    link.addEventListener("click", (e) => {
+      e.preventDefault();
+      opened += 1;
+    });
+    link.focus();
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => opened).toBe(1);
+    expect(document.activeElement).toBe(link);
+  });
+
+  test("a place from another device, arriving with the map link focused, shows and stays", async () => {
+    const device = await open();
+    (await found(MAP_LINK)).focus();
+    await device.sync({ ...VISIT, row: { ...VISIT.row, place: "7 Cedar Rd" } });
+    await expect.poll(() => INPUT()?.value).toBe("7 Cedar Rd");
+
+    (await found(INPUT)).focus();
+    (await found(INPUT)).blur();
+    await device.settle();
+    expect(await place(device)).toBe("7 Cedar Rd");
   });
 
   test("a viewer sees the place as text, with no field", async () => {
