@@ -19,7 +19,9 @@ const NO_ROWS: ProviderRow[] = [];
  * The entry header's place region (events): where the appointment is. With
  * nothing typed it shows the first linked provider's place, greyed, "from
  * <provider>". Writers pick from the group's records or type a place (saved on
- * a pick, Enter or leaving; an empty field goes back to the default). Either
+ * a pick, Enter or leaving; an empty field goes back to the default). A place
+ * that arrives meanwhile shows at once and stays, unless something is typed:
+ * that wins on leaving. A save that fails is tried again on leaving. Either
  * has a map action. Viewers see the place, or nothing when there's none.
  */
 export function EntryPlaceRow({
@@ -32,8 +34,8 @@ export function EntryPlaceRow({
   /** The stored place. */
   place: string | null;
   canWrite: boolean;
-  /** Called with the trimmed text (null for empty) when it differs from `place`. */
-  onCommit: (place: string | null) => void;
+  /** Called with the trimmed text (null for empty) to save; resolves to whether it was. */
+  onCommit: (place: string | null) => Promise<boolean>;
 }) {
   const t = useText(sectionText);
   const query = entryProvidersQuery(entryId);
@@ -47,24 +49,28 @@ export function EntryPlaceRow({
 
   const stored = place ?? "";
   const [text, setText] = useState(stored);
-  const [editing, setEditing] = useState(false);
+  // Whether `text` was typed and not yet saved: a pick, or what the store gave, isn't.
+  const [dirty, setDirty] = useState(false);
   const row = useRef<HTMLDivElement>(null);
-  // What was last handed to `onCommit`: a pick followed by leaving saves once.
-  const [sent, setSent] = useState(stored);
-  // Someone else changed it: show theirs unless we're mid-edit.
+  // The save last made, until another place is stored.
+  const [sent, setSent] = useState<{ text: string; failed: boolean } | null>(null);
   const [lastStored, setLastStored] = useState(stored);
   if (stored !== lastStored) {
     setLastStored(stored);
-    setSent(stored);
-    if (!editing) setText(stored);
+    // Not ours (a draft's own place shows as stored before its save is done): nothing of it to retry.
+    if (stored !== sent?.text) setSent(null);
+    // Someone else changed it: show theirs unless something is typed.
+    if (!dirty) setText(stored);
   }
+  // What the place is, or is about to be.
+  const current = sent && !sent.failed ? sent.text : stored;
 
   // Until the text changes, the list offers everything.
-  const typed = text === stored ? "" : text;
+  const typed = dirty ? text : "";
   const suggestions = usePlaceSuggestions({ linked: providers, groupProviders, typed });
   const options = suggestions.map((s) => ({ id: s.id, label: s.name, description: s.address }));
 
-  const shown = shownPlace(editing ? text : stored, providers, groupProviders);
+  const shown = shownPlace(text, providers, groupProviders);
   const action = placeMapAction(shown);
   const from = shown?.from && (
     <span className="text-faint text-xs">{t("place.from", { provider: shown.from })}</span>
@@ -84,11 +90,19 @@ export function EntryPlaceRow({
     );
   }
 
-  const commit = (value: string) => {
+  const commit = async (value: string) => {
     const next = value.trim().slice(0, TIMELINE_LIMITS.place);
     setText(next);
-    setSent(next);
-    if (next !== sent) onCommit(next || null);
+    setDirty(false);
+    if (next === current && !(sent?.failed && next === sent.text)) return;
+    const saving = { text: next, failed: false };
+    setSent(saving);
+    let saved = false;
+    try {
+      saved = await onCommit(next || null);
+    } finally {
+      if (!saved) setSent((last) => (last === saving ? { text: next, failed: true } : last));
+    }
   };
 
   // Leaving the field saves its text and closes the list. Once the event is over: the combo box is still handling it.
@@ -99,12 +113,8 @@ export function EntryPlaceRow({
       ref={row}
       className="flex items-center gap-1.5"
       data-place
-      // The field's own focus and keys only: the map link is in here too.
-      onFocus={(e) => {
-        if (e.target instanceof HTMLInputElement) setEditing(true);
-      }}
-      // Enter with no choice highlighted leaves the field. Caught on the way down: the combo box
-      // keeps its keys from bubbling.
+      // Enter with no choice highlighted leaves the field (the field's own keys only: the map link
+      // is in here too). Caught on the way down: the combo box keeps its keys from bubbling.
       onKeyDownCapture={(e) => {
         if (e.key !== "Enter" || !(e.target instanceof HTMLInputElement)) return;
         if (e.target.getAttribute("aria-activedescendant")) return;
@@ -120,17 +130,19 @@ export function EntryPlaceRow({
             placeholder={fallback ? fallback.text : t("place.add")}
             options={options}
             inputValue={text}
-            onInputChange={setText}
+            onInputChange={(next) => {
+              if (next === text) return;
+              setText(next);
+              setDirty(next !== current);
+            }}
             onSelect={(id) => {
               const picked = suggestions.find((s) => s.id === id);
-              if (picked) commit(picked.text);
+              if (picked) void commit(picked.text);
             }}
             {...(typed.trim() && { onCreate: leave })}
             emptyText={t("place.none")}
             onClose={(reason) => {
-              if (reason !== "blur") return;
-              setEditing(false);
-              commit(text);
+              if (reason === "blur" && (dirty || sent?.failed)) void commit(text);
             }}
             control={{
               ...control,
