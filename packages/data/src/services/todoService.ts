@@ -889,7 +889,7 @@ export const move = (ctx: ServiceContext, id: string, direction: StepMove) =>
  */
 export const place = (ctx: ServiceContext, id: string, position: unknown) =>
   withTransaction(async (tx) => {
-    const parsed = z.number().int().positive().safeParse(position);
+    const parsed = z.number().int().min(1).safeParse(position);
     if (!parsed.success) return invalid("todoService:invalid", parsed.error);
     const existing = await lockVisible(ctx, tx, id);
     if (isError(existing)) return existing;

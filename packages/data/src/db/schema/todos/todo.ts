@@ -215,7 +215,7 @@ const repeatRule = z
 const position = z
   .number()
   .int()
-  .positive()
+  .min(1)
   .nullish()
   .transform((v) => v ?? null);
 
