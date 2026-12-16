@@ -4,7 +4,7 @@ import { bristol, vital, vitalField, vitalShort } from "../../../i18n/en/labels/
 // Vital signs and other measurements on the timeline (kind "vital").
 // Client-safe: the same definitions drive the form, the card and the server.
 //
-// Values are stored in ONE canonical unit per measure (°C, kg, mg/dL, mL),
+// Values are stored in ONE canonical unit per measure (°C, kg, mg/dL, mL, kcal),
 // at full precision. Each user picks display units (see userPreferences.ts),
 // and conversion happens at the edges: the form converts what was typed,
 // the card converts what it shows.
@@ -19,6 +19,7 @@ export const UNIT_OPTIONS = {
   weight: ["kg", "lb"],
   glucose: ["mg/dL", "mmol/L"],
   volume: ["mL", "fl oz"],
+  energy: ["kcal", "kJ"],
 } as const;
 
 export type Measure = keyof typeof UNIT_OPTIONS;
@@ -34,11 +35,14 @@ export const UNIT_LABEL: Record<UnitFor<Measure>, string> = {
   "mmol/L": "mmol/L",
   mL: "mL",
   "fl oz": "fl oz",
+  kcal: "kcal",
+  kJ: "kJ",
 };
 
 const LB_PER_KG = 1 / 0.45359237;
 const MG_DL_PER_MMOL_L = 18.016;
 const ML_PER_FL_OZ = 29.5735;
+const KJ_PER_KCAL = 4.184;
 
 /** Canonical → display unit. */
 const fromCanonical: Record<UnitFor<Measure>, (v: number) => number> = {
@@ -50,6 +54,8 @@ const fromCanonical: Record<UnitFor<Measure>, (v: number) => number> = {
   "mmol/L": (v) => v / MG_DL_PER_MMOL_L,
   mL: (v) => v,
   "fl oz": (v) => v / ML_PER_FL_OZ,
+  kcal: (v) => v,
+  kJ: (v) => v * KJ_PER_KCAL,
 };
 
 /** Display unit → canonical. */
@@ -62,6 +68,8 @@ const toCanonical: Record<UnitFor<Measure>, (v: number) => number> = {
   "mmol/L": (v) => v * MG_DL_PER_MMOL_L,
   mL: (v) => v,
   "fl oz": (v) => v * ML_PER_FL_OZ,
+  kcal: (v) => v,
+  kJ: (v) => v / KJ_PER_KCAL,
 };
 
 /** Decimal places worth showing (and accepting) in each unit. */
@@ -74,7 +82,23 @@ const DECIMALS: Record<UnitFor<Measure>, number> = {
   "mmol/L": 1,
   mL: 0,
   "fl oz": 1,
+  kcal: 0,
+  kJ: 0,
 };
+
+/** A stored (canonical) amount of a measure in the user's unit, rounded for display. */
+export const measureToDisplay = (measure: Measure, value: number, units: UnitChoices) => {
+  const unit = units[measure];
+  const factor = 10 ** DECIMALS[unit];
+  return Math.round(fromCanonical[unit](value) * factor) / factor;
+};
+
+/** An amount of a measure typed in the user's unit, as the canonical value to store. */
+export const measureFromDisplay = (measure: Measure, value: number, units: UnitChoices) =>
+  toCanonical[units[measure]](value);
+
+/** The user's unit for a measure, as shown: "mL", "kJ". */
+export const measureUnitLabel = (measure: Measure, units: UnitChoices) => UNIT_LABEL[units[measure]];
 
 // ---------------------------------------------------------------------------
 // Vital types
@@ -295,18 +319,12 @@ export const fieldUnitLabel = (field: VitalFieldSpec, units: UnitChoices) => {
 };
 
 /** A stored (canonical) value as the user's unit, rounded for display. */
-export const toDisplay = (field: VitalFieldSpec, value: number, units: UnitChoices) => {
-  const unit = unitOf(field, units);
-  if (!unit) return value;
-  const factor = 10 ** DECIMALS[unit];
-  return Math.round(fromCanonical[unit](value) * factor) / factor;
-};
+export const toDisplay = (field: VitalFieldSpec, value: number, units: UnitChoices) =>
+  typeof field.unit === "string" ? measureToDisplay(field.unit, value, units) : value;
 
 /** What the user typed (in their unit) as the canonical value to store. */
-export const fromDisplay = (field: VitalFieldSpec, value: number, units: UnitChoices) => {
-  const unit = unitOf(field, units);
-  return unit ? toCanonical[unit](value) : value;
-};
+export const fromDisplay = (field: VitalFieldSpec, value: number, units: UnitChoices) =>
+  typeof field.unit === "string" ? measureFromDisplay(field.unit, value, units) : value;
 
 /** The input step for a field in the user's unit: 1, 0.1… */
 export const fieldStep = (field: VitalFieldSpec, units: UnitChoices) => {

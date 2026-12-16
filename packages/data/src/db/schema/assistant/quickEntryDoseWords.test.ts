@@ -18,7 +18,7 @@ const APAP = "77777777-7777-4777-8777-777777777777";
 const context: QuickEntryContext = {
   now: new Date("2026-11-19T23:20:00Z"),
   timeZone: "America/Los_Angeles",
-  units: { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL" },
+  units: { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL", energy: "kcal" },
   medications: [
     { id: MET, name: "Metformin", strength: "500 mg", dose: "1 tablet", directions: "With breakfast" },
     { id: LIS, name: "Lisinopril", strength: "10 mg", dose: "1 tablet" },

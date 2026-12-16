@@ -27,7 +27,7 @@ export const CAST = {
   /** Now's day and clock time, as a list writes them. */
   today: localDate(NOW, TIME_ZONE),
   clock: localTime(NOW, TIME_ZONE).slice(0, 5),
-  units: { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL" },
+  units: { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL", energy: "kcal" },
   medications: [
     { id: id(1), name: "Metformin", strength: "500 mg", dose: "1 tablet", directions: "With breakfast" },
     { id: id(2), name: "Lisinopril", strength: "10 mg", dose: "1 tablet", directions: null },
