@@ -4,7 +4,15 @@
 export { TodoTick, waitsOnSubtasks } from "./TodoTick";
 export type { TodoTickProgress, TodoTickWho } from "./TodoTick";
 export { useTodoTick } from "./useTodoTick";
-export { allDone, asTicked, hasTicked, useFoldFrom, useTickHold, withTicked } from "./useTickHold";
+export {
+  allDone,
+  asTicked,
+  hasTicked,
+  useArriveTo,
+  useFoldFrom,
+  useTickHold,
+  withTicked,
+} from "./useTickHold";
 export { LinkedTodos } from "./LinkedTodos";
 export { useLinkedTodos } from "./useLinkedTodos";
 export { TodoRepeatMark } from "./TodoRepeatMark";

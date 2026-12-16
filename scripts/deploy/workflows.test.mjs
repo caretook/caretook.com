@@ -71,12 +71,30 @@ describe("the deploy workflows", () => {
   it("deploys on pushes to staging and main, one at a time per environment", () => {
     const deploy = parseYaml(read(".github/workflows/deploy.yml"));
     // Only those two branches ever deploy: no previews for dev, prd/ or PRs (B-243).
-    expect(Object.keys(deploy.on)).toEqual(["push"]);
+    expect(Object.keys(deploy.on)).toEqual(["push", "workflow_dispatch"]);
     // Any change but one to the help site alone, which has its own deploy.
     expect(deploy.on.push).toEqual({ branches: ["staging", "main"], "paths-ignore": ["apps/docs/**"] });
     expect(deploy.concurrency.group).toMatch(/production.*staging/);
     expect(deploy.concurrency["cancel-in-progress"]).toBe("false");
     expect(deploy.jobs.deploy.environment).toMatch(/main.*production.*staging/);
+  });
+
+  it("deploys the demo by a manual run, from staging only", () => {
+    const deploy = parseYaml(read(".github/workflows/deploy.yml"));
+    expect(deploy.on.workflow_dispatch.inputs.environment.options).toEqual(["demo"]);
+    // The push mapping is kept; a dispatch takes the input.
+    const target = "${{ inputs.environment || (github.ref_name == 'main' && 'production' || 'staging') }}";
+    expect(deploy.concurrency.group).toBe(`deploy-${target}`);
+    expect(deploy.jobs.deploy.environment).toBe(target);
+    expect(deploy.jobs.deploy.env.DEPLOY_TARGET).toBe(target);
+
+    const guard = deploy.jobs.deploy.steps[0];
+    expect(guard.id).toBe("guard");
+    expect(guard.if).toBe("github.event_name == 'workflow_dispatch'");
+    const runGuard = (ref) =>
+      spawnSync("bash", ["-c", guard.run], { env: { ...process.env, REF_NAME: ref }, encoding: "utf8" });
+    expect(runGuard("staging").status).toBe(0);
+    for (const ref of ["main", "dev", "prd/demo-site-3"]) expect(runGuard(ref).status).toBe(1);
   });
 
   it.each(WORKFLOWS.filter((p) => !/\/(deploy|ci|chromium-image|watch)\.yml$/.test(p)))(
@@ -495,6 +513,7 @@ describe("the deploy workflows", () => {
     const deploy = parseYaml(read(".github/workflows/deploy.yml"));
     const steps = deploy.jobs.deploy.steps;
     expect(steps.map((s) => s.id)).toEqual([
+      "guard",
       "checkout",
       "setup",
       "deploy-tools",

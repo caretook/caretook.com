@@ -11,6 +11,7 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
 import { RichText } from "~/lib/i18n/RichText";
 import { useText } from "~/lib/i18n/useText";
+import { useTodoLinkState } from "~/lib/todos/todoOrigin";
 import { todoTrees } from "~/lib/todos/todoTreeView";
 
 /**
@@ -95,6 +96,7 @@ export function TodoSubtasks({
 
 /** A subtask's way up: "Part of <parent>", linking to the parent's page. */
 export function TodoParentLink({ groupId, parent }: { groupId: string; parent: LocalTodo | null }) {
+  const linkState = useTodoLinkState();
   if (!parent) return null;
   return (
     <p className="text-muted text-sm" data-todo-parent>
@@ -103,7 +105,7 @@ export function TodoParentLink({ groupId, parent }: { groupId: string; parent: L
         k="row.partOf"
         values={{ title: parent.title }}
         parts={{
-          parent: <Link to={appUrls.todo(groupId, parent.id)} className={LINK} />,
+          parent: <Link to={appUrls.todo(groupId, parent.id)} state={linkState} className={LINK} />,
         }}
       />
     </p>

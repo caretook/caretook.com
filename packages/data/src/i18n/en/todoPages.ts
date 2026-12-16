@@ -56,7 +56,18 @@ export const todoPages = defineNamespace("todoPages", {
     saveFailed: "That didn't save. Try again.",
   },
   page: {
-    back: { timeline: "Timeline", todos: "Todos" },
+    // The screen a todo's page goes back to (todoOrigin.ts).
+    back: {
+      timeline: "Timeline",
+      todos: "Todos",
+      todo: "Todo",
+      planner: "Planner",
+      search: "Search",
+      provider: "Provider",
+      medication: "Medication",
+      note: "Note",
+      event: "Event",
+    },
     backTo: { timeline: "Back to timeline", todos: "Back to todos" },
     deleted: "This todo was deleted.",
     details: { title: "Details", assigned: "Assigned to", due: "Due" },
