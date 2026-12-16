@@ -14,7 +14,7 @@ import { useFoldFrom, useTickHold, withTicked } from "./useTickHold";
 import { useTodoTick } from "./useTodoTick";
 
 /**
- * The open todos linked to this provider or medication (todos PRD), as the
+ * The open todos linked to this provider or medication, as the
  * shared `TodoTree` (B-2339): each with its steps under it (done ones struck
  * in place), in list order, each row the Todos page's (tick for whoever may
  * complete it, a parent's running down its steps; Undo in the toast; the
