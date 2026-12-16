@@ -1,6 +1,7 @@
 import { getDbConfig } from "../../config";
 import { isError, newError } from "../../errors";
 import { backfill as backfillSymptomTypes } from "../../services/symptomTypeService";
+import { isDemoEnv } from "../../utils/deployedEnvs";
 import { dbMayFail } from "../client";
 import { readMarker } from "../environmentMarker";
 import * as accessCodes from "./accessCodes";
@@ -128,7 +129,7 @@ export const seed = async () => {
   const now = seedNowOf(process.env);
   if (now === null) return newError({ code: "db:seed:now" });
 
-  const demo = process.env.APP_ENV?.trim() === "demo";
+  const demo = isDemoEnv(process.env.APP_ENV);
   const order = demo ? DEMO_ORDER : FULL_ORDER;
 
   return dbMayFail(async () => {

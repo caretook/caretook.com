@@ -7,6 +7,7 @@ import { getDbConfig } from "../config";
 import { isError, newError } from "../errors";
 import { fileStore } from "../files/fileStore";
 import { logError } from "../logging";
+import { isDemoEnv } from "../utils/deployedEnvs";
 import type { Tx } from "./types";
 import { dbMayFail, getDb } from "./client";
 import { deleteOrder, references } from "./deleteOrder";
@@ -121,7 +122,7 @@ const deleteRows = async (tx: Tx, table: string): Promise<(string | null)[]> => 
 export const wipeStaging = async (store: FileStore | null) => {
   const refusal = await refuse();
   if (refusal) return refusal;
-  const demo = resetEnvOf(process.env.APP_ENV) === "demo";
+  const demo = isDemoEnv(process.env.APP_ENV);
 
   const wiped = await dbMayFail(
     () =>
