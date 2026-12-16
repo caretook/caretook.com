@@ -1,6 +1,6 @@
 import { importText } from "@caretook/data/i18n";
 import { Copy, Ellipsis, EllipsisVertical, Plus } from "lucide-react";
-import { describe, expect, test } from "vitest";
+import { describe, expect, onTestFinished, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { renderInRouter } from "../../../test/device";
@@ -36,6 +36,35 @@ describe("Menu's trigger", () => {
     expect(classSet(screen.getByRole("button", { name: "Plain" }).element())).toEqual(
       [...buttonClass().split(" "), "ml-auto"].sort(),
     );
+  });
+});
+
+describe("a menu reopened while it fades out", () => {
+  test("Enter on the trigger mid-fade puts focus on its first item, and Escape closes it, focus back on the trigger", async () => {
+    const { screen } = await renderInRouter(
+      <Menu label="Actions" items={[...ITEMS, { id: "copy", label: "Copy", onAction: () => undefined }]}>
+        ⋯
+      </Menu>,
+    );
+    const trigger = screen.getByRole("button", { name: "Actions" });
+    await userEvent.click(trigger);
+    const panel = page.getByRole("menu").element().parentElement as HTMLElement;
+    await expect.poll(() => getComputedStyle(panel).opacity).toBe("1");
+    // A long fade-out, so the reopen surely lands inside it.
+    const slowExit = document.createElement("style");
+    slowExit.textContent = ":root:root { --motion-exit: 2s; }";
+    document.head.append(slowExit);
+    onTestFinished(() => slowExit.remove());
+    await userEvent.keyboard("{Escape}");
+    expect(panel.hasAttribute("data-exiting")).toBe(true);
+    // Focus back on the trigger mid-fade, as a screen puts it after an item's action (a todo's Move).
+    (trigger.element() as HTMLElement).focus();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(page.getByRole("menuitem", { name: "Edit" })).toHaveFocus();
+    slowExit.remove();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+    await expect.element(trigger).toHaveFocus();
   });
 });
 
