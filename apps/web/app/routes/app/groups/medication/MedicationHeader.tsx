@@ -44,7 +44,7 @@ export function MedicationHeader({
     <DetailHeader
       media={
         // The list's icon (B-2510): its type's color and sub-pill; muted when stopped.
-        <MedicationTypeIcon type={medication.type} muted={stopped} className="size-9" />
+        <MedicationTypeIcon type={medication.type} muted={stopped} size="size-9" />
       }
       title={medicationTitle(medication)}
       titleProps={{ "data-medication-name": "" }}

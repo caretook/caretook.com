@@ -25,6 +25,7 @@ import { EntryOpenTarget } from "./EntryOpenTarget";
 import { FilesMark } from "./FilesMark";
 import { LiveDot } from "./LiveDot";
 import { OpenTodosMark } from "./OpenTodosMark";
+import { entryMedication } from "~/lib/medications/medicationEntries";
 import { AUTHOR_SPAN, CONDENSED_LINE, ENTRY_COLUMNS, ENTRY_GRID } from "./layout";
 import type { ParsedSearch } from "@caretook/data/domain";
 
@@ -197,7 +198,11 @@ export const TimelineEntryRow = memo(function TimelineEntryRow({
       data-cancelled={cancelled ? "" : undefined}
     >
       {open && <EntryOpenTarget open={open} entry={entry} />}
-      {plain ? <KindIcon kind={entry.kind} size={size} /> : <KindFilterLink kind={entry.kind} size={size} />}
+      {plain ? (
+        <KindIcon kind={entry.kind} size={size} medication={entryMedication(entry)} />
+      ) : (
+        <KindFilterLink kind={entry.kind} size={size} medication={entryMedication(entry)} />
+      )}
       <EntryBody
         entry={entry}
         units={units}

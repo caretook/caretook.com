@@ -58,13 +58,13 @@ export const readSearchEntries = (db: SyncDb, groupId: string, ids: string) =>
 
 export type SearchEntryMedicationRow = DeviceRow<
   typeof medications,
-  "id" | "name" | "strength" | "deleted_at"
+  "id" | "name" | "strength" | "type" | "deleted_at"
 >;
 
 /** The medications with these ids that entries name, deleted ones too (a dose keeps its medication's name). */
 export const readSearchEntryMedications = (db: SyncDb, groupId: string, ids: string) =>
   db.powersync.getAll<SearchEntryMedicationRow>(
-    `SELECT id, name, strength, deleted_at FROM medication WHERE group_id = ? AND ${inIds("id")}`,
+    `SELECT id, name, strength, type, deleted_at FROM medication WHERE group_id = ? AND ${inIds("id")}`,
     [groupId, ids],
   );
 

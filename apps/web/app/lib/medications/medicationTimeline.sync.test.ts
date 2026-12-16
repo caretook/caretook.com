@@ -27,9 +27,16 @@ describe("timelineMedicationsQuery", () => {
         id: "m1",
         name: "Lisinopril",
         strength: "10 mg",
+        type: "prescription",
         deleted_at: "2026-11-17T21:45:25.229000Z",
       }),
-    ).toEqual({ id: "m1", name: "Lisinopril", strength: "10 mg", deletedAt: "2026-11-17T21:45:25.229Z" });
+    ).toEqual({
+      id: "m1",
+      name: "Lisinopril",
+      strength: "10 mg",
+      type: "prescription",
+      deletedAt: "2026-11-17T21:45:25.229Z",
+    });
   });
 });
 
