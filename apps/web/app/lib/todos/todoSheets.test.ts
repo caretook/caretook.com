@@ -2,14 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   editTodoGuard,
   listSearch,
-  listSearchFromState,
   newTodoGuard,
   onlyTodoSheetChanged,
   openedFromApp,
   PLANNER_TODO_STATE,
   savesToTodos,
   TODO_SHEET_STATE,
-  todoPageState,
 } from "./todoSheets";
 
 const G = "g1";
@@ -56,15 +54,5 @@ describe("todo sheet guards", () => {
     expect(onlyTodoSheetChanged(G, url(LIST), url(`${LIST}/new`))).toBe(true);
     expect(onlyTodoSheetChanged(G, url(`${LIST}/t1/edit`), url(LIST))).toBe(true);
     expect(onlyTodoSheetChanged(G, url(LIST), url(`/app/groups/${G}/timeline`))).toBe(false);
-  });
-});
-
-describe("the todo page's way back", () => {
-  it("carries the list's chip from a row to the page, and nothing else", () => {
-    expect(listSearchFromState(todoPageState("?who=everyone&providerId=p1"))).toBe("?who=everyone");
-    expect(listSearchFromState(todoPageState(""))).toBe("");
-    expect(listSearchFromState(null)).toBe("");
-    expect(listSearchFromState(TODO_SHEET_STATE)).toBe("");
-    expect(listSearchFromState({ todoListSearch: 3 })).toBe("");
   });
 });

@@ -4,10 +4,12 @@ import type { GuideIndent } from "./todoGuides";
 import type { LocalTodo } from "~/lib/todos/todos.sync";
 import type { TodoTreeNode } from "~/lib/todos/todoTreeView";
 
+import { useRef } from "react";
 import { ancestorChain } from "~/lib/todos/todoTreeView";
 import { TodoQuickAdd } from "./TodoQuickAdd";
 import { TodoRow } from "./TodoRow";
 import { guideIndent } from "./todoGuides";
+import { useStepMoves } from "./useStepMoves";
 
 type RowProps = Omit<
   Parameters<typeof TodoRow>[0],
@@ -44,13 +46,15 @@ const RUN_MS = 700;
  * `MAX_TODO_DEPTH` offers none there either. A ticked parent's steps tick
  * one after another down the tree (`tickDelayMs`, B-2427). With `ticksLeave`
  * (a list of open todos) a done top row is on its way out: `data-ticked-out`,
- * which folds while its list is `data-todos-leaving` (`useTickHold`). A
+ * which folds while its list is `data-todos-leaving` (`useTickHold`); a top
+ * row in `arriving` (a Done list) grows in (`data-ticked-in`). A
  * linked list (a provider's, medication's or entry's Todos) passes `link`,
  * so a step added in it is linked there too, and may pass `action` (a row's
  * own control, before its ⋯). A step listed under its parent here (a level
  * below, or the top of a `rootId` tree) has Move up and Move down in its ⋯
  * past the siblings shown beside it (`place`), so in a filtered tree a move
- * skips the hidden ones between; a top row standing alone (a linked
+ * skips the hidden ones between, and steps that swap places slide there
+ * (`useStepMoves`); a top row standing alone (a linked
  * step, a split list's) has none, its siblings not being there.
  */
 export function TodoTree({
@@ -61,6 +65,7 @@ export function TodoTree({
   className = "",
   planner = false,
   ticksLeave = false,
+  arriving,
   label,
   ...row
 }: {
@@ -75,10 +80,14 @@ export function TodoTree({
   planner?: boolean;
   /** A list of open todos: a done top row folds away (`data-ticked-out`). */
   ticksLeave?: boolean;
+  /** Top rows just ticked out of the open list above, growing in here (`data-ticked-in`). */
+  arriving?: ReadonlySet<string>;
   /** The top level's accessible name ("Open todos"). */
   label?: string;
 } & RowProps) {
   const delays = tickDelays(trees);
+  const list = useRef<HTMLUListElement>(null);
+  useStepMoves(list);
   const level = (
     nodes: readonly TodoTreeNode<LocalTodo>[],
     above: readonly unknown[],
@@ -126,6 +135,7 @@ export function TodoTree({
               : undefined
           }
           data-ticked-out={ticksLeave && top && node.todo.doneAt ? "" : undefined}
+          data-ticked-in={top && arriving?.has(node.todo.id) ? "" : undefined}
           {...row}
         >
           {/* Its steps: the row lists them (with Add step's new one last), indented to its text. */}
@@ -135,7 +145,7 @@ export function TodoTree({
     });
 
   return (
-    <ul className={className} aria-label={label} data-todo-tree="" data-todo-level={ancestors.length + 1}>
+    <ul ref={list} className={className} aria-label={label} data-todo-tree="" data-todo-level={ancestors.length + 1}>
       {level(trees, ancestors, true)}
     </ul>
   );
