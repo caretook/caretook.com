@@ -1,6 +1,6 @@
 import { defineNamespace } from "../namespace";
 
-// The timeline's forms and sheets: the symptom, vitals and dose forms, the pass sheet and the quick add menu.
+// The timeline's forms and sheets: the symptom, vitals, nutrition and dose forms, the pass sheet and the quick add menu.
 export const timelineForms = defineNamespace("timelineForms", {
   fields: {
     medication: "Medication",
@@ -20,6 +20,12 @@ export const timelineForms = defineNamespace("timelineForms", {
     clearRating: "Clear rating",
     whatsWrong: "What's wrong?",
     whatsWrongHint: "e.g. Sore knee",
+    item: "Food or drink",
+    what: "What",
+    whatFoodHint: "e.g. Lunch",
+    whatDrinkHint: "e.g. Water",
+    portion: "How much was eaten",
+    energy: "Calories",
   },
   actions: {
     saveChanges: "Save changes",
@@ -33,6 +39,7 @@ export const timelineForms = defineNamespace("timelineForms", {
   titles: {
     addSymptom: "Add symptom",
     addVital: "Add vitals",
+    addNutrition: "Add nutrition",
     addReading: "Add a reading",
     editSymptom: "Edit symptom",
     editVital: "Edit vitals",
@@ -91,6 +98,7 @@ export const timelineForms = defineNamespace("timelineForms", {
   issues: {
     file: "Symptom saved. Couldn’t attach {{name}}.",
     symptomName: "Name the symptom.",
+    portion: "Choose how much was eaten.",
     occurredAt: "Enter a date and time.",
     readings: "Add at least one reading, each type once.",
     range: { plain: "{{min}} to {{max}}", unit: "{{min}} to {{max}} {{unit}}" },

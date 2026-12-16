@@ -124,6 +124,17 @@ describe("a draft left in history", () => {
   const at = "2026-11-25T08:00:00.000Z";
   const readers: [string, object, (state: unknown) => object | null][] = [
     ["a vital", { kind: "vital", details: { readings: [] }, body: null, occurredAt: at }, entryDraftFrom],
+    [
+      "a nutrition entry",
+      {
+        kind: "nutrition",
+        details: { item: "food", portion: "half" },
+        title: "Lunch",
+        body: null,
+        occurredAt: at,
+      },
+      entryDraftFrom,
+    ],
     ["a dose", { status: "given", amount: null, note: null, occurredAt: at }, doseDraftFrom],
     [
       "an event",

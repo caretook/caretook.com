@@ -9,8 +9,11 @@ import {
   conditionChangeText,
   formatReading,
   isKnownReading,
+  isNutritionDetails,
   isSymptomDetails,
   isVitalDetails,
+  nutritionLine,
+  nutritionTitle,
 } from "@caretook/data/schema";
 import {
   Bandage,
@@ -79,16 +82,24 @@ export const isEntryKind = (value: string | null): value is TimelineEntryKind =>
 /** What an entry says, ready to render: the same for rows and cards. */
 export const entrySummary = (entry: TimelineEntry, units: UnitChoices, words: Words = ENGLISH) => {
   const symptom = isSymptomDetails(entry.details) ? entry.details : undefined;
+  // A nutrition entry's line ("Ate half · 600 kcal", "240 mL") reads as a vital's readings do.
   const readings = isVitalDetails(entry.details)
     ? entry.details.readings.filter(isKnownReading).map((r) => formatReading(r, units, words))
-    : [];
+    : entry.kind === "nutrition" && isNutritionDetails(entry.details)
+      ? [nutritionLine(entry.details, units, words)]
+      : [];
   // The default title is stored in English.
   const title =
     entry.title && isUnnamedEvent(entry.kind, entry.title)
       ? labelWords({ entryKind }, "event", words)
       : entry.title;
   return {
-    heading: (entry.kind === "symptom" ? symptom?.name : title) || null,
+    heading:
+      (entry.kind === "symptom"
+        ? symptom?.name
+        : entry.kind === "nutrition"
+          ? nutritionTitle(entry, words)
+          : title) || null,
     severity: symptom?.severity ?? null,
     readings,
     body: entry.body || null,

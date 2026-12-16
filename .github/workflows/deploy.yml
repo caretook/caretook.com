@@ -15,6 +15,7 @@
 #   CRON_SECRET, INVITE_LINK_KEY, RESEND_WEBHOOK_SECRET,
 #   CLIENT_IP_HEADER (x-vercel-forwarded-for)
 #   HEALTH_SECRET (optional: the health check's bearer; unset, it answers 503)
+#   DEMO_WAITLIST_SECRET (optional: caretook.com's /api/waitlist/demo bearer, and the demo's to send it; unset, the demo's box sends nothing)
 #   NATIVE_APP_ORIGINS (optional: unset until the native app ships, then 1)
 #   BETTER_AUTH_SECRETS (optional: versioned secrets, from the first rotation of
 #     BETTER_AUTH_SECRET on; ops/runbook.md, Rotation)
@@ -114,6 +115,7 @@ jobs:
           SUPPORT_EMAIL: ${{ secrets.SUPPORT_EMAIL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           HEALTH_SECRET: ${{ secrets.HEALTH_SECRET }}
+          DEMO_WAITLIST_SECRET: ${{ secrets.DEMO_WAITLIST_SECRET }}
           INVITE_LINK_KEY: ${{ secrets.INVITE_LINK_KEY }}
           RESEND_WEBHOOK_SECRET: ${{ secrets.RESEND_WEBHOOK_SECRET }}
           SEED_USER_PASSWORD: ${{ secrets.SEED_USER_PASSWORD }}

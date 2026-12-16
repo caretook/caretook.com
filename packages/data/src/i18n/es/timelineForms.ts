@@ -23,6 +23,12 @@ export default {
       clearRating: "Quitar calificación",
       whatsWrong: "¿Qué pasa?",
       whatsWrongHint: "p. ej., dolor en la rodilla",
+      item: "Comida o bebida",
+      what: "Qué",
+      whatFoodHint: "p. ej., almuerzo",
+      whatDrinkHint: "p. ej., agua",
+      portion: "Cuánto se comió",
+      energy: "Calorías",
     },
     actions: {
       saveChanges: "Guardar cambios",
@@ -35,6 +41,7 @@ export default {
     titles: {
       addSymptom: "Agregar síntoma",
       addVital: "Agregar signos vitales",
+      addNutrition: "Agregar nutrición",
       addReading: "Agregar una medición",
       editSymptom: "Editar síntoma",
       editVital: "Editar signos vitales",
@@ -91,6 +98,7 @@ export default {
     issues: {
       file: "Síntoma guardado. No se pudo adjuntar {{name}}.",
       symptomName: "Ponle nombre al síntoma.",
+      portion: "Elige cuánto se comió.",
       occurredAt: "Escribe una fecha y una hora.",
       readings: "Agrega al menos una medición, y solo una de cada tipo.",
       range: { plain: "{{min}} a {{max}}", unit: "{{min}} a {{max}} {{unit}}" },
