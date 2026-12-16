@@ -16,6 +16,8 @@ describe("reading food and drink", () => {
     ["ate half lunch", { item: "food", portion: "half", energy: null, title: "lunch" }],
     ["ate all of dinner 600 kcal", { item: "food", portion: "all", energy: 600, title: "dinner" }],
     ["200 ml juice", { item: "drink", volume: 200, title: "juice" }],
+    ["juice 200 ml", { item: "drink", volume: 200, title: "juice" }],
+    ["about 200 ml juice", { item: "drink", volume: 200, title: "juice" }],
   ])("%s", (line, read) => {
     const [reading] = lead(line);
     expect(reading).toMatchObject({ kind: "nutrition", warnings: [] });

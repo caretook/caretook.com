@@ -47,6 +47,11 @@ export const PORTION_WORDS: [string[], Portion][] = [
   [["nothing"], "none"],
 ];
 
+/** Words before a drink's amount that only say it's rough: "about 200 ml juice". */
+export const ROUGH_AMOUNT_WORDS: ReadonlySet<string> = new Set([
+  ...["about", "around", "roughly", "approx", "approximately", "nearly", "almost", "maybe", "~"],
+]);
+
 /** Units a drink's volume or a food's energy is said in, lowercase ("fl oz" is two words). */
 export const NUTRITION_UNITS: Record<
   string,

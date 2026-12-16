@@ -29,6 +29,7 @@ import {
 } from "../../../domain/assistant/quickEntryDoseWords";
 import { IMPLYING_UNITS, UNIT_WORDS, VITAL_WORDS } from "../../../domain/assistant/quickEntryVitalWords";
 import {
+  ROUGH_AMOUNT_WORDS,
   DRINK_VERBS,
   FOOD_VERBS,
   HAD_VERBS,
@@ -1431,8 +1432,8 @@ const nutritionLimitWarning = (amount: NutritionAmount, value: number): QuickEnt
  * after it ("ate half lunch", "had most of supper", "ate all of dinner 600 kcal"),
  * or a food word after it, all eaten ("ate lunch", "had her snack"); a drink, a
  * drink verb and an amount with a volume unit ("drank 8 oz water"; "had" only
- * right before it), or that amount leading a line that names no symptom ("200 ml
- * juice"). The first verb that reads one is its verb. "had" on a line naming a
+ * right before it), or that amount alone on a line that names no symptom ("200 ml
+ * juice", "juice 200 ml"). The first verb that reads one is its verb. "had" on a line naming a
  * known medication is the dose's. Words a vital or dose took aren't read. What
  * was eaten or drunk is the words after the portion or amount (else after the
  * verb); the rest, the note. Forced (`f:`), a portion needs no verb ("f: half lunch").
@@ -1454,11 +1455,33 @@ const nutritionReadings = (s: PartState, forced: boolean): QuickEntryReading[] =
   const eats = (i: number) => FOOD_VERBS.has(word(i)) || (HAD_VERBS.has(word(i)) && !namesMedication);
   const drinks = (i: number) =>
     DRINK_VERBS.has(word(i)) || (HAD_VERBS.has(word(i)) && !namesMedication && volume?.used[0] === i + 1);
-  // A bare amount is a drink only leading its part, with no symptom said: "200 ml juice", not "vomited 200
-  // ml", "gave 15 ml lactulose" or "200 ml vomit".
-  const leadsAlone = (amount: NutritionAmount) =>
-    s.free.filter((i) => i < amount.used[0]!).every((i) => FILLER.has(word(i))) &&
-    !hasSymptomWord(tokens, s.free);
+  // A bare amount is a drink with no symptom said, after only small words ("200 ml juice", "about 200 ml
+  // juice") or what was drunk ("juice 200 ml", its title); not "vomited 200 ml", "gave 15 ml lactulose",
+  // "drained 50 ml" or "200 ml vomit".
+  const drunkAlone = (amount: NutritionAmount) => {
+    if (hasSymptomWord(tokens, s.free)) return null;
+    const named = s.free.filter(
+      (i) => i < amount.used[0]! && !FILLER.has(word(i)) && !ROUGH_AMOUNT_WORDS.has(word(i)),
+    );
+    if (!named.length) return { title: null };
+    const ends = named.at(-1)!;
+    const between = s.free.filter((i) => i > ends && i < amount.used[0]!);
+    const names = (i: number) =>
+      free(i) &&
+      !TITLE_ENDS.has(word(i)) &&
+      !(word(i) in DOSE_VERBS) &&
+      !numberToken(word(i)) &&
+      !/(?:ed|ing)$/.test(word(i));
+    const run = named.every((i, k) => k === 0 || i === named[k - 1]! + 1);
+    if (
+      !run ||
+      named.length > TITLE_WORDS ||
+      !named.every(names) ||
+      !between.every((i) => ROUGH_AMOUNT_WORDS.has(word(i)))
+    )
+      return null;
+    return { title: { lead: named[0]!, used: named } };
+  };
   /** The food said after the verb at `i`: its portion's words, or none for a food word alone. */
   const foodAfter = (i: number) => {
     const portion = portionAt(tokens, i + 1, free);
@@ -1466,7 +1489,11 @@ const nutritionReadings = (s: PartState, forced: boolean): QuickEntryReading[] =
     return mealAt(tokens, i + 1, free) !== null ? { portion: MEAL_PORTION, used: [] as number[] } : null;
   };
 
-  type Read = { verb?: number; food: { portion: Portion; used: number[] } | null };
+  type Read = {
+    verb?: number;
+    food: { portion: Portion; used: number[] } | null;
+    title?: { lead: number; used: number[] } | null;
+  };
   let found: Read | null = null;
   for (const i of s.free) {
     if (!free(i)) continue;
@@ -1480,8 +1507,11 @@ const nutritionReadings = (s: PartState, forced: boolean): QuickEntryReading[] =
     const lead = s.free.find(free);
     const food = forced && lead !== undefined && !eats(lead) ? portionAt(tokens, lead, free) : null;
     if (food) found = { food };
-    else if (volume && leadsAlone(volume)) found = { food: null };
-    else return [];
+    else {
+      const alone = volume ? drunkAlone(volume) : null;
+      if (!alone) return [];
+      found = { food: null, title: alone.title };
+    }
   }
   const { verb } = found;
   const verbUsed = verb === undefined ? [] : [verb];
@@ -1501,11 +1531,15 @@ const nutritionReadings = (s: PartState, forced: boolean): QuickEntryReading[] =
     details = { item: "drink", volume: mL };
     warnings = nutritionLimitWarning(volume!, mL);
     core = volume!.used;
-    used = [...verbUsed, ...volume!.used];
+    // Words just before the amount that only say it's rough are its own: "about 200 ml".
+    const rough: number[] = [];
+    for (let i = core[0]! - 1; free(i) && ROUGH_AMOUNT_WORDS.has(word(i)); i--) rough.push(i);
+    used = [...verbUsed, ...rough, ...volume!.used];
   }
 
   const taken = (i: number) => free(i) && !used.includes(i);
   const title =
+    found.title ??
     nutritionTitleAt(tokens, Math.max(...core) + 1, taken) ??
     (verb !== undefined && verb < core[0]! ? nutritionTitleAt(tokens, verb + 1, taken) : null);
   const titleUsed = title ? [...title.used] : [];
