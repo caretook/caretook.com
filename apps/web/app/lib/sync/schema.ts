@@ -420,6 +420,8 @@ export const todos = sqliteTable(
     parentId: text("parent_id"),
     // 1: the assignee took it themselves.
     claimed: integer("claimed"),
+    // A step's place among its siblings; null keeps the date order.
+    position: integer("position"),
   },
   (t) => [index("todo_group").on(t.groupId), index("todo_parent").on(t.parentId)],
 );
