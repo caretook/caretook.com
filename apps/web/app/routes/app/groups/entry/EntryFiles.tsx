@@ -11,7 +11,7 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
 import { entryFilesQuery, toDocuments } from "~/lib/documents/documents.sync";
 import { ENTRY_FILE_STATE } from "~/lib/documents/entryFileLink";
-import { filesAddable } from "~/lib/documents/filesAddable";
+import { onDemo } from "~/lib/marketing/noindex";
 import { useWaiting } from "~/lib/documents/uploadOutbox";
 import { useText } from "~/lib/i18n/useText";
 import { recall, remember } from "~/lib/sync/remembered";
@@ -28,7 +28,7 @@ import { useAddEntryFile } from "./useAddEntryFile";
  * (at `to`, by default over the entry's page),
  * then this user's files waiting to upload to it. Everyone who sees the entry
  * sees them; whoever may change its text (`canAdd`: not on a rescheduled
- * event, whose files stay as they were; nobody on the demo, `filesAddable`)
+ * event, whose files stay as they were; nobody on the demo, `onDemo`)
  * gets Add (offline too: the file waits) and Retry on a refused one, and the band shows for them even with no
  * files: then it's no disclosure, just "None" and the compact Add on its
  * right.
@@ -48,7 +48,7 @@ export function EntryFiles({
   const t = useText(sectionText);
   const members = useText(entryMembers);
   const group = useGroup();
-  const canAdd = mayChange && filesAddable();
+  const canAdd = mayChange && !onDemo();
   const query = entryFilesQuery(entryId);
   const { rows } = useLiveRows<DocumentRow>(query.sql, query.params, NO_ROWS);
   const files = useMemo(() => toDocuments(rows), [rows]);

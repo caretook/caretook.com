@@ -19,22 +19,15 @@ import { found } from "../../../test/found";
 // On the demo, whose server refuses uploads, nobody is offered adding a file:
 // the profile's Documents has no Add and its add sheet sends a direct visit
 // back to the profile; an entry's Files band has no Add and its note no
-// add-photo. Existing files still list. Every other build offers them.
-
-/** The build's `APP_ENV`, as the build would have baked it in (the frame's setup has read the real one). */
-const build = vi.hoisted(() => ({ appEnv: undefined as string | undefined }));
-vi.mock("~/lib/documents/filesAddable", async () => {
-  const { isDemoBuild } = await import("~/lib/marketing/noindex");
-  return { filesAddable: () => !isDemoBuild(build.appEnv) };
-});
+// add-photo. Existing files still list. Other builds offer them.
 
 afterEach(() => {
-  build.appEnv = undefined;
+  vi.unstubAllEnvs();
 });
 
 const BUILDS = [
   { name: "the demo", appEnv: "demo", offered: false },
-  { name: "any other build", appEnv: undefined, offered: true },
+  { name: "production", appEnv: "production", offered: true },
 ] as const;
 
 const DOCUMENT = {
@@ -57,7 +50,7 @@ const row = (id: string) => () => document.querySelector(`[data-document="${id}"
 
 describe.each(BUILDS)("on $name", ({ appEnv, offered }) => {
   test("the profile's Documents lists the files, with Add only where adding is offered", async () => {
-    build.appEnv = appEnv;
+    vi.stubEnv("APP_ENV", appEnv);
     await openProfile({ documents: [DOCUMENT] });
     await found(row(DOCUMENT.id));
     const add = document.querySelector("[data-section=documents] [data-add-document]");
@@ -65,7 +58,7 @@ describe.each(BUILDS)("on $name", ({ appEnv, offered }) => {
   });
 
   test("a direct visit to the add sheet opens it only where adding is offered", async () => {
-    build.appEnv = appEnv;
+    vi.stubEnv("APP_ENV", appEnv);
     await openProfile({ documents: [DOCUMENT], url: `${PROFILE_URL}/documents/new` });
     await found(row(DOCUMENT.id));
     if (offered) await found(() => document.querySelector("[role=dialog] input[type=file]"));
@@ -73,7 +66,7 @@ describe.each(BUILDS)("on $name", ({ appEnv, offered }) => {
   });
 
   test("an entry's Files lists its file, with Add and the note's add-photo only where adding is offered", async () => {
-    build.appEnv = appEnv;
+    vi.stubEnv("APP_ENV", appEnv);
     const store = newDocumentStore();
     store.documents.push(await sealDocument(store, NOTE_FILE));
     store.entries = [{ id: NOTE.id, createdBy: TEST_USER.id }];

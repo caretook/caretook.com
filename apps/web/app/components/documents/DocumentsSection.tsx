@@ -10,7 +10,7 @@ import { useCallback } from "react";
 import { Link } from "react-router";
 import { Button, EmptyState, ICON, List, Section } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { filesAddable } from "~/lib/documents/filesAddable";
+import { onDemo } from "~/lib/marketing/noindex";
 import { useKeptIds } from "~/lib/documents/keptFiles";
 import { loadPreview } from "~/lib/documents/openDocument";
 import { useWaiting } from "~/lib/documents/uploadOutbox";
@@ -56,7 +56,7 @@ export function usePreviewState(document: PreviewDocument): PreviewState {
  * The recipient's documents, after Conditions: each one's preview (a PDF's
  * icon), name and kind, opening its sheet, then this user's files waiting to
  * upload. Only the kinds the role may see show; writers get Add (offline too:
- * the file waits) but on the demo (`filesAddable`), and a band with nothing
+ * the file waits) but on the demo (`onDemo`), and a band with nothing
  * to show is left out.
  */
 export function DocumentsSection({
@@ -73,7 +73,7 @@ export function DocumentsSection({
   const t = useText(profilePages);
   const shown = documents.filter((d) => documentVisibleTo(d.kind, role));
   const waiting = useWaiting(groupId, "profile");
-  const canAdd = canWrite && filesAddable();
+  const canAdd = canWrite && !onDemo();
   if (!shown.length && !waiting.length && !canAdd) return null;
   return (
     <Section
