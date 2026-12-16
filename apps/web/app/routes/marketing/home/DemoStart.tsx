@@ -4,7 +4,7 @@ import type { CallRefusal } from "../../account/callRefusal";
 import { parseLanguage } from "@caretook/data/language";
 import { useState } from "react";
 import { Form, useActionData, useNavigation } from "react-router";
-import { Button, Field } from "~/components/ui/plain";
+import { Button, CheckField, Field } from "~/components/ui/plain";
 import { useSubmitOnce } from "~/lib/auth/useSubmitOnce";
 import { formString } from "~/lib/core/form";
 import { rpc } from "~/lib/core/rpc";
@@ -16,7 +16,7 @@ import { homeContent } from "./content";
 import { homeContentEs } from "./content.es";
 
 // The demo build's start page (APP_ENV=demo), in place of the marketing home: the account card with the
-// join page's email field alone (no acceptance box: a visitor gives only an address), submitted once
+// join page's email field and an unticked waitlist box (no acceptance box: a visitor gives only an address), submitted once
 // to `demo.start` with the page's language (the emailed link's), then "check your inbox" naming the
 // address. Errors read as the join page's do, in the page's language (`/es`), whatever the device's.
 
@@ -26,8 +26,9 @@ export async function demoStartAction({ request }: Pick<ActionFunctionArgs, "req
   const form = await request.formData();
   const email = formString(form, "email").trim();
   const language = parseLanguage(formString(form, "language")) ?? undefined;
+  const joinWaitlist = form.get("joinWaitlist") === "on";
   try {
-    const answer = await rpc.demo.start({ email, ...(language ? { language } : {}) });
+    const answer = await rpc.demo.start({ email, joinWaitlist, ...(language ? { language } : {}) });
     return { sentTo: answer.email };
   } catch (e) {
     // Offline, fetch rejects with a TypeError (`lib/sync`'s `isNetworkError`, which marketing pages don't import).
@@ -76,6 +77,7 @@ export function DemoStart() {
             />
           )}
         </Field>
+        <CheckField name="joinWaitlist" label={words.joinWaitlist} className="pt-1" />
         {refused?.error && <ErrorMessage>{refused.error}</ErrorMessage>}
         <Button
           type="submit"

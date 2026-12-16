@@ -122,6 +122,7 @@ export const LIMITS = {
   },
   "secret.cron": { per: "secret", source: "CRON_SECRET (bearer)" },
   "secret.health": { per: "secret", source: "HEALTH_SECRET (bearer)" },
+  "secret.demoWaitlist": { per: "secret", source: "DEMO_WAITLIST_SECRET (bearer)" },
   "secret.webhook": { per: "secret", source: "Resend's Svix signature" },
 } satisfies Record<string, LimitDef>;
 
@@ -404,6 +405,7 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
   "/api/cron/calendar": { kind: "cron", limits: ["secret.cron"] },
   "/api/cron/files": { kind: "cron", limits: ["secret.cron"] },
   "/api/cron/health": { kind: "cron", limits: ["secret.health"] },
+  "/api/waitlist/demo": { kind: "webhook", limits: ["secret.demoWaitlist"] },
   "/api/webhooks/resend": { kind: "webhook", limits: ["secret.webhook"] },
   // The staff pages' loaders call the admin procedures in process.
   "/admin/*": { kind: "staff", limits: ["user.default"] },
