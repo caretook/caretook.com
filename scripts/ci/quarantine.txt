@@ -14,3 +14,4 @@ apps/web/app/routes/marketing/layout/waitlistLink.browser.test.tsx	a waitlist li
 packages/auth/src/demoFirstSignIn.int.test.ts	the demo's first sign-in makes a new person a caretaker in a copy of each template, once	B-2460
 packages/auth/src/demoFirstSignIn.int.test.ts	the demo's first sign-in makes one pair for two sessions at once	B-2461
 packages/auth/src/demoFirstSignIn.int.test.ts	the demo's first sign-in logs a copier refusal, keeps the session, and copies at the next sign-in	B-2462
+apps/web/app/routes/app/groups/entry/entryProvidersLost.browser.test.tsx	made an Easy helper with a provider on the draft the page says it won't have any, and the title being typed saves the event	B-2509
