@@ -164,7 +164,14 @@ export function PeopleTab({
                 trailing={removeButton(name, () => removals.removeProvider(key, name, provider))}
               >
                 <RowText
-                  icon={<ProviderTypeIcon type={provider.type} className="size-7" />}
+                  icon={
+                    <ProviderTypeIcon
+                      type={provider.type}
+                      past={!!provider.deletedAt}
+                      primary={provider.isPrimary}
+                      className="size-7"
+                    />
+                  }
                   name={name}
                   detail={t("sheet.list.provider")}
                   muted={!!provider.deletedAt}

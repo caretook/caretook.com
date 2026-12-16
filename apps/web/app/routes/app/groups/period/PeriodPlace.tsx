@@ -31,7 +31,7 @@ export function PeriodPlace({
   return (
     <Section title={t("place.title")} id="place">
       <div className="rounded-box border-base-300 bg-base-100 flex items-center gap-3 border px-3 py-2.5">
-        {place && <ProviderTypeIcon type={place.type} past={removed} />}
+        {place && <ProviderTypeIcon type={place.type} past={removed} primary={place.isPrimary} />}
         <p className="min-w-0 flex-1 wrap-break-word" data-period-place>
           {place &&
             (removed ? (

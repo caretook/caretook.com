@@ -17,8 +17,8 @@ import * as search from "../../routes/app/groups/search/route";
 
 // One provider display: the same provider in the
 // directory, in search and on a medication's page is one `ProviderCard`,
-// with its name linking to its page, its type icon, the Primary and Past
-// badges, its tag chips and a Call link; a deleted prescriber reads
+// with its name linking to its page, its type icon in its type's color
+// (past: plain) with a Primary star on its corner (B-2510), the Past badge, its tag chips and a Call link; a deleted prescriber reads
 // "Removed provider", greyed, with no link or actions (scrubbed or not); an easy role's search result opens
 // its read-only sheet. Condensed rows give the name its own line. The device is offline throughout. Each screen's own
 // rules stay in its own tests (providers, search, medication).
@@ -59,6 +59,8 @@ const shows = (row: HTMLElement) => ({
   name: row.querySelector("[data-provider-name]")?.textContent?.trim(),
   href: row.querySelector("a[data-provider-name]")?.getAttribute("href") ?? null,
   type: row.querySelector<HTMLElement>("[data-provider-type]")?.dataset.providerType,
+  colored: !row.querySelector("[data-provider-type]")?.classList.contains("bg-base-200"),
+  primary: row.querySelector("[data-primary]")?.textContent?.trim() ?? null,
   badges: [...row.querySelectorAll("[data-marker]")].map((b) => b.textContent?.trim()),
   tags: [...row.querySelectorAll<HTMLElement>("[data-tag-chip]")].map((c) => c.dataset.tagChip),
   call: row.querySelector('a[data-action="call"]')?.getAttribute("href") ?? null,
@@ -68,7 +70,9 @@ const HALVORSEN_SHOWS = {
   name: "Dr. Wren Halvorsen",
   href: `/app/groups/${G}/providers/${HALVORSEN.id}`,
   type: "clinician",
-  badges: ["Primary"],
+  colored: true,
+  primary: "Primary",
+  badges: [],
   tags: [HEART.id],
   call: "tel:5550107700",
 };
@@ -76,6 +80,8 @@ const PHARMACY_SHOWS = {
   name: "Halvorsen Square Pharmacy",
   href: `/app/groups/${G}/providers/${PHARMACY.id}`,
   type: "pharmacy",
+  colored: false,
+  primary: null,
   badges: ["Past"],
   tags: [],
   call: "tel:5550107800",
@@ -118,6 +124,8 @@ describe("one provider display", () => {
         ...HALVORSEN_SHOWS,
         name: expect.not.stringContaining("Halvorsen") as unknown,
         href: null,
+        colored: false,
+        primary: null,
         badges: [],
         tags: [],
         call: null,
@@ -197,7 +205,7 @@ describe("a condensed row's two lines (B-1179)", () => {
     expect(second.left).toBe(box(line).left);
     for (const part of row.querySelectorAll("[data-marker], [data-quick-tags], [data-contact-actions]"))
       expect(box(part).top).toBeGreaterThanOrEqual(box(line).bottom);
-    expect(box(row.querySelector("[data-marker]")).left).toBe(second.left);
+    expect(box(row.querySelector("[data-marker], [data-quick-tags]")).left).toBe(second.left);
   };
   /** Each own target takes every tap within 22px of its centre (so no other target, nor the row's open target, reaches in). */
   const expectFullTargets = (row: HTMLElement) => {

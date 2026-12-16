@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { LocalProvider } from "~/lib/providers/providers.sync";
 
-import { labelWords, providerParts, providerShell, shellText } from "@caretook/data/i18n";
+import { labelWords, providerShell, shellText } from "@caretook/data/i18n";
 import { providerType } from "@caretook/data/labels/providers";
 import { Link } from "react-router";
 import { ContactActions } from "./ContactActions";
@@ -64,7 +64,8 @@ export type ProviderCardProps = {
 /**
  * One provider as a row of a list, the same in the directory, search and on
  * a medication's page: the type icon, the name stretched
- * over the row so the whole row opens them, the Primary and Past badges, and
+ * over the row so the whole row opens them, the icon in its type's color with
+ * a star on its corner for Primary (B-2510), the Past badge, and
  * their tags as `QuickTags` (two chips, then "+N"; × and Add tag for whoever
  * may tag it). Everything that acts (contact, tags, `trailing`) sits above
  * the stretched name. A past or removed provider is muted.
@@ -96,7 +97,7 @@ export function ProviderCard({
   const past = provider.status === "past";
   const muted = past || removed;
   const name = <Name provider={provider} title={title} open={open} removed={removed} muted={muted} />;
-  const badges = !removed && <Badges provider={provider} past={past} />;
+  const badges = !removed && <Badges past={past} />;
   const rowTags = !removed && (
     <QuickTags
       target="provider"
@@ -120,7 +121,14 @@ export function ProviderCard({
         data-condensed=""
         {...data}
       >
-        <ProviderTypeIcon type={provider.type} past={muted} className="mr-2 size-8" />
+        <span className="mr-2 flex">
+          <ProviderTypeIcon
+            type={provider.type}
+            past={muted}
+            primary={provider.isPrimary}
+            className="size-8"
+          />
+        </span>
         <div className="min-w-0">
           {labelLine}
           <p className="flex min-w-0 items-baseline gap-1.5">
@@ -164,7 +172,7 @@ export function ProviderCard({
       data-provider-id={provider.id}
       {...data}
     >
-      <ProviderTypeIcon type={provider.type} past={muted} />
+      <ProviderTypeIcon type={provider.type} past={muted} primary={provider.isPrimary} />
       <div className="min-w-0 flex-1">
         {labelLine}
         <p className="flex min-w-0 items-center gap-1.5">
@@ -233,16 +241,10 @@ function Name({
   );
 }
 
-function Badges({ provider, past }: { provider: LocalProvider; past: boolean }) {
-  const t = useText(providerParts);
+function Badges({ past }: { past: boolean }) {
   const shell = useText(providerShell);
   return (
     <>
-      {provider.isPrimary && !past && (
-        <Badge tone={STATUS_TONE.current} className="shrink-0" data-marker="">
-          {t("primary")}
-        </Badge>
-      )}
       {past && (
         <Badge tone={STATUS_TONE.past} className="shrink-0" data-marker="">
           {shell("past")}
