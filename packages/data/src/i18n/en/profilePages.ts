@@ -7,6 +7,7 @@ export const profilePages = defineNamespace("profilePages", {
   header: { born: "Born {{date}}" },
   sections: {
     basics: "Basics",
+    location: "Location",
     note: "Note for helpers",
     contact: "Contact",
     insurance: "Insurance",
@@ -15,6 +16,7 @@ export const profilePages = defineNamespace("profilePages", {
   },
   empty: {
     basics: "Nothing added yet.",
+    location: "No location yet.",
     note: "No note yet. Add what anyone helping should know, such as how they hear or get around.",
     contact: "No phone, email or address yet.",
     insurance: "No insurance plans yet.",
@@ -23,10 +25,12 @@ export const profilePages = defineNamespace("profilePages", {
   // The Edit buttons' and the sheets' names.
   edit: {
     profile: "Edit profile",
+    location: "Edit location",
     contact: "Edit contact",
     insurance: "Edit insurance",
     emergency: "Edit emergency contacts",
   },
+  location: { city: "City", state: "State", timeZone: "Time zone" },
   insurance: {
     memberId: "Member ID",
     groupNumber: "Group number",
@@ -45,13 +49,9 @@ export const profilePages = defineNamespace("profilePages", {
     preferredName: "Preferred name",
     preferredNameHelp: "What everyone calls them. Shown in place of the name.",
     birthday: "Birthday",
-    place: "City, State",
-    placeHelp: "Where they live. The timeline shows times there as “1:15 PM in Springfield, OR”.",
     notSet: "Not set",
     note: "Note for helpers",
     noteHelp: "What anyone helping should know, such as “hard of hearing on the left; uses a walker”.",
-    timeZone: "Time zone: {{zone}}",
-    changeZone: "Change in group settings",
   },
   vitals: {
     caption: "Average readings over the last {{first}} and {{second}} days",

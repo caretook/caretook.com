@@ -1,0 +1,2 @@
+ALTER TABLE "provider" DROP CONSTRAINT "provider_type_check";--> statement-breakpoint
+ALTER TABLE "provider" ADD CONSTRAINT "provider_type_check" CHECK ("provider"."type" IN ('clinician', 'practice', 'pharmacy', 'lab', 'other'));

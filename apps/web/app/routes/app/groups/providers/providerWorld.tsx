@@ -6,7 +6,7 @@ import { fx, hoursAgo, TEST_GROUP, TEST_USER } from "../../../../../test/fixture
 import { found, waitUntil } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import { sheetFits } from "../../../../../test/sheet";
-import { openPeople } from "../entry/entrySectionsWorld";
+import { openProviders } from "../entry/entrySectionsWorld";
 import * as entryRoute from "../entry/route";
 import * as providerRoute from "../provider/route";
 import * as editSheet from "./edit/route";
@@ -17,8 +17,9 @@ import * as providers from "./route";
 export {
   ADD_LINK,
   addLink,
-  offersAddPeople,
+  offersManageCaretakers,
   openPeople,
+  openProviders,
   openSection,
   sectionToggle,
 } from "../entry/entrySectionsWorld";
@@ -312,9 +313,9 @@ export const suggestion = (name: string) =>
   );
 export const ENTRY_TITLE = () => document.querySelector<HTMLInputElement>("main header input");
 
-/** Open the People sheet (unless it's open), type `text` in its search, and take the option `optionText`. */
+/** Open Manage providers (unless a sheet is open), type `text` in its search, and take the option `optionText`. */
 export const pick = async (text: string, optionText: string) => {
-  if (!SHEET()) await openPeople();
+  if (!SHEET()) await openProviders();
   await userEvent.fill(await found(PICKER, { message: "the sheet's search" }), text);
   await userEvent.click(await found(() => option(optionText), { message: `the option ${optionText}` }));
 };

@@ -4,6 +4,7 @@ import { type RouteConfigEntry, route } from "@react-router/dev/routes";
 export const profileRoutes: RouteConfigEntry[] = [
   route("profile", "routes/app/groups/profile/route.tsx", [
     route("basics", "routes/app/groups/profile/basics/route.tsx"),
+    route("location", "routes/app/groups/profile/location/route.tsx"),
     route("contact", "routes/app/groups/profile/contact/route.tsx"),
     route("insurance", "routes/app/groups/profile/insurance/route.tsx"),
     route("emergency", "routes/app/groups/profile/emergency/route.tsx"),

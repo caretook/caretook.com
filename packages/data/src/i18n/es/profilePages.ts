@@ -10,6 +10,7 @@ export default {
     header: { born: "Nació el {{date}}" },
     sections: {
       basics: "Datos básicos",
+      location: "Ubicación",
       note: "Nota para ayudantes",
       contact: "Contacto",
       insurance: "Seguro",
@@ -18,6 +19,7 @@ export default {
     },
     empty: {
       basics: "Aún no se ha agregado nada.",
+      location: "Aún no hay una ubicación.",
       note: "Aún no hay una nota. Agrega lo que debería saber quien ayude, por ejemplo cómo oye o cómo se desplaza.",
       contact: "Aún no hay teléfono, correo ni dirección.",
       insurance: "Aún no hay planes de seguro.",
@@ -25,10 +27,12 @@ export default {
     },
     edit: {
       profile: "Editar perfil",
+      location: "Editar ubicación",
       contact: "Editar contacto",
       insurance: "Editar seguro",
       emergency: "Editar contactos de emergencia",
     },
+    location: { city: "Ciudad", state: "Estado", timeZone: "Zona horaria" },
     insurance: {
       memberId: "ID de afiliado",
       groupNumber: "Número de grupo",
@@ -47,13 +51,9 @@ export default {
       preferredName: "Nombre preferido",
       preferredNameHelp: "Cómo le dicen todos. Se muestra en lugar del nombre.",
       birthday: "Fecha de nacimiento",
-      place: "Ciudad, estado",
-      placeHelp: "Dónde vive. La cronología muestra las horas de allí como “1:15 p. m. en Springfield, OR”.",
       notSet: "Sin definir",
       note: "Nota para ayudantes",
       noteHelp: "Lo que debería saber quien ayude, por ejemplo “oye poco del lado izquierdo; usa andador”.",
-      timeZone: "Zona horaria: {{zone}}",
-      changeZone: "Cambiar en la configuración del grupo",
     },
     vitals: {
       caption: "Promedio de las lecturas de los últimos {{first}} y {{second}} días",

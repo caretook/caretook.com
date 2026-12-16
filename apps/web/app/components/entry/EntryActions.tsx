@@ -12,6 +12,7 @@ import {
   Pencil,
   Printer,
   Repeat,
+  Stethoscope,
   Trash2,
   Undo2,
   UsersRound,
@@ -77,7 +78,8 @@ export function EntryActions({
   entry,
   onEdit,
   cancel,
-  onAddPeople,
+  onManageProviders,
+  onManageCaretakers,
   onPrepare,
   onRemind,
   onPrint,
@@ -108,8 +110,10 @@ export function EntryActions({
   onEdit?: () => void;
   /** An event's Reschedule, and Cancel or Undo cancel (ignored for other kinds). */
   cancel?: EntryCancelActions;
-  /** Opens the People sheet for a note or event (Add people; the entry page). */
-  onAddPeople?: () => void;
+  /** Opens the providers sheet of a note or event (Manage providers; the entry page). */
+  onManageProviders?: () => void;
+  /** Opens the People sheet of a note or event (Manage caretakers; the entry page). */
+  onManageCaretakers?: () => void;
   /** Opens visit prep for an upcoming event (Prepare). */
   onPrepare?: () => void;
   /** Opens the "Remind me" sheet for an upcoming note or event (any role). */
@@ -150,8 +154,20 @@ export function EntryActions({
         return { id: "cancel", label: t("menu.cancel"), icon: CalendarX, onAction: cancel?.onCancel };
       case "uncancel":
         return { id: "uncancel", label: t("menu.uncancel"), icon: Undo2, onAction: cancel?.onUncancel };
-      case "addPeople":
-        return { id: "addPeople", label: t("menu.addPeople"), icon: UsersRound, onAction: onAddPeople };
+      case "manageProviders":
+        return {
+          id: "manageProviders",
+          label: t("menu.manageProviders"),
+          icon: Stethoscope,
+          onAction: onManageProviders,
+        };
+      case "manageCaretakers":
+        return {
+          id: "manageCaretakers",
+          label: t("menu.manageCaretakers"),
+          icon: UsersRound,
+          onAction: onManageCaretakers,
+        };
       case "prepare":
         return { id: "prepare", label: t("menu.prepare"), icon: ClipboardList, onAction: onPrepare };
       case "remind":
@@ -172,7 +188,8 @@ export function EntryActions({
     canCancel: !!cancel,
     cancelled: cancel?.cancelled,
     canReschedule: !!cancel?.onReschedule,
-    canAddPeople: !!onAddPeople,
+    canManageProviders: !!onManageProviders,
+    canManageCaretakers: !!onManageCaretakers,
     canPrepare: !!onPrepare,
     canRemind: !!onRemind,
     canPrint: !!(onPrint || printHref),

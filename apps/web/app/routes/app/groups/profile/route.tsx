@@ -30,7 +30,7 @@ import { AllergiesSection, ConditionsSection } from "~/components/profiles";
 import { useDocuments } from "~/lib/documents/documents.sync";
 import { ContactSection, InsuranceSection } from "./DetailsSections";
 import { EmergencySection } from "./EmergencySection";
-import { BasicsSection, NoteSection, RoutineSection } from "./ProfileSections";
+import { BasicsSection, LocationSection, NoteSection, RoutineSection } from "./ProfileSections";
 import { ProfileHeader } from "./ProfileHeader";
 import { VitalAveragesSection } from "./VitalAveragesSection";
 import { canEditRecipient, canManageEmergencyContacts, canReadRecipient } from "@caretook/data/domain";
@@ -39,7 +39,7 @@ import { canEditRecipient, canManageEmergencyContacts, canReadRecipient } from "
 // every member, in bands (`Page bands`: the header, then each part a
 // `Section`). Read from the device's copy (live, so it works offline and
 // follows other members' edits). Writers edit it in sheets over the page
-// (`profile/basics`, `profile/contact`, `profile/insurance`), online only.
+// (`profile/basics`, `profile/location`, `profile/contact`, `profile/insurance`), online only.
 // Writers also see the recipient's Contact and Insurance and the
 // emergency list (owners and admins edit it in `profile/emergency`).
 // Allergies and conditions are written on the device, so they work offline.
@@ -150,6 +150,7 @@ export default function Profile({ loaderData, params }: Route.ComponentProps) {
             <ProfileHeader profile={profile} />
           </Section>
           <BasicsSection profile={profile} />
+          <LocationSection />
           <AllergiesSection groupId={group.id} state={allergies} canWrite={group.canWrite} />
           <ConditionsSection groupId={group.id} state={conditions.state} canWrite={group.canWrite} />
           <DocumentsSection

@@ -26,6 +26,7 @@ describe("the profile's bands", () => {
     expect(bandNames()).toEqual([
       "(header)",
       "Basics",
+      "Location",
       "Allergies",
       "Conditions",
       "Documents",
@@ -56,6 +57,7 @@ describe("the profile's bands", () => {
     expect(bandNames()).toEqual([
       "(header)",
       "Basics",
+      "Location",
       "Allergies",
       "Conditions",
       "Note for helpers",

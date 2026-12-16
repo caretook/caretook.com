@@ -29,12 +29,13 @@ import { EntryHeader, EntryTime } from "./EntryHeader";
 import { EntryPeopleSections } from "./EntryPeopleSections";
 import { EntryPlaceRow } from "./EntryPlaceRow";
 import { EntryProvidersSection } from "./EntryProvidersSection";
-import { usePeopleSheet } from "./people/usePeopleSheet";
+import { usePeopleSheet, useProvidersSheet } from "./people/usePeopleSheet";
 import { EntryRepeat } from "./EntryRepeat";
 import { EntryTimeChip } from "./EntryTimeChip";
 import { EntryTitleRegion } from "./EntryTitleRegion";
 import { PeriodSuggestionChip } from "./PeriodSuggestionChip";
 import { ShareButton } from "./ShareButton";
+import { PlaceFillProvider } from "./usePlaceFill";
 
 /** Re-check every minute whether the event has ended. */
 const TICK_MS = 60_000;
@@ -42,8 +43,8 @@ const TICK_MS = 60_000;
 /**
  * The entry page's header, filled from its live entry: the title, when it
  * happened (a chip for who may change it), who's writing, and, once there's an entry to
- * link to, Share and the ⋯ menu (for writers, Add people (the People sheet,
- * a draft's menu too), an upcoming event's Prepare for this visit (not on a
+ * link to, Share and the ⋯ menu (for writers, Manage providers and Manage
+ * caretakers (their sheets, a draft's menu too), an upcoming event's Prepare for this visit (not on a
  * cancelled or rescheduled one), an event's Reschedule, its Cancel or Undo
  * cancel, then Print and Delete (at once, back to where it was opened from,
  * with the toast's Undo: `useEntryRemoval`); for viewers, Print);
@@ -110,8 +111,13 @@ export function EntryPageHeader({
     onDrop: live.dropProvider,
     onRestore: live.restoreProvider,
   };
-  const peopleSheet = usePeopleSheet({ ...people, pending });
-  const canAddPeople = canSetUp && !deleted && canHaveNoteDocument(entry.kind);
+  const peopleSheet = usePeopleSheet(people);
+  const providersSheet = useProvidersSheet({
+    entry: people.entry,
+    ensureStored: live.ensureStored,
+    pending,
+  });
+  const canManage = canSetUp && !deleted && canHaveNoteDocument(entry.kind);
   const canPrepare =
     canSetUp &&
     stored &&
@@ -161,15 +167,16 @@ export function EntryPageHeader({
           )
         }
         actions={
-          // A draft's menu is Add people alone: the People sheet saves it first.
-          (stored || canAddPeople) && (
+          // A draft's menu is Manage providers and Manage caretakers alone: each sheet saves it first.
+          (stored || canManage) && (
             <>
               {stored && <ShareButton title={heading} path={appUrls.entry(groupId, entry.id)} />}
               <EntryActions
                 kind={entry.kind}
                 entry={stored ? { id: entry.id, createdBy: entry.createdBy, label: heading } : undefined}
                 label={t(entry.kind === "event" ? "actionsLabel.event" : "actionsLabel.note")}
-                onAddPeople={canAddPeople ? peopleSheet.open : undefined}
+                onManageProviders={canManage ? providersSheet.open : undefined}
+                onManageCaretakers={canManage ? peopleSheet.open : undefined}
                 onPrepare={canPrepare ? () => prep.ask({ id: entry.id, title: entry.title }) : undefined}
                 onEdit={
                   stored && canSetUp && asksScope(entry, new Date())
@@ -233,7 +240,8 @@ export function EntryPageHeader({
         }
         sections={
           !deleted && (
-            <>
+            <PlaceFillProvider groupId={groupId} entryId={entry.id}>
+              {providersSheet.element}
               {peopleSheet.element}
               <EntryProvidersSection
                 {...people}
@@ -242,11 +250,11 @@ export function EntryPageHeader({
                 title={currentTitle}
                 pending={pending}
               />
-              <EntryPeopleSections {...people} pending={pending} />
+              <EntryPeopleSections {...people} />
               {stored && canHaveNoteDocument(entry.kind) && (
                 <EntryFiles entryId={entry.id} canAdd={live.canWriteText} />
               )}
-            </>
+            </PlaceFillProvider>
           )
         }
         suggestion={

@@ -29,7 +29,7 @@ type Removal = {
 };
 
 /**
- * Taking people and providers off an entry, from the People sheet's list: at
+ * Taking people or providers off an entry, from a sheet's list: at
  * once, with "Removed <name>" and Undo. A person goes from every role in one
  * write, and one Undo puts every row back. A draft's provider is only dropped
  * from it. A former member, a blank name or a deleted provider asks first
@@ -49,7 +49,8 @@ export function useSheetRemovals({
   entryId: string;
   rows: readonly EntryMemberRow[];
   keys: readonly string[];
-  pending: PendingProviders;
+  /** A draft's providers: none on a list of people alone. */
+  pending?: PendingProviders;
   /** An Undo pressed once the list is gone was refused: nothing here can say so. */
   onUndoRefused?: (error: string) => void;
 }) {
@@ -126,17 +127,18 @@ export function useSheetRemovals({
     removeProvider: (key: string, name: string, provider: { id: string; deletedAt: string | null }) => {
       const { id, deletedAt } = provider;
       const unlink = () => unlinkProvider(getSync(), entryId, id);
-      const isPending = pending.ids.includes(id);
+      // The draft's list holding it, when it's one of its providers.
+      const draft = pending?.ids.includes(id) ? pending : null;
       const drop = () => {
-        pending.onDrop(id);
+        draft?.onDrop(id);
         // Linked by a save the list doesn't show yet; on a draft this writes nothing.
         return unlink();
       };
-      const relink = () => (isPending ? pending.onRestore(id) : linkProvider(getSync(), entryId, id));
+      const relink = () => (draft ? draft.onRestore(id) : linkProvider(getSync(), entryId, id));
       ask({
         key,
         name,
-        write: isPending ? drop : unlink,
+        write: draft ? drop : unlink,
         undo: deletedAt ? null : relink,
         data: "data-provider-removed",
       });

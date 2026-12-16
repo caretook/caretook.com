@@ -136,11 +136,13 @@ export const placeSuggestions = ({
   const listed = new Set<string>();
   return candidates.flatMap((candidate) => {
     const address = oneLine(candidate?.address ?? "");
-    const key = address.toLowerCase();
-    if (!candidate || !address || listed.has(key)) return [];
-    listed.add(key);
+    if (!candidate || !address) return [];
     const { id, name } = candidate;
+    // Filtered first: a match mustn't be lost to an earlier one the text leaves out.
     if (needle && ![name, address].some((value) => value.toLowerCase().includes(needle))) return [];
+    const key = address.toLowerCase();
+    if (listed.has(key)) return [];
+    listed.add(key);
     return [{ id, name, address, text: placeText(name, address) }];
   });
 };
