@@ -112,7 +112,7 @@ export const entryMembers = defineNamespace("entryMembers", {
   // The sheet that lists everyone on a note or event.
   sheet: {
     list: {
-      title: "People",
+      title: "Caretakers",
       label: "Who's on it",
       provider: "Provider",
       remove: "Remove {{name}}",
@@ -120,8 +120,7 @@ export const entryMembers = defineNamespace("entryMembers", {
     },
     // The box above the list: anyone who can go on it.
     search: {
-      label: "Add a member, provider or name",
-      providers: "Providers",
+      label: "Add a member or name",
       newProvider: "New provider",
       addProvider: "Add “{{name}}” as a provider",
       noMatch: "No one matches",

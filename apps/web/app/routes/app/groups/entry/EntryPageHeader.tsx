@@ -110,7 +110,7 @@ export function EntryPageHeader({
     onDrop: live.dropProvider,
     onRestore: live.restoreProvider,
   };
-  const peopleSheet = usePeopleSheet({ ...people, pending });
+  const peopleSheet = usePeopleSheet(people);
   const providersSheet = useProvidersSheet({
     entry: people.entry,
     ensureStored: live.ensureStored,
@@ -249,7 +249,7 @@ export function EntryPageHeader({
                 title={currentTitle}
                 pending={pending}
               />
-              <EntryPeopleSections {...people} pending={pending} />
+              <EntryPeopleSections {...people} />
               {stored && canHaveNoteDocument(entry.kind) && (
                 <EntryFiles entryId={entry.id} canAdd={live.canWriteText} />
               )}

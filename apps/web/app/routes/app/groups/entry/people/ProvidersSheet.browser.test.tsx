@@ -1,14 +1,15 @@
 import type { RouteModule } from "../../../../../../test/device";
 import type { Fixtures } from "../../../../../../test/fixtures";
 import type { EntryPageData } from "../loadEntry";
+import type { LiveEntry } from "../useLiveEntry";
 
-import { entryMembers as words } from "@caretook/data/i18n";
-import { useState } from "react";
+import { entryMembers as words, shellText } from "@caretook/data/i18n";
+import { useEffect, useState } from "react";
 import { beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { clearToasts } from "~/components/ui";
 import { renderWithDevice } from "../../../../../../test/device";
-import { fx, TEST_GROUP } from "../../../../../../test/fixtures";
+import { at, fx, TEST_GROUP } from "../../../../../../test/fixtures";
 import { found } from "../../../../../../test/found";
 import { LINDQVIST, secondGroup } from "../../providers/providerWorld";
 import * as entryRoute from "../route";
@@ -25,13 +26,21 @@ const LEE = fx.provider({ name: "Dr. Sandra Lee" });
 const PRACTICE = fx.provider({ type: "practice", name: "Maplewood Family Clinic" });
 const PHARMACY = fx.provider({ type: "pharmacy", name: "Birchline Pharmacy" });
 
+const GONE = fx.provider({ name: "Dr. Omar Finch", deletedAt: at() });
+
 const { sheet, remove } = words.text;
 const fill = (text: string, name: string) => text.replaceAll("{{name}}", name);
+
+/** The entry's live state, as the page last rendered it. */
+const live: { current: LiveEntry | null } = { current: null };
 
 function Page({ loaderData, params }: { loaderData: EntryPageData; params: { groupId: string } }) {
   const entry = useLiveEntry(loaderData, params.groupId);
   const [isOpen, setOpen] = useState(false);
   const [onClose] = useState(() => () => setOpen(false));
+  useEffect(() => {
+    live.current = entry;
+  });
   return (
     <main>
       <button type="button" data-open="" onClick={() => setOpen(true)}>
@@ -109,6 +118,7 @@ const linked = async (device: Awaited<ReturnType<typeof open>>) =>
 
 beforeEach(() => {
   clearToasts();
+  live.current = null;
 });
 
 describe("linking", () => {
@@ -173,6 +183,98 @@ describe("taking one off", () => {
     await shows(["Dr. Sandra Lee"]);
     expect(await device.queued()).toEqual([]);
   });
+});
+
+describe("what can't come back", () => {
+  test("a deleted provider asks first, and then has no Undo", async () => {
+    const device = await mount(VISIT.id, [GONE, fx.link(VISIT.id, GONE.id), fx.link(VISIT.id, LEE.id)]);
+    await expect.poll(() => rows().length).toBe(2);
+    const queued = await device.queued();
+    await userEvent.click(await found(REMOVE(shellText.text.removedProvider)));
+    await found(() => SHEET()?.querySelector("dialog[open]"));
+    expect(await device.queued()).toEqual(queued);
+    await userEvent.click(
+      page.getByRole("dialog").getByRole("button", { name: remove.confirm, exact: true }),
+    );
+    await shows(["Dr. Sandra Lee"]);
+    const toast = await found(() => document.querySelector("[data-provider-removed]"));
+    expect(toast.querySelector("[data-toast-action]")).toBeNull();
+  });
+
+  test("a refused Undo says so in the sheet", async () => {
+    const device = await open(fx.link(VISIT.id, LEE.id));
+    await userEvent.click(await found(REMOVE("Dr. Sandra Lee")));
+    await shows([]);
+    await device.sync({ ...LEE, row: { ...LEE.row, deleted_at: at() } });
+    await undo("Dr. Sandra Lee");
+    await found(() => SHEET()?.querySelector('[role="alert"]:not(:empty)'));
+    expect(await linked(device)).toEqual([]);
+  });
+});
+
+describe("a draft's provider, as it's saved", () => {
+  const openDraft = async () => {
+    const device = await mount(`new?kind=event&provider=${LEE.id}`, []);
+    await userEvent.click(await found(REMOVE("Dr. Sandra Lee")));
+    await shows([]);
+    return device;
+  };
+  const ON = ["clinician:Dr. Sandra Lee"];
+
+  test("taken off and left off: the save doesn't link it", async () => {
+    const device = await openDraft();
+    expect(await live.current?.ensureStored()).toBe(true);
+    await device.settle();
+    expect(await linked(device)).toEqual([]);
+    expect(rows()).toEqual([]);
+  });
+
+  test("the draft saved before Undo: Undo links it", async () => {
+    const device = await openDraft();
+    expect(await live.current?.ensureStored()).toBe(true);
+    await device.settle();
+    expect(await linked(device)).toEqual([]);
+    await undo("Dr. Sandra Lee");
+    await expect.poll(() => linked(device)).toEqual(ON);
+    await shows(["Dr. Sandra Lee"]);
+  });
+
+  test("Undo while the draft is being saved: it ends up linked", async () => {
+    const device = await openDraft();
+    const saving = live.current?.ensureStored();
+    const restored = live.current?.restoreProvider(LEE.id);
+    expect(await saving).toBe(true);
+    expect(await restored).toEqual({ ok: true });
+    expect(await linked(device)).toEqual(ON);
+    await shows(["Dr. Sandra Lee"]);
+  });
+
+  test("dropped again before its Undo is done: it stays off", async () => {
+    const device = await mount(`new?kind=event&provider=${LEE.id}`, []);
+    await shows(["Dr. Sandra Lee"]);
+    live.current?.dropProvider(LEE.id);
+    const saving = live.current?.ensureStored();
+    const restored = live.current?.restoreProvider(LEE.id);
+    live.current?.dropProvider(LEE.id);
+    expect(await saving).toBe(true);
+    await restored;
+    await device.settle();
+    expect(await linked(device)).toEqual([]);
+  });
+});
+
+test("after a removal focus goes to the next row's ×, then the search, its list closed", async () => {
+  await open(fx.link(VISIT.id, PRACTICE.id), fx.link(VISIT.id, LEE.id));
+  await expect.poll(() => rows().length).toBe(2);
+  const [first, second] = rows().map((name) => name ?? "");
+  await userEvent.click(await found(REMOVE(first ?? "")));
+  await expect.poll(() => document.activeElement === REMOVE(second ?? "")()).toBe(true);
+  await userEvent.keyboard("{Enter}");
+  await shows([]);
+  await expect
+    .poll(() => document.activeElement === document.querySelector("[data-people-search]"))
+    .toBe(true);
+  expect(LIST()).toBeNull();
 });
 
 test("a viewer gets no sheet", async () => {

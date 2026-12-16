@@ -7,9 +7,9 @@ import { fixClock, found, waitUntil } from "../../../../../test/found";
 import { fx, TEST_USER } from "../../../../../test/fixtures";
 import { renderWithDevice } from "../../../../../test/device";
 import { entryUrl, NOW, PLANNER_ROUTES, TRAN } from "../planner/plannerWorld";
-import { ADD_LINK as ADD, openPeople } from "./entrySectionsWorld";
+import { ADD_LINK as ADD, openProviders } from "./entrySectionsWorld";
 
-// A picker open on a draft (the People sheet's search, the time chip's) as a role
+// A picker open on a draft (Manage providers' search, the time chip's) as a role
 // change takes it off the page: the role back, its button or chip is there, closed,
 // with what was picked. The repeat sheet's is entryRepeatLost.browser.test.tsx. The
 // clock is the Planner tests'.
@@ -36,7 +36,7 @@ const become = async (device: Device, role: GroupRole) => {
 const open = (url: string) =>
   renderWithDevice({ route: PLANNER_ROUTES, url, role: null, fixtures: [me("caretaker"), TRAN, LEE] });
 const openPicker = async () => {
-  await openPeople();
+  await openProviders();
   await userEvent.click(await found(PICKER));
   await waitUntil(() => focused(PICKER), "the search, focused");
 };
@@ -44,7 +44,7 @@ const openPicker = async () => {
 beforeEach(() => fixClock(NOW));
 afterEach(() => vi.useRealTimers());
 
-describe("the People sheet, open as the role changes", () => {
+describe("Manage providers, open as the role changes", () => {
   for (const role of ["easy_helper", "viewer"] as const)
     test(`made ${role} and back: the sheet is closed, its provider kept, focus not taken`, async () => {
       const device = await open(`${NEW_EVENT}&provider=${TRAN.id}`);
