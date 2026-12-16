@@ -2,7 +2,7 @@ import type { ProviderType } from "@caretook/data/schema";
 import type { LucideIcon } from "lucide-react";
 
 import { providerParts } from "@caretook/data/i18n";
-import { Building2, Pill, Star, Stethoscope, UserRound } from "lucide-react";
+import { Building2, Microscope, Pill, Star, Stethoscope, UserRound } from "lucide-react";
 import { tagColorClass } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 
@@ -10,6 +10,7 @@ export const PROVIDER_TYPE_ICONS: Record<ProviderType, LucideIcon> = {
   clinician: Stethoscope,
   practice: Building2,
   pharmacy: Pill,
+  lab: Microscope,
   other: UserRound,
 };
 
@@ -18,6 +19,7 @@ const TYPE_COLOR: Record<ProviderType, string | null> = {
   clinician: "blue",
   practice: "violet",
   pharmacy: "jade",
+  lab: "ochre",
   other: null,
 };
 
