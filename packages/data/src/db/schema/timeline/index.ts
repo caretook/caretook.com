@@ -2,6 +2,7 @@ export * from "./timelineEntry";
 export * from "./vitals";
 export * from "./nutrition";
 export * from "./vitalText";
+export * from "./nutritionText";
 export * from "./doseDuplicateUpload";
 export * from "./symptomCatalog";
 export * from "./symptomType";

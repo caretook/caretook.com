@@ -13,7 +13,7 @@ const NOW = new Date("2026-11-19T16:00:00Z");
 const context: QuickEntryContext = {
   now: NOW,
   timeZone: "America/Los_Angeles",
-  units: { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL" },
+  units: { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL", energy: "kcal" },
   medications: [{ id: "33333333-3333-4333-8333-333333333333", name: "Tylenol", strength: "500 mg" }],
   providers: [{ id: "55555555-5555-4555-8555-555555555555", name: "Dr. Sandra Lee", type: "clinician" }],
   members: [],

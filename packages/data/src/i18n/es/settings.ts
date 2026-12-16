@@ -58,6 +58,7 @@ export default {
         weight: "Peso",
         glucose: "Azúcar en la sangre",
         volume: "Volumen de líquidos",
+        energy: "Energía de los alimentos",
       },
     },
     timeline: {

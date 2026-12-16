@@ -159,7 +159,7 @@ export const QUICK_ENTRY_CHEAT_SHEET: readonly GuideSection[] = [
 /** The fictional names the examples use, for the test that reads every line; nothing else needs it. */
 export const QUICK_ENTRY_GUIDE_CONTEXT: Omit<QuickEntryContext, "now"> = {
   timeZone: "America/Los_Angeles",
-  units: { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL" },
+  units: { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL", energy: "kcal" },
   medications: [
     { id: "11111111-1111-4111-8111-111111111111", name: "Metformin", strength: "500 mg", dose: "1 tablet" },
     { id: "22222222-2222-4222-8222-222222222222", name: "Tylenol", strength: "500 mg", dose: "1 tablet" },
@@ -192,6 +192,7 @@ const MEASURE_TITLES: Record<Measure, string> = {
   weight: "Weight units",
   glucose: "Blood sugar units",
   volume: "Volume units",
+  energy: "Energy units",
 };
 
 const DOSE_TITLES: Record<DoseStatus, string> = {
@@ -324,11 +325,14 @@ export const QUICK_ENTRY_WORDS: readonly GuideWordGroup[] = [
     title: VITALS[type].label,
     words: VITAL_WORDS.filter(([, of]) => of === type).map(([words]) => words.join(" ")),
   })),
-  ...measures.map((measure) => ({
-    id: `unit-${measure}`,
-    title: MEASURE_TITLES[measure],
-    words: unitsOf(measure),
-  })),
+  // A measure with no unit words yet (energy) has no group.
+  ...measures
+    .filter((measure) => unitsOf(measure).length > 0)
+    .map((measure) => ({
+      id: `unit-${measure}`,
+      title: MEASURE_TITLES[measure],
+      words: unitsOf(measure),
+    })),
   // Vitals in one fixed unit; temperature's degrees are with its measure.
   ...VITAL_TYPES.filter((type) => !measures.some((m) => m === type) && unitsOf(type).length > 0).map(
     (type) => ({ id: `unit-${type}`, title: `${VITALS[type].label} units`, words: unitsOf(type) }),

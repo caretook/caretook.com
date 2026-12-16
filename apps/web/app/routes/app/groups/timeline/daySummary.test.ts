@@ -19,7 +19,7 @@ const summariesByDay = (...args: Parameters<typeof summarizeDays>) =>
   new Map([...summarizeDays(...args)].map(([day, summary]) => [day, withParts(summary)]));
 
 const LA = "America/Los_Angeles";
-const UNITS: UnitChoices = { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL" };
+const UNITS: UnitChoices = { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL", energy: "kcal" };
 const NAMES: Record<string, string> = { ann: "Ann Lee", sam: "Sam Okafor" };
 const context = { units: UNITS, nameOf: (id: string) => NAMES[id] ?? "Former member" };
 

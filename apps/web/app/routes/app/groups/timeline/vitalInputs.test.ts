@@ -4,7 +4,13 @@ import { DEFAULT_UNITS, VITALS } from "@caretook/data/schema";
 import { describe, expect, it } from "vitest";
 import { bristolOptions, inputValue, isChoiceField, isUnusualInput } from "./vitalInputs";
 
-const METRIC: UnitChoices = { temperature: "c", weight: "kg", glucose: "mg/dL", volume: "mL" };
+const METRIC: UnitChoices = {
+  temperature: "c",
+  weight: "kg",
+  glucose: "mg/dL",
+  volume: "mL",
+  energy: "kcal",
+};
 const temperature = VITALS.temperature.fields[0]!;
 const weight = VITALS.weight.fields[0]!;
 const systolic = VITALS.bloodPressure.fields[0]!;

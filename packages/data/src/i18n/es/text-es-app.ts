@@ -6,6 +6,7 @@ import passText from "./passText";
 import medicationText from "./medicationText";
 import conditionText from "./conditionText";
 import vitalText from "./vitalText";
+import nutritionText from "./nutritionText";
 import visitText from "./visitText";
 import careText from "./careText";
 import shellText from "./shellText";
@@ -62,6 +63,7 @@ export default [
   medicationText,
   conditionText,
   vitalText,
+  nutritionText,
   visitText,
   careText,
   shellText,

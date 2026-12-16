@@ -14,8 +14,14 @@ import {
   VITALS,
 } from "..";
 
-const METRIC: UnitChoices = { temperature: "c", weight: "kg", glucose: "mmol/L", volume: "mL" };
-const US: UnitChoices = { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "fl oz" };
+const METRIC: UnitChoices = {
+  temperature: "c",
+  weight: "kg",
+  glucose: "mmol/L",
+  volume: "mL",
+  energy: "kcal",
+};
+const US: UnitChoices = { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "fl oz", energy: "kcal" };
 const field = (type: keyof typeof VITALS) => VITALS[type].fields[0]!;
 
 const parse = (readings: unknown[]) => vitalDetailsZSchema.safeParse({ readings });
