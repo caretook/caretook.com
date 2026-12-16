@@ -220,6 +220,25 @@ describe("an entry's Todos", () => {
     expect(SECTION()?.querySelector(`[data-todo="${STEP.id}"] [data-entry-todo-remove]`)).toBeNull();
   });
 
+  test("Move down on the first of a linked todo's two steps puts it second", async () => {
+    const FIRST = t(9, { title: "Ask which store has it", parentId: MINE.id });
+    const SECOND = t(10, { title: "Find the prescription number", parentId: MINE.id });
+    await open(`entries/${NOTE.id}`, "owner", [...world(), FIRST, SECOND]);
+    await waitUntil(() => openTitles().length === 3, "the note's tree");
+    expect(openTitles()).toEqual([
+      "Call the pharmacy back",
+      "Ask which store has it",
+      "Find the prescription number",
+    ]);
+    await userEvent.click(
+      region().getByRole("button", { name: "Actions for Ask which store has it", exact: true }),
+    );
+    await userEvent.click(page.getByRole("menuitem", { name: "Move down" }));
+    await expect
+      .poll(openTitles)
+      .toEqual(["Call the pharmacy back", "Find the prescription number", "Ask which store has it"]);
+  });
+
   test("Link a todo: the picker offers open todos not linked here; picking links it (queued), focus back", async () => {
     const device = await open(`entries/${NOTE.id}`);
     await waitUntil(() => openTitles().length === 1, "the note's todo");

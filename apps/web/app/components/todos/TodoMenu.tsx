@@ -2,9 +2,9 @@ import type { Words } from "@caretook/data/i18n";
 import type { MenuEntry } from "~/components/ui";
 import type { LocalTodo, RemovedTodos } from "~/lib/todos/todos.sync";
 
-import { Ellipsis, ListPlus, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Ellipsis, ListPlus, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import { ENGLISH, tallyText, todos as todoText } from "@caretook/data/i18n";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useManageTags } from "~/components/tags";
 import { Menu, Message } from "~/components/ui";
@@ -14,7 +14,7 @@ import { recordAction } from "~/lib/app-shell/recentActions";
 import { useText } from "~/lib/i18n/useText";
 import { activeWords } from "~/lib/i18n/useWords";
 import { getSync } from "~/lib/sync";
-import { removeTodo, restoreTodo, skipTodo } from "~/lib/todos/todos.sync";
+import { moveTodo, removeTodo, restoreTodo, skipTodo } from "~/lib/todos/todos.sync";
 import { listSearch, TODO_SHEET_STATE } from "~/lib/todos/todoSheets";
 import { RepeatDeleteDialog } from "./RepeatDeleteDialog";
 import { useTodoTick } from "./useTodoTick";
@@ -24,6 +24,9 @@ export const deletedLabel = (title: string, subtasks: number, words: Words = ENG
   subtasks > 0
     ? words.of(tallyText)("todo.deletedWith", { title, count: subtasks })
     : words.of(tallyText)("todo.deleted", { title });
+
+/** A step's place among the siblings its tree shows (`TodoTree`): its Move up and Move down. */
+export type StepPlace = { index: number; count: number };
 
 const TOAST_DATA = { "data-todo-delete-toast": "" } as const;
 
@@ -48,7 +51,10 @@ const recordDelete = (removed: RemovedTodos) =>
  * (with Undo) (`RepeatDeleteDialog`). The delete and skip are local writes
  * (`removeTodo`, `skipTodo`): a row leaves its list by its live query;
  * `onDelete` hears one as it's sent (the page then goes back to its list),
- * and `onDeleteFailed` each of those refused or thrown.
+ * and `onDeleteFailed` each of those refused or thrown. A step in a tree
+ * (`place`) has Move up (not the first) and Move down (not the last), after
+ * Manage tags: a local write (`moveTodo`) swapping it with its neighbor,
+ * focus back on this ⋯ once the row has moved.
  * Readers get nothing.
  */
 export function TodoMenu({
@@ -57,6 +63,7 @@ export function TodoMenu({
   addingSubtask = false,
   onDelete,
   onDeleteFailed,
+  place,
   className = "",
 }: {
   todo: Pick<LocalTodo, "id" | "groupId" | "title" | "doneAt" | "repeatRule" | "createdBy">;
@@ -66,6 +73,8 @@ export function TodoMenu({
   addingSubtask?: boolean;
   onDelete?: () => void;
   onDeleteFailed?: () => void;
+  /** A step's place among its shown siblings: Move up and Move down. */
+  place?: StepPlace;
   /** Outer classes for the trigger (a margin). */
   className?: string;
 }) {
@@ -85,6 +94,14 @@ export function TodoMenu({
     label: todo.title,
     createdBy: todo.createdBy,
   });
+  // After a move, the row's new place takes focus back to its ⋯ (a moved row can lose it).
+  const moved = useRef(false);
+  const index = place?.index;
+  useEffect(() => {
+    if (!moved.current) return;
+    moved.current = false;
+    document.querySelector<HTMLElement>(`[data-todo-menu="${todo.id}"]`)?.focus();
+  }, [index, todo.id]);
   if (!group.canWrite) return null;
 
   const done = !!todo.doneAt;
@@ -98,8 +115,22 @@ export function TodoMenu({
       preventScrollReset: true,
     });
   const failed = (e: unknown) => {
-    console.error("Couldn't delete the todo", e);
+    console.error("Couldn't change the todo", e);
     setError(t("writeFailed"));
+  };
+  const move = (direction: "up" | "down") => {
+    setError(null);
+    moved.current = true;
+    moveTodo(getSync(), todo.id, direction)
+      .then((result) => {
+        if (result.ok) return;
+        moved.current = false;
+        setError(result.error);
+      })
+      .catch((e: unknown) => {
+        moved.current = false;
+        failed(e);
+      });
   };
   // A delete or skip, told to `onDelete` as it's sent and to `onDeleteFailed` if it doesn't land.
   const send = async <R extends { ok: boolean }>(write: () => Promise<R>) => {
@@ -143,6 +174,20 @@ export function TodoMenu({
     },
     { id: "edit", label: t("menu.edit"), icon: Pencil, onAction: edit },
     manage.item,
+    !!place &&
+      place.index > 0 && {
+        id: "move-up",
+        label: t("menu.moveUp"),
+        icon: ArrowUp,
+        onAction: () => move("up"),
+      },
+    !!place &&
+      place.index < place.count - 1 && {
+        id: "move-down",
+        label: t("menu.moveDown"),
+        icon: ArrowDown,
+        onAction: () => move("down"),
+      },
     done && {
       id: "reopen",
       label: t("menu.reopen"),
