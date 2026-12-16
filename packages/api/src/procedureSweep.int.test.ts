@@ -18,6 +18,7 @@ const PUBLIC_PROCEDURES = [
   "invite.undoDecline",
   "accessCode.preview",
   "accessCode.signUp",
+  "demo.start",
   "public.waitlist.join",
   "public.contact.send",
   "public.announcement",
