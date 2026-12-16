@@ -34,6 +34,7 @@ import {
   ENTRY_MEMBER_CLAIM_METADATA,
   ENTRY_MEMBER_COPY_METADATA,
   ENTRY_MEMBER_UNDO_FILL_METADATA,
+  ENTRY_PLACE_FILL_METADATA,
   ROLLUP_METADATA,
   SERIES_SENT_METADATA,
   TICK_NEXT_METADATA,
@@ -311,7 +312,7 @@ const TIMELINE_CONTENT: ColumnMap = {
   details: json,
 };
 
-const timelineEntry = softDelete({
+const timelineEntryRow = softDelete({
   service: timelineEntryService,
   errors: "timelineEntryService",
   fixed: { ...GROUP_RECIPIENT, kind: text },
@@ -346,6 +347,17 @@ const timelineEntry = softDelete({
     return Object.keys(content).length === 0 ? applied : update(ctx, op, content);
   },
 });
+
+// A flagged place fill comes before the column checks: whatever else the
+// PATCH carries, it only fills an event's place that is still empty.
+const timelineEntry: UploadEntry = {
+  columns: timelineEntryRow.columns,
+  handle: async (ctx, op) => {
+    if (op.op === "PATCH" && op.metadata === ENTRY_PLACE_FILL_METADATA)
+      return outcome(await timelineEntryService.fillPlace(ctx, op.id, text(op.data?.place)));
+    return timelineEntryRow.handle(ctx, op);
+  },
+};
 
 const provider = softDelete({
   service: providerService,
