@@ -173,10 +173,13 @@ export const seed = async (options: SampleDocumentOptions = {}) => {
       let response: Fetched;
       try {
         response = await fetchFile(sample.url);
-      } catch {
-        throw skipped("not fetched");
+      } catch (error) {
+        const cause =
+          error instanceof Error && error.cause instanceof Error ? `: ${error.cause.message}` : "";
+        const message = error instanceof Error ? error.message : String(error);
+        throw skipped(`not fetched (${message}${cause})`);
       }
-      if (!response.ok) throw skipped("not fetched");
+      if (!response.ok) throw skipped(`not fetched (HTTP ${response.status})`);
       const bytes = bytesOf(new Uint8Array(await response.arrayBuffer()));
       if (bytes.byteLength === 0 || bytes.byteLength > MAX_FILE_BYTES) throw skipped("wrong size");
       if (createHash("sha256").update(bytes).digest("hex") !== sample.sha256.toLowerCase())
