@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DEV_SEED_PASSWORD, seedRefusal } from "./guard";
+import { DEV_SEED_PASSWORD, isPublicSeedEnv, seedRefusal } from "./guard";
 
 const LOCAL = "postgresql://caretook:password@localhost:5434/caretook";
 const HOSTED = "postgresql://caretook_migrations:pw@ep-fictional-123.us-east-2.aws.neon.tech/caretook";
@@ -120,5 +120,15 @@ describe("seedRefusal", () => {
     );
     expect(seedRefusal(demo)).toBe("db:seed:linkKey");
     expect(seedRefusal({ ...demo, APP_ENV: "production", INVITE_LINK_KEY: KEY })).toBe("db:seed:production");
+  });
+});
+
+describe("isPublicSeedEnv", () => {
+  it("is true only for staging and demo", () => {
+    expect(isPublicSeedEnv("staging")).toBe(true);
+    expect(isPublicSeedEnv("demo")).toBe(true);
+    expect(isPublicSeedEnv("production")).toBe(false);
+    expect(isPublicSeedEnv("")).toBe(false);
+    expect(isPublicSeedEnv(undefined)).toBe(false);
   });
 });
