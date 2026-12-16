@@ -2390,7 +2390,10 @@ export const CHAT: readonly string[] = [
     "running out the door",
     "if anyone's asking",
   ],
-  ...["that's it", "that's all", "that's all for now"],
+  ...["that's it", "that's all", "that's all for now", "that's the whole update", "so here it is"],
+  // Sign-offs.
+  ...["talk soon", "talk later", "ttyl", "catch you later", "have a good one", "keep you posted"],
+  ...["how is everyone", "just so you've got it", "nothing dramatic", "one more thing"],
 ];
 const CHAT_PHRASES = CHAT.map((phrase) => phrase.split(" ").map(withoutApostrophe)).sort(
   (a, b) => b.length - a.length,
@@ -6092,13 +6095,10 @@ const readChunk = (
   const notes = reads.filter((r) => !r.cued && best(r.part).kind === "note");
   // Beside a dose too: what tells of the dose has joined its note (`besideDose`).
   const symptomOf = (r: ReadCandidate) => best(r.part).actions[0]?.type === "logSymptom";
-  if (
-    rambling &&
-    [...lifted].some(symptomOf) &&
-    [...lifted].every((r) => symptomOf(r) || doseKey(r) !== null) &&
-    !notes.some((r) => CARE_WORDS.test(r.text))
-  )
-    for (const r of notes) if (!lifted.has(r)) dropped.add(r);
+  // Around a lifted symptom only chat is dropped; a piece of care stays a note ("she didnt eat lunch").
+  if (rambling && [...lifted].some(symptomOf) && [...lifted].every((r) => symptomOf(r) || doseKey(r) !== null))
+    for (const r of notes)
+      if (!lifted.has(r) && writerChat(r.text) && !CARE_WORDS.test(r.text)) dropped.add(r);
   // Each lifted part, and each group of the rest where its part goes.
   const slots: (QuickEntryPart | ReadCandidate[])[] = [];
   const firstRest = reads.find((r) => !lifted.has(r) && !dropped.has(r));

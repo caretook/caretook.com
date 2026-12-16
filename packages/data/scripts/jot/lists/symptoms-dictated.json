@@ -3087,7 +3087,11 @@
             "at": "12:30"
           }
         }
-      ]
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
     },
     {
       "id": "sd-159",
@@ -4130,7 +4134,11 @@
           "name": ["Constipation", "Constipated"],
           "time": "now"
         }
-      ]
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
     },
     {
       "id": "sd-212",
@@ -4674,7 +4682,11 @@
           "name": ["Nausea", "Nauseous"],
           "time": "now"
         }
-      ]
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
     },
     {
       "id": "sd-240",
@@ -5225,7 +5237,11 @@
           "name": "Wheezing",
           "time": "now"
         }
-      ]
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
     },
     {
       "id": "sd-268",
@@ -5814,7 +5830,11 @@
           "note": "right thigh",
           "time": "now"
         }
-      ]
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
     },
     {
       "id": "sd-298",
@@ -5831,7 +5851,11 @@
             "part": "afternoon"
           }
         }
-      ]
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
     },
     {
       "id": "sd-299",
@@ -6319,7 +6343,11 @@
           "name": "Fever",
           "time": "now"
         }
-      ]
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
     },
     {
       "id": "sd-324",

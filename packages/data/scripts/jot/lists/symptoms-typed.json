@@ -1931,7 +1931,11 @@
           "note": "jaw",
           "time": "now"
         }
-      ]
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
     },
     {
       "id": "st-105",
@@ -1949,7 +1953,11 @@
             "at": "12:00"
           }
         }
-      ]
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
     },
     {
       "id": "st-106",
@@ -3959,7 +3967,11 @@
           "note": "tailbone",
           "time": "now"
         }
-      ]
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
     },
     {
       "id": "st-214",
@@ -4037,7 +4049,11 @@
             "day": "2026-11-17"
           }
         }
-      ]
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
     },
     {
       "id": "st-218",
@@ -4969,7 +4985,11 @@
           "name": ["Agitation", "Agitated"],
           "time": "now"
         }
-      ]
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
     },
     {
       "id": "st-268",
@@ -6048,7 +6068,11 @@
           "name": "Sore throat",
           "time": "now"
         }
-      ]
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
     },
     {
       "id": "st-324",
