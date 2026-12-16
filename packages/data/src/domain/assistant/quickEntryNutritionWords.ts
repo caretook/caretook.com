@@ -11,6 +11,29 @@ export const FOOD_VERBS: ReadonlySet<string> = new Set(["ate", "eaten"]);
 /** Verbs that say a drink was had: "drank 8 oz water". */
 export const DRINK_VERBS: ReadonlySet<string> = new Set(["drank", "drink"]);
 
+/**
+ * Verbs that say a food or a drink was had, but only beside a portion, a food word or a
+ * drink's volume ("had half lunch", "had a snack", "had 200 ml juice"); never on a line
+ * naming a known medication ("had tylenol" is a dose).
+ */
+export const HAD_VERBS: ReadonlySet<string> = new Set(["had"]);
+
+/** Words naming a food by when it's eaten: "ate lunch", "had a snack". */
+export const MEAL_WORDS: ReadonlySet<string> = new Set([
+  "breakfast",
+  "lunch",
+  "dinner",
+  "supper",
+  "snack",
+  "snacks",
+]);
+
+/** Words between a verb and its food word that say nothing of the portion: "had her lunch". */
+export const MEAL_LEADS: ReadonlySet<string> = new Set(["a", "the", "her", "his", "their", "my"]);
+
+/** The portion a food named with no portion said was eaten: "ate lunch" ate it all. */
+export const MEAL_PORTION: Portion = "all";
+
 /** How much of a food was eaten, by its words (longest first); an "of" after any of them is theirs too. */
 export const PORTION_WORDS: [string[], Portion][] = [
   [["three", "quarters"], "threeQuarters"],
@@ -18,6 +41,7 @@ export const PORTION_WORDS: [string[], Portion][] = [
   [["quarter"], "quarter"],
   [["a", "half"], "half"],
   [["half"], "half"],
+  [["most"], "threeQuarters"],
   [["all"], "all"],
   [["none"], "none"],
   [["nothing"], "none"],
