@@ -55,6 +55,10 @@ streams:
         created_at, updated_at, created_by, updated_by, no_known_conditions_at,
         routine_meals, routine_mobility, routine_sleep, likes, dislikes, place
         FROM care_recipient WHERE group_id IN my_groups
+      # Where the recipient lives (City, State): every member sees it. Its time zone is care_recipient's.
+      - >-
+        SELECT id, group_id, recipient_id, city, state, created_at, updated_at, created_by, updated_by
+        FROM care_recipient_home WHERE group_id IN my_groups
       # `ends_at`, `all_day`, `place`, the cancel fields and `rescheduled_to`:
       # appointments and reminders (future events and notes).
       # `via`: written through a member's AI assistant ("via Claude"; connectors).
