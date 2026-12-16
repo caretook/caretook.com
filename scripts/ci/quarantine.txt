@@ -11,3 +11,6 @@ packages/notifications/src/reminders.int.test.ts	a queued reminder after its mem
 apps/web/app/routes/app/groups/planner/plannerTags.browser.test.tsx	?tag= on the Planner the sheet offers a tag on an upcoming event or a dated todo, of the kind shown; not one only on an event that has ended or an undated todo; with one on, the others stay	B-2400
 apps/web/app/components/ui/Toast.browser.test.tsx	the room a toast takes at the page's end tabbing to the last control, out of view, under the toast or above it, leaves it above the toast	B-2418
 apps/web/app/routes/marketing/layout/waitlistLink.browser.test.tsx	a waitlist link in the frame the header's link and the page's call to action open the dialog in place and take focus back; the link keeps its address	B-2447
+packages/auth/src/demoFirstSignIn.int.test.ts	the demo's first sign-in makes a new person a caretaker in a copy of each template, once	B-2460
+packages/auth/src/demoFirstSignIn.int.test.ts	the demo's first sign-in makes one pair for two sessions at once	B-2461
+packages/auth/src/demoFirstSignIn.int.test.ts	the demo's first sign-in logs a copier refusal, keeps the session, and copies at the next sign-in	B-2462
