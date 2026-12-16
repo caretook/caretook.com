@@ -4,6 +4,7 @@ import { profilePages, timelineForms } from "@caretook/data/i18n";
 import { CloudUpload, TriangleAlert } from "lucide-react";
 import { useCallback, useId, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { Button, toast } from "~/components/ui";
+import { refusalWhileRetried } from "~/lib/documents/refusalWhileRetried";
 import { removeWaiting } from "~/lib/documents/removeDocument";
 import { openWaitingPreview, retryWaiting } from "~/lib/documents/uploadOutbox";
 import { textOf } from "~/lib/i18n/text";
@@ -110,10 +111,8 @@ export function WaitingRow({ entry, mayRetry = false }: { entry: WaitingEntry; m
   const preview = useWaitingPreview(entry.id);
   const nameId = useId();
   const { trying, retry } = useRetryWaiting();
-  const busy = trying.has(entry.firstId);
+  const { code, busy } = refusalWhileRetried(entry, trying);
   const { ref: retryRef, press } = useFocusBack(busy);
-  // A retry clears the refusal as it starts: its words stay until it ends.
-  const code = entry.refused ?? trying.get(entry.firstId);
   const kind = "kind" in entry.target ? entry.target.kind : null;
   const refused = code ? t(refusedWords(code, entry)) : null;
   const Mark = refused ? TriangleAlert : CloudUpload;

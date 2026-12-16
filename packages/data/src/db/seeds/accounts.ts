@@ -2,6 +2,7 @@ import { hashPassword, verifyPassword } from "better-auth/crypto";
 import { and, eq, inArray, like } from "drizzle-orm";
 import { getDb } from "../client";
 import { accountSchema, userSchema } from "../schema";
+import { isPublicSeedEnv } from "./guard";
 import { USERS } from "./users";
 
 /**
@@ -70,7 +71,7 @@ export const rotateStagingPasswords = async ({
 }: { env?: { APP_ENV?: string; SEED_USER_PASSWORD?: string }; emails?: string[] } = {}) => {
   const password = env.SEED_USER_PASSWORD;
   const appEnv = env.APP_ENV?.trim();
-  if ((appEnv !== "staging" && appEnv !== "demo") || !password) return { updated: 0 };
+  if (!isPublicSeedEnv(appEnv) || !password) return { updated: 0 };
 
   const db = getDb();
   const accounts = await db

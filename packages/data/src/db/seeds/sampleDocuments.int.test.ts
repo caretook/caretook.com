@@ -60,6 +60,7 @@ const stubFetch = (url: string) => {
   const bytes = FILES.get(url);
   return Promise.resolve({
     ok: bytes !== undefined,
+    status: bytes !== undefined ? 200 : 404,
     arrayBuffer: () => Promise.resolve((bytes ?? new Uint8Array()).slice().buffer),
   });
 };

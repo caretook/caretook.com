@@ -30,19 +30,13 @@ import { SEED_ENTRIES, entryId } from "./timelineEntries";
 // id. A second run finds both and writes nothing. Everything about a file derives from its
 // name, so a rerun seals the same file key.
 
-/** The slots that sit on a seeded note: the note's text starts as given. */
-const NOTE_SLOTS: Record<string, string> = {
-  "note-pill-organiser": "Reorganized the pill organizer",
-  "note-walker": "Afternoon walk to the park bench",
-};
-
 const PROFILE_SLOT = /^profile-/;
 const PROFILE_AUTHOR = "caretaker@example.com";
 const KEYS_AS = "member@example.com";
 /** How long one sample file's download may take before it is skipped. */
 const FETCH_MS = 20_000;
 
-type Fetched = Pick<Response, "ok" | "arrayBuffer">;
+type Fetched = Pick<Response, "ok" | "status" | "arrayBuffer">;
 export type SampleDocumentOptions = {
   samples?: readonly SampleFile[];
   fetch?: (url: string) => Promise<Fetched>;
@@ -64,13 +58,9 @@ const bytesOf = (data: Uint8Array) => new Uint8Array(data);
 const isStoredKind = (kind: string): kind is StoredDocumentKind =>
   STORED_DOCUMENT_KINDS.some((k) => k === kind);
 
-/** The note a slot names, as `entryId`'s index into the seeded entries, or null. */
+/** The note a slot names (its `fileSlot`), as `entryId`'s index into the seeded entries, or null. */
 const noteIndexOf = (slot: string) => {
-  const start = NOTE_SLOTS[slot];
-  if (!start) return null;
-  const index = SEED_ENTRIES.findIndex(
-    (e) => e.kind === "note" && !e.deleted && typeof e.body === "string" && e.body.startsWith(start),
-  );
+  const index = SEED_ENTRIES.findIndex((e) => e.kind === "note" && !e.deleted && e.fileSlot === slot);
   return index < 0 ? null : index;
 };
 
@@ -173,10 +163,13 @@ export const seed = async (options: SampleDocumentOptions = {}) => {
       let response: Fetched;
       try {
         response = await fetchFile(sample.url);
-      } catch {
-        throw skipped("not fetched");
+      } catch (error) {
+        const cause =
+          error instanceof Error && error.cause instanceof Error ? `: ${error.cause.message}` : "";
+        const message = error instanceof Error ? error.message : String(error);
+        throw skipped(`not fetched (${message}${cause})`);
       }
-      if (!response.ok) throw skipped("not fetched");
+      if (!response.ok) throw skipped(`not fetched (HTTP ${response.status})`);
       const bytes = bytesOf(new Uint8Array(await response.arrayBuffer()));
       if (bytes.byteLength === 0 || bytes.byteLength > MAX_FILE_BYTES) throw skipped("wrong size");
       if (createHash("sha256").update(bytes).digest("hex") !== sample.sha256.toLowerCase())

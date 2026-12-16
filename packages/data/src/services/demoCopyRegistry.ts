@@ -13,6 +13,9 @@ import {
   hereOnlyRoleId,
   medicationChangeId,
   medicationConditionId,
+  medicationKey,
+  momentSlotKey,
+  passKey,
   passMovedId,
   passRoundId,
   recordTagId,
@@ -91,11 +94,13 @@ const minuteOf = (at: string): string | null => {
   return Number.isNaN(ms) ? null : new Date(Math.floor(ms / 60_000) * 60_000).toISOString();
 };
 
+/** The pattern of one uuid, for the demo copier's regexes. */
+export const UUID_PATTERN = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+
 /** The uuid values at the top of an entry's details: the medication, condition or pass a change entry is about. */
 const detailIds = (row: TemplateRow) =>
   Object.values(details(row)).filter(
-    (v): v is string =>
-      typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v),
+    (v): v is string => typeof v === "string" && new RegExp(`^${UUID_PATTERN}$`, "i").test(v),
   );
 
 /** A change entry's ids: the medication's, condition's or pass's change at one of its times. */
@@ -114,13 +119,19 @@ const doseCandidates = (row: TemplateRow): Candidate[] => {
   const status = detail(row, "status");
   const occurred = text(row, "occurred_at");
   if (row.kind !== "dose" || !medication || !status || !occurred) return [];
+  const pass = detail(row, "passId");
+  const time = detail(row, "scheduledFor");
   const moment = minuteOf(occurred);
-  const slots = present([detail(row, "passId"), detail(row, "scheduledFor"), moment && `@${moment}`]);
+  const slots = present<Candidate>([
+    pass ? (at) => at(pass) : null,
+    time ? () => time : null,
+    moment ? () => momentSlotKey(moment) : null,
+  ]);
   return daysAround(occurred).flatMap((day) =>
     slots.map(
       (slot): Candidate =>
         (at) =>
-          doseSlotId(at(medication), day, at(slot), status as Parameters<typeof doseSlotId>[3]),
+          doseSlotId(at(medication), day, slot(at), status as Parameters<typeof doseSlotId>[3]),
     ),
   );
 };
@@ -134,17 +145,17 @@ const roundIds = (row: TemplateRow): LocalId[] => {
   const medication = detail(row, "medicationId");
   const time = detail(row, "scheduledFor");
   const moment = minuteOf(occurred);
-  const keys = present([
-    pass && `pass:${pass}`,
-    pass && moment && `pass:${pass}@${moment}`,
-    medication && time && `${medication}@${time}`,
-    medication && moment && `${medication}@${moment}`,
+  const keys = present<Candidate>([
+    pass ? (at) => passKey(at(pass)) : null,
+    pass && moment ? (at) => passKey(at(pass), moment) : null,
+    medication && time ? (at) => medicationKey(at(medication), time) : null,
+    medication && moment ? (at) => medicationKey(at(medication), moment) : null,
   ]);
   const candidates = daysAround(occurred).flatMap((day) =>
     keys.map(
       (key): Candidate =>
         (at) =>
-          passRoundId(at(key), day),
+          passRoundId(key(at), day),
     ),
   );
   return [{ id: round, candidates }];

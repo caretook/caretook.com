@@ -39,6 +39,10 @@ export type SeedRefusal =
   | "db:seed:marker"
   | "db:seed:noMarker";
 
+/** The public seeded environments: staging and the demo (`APP_ENV=staging` or `demo`). */
+export const isPublicSeedEnv = (appEnv: string | undefined): boolean =>
+  appEnv === "staging" || appEnv === "demo";
+
 const isLocal = (url: string | undefined) => {
   try {
     return LOCAL_HOSTS.includes(new URL(url ?? "").hostname);
@@ -52,7 +56,7 @@ export const seedRefusal = (env: SeedEnv): SeedRefusal | null => {
   const appEnv = env.APP_ENV?.trim();
   if (appEnv === "production") return "db:seed:production";
   if (env.marker !== null && env.marker !== environmentName(appEnv)) return "db:seed:marker";
-  if (appEnv === "staging" || appEnv === "demo") {
+  if (isPublicSeedEnv(appEnv)) {
     if (env.marker === null && !isLocal(env.DATABASE_URL)) return "db:seed:noMarker";
     const password = env.SEED_USER_PASSWORD?.trim();
     if (!password || password === DEV_SEED_PASSWORD) return "db:seed:password";
