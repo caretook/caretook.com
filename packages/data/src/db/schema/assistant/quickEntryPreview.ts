@@ -1,6 +1,7 @@
 import type { UnitChoices } from "../timeline/vitals";
 import type { AssistantAction } from "./assistantActions";
 
+import { nutritionDetailsOf } from "./assistantActions";
 import { dayLabel } from "../../../domain/core/dayLabel";
 import { common } from "../../../i18n/en/common";
 import { planText } from "../../../i18n/en/planText";
@@ -135,10 +136,7 @@ export const actionPreview = (
       };
     case "logNutrition": {
       // "Lunch", "Ate half · 600 kcal"; untitled, "Food" or "Drink".
-      const details =
-        action.item === "food"
-          ? { item: action.item, portion: action.portion, energy: action.energy ?? null }
-          : { item: action.item, volume: action.volume };
+      const details = nutritionDetailsOf(action);
       return {
         title: nutritionTitle({ title: action.title, details }, words),
         detail: joined(nutritionLine(details, context.units, words), action.note),

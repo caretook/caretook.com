@@ -1,5 +1,5 @@
 {
-  "id": "e2019793-6bad-4ec7-9497-752a01f50906",
+  "id": "ac72cd15-0501-4de3-a0bf-9dce21d48b8a",
   "prevId": "11a6000c-667b-488f-b7b5-dd49af464160",
   "version": "7",
   "dialect": "postgresql",
@@ -7344,6 +7344,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "place": {
+          "name": "place",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "code_status": {
           "name": "code_status",
           "type": "text",
@@ -10168,7 +10174,7 @@
       "checkConstraints": {
         "timeline_entry_kind_check": {
           "name": "timeline_entry_kind_check",
-          "value": "\"timeline_entry\".\"kind\" IN ('note', 'symptom', 'event', 'vital', 'dose', 'medicationChange', 'conditionChange', 'nutrition')"
+          "value": "\"timeline_entry\".\"kind\" IN ('note', 'symptom', 'event', 'vital', 'dose', 'medicationChange', 'conditionChange', 'nutrition', 'labResults')"
         }
       },
       "isRLSEnabled": false

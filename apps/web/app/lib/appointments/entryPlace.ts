@@ -49,8 +49,8 @@ const oneLine = (text: string) =>
 const placeText = (name: string, address: string) => `${name.trim()}, ${address}`;
 
 /**
- * Whose address a provider gives, on one line, or null. A practice or pharmacy
- * gives its own; a clinician their practice's, else their own; an "other"
+ * Whose address a provider gives, on one line, or null. A practice, pharmacy or
+ * lab gives its own; a clinician their practice's, else their own; an "other"
  * contact and a removed provider give none.
  */
 const placeSource = (provider: PlaceProvider, groupProviders: readonly PlaceProvider[]) => {
@@ -104,9 +104,9 @@ export const shownPlace = (
 };
 
 /**
- * The places to offer, in order: the linked providers', the group's practices
- * and pharmacies, the patient's home, members' shared addresses. An address
- * shows once, where it first comes; `typed` narrows by name or address.
+ * The places to offer, in order: the linked providers', the group's practices,
+ * pharmacies and labs, the patient's home, members' shared addresses. An
+ * address shows once, where it first comes; `typed` narrows by name or address.
  */
 export const placeSuggestions = ({
   linked,
@@ -122,7 +122,7 @@ export const placeSuggestions = ({
   typed?: string;
 }): PlaceSuggestion[] => {
   const offices = groupProviders.filter(
-    (p) => !p.deletedAt && (p.type === "practice" || p.type === "pharmacy"),
+    (p) => !p.deletedAt && (p.type === "practice" || p.type === "pharmacy" || p.type === "lab"),
   );
   const candidates = [
     ...[...linked, ...offices].map((provider) => {

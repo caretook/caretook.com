@@ -1,3 +1,5 @@
+import { isDemoEnv } from "@caretook/data/deployedEnvs";
+
 export const SENDER_NAMES = ["resend", "log", "memory"] as const;
 export type SenderName = (typeof SENDER_NAMES)[number];
 
@@ -81,7 +83,7 @@ export const getMailConfig = (env: NodeJS.ProcessEnv = process.env): MailConfig 
     throw new Error("MAIL_SENDER=resend needs RESEND_API_KEY");
   }
 
-  const demo = env.APP_ENV?.trim() === "demo";
+  const demo = isDemoEnv(env.APP_ENV);
 
   return {
     production,
