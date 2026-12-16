@@ -40,7 +40,10 @@ export default {
         weakPassword: "Usa al menos 12 caracteres",
         breachedPassword: "Esta contraseña apareció en una filtración de datos. Elige otra.",
       },
-      demo: { off: "La demostración no está disponible aquí" },
+      demo: {
+        off: "La demostración no está disponible aquí",
+        locked: "La demostración no hace esto: es una muestra para explorar",
+      },
       twoFactor: {
         required: "Activa la verificación en dos pasos en la configuración de tu cuenta para hacer esto",
       },
