@@ -46,6 +46,9 @@ export const notificationOutboxSchema = pgTable(
     // after a send was tried goes under its own, since Resend refuses a new
     // body under a key it has seen. Null: the idempotency key.
     sendKey: text("send_key"),
+    // A digest of the body as rendered (kept when the body is emptied), so a
+    // rewrite can tell whether it changed it. Null on rows from before it.
+    bodyDigest: text("body_digest"),
     status: text("status", { enum: OUTBOX_STATUSES }).notNull().default("pending"),
     attempts: integer("attempts").notNull().default(0),
     nextAttemptAt: timestampColumn("next_attempt_at").defaultNow().notNull(),
