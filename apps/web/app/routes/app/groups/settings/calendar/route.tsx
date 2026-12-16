@@ -11,6 +11,7 @@ import { googleComingSoon, useGoogleStatus } from "~/lib/calendars/useGoogleStat
 import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { formString } from "~/lib/core/form";
 import { textOf } from "~/lib/i18n/text";
+import { onDemo } from "~/lib/marketing/noindex";
 import { useText } from "~/lib/i18n/useText";
 import { failedSaveFor } from "../api";
 import { FOR_USER_FIELD } from "../members/forUser";
@@ -30,7 +31,8 @@ import { RemindersCard } from "./RemindersCard";
 //
 // Four cards, in order, each its own file and region: Reminders, Calendar
 // feed, Google Calendar (web only) and Details outside Caretook. A card
-// that posts adds its handler to CARD_ACTIONS.
+// that posts adds its handler to CARD_ACTIONS. The demo build shows neither
+// the feed nor Google Calendar: its server refuses both.
 
 export const meta = () => {
   const t = textOf(connections);
@@ -72,13 +74,14 @@ export default function CalendarSettingsPage({ loaderData }: Route.ComponentProp
   // Read once, for the Google and Details cards (Details follows it on native too).
   const google = useGoogleStatus(userId, group.id, online);
   const card = { groupId: group.id, userId, settings, online };
+  const demo = onDemo();
 
   return (
     <SettingsPage title={own("calendar.title")} offlineNotice={online ? undefined : t("calendar.offline")}>
       <RemindersCard {...card} />
       {/* Keyed by user: one's new feed link is never shown to another. */}
-      <FeedCard key={`feed-${userId}`} {...card} />
-      {SHOWS_GOOGLE && <GoogleCard key={`google-${userId}`} {...card} google={google} />}
+      {!demo && <FeedCard key={`feed-${userId}`} {...card} />}
+      {SHOWS_GOOGLE && !demo && <GoogleCard key={`google-${userId}`} {...card} google={google} />}
       <DetailsCard
         {...card}
         allowed={allowed}
