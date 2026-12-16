@@ -114,6 +114,17 @@ describe("the mic tip", () => {
       await waitUntil(isEasy, "the easy view");
       await expect.element(page.getByText(jotText.text.box.dictationHint)).toBeVisible();
       expect(document.querySelectorAll("[data-dictation-hint]")).toHaveLength(1);
+      // The ? first, then the tip, on one line in the help row.
+      const help = await found(() =>
+        document.querySelector<HTMLElement>('[data-quick-help-row] button[aria-label="Quick tips"]'),
+      );
+      const tip = await found(() =>
+        document.querySelector<HTMLElement>("[data-quick-help-row] [data-dictation-hint]"),
+      );
+      expect(help.compareDocumentPosition(tip)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      const middle = (el: HTMLElement) =>
+        el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2;
+      expect(Math.abs(middle(help) - middle(tip))).toBeLessThan(12);
     } finally {
       matchSpy.mockRestore();
       uaSpy.mockRestore();

@@ -71,6 +71,8 @@ type QuickEntryBoxProps = {
   ask?: QuickEntryAsk;
   /** The caller shows the dictation hint (`box.dictationHint`) by the box, so the tips don't. */
   hintShown?: boolean;
+  /** The dictation hint as the help row's line, after the ? (easy mode's box, where it can dictate), so the tips don't. */
+  dictationLine?: boolean;
 };
 
 /** The box reading the device itself (the timeline's, easy mode's). */
@@ -88,6 +90,7 @@ function QuickEntryForm({
   onSaved,
   ask: sheetAsk,
   hintShown = size === "lg",
+  dictationLine = false,
   reads,
 }: QuickEntryBoxProps & { reads: QuickEntryReads }) {
   const ownField = useRef<HTMLTextAreaElement>(null);
@@ -112,7 +115,8 @@ function QuickEntryForm({
   // The plain box never shows the tips, nor counts a focus toward them.
   const tips = useQuickEntryTips(field, asked, !plain && count === 0 && !q.command && !showNames, inSheet);
   const dictation = t("box.dictationHint");
-  const hint = useCanDictate() && !hintShown ? dictation : undefined;
+  const canDictate = useCanDictate();
+  const hint = canDictate && !hintShown && !dictationLine ? dictation : undefined;
   const plainHelp = plain
     ? [t("plainBox.help"), size === "lg" ? dictation : undefined].filter(Boolean).join(" ")
     : undefined;
@@ -249,7 +253,9 @@ function QuickEntryForm({
         <p id={rulesId} className="sr-only">
           {[plain ? undefined : quickEntryRules(examples, words), hint].filter(Boolean).join(" ")}
         </p>
-        {!inSheet && !plain && <QuickEntryHelpRow ask={ask} />}
+        {!inSheet && !plain && (
+          <QuickEntryHelpRow ask={ask} line={dictationLine && canDictate ? dictation : undefined} />
+        )}
         {!toSave && flowTips}
         {q.command && <QuickEntryCommandCard command={q.command} />}
         {count > 0 && !plain && (
