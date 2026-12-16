@@ -106,8 +106,12 @@ export type LiveEntry = {
   commitTitle: (title: string) => void;
   /** When it is (start, end, all day): a draft keeps it to be saved with; a stored entry is updated. */
   changeSchedule: (schedule: Schedule) => void;
-  /** An event's place (null clears it): a draft with a place is saved; a stored entry is updated. */
-  commitPlace: (place: string | null) => void;
+  /**
+   * An event's place (null clears it): a draft with a place is saved; a stored entry is updated.
+   * Resolves to whether it was saved; while the scope question is open, and once that's called off
+   * or answered This and later (the fields then follow the store), it doesn't.
+   */
+  commitPlace: (place: string | null) => Promise<boolean>;
   /** Cancels a stored event, with an optional reason (it stays, marked Cancelled). */
   cancel: (reason: string) => void;
   /** Undoes a cancel. */
@@ -545,7 +549,7 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
   const onlyRef = useRef(openedForOnlyThisVisit(location.state));
   const [scopeAsk, setScopeAsk] = useState<{
     change: SeriesEditChange;
-    only: () => Promise<ActionResult>;
+    only: () => void;
   } | null>(null);
   const [editRevision, setEditRevision] = useState(0);
   // The fields follow a role changed, or a series started, elsewhere: what was being typed
@@ -585,8 +589,9 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
    * Write a stored entry's change: at once (detaching a series visit), or after the scope is chosen.
    * Written to this entry alone, it offers Undo (`recordEdit`), joined with its other field saves
    * while the toast is up; a This and later change, and an entry made on this page, offer none.
+   * Resolves to whether this entry's own write was saved (never, for any other answer to the scope).
    */
-  const scoped = (change: SeriesEditChange, patch: Parameters<typeof updateEntry>[2]) => {
+  const scoped = (change: SeriesEditChange, patch: Parameters<typeof updateEntry>[2]): Promise<boolean> => {
     const was = live;
     const only = async () => {
       const db = getSync();
@@ -596,8 +601,15 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
       if (res.ok && was && !isNew) await recordFieldEdit(was, patch).catch(() => undefined);
       return res;
     };
-    if (live && !onlyRef.current && asksScopeOnEdit(live, new Date())) setScopeAsk({ change, only });
-    else void only().then(reportWrite);
+    const write = () =>
+      only().then((res) => {
+        reportWrite(res);
+        return res.ok;
+      });
+    if (!live || onlyRef.current || !asksScopeOnEdit(live, new Date())) return write();
+    return new Promise((resolve, reject) => {
+      setScopeAsk({ change, only: () => void write().then(resolve, reject) });
+    });
   };
   const chooseScope = (scope: SeriesScope | null) => {
     const pending = scopeAsk;
@@ -606,7 +618,8 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
     if (!scope) return setEditRevision((r) => r + 1);
     if (scope === "only") {
       onlyRef.current = true;
-      return void pending.only().then(reportWrite);
+      pending.only();
+      return;
     }
     void applySeriesEdit(getSync(), { visitId: draft.id, scope: "later", change: pending.change }).then(
       (res) => {
@@ -663,7 +676,7 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
     }
     if (!isLiveEntryKind(kind)) return;
     const title = savedTitle(kind, next);
-    scoped({ action: "edit", title }, { title });
+    void scoped({ action: "edit", title }, { title });
   };
 
   const changeSchedule = (next: Schedule) => {
@@ -678,19 +691,18 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
       if (providersRef.current.length) void save();
       return;
     }
-    scoped({ action: "edit", ...timing }, timing);
+    void scoped({ action: "edit", ...timing }, timing);
   };
 
-  const commitPlace = (next: string | null) => {
+  const commitPlace = async (next: string | null) => {
     placeRef.current = next;
     setDraftPlace(next);
     typedRef.current.place = next;
     // A typed place is a real change: a draft is saved with it.
     if (isNew && !saved.current) {
-      if (next) void save();
-      return;
+      return next ? save() : true;
     }
-    scoped({ action: "edit", place: next }, { place: next });
+    return scoped({ action: "edit", place: next }, { place: next });
   };
 
   const cancel = (reason: string) => void cancelEvent(getSync(), draft.id, reason).then(reportWrite);

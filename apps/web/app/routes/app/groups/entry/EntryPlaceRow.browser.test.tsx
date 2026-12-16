@@ -32,6 +32,8 @@ const BASE = [
   fx.link(VISIT.id, DOCTOR.id),
 ];
 
+const endsAt = (ends_at: string) => ({ ...VISIT, row: { ...VISIT.row, ends_at } });
+
 const open = (options: Partial<Parameters<typeof renderWithDevice>[0]> = {}) =>
   renderWithDevice({
     route: { path: ENTRY, module: entryRoute },
@@ -115,6 +117,54 @@ describe("the event's place", () => {
     (await found(INPUT)).blur();
     await device.settle();
     expect(await place(device)).toBe("7 Cedar Rd");
+  });
+
+  test("a refused save is tried again on leaving the field again", async () => {
+    // Its end is before its start: every change to it is refused, until the end is put right.
+    const device = await open({ fixtures: [BASE, endsAt(hoursAgo(6))] });
+    await userEvent.fill(await found(INPUT), "Room 4B");
+    (await found(INPUT)).blur();
+    await waitUntil(() => !!document.querySelector("main [role=alert]"), "the refusal");
+    expect(await place(device)).toBeNull();
+
+    await device.sync(endsAt(hoursAgo(4)));
+    await device.settle();
+    expect(INPUT()?.value).toBe("Room 4B");
+    (await found(INPUT)).focus();
+    (await found(INPUT)).blur();
+    await expect.poll(() => place(device)).toBe("Room 4B");
+  });
+
+  test("leaving writes nothing over a place that arrived, after a pick or with nothing typed", async () => {
+    const device = await open();
+    const arrives = async (text: string) => {
+      await device.sync({ ...VISIT, row: { ...VISIT.row, place: text } });
+      await expect.poll(() => INPUT()?.value).toBe(text);
+      expect(document.activeElement).toBe(INPUT());
+      (await found(INPUT)).blur();
+      await device.settle();
+      expect(await place(device)).toBe(text);
+      expect(INPUT()?.value).toBe(text);
+    };
+
+    (await found(INPUT)).focus();
+    await arrives("7 Cedar Rd");
+
+    await userEvent.fill(await found(INPUT), "corn");
+    await userEvent.click(await found(() => OPTIONS()[0]));
+    await expect.poll(() => place(device)).toBe("Corner Pharmacy, 5 Main St");
+    await device.settle();
+    await arrives("3 Fir Rd");
+  });
+
+  test("typed text wins over a place that arrived meanwhile", async () => {
+    const device = await open();
+    await userEvent.fill(await found(INPUT), "Room 4B");
+    await device.sync({ ...VISIT, row: { ...VISIT.row, place: "7 Cedar Rd" } });
+    await device.settle();
+    expect(INPUT()?.value).toBe("Room 4B");
+    (await found(INPUT)).blur();
+    await expect.poll(() => place(device)).toBe("Room 4B");
   });
 
   test("a viewer sees the place as text, with no field", async () => {

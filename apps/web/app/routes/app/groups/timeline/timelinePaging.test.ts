@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { PAGE_SIZE } from "../../../../lib/core/paging";
 import { clearRemembered } from "../../../../lib/sync/remembered";
-import { keepPaging, RESTORE_CAP, startPaging } from "./timelinePaging";
+import { clearAnchor, keepAnchor, keepPaging, keptAnchor, RESTORE_CAP, startPaging } from "./timelinePaging";
 
 const ROWS = {
   entryRows: [{ id: "e1" }],
@@ -71,5 +71,18 @@ describe("the timeline's kept window", () => {
     keepPaging("u1", "g1", kept(3 * PAGE_SIZE));
     clearRemembered();
     expect(startPaging("u1", "g1", HERE)).toEqual({ limit: PAGE_SIZE });
+  });
+});
+
+describe("the timeline's kept top row", () => {
+  afterEach(() => clearRemembered());
+
+  it("clearing one history entry's row leaves another entry's", () => {
+    const anchor = { day: "2026-11-04", index: 2, top: 40 };
+    keepAnchor("u1", "g1", "k1", anchor);
+    clearAnchor("u1", "g1", "k2");
+    expect(keptAnchor("u1", "g1", "k1")).toEqual(anchor);
+    clearAnchor("u1", "g1", "k1");
+    expect(keptAnchor("u1", "g1", "k1")).toBeUndefined();
   });
 });

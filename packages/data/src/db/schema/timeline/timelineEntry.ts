@@ -25,6 +25,7 @@ import { appointmentSeriesSchema } from "../appointments/appointmentSeries";
 import { careGroupSchema } from "../care-groups/careGroup";
 import { careRecipientSchema } from "../profiles/careRecipient";
 import { audits, enumCheck, id, timestamps } from "../core/columns";
+import { SERIES_LIMITS } from "../../../domain/appointments/repeatRule";
 import { isStartOfDay } from "../../../domain/core/entryTiming";
 import { doseDetailsZSchema, medicationChangeEntryDetailsZSchema } from "../medications/medication";
 import { conditionChangeDetailsZSchema } from "../profiles/conditionChange";
@@ -233,7 +234,7 @@ export const TIMELINE_LIMITS = {
   body: 10_000,
   symptomName: 120,
   severityMax: 10,
-  place: 200,
+  place: SERIES_LIMITS.place,
   cancelReason: 500,
 } as const;
 

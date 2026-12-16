@@ -98,6 +98,11 @@ export const keepAnchor = (userId: string, groupId: string, locationKey: string,
   remember(userId, anchorKeyOf(groupId), { locationKey, anchor });
 };
 
+/** Forget the top row kept for this history entry; another entry's stays. */
+export const clearAnchor = (userId: string, groupId: string, locationKey: string) => {
+  if (keptAnchor(userId, groupId, locationKey)) remember(userId, anchorKeyOf(groupId), undefined);
+};
+
 /** The top row kept for this history entry, if any. */
 export const keptAnchor = (userId: string, groupId: string, locationKey: string): RowAnchor | undefined => {
   const kept = recall<{ locationKey: string; anchor: RowAnchor }>(userId, anchorKeyOf(groupId));

@@ -1,3 +1,4 @@
+import { TIMELINE_LIMITS } from "@caretook/data/schema";
 import { describe, expect, it } from "vitest";
 import { reminderEmailData } from "./reminders";
 import { renderNotification } from "./render";
@@ -59,6 +60,12 @@ const render = async (
 };
 
 describe("reminder emails", () => {
+  it("send with the longest place an event holds", async () => {
+    const place = "x".repeat(TIMELINE_LIMITS.place);
+    const out = await render("appointmentReminder", { ...appointment, place }, "details");
+    expect(out.html).toContain(place);
+  });
+
   it("say only the kind, the time and a link in the generic form", async () => {
     const visit = await render("appointmentReminder", appointment, "generic");
     expect(visit.subject).toBe("Event for Edie · Thu, Nov 19 · 9:00–10:00 AM PST");

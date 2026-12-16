@@ -5,6 +5,7 @@ import type { LinkBuilder } from "../links";
 
 import { calendarSettingService } from "@caretook/data";
 import { calendar, emails } from "@caretook/data/i18n/server";
+import { TIMELINE_LIMITS } from "@caretook/data/schema";
 import { Link } from "react-email";
 import { z } from "zod";
 import { defineNotification } from "../define";
@@ -52,7 +53,7 @@ const reminderDataZ = z.object({
   /** When, in the member's zone: "Thu, Nov 19 · 9:00–10:00 AM PST". */
   when: textZ(120),
   /** Details only. */
-  location: z.string().trim().max(300).nullish(),
+  location: z.string().trim().max(TIMELINE_LIMITS.place).nullish(),
   /** Details only: linked providers' names. */
   providers: z.array(textZ(200)).max(20).default([]),
   /** The care recipient's name, for "Edie's care group". */
