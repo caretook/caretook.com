@@ -101,6 +101,26 @@ export const careRecipients = sqliteTable(
   (t) => [index("care_recipient_group").on(t.groupId)],
 );
 
+/**
+ * Where the recipient lives (City, State), one row per recipient, on every
+ * member's device. The server writes it; the time zone is `care_recipient`'s.
+ */
+export const careRecipientHomes = sqliteTable(
+  "care_recipient_home",
+  {
+    id: text("id").primaryKey(),
+    groupId: text("group_id"),
+    recipientId: text("recipient_id"),
+    city: text("city"),
+    state: text("state"),
+    createdAt: text("created_at"),
+    updatedAt: text("updated_at"),
+    createdBy: text("created_by"),
+    updatedBy: text("updated_by"),
+  },
+  (t) => [index("care_recipient_home_group").on(t.groupId)],
+);
+
 export const timelineEntries = sqliteTable(
   "timeline_entry",
   {
@@ -797,6 +817,7 @@ export const drizzleSchema = {
   careGroups,
   careGroupMembers,
   careRecipients,
+  careRecipientHomes,
   timelineEntries,
   noteDocuments,
   noteUpdates,
