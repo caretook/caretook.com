@@ -4,7 +4,7 @@ import type { MemberCalendarSetting, ReminderLead, ShareLevel, Tx } from "../db"
 import type { Language } from "../db/schema";
 import type { ServiceContext } from "./types";
 
-import { and, inArray, like, sql } from "drizzle-orm";
+import { and, eq, inArray, like, or, sql } from "drizzle-orm";
 import { isOwnerRole, SYSTEM_USER } from "../constants";
 import { dbMayFail, txOrDb, withTransaction } from "../db";
 import {
@@ -106,36 +106,51 @@ const toView = (
 };
 
 /**
+ * The `last_error` of a reminder put aside when its member withdrew details
+ * consent: skipped with its body emptied, and queued again without details by
+ * the next sweep (`sweepReminders`) while its item is still ahead.
+ */
+export const DETAILS_WITHDRAWN = "detailsWithdrawn";
+
+/**
  * The reminder emails queued for `userId` in `groupId` (every member's there
  * with no `userId`) that haven't gone, stopped in `tx`, with the change that
  * ends them (leaving, consent withdrawn, reminders off, details kept in): a
- * waiting one, a failed send's retry included, is skipped (`remindersStopped`)
- * with its body emptied; one being sent expires now, so a send under way is
- * recorded and delivery, which reads each row again just before its send,
- * starts no other. Reminders are keyed `reminder:<user>:<group>:…`.
+ * waiting one, a failed send's retry included, is skipped (`because`) with its
+ * body emptied; one being sent expires now, so a send under way is recorded
+ * and delivery, which reads each row again just before its send, starts no
+ * other. Consent withdrawn (`DETAILS_WITHDRAWN`) only puts a waiting one aside
+ * to go again without details; any other stop also ends one put aside so.
+ * Reminders are keyed `reminder:<user>:<group>:…`.
  */
-const stopQueuedReminders = async (tx: Tx, groupId: string, userId?: string) => {
+const stopQueuedReminders = async (
+  tx: Tx,
+  groupId: string,
+  userId?: string,
+  because: typeof DETAILS_WITHDRAWN | "remindersStopped" = "remindersStopped",
+) => {
   const done = await dbMayFail(async () => {
     const pending = sql`${outbox.status} = 'pending'`;
+    const putAside = and(eq(outbox.status, "skipped"), eq(outbox.lastError, DETAILS_WITHDRAWN));
     // One statement for both statuses: Postgres rechecks a row it waited for,
     // so one claimed meanwhile isn't missed.
     await txOrDb(tx)
       .update(outbox)
       .set({
         status: sql`CASE WHEN ${pending} THEN 'skipped' ELSE ${outbox.status} END`,
-        lastError: sql`CASE WHEN ${pending} THEN 'remindersStopped' ELSE ${outbox.lastError} END`,
+        lastError: sql`CASE WHEN ${pending} OR ${putAside} THEN ${because} ELSE ${outbox.lastError} END`,
         // The purge goes by `sent_at`, so a skipped row needs one.
         sentAt: sql`CASE WHEN ${pending} THEN now() ELSE ${outbox.sentAt} END`,
         html: sql`CASE WHEN ${pending} THEN '' ELSE ${outbox.html} END`,
         text: sql`CASE WHEN ${pending} THEN '' ELSE ${outbox.text} END`,
         // LEAST ignores a null: an earlier expiry stays.
-        expiresAt: sql`CASE WHEN ${pending} THEN ${outbox.expiresAt} ELSE LEAST(${outbox.expiresAt}, now()) END`,
+        expiresAt: sql`CASE WHEN ${outbox.status} = 'sending' THEN LEAST(${outbox.expiresAt}, now()) ELSE ${outbox.expiresAt} END`,
         updatedBy: SYSTEM_USER.id,
         updatedAt: sql`now()`,
       })
       .where(
         and(
-          inArray(outbox.status, ["pending", "sending"]),
+          or(inArray(outbox.status, ["pending", "sending"]), putAside),
           like(outbox.idempotencyKey, `reminder:${userId ?? "%"}:${groupId}:%`),
         ),
       );
@@ -229,9 +244,10 @@ export const update = (
       const queued = await enqueueCalendarPush(tx, { memberId: userId, inGroup: groupId }, "consent");
       if (queued) return queued;
     }
-    // Reminders off, or details withdrawn: what's queued (details or not) doesn't go.
+    // Reminders off: what's queued doesn't go. Details withdrawn: it goes again without them.
     if (change.remindersOn === false || change.detailsConsent === false) {
-      const stopped = await stopQueuedReminders(tx, groupId, userId);
+      const because = change.remindersOn === false ? "remindersStopped" : DETAILS_WITHDRAWN;
+      const stopped = await stopQueuedReminders(tx, groupId, userId, because);
       if (stopped) return stopped;
     }
     return toView(groupId, role, row, allows);

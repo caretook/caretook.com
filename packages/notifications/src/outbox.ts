@@ -233,6 +233,51 @@ export const notify = async <N extends NotificationName>(
   return queued;
 };
 
+/**
+ * Write a skipped row again from fresh data and put it back in the queue, due
+ * now, under its old key: only while it is still `skipped` for `because` (a
+ * later stop ends that). Returns whether it was queued again, or an AppError
+ * for bad data or a failed write.
+ */
+export const requeueSkipped = async <N extends NotificationName>(
+  name: N,
+  {
+    id,
+    because,
+    data,
+    language,
+    tx,
+  }: { id: string; because: string; data: NotificationData<N>; language: Language; tx?: Tx },
+): Promise<boolean | AppError> => {
+  const config = getMailConfig();
+  const [row] = await txOrDb(tx)
+    .select({ recipient: outbox.recipient })
+    .from(outbox)
+    .where(eq(outbox.id, id));
+  if (!row) return false;
+  const rendered = await renderNotification(name, data, {
+    recipient: row.recipient,
+    appUrl: config.appUrl,
+    language,
+  });
+  if (isError(rendered)) return rendered;
+  return dbMayFail(async () => {
+    const updated = await txOrDb(tx)
+      .update(outbox)
+      .set({
+        ...rendered,
+        status: "pending",
+        lastError: null,
+        sentAt: null,
+        nextAttemptAt: sql`now()`,
+        updatedBy: SYSTEM_USER.id,
+      })
+      .where(and(eq(outbox.id, id), eq(outbox.status, "skipped"), eq(outbox.lastError, because)))
+      .returning({ id: outbox.id });
+    return updated.length > 0;
+  }, "notify:enqueue");
+};
+
 // ---------------------------------------------------------------------------
 // Delivery
 // ---------------------------------------------------------------------------

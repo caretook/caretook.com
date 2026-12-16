@@ -455,13 +455,11 @@ describe("a queued reminder after its member's access or consent ends", { timeou
     ],
   ];
 
-  /** Ben's detailed 1 h reminder, queued and failed once: the row's id. */
-  const failedOnce = async (w: World) => {
-    await w.remindersOn(w.ben, {
-      reminderLeads: [60],
-      detailsConsent: true,
-      detailsConsentVersion: DETAILS_CONSENT_VERSION,
-    });
+  const consent = { detailsConsent: true, detailsConsentVersion: DETAILS_CONSENT_VERSION };
+
+  /** Ben's 1 h reminder (detailed unless `plain`), queued and failed once: the row's id. */
+  const failedOnce = async (w: World, { plain = false } = {}) => {
+    await w.remindersOn(w.ben, { reminderLeads: [60], ...(plain ? {} : consent) });
     await w.addAppointment();
     const res = await sweepReminders(HOUR_BEFORE, { deliver: false });
     if (isError(res)) throw new Error(String(res.code));
@@ -495,6 +493,29 @@ describe("a queued reminder after its member's access or consent ends", { timeou
     expect(row?.status).toBe("skipped");
     expect(row?.text).not.toContain("Riverside Clinic");
   });
+
+  // Withdrawing consent ends details, not the reminder: a plain one queued
+  // before the member agreed, or a detailed one, goes on the next sweep, plain.
+  it.each([
+    ["plain", true],
+    ["detailed", false],
+  ])(
+    "still sends a queued %s reminder, without details, once the member withdraws consent",
+    async (_, plain) => {
+      const w = await setup();
+      const id = await failedOnce(w, { plain });
+      if (plain) ok(await calendarSettingService.update(w.ben.ctx, w.group.id, consent));
+      await retryNow(id);
+
+      ok(await calendarSettingService.update(w.ben.ctx, w.group.id, { detailsConsent: false }));
+      const mine = to((await sweep(plus(HOUR_BEFORE, 1))).sent, w.ben.user.email);
+      expect(mine).toHaveLength(1);
+      for (const part of [mine[0]!.subject, mine[0]!.text, mine[0]!.html]) {
+        expect(part).not.toContain("Dialysis");
+        expect(part).not.toContain("Riverside");
+      }
+    },
+  );
 
   it("sends nothing claimed in the same sweep once it's revoked mid-sweep", async () => {
     const w = await setup();
