@@ -11,7 +11,7 @@ import { formatReading } from "@caretook/data/schema";
 import { useMemo, useState } from "react";
 import { useGroup } from "~/lib/app-shell/group";
 import { useWords } from "~/lib/i18n/useWords";
-import { needLines, yourNext } from "~/lib/appointments/todayClaims";
+import { needLine, yourNext } from "~/lib/appointments/todayClaims";
 import { todayRolesQueries } from "~/lib/appointments/todayClaims.sync";
 import { localTimeZone } from "~/lib/core/format";
 import { useNow } from "~/lib/live-notes/editors.sync";
@@ -28,9 +28,9 @@ const ROLES_TICK_MS = 60_000;
 /**
  * The Today card's role lines, live through the tile cache (remembered for
  * the session, like the other rows): `next`, the soonest event still ahead
- * that the reader holds a role on, and `needs`, per role, how many events in
- * the next week still need someone in it (`todayClaims.ts`). `ready` once
- * every read has an answer (before that both are empty), `fresh` once they
+ * that the reader holds a role on, and `need`, the roles events in the next
+ * week still need someone in and how many events (`todayClaims.ts`). `ready`
+ * once every read has an answer (before that both are null), `fresh` once they
  * are all live.
  */
 export function useTodayRoles(groupId: string) {
@@ -48,7 +48,7 @@ export function useTodayRoles(groupId: string) {
   const ready = reads.every((read) => read.value !== undefined);
   const fresh = reads.every((read) => read.fresh);
   const lines = useMemo(() => {
-    if (!entries.value || !people.value || !needed.value || !members.value) return { next: null, needs: [] };
+    if (!entries.value || !people.value || !needed.value || !members.value) return { next: null, need: null };
     const at = new Date(now);
     const events = toTimelineEntries(entries.value);
     const links = people.value.flatMap((row) =>
@@ -60,7 +60,7 @@ export function useTodayRoles(groupId: string) {
     const memberIds = new Set(members.value.map((m) => m.user_id));
     return {
       next: yourNext(events, links, userId, at, memberIds),
-      needs: needLines(events, needs, links, at, memberIds),
+      need: needLine(events, needs, links, at, memberIds),
     };
   }, [entries.value, people.value, needed.value, members.value, now, userId]);
   return { ...lines, ready, fresh };
@@ -144,7 +144,7 @@ export function useTodayCard({
     !todo &&
     roles.ready &&
     !roles.next &&
-    !roles.needs.length;
+    !roles.need;
   return { vitals, next, medications, todos, roles, status, summary, empty, collapsed, setCollapsed };
 }
 
