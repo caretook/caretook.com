@@ -1,3 +1,4 @@
+import type { NoteDocumentKind } from "@caretook/data/schema";
 import type { LocalTodo, TodoRow } from "~/lib/todos/todos.sync";
 
 import { entrySections as sectionText } from "@caretook/data/i18n";
@@ -31,7 +32,7 @@ export const ENTRY_DONE_LIMIT = 20;
 const LIST = "rounded-box border-base-300 bg-base-100 divide-base-200 divide-y border px-3";
 
 /**
- * A stored note's or event's Todos (replacing `LinkedTodos` here), as the
+ * A stored note's, event's or lab results' Todos (replacing `LinkedTodos` here), as the
  * shared `TodoTree` (B-2339): its linked todos with their steps under them
  * (`useLinkedTodos`; a linked step whose parent isn't linked stands on its
  * own with "Part of"), the open trees in list order, each row the Todos
@@ -45,7 +46,7 @@ const LIST = "rounded-box border-base-300 bg-base-100 divide-base-200 divide-y b
  * todo stays; a step listed only under its linked parent has none). All
  * local, so it works offline. Hidden from readers while nothing is linked.
  */
-export function EntryTodos({ entryId, kind }: { entryId: string; kind: "note" | "event" }) {
+export function EntryTodos({ entryId, kind }: { entryId: string; kind: NoteDocumentKind }) {
   const group = useGroup();
   const t = useText(sectionText);
   const writer = isTodoWriter(group.role);
