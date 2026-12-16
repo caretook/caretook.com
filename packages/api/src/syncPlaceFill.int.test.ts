@@ -34,7 +34,7 @@ const setup = async () => {
       group_id: group.id,
       recipient_id: recipient.id,
       kind,
-      occurred_at: sqliteTime(48 * HOUR),
+      occurred_at: sqliteTime(kind === "note" ? -HOUR : 48 * HOUR),
       time_zone: "America/Los_Angeles",
       title: "Annual checkup",
       body: kind === "note" ? "Bring the insurance card" : null,
