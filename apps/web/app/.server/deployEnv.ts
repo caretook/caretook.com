@@ -36,8 +36,13 @@ export const DEV_SEED_PASSWORD = "caretook-dev-password";
 /** The dev support address's domain: a deploy mails a real inbox. */
 const DEV_SUPPORT_DOMAIN = "example.com";
 
-/** The migrations role: DDL rights, held only by the deploy Action. */
-export const MIGRATIONS_ROLE = "caretook_migrations";
+/**
+ * The migrations role of `target` (DDL rights, held only by the deploy
+ * Action): the demo's own, else the default. The same rule as the data
+ * package's `roleNamesFor` (deployEnv.test.ts keeps them in step).
+ */
+export const migrationsRoleFor = (target: string | undefined) =>
+  target?.trim() === "demo" ? "caretook_demo_migrations" : "caretook_migrations";
 
 /** Secrets shorter than this are refused (`openssl rand -base64 32` gives 44). */
 export const MIN_SECRET_LENGTH = 32;
@@ -231,7 +236,7 @@ export function checkDeployEnv(
       const user = decodeURIComponent(url.username);
       const migrations = parseUrl(value(env, "MIGRATIONS_DATABASE_URL"));
       const migrationsUser = migrations && decodeURIComponent(migrations.username);
-      if (user === MIGRATIONS_ROLE || (migrationsUser && user === migrationsUser))
+      if (user === migrationsRoleFor(target) || (migrationsUser && user === migrationsUser))
         problem("DATABASE_URL", "must not be the migrations role");
     }
   }

@@ -1,5 +1,6 @@
 import type { SchemaTables, TableColumns } from "./syncConfig";
 
+import { isDemoEnv } from "../../utils/deployedEnvs";
 import { syncedColumns } from "./syncConfig";
 
 // The database roles, as idempotent SQL that `pnpm db:roles`
@@ -32,6 +33,26 @@ export const DEFAULT_ROLE_NAMES: RoleNames = {
   replication: "caretook_replication",
   publication: "powersync",
 };
+
+/**
+ * The demo's roles. Role names are server-wide and the demo's database sits on
+ * staging's server, so its roles are its own; the publication lives in one
+ * database and keeps its name.
+ */
+export const DEMO_ROLE_NAMES: RoleNames = {
+  migrations: "caretook_demo_migrations",
+  app: "caretook_demo_app",
+  replication: "caretook_demo_replication",
+  publication: "powersync",
+};
+
+/**
+ * The role names of the environment `appEnv` (`APP_ENV`): the demo's own,
+ * else the default (staging, production, local). deployEnv.ts's
+ * `migrationsRoleFor` follows the same rule; its test keeps the two in step.
+ */
+export const roleNamesFor = (appEnv: string | undefined): RoleNames =>
+  isDemoEnv(appEnv) ? DEMO_ROLE_NAMES : DEFAULT_ROLE_NAMES;
 
 /**
  * Synced tables the replication role reads whole (a table-level SELECT), not

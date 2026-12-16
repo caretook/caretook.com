@@ -93,6 +93,7 @@ export const groupsAdmin = {
           memberCount: g.memberCount,
           owners: g.owners.map((o): Person => ({ id: o.id, name: o.name, email: o.email })),
           createdAt: iso(g.createdAt),
+          lastActivityAt: iso(g.lastActivityAt),
         })),
       };
     }),

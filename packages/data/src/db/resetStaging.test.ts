@@ -23,6 +23,12 @@ describe("resetRefusal", () => {
     expect(resetRefusal(staging)).toBe("db:seed:linkKey");
   });
 
+  it("allows the demo on the same terms", () => {
+    const demo = { marker: "demo", APP_ENV: "demo", DATABASE_URL: HOSTED, SEED_USER_PASSWORD: SECRET };
+    expect(resetRefusal({ ...demo, INVITE_LINK_KEY: "a-fictional-invite-link-key" })).toBeNull();
+    expect(resetRefusal(demo)).toBe("db:seed:linkKey");
+  });
+
   it("refuses a production marker under a staging label (B-1173)", () => {
     const env = {
       APP_ENV: "staging",
