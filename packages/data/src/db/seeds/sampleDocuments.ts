@@ -36,7 +36,7 @@ const KEYS_AS = "member@example.com";
 /** How long one sample file's download may take before it is skipped. */
 const FETCH_MS = 20_000;
 
-type Fetched = Pick<Response, "ok" | "arrayBuffer">;
+type Fetched = Pick<Response, "ok" | "status" | "arrayBuffer">;
 export type SampleDocumentOptions = {
   samples?: readonly SampleFile[];
   fetch?: (url: string) => Promise<Fetched>;
@@ -163,10 +163,13 @@ export const seed = async (options: SampleDocumentOptions = {}) => {
       let response: Fetched;
       try {
         response = await fetchFile(sample.url);
-      } catch {
-        throw skipped("not fetched");
+      } catch (error) {
+        const cause =
+          error instanceof Error && error.cause instanceof Error ? `: ${error.cause.message}` : "";
+        const message = error instanceof Error ? error.message : String(error);
+        throw skipped(`not fetched (${message}${cause})`);
       }
-      if (!response.ok) throw skipped("not fetched");
+      if (!response.ok) throw skipped(`not fetched (HTTP ${response.status})`);
       const bytes = bytesOf(new Uint8Array(await response.arrayBuffer()));
       if (bytes.byteLength === 0 || bytes.byteLength > MAX_FILE_BYTES) throw skipped("wrong size");
       if (createHash("sha256").update(bytes).digest("hex") !== sample.sha256.toLowerCase())
