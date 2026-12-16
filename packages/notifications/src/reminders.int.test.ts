@@ -1,3 +1,4 @@
+import type * as Data from "@caretook/data";
 import type { OutgoingMessage, Sender } from "./senders";
 
 import {
@@ -31,7 +32,7 @@ import { addDays, dayInZone, zonedInstant } from "@caretook/data/domain";
 // a change committed there lands between that read and what the sweep does next.
 const afterSweepRead = vi.hoisted(() => ({ run: null as (() => Promise<unknown>) | null }));
 vi.mock("@caretook/data", async (importOriginal) => {
-  const data = await importOriginal<typeof import("@caretook/data")>();
+  const data = await importOriginal<typeof Data>();
   return {
     ...data,
     calendarReminderService: {
