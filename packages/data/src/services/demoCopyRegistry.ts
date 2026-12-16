@@ -13,6 +13,9 @@ import {
   hereOnlyRoleId,
   medicationChangeId,
   medicationConditionId,
+  medicationKey,
+  momentSlotKey,
+  passKey,
   passMovedId,
   passRoundId,
   recordTagId,
@@ -114,13 +117,19 @@ const doseCandidates = (row: TemplateRow): Candidate[] => {
   const status = detail(row, "status");
   const occurred = text(row, "occurred_at");
   if (row.kind !== "dose" || !medication || !status || !occurred) return [];
+  const pass = detail(row, "passId");
+  const time = detail(row, "scheduledFor");
   const moment = minuteOf(occurred);
-  const slots = present([detail(row, "passId"), detail(row, "scheduledFor"), moment && `@${moment}`]);
+  const slots = present<Candidate>([
+    pass ? (at) => at(pass) : null,
+    time ? () => time : null,
+    moment ? () => momentSlotKey(moment) : null,
+  ]);
   return daysAround(occurred).flatMap((day) =>
     slots.map(
       (slot): Candidate =>
         (at) =>
-          doseSlotId(at(medication), day, at(slot), status as Parameters<typeof doseSlotId>[3]),
+          doseSlotId(at(medication), day, slot(at), status as Parameters<typeof doseSlotId>[3]),
     ),
   );
 };
@@ -134,17 +143,17 @@ const roundIds = (row: TemplateRow): LocalId[] => {
   const medication = detail(row, "medicationId");
   const time = detail(row, "scheduledFor");
   const moment = minuteOf(occurred);
-  const keys = present([
-    pass && `pass:${pass}`,
-    pass && moment && `pass:${pass}@${moment}`,
-    medication && time && `${medication}@${time}`,
-    medication && moment && `${medication}@${moment}`,
+  const keys = present<Candidate>([
+    pass ? (at) => passKey(at(pass)) : null,
+    pass && moment ? (at) => passKey(at(pass), moment) : null,
+    medication && time ? (at) => medicationKey(at(medication), time) : null,
+    medication && moment ? (at) => medicationKey(at(medication), moment) : null,
   ]);
   const candidates = daysAround(occurred).flatMap((day) =>
     keys.map(
       (key): Candidate =>
         (at) =>
-          passRoundId(at(key), day),
+          passRoundId(key(at), day),
     ),
   );
   return [{ id: round, candidates }];
