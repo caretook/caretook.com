@@ -10,15 +10,19 @@ import { providerSchema } from "./provider";
 import { timelineEntrySchema } from "../timeline/timelineEntry";
 import { uuidV5 } from "../../../domain/core/uuidV5";
 
-// Which providers an event or note was with: one row per (entry, provider).
+// Which providers an event, a note or lab results were with: one row per (entry, provider).
 // A visit with the clinic and a call to the pharmacy link both.
 //
 // The id is derived from the pair (`entryProviderId`), so two devices that
 // link the same provider offline write the same row, and replays land on it.
 // Unlinking deletes the row; linking again writes the same id.
 
-/** Only notes and events link to providers. */
-export const PROVIDER_LINK_KINDS = ["note", "event"] as const satisfies readonly TimelineEntryKind[];
+/** Only notes, events and lab results link to providers. */
+export const PROVIDER_LINK_KINDS = [
+  "note",
+  "event",
+  "labResults",
+] as const satisfies readonly TimelineEntryKind[];
 export const canLinkProviders = (kind: string): kind is (typeof PROVIDER_LINK_KINDS)[number] =>
   (PROVIDER_LINK_KINDS as readonly string[]).includes(kind);
 

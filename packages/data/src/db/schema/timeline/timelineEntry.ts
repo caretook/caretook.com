@@ -42,6 +42,7 @@ export const TIMELINE_ENTRY_KINDS = [
   "medicationChange",
   "conditionChange",
   "nutrition",
+  "labResults",
 ] as const;
 export type TimelineEntryKind = (typeof TIMELINE_ENTRY_KINDS)[number];
 
@@ -123,7 +124,7 @@ export const timelineEntrySchema = pgTable(
     // Appointments and reminders (a future event or note; see entryTiming.ts).
     // When it ends: events only, after `occurred_at`, null when all-day.
     endsAt: timestampColumn("ends_at"),
-    // Notes and events. `occurred_at` is then the start of its day in `time_zone`.
+    // Notes, events and lab results. `occurred_at` is then the start of its day in `time_zone`.
     allDay: boolean("all_day").notNull().default(false),
     // Where: events only.
     place: text("place"),
@@ -256,7 +257,7 @@ const timestampText = z.iso.datetime({ offset: true });
 const onlyEvents = z.null({ error: "Only events have this" }).optional();
 const onlyRepeating = z.null({ error: "Only notes and events repeat" }).optional();
 
-/** Kinds other than notes and events: never all-day, and none of an event's appointment fields. */
+/** Kinds with no schedule: never all-day, and none of an event's appointment fields. */
 const notScheduled = {
   allDay: z.literal(false, { error: "Only notes and events can be all day" }).optional(),
   endsAt: onlyEvents,
@@ -268,6 +269,9 @@ const notScheduled = {
   seriesDay: onlyRepeating,
   seriesDetached: z.literal(false, { error: "Only notes and events repeat" }).optional(),
 };
+
+/** Lab results: they may be all day (the day the sample was taken), nothing else an event has, and never repeat. */
+const labResultsScheduling = { ...notScheduled, allDay: z.boolean().optional() };
 
 /** A visit of a series: notes and events. */
 const seriesVisitFields = {
@@ -303,7 +307,7 @@ type Scheduled = {
 };
 
 /**
- * Rules across a note's or event's time fields: an all-day item starts at
+ * Rules across a note's, an event's or lab results' time fields: an all-day item starts at
  * the start of its day and has no end; an end is after the start; a reason
  * and a replacement only on a cancelled event.
  */
@@ -324,7 +328,7 @@ const checkScheduling = (value: Scheduled, ctx: z.core.$RefinementCtx) => {
     issue("seriesDay", "A series visit needs its series and its day");
 };
 
-/** A note's or event's text is its live document (note_document), never `body`. */
+/** A note's, an event's or lab results' text is its live document (note_document), never `body`. */
 const noBody = z.null({ error: "Its text is its live document, not a body" }).optional();
 
 /** Doses and medication changes are named by their medication, and say everything in `details`. */
@@ -334,9 +338,9 @@ const noTitle = optionalText(TIMELINE_LIMITS.title).refine((v) => v == null, {
 const noText = z.null({ error: "It has no body: a dose's note is in its details" }).optional();
 
 /**
- * The content of an entry, by kind: notes and events have no body (their
- * text is their live document); a note's title is optional and an event's
- * required. A symptom needs a name, vitals at least one reading, a dose and
+ * The content of an entry, by kind: notes, events and lab results have no
+ * body (their text is their live document); an event's title is required, a
+ * note's and lab results' optional. A symptom needs a name, vitals at least one reading, a dose and
  * a medication change their medication. Used on create, and on update
  * against the merged row.
  */
@@ -386,6 +390,15 @@ export const timelineEntryContentZSchema = z.discriminatedUnion("kind", [
     kind: z.literal("nutrition"),
     details: nutritionDetailsZSchema,
   }),
+  z
+    .object({
+      ...entryFields,
+      ...labResultsScheduling,
+      kind: z.literal("labResults"),
+      body: noBody,
+      details: noDetails,
+    })
+    .superRefine(checkScheduling),
 ]);
 export type TimelineEntryContent = z.infer<typeof timelineEntryContentZSchema>;
 

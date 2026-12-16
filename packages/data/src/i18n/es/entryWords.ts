@@ -15,6 +15,7 @@ export default {
       medicationChange: "cambio de medicamento, {{time}}",
       conditionChange: "cambio de afección, {{time}}",
       nutrition: "nutrición, {{time}}",
+      labResults: "resultados de laboratorio, {{time}}",
       conditionSince: "cambio de afección desde {{since}}",
     },
     open: {
@@ -27,6 +28,7 @@ export default {
       medicationChange: "Abrir el cambio de medicamento, {{time}}",
       conditionChange: "Abrir el cambio de afección, {{time}}",
       nutrition: "Abrir la nutrición, {{time}}",
+      labResults: "Abrir los resultados de laboratorio, {{time}}",
       conditionSince: "Abrir el cambio de afección desde {{since}}",
     },
     edit: {
@@ -39,6 +41,7 @@ export default {
       medicationChange: "Editar el cambio de medicamento, {{time}}",
       conditionChange: "Editar el cambio de afección, {{time}}",
       nutrition: "Editar la nutrición, {{time}}",
+      labResults: "Editar los resultados de laboratorio, {{time}}",
       conditionSince: "Editar el cambio de afección desde {{since}}",
     },
     actions: {
@@ -50,6 +53,7 @@ export default {
       medicationChange: "Acciones del cambio de medicamento, {{time}}",
       conditionChange: "Acciones del cambio de afección, {{time}}",
       nutrition: "Acciones de la nutrición, {{time}}",
+      labResults: "Acciones de los resultados de laboratorio, {{time}}",
       conditionSince: "Acciones del cambio de afección desde {{since}}",
     },
     empty: {

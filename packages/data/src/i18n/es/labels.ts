@@ -161,6 +161,7 @@ export default {
       medicationChange: "Cambio de medicamento",
       conditionChange: "Cambio de afección",
       nutrition: "Nutrición",
+      labResults: "Resultados de laboratorio",
     },
     entryKinds: {
       note: "Notas",
@@ -171,6 +172,7 @@ export default {
       medicationChange: "Cambios de medicamentos",
       conditionChange: "Cambios de afecciones",
       nutrition: "Nutrición",
+      labResults: "Resultados de laboratorio",
     },
     quickEntryKind: {
       vital: "Signo vital",

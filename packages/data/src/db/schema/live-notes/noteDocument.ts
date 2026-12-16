@@ -15,10 +15,15 @@ import { todoSchema } from "../todos/todo";
 import { timelineEntrySchema } from "../timeline/timelineEntry";
 
 // Live documents: collaborative notes attached to a timeline entry, a
-// provider or a medication (see noteYjs.ts for the Yjs side). Only notes and events have one
-// among entries.
-export const NOTE_DOCUMENT_KINDS = ["note", "event"] as const satisfies readonly TimelineEntryKind[];
-export const canHaveNoteDocument = (kind: string): kind is (typeof NOTE_DOCUMENT_KINDS)[number] =>
+// provider or a medication (see noteYjs.ts for the Yjs side). Only notes, events and lab
+// results have one among entries.
+export const NOTE_DOCUMENT_KINDS = [
+  "note",
+  "event",
+  "labResults",
+] as const satisfies readonly TimelineEntryKind[];
+export type NoteDocumentKind = (typeof NOTE_DOCUMENT_KINDS)[number];
+export const canHaveNoteDocument = (kind: string): kind is NoteDocumentKind =>
   (NOTE_DOCUMENT_KINDS as readonly string[]).includes(kind);
 
 /**

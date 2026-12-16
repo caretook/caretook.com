@@ -1,3 +1,4 @@
+import type { NoteDocumentKind } from "@caretook/data/schema";
 import type { ActionResult } from "../core/api";
 import type { SyncDb } from "../sync/index";
 import type { DeviceRow } from "../sync/schema";
@@ -16,14 +17,14 @@ import {
 } from "../timeline/timeline.sync";
 import { canChangeEntry } from "@caretook/data/domain";
 
-// Saving a live entry: a note (or event) and its live document, written
+// Saving a live entry: a note, an event or lab results, and its live document, written
 // together on the first change (see lib/live-notes/liveEntry.ts for when).
 
 export type MaterializeInput = {
   /** Made on the device when the draft opened; also the document's id. */
   id: string;
   groupId: string;
-  kind: "note" | "event";
+  kind: NoteDocumentKind;
   title: string | null;
   /** ISO 8601. */
   occurredAt: string;
