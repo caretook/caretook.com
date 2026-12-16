@@ -32,6 +32,12 @@ export type StartDemoOptions = {
   limits?: AuthLimits;
   /** The environment; `process.env` by default. */
   env?: { APP_ENV?: string };
+  /**
+   * Called once when the address is valid and within the sign-up limits, before the account
+   * lookup; never outside the demo, for an invalid address or past the limits. The answer
+   * doesn't change: the caller can't tell a refusal either.
+   */
+  onAccepted?: () => void;
 };
 
 /** Where the confirmation link signs the visitor in to. */
@@ -92,7 +98,7 @@ const sendLink = async (account: { email: string; emailVerified: boolean }, lang
  */
 export const startDemo = async (
   { email, clientIp, language }: StartDemoInput,
-  { limits, env = process.env }: StartDemoOptions = {},
+  { limits, env = process.env, onAccepted }: StartDemoOptions = {},
 ): Promise<{ email: string } | AppError> => {
   if (!isDemo(env)) return newError({ code: "demo:off" });
   const address = normalizeInviteEmail(email);
@@ -102,6 +108,7 @@ export const startDemo = async (
   if (await signUpRefusal({ kind: "demo" }, address, { clientIp, ...(limits ? { limits } : {}) })) {
     return answer;
   }
+  onAccepted?.();
 
   const existing = await accountForInbox(address);
   if (isError(existing)) return existing;
