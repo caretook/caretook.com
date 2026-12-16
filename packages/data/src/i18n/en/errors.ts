@@ -41,6 +41,7 @@ export const errors = defineNamespace("errors", {
       weakPassword: "Use at least 12 characters",
       breachedPassword: "This password has appeared in a data breach. Choose a different one.",
     },
+    demo: { off: "The demo isn't available here" },
     twoFactor: { required: "Turn on two-factor sign-in in your account settings to do this" },
     calendarSettingService: {
       notMember: "Care group not found",
