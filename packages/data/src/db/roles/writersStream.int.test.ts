@@ -10,14 +10,15 @@ import { parseYaml } from "./syncConfig";
 // PowerSync evaluates it for each member: its `writer_groups` query from
 // the real sync-config.yaml, run on the test database with the member as
 // `auth.user_id()`. Owners, admins and caretakers get the group; viewers and
-// both easy roles never do. Fictional data.
+// both easy roles never do. Fictional data. The home's street address is in no
+// other stream.
 
-const writerGroupsQuery = () => {
-  const root = parseYaml(readFileSync(SYNC_CONFIG_PATH, "utf8")) as {
-    streams: { care_group_writers: { with: { writer_groups: string } } };
-  };
-  return root.streams.care_group_writers.with.writer_groups;
-};
+type Stream = { with: Record<string, string>; queries?: string[]; query?: string };
+
+const streams = () =>
+  (parseYaml(readFileSync(SYNC_CONFIG_PATH, "utf8")) as { streams: Record<string, Stream> }).streams;
+
+const writerGroupsQuery = () => streams().care_group_writers!.with.writer_groups!;
 
 /** The groups the stream gives `userId` (a fixture's UUID, so safe to inline). */
 const writerGroupsOf = async (userId: string) => {
@@ -47,5 +48,14 @@ describe("the care_group_writers stream", () => {
     expect(await writerGroupsOf(others.caretaker.user.id)).toEqual([group.id]);
     for (const role of ["viewer", "easy_helper", "easy_viewer"] as const)
       expect({ role, groups: await writerGroupsOf(others[role].user.id) }).toEqual({ role, groups: [] });
+  });
+
+  it("alone carries the home's street address, for the writers' groups", () => {
+    const reading = Object.entries(streams()).flatMap(([stream, { queries, query }]) =>
+      [...(queries ?? []), ...(query ? [query] : [])]
+        .filter((q) => /\bcare_recipient_home_address\b/.test(q))
+        .map((q) => ({ stream, where: q.replace(/\s+/g, " ").split(" WHERE ")[1] })),
+    );
+    expect(reading).toEqual([{ stream: "care_group_writers", where: "group_id IN writer_groups" }]);
   });
 });

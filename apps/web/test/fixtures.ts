@@ -519,6 +519,21 @@ export const recipientHome = (v: Partial<Values<"careRecipientHomes">> = {}) =>
     ...v,
   });
 
+/** The home's street address and ZIP (`care_recipient_home_address`; only writers' devices have the row). */
+export const recipientHomeAddress = (v: Partial<Values<"careRecipientHomeAddresses">> = {}) =>
+  row("careRecipientHomeAddresses", {
+    id: newId(),
+    groupId,
+    homeId: newId(),
+    street: "1428 Elm Street",
+    zip: "97477",
+    createdAt: hoursAgo(24),
+    updatedAt: hoursAgo(24),
+    createdBy: TEST_USER.id,
+    updatedBy: TEST_USER.id,
+    ...v,
+  });
+
 /** What a member shares with the group (`member_contact_share`; its id is the membership's). */
 export const contactShare = ({
   memberId,
