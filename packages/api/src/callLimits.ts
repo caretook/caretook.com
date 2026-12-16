@@ -224,6 +224,7 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
   "joinRequest.withdraw": signedIn,
   "accessCode.preview": publicRpc(),
   "accessCode.signUp": publicRpc("auth.signUpIp", "auth.signUpDomain"),
+  "demo.start": publicRpc("auth.signUpIp", "auth.signUpDomain"),
   "admin.accessCode.list": staff,
   "admin.accessCode.get": staff,
   "admin.accessCode.create": staff,
