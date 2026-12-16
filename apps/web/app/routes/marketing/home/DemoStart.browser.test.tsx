@@ -40,11 +40,13 @@ const email = () => page.getByLabelText(labelled("Email"));
 const submit = () => page.getByRole("button", { name: "Email me a link" });
 
 describe("the demo's start page", () => {
-  test("asks only for an address: no acceptance box, and the button waits for one", async () => {
+  test("asks only for an address and an unticked waitlist box, and the button waits for one", async () => {
     await open({});
     await expect.element(email()).toBeVisible();
     expect(page.getByRole("textbox").all()).toHaveLength(1);
-    expect(page.getByRole("checkbox").all()).toHaveLength(0);
+    await expect
+      .element(page.getByRole("checkbox", { name: homeContent.demoStart.joinWaitlist }))
+      .not.toBeChecked();
     await expect.element(submit()).toBeDisabled();
     await userEvent.fill(email(), "visitor.example@example.com");
     await expect.element(submit()).toBeEnabled();
@@ -59,7 +61,21 @@ describe("the demo's start page", () => {
     await expect
       .element(page.getByRole("status"))
       .toHaveTextContent(homeContent.demoStart.sent("visitor.example@example.com"));
-    expect(calls.of("demo.start")).toEqual([{ email: "Visitor.Example@example.com", language: "en" }]);
+    expect(calls.of("demo.start")).toEqual([
+      { email: "Visitor.Example@example.com", language: "en", joinWaitlist: false },
+    ]);
+  });
+
+  test("a ticked waitlist box sends joinWaitlist: true", async () => {
+    const calls = apiCalls();
+    await open(calls.record({ "demo.start": () => ({ email: "visitor.example@example.com" }) }));
+    await userEvent.fill(email(), "visitor.example@example.com");
+    await userEvent.click(page.getByRole("checkbox", { name: homeContent.demoStart.joinWaitlist }));
+    await userEvent.click(submit());
+    await expect.element(page.getByRole("heading", { level: 1 })).toHaveTextContent("Check your inbox");
+    expect(calls.of("demo.start")).toEqual([
+      { email: "visitor.example@example.com", language: "en", joinWaitlist: true },
+    ]);
   });
 
   test("an error from the call shows the join page's error, and the form stays", async () => {
