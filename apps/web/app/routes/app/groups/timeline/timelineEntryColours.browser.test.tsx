@@ -11,6 +11,7 @@ import { found } from "../../../../../test/found";
 import { accentClass } from "~/components/ui";
 import { entryKind, entryKinds } from "@caretook/data/labels/timeline";
 import { KIND_META, TODO_CHIP } from "~/lib/timeline/entryDisplay";
+import { isTimelineKind } from "~/lib/timeline/timelineFilters";
 import * as timeline from "./timelineWithBox";
 import { iconOf, openTimeline, rowOf, TIMELINE_URL } from "./timelineWorld";
 
@@ -34,7 +35,8 @@ const EVERY_KIND = [
   conditionChangeEntry({ occurredAt: minutesAgo(35), conditionId: HIP.id, conditionName: "Hip fracture" }),
 ];
 
-const KINDS = Object.keys(KIND_META) as TimelineEntryKind[];
+// The kinds the Timeline lists; slice 5 adds nutrition there and a fixture to EVERY_KIND.
+const KINDS = (Object.keys(KIND_META) as TimelineEntryKind[]).filter((kind) => isTimelineKind(kind));
 const STATUSES = ["bg-warning", "bg-error", "bg-success", "bg-info"];
 
 const fill = (el: Element) => rgba(getComputedStyle(el).backgroundColor);
