@@ -176,6 +176,7 @@ const DOMAIN_EXPORTS = [
   "hasContactDetails",
   "highlightParts",
   "highlightRanges",
+  "homeAddress",
   "homePlace",
   "inheritedDue",
   "isDefaultRole",

@@ -88,7 +88,7 @@ const careColumns = async () => {
   const rows = await query<{ column_name: string }>(`
     select distinct column_name from information_schema.columns
     where table_name in ('timeline_entry', 'note_document', 'note_update', 'provider', 'medication',
-      'care_period', 'care_recipient_details')
+      'care_period', 'care_recipient_details', 'care_recipient_home_address')
       and column_name not in ('id', 'group_id', 'recipient_id', 'created_at', 'updated_at', 'created_by',
         'updated_by', 'deleted_at', 'name', 'status', 'type', 'email')`);
   return rows.map((r) => r.column_name);

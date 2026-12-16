@@ -200,3 +200,7 @@ export type { ReplicationSlot } from "./healthReads";
 import * as careRecipientHomeModel from "./careRecipientHome";
 export { careRecipientHomeModel };
 export type * from "./careRecipientHome/types";
+
+import * as careRecipientHomeAddressModel from "./careRecipientHomeAddress";
+export { careRecipientHomeAddressModel };
+export type * from "./careRecipientHomeAddress/types";
