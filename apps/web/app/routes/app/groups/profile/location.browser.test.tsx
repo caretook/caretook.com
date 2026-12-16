@@ -16,12 +16,11 @@ const state = () => page.getByRole("textbox", { name: words.state, exact: true }
 const zone = () => page.getByRole("combobox", { name: words.timeZone, exact: true });
 const save = () => userEvent.click(page.getByRole("button", { name: common.text.actions.save }));
 /** The section's lines, by field. */
-const lines = () =>
+const lines = (): Record<string, string | undefined> =>
   Object.fromEntries(
-    [...document.querySelectorAll<HTMLElement>("main [data-location]")].map((el) => [
-      el.dataset.location,
-      el.querySelector("dd")?.textContent,
-    ]),
+    [...document.querySelectorAll<HTMLElement>("main [data-location]")].map(
+      (el): [string, string | undefined] => [el.dataset.location ?? "", el.querySelector("dd")?.textContent],
+    ),
   );
 
 type Device = Awaited<ReturnType<typeof openProfile>>;

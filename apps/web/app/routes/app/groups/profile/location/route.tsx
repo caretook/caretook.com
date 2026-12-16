@@ -35,6 +35,7 @@ import { SheetButtons } from "../SheetButtons";
 type LocationChange = { city?: string | null; state?: string | null; timeZone?: string };
 
 const PLACE_FIELDS = ["city", "state"] as const;
+const FIELDS = [...PLACE_FIELDS, "timeZone"] as const;
 /** The hidden field holding a field's value as the form opened with it. */
 const openedField = (field: keyof RecipientLocation) => `opened.${field}`;
 
@@ -203,7 +204,7 @@ function LocationForm({ location, onClose }: { location: RecipientLocation; onCl
           </select>
         )}
       </Field>
-      {(["city", "state", "timeZone"] as const).map((field) => (
+      {FIELDS.map((field) => (
         <input key={field} type="hidden" name={openedField(field)} value={opened[field] ?? ""} />
       ))}
       <SheetButtons busy={busy} result={result} onCancel={onClose} />
