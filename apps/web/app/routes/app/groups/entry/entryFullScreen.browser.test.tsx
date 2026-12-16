@@ -210,6 +210,37 @@ describe("full screen", () => {
     expect(BAR_TITLE()?.textContent).toBe("Called the pharmacy");
   });
 
+  test("an untitled note's copied title follows its text back to the text it opened with", async () => {
+    const entry = fx.note({ title: null, text: "Slept well", occurredAt: hoursAgo(3) });
+    const device = await renderWithDevice({ route: ROUTE, url: entryPath(entry.id), fixtures: [SAM, entry] });
+    await waitUntil(() => !!EDITOR()?.textContent?.includes("Slept well"), "the note's text");
+    const text = await found(EDITOR);
+    text.focus();
+    const line = text.lastElementChild ?? text;
+    document.getSelection()?.collapse(line, line.childNodes.length);
+    const stored = async () =>
+      (await device.query<{ title: string | null }>("SELECT title FROM timeline_entry"))[0]?.title;
+
+    await userEvent.keyboard("!");
+    await expect.poll(stored).toBe("Slept well!");
+    await userEvent.keyboard("{Backspace}");
+    await expect.poll(() => EDITOR()?.textContent).toBe("Slept well");
+    await expect.poll(stored).toBe("Slept well");
+    await expect.poll(() => TITLE()?.value).toBe("Slept well");
+  });
+
+  test("an untitled note opened with text and left untouched keeps no title", async () => {
+    const entry = fx.note({ title: null, text: "Slept well", occurredAt: hoursAgo(3) });
+    const device = await renderWithDevice({ route: ROUTE, url: entryPath(entry.id), fixtures: [SAM, entry] });
+    await waitUntil(() => !!EDITOR()?.textContent?.includes("Slept well"), "the note's text");
+    await device.settle();
+    // Leaving the page writes a waiting copy at once: there must be none.
+    await device.screen.unmount();
+    await device.settle();
+    const [row] = await device.query<{ title: string | null }>("SELECT title FROM timeline_entry");
+    expect(row?.title).toBeNull();
+  });
+
   test.each([
     { width: 420, ownRow: true, screen: "a phone: the toolbar on its own row below the title" },
     { width: 1024, ownRow: false, screen: "a wide screen: the toolbar in the title's row" },
