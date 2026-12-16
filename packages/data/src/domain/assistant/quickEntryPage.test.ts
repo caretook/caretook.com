@@ -20,7 +20,7 @@ const NOW = new Date("2026-11-19T16:00:00Z");
 const context = (page?: QuickEntryContext["page"]): QuickEntryContext => ({
   now: NOW,
   timeZone: "America/Los_Angeles",
-  units: { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL" },
+  units: { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL", energy: "kcal" },
   medications: [
     {
       id: APAP,

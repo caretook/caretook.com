@@ -27,7 +27,7 @@ export async function clientLoader({ request, context }: Route.ClientLoaderArgs)
   return { userId: user.id, ...(await loadSettings(request, user.id)) };
 }
 
-const MEASURES: Measure[] = ["temperature", "weight", "glucose", "volume"];
+const MEASURES: Measure[] = ["temperature", "weight", "glucose", "volume", "energy"];
 
 /** "Saved.", or, offline, saved on this device and pending. */
 type UnitsResult = ActionResult | { ok: true; pending: true };

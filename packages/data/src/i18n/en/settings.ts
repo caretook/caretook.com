@@ -51,6 +51,7 @@ export const settings = defineNamespace("settings", {
       weight: "Weight",
       glucose: "Blood sugar",
       volume: "Fluid volume",
+      energy: "Food energy",
     },
   },
   timeline: {

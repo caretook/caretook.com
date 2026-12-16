@@ -22,7 +22,7 @@ const NOW = new Date("2026-11-19T16:00:00Z");
 const context = (over: Partial<QuickEntryContext> = {}): QuickEntryContext => ({
   now: NOW,
   timeZone: "America/Los_Angeles",
-  units: { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL" },
+  units: { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL", energy: "kcal" },
   medications: [
     { id: MET, name: "Metformin", strength: "500 mg", dose: "1 tablet" },
     { id: LIS, name: "Lisinopril", strength: "10 mg", dose: "1 tablet" },

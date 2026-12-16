@@ -9,7 +9,7 @@ const MED = "11111111-1111-4111-8111-111111111111";
 const LEE = "55555555-5555-4555-8555-555555555555";
 
 const context: PreviewContext = {
-  units: { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL" },
+  units: { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL", energy: "kcal" },
   now: NOW,
   medications: new Map([[MED, { name: "Metformin", strength: "500 mg" }]]),
   providers: new Map([[LEE, { name: "Dr. Sandra Lee" }]]),

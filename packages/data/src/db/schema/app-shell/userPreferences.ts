@@ -16,6 +16,7 @@ export const DEFAULT_UNITS: UnitChoices = {
   weight: "lb",
   glucose: "mg/dL",
   volume: "mL",
+  energy: "kcal",
 };
 
 export const unitChoicesZSchema = z.strictObject({
@@ -23,6 +24,7 @@ export const unitChoicesZSchema = z.strictObject({
   weight: z.enum(UNIT_OPTIONS.weight),
   glucose: z.enum(UNIT_OPTIONS.glucose),
   volume: z.enum(UNIT_OPTIONS.volume),
+  energy: z.enum(UNIT_OPTIONS.energy),
 });
 
 /** How the timeline lists entries: dense rows, or one card per entry. */

@@ -13,7 +13,7 @@ const LIS = "22222222-2222-4222-8222-222222222222";
 const context: QuickEntryContext = {
   now: new Date("2026-11-19T16:00:00Z"),
   timeZone: "America/Los_Angeles",
-  units: { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL" },
+  units: { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL", energy: "kcal" },
   medications: [
     { id: MET, name: "Metformin", strength: "500 mg", dose: "1 tablet" },
     { id: LIS, name: "Lisinopril", strength: "10 mg", dose: "1 tablet" },

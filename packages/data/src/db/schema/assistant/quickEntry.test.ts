@@ -28,7 +28,7 @@ const NOW = new Date("2026-11-19T16:00:00Z");
 const context = (over: Partial<QuickEntryContext> = {}): QuickEntryContext => ({
   now: NOW,
   timeZone: "America/Los_Angeles",
-  units: { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL" },
+  units: { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL", energy: "kcal" },
   medications: [
     { id: MET, name: "Metformin", strength: "500 mg", dose: "1 tablet" },
     { id: LIS, name: "Lisinopril", strength: "10 mg", dose: "1 tablet" },
@@ -149,9 +149,9 @@ describe("vitals", () => {
     ["weight 143 lbs", { weight: "kg" }, 64.864],
     ["sugar 6.1", { glucose: "mmol/L" }, 109.9],
     ["sugar 6.1 mmol", { glucose: "mg/dL" }, 109.9],
-    ["urine 10 oz", { volume: "mL" }, 295.7],
-    ["urine 10 fl oz", { volume: "mL" }, 295.7],
-    ["urine 300", { volume: "fl oz" }, 8872.1],
+    ["urine 10 oz", { volume: "mL", energy: "kcal" }, 295.7],
+    ["urine 10 fl oz", { volume: "mL", energy: "kcal" }, 295.7],
+    ["urine 300", { volume: "fl oz", energy: "kcal" }, 8872.1],
   ] as const)("%s in %o reads as %d (canonical)", (line, units, canonical) => {
     const r = top(line, { units: { ...context().units, ...units } });
     const a = action(r);
@@ -333,8 +333,8 @@ describe("a vital's word reads on either side of its number, spaced or not (B-11
             weight: "weight",
             glucose: "bloodGlucose",
             volume: "urineOutput",
-          } as const
-        )[spec.measure];
+          } as Partial<Record<string, VitalType>>
+        )[spec.measure]!;
   const valueOfUnit = (spec: (typeof UNIT_WORDS)[string]) =>
     ("unit" in spec && OTHER_UNIT_VALUE[spec.unit]) || SAMPLE[typeOfUnit(spec)].value;
   /** Number then word, spaced and joined; word then number, spaced and joined. */

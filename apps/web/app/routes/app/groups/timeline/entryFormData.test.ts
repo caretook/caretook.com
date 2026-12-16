@@ -2,7 +2,7 @@ import { DEFAULT_UNITS } from "@caretook/data/schema";
 import { describe, expect, it } from "vitest";
 import { entryContentFromForm, entryUpdateFromForm, parseUnits, vitalInputName } from "./entryFormData";
 
-const METRIC = { temperature: "c", weight: "kg", glucose: "mg/dL", volume: "mL" } as const;
+const METRIC = { temperature: "c", weight: "kg", glucose: "mg/dL", volume: "mL", energy: "kcal" } as const;
 const WHEN = "2026-11-17T10:00:00-08:00[America/Los_Angeles]";
 const form = (fields: Record<string, string>) => {
   const f = new FormData();

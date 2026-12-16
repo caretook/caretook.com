@@ -266,7 +266,7 @@ describe("the messages put together from words", () => {
   const QUICK_ENTRY: schema.QuickEntryContext = {
     now: new Date("2026-11-19T16:00:00Z"),
     timeZone: "America/Los_Angeles",
-    units: { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL" },
+    units: { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL", energy: "kcal" },
     medications: [],
     providers: [],
   };

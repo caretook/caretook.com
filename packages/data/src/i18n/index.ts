@@ -15,6 +15,7 @@ export { passText } from "./en/passText";
 export { medicationText } from "./en/medicationText";
 export { conditionText } from "./en/conditionText";
 export { vitalText } from "./en/vitalText";
+export { nutritionText } from "./en/nutritionText";
 export { visitText } from "./en/visitText";
 export { careText } from "./en/careText";
 export { shellText } from "./en/shellText";

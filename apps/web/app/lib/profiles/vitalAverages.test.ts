@@ -7,8 +7,14 @@ import { AVERAGE_VITALS, vitalAverages, windowStart } from "./vitalAverages";
 const LA = "America/Los_Angeles";
 // Noon on Thursday, Nov 19, in Los Angeles.
 const NOW = new Date("2026-11-19T20:00:00Z");
-const US: UnitChoices = { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL" };
-const METRIC: UnitChoices = { temperature: "c", weight: "kg", glucose: "mmol/L", volume: "mL" };
+const US: UnitChoices = { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL", energy: "kcal" };
+const METRIC: UnitChoices = {
+  temperature: "c",
+  weight: "kg",
+  glucose: "mmol/L",
+  volume: "mL",
+  energy: "kcal",
+};
 
 const at = (occurredAt: string, reading: VitalReading, deletedAt: string | null = null): DatedReading => ({
   occurredAt,
