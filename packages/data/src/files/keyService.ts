@@ -2,6 +2,7 @@ import { DecryptCommand, EncryptCommand, KMSClient } from "@aws-sdk/client-kms";
 import { awsCredentialsProvider } from "@vercel/functions/oidc";
 
 import { logConfigWarning } from "../logging";
+import { isDeployedEnv } from "../utils/deployedEnvs";
 import { openWith, sealingKey, sealWith } from "../utils/seal";
 
 // Wraps a group's file key for storage (server only), with the group's id
@@ -95,7 +96,7 @@ const standInKeyService = (env: NodeJS.ProcessEnv): KeyService | null => {
 };
 
 export const keyService = (env: NodeJS.ProcessEnv = process.env): KeyService | null => {
-  const deployed = ["staging", "production"].includes(env.APP_ENV?.trim() ?? "");
+  const deployed = isDeployedEnv(env.APP_ENV);
   if (!deployed) return standInKeyService(env);
   const keyArn = env.FILES_KMS_KEY_ARN?.trim();
   const roleArn = env.FILES_AWS_ROLE_ARN?.trim();
