@@ -1,6 +1,7 @@
 import type { TimelineEntryKind } from "@caretook/data/schema";
 import type { EntryTiming } from "../../../../lib/appointments/upcoming";
 import type { EventDraft } from "../../../../lib/assistant/quickEntryDraft";
+import type { LiveEntryKind } from "../../../../lib/live-notes/liveEntry";
 import type { EntryPageData } from "./loadEntry";
 
 import type { TFunction } from "i18next";
@@ -13,6 +14,9 @@ import { isLiveEntryKind, isUnnamedEvent, titleField } from "../../../../lib/liv
 // The entry page's pure decisions: what it's called, what the title region
 // shows, and when the title chips appear. No React or database; unit-tested
 // in web:unit (so imports stay relative).
+
+/** The kind whose words the page uses (`actionsLabel`, `saved`, …): its own, else a note's. */
+export const wordsKind = (kind: TimelineEntryKind): LiveEntryKind => (isLiveEntryKind(kind) ? kind : "note");
 
 /**
  * The page's heading (and the read-only title): the title, else "New note"
@@ -30,9 +34,11 @@ export const entryHeading = (
   const say = words.of(entryPage);
   if (!draft && timing && timing !== "now" && isUnnamedEvent("event", title))
     return say(timing === "upcoming" ? "heading.upcoming" : "heading.past");
-  // A draft's kind is the one whose label it was given: a note or an event, the kinds with a page.
-  const event = label === labelWords({ entryKind }, "event", words);
-  return title || (draft ? say(event ? "heading.newEvent" : "heading.newNote") : label);
+  if (title || !draft) return title || label;
+  // A draft's kind is the one whose label it was given: one of the kinds with a page.
+  const isFor = (kind: LiveEntryKind) => label === labelWords({ entryKind }, kind, words);
+  if (isFor("event")) return say("heading.newEvent");
+  return say(isFor("labResults") ? "heading.newLabResults" : "heading.newNote");
 };
 
 /** What the title region shows: an editable field (and what's in it), or the heading as text. */
@@ -41,7 +47,7 @@ export type TitleState =
   | { editable: false; value?: undefined; placeholder?: undefined; required?: undefined };
 
 /**
- * Writers name notes and events here, until the entry is deleted. An unnamed
+ * Writers name notes, events and lab results here, until the entry is deleted. An unnamed
  * event (saved as "Event") shows an empty field asking for a title. A draft
  * event's title is required (it's what saves it).
  */

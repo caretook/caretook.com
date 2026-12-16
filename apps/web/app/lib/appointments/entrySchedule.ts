@@ -1,3 +1,4 @@
+import type { LiveEntryKind } from "../live-notes/liveEntry";
 import type { TimedEntry } from "./upcoming";
 
 import { CalendarDateTime, toZoned } from "@internationalized/date";
@@ -15,7 +16,7 @@ import {
   dayLabel,
 } from "@caretook/data/domain";
 
-// When a note or event is: its start, an optional end (events) and all day.
+// When a note, an event or lab results is: its start, an optional end (events) and all day.
 // The entry page's time chip edits one of these and saves it when it
 // closes; the same rules suit any screen that sets a time (the reschedule
 // sheet). Pure, unit-tested in web:unit. The content schema has the final
@@ -85,8 +86,8 @@ export const defaultEnd = (schedule: Schedule) => new Date(ms(schedule.occurredA
 export const endError = (schedule: Schedule) =>
   schedule.endsAt && ms(schedule.endsAt) <= ms(schedule.occurredAt) ? END_BEFORE_START : null;
 
-/** A note's start field error: a note is what happened, so it can't be ahead of now (events can). */
-export const startError = (kind: "note" | "event", schedule: Schedule, now = new Date()) =>
+/** The start's field error: a note or lab results is what happened, so it can't be ahead of now (events can). */
+export const startError = (kind: LiveEntryKind, schedule: Schedule, now = new Date()) =>
   isTooFarAhead(kind, schedule.occurredAt, now, DEVICE_FUTURE_SKEW_MS) ? FUTURE_DATE_MESSAGE : null;
 
 const sameInstant = (a: string | null, b: string | null) => (a && b ? ms(a) === ms(b) : a === b);
@@ -97,9 +98,9 @@ export const sameSchedule = (a: Schedule, b: Schedule) =>
 /**
  * What to save when the chip closes: the edited schedule, or null when
  * nothing changed, or when its end is before its start (closing then keeps
- * what was saved; Done stays open to show the error), or when a note's start is ahead of now.
+ * what was saved; Done stays open to show the error), or when the start of anything but an event is ahead of now.
  */
-export const scheduleToSave = (edited: Schedule, saved: Schedule, kind: "note" | "event" = "event") =>
+export const scheduleToSave = (edited: Schedule, saved: Schedule, kind: LiveEntryKind = "event") =>
   endError(edited) || startError(kind, edited) || sameSchedule(edited, saved) ? null : edited;
 
 type Where = { locale?: string; timeZone?: string };

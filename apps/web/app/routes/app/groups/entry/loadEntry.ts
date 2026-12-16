@@ -53,7 +53,7 @@ const notFound = () => data("Not found", { status: 404 });
  * The entry, its document and pending updates, or a new draft
  * (`entryId` = `new`, `kind` from `?kind=`, `?when=pick` to ask for the
  * day first, `?provider=` for an appointment with them, and `?at=` to start at that time). Anything not on the device, not
- * a note or event, or (for a draft) not allowed, is a 404.
+ * a kind with a page, or (for a draft) not allowed, is a 404.
  */
 export async function loadEntry(
   db: SyncDb,
