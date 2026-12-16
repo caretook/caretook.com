@@ -44,7 +44,7 @@ const openPicker = async () => {
 beforeEach(() => fixClock(NOW));
 afterEach(() => vi.useRealTimers());
 
-describe("Manage providers, open as the role changes", () => {
+describe("the People sheet, open as the role changes", () => {
   for (const role of ["easy_helper", "viewer"] as const)
     test(`made ${role} and back: the sheet is closed, its provider kept, focus not taken`, async () => {
       const device = await open(`${NEW_EVENT}&provider=${TRAN.id}`);
