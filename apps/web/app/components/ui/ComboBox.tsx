@@ -110,7 +110,7 @@ export function ComboBox({
   /** A value that, when it changes, puts the cursor back in the field and opens its list (a filter beside it). */
   reopenOn?: unknown;
   /** From a `Field`'s render prop, plus the input's `name` and `maxLength`. */
-  control?: FieldControl & { name?: string; maxLength?: number };
+  control?: FieldControl & { name?: string; maxLength?: number; enterKeyHint?: "done" };
 }) {
   const t = useText(common);
   const open = useRef(false);
