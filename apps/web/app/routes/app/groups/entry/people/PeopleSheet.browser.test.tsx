@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { clearToasts } from "~/components/ui";
 import { renderWithDevice } from "../../../../../../test/device";
-import { entryMember, fx, newId, TEST_GROUP, TEST_USER } from "../../../../../../test/fixtures";
+import { entryMember, fx, hoursAgo, newId, TEST_GROUP, TEST_USER } from "../../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../../test/found";
 import * as entryRoute from "../route";
 import { useLiveEntry } from "../useLiveEntry";
@@ -26,7 +26,8 @@ const LEE = fx.provider({ name: "Dr. Sandra Lee" });
 const GOING = entryMember(VISIT.id, "going", { userId: ROSA.id });
 const DRIVING = entryMember(VISIT.id, "driver", { userId: ROSA.id });
 const MAY = entryMember(VISIT.id, "driver", { name: "Aunt May" });
-const IVO = entryMember(VISIT.id, "driver", { name: "Ivo Marsh" });
+// Put on after Aunt May: one role's people are listed oldest first, and a tie goes by their random ids.
+const IVO = entryMember(VISIT.id, "driver", { name: "Ivo Marsh" }, { createdAt: hoursAgo(0.5) });
 const FORMER = entryMember(VISIT.id, "phoneSupport", { userId: newId() });
 
 const { roles, person, remove, sheet } = words.text;

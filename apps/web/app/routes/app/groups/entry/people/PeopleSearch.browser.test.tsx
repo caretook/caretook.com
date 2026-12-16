@@ -92,7 +92,7 @@ const open = async (fixtures: Fixtures = []) => {
 const people = async (device: Device) =>
   (
     await device.query<{ role: string; user_id: string | null; name: string | null }>(
-      "SELECT role, user_id, name FROM timeline_entry_member ORDER BY role",
+      "SELECT role, user_id, name FROM timeline_entry_member ORDER BY role, user_id, name",
     )
   ).map(({ role, user_id, name }) => [role, user_id ?? name]);
 
