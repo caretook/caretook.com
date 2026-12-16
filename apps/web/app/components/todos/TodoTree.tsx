@@ -145,7 +145,13 @@ export function TodoTree({
     });
 
   return (
-    <ul ref={list} className={className} aria-label={label} data-todo-tree="" data-todo-level={ancestors.length + 1}>
+    <ul
+      ref={list}
+      className={className}
+      aria-label={label}
+      data-todo-tree=""
+      data-todo-level={ancestors.length + 1}
+    >
       {level(trees, ancestors, true)}
     </ul>
   );

@@ -16,14 +16,7 @@ import { todoUrls } from "./urls";
 
 /** The screens a todo's page goes back to; `entry` is a note's or an event's page (its kind names it). */
 export type TodoOriginWhere =
-  | "todos"
-  | "todo"
-  | "timeline"
-  | "planner"
-  | "search"
-  | "provider"
-  | "medication"
-  | "entry";
+  "todos" | "todo" | "timeline" | "planner" | "search" | "provider" | "medication" | "entry";
 
 /** Where the page's Back goes: the URL, which screen it is (its label), its history index when known, and an entry's id. */
 export type TodoOrigin = { url: string; where: TodoOriginWhere; idx: number | null; entryId?: string };
