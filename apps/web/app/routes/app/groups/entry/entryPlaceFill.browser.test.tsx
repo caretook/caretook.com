@@ -3,11 +3,12 @@ import type { Fixtures } from "../../../../../test/fixtures";
 
 import { ENTRY_PLACE_FILL_METADATA } from "@caretook/data/domain";
 import { entries } from "@caretook/data/i18n";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { DrizzleQueryError } from "drizzle-orm";
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { clearToasts } from "~/components/ui";
 import { renderWithDevice } from "../../../../../test/device";
-import { fx, series } from "../../../../../test/fixtures";
+import { fx, series, TEST_USER } from "../../../../../test/fixtures";
 import { fixClock, found } from "../../../../../test/found";
 import { entryUrl, laTime, NOW, PLANNER_ROUTES } from "../planner/plannerWorld";
 import { option, PICKER, SECOND_GROUP, secondGroup, suggestion } from "../providers/providerWorld";
@@ -34,7 +35,8 @@ const THEIRS = fx.provider({
 });
 
 const DIALYSIS = series({ title: "Dialysis" });
-const EMPTY = fx.event({ title: "Knee check", occurredAt: laTime(2, 9) });
+// With a document (`text`), so the page has nothing of its own to save before a link.
+const EMPTY = fx.event({ title: "Knee check", occurredAt: laTime(2, 9), text: "" });
 const PLACED = fx.event({ title: "Knee check", occurredAt: laTime(2, 9), place: "Room 4B" });
 const NOTE = fx.note({ text: "Slept through", occurredAt: laTime(-1, 9) });
 const VISIT = fx.event({
@@ -80,6 +82,54 @@ beforeEach(() => {
   fixClock(NOW);
 });
 afterEach(() => vi.useRealTimers());
+
+describe("a fill that can't be written leaves the provider linked, and is logged without the place", () => {
+  /** Runs `first` just before the fill's write (its transaction; a link has none), and keeps the log. */
+  const beforeFill = (device: Device, first: () => Promise<void>) => {
+    const { drizzle } = device.db;
+    const transaction = drizzle.transaction.bind(drizzle);
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const write = vi.spyOn(drizzle, "transaction").mockImplementationOnce(async (run, config) => {
+      await first();
+      return transaction(run, config);
+    });
+    onTestFinished(() => {
+      log.mockRestore();
+      write.mockRestore();
+    });
+    return log;
+  };
+
+  test("refused: the role was lost after the link", async () => {
+    const me = fx.member({ userId: TEST_USER.id, role: "caretaker" });
+    const device = await renderWithDevice({
+      route: PLANNER_ROUTES,
+      url: entryUrl(EMPTY.id),
+      role: null,
+      fixtures: [me, CLINIC, EMPTY],
+    });
+    const log = beforeFill(device, () => device.sync({ ...me, row: { ...me.row, role: "viewer" } }));
+    await pick("maple", "Maplewood Family Clinic");
+    await expect.poll(() => log.mock.calls.length).toBe(1);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining(EMPTY.id), expect.any(String));
+    expect(JSON.stringify(log.mock.calls)).not.toMatch(/Maplewood|Birch/);
+    expect(await links(device)).toBe(1);
+    expect(await entryWrites(device)).toEqual([]);
+  });
+
+  test("failed: the cause is logged, not the query's values", async () => {
+    const device = await open(EMPTY.id);
+    const cause = new Error("disk I/O error");
+    const log = beforeFill(device, () =>
+      Promise.reject(new DrizzleQueryError("UPDATE timeline_entry", [CLINIC_PLACE], cause)),
+    );
+    await pick("maple", "Maplewood Family Clinic");
+    await expect.poll(() => log.mock.calls.length).toBe(1);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining(EMPTY.id), cause);
+    expect(await links(device)).toBe(1);
+    expect(await entryWrites(device)).toEqual([]);
+  });
+});
 
 test("a practice fills an empty place with its name and address, as one flagged fill", async () => {
   const device = await open(EMPTY.id);
