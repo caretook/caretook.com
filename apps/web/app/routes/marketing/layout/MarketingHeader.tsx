@@ -10,9 +10,6 @@ import { MARKETING_LINKS, MARKETING_PAGES, pagePath, waitlistPath } from "../sit
 import { FRAME_WORDS } from "./frameWords";
 import { useWaitlistLink } from "./waitlistLink";
 
-/** Where "View a demo" goes. */
-const DEMO_URL = "https://demo.caretook.com";
-
 const HEADER_PAGES = MARKETING_PAGES.filter((p) => "header" in p && p.header);
 
 /** The menu panel's fade, beside `Collapse`'s slide. */
@@ -85,7 +82,7 @@ export function MarketingHeader({ waitlist = true }: { waitlist?: boolean }) {
         </nav>
         {waitlist && (
           <a
-            href={DEMO_URL}
+            href={MARKETING_LINKS.demo}
             className="hidden rounded-2xl px-3 py-2 font-medium hover:bg-base-200 max-[900px]:px-2 md:block"
           >
             {words.demo}
@@ -149,7 +146,7 @@ export function MarketingHeader({ waitlist = true }: { waitlist?: boolean }) {
             {waitlist && (
               <li>
                 <a
-                  href={DEMO_URL}
+                  href={MARKETING_LINKS.demo}
                   onClick={close}
                   className="block rounded-2xl px-3 py-3 font-medium hover:bg-base-200"
                 >

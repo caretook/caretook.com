@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { DEPLOYED_ENVS } from "../../../../packages/data/src/utils/deployedEnvs";
 import { DEFAULT_ROLE_NAMES, roleNamesFor } from "../../../../packages/data/src/db/roles/rolesSql";
 import { DEV_SEED_PASSWORD as SEED_DEFAULT } from "../../../../packages/data/src/db/seeds/guard";
+import { MARKETING_LINKS } from "../routes/marketing/site/pages";
 import {
   checkDeployEnv,
   DEPLOY_ENV_VARIABLES,
@@ -339,6 +340,10 @@ describe("the demo target", () => {
   it("is a deploy target, and the targets are the data package's deployed environments", () => {
     expect(isDeployTarget("demo")).toBe(true);
     expect([...DEPLOY_TARGETS]).toEqual([...DEPLOYED_ENVS]);
+  });
+
+  it("is where caretook.com's View a demo link goes", () => {
+    expect(MARKETING_LINKS.demo).toBe(`https://${TARGET_HOSTS.demo}`);
   });
 
   it("passes with APP_ENV=demo on demo.caretook.com and an empty allowlist", () => {
