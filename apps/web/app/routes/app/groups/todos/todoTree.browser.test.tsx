@@ -161,6 +161,9 @@ describe("the Todos tab's trees", () => {
     const top = rowOf(PARENT)?.closest("li");
     expect(top?.closest(OPEN_SECTIONS)).not.toBeNull();
     expect(top?.hasAttribute("data-ticked-out")).toBe(true);
+    // Its whole height, read before the fold caps it, is where the fold starts.
+    expect(document.querySelector("[data-todos-leaving]")).toBeNull();
+    expect(parseFloat(top?.style.getPropertyValue("--leave-from") ?? "")).toBe(top?.offsetHeight);
     // The steps wait their turn, top first: the parent at once, then each step later.
     const delays = [...(top?.querySelectorAll<HTMLElement>("[data-tick-box]") ?? [])].map(
       (box) => parseFloat(box.style.getPropertyValue("--tick-delay")) || 0,

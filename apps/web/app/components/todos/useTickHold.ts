@@ -69,13 +69,15 @@ export const allDone = (node: TodoTreeNode<LocalTodo>): boolean =>
   (node.context || !!node.todo.doneAt) && node.children.every(allDone);
 
 /**
- * Each folding row's own height (`--leave-from`) as its list starts leaving:
+ * Each folding row's own height (`--leave-from`), read while it's held and
+ * before its list starts leaving (the fold's own `max-height` would cap it):
  * CSS can't fold from `auto`. `list` holds the rows (`data-ticked-out`).
  */
 export function useFoldFrom(list: RefObject<HTMLElement | null>, leaving: boolean) {
+  // Every commit, as the held rows change; a few rows at most.
   useLayoutEffect(() => {
-    if (!leaving) return;
+    if (leaving) return;
     for (const row of list.current?.querySelectorAll<HTMLElement>("[data-ticked-out]") ?? [])
       row.style.setProperty("--leave-from", `${row.offsetHeight}px`);
-  }, [list, leaving]);
+  });
 }
