@@ -359,7 +359,7 @@ describe("resetStaging", () => {
       await db.insert(sessionSchema).values({
         userId: user!.id,
         token: randomUUID(),
-        expiresAt: new Date(Date.now() + 86_400_000),
+        expiresAt: new Date("2999-01-01T00:00:00Z"),
       });
       return user!;
     };
