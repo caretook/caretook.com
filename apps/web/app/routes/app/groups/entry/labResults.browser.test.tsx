@@ -81,7 +81,7 @@ test("a draft: past days only, all day, no repeat, end or place, nothing written
 });
 
 test("a viewer reads the text and gets no controls", async () => {
-  const lab = fx.note({ kind: "labResults", text: "Iron is a little low", occurredAt: hoursAgo(4) });
+  const lab = fx.labResults({ text: "Iron is a little low", occurredAt: hoursAgo(4) });
   const device = await renderWithDevice({
     route: ROUTE,
     url: entryUrl(lab.id),
