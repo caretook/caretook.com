@@ -198,7 +198,7 @@ export function FormTabs({
               aria-controls={panelId(tab.id)}
               tabIndex={isCurrent ? 0 : -1}
               aria-label={tabName(parts)}
-              className={tabClass(isCurrent)}
+              className={tabClass(isCurrent, accent)}
               onClick={() => setSelectedId(tab.id)}
               onKeyDown={onKeyDown}
             >

@@ -82,7 +82,7 @@ export function TabNav({
           prefetch="render"
           aria-current={index === current ? "page" : undefined}
           aria-label={tabName(tab)}
-          className={tabClass(index === current)}
+          className={tabClass(index === current, accent)}
         >
           <TabContent
             label={tab.label}

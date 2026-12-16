@@ -3,6 +3,7 @@ import type { CSSProperties, KeyboardEvent, ReactNode, RefObject } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import { HIT_AREA } from "~/components/ui/styles";
+import { TAB_UNDERLINE, useTabSlide } from "~/components/ui/tabLook";
 import { Button } from "~/components/ui/plain";
 
 import { FRAME_WORDS } from "../layout/frameWords";
@@ -214,6 +215,8 @@ function Switches({
   look: Look;
 }) {
   const row = useRowInSight<HTMLDivElement>(shown);
+  // The app's tabs' slide: the underline moves from the switch that was pressed.
+  useTabSlide(row, shown, `tour:${controls}`);
 
   const onKeyDown = (event: KeyboardEvent, index: number) => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
@@ -237,6 +240,13 @@ function Switches({
           className={`${SWITCH} ${look.switch}`}
         >
           {view.label}
+          {i === shown && (
+            <span
+              aria-hidden="true"
+              data-tab-pill
+              className={`${TAB_UNDERLINE} bg-primary ${look.underline}`}
+            />
+          )}
         </button>
       ))}
     </div>
@@ -298,7 +308,7 @@ const LEAD =
 
 const SWITCHES = "row-start-4 flex items-stretch border-b border-(--line)";
 const SWITCH =
-  "relative min-h-11 cursor-pointer py-[0.65rem] font-[550] whitespace-nowrap text-base-content/75 hover:text-primary-ink focus-visible:-outline-offset-2 aria-pressed:text-primary-ink aria-pressed:after:absolute aria-pressed:after:inset-x-0 aria-pressed:after:h-[3px] aria-pressed:after:rounded-sm aria-pressed:after:bg-primary aria-pressed:after:content-['']";
+  "relative min-h-11 cursor-pointer py-[0.65rem] font-[550] whitespace-nowrap text-base-content/75 hover:text-primary-ink focus-visible:-outline-offset-2 aria-pressed:text-primary-ink motion-safe:transition-colors motion-safe:duration-(--motion-fast) motion-safe:ease-(--motion-ease)";
 
 const TRACK =
   "flex min-w-0 snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] motion-safe:scroll-smooth min-[901px]:rounded-[2rem]";
@@ -325,6 +335,7 @@ type Look = Record<
   | "heading"
   | "switches"
   | "switch"
+  | "underline"
   | "description"
   | "pictures"
   | "panel"
@@ -343,7 +354,8 @@ const LOOKS = {
     switches:
       "justify-between max-[901px]:mt-[0.4rem] max-[901px]:gap-1 max-[370px]:gap-[0.1rem] min-[901px]:mt-4 min-[901px]:gap-[clamp(0.7rem,1.9vw,1.8rem)]",
     switch:
-      "aria-pressed:after:-bottom-px max-[901px]:text-[clamp(0.78rem,3.75vw,1.03rem)] max-[901px]:tracking-[-0.025em] max-[370px]:tracking-[-0.035em] min-[901px]:min-h-12 min-[901px]:px-[0.1rem] min-[901px]:text-[clamp(0.94rem,1.5vw,1.1rem)]",
+      "max-[901px]:text-[clamp(0.78rem,3.75vw,1.03rem)] max-[901px]:tracking-[-0.025em] max-[370px]:tracking-[-0.035em] min-[901px]:min-h-12 min-[901px]:px-[0.1rem] min-[901px]:text-[clamp(0.94rem,1.5vw,1.1rem)]",
+    underline: "-bottom-px",
     description:
       "max-w-[32ch] self-center text-[clamp(1.25rem,1.8vw,1.6rem)] leading-normal tracking-[-0.025em] text-pretty",
     pictures: "",
@@ -359,7 +371,8 @@ const LOOKS = {
     switches:
       "gap-4 max-[901px]:mt-3 max-[901px]:overflow-x-auto max-[901px]:[scrollbar-width:none] min-[901px]:mt-[1.3rem] min-[901px]:flex-wrap",
     switch:
-      "max-[901px]:text-[0.93rem] max-[901px]:tracking-[-0.025em] max-[901px]:aria-pressed:after:bottom-0 min-[901px]:px-[0.1rem] min-[901px]:text-[0.98rem] min-[901px]:aria-pressed:after:-bottom-px",
+      "max-[901px]:text-[0.93rem] max-[901px]:tracking-[-0.025em] min-[901px]:px-[0.1rem] min-[901px]:text-[0.98rem]",
+    underline: "max-[901px]:bottom-0 min-[901px]:-bottom-px",
     description: "mt-[1.7rem] text-[1.06rem]/[1.6] text-base-content/82",
     pictures: "min-[901px]:self-center",
     panel: "max-[901px]:gap-4 max-[901px]:pt-[1.1rem] min-[901px]:grid min-[901px]:content-center",
