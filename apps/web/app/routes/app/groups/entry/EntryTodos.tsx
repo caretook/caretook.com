@@ -126,7 +126,7 @@ export function EntryTodos({ entryId, kind }: { entryId: string; kind: "note" | 
   };
   const unlink = async (todoId: string) => report(await unlinkTodo(getSync(), entryId, todoId));
   const tick = (todo: LocalTodo, isDone: boolean) =>
-    tickHold.hold(todo.id, isDone, () => (isDone ? complete(todo) : reopen(todo)));
+    tickHold.hold(todo, isDone, () => (isDone ? complete(todo) : reopen(todo)));
 
   const row = (todo: LocalTodo) => (
     <EntryTodoRow

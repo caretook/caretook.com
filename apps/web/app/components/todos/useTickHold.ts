@@ -14,8 +14,9 @@ const NONE: ReadonlySet<string> = new Set();
  * each ticked todo shown done (`asTicked`) where it was, so its tick draws in
  * and runs down its steps; then `leaving` (`LEAVE_MS`) while it folds away
  * (`data-todos-leaving` on the list, `data-ticked-out` on what folds; app.css);
- * then `live`. `hold` runs the tick's write; an untick holds nothing. A tick
- * that fails is never shown done.
+ * then `live`. `hold` runs the tick's write; an untick holds nothing, and once
+ * it lands its todo and its parent (a done parent reopens with a step) are no
+ * longer shown done. A tick that fails is never shown done.
  */
 export function useTickHold<T>(groupId: string, live: T) {
   const { held, leaving, holdFor } = useHold(groupId, live, { holdMs: TICK_HOLD_MS, leaveMs: LEAVE_MS });
@@ -23,10 +24,16 @@ export function useTickHold<T>(groupId: string, live: T) {
   if (!held && ticked.size) setTicked(NONE);
 
   const hold = useCallback(
-    (todoId: string, done: boolean, write: () => Promise<boolean>) =>
+    (todo: Pick<LocalTodo, "id" | "parentId">, done: boolean, write: () => Promise<boolean>) =>
       void holdFor(
         async () => {
-          if ((await write()) && done) setTicked((now) => new Set(now).add(todoId));
+          if (!(await write())) return;
+          setTicked((now) => {
+            const next = new Set(now);
+            if (done) next.add(todo.id);
+            else [todo.id, todo.parentId].forEach((id) => id && next.delete(id));
+            return next;
+          });
         },
         { keep: done },
       ),
@@ -53,9 +60,13 @@ export const withTicked = <N extends TodoTreeNode<LocalTodo>>(node: N, ticked: R
     ? treeAsTicked(node)
     : { ...node, children: node.children.map((child) => withTicked(child, ticked)) };
 
-/** Whether a tick here did any todo in the tree: the tree leaves the list. */
+/** Whether a tick here did any todo in the tree (it shows done with `withTicked`). */
 export const hasTicked = (node: TodoTreeNode<LocalTodo>, ticked: ReadonlySet<string>): boolean =>
   ticked.has(node.todo.id) || node.children.some((child) => hasTicked(child, ticked));
+
+/** Whether a held tree (`withTicked`) has nothing open left but its context rows: the whole tree leaves the list. */
+export const allDone = (node: TodoTreeNode<LocalTodo>): boolean =>
+  (node.context || !!node.todo.doneAt) && node.children.every(allDone);
 
 /**
  * Each folding row's own height (`--leave-from`) as its list starts leaving:

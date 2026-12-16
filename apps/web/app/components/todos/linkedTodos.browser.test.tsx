@@ -98,6 +98,25 @@ describe("LinkedTodos", () => {
     expect(row?.done_at).toBeNull();
   });
 
+  test("a tick holds the row, done, marked to fold; unticked in the hold, it shows open again and stays (B-2427)", async () => {
+    await open(`providers/${LARK.id}`);
+    await expect.element(region()).toBeInTheDocument();
+    const rowOf = () => document.querySelector(`[data-linked-todos] [data-todo="${linked(1, {}).id}"]`);
+
+    await userEvent.click(page.getByRole("checkbox", { name: "Mark “Ask about the stress test” done" }));
+    const reopen = page.getByRole("checkbox", { name: "Reopen “Ask about the stress test”" });
+    await expect.element(reopen).toBeChecked();
+    await expect.poll(() => rowOf()?.hasAttribute("data-ticked-out")).toBe(true);
+
+    await userEvent.click(reopen);
+    await expect
+      .element(page.getByRole("checkbox", { name: "Mark “Ask about the stress test” done" }))
+      .not.toBeChecked();
+    await expect.poll(() => rowOf()?.hasAttribute("data-ticked-out")).toBe(false);
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    expect(titles()).toEqual(["Call Dr. Lark's office", "Ask about the stress test"]);
+  });
+
   test("a writer's quick add adds a todo linked here, and a row's adds a linked subtask; both list here", async () => {
     const device = await open(`providers/${OTHER.id}`);
     const field = region().getByRole("textbox", { name: "New todo" });

@@ -65,7 +65,7 @@ export function LinkedTodos({
   if (!shown && !writer) return null;
 
   const tick = (todo: LocalTodo, done: boolean) =>
-    tickHold.hold(todo.id, done, () => (done ? complete(todo) : reopen(todo)));
+    tickHold.hold(todo, done, () => (done ? complete(todo) : reopen(todo)));
   const list = (
     <>
       {todos.length > 0 && (

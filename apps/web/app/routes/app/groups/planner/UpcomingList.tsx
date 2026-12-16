@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 import type { TimelineEntry } from "~/lib/core/rpc";
 import type { CardActions } from "./UpcomingCardItem";
 import type { UpcomingListData } from "./useUpcomingData";
+import type { LocalTodo } from "~/lib/todos/todos.sync";
+import type { TodoTreeNode } from "~/lib/todos/todoTreeView";
 
 import { planner } from "@caretook/data/i18n";
 import { useLayoutEffect, useMemo, useRef } from "react";
@@ -14,7 +16,15 @@ import {
   useRemindMe,
   useSeriesScope,
 } from "~/components/entry";
-import { hasTicked, TodoTree, useFoldFrom, useTickHold, useTodoTick, withTicked } from "~/components/todos";
+import {
+  allDone,
+  hasTicked,
+  TodoTree,
+  useFoldFrom,
+  useTickHold,
+  useTodoTick,
+  withTicked,
+} from "~/components/todos";
 import { EmptyState, Message, TITLE_SECTION } from "~/components/ui";
 import { useVisitPrep } from "~/components/visitPrep";
 import { useText } from "~/lib/i18n/useText";
@@ -96,6 +106,9 @@ export function UpcomingList({
         : tickHold.shown,
     [tickHold.shown, ticked],
   );
+  // A tree leaves only once a tick here left nothing in it open (a step's tick under an open parent stays).
+  const leaves = (tree: TodoTreeNode<LocalTodo>) =>
+    ticked.size > 0 && hasTicked(tree, ticked) && allDone(tree);
   const listRef = useRef<HTMLElement>(null);
   useFoldFrom(listRef, tickHold.leaving);
   const removal = useEntryRemoval();
@@ -182,7 +195,7 @@ export function UpcomingList({
           data-day={section.key}
           // A day of only what's leaving folds with it.
           data-ticked-out={
-            ticked.size && section.items.every((item) => isPlannerTree(item) && hasTicked(item.tree, ticked))
+            ticked.size && section.items.every((item) => isPlannerTree(item) && leaves(item.tree))
               ? ""
               : undefined
           }
@@ -201,7 +214,7 @@ export function UpcomingList({
                   key={entry.key}
                   className="px-3"
                   data-planner-tree={entry.key}
-                  data-ticked-out={ticked.size && hasTicked(entry.tree, ticked) ? "" : undefined}
+                  data-ticked-out={leaves(entry.tree) ? "" : undefined}
                 >
                   <TodoTree
                     trees={[entry.tree]}
@@ -212,7 +225,7 @@ export function UpcomingList({
                     now={data.now.getTime()}
                     timeZone={data.todoZone ?? "UTC"}
                     onTick={(todo, done) =>
-                      tickHold.hold(todo.id, done, () => (done ? tick.complete(todo) : tick.reopen(todo)))
+                      tickHold.hold(todo, done, () => (done ? tick.complete(todo) : tick.reopen(todo)))
                     }
                     busy={tick.busy}
                     tagsOf={(id) => data.tagsOf("todo", id)}
