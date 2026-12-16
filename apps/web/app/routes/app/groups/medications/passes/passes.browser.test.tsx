@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { fixClock, found } from "../../../../../../test/found";
 import { renderWithDevice } from "../../../../../../test/device";
-import { fx, medicationPass, TEST_TIME_ZONE } from "../../../../../../test/fixtures";
+import { fx, medicationPass, recipientHome, TEST_TIME_ZONE } from "../../../../../../test/fixtures";
 import { pickTime } from "../../../../../../test/timeSelect";
 import { requiredLabels } from "../../../../../../test/required";
 import { currentHourTime } from "~/lib/core/timeOfDay";
@@ -172,7 +172,9 @@ describe("the tab", () => {
 
 describe("the tab's description", () => {
   test("says what med times are and, on a device elsewhere, whose time, by the recipient's place (B-2498)", async () => {
-    await open({ extra: [fx.recipient({ timeZone: "Asia/Tokyo", place: "Ashford, Kanto" })] });
+    await open({
+      extra: [fx.recipient({ timeZone: "Asia/Tokyo" }), recipientHome({ city: "Ashford", state: "Kanto" })],
+    });
     await expect
       .poll(description)
       .toBe("When groups of medications are given. Times are in Ashford, Kanto time.");

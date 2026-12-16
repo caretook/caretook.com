@@ -133,25 +133,6 @@ describe("the recipient's daily routine", () => {
   });
 });
 
-describe("the recipient's place", () => {
-  it("is saved trimmed, kept when left out, cleared by blank text, and refused over 80 characters", async () => {
-    const s = await setup();
-    const saved = ok(
-      await careRecipientService.updateProfile(s.caretaker.ctx, s.groupId, { place: "  Springfield, OR " }),
-    );
-    expect(saved.place).toBe("Springfield, OR");
-    expect(ok(await careRecipientService.updateProfile(s.owner.ctx, s.groupId, { notes: "x" })).place).toBe(
-      "Springfield, OR",
-    );
-
-    expect(
-      codeOf(await careRecipientService.updateProfile(s.owner.ctx, s.groupId, { place: "x".repeat(81) })),
-    ).toBe("careRecipientService:invalid");
-    const cleared = ok(await careRecipientService.updateProfile(s.owner.ctx, s.groupId, { place: "  " }));
-    expect(cleared.place).toBeNull();
-  });
-});
-
 describe("the recipient's details", () => {
   it("are read and written by owners, admins and caretakers, and not viewers", async () => {
     const s = await setup();

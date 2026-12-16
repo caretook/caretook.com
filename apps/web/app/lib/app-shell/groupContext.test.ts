@@ -11,7 +11,6 @@ const row = (patch: Partial<GroupRow> = {}): GroupRow => ({
   recipient_name: "Edith",
   recipient_preferred_name: "Grandma Edie",
   recipient_time_zone: "America/Los_Angeles",
-  recipient_place: null,
   recipient_home_id: null,
   recipient_city: null,
   recipient_state: null,
@@ -49,26 +48,12 @@ describe("toGroupContext", () => {
     expect(none.displayName).toBe("Edie's Family");
   });
 
-  const recipientOf = (patch: Partial<GroupRow>) => toGroupContext(row(patch), "u1").recipient;
-
-  it("places the recipient at their home's City, State over the older place", () => {
+  it("places the recipient at their home's City, State", () => {
     const home = { recipient_home_id: "h1", recipient_city: "Springfield", recipient_state: "OR" };
-    expect(recipientOf({ ...home, recipient_place: "Shelbyville" })).toMatchObject({
+    expect(toGroupContext(row(home), "u1").recipient).toMatchObject({
       home: { city: "Springfield", state: "OR" },
       place: "Springfield, OR",
     });
-  });
-
-  it("falls back to the older place with no home, or one with both blank", () => {
-    const recipient_place = " Shelbyville, OR ";
-    expect(recipientOf({ recipient_place })).toMatchObject({ home: null, place: "Shelbyville, OR" });
-    expect(
-      recipientOf({ recipient_place, recipient_home_id: "h1", recipient_city: null, recipient_state: "" }),
-    ).toMatchObject({ home: { city: null, state: "" }, place: "Shelbyville, OR" });
-  });
-
-  it("has no place when the older one is only spaces", () => {
-    expect(recipientOf({ recipient_place: "   " })?.place).toBeNull();
   });
 
   it("lets owners, admins and caretakers write, and nobody else", () => {
