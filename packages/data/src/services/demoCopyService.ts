@@ -10,7 +10,7 @@ import { careGroupMemberSchema } from "../db/schema";
 import { deleteOrder, references } from "../db/deleteOrder";
 import { BASICS_GROUP_ID, DEV_GROUP_ID } from "../db/seeds/templateGroupIds";
 import { newError } from "../errors";
-import { DEMO_COPY_REGISTRY } from "./demoCopyRegistry";
+import { DEMO_COPY_REGISTRY, UUID_PATTERN } from "./demoCopyRegistry";
 
 // Copies the two template groups for one person: every row of every table
 // with a `group_id` column that the registry copies or derives, under fresh
@@ -23,7 +23,7 @@ import { DEMO_COPY_REGISTRY } from "./demoCopyRegistry";
 /** The template groups, in the order `copyFor` returns their copies. */
 export const TEMPLATE_GROUP_IDS = { bells: DEV_GROUP_ID, basics: BASICS_GROUP_ID } as const;
 
-const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+const UUID = new RegExp(UUID_PATTERN, "gi");
 
 const CARETAKER: GroupRoleName = "caretaker";
 const audits = { createdBy: SYSTEM_USER.id, updatedBy: SYSTEM_USER.id };
