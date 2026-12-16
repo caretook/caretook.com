@@ -61,6 +61,7 @@ const ENTRY_TITLES: Record<string, string> = {
   dose: "Dose",
   medicationChange: "Medication change",
   conditionChange: "Condition change",
+  nutrition: "Nutrition",
 };
 
 type Found = { title: string; createdBy: string | null; url: string };
