@@ -1,9 +1,16 @@
 import type { FieldIssue } from "../../../../lib/core/api";
-import type { UnitChoices, VitalFieldSpec } from "@caretook/data/schema";
+import type { Measure, UnitChoices, VitalFieldSpec } from "@caretook/data/schema";
 import type { Words } from "@caretook/data/i18n";
 
 import { timelineForms } from "@caretook/data/i18n";
-import { BP_ORDER_MESSAGE, fieldRange, fieldUnitLabel } from "@caretook/data/schema";
+import {
+  BP_ORDER_MESSAGE,
+  fieldRange,
+  fieldUnitLabel,
+  measureToDisplay,
+  measureUnitLabel,
+  NUTRITION_LIMITS,
+} from "@caretook/data/schema";
 import { formatNumber } from "../../../../lib/core/format";
 import { activeWords } from "../../../../lib/i18n/useWords";
 
@@ -16,6 +23,7 @@ const FRIENDLY = {
   "details.name": "issues.symptomName",
   details: "issues.symptomName",
   occurredAt: "issues.occurredAt",
+  "details.portion": "issues.portion",
 } as const;
 
 /** The message for the first issue on any of `paths`, friendly where we have words for it, said in `words`. */
@@ -62,4 +70,27 @@ export const vitalFieldIssue = (
   if (field.optional)
     return t(field.integer ? "issues.enter.optionalWhole" : "issues.enter.optionalNumber", { range });
   return t(field.integer ? "issues.enter.whole" : "issues.enter.number", { range });
+};
+
+/**
+ * The message for a nutrition amount (a drink's volume, a food's energy):
+ * an issue on its field, in words that name the range in the user's unit.
+ */
+export const amountIssue = (
+  issues: FieldIssue[],
+  measure: Extract<Measure, keyof typeof NUTRITION_LIMITS>,
+  units: UnitChoices,
+  words: Words = activeWords(),
+) => {
+  if (!issues.some((i) => i.path === `details.${measure}`)) return undefined;
+  const t = words.of(timelineForms);
+  const { min, max } = NUTRITION_LIMITS[measure];
+  const shown = (n: number) => formatNumber(measureToDisplay(measure, n, units), 3, words.language);
+  const range = t("issues.range.unit", {
+    min: shown(min),
+    max: shown(max),
+    unit: measureUnitLabel(measure, units),
+  });
+  // A food's energy may be left blank; a drink's amount may not.
+  return t(measure === "energy" ? "issues.enter.optionalNumber" : "issues.enter.number", { range });
 };
