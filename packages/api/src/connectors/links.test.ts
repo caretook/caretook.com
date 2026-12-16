@@ -20,6 +20,7 @@ describe("connector links", () => {
   it("are the app's paths for entries, pass rounds and todos", () => {
     expect(entryPath(GROUP, { id: ID, kind: "note" })).toBe(appUrls.entry(GROUP, ID));
     expect(entryPath(GROUP, { id: ID, kind: "event" })).toBe(appUrls.entry(GROUP, ID));
+    expect(entryPath(GROUP, { id: ID, kind: "labResults" })).toBe(appUrls.entry(GROUP, ID));
     for (const kind of ["vital", "symptom", "dose"])
       expect(entryPath(GROUP, { id: ID, kind })).toBe(appUrls.editSheet(GROUP, ID));
     expect(passLogPath(GROUP, ID)).toBe(appUrls.passSheet(GROUP, ID));

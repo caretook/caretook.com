@@ -13,7 +13,7 @@ const input = z.object({
 });
 
 /**
- * The care group's providers. A clinician's, practice's or pharmacy's phone
+ * The care group's providers. A clinician's, practice's, pharmacy's or lab's phone
  * numbers and address come with them (a business directory); an "other"
  * contact (an aide, a neighbor) can be a private person, so only their name,
  * role and status do. Emails are never returned.
@@ -21,7 +21,7 @@ const input = z.object({
 export const listProviders = defineTool({
   name: "list_providers",
   title: "List providers",
-  description: `The care group's providers: clinicians (with specialty and practice), practices, pharmacies and other contacts, the primary ones first. Clinicians', practices' and pharmacies' phone numbers and addresses are included; other contacts show name and role only. Each has its tags. Current by default. At most ${LIST_PAGE_MAX} a page; pass nextCursor back for more.`,
+  description: `The care group's providers: clinicians (with specialty and practice), practices, pharmacies, labs (a lab that does tests) and other contacts, the primary ones first. Clinicians', practices', pharmacies' and labs' phone numbers and addresses are included; other contacts show name and role only. Each has its tags. Current by default. At most ${LIST_PAGE_MAX} a page; pass nextCursor back for more.`,
   scope: "read",
   input,
   annotations: READ_ANNOTATIONS,

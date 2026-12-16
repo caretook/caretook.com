@@ -62,7 +62,7 @@ export const removeCondition = defineTool({
 export const setConditionProviders = defineTool({
   name: "set_condition_providers",
   title: "Set a condition's providers",
-  description: `Set which providers manage a condition: the whole list, at most ${PROVIDERS_MAX}, each a provider's id from list_providers. Providers left out are taken off; an empty list clears them. Read the current ones from recipient_profile first and keep those the member wants. Use a condition's id from recipient_profile. Ask the member before calling.`,
+  description: `Set which providers manage a condition: the whole list, at most ${PROVIDERS_MAX}, each a provider's id from list_providers (a lab can't manage it). Providers left out are taken off; an empty list clears them. Read the current ones from recipient_profile first and keep those the member wants. Use a condition's id from recipient_profile. Ask the member before calling.`,
   scope: "readWrite",
   input: z.object({
     conditionId: conditionIdInput,
