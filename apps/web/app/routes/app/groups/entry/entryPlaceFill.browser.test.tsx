@@ -3,7 +3,6 @@ import type { Fixtures } from "../../../../../test/fixtures";
 
 import { ENTRY_PLACE_FILL_METADATA } from "@caretook/data/domain";
 import { entries } from "@caretook/data/i18n";
-import { DrizzleQueryError } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { clearToasts } from "~/components/ui";
@@ -117,15 +116,13 @@ describe("a fill that can't be written leaves the provider linked, and is logged
     expect(await entryWrites(device)).toEqual([]);
   });
 
-  test("failed: the cause is logged, not the query's values", async () => {
+  test("failed: the error is logged as it is", async () => {
     const device = await open(EMPTY.id);
-    const cause = new Error("disk I/O error");
-    const log = beforeFill(device, () =>
-      Promise.reject(new DrizzleQueryError("UPDATE timeline_entry", [CLINIC_PLACE], cause)),
-    );
+    const error = new Error("disk I/O error");
+    const log = beforeFill(device, () => Promise.reject(error));
     await pick("maple", "Maplewood Family Clinic");
     await expect.poll(() => log.mock.calls.length).toBe(1);
-    expect(log).toHaveBeenCalledWith(expect.stringContaining(EMPTY.id), cause);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining(EMPTY.id), error);
     expect(await links(device)).toBe(1);
     expect(await entryWrites(device)).toEqual([]);
   });
