@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { DEPLOYED_ENVS } from "../../../../packages/data/src/utils/deployedEnvs";
+import { DEFAULT_ROLE_NAMES, roleNamesFor } from "../../../../packages/data/src/db/roles/rolesSql";
 import { DEV_SEED_PASSWORD as SEED_DEFAULT } from "../../../../packages/data/src/db/seeds/guard";
+import { MARKETING_LINKS } from "../routes/marketing/site/pages";
 import {
   checkDeployEnv,
   DEPLOY_ENV_VARIABLES,
@@ -10,6 +12,7 @@ import {
   DEV_SEED_PASSWORD,
   formatDeployEnvProblems,
   isDeployTarget,
+  migrationsRoleFor,
   resetDeployEnvCheck,
   serverDeployEnvProblems,
   TARGET_HOSTS,
@@ -26,9 +29,8 @@ const base = (target: DeployTarget) => {
     APP_URL: origin,
     BETTER_AUTH_URL: origin,
     BETTER_AUTH_SECRET: SECRET,
-    DATABASE_URL: "postgresql://caretook_app:pw@ep-fictional-123-pooler.us-east-2.aws.neon.tech/caretook",
-    MIGRATIONS_DATABASE_URL:
-      "postgresql://caretook_migrations:pw@ep-fictional-123.us-east-2.aws.neon.tech/caretook",
+    DATABASE_URL: `postgresql://${roleNamesFor(target).app}:pw@ep-fictional-123-pooler.us-east-2.aws.neon.tech/caretook`,
+    MIGRATIONS_DATABASE_URL: `postgresql://${migrationsRoleFor(target)}:pw@ep-fictional-123.us-east-2.aws.neon.tech/caretook`,
     POWERSYNC_URL: "https://fictional.powersync.journeyapps.com",
     VITE_POWERSYNC_URL: "https://fictional.powersync.journeyapps.com",
     MAIL_SENDER: "resend",
@@ -269,9 +271,8 @@ describe("checkDeployEnv", () => {
       expect(variables(target, { DATABASE_URL: "mysql://x@y-pooler.z/db" })).toEqual(["DATABASE_URL"]);
     });
 
-    it.each(TARGETS)("isn't the migrations role (%s)", (target) => {
-      const asMigrations =
-        "postgresql://caretook_migrations:pw@ep-fictional-123-pooler.us-east-2.aws.neon.tech/caretook";
+    it.each(DEPLOY_TARGETS)("isn't the migrations role (%s)", (target) => {
+      const asMigrations = `postgresql://${migrationsRoleFor(target)}:pw@ep-fictional-123-pooler.us-east-2.aws.neon.tech/caretook`;
       expect(variables(target, { DATABASE_URL: asMigrations })).toEqual(["DATABASE_URL"]);
       // Without MIGRATIONS_DATABASE_URL (the server's env), the role's name still gives it away.
       expect(variables(target, { DATABASE_URL: asMigrations, MIGRATIONS_DATABASE_URL: undefined })).toEqual([
@@ -312,6 +313,26 @@ describe("checkDeployEnv", () => {
   });
 });
 
+describe("role names per environment", () => {
+  it("gives the demo its own three roles and staging, production and local today's", () => {
+    const demoNames = roleNamesFor("demo");
+    for (const role of ["migrations", "app", "replication"] as const) {
+      expect(demoNames[role]).not.toBe(roleNamesFor("staging")[role]);
+      expect(demoNames[role]).toMatch(/^caretook_demo_/);
+    }
+    expect(demoNames.publication).toBe(DEFAULT_ROLE_NAMES.publication);
+    for (const env of ["staging", "production", undefined, ""])
+      expect(roleNamesFor(env)).toEqual(DEFAULT_ROLE_NAMES);
+  });
+
+  it.each(DEPLOY_TARGETS)(
+    "names the deploy check's migrations role as the data package does (%s)",
+    (target) => {
+      expect(migrationsRoleFor(target)).toBe(roleNamesFor(target).migrations);
+    },
+  );
+});
+
 describe("the demo target", () => {
   const demoVariables = (changes: Record<string, string | undefined>) =>
     checkDeployEnv("demo", { ...demo, ...changes }).map((p) => p.variable);
@@ -319,6 +340,10 @@ describe("the demo target", () => {
   it("is a deploy target, and the targets are the data package's deployed environments", () => {
     expect(isDeployTarget("demo")).toBe(true);
     expect([...DEPLOY_TARGETS]).toEqual([...DEPLOYED_ENVS]);
+  });
+
+  it("is where caretook.com's View a demo link goes", () => {
+    expect(MARKETING_LINKS.demo).toBe(`https://${TARGET_HOSTS.demo}`);
   });
 
   it("passes with APP_ENV=demo on demo.caretook.com and an empty allowlist", () => {

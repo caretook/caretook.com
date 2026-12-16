@@ -73,7 +73,7 @@ export default {
       earlierMatching:
         "No hay registros que coincidan el {{day}}. Se muestra el {{shown}}, el día anterior más cercano.",
     },
-    origin: { provider: "Profesional de salud", todo: "Tarea" },
+    origin: { provider: "Profesional de salud", todo: "Tarea", timeline: "Cronología" },
     editor: {
       toolbar: "Formato",
       bold: "Negrita",
