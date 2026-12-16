@@ -945,7 +945,7 @@ const careRecipient: UploadEntry = {
     content: Object.keys(NO_KNOWN),
     serverSet: words(
       "group_id name preferred_name time_zone date_of_birth code_status blood_type primary_language pronouns notes " +
-        "routine_meals routine_mobility routine_sleep likes dislikes",
+        "routine_meals routine_mobility routine_sleep likes dislikes place",
     ),
   }),
   handle: async (ctx, op) => {

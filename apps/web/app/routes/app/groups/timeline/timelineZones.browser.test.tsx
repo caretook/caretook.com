@@ -106,3 +106,35 @@ describe("an entry from another zone", () => {
     }
   });
 });
+
+// The recipient's place ("City, State", set on their profile) names their own
+// zone in that line; an entry from any other zone keeps its zone's city.
+describe("the recipient's place", () => {
+  const TOKYO = "Asia/Tokyo";
+  const home = fx.event({
+    title: "Walk by the river",
+    timeZone: TOKYO,
+    occurredAt: at(recipientTime(0, 9, 0)),
+  });
+  const away = fx.event({
+    title: "Call from the airport",
+    timeZone: "Europe/Paris",
+    occurredAt: at(recipientTime(0, 8, 0)),
+  });
+
+  test("names the recipient's zone in the time line; another zone keeps its city", async () => {
+    fixClock(zonedInstant("2027-06-09", "13:00", TEST_TIME_ZONE));
+    await renderWithDevice({
+      route: TIMELINE_ROUTES,
+      url: TIMELINE_URL,
+      role: "caretaker",
+      fixtures: [fx.recipient({ timeZone: TOKYO, place: "Ashford, Kanto" }), home, away],
+    });
+    await waitUntil(
+      () => elsewhereOf("Walk by the river") && elsewhereOf("Call from the airport"),
+      "both rows",
+    );
+    expect(elsewhereOf("Walk by the river")).toMatch(/ in Ashford, Kanto$/);
+    expect(elsewhereOf("Call from the airport")).toMatch(/ in Paris$/);
+  });
+});

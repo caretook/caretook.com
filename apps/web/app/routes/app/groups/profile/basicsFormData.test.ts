@@ -5,6 +5,7 @@ const EMPTY = {
   name: "",
   preferredName: "",
   dateOfBirth: "",
+  place: "",
   codeStatus: "",
   bloodType: "",
   primaryLanguage: "",
@@ -19,6 +20,7 @@ describe("parseBasics", () => {
         name: " Edith Example ",
         preferredName: " Edie ",
         dateOfBirth: "1941-03-09",
+        place: " Springfield, OR ",
         codeStatus: "dnrPolst",
         bloodType: "O-",
         primaryLanguage: " English ",
@@ -31,6 +33,7 @@ describe("parseBasics", () => {
         name: "Edith Example",
         preferredName: "Edie",
         dateOfBirth: "1941-03-09",
+        place: "Springfield, OR",
         codeStatus: "dnrPolst",
         bloodType: "O-",
         primaryLanguage: "English",
@@ -41,12 +44,15 @@ describe("parseBasics", () => {
   });
 
   it("clears every empty optional field", () => {
-    expect(parseBasics({ ...EMPTY, name: "Edith Example", preferredName: "  ", notes: " \n " })).toEqual({
+    expect(
+      parseBasics({ ...EMPTY, name: "Edith Example", preferredName: "  ", place: " ", notes: " \n " }),
+    ).toEqual({
       ok: true,
       data: {
         name: "Edith Example",
         preferredName: null,
         dateOfBirth: null,
+        place: null,
         codeStatus: null,
         bloodType: null,
         primaryLanguage: null,
@@ -88,12 +94,14 @@ describe("parseBasics", () => {
       pronouns: "x".repeat(41),
       primaryLanguage: "x".repeat(61),
       notes: "x".repeat(1001),
+      place: "x".repeat(81),
     });
     expect(!result.ok && result.issues).toEqual([
       { path: "name", message: "Use 120 characters or fewer." },
       { path: "primaryLanguage", message: "Use 60 characters or fewer." },
       { path: "pronouns", message: "Use 40 characters or fewer." },
       { path: "notes", message: "Use 1000 characters or fewer." },
+      { path: "place", message: "Use 80 characters or fewer." },
     ]);
   });
 

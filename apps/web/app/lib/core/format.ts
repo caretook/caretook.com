@@ -78,10 +78,25 @@ export const formatTime = (iso: string, language = activeLanguage()) =>
 export const formatHour = (hour: number, language = activeLanguage()) =>
   dateFormat(language, "hour", { hour: "numeric", timeZone: "UTC" }).format(Date.UTC(2000, 0, 1, hour));
 
-/** The time where the entry was written, when that's a different zone; else null. */
-export const formatTimeInZone = (iso: string, timeZone: string, language = activeLanguage()) => {
+/** Where the care recipient lives: their zone and, when set, the place as people say it ("Springfield, OR"). */
+export type HomePlace = { timeZone: string | null; place: string | null };
+
+/**
+ * The time where the entry was written, when that's a different zone; else
+ * null. In the recipient's own zone it names their place when one is set
+ * ("1:15 PM in Springfield, OR"); otherwise the zone's city ("in Los Angeles").
+ */
+export const formatTimeInZone = (
+  iso: string,
+  timeZone: string,
+  language = activeLanguage(),
+  home?: HomePlace | null,
+) => {
   if (timeZone === localTimeZone()) return null;
-  const place = timeZone.split("/").at(-1)?.replaceAll("_", " ") ?? timeZone;
+  const place =
+    (home?.place && home.timeZone === timeZone ? home.place : null) ??
+    timeZone.split("/").at(-1)?.replaceAll("_", " ") ??
+    timeZone;
   const time = timeFormat(language, timeZone).format(new Date(iso));
   return textOf(common)("time.inPlace", { time, place, lng: language });
 };

@@ -16,6 +16,7 @@ import { QuickTags } from "~/components/tags";
 import { Badge, ViaTag } from "~/components/ui";
 import { formatTime, formatTimeInZone, localTimeZone } from "~/lib/core/format";
 import { useLanguage, useText } from "~/lib/i18n/useText";
+import { useGroupIfAny } from "~/lib/app-shell/group";
 import { cancelledLabel } from "~/lib/appointments/upcomingLabels";
 import { entryLabel, rowDayLabel } from "~/lib/timeline/entryLabels";
 import { entrySince, sinceText } from "~/lib/timeline/entrySince";
@@ -176,8 +177,12 @@ export const TimelineEntryRow = memo(function TimelineEntryRow({
   trailing?: ReactNode;
 } & DataHooks) {
   const language = useLanguage();
+  // The recipient's place names their own zone ("in Springfield, OR").
+  const home = useGroupIfAny()?.recipient;
   // A condition's since is a date, not a moment: no zone note.
-  const otherZone = entrySince(entry) ? null : formatTimeInZone(entry.occurredAt, entry.timeZone, language);
+  const otherZone = entrySince(entry)
+    ? null
+    : formatTimeInZone(entry.occurredAt, entry.timeZone, language, home);
   // Plain icon and author: easy mode, and away from the timeline.
   const plain = easy || elsewhere;
   const full = look === "full";
