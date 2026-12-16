@@ -42,7 +42,7 @@ const KEYS_AS = "member@example.com";
 /** How long one sample file's download may take before it is skipped. */
 const FETCH_MS = 20_000;
 
-type Fetched = Pick<Response, "ok" | "arrayBuffer">;
+type Fetched = Pick<Response, "ok" | "status" | "arrayBuffer">;
 export type SampleDocumentOptions = {
   samples?: readonly SampleFile[];
   fetch?: (url: string) => Promise<Fetched>;
