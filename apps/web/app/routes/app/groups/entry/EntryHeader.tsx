@@ -79,10 +79,11 @@ export function EntryHeader({
         )}
       </div>
       <div className="space-y-1">
-        {/* The tags beside the time, never under it: they take what's left of the line and wrap
-            within it, every row to the right edge, the first on the time's baseline. */}
-        <div className="flex items-baseline gap-x-3">
-          <div data-region="time" className="text-muted shrink-0 text-sm">
+        {/* The tags beside the time: they take what's left of the line and wrap within it, every
+            row to the right edge, the first on the time's baseline; with under 6rem left (a long
+            time on a phone), they drop under it, still to the right. */}
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <div data-region="time" className="text-muted max-w-full text-sm">
             {time}
             {via && (
               <span data-region="via" className="ml-2">
@@ -91,7 +92,7 @@ export function EntryHeader({
             )}
           </div>
           {tags && (
-            <div data-region="tags" className="flex min-w-0 flex-1 justify-end empty:hidden">
+            <div data-region="tags" className="flex min-w-24 flex-1 justify-end empty:hidden">
               {tags}
             </div>
           )}

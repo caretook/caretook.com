@@ -110,6 +110,25 @@ describe("tags on the entry page", () => {
     await userEvent.click(page.getByRole("button", { name: "Done", exact: true }));
   });
 
+  test("on a narrow phone a long time and many tags never push the page sideways: the tags drop under the time", async () => {
+    const LONG = fx.event({
+      title: "Hospital stay",
+      // A range over days, the time line's longest.
+      occurredAt: "2027-03-01T17:00:00.000Z",
+      endsAt: "2027-03-04T23:30:00.000Z",
+      via: "Claude",
+    });
+    await openEntry(
+      "caretaker",
+      [...world(), LONG, recordTag(URGENT.id, LONG.id), recordTag(MOVE.id, LONG.id)],
+      LONG.id,
+    );
+    await page.viewport(320, 700);
+    await expect.poll(chips).toBe("Care home move,Urgent");
+    expect(document.documentElement.scrollWidth).toBe(document.documentElement.clientWidth);
+    await page.viewport(420, 900);
+  });
+
   test("adding a tag in the picker writes the one color no other group tag has", async () => {
     // Nine of the ten palette colors taken, so the pick has one answer.
     const [free, ...taken] = TAG_COLORS;

@@ -14,6 +14,7 @@ import { applyLanguage } from "~/lib/i18n/language";
 import { renderWithDevice } from "../../../../../test/device";
 import { allergy, condition, fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { getByCss } from "../../../../../test/locators";
+import { PROBE } from "../../../../../test/probe";
 
 // The care booklet's page: the checklist and `?pages=`, Print, the front
 // page from the device's copy, and how it prints (only the ticked pages,
@@ -165,6 +166,15 @@ describe("the care booklet", () => {
     await expect.poll(device.location).toBe(`${URL}?pages=`);
     await expect.poll(() => picks().every((p) => p.endsWith("-"))).toBe(true);
     await expect.element(printButton()).toBeDisabled();
+  });
+
+  test("opened first, Back goes to the timeline even after a tick replaced the entry", async () => {
+    const device = await open({ route: [ROUTE, PROBE] });
+    await expect.poll(() => ticked().front).toBe(true);
+    await userEvent.click(page.getByRole("checkbox", { name: /Profile/ }));
+    await expect.poll(device.location).not.toBe(URL);
+    await userEvent.click(page.getByRole("link", { name: "Back", exact: true }));
+    await expect.poll(device.location).toBe(`/app/groups/${TEST_GROUP.id}/timeline`);
   });
 
   test("two unticks before the URL catches up both count", async () => {
