@@ -170,7 +170,7 @@ export type InviteCreateData = {
  * switch doesn't apply to them, and they're refused to a staff account's
  * address (`staffOwner`). The API never sets it.
  */
-export const createEmail = (
+export const createEmail = async (
   ctx: ServiceContext,
   data: InviteCreateData,
   opts: { mail?: InviteMailer; staffInvite?: boolean } = {},
