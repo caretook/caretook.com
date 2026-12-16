@@ -38,7 +38,7 @@ export function PassForm({
   pass?: LocalPass;
   /** What its Next dose at starts from (editing), as of when the sheet opened. */
   anchors?: IntervalAnchors | null;
-  /** "Times are Los Angeles time", when the device is in another zone. */
+  /** "Times are in Los Angeles time", when the device is in another zone. */
   zoneNote: string | null;
   onDone: () => void;
   onCancel: () => void;

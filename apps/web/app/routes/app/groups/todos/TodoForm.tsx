@@ -88,7 +88,7 @@ export function TodoForm({
   prefill?: TodoFormPrefill;
   /** What the link pickers offer. */
   links: LinkChoices;
-  /** "Times are Los Angeles time", when the device is elsewhere. */
+  /** "Times are in Los Angeles time", when the device is elsewhere. */
   zoneNote: string | null;
   /** False for a subtask or a todo with subtasks: no Repeat. */
   repeatable?: boolean;

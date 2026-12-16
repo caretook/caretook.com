@@ -74,7 +74,7 @@ export function byRound<Row extends { pass: LocalPass }>(
   ).flatMap(({ id }) => byId.get(id) ?? []);
 }
 
-/** "Times are Los Angeles time", when this device is in another zone than the recipient (the tab and its sheets say it). */
+/** "Times are in Los Angeles time" (or the recipient's place), when this device is in another zone than the recipient (the tab and its sheets say it). */
 export function usePassZoneNote() {
   const group = useGroup();
   const words = useWords();
@@ -82,6 +82,7 @@ export function usePassZoneNote() {
     group.recipient?.timeZone ?? null,
     Intl.DateTimeFormat().resolvedOptions().timeZone,
     words,
+    group.recipient,
   );
 }
 

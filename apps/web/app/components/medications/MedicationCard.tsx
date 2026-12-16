@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { MedicationType } from "@caretook/data/schema";
 
 import { Link } from "react-router";
 import { medications } from "@caretook/data/i18n";
@@ -7,7 +8,9 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { useText } from "~/lib/i18n/useText";
 import { useMedicationLinkState } from "~/lib/medications/medicationOrigin";
 import { medicationTitle } from "@caretook/data/schema";
+import { ActionsColumn } from "./ActionsColumn";
 import { MedicationIcon } from "./MedicationIcon";
+import { MedicationTypePill, medicationTypeFill } from "./MedicationTypePill";
 
 type DataHooks = { [attr: `data-${string}`]: string | undefined };
 
@@ -23,8 +26,10 @@ const OPENS =
  * list, Schedule, a provider's page, search): its icon (`MedicationIcon`),
  * `label` as a quiet line above the name ("Prescribes"), its name and
  * strength (`title` in its place: search's marked name), `badge` at the
- * name's right edge (a state or a type), `children` as the quiet lines under
- * it, `actions` (Given, Log, a menu) and `trailing` (a link's Remove) above
+ * name's right edge (a search result's Stopped), `type` coloring the icon,
+ * with its sub-pill on the icon's bottom right (the list's; B-2502), `children` as the quiet lines under
+ * it, `actions` (Given, Log, a menu) with `status` (a dose's state pill)
+ * at the card's bottom right (`ActionsColumn`), and `trailing` (a link's Remove) above
  * the stretched name so a tap on them never opens it, and `notes` (a double
  * dose, an error) across the foot. A stopped one is muted.
  *
@@ -44,7 +49,9 @@ export function MedicationCard({
   open,
   label,
   badge,
+  type,
   actions,
+  status,
   trailing,
   notes,
   children,
@@ -60,7 +67,11 @@ export function MedicationCard({
   /** A quiet line above the name. */
   label?: ReactNode;
   badge?: ReactNode;
+  /** Its type: the icon in the type's color, and a sub-pill on its corner ("Rx", "OTC"). */
+  type?: MedicationType | null;
   actions?: ReactNode;
+  /** A dose's state pill, at the card's bottom right under `actions`. */
+  status?: ReactNode;
   trailing?: ReactNode;
   notes?: ReactNode;
   children?: ReactNode;
@@ -77,7 +88,14 @@ export function MedicationCard({
       data-removed={removed ? "" : undefined}
       {...data}
     >
-      <MedicationIcon muted={muted} className="mt-0.5" />
+      <span className="relative mt-0.5 shrink-0">
+        <MedicationIcon muted={muted} fill={type ? medicationTypeFill(type) : null} />
+        {!removed && type && (
+          <span className="absolute -right-2 -bottom-1.5">
+            <MedicationTypePill type={type} />
+          </span>
+        )}
+      </span>
       <div className="min-w-0 flex-1">
         {label && (
           <p className="text-muted text-xs" data-medication-label="">
@@ -117,11 +135,7 @@ export function MedicationCard({
         </p>
         {children}
       </div>
-      {!removed && actions && (
-        <div className="relative z-10 flex shrink-0 items-center gap-1 self-center" data-card-actions="">
-          {actions}
-        </div>
-      )}
+      {!removed && <ActionsColumn actions={actions} status={status} />}
       {trailing && (
         <div className="relative z-10 flex shrink-0 items-center gap-1 self-center" data-card-trailing="">
           {trailing}

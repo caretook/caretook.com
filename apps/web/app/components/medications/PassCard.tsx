@@ -8,6 +8,7 @@ import { listWords, medications } from "@caretook/data/i18n";
 import { Badge, Button, Chevron, Collapse, Message, STATUS_TONE, TITLE_SECTION } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
+import { ActionsColumn } from "./ActionsColumn";
 import { DoseSlotRow } from "./DoseSlotRow";
 import { PassExtraDoseWarnings } from "./ExtraDoseWarning";
 import { usePassLog } from "./usePassLog";
@@ -45,6 +46,7 @@ export function PassCard({
   nameOf,
   onMark,
   defaultExpanded = false,
+  underTime = false,
 }: {
   pass: DuePass;
   groupId: string;
@@ -54,6 +56,8 @@ export function PassCard({
   nameOf: (userId: string) => string;
   onMark: (slot: DoseSlot, status: MarkStatus, passLogId: string) => void;
   defaultExpanded?: boolean;
+  /** Under a time header (Schedule's Today): the header says the time, so the card's title doesn't, one level down. */
+  underTime?: boolean;
 }) {
   const t = useText(medications);
   const words = useWords();
@@ -65,6 +69,7 @@ export function PassCard({
   const listId = useId();
   const title = passTitle(pass);
   const logged = passLoggedText(pass, nameOf, words);
+  const Heading = underTime ? "h4" : "h3";
 
   return (
     <section
@@ -76,10 +81,15 @@ export function PassCard({
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
         <div className="min-w-0 flex-1">
-          <h3 className={TITLE_SECTION}>
-            <span data-pass-name>{title}</span>{" "}
-            <time className="text-muted font-normal tabular-nums">{clockText(pass.time, words)}</time>
-          </h3>
+          <Heading className={TITLE_SECTION}>
+            <span data-pass-name>{title}</span>
+            {!underTime && (
+              <>
+                {" "}
+                <time className="text-muted font-normal tabular-nums">{clockText(pass.time, words)}</time>
+              </>
+            )}
+          </Heading>
           <p className="text-muted text-sm" data-pass-summary>
             {logged ??
               listWords(
@@ -88,36 +98,42 @@ export function PassCard({
               )}
           </p>
         </div>
-        <Badge tone={PASS_TONE[pass.state]} className="shrink-0" data-pass-badge="">
-          {passStateText(pass, words)}
-        </Badge>
-        <div className="flex items-center gap-1">
-          {canWrite && pass.open.length > 0 && (
-            <Button
-              variant="primary"
-              size="sm"
-              icon={CheckCheck}
-              disabled={busy}
-              aria-label={givenAllLabel(pass, words)}
-              data-given-all=""
-              onClick={() => void givenAll(pass)}
-            >
-              {t("pass.givenAll")}
-            </Button>
-          )}
-          <Button
-            variant="ghost"
-            size="sm"
-            shape="square"
-            expanded={expanded}
-            controls={listId}
-            aria-label={t(expanded ? "pass.hide" : "pass.show", { pass: title })}
-            data-pass-expand=""
-            onClick={() => setExpanded((e) => !e)}
-          >
-            <Chevron open={expanded} closed="down" />
-          </Button>
-        </div>
+        <ActionsColumn
+          status={
+            <Badge tone={PASS_TONE[pass.state]} className="shrink-0" data-pass-badge="">
+              {passStateText(pass, words)}
+            </Badge>
+          }
+          actions={
+            <>
+              {canWrite && pass.open.length > 0 && (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  icon={CheckCheck}
+                  disabled={busy}
+                  aria-label={givenAllLabel(pass, words)}
+                  data-given-all=""
+                  onClick={() => void givenAll(pass)}
+                >
+                  {t("pass.givenAll")}
+                </Button>
+              )}
+              <Button
+                variant="ghost"
+                size="sm"
+                shape="square"
+                expanded={expanded}
+                controls={listId}
+                aria-label={t(expanded ? "pass.hide" : "pass.show", { pass: title })}
+                data-pass-expand=""
+                onClick={() => setExpanded((e) => !e)}
+              >
+                <Chevron open={expanded} closed="down" />
+              </Button>
+            </>
+          }
+        />
         {/* On the card itself, so a double dose reads without opening it. */}
         <PassExtraDoseWarnings pass={pass} timeZone={timeZone} className="w-full" />
         {error && (

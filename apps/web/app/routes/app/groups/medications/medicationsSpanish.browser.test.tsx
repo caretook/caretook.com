@@ -20,7 +20,8 @@ test("the list says its labels and its count in Spanish, and keeps the typed dos
   expect(document.querySelector('main ul[aria-label="Medicamentos actuales"]')).not.toBeNull();
   expect(MAIN()).toContain("Completados y suspendidos");
   expect(rowText("Oxybutynin", "stopped")).toMatch(/^Suspendido el .+ · Efectos secundarios$/);
-  expect(document.querySelector("[data-medication-type=otc]")?.textContent).toContain("Sin receta");
+  // The short pill word ("Libre"), then the full name for screen readers ("Sin receta"; B-2502).
+  expect(document.querySelector("[data-medication-type=otc]")?.textContent).toBe("LibreSin receta");
 });
 
 test("a filter with nothing in it names the kind of medication in Spanish", async () => {

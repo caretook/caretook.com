@@ -75,7 +75,7 @@ export function DoseSlotRow({
       medication={medication}
       groupId={groupId}
       data-slot={`${medication.id}@${slot.time}`}
-      badge={<SlotBadge slot={slot} timeZone={timeZone} />}
+      status={<SlotBadge slot={slot} timeZone={timeZone} />}
       actions={
         open && (
           <>
