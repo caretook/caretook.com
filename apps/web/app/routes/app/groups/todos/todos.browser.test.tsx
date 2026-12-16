@@ -9,7 +9,7 @@ import * as todosRoute from "./route";
 import * as todoPage from "../todo/route";
 import { renderWithDevice } from "../../../../../test/device";
 import { holdTimers } from "../../../../../test/holdTimers";
-import { HOLD_MS } from "~/lib/core/useHold";
+import { TICK_HOLD_MS } from "~/lib/core/useHold";
 import { pageHeader } from "../../../../../test/pageHeader";
 import { found, TEST_NOW } from "../../../../../test/found";
 import {
@@ -450,7 +450,7 @@ describe("the todo list", () => {
   });
 
   test("ticks at the same points down the list land on their own rows while the lists catch up, and the rows then move together", async () => {
-    const holds = holdTimers(HOLD_MS);
+    const holds = holdTimers(TICK_HOLD_MS);
     const device = await open();
     const names = ["Call the pharmacy", "Pick up the walker", "Drive to physio"];
     const points = names.map((name) => {

@@ -14,7 +14,8 @@ import { mayAddSubtask, TodoQuickAdd } from "./TodoQuickAdd";
 import { TodoRepeatMark } from "./TodoRepeatMark";
 import { TodoTick } from "./TodoTick";
 import { TodoPartOf, TodoProgressMark } from "./TodoTreeMarks";
-import { GREYED_TICK, GUIDE_INDENT, guideIndent, STEP_LINE, stepElbow, stepsBelow } from "./todoGuides";
+import { TickBox } from "./TickBox";
+import { GUIDE_INDENT, guideIndent, STEP_LINE, stepElbow, stepsBelow } from "./todoGuides";
 import { Highlight, ViaTag } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
@@ -97,6 +98,7 @@ export function TodoRow({
   easyContext = false,
   children,
   stepsLevel,
+  tickDelayMs,
   ...data
 }: {
   todo: LocalTodo;
@@ -140,6 +142,8 @@ export function TodoRow({
   children?: ReactNode;
   /** Its steps' depth (`data-todo-level`). */
   stepsLevel?: number;
+  /** Ticked with its parent: its place in the run down the tree (`TickBox`'s `delayMs`). */
+  tickDelayMs?: number;
 } & DataHooks) {
   const group = useGroup();
   const words = useWords();
@@ -180,7 +184,8 @@ export function TodoRow({
     <TodoTick
       title={todo.title}
       done={!!todo.doneAt}
-      disabled={busy}
+      busy={busy}
+      delayMs={tickDelayMs}
       progress={progress}
       showCount={false}
       large={look === "easy"}
@@ -212,9 +217,9 @@ export function TodoRow({
   // A context row in a list with ticks: a greyed tick, never ticked here (it
   // only places its branch), so the line drops from a tick like every row's.
   const placeTick = context && onTick && (
-    <input
-      type="checkbox"
-      className={`${GREYED_TICK} ${easy ? "checkbox-xl" : ""}`}
+    <TickBox
+      greyed
+      large={easy}
       checked={!!todo.doneAt}
       disabled
       readOnly

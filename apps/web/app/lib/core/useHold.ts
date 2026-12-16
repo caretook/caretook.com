@@ -4,6 +4,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 export const HOLD_MS = 500;
 
 /**
+ * A todo list's hold after a tick (`useTickHold`, `useHeldRows`): long enough to see the tick
+ * draw in and run down its steps before the tree goes (B-2427).
+ */
+export const TICK_HOLD_MS = 1200;
+
+/** A todo list's time to fold away a ticked tree, after its hold (`leaveMs`). */
+export const LEAVE_MS = 350;
+
+/**
  * What a list or row showed, held still while someone presses in it: from a
  * press until `HOLD_MS` after the last write out ends, `held` stays what `live`
  * was, so the next press (the rest of a double click too) lands on what it was
@@ -12,9 +21,17 @@ export const HOLD_MS = 500;
  * the press's write, which is never delayed; with `keep` false it holds nothing
  * new. Time, not the click's `detail`: touch may count every tap as a first
  * one, and two quick taps on two rows at one spot count as a double click.
+ * `holdMs` replaces `HOLD_MS`. Given `leaveMs`, `leaving` is true for that long
+ * past the hold, so a caller can animate out what's about to move; a new press
+ * ends it and holds again.
  */
-export function useHold<T>(groupId: string, live: T) {
+export function useHold<T>(
+  groupId: string,
+  live: T,
+  { holdMs = HOLD_MS, leaveMs = 0 }: { holdMs?: number; leaveMs?: number } = {},
+) {
   const [kept, setKept] = useState<{ groupId: string; value: T } | null>(null);
+  const [leaving, setLeaving] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   // Writes still out: the hold lets go only after the last one ends.
   const writesOut = useRef(0);
@@ -25,6 +42,7 @@ export function useHold<T>(groupId: string, live: T) {
   const holdFor = useCallback(
     async (write: () => Promise<unknown>, { keep = true }: { keep?: boolean } = {}) => {
       window.clearTimeout(timer.current);
+      setLeaving(false);
       if (keep) setKept(held ?? { groupId, value: live });
       writesOut.current += 1;
       try {
@@ -35,12 +53,19 @@ export function useHold<T>(groupId: string, live: T) {
         // shows, even when an earlier press's write ended first.
         if (writesOut.current === 0) {
           window.clearTimeout(timer.current);
-          timer.current = window.setTimeout(() => setKept(null), HOLD_MS);
+          timer.current = window.setTimeout(() => {
+            if (!leaveMs) return setKept(null);
+            setLeaving(true);
+            timer.current = window.setTimeout(() => {
+              setLeaving(false);
+              setKept(null);
+            }, leaveMs);
+          }, holdMs);
         }
       }
     },
-    [groupId, held, live],
+    [groupId, held, live, holdMs, leaveMs],
   );
 
-  return { held: held && held.value, holdFor };
+  return { held: held && held.value, leaving: !!held && leaving, holdFor };
 }
