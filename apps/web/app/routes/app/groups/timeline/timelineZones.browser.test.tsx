@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { renderWithDevice } from "../../../../../test/device";
-import { at, fx, TEST_TIME_ZONE } from "../../../../../test/fixtures";
+import { at, fx, recipientHome, TEST_TIME_ZONE } from "../../../../../test/fixtures";
 import { fixClock, waitUntil } from "../../../../../test/found";
 import { deviceZone, recipientTime, SECOND_ZONE } from "../../../../../test/zone";
 import { rows, rowWith, setView, TIMELINE_ROUTES, TIMELINE_URL } from "./timelineWorld";
@@ -130,7 +130,7 @@ describe("the recipient's place", () => {
       role: "caretaker",
       fixtures: [
         fx.recipient({ timeZone: TOKYO }),
-        fx.recipientHome({ city: "Ashford", state: "Kanto" }),
+        recipientHome({ city: "Ashford", state: "Kanto" }),
         home,
         away,
       ],

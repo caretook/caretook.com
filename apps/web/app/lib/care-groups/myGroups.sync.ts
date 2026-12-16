@@ -17,8 +17,11 @@ export type GroupRow = DeviceRow<typeof careGroups, "id" | "name"> &
     recipient_state: string | null;
   };
 
-/** A member's groups with their role, the recipient and the recipient's home. Its one parameter: the user's id. */
-const MEMBER_GROUPS = `SELECT g.id, g.name, m.role, r.id AS recipient_id, r.name AS recipient_name,
+/**
+ * What both queries select: a member's groups with their role, the recipient
+ * and the recipient's home. Its one parameter is the user's id.
+ */
+const MEMBER_GROUPS = `g.id, g.name, m.role, r.id AS recipient_id, r.name AS recipient_name,
                r.preferred_name AS recipient_preferred_name, r.time_zone AS recipient_time_zone,
                h.id AS recipient_home_id, h.city AS recipient_city, h.state AS recipient_state
         FROM care_group g
@@ -28,13 +31,13 @@ const MEMBER_GROUPS = `SELECT g.id, g.name, m.role, r.id AS recipient_id, r.name
 
 /** The groups `userId` belongs to, with their role and the recipient. */
 export const myGroupsQuery = (userId: string): LocalQuery => ({
-  sql: `${MEMBER_GROUPS} ORDER BY g.name, g.id`,
+  sql: `SELECT ${MEMBER_GROUPS} ORDER BY g.name, g.id`,
   params: [userId],
 });
 
 /** One group `userId` belongs to (no row when they aren't a member, or it isn't on the device). */
 export const myGroupQuery = (userId: string, groupId: string): LocalQuery => ({
-  sql: `${MEMBER_GROUPS} WHERE g.id = ? LIMIT 1`,
+  sql: `SELECT ${MEMBER_GROUPS} WHERE g.id = ? LIMIT 1`,
   params: [userId, groupId],
 });
 
