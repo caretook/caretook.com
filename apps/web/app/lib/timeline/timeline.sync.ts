@@ -761,12 +761,14 @@ export const fillPlace = (db: SyncDb, id: string, place: string): Promise<Action
     const [row] = await tx
       .select()
       .from(timelineEntries)
-      .where(and(eq(timelineEntries.id, id), isNull(timelineEntries.deletedAt)));
+      .where(and(eq(timelineEntries.id, id), isNull(timelineEntries.deletedAt)))
+      .limit(1);
     if (!row || row.kind !== "event" || row.place?.trim() || !filling) return { ok: true };
     const [group] = await tx
       .select({ role: careGroupMembers.role })
       .from(careGroupMembers)
-      .where(and(eq(careGroupMembers.groupId, row.groupId), eq(careGroupMembers.userId, db.userId)));
+      .where(and(eq(careGroupMembers.groupId, row.groupId ?? ""), eq(careGroupMembers.userId, db.userId)))
+      .limit(1);
     if (!canChangeEntry({ role: group?.role, userId: db.userId, entry: row })) return forbidden;
     // `_metadata` is PowerSync's, outside the Drizzle table (as a todo's claim).
     await tx.run(
