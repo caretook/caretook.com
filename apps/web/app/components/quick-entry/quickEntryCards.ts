@@ -525,6 +525,20 @@ export const editTarget = (
           occurredAt: action.occurredAt,
         }),
       };
+    case "logNutrition":
+      return {
+        to: appUrls.newSheet(groupId, "nutrition", { search }),
+        state: state({
+          kind: "nutrition",
+          details:
+            action.item === "food"
+              ? { item: action.item, portion: action.portion, energy: action.energy ?? null }
+              : { item: action.item, volume: action.volume },
+          title: action.title ?? null,
+          body: action.note ?? null,
+          occurredAt: action.occurredAt,
+        }),
+      };
     case "logDose":
       return {
         to: appUrls.newDose(groupId, { medicationId: action.medicationId, search }),

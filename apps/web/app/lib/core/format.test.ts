@@ -28,20 +28,18 @@ describe("in English", () => {
     expect(f.formatDay(at(-24 * 60), "en")).toBe("Yesterday");
     expect(f.formatDay("2027-06-01T19:00:00Z", "en")).toBe("Tuesday, June 1");
   });
-  it("writes a time, here and in another zone, and an hour", () => {
+  it("writes a time and an hour", () => {
     expect(plain(f.formatTime(at(0), "en"))).toBe("12:00 PM");
-    expect(plain(f.formatTimeInZone(at(0), "America/New_York", "en"))).toBe("3:00 PM in New York");
-    expect(f.formatTimeInZone(at(0), "America/Los_Angeles", "en")).toBeNull();
     expect(plain(f.formatHour(8, "en"))).toBe("8 AM");
   });
-  it("names the recipient's place for their own zone, else the zone's city", () => {
+  it("notes the recipient's time and place only when their zone isn't the device's", () => {
     const home = { timeZone: "America/New_York", place: "Springfield, MA" };
-    expect(plain(f.formatTimeInZone(at(0), "America/New_York", "en", home))).toBe(
+    expect(f.formatTimeInZone(at(0), { ...home, timeZone: "America/Los_Angeles" }, "en")).toBeNull();
+    expect(plain(f.formatTimeInZone(at(0), home, "en"))).toBe("3:00 PM in Springfield, MA");
+    expect(plain(f.formatTimeInZone(at(0), { ...home, place: null }, "en"))).toBe("3:00 PM in New York");
+    // Written in a third zone, at the same moment: still the recipient's time.
+    expect(plain(f.formatTimeInZone("2027-06-09T21:00:00+02:00", home, "en"))).toBe(
       "3:00 PM in Springfield, MA",
-    );
-    expect(plain(f.formatTimeInZone(at(0), "America/Chicago", "en", home))).toBe("2:00 PM in Chicago");
-    expect(plain(f.formatTimeInZone(at(0), "America/New_York", "en", { ...home, place: null }))).toBe(
-      "3:00 PM in New York",
     );
   });
   it("writes how long ago", () => {
@@ -63,9 +61,10 @@ describe("in Spanish", () => {
     expect(f.formatDay(at(-24 * 60), "es")).toBe("Ayer");
     expect(f.formatDay("2027-06-01T19:00:00Z", "es")).toBe("martes, 1 de junio");
   });
-  it("writes a time, here and in another zone, and an hour", () => {
+  it("writes a time, here and where the recipient lives, and an hour", () => {
     expect(plain(f.formatTime(at(0), "es"))).toBe("12:00 p.m.");
-    expect(plain(f.formatTimeInZone(at(0), "America/New_York", "es"))).toBe("3:00 p.m. en New York");
+    const home = { timeZone: "America/New_York", place: null };
+    expect(plain(f.formatTimeInZone(at(0), home, "es"))).toBe("3:00 p.m. en New York");
     expect(plain(f.formatHour(8, "es"))).toBe("8 a.m.");
   });
   it("writes how long ago", () => {

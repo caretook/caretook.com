@@ -42,6 +42,33 @@
       ]
     },
     {
+      "id": "nutrition",
+      "title": "Nutrition",
+      "examples": [
+        {
+          "line": "ate half lunch",
+          "says": "Food, and how much was eaten",
+          "reads": [
+            "nutrition"
+          ]
+        },
+        {
+          "line": "drank 8 oz water",
+          "says": "A drink, in the unit you type",
+          "reads": [
+            "nutrition"
+          ]
+        },
+        {
+          "line": "ate all of dinner 600 kcal",
+          "says": "Food with its calories",
+          "reads": [
+            "nutrition"
+          ]
+        }
+      ]
+    },
+    {
       "id": "symptom",
       "title": "Symptoms",
       "examples": [
@@ -287,6 +314,13 @@
           ]
         },
         {
+          "id": "prefix-nutrition",
+          "title": "Starts a food or drink",
+          "words": [
+            "f:"
+          ]
+        },
+        {
           "id": "prefix-symptom",
           "title": "Starts a symptom",
           "words": [
@@ -502,7 +536,19 @@
             "mls",
             "cc",
             "oz",
-            "floz"
+            "floz",
+            "fl oz"
+          ]
+        },
+        {
+          "id": "unit-energy",
+          "title": "Energy units",
+          "words": [
+            "kcal",
+            "cal",
+            "cals",
+            "calories",
+            "kj"
           ]
         },
         {

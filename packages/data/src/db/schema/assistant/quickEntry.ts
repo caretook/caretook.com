@@ -6,6 +6,7 @@ import type { ResolvedTime, TimeDirection, TimeSpec } from "../../../domain/assi
 import type { VocabularyMatch, VocabularyRole } from "../../../domain/assistant/quickEntryVocabulary";
 import type { QuickEntryPageContext } from "../../../domain/assistant/quickEntryPage";
 import type { UnitChoices, VitalFieldSpec, VitalReading, VitalType } from "../timeline/vitals";
+import type { Portion } from "../timeline/nutrition";
 
 import { DEVICE_FUTURE_SKEW_MS, FUTURE_DATE_MESSAGE, localDate } from "../../../domain/core/entryTiming";
 import {
@@ -27,6 +28,12 @@ import {
   doseWording,
 } from "../../../domain/assistant/quickEntryDoseWords";
 import { IMPLYING_UNITS, UNIT_WORDS, VITAL_WORDS } from "../../../domain/assistant/quickEntryVitalWords";
+import {
+  DRINK_VERBS,
+  FOOD_VERBS,
+  NUTRITION_UNITS,
+  PORTION_WORDS,
+} from "../../../domain/assistant/quickEntryNutritionWords";
 import { spelledNumber } from "../../../domain/assistant/quickEntryNumberWords";
 import { settleCorrections } from "../../../domain/assistant/quickEntryCorrection";
 import { foldSearchText } from "../../../domain/search/search";
@@ -41,8 +48,12 @@ import {
   fieldUnitLabel,
   fromDisplay,
   isUnusual,
+  measureFromDisplay,
+  measureToDisplay,
+  UNIT_LABEL,
   VITALS,
 } from "../timeline/vitals";
+import { NUTRITION_LIMITS } from "../timeline/nutrition";
 import { quickEntryKind } from "../../../i18n/en/labels/assistant";
 
 // Quick entry: one line ("bp 130/85 hr 72, gave metformin, pain 4 left
@@ -50,9 +61,10 @@ import { quickEntryKind } from "../../../i18n/en/labels/assistant";
 // each with its readings ranked best first. Pure and client-safe; nothing is
 // saved here. English only.
 //
-// Rules, in order, per part: a kind prefix (`n:` `e:` `s:` `v:` `d:`, or a
+// Rules, in order, per part: a kind prefix (`n:` `e:` `s:` `v:` `f:` `d:`, or a
 // kind word: "note", "add event") forces a kind; otherwise vitals (a keyword and a number, or a bare `n/n`), doses
-// (give/gave/skip/refuse and a medication), symptoms (a phrase and 0–10 or
+// (give/gave/skip/refuse and a medication), a food or drink ("ate half lunch",
+// "drank 8 oz water"), symptoms (a phrase and 0–10 or
 // `n/10`, a symptom word, or an incident: "fell"), events (`appt`, a named
 // provider, or a time ahead), then a note. The words that pick a kind live
 // in one table (quickEntryVocabulary.ts). Every part gets a note reading, so
@@ -177,12 +189,13 @@ export type QuickEntryResult = { parts: QuickEntryPart[] };
 
 export const KIND_LABELS: Record<QuickEntryKind, string> = quickEntryKind;
 
-/** Kind prefixes: `v: …` is always a vital, `t: …` a todo. */
+/** Kind prefixes: `v: …` is always a vital, `f: …` a food or drink, `t: …` a todo. */
 export const PREFIXES: Record<string, ActionKind> = {
   n: "note",
   e: "event",
   s: "symptom",
   v: "vital",
+  f: "nutrition",
   d: "dose",
   t: "todo",
   note: "note",
@@ -200,7 +213,7 @@ export const PREFIXES: Record<string, ActionKind> = {
  * dentist friday"). An `add` without a kind word isn't one ("add salt to diet").
  */
 const KIND_CUE =
-  /^\s*(?:(?:add\s+(?:an?\s+)?)?(task|todo|to-do|to\s+do|note|event)(?=\s|:|$)\s*:?|([nesvdt])\s*:)\s*/i;
+  /^\s*(?:(?:add\s+(?:an?\s+)?)?(task|todo|to-do|to\s+do|note|event)(?=\s|:|$)\s*:?|([nesvfdt])\s*:)\s*/i;
 
 /** The kind a line's cue asks for, and the cue's length (its words leave the text). */
 const kindCue = (text: string): { kind: ActionKind; length: number } | null => {
@@ -1320,6 +1333,152 @@ const vitalReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
       warnings,
     ),
   ];
+};
+
+// ---------------------------------------------------------------------------
+// Nutrition
+// ---------------------------------------------------------------------------
+
+type NutritionAmount = {
+  value: number;
+  measure: "volume" | "energy";
+  units: UnitChoices;
+  used: number[];
+};
+
+/** An amount with a drink's or a food's unit at `i`: "8 oz", "8oz", "8 fl oz", "200 ml", "600 kcal". */
+const nutritionAmount = (
+  tokens: readonly Token[],
+  i: number,
+  free: (i: number) => boolean,
+  units: UnitChoices,
+): NutritionAmount | null => {
+  const n = free(i) ? numberToken(tokens[i]!.w) : null;
+  if (!n) return null;
+  const next = (k: number) => (free(k) ? tokens[k]?.w : undefined);
+  const [unit, used] = n.unit
+    ? [NUTRITION_UNITS[n.unit], [i]]
+    : next(i + 1) === "fl" && next(i + 2) === "oz"
+      ? [NUTRITION_UNITS["fl oz"], [i, i + 1, i + 2]]
+      : [NUTRITION_UNITS[next(i + 1) ?? ""], [i, i + 1]];
+  if (!unit) return null;
+  return { value: n.value, measure: unit.measure, units: { ...units, [unit.measure]: unit.unit }, used };
+};
+
+/** The portion said at `i` ("half", "a quarter", "all of"), with its words. */
+const portionAt = (tokens: readonly Token[], i: number, free: (i: number) => boolean) => {
+  for (const [words, portion] of PORTION_WORDS) {
+    if (!words.every((word, k) => free(i + k) && tokens[i + k]!.w === word)) continue;
+    const used = words.map((_, k) => i + k);
+    if (free(i + words.length) && tokens[i + words.length]!.w === "of") used.push(i + words.length);
+    return { portion, used };
+  }
+  return null;
+};
+
+/** Words that end what was eaten or drunk: the rest is the note ("lunch with her tea"). */
+const TITLE_ENDS = new Set([
+  ...["with", "for", "but", "because", "and", "then", "so", "while", "after", "before", "at", "in", "on"],
+  ...["she", "he", "they", "it", "i", "we", "was", "is", "very", "not", "no"],
+]);
+const TITLE_WORDS = 4;
+
+/** What was eaten or drunk: the words from `from` on, past "of" or "the", until one that ends it. */
+const nutritionTitleAt = (tokens: readonly Token[], from: number, free: (i: number) => boolean) => {
+  let i = from;
+  while (free(i) && FILLER.has(tokens[i]!.w) && !TITLE_ENDS.has(tokens[i]!.w)) i++;
+  const used: number[] = [];
+  while (free(i) && !TITLE_ENDS.has(tokens[i]!.w) && !numberToken(tokens[i]!.w) && used.length < TITLE_WORDS)
+    used.push(i++);
+  return used.length ? { lead: from, used } : null;
+};
+
+/** A nutrition amount above its limit, in the user's unit. */
+const nutritionLimitWarning = (amount: NutritionAmount, value: number): QuickEntryWarning[] => {
+  const { max } = NUTRITION_LIMITS[amount.measure];
+  if (value <= max + EPSILON) return [];
+  const most = `${measureToDisplay(amount.measure, max, amount.units).toLocaleString("en-US")} ${UNIT_LABEL[amount.units[amount.measure]]}`;
+  return [
+    {
+      message:
+        amount.measure === "volume" ? `A drink can be at most ${most}.` : `Calories can be at most ${most}.`,
+      blocking: true,
+    },
+  ];
+};
+
+/**
+ * One food or one drink. A food is a food verb and the portion after it ("ate
+ * half lunch", "ate all of dinner 600 kcal"); a drink, a drink verb and an
+ * amount with a volume unit ("drank 8 oz water"), or that amount leading a
+ * line that names no symptom ("200 ml juice"). Words a vital or dose took aren't read. What was eaten or drunk
+ * is the words after the portion or amount (else after the verb); the rest,
+ * the note. Forced (`f:`), a portion needs no verb ("f: half lunch").
+ */
+const nutritionReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
+  const free = (i: number) => i < s.tokens.length && s.free.includes(i) && !s.claimed.has(i);
+  const { tokens, context } = s;
+  const amounts: NutritionAmount[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const amount = nutritionAmount(tokens, i, free, context.units);
+    if (!amount) continue;
+    amounts.push(amount);
+    i = Math.max(...amount.used);
+  }
+  const verb = s.free.find((i) => free(i) && (FOOD_VERBS.has(tokens[i]!.w) || DRINK_VERBS.has(tokens[i]!.w)));
+  const verbUsed = verb === undefined ? [] : [verb];
+  // A bare amount is a drink only leading its part, with no symptom said: "200 ml juice", not "vomited 200
+  // ml", "gave 15 ml lactulose" or "200 ml vomit".
+  const leadsAlone = (amount: NutritionAmount) =>
+    s.free.filter((i) => i < amount.used[0]!).every((i) => FILLER.has(tokens[i]!.w)) &&
+    !hasSymptomWord(tokens, s.free);
+  const energy = amounts.find((a) => a.measure === "energy");
+  const volume = amounts.find((a) => a.measure === "volume");
+
+  let details: { item: "food"; portion: Portion; energy: number | null } | { item: "drink"; volume: number };
+  let core: number[];
+  let used: number[];
+  let warnings: QuickEntryWarning[] = [];
+  const food =
+    verb !== undefined && FOOD_VERBS.has(tokens[verb]!.w)
+      ? portionAt(tokens, verb + 1, free)
+      : forced && verb === undefined
+        ? portionAt(tokens, s.free.find(free) ?? -1, free)
+        : null;
+  if (food) {
+    const kcal = energy ? measureFromDisplay("energy", energy.value, energy.units) : null;
+    details = { item: "food", portion: food.portion, energy: kcal };
+    if (energy && kcal != null) warnings = nutritionLimitWarning(energy, kcal);
+    core = food.used;
+    used = [...verbUsed, ...food.used, ...(energy?.used ?? [])];
+  } else if (volume && (verb === undefined ? leadsAlone(volume) : DRINK_VERBS.has(tokens[verb]!.w))) {
+    const mL = measureFromDisplay("volume", volume.value, volume.units);
+    details = { item: "drink", volume: mL };
+    warnings = nutritionLimitWarning(volume, mL);
+    core = volume.used;
+    used = [...verbUsed, ...volume.used];
+  } else return [];
+
+  const taken = (i: number) => free(i) && !used.includes(i);
+  const title =
+    nutritionTitleAt(tokens, Math.max(...core) + 1, taken) ??
+    (verb !== undefined && verb < core[0]! ? nutritionTitleAt(tokens, verb + 1, taken) : null);
+  const titleUsed = title ? [...title.used] : [];
+  for (const i of [...used, ...titleUsed]) s.claimed.add(i);
+  const rest = s.free.filter(
+    (i) => !used.includes(i) && !titleUsed.includes(i) && !(title && i >= title.lead && i < title.used[0]!),
+  );
+  const note = meaningful(tokens, rest) ? truncate(rawOf(tokens, rest), TIMELINE_LIMITS.body) : null;
+  const at = s.time.past.at;
+  const action: AssistantAction = {
+    type: "logNutrition",
+    ...details,
+    title: title ? truncate(rawOf(tokens, title.used), TIMELINE_LIMITS.title) : null,
+    note,
+    occurredAt: at.toISOString(),
+  };
+  const confidence = forced ? 1 : verb !== undefined ? 0.9 : 0.85;
+  return [reading("nutrition", action, confidence, [...warnings, ...futureWarning(at, context)])];
 };
 
 const TABLET_WORDS = /^(tablets?|tabs?|capsules?|caps?|pills?)$/;
@@ -3608,6 +3767,7 @@ const DETECTORS: Record<
   (s: PartState, forced: boolean) => QuickEntryReading[]
 > = {
   vital: vitalReadings,
+  nutrition: nutritionReadings,
   dose: (s, forced) => [...passReadings(s, forced), ...doseReadings(s, forced)],
   symptom: symptomReadings,
   event: eventReadings,
@@ -3948,6 +4108,7 @@ const parsePart = (
       ...vitalReadings(s, false),
       ...passReadings(s, false),
       ...doseReadings(s, false),
+      ...nutritionReadings(s, false),
       ...symptomReadings(s, false),
       ...eventReadings(s, false),
       ...(ahead
@@ -3957,7 +4118,7 @@ const parsePart = (
     if (!readings.some((r) => r.kind === "event")) readings.push(eventFromText(s, 0.2));
     if (requestsAhead(s, ahead))
       readings = readings.map((r) =>
-        r.kind === "vital" || r.kind === "symptom"
+        r.kind === "vital" || r.kind === "symptom" || r.kind === "nutrition"
           ? { ...r, confidence: Math.min(r.confidence, ASKED_FOR_CONFIDENCE) }
           : r,
       );
@@ -3972,7 +4133,7 @@ const parsePart = (
     // A line ahead already offers its note dated now.
     const note = readings.find((r) => r.kind === "note")!;
     const others = readings.filter((r) => r !== note);
-    const logs = (r: QuickEntryReading) => r.kind === "dose" || r.kind === "vital";
+    const logs = (r: QuickEntryReading) => r.kind === "dose" || r.kind === "vital" || r.kind === "nutrition";
     readings = [note, ...others.filter((r) => !logs(r)), ...others.filter(logs)];
   }
   return { part: { text: body, readings }, asks: asksForAction(s) };
@@ -4907,14 +5068,14 @@ type ReadCandidate = Candidate &
   };
 
 /**
- * Whether a candidate of a mixed chunk gets its own part: a vital, a said
+ * Whether a candidate of a mixed chunk gets its own part: a vital, a food or drink, a said
  * dose or pass, a symptom with a severity, a cued piece, a new medication or
  * provider, a todo that repeats or opens on a request.
  */
 const isLifted = (c: ReadCandidate) => {
   const top = best(c.part);
   const action = top.actions[0];
-  if (c.cued || top.newItem || top.kind === "vital") return true;
+  if (c.cued || top.newItem || top.kind === "vital" || top.kind === "nutrition") return true;
   if (top.kind === "dose") return c.said;
   if (action?.type === "logSymptom") return action.severity !== null;
   if (action?.type === "addTodo") return c.asks || !!action.repeatRule;
