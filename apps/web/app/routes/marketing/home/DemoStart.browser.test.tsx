@@ -3,6 +3,7 @@ import { page, userEvent } from "vitest/browser";
 import { apiCalls, refusal } from "../../../../test/api";
 import { renderWithDevice } from "../../../../test/device";
 import { labelled } from "../../../../test/required";
+import { ERRORS } from "@caretook/data/errors";
 import { authMessages } from "~/lib/auth/authMessages";
 import { DemoStart, demoStartAction } from "./DemoStart";
 
@@ -24,9 +25,8 @@ describe("the demo's start page", () => {
   test("asks only for an address: no acceptance box, and the button waits for one", async () => {
     await open({});
     await expect.element(email()).toBeVisible();
-    const form = document.querySelector("[data-demo-start]");
-    expect(form?.querySelectorAll("input:not([type=hidden])")).toHaveLength(1);
-    expect(form?.querySelector('[type="checkbox"]')).toBeNull();
+    expect(page.getByRole("textbox").all()).toHaveLength(1);
+    expect(page.getByRole("checkbox").all()).toHaveLength(0);
     await expect.element(submit()).toBeDisabled();
     await userEvent.fill(email(), "visitor.example@example.com");
     await expect.element(submit()).toBeEnabled();
@@ -46,7 +46,9 @@ describe("the demo's start page", () => {
     await open({ "demo.start": () => refusal("accessCodeService:invalid") });
     await userEvent.fill(email(), "visitor.example@example.com");
     await userEvent.click(submit());
-    await expect.element(page.getByRole("alert")).toHaveTextContent("Check the form and try again");
+    await expect
+      .element(page.getByRole("alert"))
+      .toHaveTextContent(ERRORS["accessCodeService:invalid"].message);
     await expect.element(email()).toBeVisible();
   });
 

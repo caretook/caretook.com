@@ -45,7 +45,10 @@ export function AuthCard({
   pickLanguage?: typeof chooseLanguage;
   /** Shows the header's Join the waitlist button (off: these pages are for people already joining). */
   waitlist?: boolean;
-  /** Already inside a page's frame (header, `main`): only the card, with none of its own. */
+  /**
+   * Already inside the site's frame (header, `main`): only the card, with none of its own, and no language
+   * picker, as the site's words follow its address.
+   */
   framed?: boolean;
 }) {
   const language = useLanguage();
@@ -59,7 +62,7 @@ export function AuthCard({
     <Card className="w-full max-w-sm">
       <h1 className="text-2xl font-semibold">{title}</h1>
       {children}
-      <LanguagePicker className="mt-2" value={language} onChange={(next) => void choose(next)} />
+      {!framed && <LanguagePicker className="mt-2" value={language} onChange={(next) => void choose(next)} />}
       {failed && <ErrorMessage>{t("language.failed")}</ErrorMessage>}
     </Card>
   );
