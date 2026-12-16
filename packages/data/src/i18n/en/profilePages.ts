@@ -7,6 +7,7 @@ export const profilePages = defineNamespace("profilePages", {
   header: { born: "Born {{date}}" },
   sections: {
     basics: "Basics",
+    location: "Location",
     note: "Note for helpers",
     contact: "Contact",
     insurance: "Insurance",
@@ -15,6 +16,7 @@ export const profilePages = defineNamespace("profilePages", {
   },
   empty: {
     basics: "Nothing added yet.",
+    location: "No location yet.",
     note: "No note yet. Add what anyone helping should know, such as how they hear or get around.",
     contact: "No phone, email or address yet.",
     insurance: "No insurance plans yet.",
@@ -23,10 +25,12 @@ export const profilePages = defineNamespace("profilePages", {
   // The Edit buttons' and the sheets' names.
   edit: {
     profile: "Edit profile",
+    location: "Edit location",
     contact: "Edit contact",
     insurance: "Edit insurance",
     emergency: "Edit emergency contacts",
   },
+  location: { city: "City", state: "State", timeZone: "Time zone" },
   insurance: {
     memberId: "Member ID",
     groupNumber: "Group number",
