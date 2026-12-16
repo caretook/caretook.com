@@ -7,9 +7,9 @@ import { canHaveNoteDocument } from "@caretook/data";
 
 const groupPath = (groupId: string) => `/app/groups/${encodeURIComponent(groupId)}`;
 
-/** Where a member checks an entry: the page of one with a note document, or an event; else its edit sheet. */
+/** Where a member checks an entry: the page of one with a note document; else its edit sheet. */
 export const entryPath = (groupId: string, entry: { id: string; kind: string }) =>
-  canHaveNoteDocument(entry.kind) || entry.kind === "event"
+  canHaveNoteDocument(entry.kind)
     ? `${groupPath(groupId)}/entries/${encodeURIComponent(entry.id)}`
     : `${groupPath(groupId)}/timeline/${encodeURIComponent(entry.id)}/edit`;
 
