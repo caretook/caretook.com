@@ -30,6 +30,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   await Promise.all(pushes);
   pushes = [];
 });
@@ -217,6 +218,34 @@ describe("/api/google/callback", () => {
       signedIn(owner.ctx.authUser),
     );
     expect(location(res)).toBe(`/app/groups/${group.id}/settings/calendar?google=denied`);
+  });
+});
+
+describe("on the demo", () => {
+  it("answers connect and callback as not available here, logging nothing", async () => {
+    const { owner, group } = await setup();
+    // A state taken before the lock, so the callback reaches its service call.
+    const started = await handleGoogleConnect(
+      new Request(`${APP}/api/google/connect?groupId=${group.id}`),
+      signedIn(owner.ctx.authUser),
+    );
+    const state = new URL(location(started)).searchParams.get("state")!;
+    vi.stubEnv("APP_ENV", "demo");
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const page = `/app/groups/${group.id}/settings/calendar?google=unavailable`;
+
+    const connect = await handleGoogleConnect(
+      new Request(`${APP}/api/google/connect?groupId=${group.id}`),
+      signedIn(owner.ctx.authUser),
+    );
+    expect(location(connect)).toBe(page);
+    const callback = await handleGoogleCallback(
+      new Request(`${APP}/api/google/callback?code=${google.grant()}&state=${encodeURIComponent(state)}`),
+      signedIn(owner.ctx.authUser),
+    );
+    expect(location(callback)).toBe(page);
+    expect(logged).not.toHaveBeenCalled();
+    expect(google.calendars()).toEqual([]);
   });
 });
 
