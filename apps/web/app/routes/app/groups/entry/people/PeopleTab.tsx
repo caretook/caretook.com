@@ -167,7 +167,7 @@ export function PeopleTab({
                   icon={
                     <ProviderTypeIcon
                       type={provider.type}
-                      past={!!provider.deletedAt}
+                      removed={!!provider.deletedAt}
                       primary={provider.isPrimary}
                       className="size-7"
                     />

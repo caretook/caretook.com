@@ -11,6 +11,8 @@ export type LinkedProviderName = {
   name: string;
   deletedAt: string | null;
   type?: ProviderType | null;
+  /** Primary: the icon's star (where `type` draws one). */
+  primary?: boolean;
 };
 
 /** How many names the timeline's "with …" line shows before "+N". */

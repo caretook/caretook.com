@@ -18,7 +18,7 @@ import * as search from "../../routes/app/groups/search/route";
 // One provider display: the same provider in the
 // directory, in search and on a medication's page is one `ProviderCard`,
 // with its name linking to its page, its type icon in its type's color
-// (past: plain) with a Primary star on its corner (B-2510), the Past badge, its tag chips and a Call link; a deleted prescriber reads
+// (past faded, removed plain; never starred) with a Primary star on its corner (B-2510), the Past badge, its tag chips and a Call link; a deleted prescriber reads
 // "Removed provider", greyed, with no link or actions (scrubbed or not); an easy role's search result opens
 // its read-only sheet. Condensed rows give the name its own line. The device is offline throughout. Each screen's own
 // rules stay in its own tests (providers, search, medication).
@@ -80,7 +80,7 @@ const PHARMACY_SHOWS = {
   name: "Halvorsen Square Pharmacy",
   href: `/app/groups/${G}/providers/${PHARMACY.id}`,
   type: "pharmacy",
-  colored: false,
+  colored: true,
   primary: null,
   badges: ["Past"],
   tags: [],

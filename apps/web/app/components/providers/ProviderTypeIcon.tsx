@@ -26,42 +26,49 @@ export const providerTypeFill = (type: ProviderType) => tagColorClass(TYPE_COLOR
 
 /**
  * A provider's one icon wherever providers are listed (B-2510): its type's
- * glyph in a circle of its type's color (`providerTypeFill`; Other, past
- * and removed plain, past faded), and with `primary` a small star on its
- * bottom right, named for screen readers (a past one is never marked).
+ * glyph in a circle of its type's color (`providerTypeFill`; Other plain),
+ * faded when past, plain and faded when removed; with `primary` a small star
+ * on its bottom right, named for screen readers (never on a past or removed one).
  * The circle is decorative: the name or the written type beside it says
- * what it is. The star is meant for icons of `size-7` and up; smaller
- * chips leave `primary` off.
+ * what it is. The star scales with the circle, so chips get it too.
  */
 export function ProviderTypeIcon({
   type,
   past = false,
+  removed = false,
   primary = false,
   className = "size-9",
 }: {
   type: ProviderType;
   past?: boolean;
-  primary?: boolean | number;
+  /** Deleted: plain and faded. */
+  removed?: boolean;
+  primary?: boolean | number | null;
   className?: string;
 }) {
   const t = useText(providerParts);
   const Icon = PROVIDER_TYPE_ICONS[type];
-  const fill = past ? null : providerTypeFill(type);
+  const fill = removed ? null : providerTypeFill(type);
+  const faded = past || removed;
   const circle = (
     <span
       aria-hidden="true"
       data-provider-type={type}
-      className={`grid shrink-0 place-items-center rounded-full ${fill ?? "bg-base-200 text-base-content"} ${className} ${past ? "opacity-60" : ""}`}
+      className={`grid shrink-0 place-items-center rounded-full ${fill ?? "bg-base-200 text-base-content"} ${className} ${faded ? "opacity-60" : ""}`}
     >
       <Icon className="size-4" />
     </span>
   );
-  if (!primary || past) return circle;
+  if (!primary || faded) return circle;
   return (
     <span className="relative flex shrink-0">
       {circle}
-      <span className="absolute -right-1 -bottom-0.5 flex" title={t("primary")} data-primary="">
-        <Star aria-hidden="true" strokeWidth={2} className="fill-avatar-ochre text-base-100 size-3.5" />
+      <span
+        className="absolute -right-[12%] -bottom-[6%] flex aspect-square w-[42%] min-w-2.5"
+        title={t("primary")}
+        data-primary=""
+      >
+        <Star aria-hidden="true" strokeWidth={2} className="fill-avatar-ochre text-base-100 size-full" />
         <span className="sr-only">{t("primary")}</span>
       </span>
     </span>

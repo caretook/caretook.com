@@ -124,7 +124,8 @@ export function ProviderCard({
         <span className="mr-2 flex">
           <ProviderTypeIcon
             type={provider.type}
-            past={muted}
+            past={past}
+            removed={removed}
             primary={provider.isPrimary}
             className="size-8"
           />
@@ -172,7 +173,7 @@ export function ProviderCard({
       data-provider-id={provider.id}
       {...data}
     >
-      <ProviderTypeIcon type={provider.type} past={muted} primary={provider.isPrimary} />
+      <ProviderTypeIcon type={provider.type} past={past} removed={removed} primary={provider.isPrimary} />
       <div className="min-w-0 flex-1">
         {labelLine}
         <p className="flex min-w-0 items-center gap-1.5">

@@ -211,7 +211,7 @@ function WithLine({ providers, marks }: { providers: readonly LinkedProviderName
         {i > 0 && ", "}
         {p.type ? (
           <span className="inline-flex items-center gap-1 align-bottom">
-            <ProviderTypeIcon type={p.type} past={!!p.deletedAt} className="size-5" />
+            <ProviderTypeIcon type={p.type} removed={!!p.deletedAt} primary={p.primary} className="size-5" />
             {name}
           </span>
         ) : (
