@@ -1,7 +1,7 @@
 import type { ProviderRow } from "~/lib/providers/providers.sync";
 
 import { MapPin } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { entrySections as sectionText } from "@caretook/data/i18n";
 import { TIMELINE_LIMITS } from "@caretook/data/schema";
 import { ContactActions } from "~/components/providers";
@@ -48,6 +48,7 @@ export function EntryPlaceRow({
   const stored = place ?? "";
   const [text, setText] = useState(stored);
   const [editing, setEditing] = useState(false);
+  const row = useRef<HTMLDivElement>(null);
   // What was last handed to `onCommit`: a pick followed by leaving saves once.
   const [sent, setSent] = useState(stored);
   // Someone else changed it: show theirs unless we're mid-edit.
@@ -90,18 +91,25 @@ export function EntryPlaceRow({
     if (next !== sent) onCommit(next || null);
   };
 
+  // Leaving the field saves its text and closes the list. Once the event is over: the combo box is still handling it.
+  const leave = () => queueMicrotask(() => row.current?.querySelector("input")?.blur());
+
   return (
     <div
+      ref={row}
       className="flex items-center gap-1.5"
       data-place
-      onFocus={() => setEditing(true)}
-      // Enter with no choice highlighted leaves the field, which saves it. Caught on the way down:
-      // the combo box keeps its keys from bubbling.
+      // The field's own focus and keys only: the map link is in here too.
+      onFocus={(e) => {
+        if (e.target instanceof HTMLInputElement) setEditing(true);
+      }}
+      // Enter with no choice highlighted leaves the field. Caught on the way down: the combo box
+      // keeps its keys from bubbling.
       onKeyDownCapture={(e) => {
-        const input = e.target as HTMLElement;
-        if (e.key !== "Enter" || input.getAttribute("aria-activedescendant")) return;
+        if (e.key !== "Enter" || !(e.target instanceof HTMLInputElement)) return;
+        if (e.target.getAttribute("aria-activedescendant")) return;
         e.preventDefault();
-        queueMicrotask(() => input.blur());
+        leave();
       }}
     >
       <MapPin className="text-faint size-4 shrink-0" aria-hidden="true" />
@@ -117,7 +125,7 @@ export function EntryPlaceRow({
               const picked = suggestions.find((s) => s.id === id);
               if (picked) commit(picked.text);
             }}
-            {...(typed.trim() && { onCreate: commit })}
+            {...(typed.trim() && { onCreate: leave })}
             emptyText={t("place.none")}
             onClose={(reason) => {
               if (reason !== "blur") return;
