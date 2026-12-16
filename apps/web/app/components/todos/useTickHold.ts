@@ -1,10 +1,13 @@
 import type { LocalTodo } from "~/lib/todos/todos.sync";
 import type { TodoTreeNode } from "~/lib/todos/todoTreeView";
 
-import { type RefObject, useCallback, useLayoutEffect, useState } from "react";
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { LEAVE_MS, TICK_HOLD_MS, useHold } from "~/lib/core/useHold";
 
 const NONE: ReadonlySet<string> = new Set();
+
+/** How long a ticked tree grows into a Done list once it has folded out of the open one (`arriving`). */
+export const ARRIVE_MS = 350;
 
 /**
  * How a ticked todo leaves a list of open todos (B-2427), one way for every
@@ -16,7 +19,10 @@ const NONE: ReadonlySet<string> = new Set();
  * (`data-todos-leaving` on the list, `data-ticked-out` on what folds; app.css);
  * then `live`. `hold` runs the tick's write; an untick holds nothing, and once
  * it lands its todo and its parent (a done parent reopens with a step) are no
- * longer shown done. A tick that fails is never shown done.
+ * longer shown done. A tick that fails is never shown done. A list that keeps
+ * its done todos below (an entry's Done) marks `arriving` for `ARRIVE_MS` once
+ * the fold ends: the ticked todos, now in it, grow in (`data-ticked-in`,
+ * `useArriveTo`), so the tree reads as moving there, not flashing back.
  */
 export function useTickHold<T>(groupId: string, live: T) {
   const { held, leaving, holdFor } = useHold(groupId, live, { holdMs: TICK_HOLD_MS, leaveMs: LEAVE_MS });
@@ -40,7 +46,25 @@ export function useTickHold<T>(groupId: string, live: T) {
     [holdFor],
   );
 
-  return { shown: held ?? live, ticked, leaving: leaving && ticked.size > 0, hold };
+  const isLeaving = leaving && ticked.size > 0;
+  const [arriving, setArriving] = useState(NONE);
+  const left = useRef(NONE);
+  const arriveTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(arriveTimer.current), []);
+  // Before paint, so the first frame of the tree in Done is already growing.
+  useLayoutEffect(() => {
+    if (isLeaving) {
+      left.current = ticked;
+      return;
+    }
+    if (!left.current.size) return;
+    setArriving(left.current);
+    left.current = NONE;
+    window.clearTimeout(arriveTimer.current);
+    arriveTimer.current = window.setTimeout(() => setArriving(NONE), ARRIVE_MS);
+  }, [isLeaving, ticked]);
+
+  return { shown: held ?? live, ticked, leaving: isLeaving, arriving, hold };
 }
 
 /** A held todo its tick has done, shown done (its own row may not have caught up). */
@@ -80,4 +104,17 @@ export function useFoldFrom(list: RefObject<HTMLElement | null>, leaving: boolea
     for (const row of list.current?.querySelectorAll<HTMLElement>("[data-ticked-out]") ?? [])
       row.style.setProperty("--leave-from", `${row.offsetHeight}px`);
   });
+}
+
+/**
+ * Each arriving row's own height (`--arrive-to`, `data-ticked-in`), read before
+ * paint so it grows from nothing to its height: CSS can't grow to `auto`.
+ * `list` holds the rows.
+ */
+export function useArriveTo(list: RefObject<HTMLElement | null>, arriving: ReadonlySet<string>) {
+  useLayoutEffect(() => {
+    if (!arriving.size) return;
+    for (const row of list.current?.querySelectorAll<HTMLElement>("[data-ticked-in]") ?? [])
+      row.style.setProperty("--arrive-to", `${row.scrollHeight}px`);
+  }, [list, arriving]);
 }

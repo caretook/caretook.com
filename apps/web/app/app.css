@@ -1059,6 +1059,24 @@ button.btn[aria-disabled="true"]:not(:disabled) {
     animation: todo-row-leave 350ms var(--motion-ease) forwards;
   }
 }
+/* …and where a Done list waits below (an entry's), grows into it (`data-ticked-in`,
+   `useArriveTo`'s `--arrive-to`; B-2471), so it moves there rather than flashing back. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-ticked-in] {
+    overflow: hidden;
+    animation: todo-row-arrive 350ms var(--motion-ease);
+  }
+}
+@keyframes todo-row-arrive {
+  from {
+    max-height: 0;
+    opacity: 0;
+  }
+  to {
+    max-height: var(--arrive-to, 6rem);
+    opacity: 1;
+  }
+}
 @keyframes todo-row-leave {
   from {
     max-height: var(--leave-from, 6rem);

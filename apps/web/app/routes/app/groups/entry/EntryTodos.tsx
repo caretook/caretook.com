@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   TodoQuickAdd,
   TodoTree,
+  useArriveTo,
   useFoldFrom,
   useLinkedTodos,
   useTickHold,
@@ -37,7 +38,7 @@ const LIST = "rounded-box border-base-300 bg-base-100 divide-base-200 divide-y b
  * page's (tick for whoever may complete it, a parent's running down its
  * steps; Undo for about 10 s; the claim; writers' ⋯ with Add step, a step
  * added here linked here too), a ticked tree held, done, then folded away
- * into Done (B-2427); then the done trees, newest first (at most 20), with
+ * and grown into Done (B-2427, B-2471); then the done trees, newest first (at most 20), with
  * who did them and when. Writers get the full quick add (a todo linked to
  * this entry; todo-links-6), Link a todo (a picker over the group's open
  * todos not listed here) and each linked row's Remove (the link only; the
@@ -72,6 +73,8 @@ export function EntryTodos({ entryId, kind }: { entryId: string; kind: "note" | 
   const { done } = tickHold.shown;
   const openList = useRef<HTMLDivElement>(null);
   useFoldFrom(openList, tickHold.leaving);
+  const doneList = useRef<HTMLDivElement>(null);
+  useArriveTo(doneList, tickHold.arriving);
   const { complete, reopen, busy, error: tickError } = useTodoTick(group.id);
   const [error, setError] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
@@ -151,8 +154,8 @@ export function EntryTodos({ entryId, kind }: { entryId: string; kind: "note" | 
       )}
       <TodoQuickAdd link={{ entryId }} form="full" />
       {done.length > 0 && (
-        <div data-entry-todos-done="">
-          <TodoTree trees={done} label={t("todos.done")} {...tree} {...rows} />
+        <div ref={doneList} data-entry-todos-done="">
+          <TodoTree trees={done} arriving={tickHold.arriving} label={t("todos.done")} {...tree} {...rows} />
         </div>
       )}
       {(tickError || error) && <Message tone="error">{tickError || error}</Message>}
