@@ -125,6 +125,10 @@ describe("placeSuggestions", () => {
     expect(placeSuggestions({ ...all, typed: " pine " }).map((o) => o.name)).toEqual(["Jordan"]);
   });
 
+  it("finds a later name whose address an earlier option shares", () => {
+    expect(placeSuggestions({ ...all, typed: "riley" }).map((o) => o.name)).toEqual(["Riley"]);
+  });
+
   it("offers no home or member addresses when none are given", () => {
     expect(placeSuggestions({ linked: [], groupProviders: group }).map((o) => o.id)).toEqual([
       "provider:practice",
