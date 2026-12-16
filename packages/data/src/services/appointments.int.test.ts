@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { createGroup, createWorld, ok } from "../../test/fixtures";
 import { getDb } from "../db";
-import { timelineEntrySchema } from "../db/schema";
+import { TIMELINE_LIMITS, timelineEntrySchema } from "../db/schema";
 import { isError } from "../errors";
 import { timelineEntryService } from ".";
 import { eq } from "drizzle-orm";
@@ -155,7 +155,11 @@ describe("appointment fields", () => {
       ),
     ).toEqual(["endsAt"]);
     expect(
-      issuesOf(await timelineEntryService.update(u.caretaker.ctx, entry.id, { place: "x".repeat(201) })),
+      issuesOf(
+        await timelineEntryService.update(u.caretaker.ctx, entry.id, {
+          place: "x".repeat(TIMELINE_LIMITS.place + 1),
+        }),
+      ),
     ).toEqual(["place"]);
   });
 
