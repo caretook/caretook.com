@@ -137,5 +137,14 @@ export const medicationPrint = defineNamespace("medicationPrint", {
   controls: {
     print: "Print",
     booklet: "Print care booklet",
+    // A page header's Print menu: the care booklet with this page's sheets ticked.
+    pageSheets: "This page's care booklet sheets",
+    // A page header's Print menu, one booklet sheet each.
+    sheets: {
+      front: "Profile",
+      routine: "Daily routine",
+      emergency: "Emergency sheet",
+      contacts: "Care team contacts",
+    },
   },
 });

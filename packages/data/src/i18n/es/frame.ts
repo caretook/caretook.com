@@ -21,6 +21,7 @@ export default {
       finishSetup: "Terminar la configuración",
       profile: "Perfil de {{name}}",
       periods: "Períodos de cuidado",
+      booklet: "Imprimir la libreta de cuidado",
       settings: "Configuración del grupo",
       search: "Buscar en este grupo de cuidado",
     },

@@ -5,6 +5,7 @@ import { fold, queryTokens } from "../providers/providerDirectory";
 import { dayLabel } from "@caretook/data/domain";
 import { common, ENGLISH, labelWords, tallyText } from "@caretook/data/i18n";
 import { entryKind } from "@caretook/data/labels/timeline";
+import { firstLine } from "../live-notes/liveEntry";
 
 // The words for entry ↔ todo links, pure so web:unit tests them
 // (relative imports): the timeline's open-todo mark, a linked entry's name
@@ -13,13 +14,6 @@ import { entryKind } from "@caretook/data/labels/timeline";
 /** The timeline's mark on a note or event with open todos: "1 todo", "2 todos"; none at 0. */
 export const openTodosMark = (count: number | undefined, words: Words = ENGLISH) =>
   !count || count < 1 ? null : words.of(tallyText)("todo.open", { count });
-
-/** A text's first line with anything in it, trimmed ("" for none). */
-export const firstLine = (text: string | null | undefined) =>
-  (text ?? "")
-    .split("\n")
-    .map((line) => line.trim())
-    .find(Boolean) ?? "";
 
 type Named = { kind: string; title: string | null };
 

@@ -13,7 +13,7 @@ import { medicationsQuery, toMedications } from "~/lib/medications/medications.s
 import { providersQuery, toProviders } from "~/lib/providers/providers.sync";
 import { todoEventChoicesQuery } from "~/lib/todos/todos.sync";
 import { membersQuery, readRows, toTimelineEntries } from "~/lib/timeline/timeline.sync";
-import { listSearch, openedFromApp, savesToTodos } from "~/lib/todos/todoSheets";
+import { addedListSearch, listSearch, openedFromApp, savesToTodos } from "~/lib/todos/todoSheets";
 import { RECENT_EVENT_DAYS } from "./todoLinks";
 
 // Sheets over the todo list are child routes (`todos/new`,
@@ -25,7 +25,10 @@ import { RECENT_EVENT_DAYS } from "./todoLinks";
  * the app's links; otherwise (a bookmark, a reload) the list replaces it,
  * with its chip kept. `close({ saved: true })` after a save from the
  * Planner's Add > Todo (`PLANNER_TODO_STATE`) lands on the list instead,
- * replacing the sheet. Only the first call counts.
+ * replacing the sheet. `close({ saved: true, added: true })` after a new
+ * todo's save, on a list filtered to Done, lands on the list without that
+ * filter (`addedListSearch`), replacing the sheet, so the new todo shows.
+ * Only the first call counts.
  */
 export function useCloseTodoSheet() {
   const navigate = useNavigate();
@@ -35,12 +38,15 @@ export function useCloseTodoSheet() {
   const { id } = useGroup();
   const closed = useRef(false);
   return useCallback(
-    (how?: { saved?: boolean }) => {
+    (how?: { saved?: boolean; added?: boolean }) => {
       if (closed.current) return;
       closed.current = true;
-      const toList = how?.saved === true && savesToTodos(state);
+      const saved = how?.saved === true;
+      const added = saved && how?.added === true;
+      const list = added ? addedListSearch(search) : listSearch(search);
+      const toList = (saved && savesToTodos(state)) || list !== listSearch(search);
       if (!toList && openedFromApp(state)) void navigate(-1);
-      else void navigate(appUrls.todos(id, listSearch(search)), { replace: true, preventScrollReset: true });
+      else void navigate(appUrls.todos(id, list), { replace: true, preventScrollReset: true });
     },
     [navigate, state, search, id],
   );

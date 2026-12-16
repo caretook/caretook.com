@@ -82,7 +82,8 @@ describe("the print view", () => {
     await device.screen.unmount();
     await renderWithDevice({ route: ROUTES, url: entryPath(NOTE.id), fixtures: world() });
     await waitUntil(() => part("text") === "Slept well");
-    await expect.poll(() => part("title")).toBe("Note");
+    // Untitled: named by its text's start, as rows name it.
+    await expect.poll(() => part("title")).toBe("Slept well");
     expect([part("place"), part("with")]).toEqual([null, null]);
   });
 });

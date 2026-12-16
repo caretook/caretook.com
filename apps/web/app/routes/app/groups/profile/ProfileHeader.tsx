@@ -2,7 +2,7 @@ import type { RecipientProfile } from "~/lib/profiles/profile.sync";
 
 import { common, profile as profileText, profilePages } from "@caretook/data/i18n";
 import { Pencil } from "lucide-react";
-import { BookletLink } from "~/components/print/controls";
+import { PagePrint } from "~/components/print/controls";
 import { Button, DetailHeader, UserAvatar } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
@@ -16,10 +16,12 @@ import { canEditRecipient } from "@caretook/data/domain";
 /**
  * The profile's heading (`DetailHeader`): the recipient's avatar, the name
  * everyone uses, the full name when a preferred one is set, the birthday and
- * age (on the recipient's own day), Print for every member (the care
- * booklet, which opens offline too), and, for writers, Edit (online only;
- * offline it says why it's disabled).
+ * age (on the recipient's own day), Print for every member (a menu of the
+ * care booklet's profile sheets, one each, which open offline too), and, for
+ * writers, Edit (online only; offline it says why it's disabled).
  */
+const PROFILE_SHEETS = ["front", "routine", "emergency", "contacts"] as const;
+
 export function ProfileHeader({ profile }: { profile: RecipientProfile }) {
   const group = useGroup();
   const t = useText(profilePages);
@@ -48,7 +50,7 @@ export function ProfileHeader({ profile }: { profile: RecipientProfile }) {
       }
       actions={
         <div className="flex flex-wrap items-start justify-end gap-2">
-          <BookletLink groupId={group.id} short />
+          <PagePrint sheets={PROFILE_SHEETS} each />
           {editable && <EditBasics groupId={group.id} />}
         </div>
       }

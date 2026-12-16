@@ -6,6 +6,8 @@ import {
   inheritedDue,
   isDueAfterParent,
   MAX_TODO_DEPTH,
+  movedPositions,
+  nextPosition,
   rollupOf,
   siblingOrder,
   subtaskProgress,
@@ -165,6 +167,73 @@ describe("siblingOrder", () => {
     ];
     siblingOrder(list);
     expect(list.map((s) => s.id)).toEqual(["2", "1"]);
+  });
+
+  const placed = (id: string, position: number | null, dueOn: string | null = null) => ({
+    ...sib(id, dueOn, null, "2026-11-01T00:00:00.000Z"),
+    position,
+  });
+
+  it("puts placed steps by position, ahead of their dates", () => {
+    expect(
+      siblingOrder([
+        placed("third", 3, "2026-11-20"),
+        placed("first", 1, "2026-11-30"),
+        placed("second", 2, null),
+      ]).map((s) => s.id),
+    ).toEqual(["first", "second", "third"]);
+  });
+
+  it("puts unplaced steps first, by the date order, then placed ones by position", () => {
+    expect(
+      siblingOrder([
+        placed("placed 2", 2),
+        placed("undated", null),
+        placed("placed 1", 1, "2026-12-30"),
+        placed("dated", null, "2026-11-24"),
+      ]).map((s) => s.id),
+    ).toEqual(["dated", "undated", "placed 1", "placed 2"]);
+  });
+});
+
+describe("step positions", () => {
+  const step = (id: string, position: number | null, dueOn: string | null = null) => ({
+    id,
+    dueOn,
+    dueTime: null,
+    createdAt: "2026-11-01T00:00:00.000Z",
+    position,
+  });
+
+  it("puts a new step after every placed sibling", () => {
+    expect(nextPosition([])).toBe(1);
+    expect(nextPosition([null, null])).toBe(1);
+    expect(nextPosition([2, null, 5])).toBe(6);
+  });
+
+  it("swaps a step with the one above, numbering the unplaced where they showed", () => {
+    // Shown: a (dated), b (undated), c (1), d (2).
+    const siblings = [step("d", 2), step("c", 1), step("b", null), step("a", null, "2026-11-24")];
+    expect(movedPositions(siblings, "c", "up")).toEqual([
+      { id: "a", position: 1 },
+      { id: "c", position: 2 },
+      { id: "b", position: 3 },
+      { id: "d", position: 4 },
+    ]);
+    expect(movedPositions([step("x", 1), step("y", 2), step("z", 3)], "z", "up")).toEqual([
+      { id: "z", position: 2 },
+      { id: "y", position: 3 },
+    ]);
+  });
+
+  it("moves nothing past either end", () => {
+    const siblings = [step("x", 1), step("y", 2)];
+    expect(movedPositions(siblings, "x", "up")).toEqual([]);
+    expect(movedPositions(siblings, "y", "down")).toEqual([]);
+    expect(movedPositions(siblings, "x", "down")).toEqual([
+      { id: "y", position: 1 },
+      { id: "x", position: 2 },
+    ]);
   });
 });
 
