@@ -1,7 +1,5 @@
 # API: `packages/api` (oRPC)
 
-The api area's rules and decisions. Landings fold theirs in here.
-
 - **Procedures:** `publicProcedure`, `authedProcedure`, `staffProcedure` and, **for every new manager action, `managerProcedure`** (`limitedManagerProcedure(name)`), with context `{ authUser?, getAuthUser?, clientIp? }`. `/rpc` passes a memoised lookup (`lazyAuthUser`) only authed and staff procedures resolve; a lookup error is a 500. In-process callers pass `authUser`. Procedures never read requests.
 - **Required two-factor:** past `security.twoFactorRequiredFrom`, staff and manager procedures refuse an account that has it off (403 `twoFactor:required`; `ensureTwoFactor`, `asManager` for someone who may manage nothing yet). It asks about the account, whatever the group; in-process callers pass `groupRoles`.
 - **Per-user and per-IP limits** (`limitedProcedure`, context `userLimits`, `ipLimits`, `resHeaders`; _Limits_). Past one: 429 `TOO_MANY_REQUESTS` with `retry-after`; the device keeps a 429'd upload queued.
@@ -53,5 +51,5 @@ From `CALL_LIMITS` (`src/callLimits.ts`). Tests fail on a call missing, unlimite
 - `oauth2/register`: · 600/min, BA 5/min; `authorize` `token` `introspect` `revoke`: · BA 30, 20, 100, 30/min
 - other `/api/auth/*`: · BA 100/10 s (`verify-email`: · 5/h an address); any request with a session: · · 300/min a session
 - `/mcp`: · 600/min · 60/min a grant; `/api/calendar/:file`: · 60/min · 30/min a token; `/api/google/connect` `callback`, `/connect`: 300/min · 6,000/min; `/admin/*`: its procedures' 300/min
-- `/api/cron/*`: `CRON_SECRET`; `/api/webhooks/resend`: Svix's signature
+- `/api/cron/*`: `CRON_SECRET`; `/api/waitlist/demo`: `DEMO_WAITLIST_SECRET`; `/api/webhooks/resend`: Svix's signature
 - None: `/api/reminders/unsubscribe/:token` (signed token), `/.well-known/*` (static), `/dev/*` (404)
