@@ -253,8 +253,12 @@ function QuickEntryForm({
         <p id={rulesId} className="sr-only">
           {[plain ? undefined : quickEntryRules(examples, words), hint].filter(Boolean).join(" ")}
         </p>
-        {!inSheet && !plain && (
-          <QuickEntryHelpRow ask={ask} line={dictationLine && canDictate ? dictation : undefined} />
+        {/* The plain box (a language Jot doesn't read) has no tips, so no ?: the dictation line alone. */}
+        {!inSheet && (
+          <QuickEntryHelpRow
+            ask={plain ? undefined : ask}
+            line={dictationLine && canDictate ? dictation : undefined}
+          />
         )}
         {!toSave && flowTips}
         {q.command && <QuickEntryCommandCard command={q.command} />}

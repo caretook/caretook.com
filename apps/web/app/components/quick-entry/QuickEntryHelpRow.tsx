@@ -63,15 +63,17 @@ export function QuickEntryTitleButton({ ask }: { ask: QuickEntryAsk }) {
 
 /**
  * The help under the field, where the box has no sheet's header: the ? at the
- * row's start, then `line` (easy mode's dictation hint) beside it on the same
- * line, so neither takes a row of its own.
+ * row's start (with `ask`, for anyone who can log; the plain box has no tips),
+ * then `line` (easy mode's dictation hint) beside it on the same line, so
+ * neither takes a row of its own. Nothing when it has neither.
  */
-export function QuickEntryHelpRow({ ask, line }: { ask: QuickEntryAsk; line?: string }) {
+export function QuickEntryHelpRow({ ask, line }: { ask?: QuickEntryAsk; line?: string }) {
   const { canLog } = useGroup();
-  if (!canLog) return null;
+  const button = ask && canLog;
+  if (!button && !line) return null;
   return (
     <div className="flex min-h-11 items-center gap-2" data-quick-help-row="">
-      <QuickEntryHelpButton ask={ask} />
+      {button && <QuickEntryHelpButton ask={ask} />}
       {line && (
         <p className="text-muted text-sm" data-dictation-hint="">
           {line}

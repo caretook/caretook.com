@@ -8,6 +8,8 @@ import * as settingsLayout from "~/routes/app/settings/layout/route";
 import * as timelineSettings from "~/routes/app/settings/timeline/route";
 import { jot as jotText } from "@caretook/data/i18n";
 import { cacheSettings } from "~/lib/app-shell/me";
+import { applyLanguage } from "~/lib/i18n/language";
+import spanishJot from "../../../../../../../packages/data/src/i18n/es/jot";
 import { apiCalls } from "../../../../../test/api";
 import { found, waitUntil } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
@@ -128,6 +130,27 @@ describe("the mic tip", () => {
     } finally {
       matchSpy.mockRestore();
       uaSpy.mockRestore();
+    }
+  });
+
+  test("in Spanish (the plain box, no tips) the tip still shows, without a ?", async () => {
+    const media = window.matchMedia.bind(window);
+    const matchSpy = vi
+      .spyOn(window, "matchMedia")
+      .mockImplementation((q) => (q.includes("pointer: coarse") ? { ...media(q), matches: true } : media(q)));
+    const uaSpy = vi
+      .spyOn(navigator, "userAgent", "get")
+      .mockReturnValue("Mozilla/5.0 (Linux; Android 14; Pixel 8)");
+    try {
+      await applyLanguage("es");
+      await open({ easyMode: true });
+      await waitUntil(isEasy, "the easy view");
+      await expect.element(page.getByText(spanishJot.text.box.dictationHint)).toBeVisible();
+      expect(document.querySelectorAll("[data-quick-help-row] button")).toHaveLength(0);
+    } finally {
+      matchSpy.mockRestore();
+      uaSpy.mockRestore();
+      await applyLanguage("en");
     }
   });
 });
