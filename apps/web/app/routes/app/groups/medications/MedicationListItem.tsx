@@ -105,8 +105,7 @@ export function MedicationListItem({
       </p>
       {medication.reason && (
         <p className="text-muted text-sm" data-medication-reason>
-          <span className="sr-only">{t("list.reason")} </span>
-          {medication.reason}
+          {t("list.reason", { reason: medication.reason })}
         </p>
       )}
       {stopped && (
