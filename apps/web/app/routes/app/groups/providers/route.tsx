@@ -105,21 +105,18 @@ export default function Providers({ loaderData, params }: Route.ComponentProps) 
         title={t("title")}
         {...sectionAccent("providers", { easy: group.easyRole })}
         actions={
-          <>
-            <LayoutMenu view={view} onChange={setView} />
-            {canImport && (
-              <Button
-                size="sm"
-                icon={Import}
-                label={importing("action")}
-                to={appUrls.importProviders(groupId, search)}
-                state={PROVIDER_SHEET_STATE}
-                prefetch="render"
-                preventScrollReset
-                data-import-providers=""
-              />
-            )}
-          </>
+          canImport && (
+            <Button
+              size="sm"
+              icon={Import}
+              label={importing("action")}
+              to={appUrls.importProviders(groupId, search)}
+              state={PROVIDER_SHEET_STATE}
+              prefetch="render"
+              preventScrollReset
+              data-import-providers=""
+            />
+          )
         }
         add={
           group.canWrite && {
@@ -143,6 +140,8 @@ export default function Providers({ loaderData, params }: Route.ComponentProps) 
         groupTags={tags}
         count={list.current.length + list.past.length}
         available={() => directoryChoices(providers, shown, recordTags)}
+        // View options ends the search row, after Filter, as on the timeline.
+        trailing={<LayoutMenu view={view} onChange={setView} />}
       />
 
       <DirectoryResults

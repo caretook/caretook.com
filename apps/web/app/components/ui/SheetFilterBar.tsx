@@ -53,7 +53,7 @@ export type ListFilterSheet = {
 
 /**
  * The search and filter bar's sheet path: the search box (`form`) and the
- * Filter button (its badge the sections on, `sectionsOn`) in a row, the
+ * Filter button (its badge the sections on, `sectionsOn`), then `trailing`, in a row, the
  * shared `ActiveFilters` under them, and the lazy `FilterSheet` as a short
  * centred card. The sheet shows each tap at once (its own state); every
  * change, from the sheet, a chip's x, Clear all or their Undo, goes through
@@ -65,12 +65,15 @@ export function SheetFilterBar({
   sheet,
   go,
   className,
+  trailing,
 }: {
   form: ReactNode;
   sheet: ListFilterSheet;
   /** Navigates to the search a change makes of the current one (the box's live text in it). */
   go: (change: (search: string) => string) => void;
   className: string;
+  /** A control after the Filter button, at the row's end. */
+  trailing?: ReactNode;
 }) {
   const t = useText(common);
   const button = useRef<HTMLButtonElement>(null);
@@ -110,6 +113,7 @@ export function SheetFilterBar({
           className={CIRCLE}
           data-filter-button=""
         />
+        {trailing && <div className="flex shrink-0">{trailing}</div>}
       </div>
       {(on > 0 || chips.length > 0) && (
         <ActiveFilters
