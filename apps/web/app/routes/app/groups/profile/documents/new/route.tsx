@@ -14,6 +14,7 @@ import { getGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
 import { formString } from "~/lib/core/form";
 import { addDocument } from "~/lib/documents/addDocument";
+import { filesAddable } from "~/lib/documents/filesAddable";
 import { errorText } from "~/lib/i18n/errorText";
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
@@ -28,11 +29,11 @@ import { DocumentForm } from "../DocumentForm";
 // `documents.begin` and `documents.confirm`, and waits for it to sync back
 // (a toast says so when it hasn't arrived in time). With no connection it
 // keeps the file on the device to upload later, and a toast says so.
-// Anyone else lands on the profile.
+// Anyone else, and everyone on the demo (`filesAddable`), lands on the profile's documents.
 
 export function clientLoader({ context }: Route.ClientLoaderArgs) {
   const group = getGroup(context);
-  if (!group.canWrite) throw redirect(appUrls.profile(group.id));
+  if (!group.canWrite || !filesAddable()) throw redirect(appUrls.profile(group.id));
   const { user } = context.get(sessionContext);
   return { userId: user.id };
 }
