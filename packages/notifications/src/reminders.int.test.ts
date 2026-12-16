@@ -1,3 +1,4 @@
+import type * as Data from "@caretook/data";
 import type { OutgoingMessage, Sender } from "./senders";
 
 import {
@@ -20,12 +21,33 @@ import { calendar, emails } from "@caretook/data/i18n/server";
 import { DETAILS_CONSENT_VERSION, memberCalendarSettingSchema } from "@caretook/data/schema";
 import { randomUUID } from "node:crypto";
 import { eq, inArray, sql } from "drizzle-orm";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createGroup, createUser, ok, system } from "../../data/test/fixtures";
 import { deliverDue, notify } from "./outbox";
 import { handleReminderUnsubscribe, sweepReminders } from "./reminders";
 import { createMemorySender } from "./senders";
 import { addDays, dayInZone, zonedInstant } from "@caretook/data/domain";
+
+// A hook that runs right after the sweep reads its inputs, in its transaction:
+// a change committed there lands between that read and what the sweep does next.
+const afterSweepRead = vi.hoisted(() => ({ run: null as (() => Promise<unknown>) | null }));
+vi.mock("@caretook/data", async (importOriginal) => {
+  const data = await importOriginal<typeof Data>();
+  return {
+    ...data,
+    calendarReminderService: {
+      ...data.calendarReminderService,
+      reminderInputs: async (args: Parameters<typeof data.calendarReminderService.reminderInputs>[0]) => {
+        const read = await data.calendarReminderService.reminderInputs(args);
+        await afterSweepRead.run?.();
+        return read;
+      },
+    },
+  };
+});
+afterEach(() => {
+  afterSweepRead.run = null;
+});
 
 // The reminder sweep on the test database, with the
 // memory sender: a send goes once however often the cron runs, a moved
@@ -516,6 +538,24 @@ describe("a queued reminder after its member's access or consent ends", { timeou
       }
     },
   );
+
+  it("resends without details when consent is withdrawn after the sweep read it", async () => {
+    const w = await setup();
+    const id = await failedOnce(w);
+    await retryNow(id);
+    afterSweepRead.run = async () => {
+      afterSweepRead.run = null;
+      ok(await calendarSettingService.update(w.ben.ctx, w.group.id, { detailsConsent: false }));
+    };
+    await sweep(plus(HOUR_BEFORE, 1));
+    // The row the withdrawal set aside, queued again by that same sweep: plain.
+    const [row] = await getDb().select().from(outbox).where(eq(outbox.id, id));
+    expect(row?.text).not.toBe("");
+    for (const part of [row!.subject, row!.text, row!.html]) {
+      expect(part).not.toContain("Dialysis");
+      expect(part).not.toContain("Riverside");
+    }
+  });
 
   it("sends nothing claimed in the same sweep once it's revoked mid-sweep", async () => {
     const w = await setup();

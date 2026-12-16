@@ -38,7 +38,7 @@ import { emails, ENGLISH } from "@caretook/data/i18n";
 // since the last run (`planReminders`: at most 6 h back), queue each through
 // `notify` (its key makes a repeat run queue nothing), and record this run.
 // A reminder put aside when its member withdrew details consent is written
-// again at the member's level now and queued under its old key, while its
+// again without details and queued under its old key, while its
 // item is still ahead, unmoved, and theirs to be reminded of.
 // Delivery starts after the commit. Each is in the member's saved language.
 // Members have no zone of their own yet, so the recipient's zone is theirs.
@@ -171,15 +171,12 @@ export const sweepReminders = async (
           if (!member || !item) continue;
           const unsubscribe = reminderUnsubscribePath(member.userId, group.groupId);
           if (!unsubscribe) return newError({ code: "calendarReminderService:noKey" });
-          const level = shareLevel({
-            memberConsent: member.detailsConsent,
-            groupAllowsDetails: group.groupAllowsDetails,
-          });
           const send = { item, timeZone: group.recipient.timeZone };
           const requeued = await requeueSkipped(item.kind === "todo" ? "todoDue" : "appointmentReminder", {
             id: row.id,
             because: calendarSettingService.DETAILS_WITHDRAWN,
-            data: reminderEmailData(send, level, unsubscribe, emailWords(member.language)),
+            // Always generic: the consent read above may predate the withdrawal.
+            data: reminderEmailData(send, "generic", unsubscribe, emailWords(member.language)),
             language: member.language,
             tx,
           });
