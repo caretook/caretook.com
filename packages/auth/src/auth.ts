@@ -29,6 +29,7 @@ import {
   connectorOAuthProvider,
   connectorTokens,
 } from "./connectors";
+import { firstDemoSignIn } from "./demoFirstSignIn";
 import { isDisabledEmail, isDisabledUser, noSession, wrongCode, wrongPassword } from "./disabled";
 import { blankOldAddress, refuseTakenAddress } from "./emailChange";
 import {
@@ -327,6 +328,8 @@ export const createAuth = ({
           before: async (session) => {
             if (await isDisabledUser(session.userId)) throw wrongPassword();
           },
+          // On the demo, the first session makes the person's copies (demoFirstSignIn.ts).
+          after: (session) => firstDemoSignIn(session.userId),
         },
       },
       // An address change's confirmation is the only update it acts on (emailChange.ts).
