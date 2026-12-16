@@ -3,6 +3,7 @@ import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { isDeployedEnv } from "../utils/deployedEnvs";
 import { linkSubkey } from "../utils/linkToken";
 import { blobFileStore } from "./blobFileStore";
 
@@ -115,7 +116,7 @@ export const localFileStore = (dir: string, env: NodeJS.ProcessEnv = process.env
 
 /** The configured store: Blob when deployed with its token, none deployed without it, else the stand-in. */
 export const fileStore = (env: NodeJS.ProcessEnv = process.env): FileStore | null => {
-  if (["staging", "production"].includes(env.APP_ENV?.trim() ?? "")) {
+  if (isDeployedEnv(env.APP_ENV)) {
     const token = env.BLOB_READ_WRITE_TOKEN?.trim();
     return token ? blobFileStore(token) : null;
   }
