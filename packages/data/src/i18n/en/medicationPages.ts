@@ -80,10 +80,10 @@ export const medicationPages = defineNamespace("medicationPages", {
   passes: {
     title: "Med times",
     description: {
-      base: "When medications are given.",
-      zone: "When medications are given. {{note}}.",
-      viewBase: "When medications are given. You can view the med times.",
-      viewZone: "When medications are given. {{note}}. You can view the med times.",
+      base: "When groups of medications are given.",
+      zone: "When groups of medications are given. {{note}}.",
+      viewBase: "When groups of medications are given. You can view the med times.",
+      viewZone: "When groups of medications are given. {{note}}. You can view the med times.",
     },
     edit: "Edit {{name}}",
     new: "Add a med time",

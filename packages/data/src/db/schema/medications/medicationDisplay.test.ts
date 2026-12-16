@@ -193,7 +193,19 @@ describe("schedule wording", () => {
   it("notes the recipient's zone only when the device is elsewhere", () => {
     expect(scheduleZoneNote("America/Los_Angeles", "America/Los_Angeles")).toBeNull();
     expect(scheduleZoneNote(null, "America/Los_Angeles")).toBeNull();
-    expect(scheduleZoneNote("America/New_York", "America/Los_Angeles")).toBe("Times are New York time");
+    expect(scheduleZoneNote("America/New_York", "America/Los_Angeles")).toBe("Times are in New York time");
+  });
+  it("names the recipient's place for their zone, else the zone's city (B-2498)", () => {
+    const home = { timeZone: "America/New_York", place: "Springfield, OR" };
+    expect(scheduleZoneNote("America/New_York", "America/Los_Angeles", undefined, home)).toBe(
+      "Times are in Springfield, OR time",
+    );
+    expect(scheduleZoneNote("America/Chicago", "America/Los_Angeles", undefined, home)).toBe(
+      "Times are in Chicago time",
+    );
+    expect(
+      scheduleZoneNote("America/New_York", "America/Los_Angeles", undefined, { ...home, place: null }),
+    ).toBe("Times are in New York time");
   });
 });
 

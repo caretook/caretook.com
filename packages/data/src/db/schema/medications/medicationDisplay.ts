@@ -433,15 +433,21 @@ export const passMovedText = (
 
 /**
  * Schedule times are the recipient's: say so when the viewer's device is in
- * another zone ("Times are New York time"), else null.
+ * another zone ("Times are in New York time"), else null. The recipient's
+ * place, when set for that zone, names it instead of the zone's city
+ * ("Times are in Springfield, OR time"; B-2498, as B-2465's timeline text).
  */
 export const scheduleZoneNote = (
   recipientZone: string | null,
   deviceZone: string,
   words: Words = ENGLISH,
+  home?: { timeZone: string | null; place: string | null } | null,
 ) => {
   if (!recipientZone || recipientZone === deviceZone) return null;
-  const place = recipientZone.split("/").at(-1)?.replaceAll("_", " ") ?? recipientZone;
+  const place =
+    (home?.place && home.timeZone === recipientZone ? home.place : null) ??
+    recipientZone.split("/").at(-1)?.replaceAll("_", " ") ??
+    recipientZone;
   return say(words)("schedule.zone", { place });
 };
 

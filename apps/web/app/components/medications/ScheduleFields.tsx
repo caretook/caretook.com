@@ -71,7 +71,7 @@ export function ScheduleFields({
   /** The Passes screen. */
   passesHref: string;
   issues: FieldIssue[];
-  /** "Times are Los Angeles time", when the device is in another zone. */
+  /** "Times are in Los Angeles time", when the device is in another zone. */
   zoneNote: string | null;
   /** Editing: what Every few hours' Next dose at starts from (`intervalAnchors`). */
   intervalAnchors?: IntervalAnchors | null;

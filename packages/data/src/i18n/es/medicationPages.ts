@@ -79,10 +79,10 @@ export default {
     passes: {
       title: "Rondas",
       description: {
-        base: "Cuándo se dan los medicamentos.",
-        zone: "Cuándo se dan los medicamentos. {{note}}.",
-        viewBase: "Cuándo se dan los medicamentos. Puedes ver las rondas.",
-        viewZone: "Cuándo se dan los medicamentos. {{note}}. Puedes ver las rondas.",
+        base: "Cuándo se dan los grupos de medicamentos.",
+        zone: "Cuándo se dan los grupos de medicamentos. {{note}}.",
+        viewBase: "Cuándo se dan los grupos de medicamentos. Puedes ver las rondas.",
+        viewZone: "Cuándo se dan los grupos de medicamentos. {{note}}. Puedes ver las rondas.",
       },
       edit: "Editar {{name}}",
       new: "Agregar una ronda",
