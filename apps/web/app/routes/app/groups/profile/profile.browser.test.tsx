@@ -35,6 +35,7 @@ import {
 
 const WRITER_SECTIONS = [
   "basics",
+  "location",
   "allergies",
   "conditions",
   "documents",
@@ -150,7 +151,7 @@ describe("the page by role", () => {
   test("a viewer: the basics and note, Print but no Edit, no writers' cards, the caretakers line, and no details row", async () => {
     const device = await openProfile({ role: "viewer" });
     await expect.poll(h1).toBe("Grandma June");
-    expect(sections()).toEqual(["basics", "allergies", "conditions", "note"]);
+    expect(sections()).toEqual(["basics", "location", "allergies", "conditions", "note"]);
     expect(basicsLines().codeStatus).toBe("DNR");
     await expect.element(getByCss("main [data-note]")).toHaveTextContent(JUNE.notes);
     await expect.element(getByCss("main [data-edit-basics]")).not.toBeInTheDocument();
@@ -203,7 +204,7 @@ describe("the page by role", () => {
     await device.sync(membership("viewer"));
     await device.unsync([recipientDetails()]);
     await device.settle();
-    expect(sections()).toEqual(["basics", "allergies", "conditions", "note"]);
+    expect(sections()).toEqual(["basics", "location", "allergies", "conditions", "note"]);
     await expect.element(getByCss("main [data-viewer-more]")).toBeInTheDocument();
     await expect.element(getByCss("main [data-edit-basics]")).not.toBeInTheDocument();
 

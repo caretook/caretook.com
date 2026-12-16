@@ -1,13 +1,17 @@
 import type { RecipientProfile } from "~/lib/profiles/profile.sync";
 
+import { canEditRecipient } from "@caretook/data/domain";
 import { profile as profileText, profilePages } from "@caretook/data/i18n";
 import { EmptyState, Section } from "~/components/ui";
+import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { basicLines, routineLines } from "~/lib/profiles/recipientDisplay";
+import { timeZoneLabel } from "../settings/groupSettings";
+import { EditSheetLink } from "./DetailsSections";
 
-// The profile's sections every member sees: the medical basics, the note
-// for helpers and the daily routine. Each is a titled band (`Section`, `data-section`), like the
+// The profile's sections every member sees: the medical basics, where
+// they live, the note for helpers and the daily routine. Each is a titled band (`Section`, `data-section`), like the
 // writers' sections after them.
 
 /** Code status, blood type, language and pronouns: each only when set. */
@@ -37,6 +41,45 @@ export function BasicsSection({ profile }: { profile: RecipientProfile }) {
         </dl>
       ) : (
         <EmptyState>{t("empty.basics")}</EmptyState>
+      )}
+    </Section>
+  );
+}
+
+/** Where the recipient lives: City, State and the time zone, each only when set; writers edit them in the sheet. */
+export function LocationSection() {
+  const t = useText(profilePages);
+  const { id: groupId, role, recipient } = useGroup();
+  const lines = [
+    { id: "city", label: t("location.city"), value: recipient?.home?.city },
+    { id: "state", label: t("location.state"), value: recipient?.home?.state },
+    {
+      id: "timeZone",
+      label: t("location.timeZone"),
+      value: recipient?.timeZone && timeZoneLabel(recipient.timeZone),
+    },
+  ].filter((line) => line.value);
+  return (
+    <Section
+      id="location"
+      title={t("sections.location")}
+      actions={
+        canEditRecipient(role, "identity") && (
+          <EditSheetLink groupId={groupId} sheet="location" label={t("edit.location")} />
+        )
+      }
+    >
+      {lines.length ? (
+        <dl className="grid grid-cols-2 gap-3">
+          {lines.map((line) => (
+            <div key={line.id} data-location={line.id}>
+              <dt className="text-muted text-sm">{line.label}</dt>
+              <dd className="font-medium break-words">{line.value}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : (
+        <EmptyState>{t("empty.location")}</EmptyState>
       )}
     </Section>
   );
