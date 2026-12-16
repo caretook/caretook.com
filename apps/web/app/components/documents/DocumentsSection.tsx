@@ -23,7 +23,7 @@ import { NO_PREVIEW, useBlobUrl } from "./blobUrl";
 
 export { DocumentIcon } from "./DocumentThumb";
 
-type PreviewDocument = Pick<LocalDocument, "id" | "groupId" | "previewKey" | "wrappedKey">;
+type PreviewDocument = Pick<LocalDocument, "id" | "groupId" | "previewKey" | "wrappedKey" | "sealedAs">;
 
 /** A downloaded document's decrypted preview as a blob URL (images only), or null while it loads or can't. */
 export function usePreview(document: PreviewDocument) {
@@ -42,10 +42,10 @@ export function useThumbnail(document: PreviewDocument & Pick<LocalDocument, "di
  * waits on it.
  */
 export function usePreviewState(document: PreviewDocument): PreviewState {
-  const { id, groupId, previewKey, wrappedKey } = document;
+  const { id, groupId, previewKey, wrappedKey, sealedAs } = document;
   const load = useCallback(
-    () => loadPreview({ id, groupId, previewKey, wrappedKey }),
-    [id, groupId, previewKey, wrappedKey],
+    () => loadPreview({ id, groupId, previewKey, wrappedKey, sealedAs }),
+    [id, groupId, previewKey, wrappedKey, sealedAs],
   );
   const state = useBlobUrl(load, `document ${id}`);
   return previewKey ? state : NO_PREVIEW;

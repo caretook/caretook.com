@@ -27,12 +27,14 @@ const MEMBERS: { email: string; role: GroupRoleName }[] = [
   { email: "easyviewer@example.com", role: "easy_viewer" },
 ];
 
-export const seed = async () => {
+/** `now`: the seed's instant, the group's creation (a demo copy's dates move from its day). */
+export const seed = async (now: number) => {
   const db = getDb();
+  const at = new Date(now).toISOString();
 
   await db
     .insert(careGroupSchema)
-    .values({ id: DEV_GROUP_ID, name: DEV_GROUP_NAME, ...seedAudits })
+    .values({ id: DEV_GROUP_ID, name: DEV_GROUP_NAME, createdAt: at, updatedAt: at, ...seedAudits })
     .onConflictDoNothing({ target: careGroupSchema.id });
 
   await db

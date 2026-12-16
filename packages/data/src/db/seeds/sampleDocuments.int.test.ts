@@ -74,8 +74,9 @@ beforeAll(async () => {
   dir = await mkdtemp(join(tmpdir(), "caretook-sample-files-"));
   vi.stubEnv("FILES_DIR", dir);
   await users.seed();
-  await careGroups.seed();
-  await timelineEntries.seed(Date.UTC(2026, 11, 15, 12));
+  const now = Date.UTC(2026, 11, 15, 12);
+  await careGroups.seed(now);
+  await timelineEntries.seed(now);
 });
 
 beforeEach(async () => {

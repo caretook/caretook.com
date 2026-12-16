@@ -1,24 +1,36 @@
 import type { GroupRoleName } from "../constants";
 import type { Tx } from "../db";
-import type { Candidate, CopyRule, LocalId, TemplateRow } from "./demoCopyRegistry";
+import type { Candidate, CopyRule, DateMover, DateRule, LocalId, TemplateRow } from "./demoCopyRegistry";
 
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { SYSTEM_USER } from "../constants";
 import { withTransaction } from "../db";
-import { careGroupMemberSchema } from "../db/schema";
+import { careGroupMemberSchema, FALLBACK_TIME_ZONE } from "../db/schema";
 import { deleteOrder, references } from "../db/deleteOrder";
 import { BASICS_GROUP_ID, DEV_GROUP_ID } from "../db/seeds/templateGroupIds";
+import { dayInZone } from "../domain/core/zonedDay";
+import { daysBetween, moveDate, moveInstant, moveRule } from "../domain/demo/dateShift";
 import { newError } from "../errors";
-import { DEMO_COPY_REGISTRY, UUID_PATTERN } from "./demoCopyRegistry";
+import {
+  DEMO_COPY_REGISTRY,
+  DEMO_GROUP_DATES,
+  ISO_DATE,
+  ISO_INSTANT,
+  namesDatePath,
+  UNMOVED,
+  UUID_PATTERN,
+} from "./demoCopyRegistry";
 
 // Copies the two template groups for one person: every row of every table
 // with a `group_id` column that the registry copies or derives, under fresh
 // ids. One map gives every copied id its copy's, in every column, inside JSON
 // and inside text (a stored role `custom-<id>`); ids built from other ids
-// (`demoCopyRegistry`'s `derive`) are built again from the copy's. Dates stay
-// the template's. Ids the copy doesn't hold (members' accounts, the system
-// user) stay as they are.
+// (`demoCopyRegistry`'s `derive`) are built again from the copy's, with its
+// moved dates. Every date the registry names as moved (columns, JSON paths,
+// repeat rules) moves by the whole days from the template group's creation day
+// to the copy's day, keeping its wall-clock time in its row's zone. Ids the
+// copy doesn't hold (members' accounts, the system user) stay as they are.
 
 /** The template groups, in the order `copyFor` returns their copies. */
 export const TEMPLATE_GROUP_IDS = { bells: DEV_GROUP_ID, basics: BASICS_GROUP_ID } as const;
@@ -45,16 +57,73 @@ const idOfRow = (row: TemplateRow) => (typeof row.id === "string" ? row.id : "")
 
 /** The candidate that builds `id` from the template's own values, if any. */
 const builder = (id: string, candidates: readonly Candidate[]) =>
-  candidates.find((c) => c(same).toLowerCase() === id.toLowerCase());
+  candidates.find((c) => c(same, UNMOVED).toLowerCase() === id.toLowerCase());
+
+/** The mover of `days` whole days, instants kept at their wall-clock time in `zone`. */
+const moverOf = (days: number, zone: string): DateMover =>
+  days === 0
+    ? UNMOVED
+    : {
+        instant: (iso) => moveInstant(iso, days, zone),
+        date: (day) => moveDate(day, days),
+        rule: (rule) => moveRule(rule, days),
+      };
+
+/** A date or time value moved: an ISO instant or calendar date; anything else as it is. */
+const moveValue = (value: unknown, move: DateMover) => {
+  if (typeof value !== "string") return value;
+  if (ISO_INSTANT.test(value)) return move.instant(value);
+  if (ISO_DATE.test(value)) return move.date(value);
+  return value;
+};
+
+/** A JSON value with each date at a path `patterns` names moved. */
+const moveJson = (
+  value: unknown,
+  patterns: readonly string[],
+  move: DateMover,
+  path: string[] = [],
+): unknown => {
+  if (typeof value === "string") return namesDatePath(patterns, path) ? moveValue(value, move) : value;
+  if (Array.isArray(value)) return value.map((v, i) => moveJson(v, patterns, move, [...path, String(i)]));
+  if (value && typeof value === "object")
+    return Object.fromEntries(
+      Object.entries(value).map(([k, v]) => [k, moveJson(v, patterns, move, [...path, k])] as const),
+    );
+  return value;
+};
+
+/** `row` with the dates `rule` names moved. */
+const moveRow = (row: TemplateRow, rule: DateRule, move: DateMover): TemplateRow => {
+  if (move === UNMOVED) return row;
+  const out = { ...row };
+  for (const column of rule.move) out[column] = moveValue(out[column], move);
+  for (const column of rule.rules ?? [])
+    if (typeof out[column] === "string") out[column] = move.rule(out[column]);
+  for (const [column, patterns] of Object.entries(rule.json ?? {}))
+    out[column] = moveJson(out[column], patterns, move);
+  return out;
+};
+
+/** The date rule of a copied table (the group's own row's for `care_group`). */
+const datesOf = (registry: Readonly<Record<string, CopyRule>>, table: string): DateRule => {
+  if (table === "care_group") return DEMO_GROUP_DATES;
+  const rule = registry[table];
+  return rule && rule.how !== "skip" ? rule.dates : { move: [] };
+};
 
 /**
  * The ids map: each template id to its copy's, worked out on first ask. A row's
  * id is its derivation's from the copy's values (`derive`), else fresh; an id
  * only inside rows (`localIds`) likewise; any other id is kept.
  */
-const idMap = (rows: { table: string; row: TemplateRow }[], registry: Readonly<Record<string, CopyRule>>) => {
+const idMap = (
+  rows: { table: string; row: TemplateRow }[],
+  registry: Readonly<Record<string, CopyRule>>,
+  moverFor: (table: string, row: TemplateRow) => DateMover,
+) => {
   const byId = new Map<string, { table: string; row: TemplateRow }>();
-  const locals = new Map<string, LocalId>();
+  const locals = new Map<string, LocalId & { move: DateMover }>();
   for (const held of rows) {
     const id = idOfRow(held.row).toLowerCase();
     // The first holder wins: a note document shares its owner's id.
@@ -63,19 +132,19 @@ const idMap = (rows: { table: string; row: TemplateRow }[], registry: Readonly<R
     if (rule?.how === "derive")
       for (const local of rule.localIds?.(held.row) ?? []) {
         const key = local.id.toLowerCase();
-        if (!locals.has(key)) locals.set(key, local);
+        if (!locals.has(key)) locals.set(key, { ...local, move: moverFor(held.table, held.row) });
       }
   }
 
   const memo = new Map<string, string>();
   const working = new Set<string>();
-  const build = (id: string, candidates: readonly Candidate[]) => {
+  const build = (id: string, candidates: readonly Candidate[], move: DateMover) => {
     const found = builder(id, candidates);
-    return found ? found(mapValue).toLowerCase() : randomUUID();
+    return found ? found(mapValue, move).toLowerCase() : randomUUID();
   };
   const ownId = (table: string, row: TemplateRow) => {
     const rule = registry[table];
-    return build(idOfRow(row), rule?.how === "derive" ? rule.candidates(row) : []);
+    return build(idOfRow(row), rule?.how === "derive" ? rule.candidates(row) : [], moverFor(table, row));
   };
   const idOf = (raw: string): string => {
     const id = raw.toLowerCase();
@@ -86,7 +155,7 @@ const idMap = (rows: { table: string; row: TemplateRow }[], registry: Readonly<R
     if (!held && !local) return raw;
     if (working.has(id)) throw new Error("An id is built from itself");
     working.add(id);
-    const next = held ? ownId(held.table, held.row) : build(id, local!.candidates);
+    const next = held ? ownId(held.table, held.row) : build(id, local!.candidates, local!.move);
     working.delete(id);
     memo.set(id, next);
     return next;
@@ -94,23 +163,25 @@ const idMap = (rows: { table: string; row: TemplateRow }[], registry: Readonly<R
   const mapValue = (value: string) => value.replace(UUID, idOf);
 
   /**
-   * The copy of a row. Rows sharing an id share its copy's (a note document's is
-   * its owner's; a member's contact share may reuse the member's id); a derived
-   * one's own derivation must agree.
+   * The copy of a row, its dates moved. Rows sharing an id share its copy's (a
+   * note document's is its owner's; a member's contact share may reuse the
+   * member's id); a derived one's own derivation must agree.
    */
   const copyRow = (table: string, row: TemplateRow) => {
     const id = idOfRow(row);
     const first = byId.get(id.toLowerCase());
     if (first && first.row !== row && registry[table]?.how === "derive" && ownId(table, row) !== idOf(id))
       throw new Error("A derived id disagrees with the row sharing it");
-    return remap(row, idOf) as TemplateRow;
+    return moveRow(remap(row, idOf) as TemplateRow, datesOf(registry, table), moverFor(table, row));
   };
   return { idOf, copyRow };
 };
 
 /**
  * Copy both template groups for `userId`, who joins each copy as a caretaker
- * beside the template's members (its owner stays the owner). One transaction
+ * beside the template's members (its owner stays the owner). Each copy's dates
+ * move by the whole days from its template's creation day to `now`'s (the
+ * clock by default), both in its care recipient's zone. One transaction
  * (a savepoint in `tx`): a failure leaves nothing. Returns the copies' ids.
  * Refuses when a table with a `group_id` column has no registry entry
  * (`demoCopyService:unlisted`), or a template group is missing
@@ -118,7 +189,7 @@ const idMap = (rows: { table: string; row: TemplateRow }[], registry: Readonly<R
  */
 export const copyFor = (
   tx: Tx,
-  { userId }: { userId: string },
+  { userId, now = Date.now() }: { userId: string; now?: number },
   registry: Readonly<Record<string, CopyRule>> = DEMO_COPY_REGISTRY,
 ) =>
   withTransaction(
@@ -151,7 +222,32 @@ export const copyFor = (
       const groups = rows.filter((r) => r.table === "care_group").length;
       if (groups !== templates.length) return newError({ code: "demoCopyService:noTemplate" });
 
-      const { idOf, copyRow } = idMap(rows, registry);
+      // Each template group's days and zone: its care recipient's.
+      const zones = new Map(
+        rows
+          .filter((r) => r.table === "care_recipient")
+          .map(({ row }) => [String(row.group_id), String(row.time_zone)] as const),
+      );
+      const shifts = new Map(
+        rows
+          .filter((r) => r.table === "care_group")
+          .map(({ row }) => {
+            const zone = zones.get(idOfRow(row)) ?? FALLBACK_TIME_ZONE;
+            const created = dayInZone(new Date(String(row.created_at)), zone);
+            return [
+              idOfRow(row),
+              { days: daysBetween(created, dayInZone(new Date(now), zone)), zone },
+            ] as const;
+          }),
+      );
+      const moverFor = (table: string, row: TemplateRow) => {
+        const shift = shifts.get(table === "care_group" ? idOfRow(row) : String(row.group_id));
+        if (!shift) return UNMOVED;
+        const own = typeof row.time_zone === "string" && row.time_zone ? row.time_zone : shift.zone;
+        return moverOf(shift.days, own);
+      };
+
+      const { idOf, copyRow } = idMap(rows, registry, moverFor);
       for (const table of insertOrder) {
         const copies = rows.filter((r) => r.table === table).map((r) => copyRow(table, r.row));
         if (!copies.length) continue;
