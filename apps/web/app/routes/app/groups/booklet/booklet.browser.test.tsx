@@ -101,6 +101,21 @@ afterEach(async () => {
 });
 
 describe("the care booklet", () => {
+  test("on a phone the page never scrolls sideways: a wide sheet's table scrolls in its own box", async () => {
+    await open({ width: 375 });
+    await expect.poll(() => ticked().front).toBe(true);
+    await expect
+      .poll(() => document.querySelector(`main [data-booklet-page="${timelinePage.id}"] table`))
+      .not.toBeNull();
+    expect(document.documentElement.scrollWidth).toBe(document.documentElement.clientWidth);
+    // Every sheet's table, the wide write-in ones included, sits in a box that scrolls sideways.
+    const tables = [...document.querySelectorAll("main [data-booklet-page] table")];
+    expect(tables.length).toBeGreaterThan(0);
+    expect(
+      tables.map((table) => table.parentElement && getComputedStyle(table.parentElement).overflowX),
+    ).toEqual(tables.map(() => "auto"));
+  });
+
   test("an owner sees the checklist, all ticked, with no Back link, and the front page: the profile, allergies and conditions, the header in her zone; unticking the front page empties ?pages= and disables Print; Print prints the ticked pages", async () => {
     const device = await open();
     await expect.poll(() => ticked().front).toBe(true);
