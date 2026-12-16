@@ -79,3 +79,27 @@ export const startPaging = <E, L, S, M, D>(
   if (kept.limit > RESTORE_CAP) return { limit: RESTORE_CAP, ...bound };
   return { limit: kept.limit, ...bound, rows: kept.rows };
 };
+
+// The row at the screen's top when the timeline unmounts, for Back to it
+// (B-2457). The router's scroll restoration puts back a raw y, and rows above
+// that settle after it (lines and previews that answer a frame later) move
+// the page under it. So the timeline keeps which row was at the top, by its
+// day and its place in that day, and how far down the screen it was; Back to
+// the same history entry puts that row there again and holds it while the
+// rows above settle (`useReturnAnchor.ts`).
+
+/** A row by its day (`YYYY-MM-DD`) and its place among that day's rows, and its top on the screen. */
+export type RowAnchor = { day: string; index: number; top: number };
+
+const anchorKeyOf = (groupId: string) => ({ groupId, name: "timeline:anchor" });
+
+/** Keep the top row for this history entry (the last one per user and group wins). */
+export const keepAnchor = (userId: string, groupId: string, locationKey: string, anchor: RowAnchor) => {
+  remember(userId, anchorKeyOf(groupId), { locationKey, anchor });
+};
+
+/** The top row kept for this history entry, if any. */
+export const keptAnchor = (userId: string, groupId: string, locationKey: string): RowAnchor | undefined => {
+  const kept = recall<{ locationKey: string; anchor: RowAnchor }>(userId, anchorKeyOf(groupId));
+  return kept?.locationKey === locationKey ? kept.anchor : undefined;
+};
