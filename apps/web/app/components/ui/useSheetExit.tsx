@@ -8,7 +8,10 @@ import { isSamePage } from "~/lib/core/samePage";
 // A sheet's exit, owned here so none of its callers change. A dismissal
 // (Close, Escape, a tap outside) plays the exit and then tells the caller; a
 // navigation that changes the path is held for the exit and then let go (not
-// one that only renames the page: `isSamePage`).
+// one that only renames the page: `isSamePage`). A link followed while a
+// dismissal's exit plays goes after the close: the caller closes first (a
+// route sheet goes back), then the link opens from the page under the sheet,
+// so the history keeps no closed sheet and the new page mounts afresh.
 // Under "reduce motion" nothing is held. The router takes one blocker at a
 // time and sheets stack, so only the topmost open sheet holds.
 
@@ -87,8 +90,18 @@ export function useSheetExit({
   const [phase, setPhaseState] = useState<Phase>("open");
   const phaseRef = useRef<Phase>("open");
   const discarded = useRef(false);
+  /** How the held navigation was made: only a new page (PUSH) waits for the close. */
+  const heldAction = useRef<string | null>(null);
+  /** A dismissal started this exit (Close, Escape, a tap outside, or the Discard it asked). */
+  const closeAsked = useRef(false);
+  /** The caller was told to close with a navigation still held: it goes once the sheet has. */
+  const afterClose = useRef(false);
   const setPhase = useCallback((next: Phase) => {
-    if (next === "open") discarded.current = false;
+    if (next === "open") {
+      discarded.current = false;
+      closeAsked.current = false;
+      afterClose.current = false;
+    }
     phaseRef.current = next;
     setPhaseState(next);
   }, []);
@@ -134,25 +147,38 @@ export function useSheetExit({
       setPhase("gone");
       const blocker = held.current;
       held.current = null;
-      if (blocker?.state === "blocked") blocker.proceed();
+      if (blocker?.state === "blocked" && closeAsked.current && heldAction.current === "PUSH") {
+        // Kept blocked through the close's own navigation (`NavigationHold`) and let go as the sheet leaves.
+        afterClose.current = true;
+        if (latest.current.isOpen) latest.current.onOpenChange(false);
+      } else if (blocker?.state === "blocked") blocker.proceed();
       else if (latest.current.isOpen) latest.current.onOpenChange(false);
     }, exitMs(panelRef.current));
     return () => clearTimeout(timer);
   }, [phase, panelRef, setPhase]);
 
   // A caller that kept the sheet open, or a navigation that left it mounted.
+  // A link held for a close the caller didn't make goes instead.
+  const router = useContext(UNSAFE_DataRouterContext)?.router;
   const navigation = useContext(UNSAFE_DataRouterNavigationContext)?.navigation?.state ?? "idle";
   useEffect(() => {
     if (phase !== "gone" || !isOpen || navigation !== "idle") return;
-    const timer = setTimeout(() => setPhase("open"), STILL_HERE_MS);
+    const timer = setTimeout(() => {
+      const pending = afterClose.current;
+      setPhase("open");
+      if (!pending) return;
+      for (const blocker of router?.state.blockers.values() ?? [])
+        if (blocker.state === "blocked") blocker.proceed();
+    }, STILL_HERE_MS);
     return () => clearTimeout(timer);
-  }, [phase, isOpen, navigation, setPhase]);
+  }, [phase, isOpen, navigation, setPhase, router]);
 
   useInertWhileClosing(panelRef, phase !== "open");
 
   const dismiss = useCallback(
     (open: boolean) => {
       if (open) return latest.current.onOpenChange(open);
+      if (phaseRef.current === "open") closeAsked.current = true;
       if (phaseRef.current === "open" && wouldAsk()) return setAsking(true);
       if (!animates()) return latest.current.onOpenChange(open);
       if (phaseRef.current === "open") setPhase("exiting");
@@ -160,11 +186,15 @@ export function useSheetExit({
     [setPhase, setAsking, wouldAsk],
   );
   const shouldHold = useCallback<BlockerFunction>(
-    ({ currentLocation, nextLocation, historyAction }) =>
-      phaseRef.current !== "gone" &&
-      currentLocation.pathname !== nextLocation.pathname &&
-      !isSamePage(currentLocation.pathname, nextLocation, historyAction) &&
-      (animates() || leavingLoses()),
+    ({ currentLocation, nextLocation, historyAction }) => {
+      const holds =
+        phaseRef.current !== "gone" &&
+        currentLocation.pathname !== nextLocation.pathname &&
+        !isSamePage(currentLocation.pathname, nextLocation, historyAction) &&
+        (animates() || leavingLoses());
+      if (holds) heldAction.current = historyAction;
+      return holds;
+    },
     [leavingLoses],
   );
   const onHeld = useCallback(
@@ -190,6 +220,7 @@ export function useSheetExit({
   const keepEditing = useCallback(() => {
     if (!askingRef.current) return;
     setAsking(false);
+    closeAsked.current = false;
     const blocker = held.current;
     held.current = null;
     if (blocker?.state === "blocked") blocker.reset();
@@ -212,6 +243,8 @@ export function useSheetExit({
     if (askingRef.current) setAsking(false);
   }, [setAsking]);
 
+  const keepsHeld = useCallback(() => afterClose.current, []);
+
   const inDataRouter = useContext(UNSAFE_DataRouterContext) !== null;
   const isTopmost = useSyncExternalStore(subscribe, topmost, noSheet) === id;
   return {
@@ -220,7 +253,7 @@ export function useSheetExit({
     asking,
     keepEditing,
     discard,
-    hold: inDataRouter && isOpen && isTopmost ? { shouldHold, onHeld, onReleased } : null,
+    hold: inDataRouter && isOpen && isTopmost ? { shouldHold, onHeld, onReleased, keepsHeld } : null,
   };
 }
 
@@ -229,10 +262,13 @@ export function NavigationHold({
   shouldHold,
   onHeld,
   onReleased,
+  keepsHeld,
 }: {
   shouldHold: BlockerFunction;
   onHeld: (blocker: Blocker) => void;
   onReleased: () => void;
+  /** True while the caller's close runs ahead of a held navigation. */
+  keepsHeld: () => boolean;
 }) {
   // A caller may navigate and close in one go: unmounting would drop the held
   // navigation, so it goes now. Declared before `useBlocker`, whose cleanup
@@ -249,16 +285,20 @@ export function NavigationHold({
     [router, onReleased],
   );
   // A navigation that completes drops whatever is held, even one that only
-  // renamed the page: what was held while it loaded is held still.
+  // renamed the page or the caller's own close: what was held while it loaded
+  // is held still.
   useEffect(() => {
     if (!router) return;
     let { location, blockers } = router.state;
     return router.subscribe((next) => {
-      if (next.location !== location && isSamePage(location.pathname, next.location, next.historyAction))
+      if (
+        next.location !== location &&
+        (keepsHeld() || isSamePage(location.pathname, next.location, next.historyAction))
+      )
         for (const [key, held] of blockers) if (held.state === "blocked") next.blockers.set(key, held);
       ({ location, blockers } = next);
     });
-  }, [router]);
+  }, [router, keepsHeld]);
   const blocker = useBlocker(shouldHold);
   useEffect(() => {
     if (blocker.state === "blocked") onHeld(blocker);
