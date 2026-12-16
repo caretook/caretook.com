@@ -401,6 +401,7 @@ describe("the Basics sheet", () => {
         name: JUNE.name,
         preferredName: "Nana June",
         dateOfBirth: JUNE.dateOfBirth,
+        place: null,
         codeStatus: "fullCode",
         bloodType: "A-",
         primaryLanguage: "Spanish",
