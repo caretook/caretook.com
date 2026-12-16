@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 
+import { isDeployedEnv } from "./deployedEnvs";
 import { openWith, sealingKey, sealWith } from "./seal";
 
 // Invite links keep their raw token encrypted at rest, so owners and admins
@@ -8,7 +9,7 @@ import { openWith, sealingKey, sealWith } from "./seal";
 // INVITE_LINK_KEY, with the invite's id as associated data, so a sealed
 // token only opens on its own row. Server only.
 
-/** Outside production and staging only, so local dev, seeds and tests work without setup. */
+/** Outside the deployed environments only, so local dev, seeds and tests work without setup. */
 const DEV_KEY = "caretook-dev-invite-link-key (never in production)";
 
 /**
@@ -18,7 +19,7 @@ const DEV_KEY = "caretook-dev-invite-link-key (never in production)";
  * wouldn't open on the server, which has the real key (B-830).
  */
 const linkKey = (env: NodeJS.ProcessEnv = process.env) => {
-  const deployed = ["staging", "production"].includes(env.APP_ENV?.trim() ?? "");
+  const deployed = isDeployedEnv(env.APP_ENV);
   if (deployed && !env.INVITE_LINK_KEY?.trim()) return null;
   return sealingKey(env.INVITE_LINK_KEY, DEV_KEY, env);
 };

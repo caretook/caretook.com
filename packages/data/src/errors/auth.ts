@@ -23,6 +23,10 @@ export const AUTH_ERRORS = {
     message: "This password has appeared in a data breach. Choose a different one.",
     statusCode: 400,
   },
+  "demo:off": {
+    message: "The demo isn't available here",
+    statusCode: 404,
+  },
   "twoFactor:required": {
     message: "Turn on two-factor sign-in in your account settings to do this",
     statusCode: 403,
