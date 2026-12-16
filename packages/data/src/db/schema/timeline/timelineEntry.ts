@@ -2,6 +2,7 @@ import type { InferInsertModel, InferSelectModel } from "drizzle-orm";
 import type { ProtectedField } from "../core/columns";
 import type { DoseDetails, MedicationChangeDetails, PassMovedDetails } from "../medications/medication";
 import type { ConditionChangeDetails } from "../profiles/conditionChange";
+import type { NutritionDetails } from "./nutrition";
 import type { VitalDetails } from "./vitals";
 
 import { sql } from "drizzle-orm";
@@ -29,6 +30,7 @@ import { doseDetailsZSchema, medicationChangeEntryDetailsZSchema } from "../medi
 import { conditionChangeDetailsZSchema } from "../profiles/conditionChange";
 import { timeZoneZSchema } from "../core/timeZone";
 import { symptomTypeSchema } from "./symptomType";
+import { nutritionDetailsZSchema } from "./nutrition";
 import { vitalDetailsZSchema } from "./vitals";
 
 export const TIMELINE_ENTRY_KINDS = [
@@ -39,13 +41,15 @@ export const TIMELINE_ENTRY_KINDS = [
   "dose",
   "medicationChange",
   "conditionChange",
+  "nutrition",
 ] as const;
 export type TimelineEntryKind = (typeof TIMELINE_ENTRY_KINDS)[number];
 
 /**
  * Kind-specific fields: a symptom's name and severity, a vital's readings,
  * a dose's medication and status, a medication change's what and why
- * (see medication.ts), a condition change's what (see conditionChange.ts).
+ * (see medication.ts), a condition change's what (see conditionChange.ts),
+ * a food or a drink (see nutrition.ts).
  */
 export type SymptomDetails = { name: string; severity?: number | null };
 export type TimelineEntryDetails =
@@ -54,7 +58,8 @@ export type TimelineEntryDetails =
   | DoseDetails
   | MedicationChangeDetails
   | PassMovedDetails
-  | ConditionChangeDetails;
+  | ConditionChangeDetails
+  | NutritionDetails;
 
 export const isSymptomDetails = (d: TimelineEntryDetails | null | undefined): d is SymptomDetails =>
   !!d && "name" in d;
@@ -375,6 +380,12 @@ export const timelineEntryContentZSchema = z.discriminatedUnion("kind", [
     body: noText,
     details: conditionChangeDetailsZSchema,
   }),
+  z.object({
+    ...entryFields,
+    ...notScheduled,
+    kind: z.literal("nutrition"),
+    details: nutritionDetailsZSchema,
+  }),
 ]);
 export type TimelineEntryContent = z.infer<typeof timelineEntryContentZSchema>;
 
@@ -402,7 +413,9 @@ export const timelineEntryUpdateZSchema = z.strictObject({
   occurredAt: occurredAt.optional(),
   timeZone: timeZone.optional(),
   // Checked against the entry's kind once merged with the stored row.
-  details: z.union([symptomDetailsZSchema, vitalDetailsZSchema, doseDetailsZSchema]).nullish(),
+  details: z
+    .union([symptomDetailsZSchema, vitalDetailsZSchema, doseDetailsZSchema, nutritionDetailsZSchema])
+    .nullish(),
   // Appointment fields, also checked against the kind once merged.
   allDay: z.boolean().optional(),
   endsAt: timestampText.nullish(),
