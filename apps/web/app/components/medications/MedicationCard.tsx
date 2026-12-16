@@ -26,7 +26,7 @@ const OPENS =
  * strength (`title` in its place: search's marked name), `badge` at the
  * name's right edge (a type), `children` as the quiet lines under
  * it, `actions` (Given, Log, a menu) with `status` (a dose's state pill)
- * centered under them (`ActionsColumn`), and `trailing` (a link's Remove) above
+ * at the card's bottom right (`ActionsColumn`), and `trailing` (a link's Remove) above
  * the stretched name so a tap on them never opens it, and `notes` (a double
  * dose, an error) across the foot. A stopped one is muted.
  *
@@ -64,7 +64,7 @@ export function MedicationCard({
   label?: ReactNode;
   badge?: ReactNode;
   actions?: ReactNode;
-  /** A dose's state pill, centered under `actions`. */
+  /** A dose's state pill, at the card's bottom right under `actions`. */
   status?: ReactNode;
   trailing?: ReactNode;
   notes?: ReactNode;
