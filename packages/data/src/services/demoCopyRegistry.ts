@@ -270,6 +270,8 @@ export const DEMO_COPY_REGISTRY: Readonly<Record<string, CopyRule>> = {
     derivation: "conditionManagerId(condition, provider)",
     candidates: link(conditionManagerId, "condition_id", "provider_id"),
   },
+  // Keyed afresh by the copier: a new group key for each copy group, wrapped for it.
+  group_file_key: copy({ move: ["created_at"] }),
   group_role: {
     how: "derive",
     dates: moved(),
@@ -316,6 +318,9 @@ export const DEMO_COPY_REGISTRY: Readonly<Record<string, CopyRule>> = {
   provider: copy(moved(["deleted_at"])),
   recipient_allergy: copy(moved(["deleted_at"])),
   recipient_condition: copy(moved(["deleted_at"])),
+  // Each file key wrapped again by the copier for the copy's group and id; the copy
+  // shares the template's stored bytes, naming the id they were sealed under.
+  recipient_document: copy(moved(["deleted_at"])),
   record_tag: {
     how: "derive",
     dates: moved(),
@@ -421,8 +426,6 @@ export const DEMO_COPY_REGISTRY: Readonly<Record<string, CopyRule>> = {
   connector_grant: skip("a member's AI connector (none in the demo)"),
   google_calendar_connection: skip("Google Calendar (none in the demo)"),
   google_oauth_state: skip("a Google sign-in in progress (none in the demo)"),
-  group_file_key: skip("the group's file key: a copy is keyed afresh with its documents"),
   member_calendar_setting: skip("a member's calendar feed and reminders (none in the demo)"),
-  recipient_document: skip("stored files: a copy's documents are keyed afresh for its group"),
   reminder_override: skip("a member's own reminder choices (no reminders in the demo)"),
 };
