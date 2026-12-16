@@ -4,7 +4,8 @@ import type { LocalCondition } from "~/lib/profiles/conditions.sync";
 import type { ProviderResult, SearchPageData } from "./loadSearch";
 import type { EasyOpenedRef } from "./useEasyOpened";
 
-import { ContactDetails } from "~/components/providers";
+import { MedicationTypeIcon } from "~/components/medications";
+import { ContactDetails, ProviderTypeIcon } from "~/components/providers";
 import { Button, Sheet } from "~/components/ui";
 import { common, labelWords, search } from "@caretook/data/i18n";
 import { conditionStatus } from "@caretook/data/labels/conditions";
@@ -43,11 +44,19 @@ function ProviderFacts({ provider }: { provider: ProviderResult }) {
   const details = contactDetails(provider, words);
   return (
     <>
-      <dl className="space-y-3">
-        <Fact label={t("easy.who")} line="role">
-          {provider.status === "past" ? t("easy.whoPast", { role }) : role}
-        </Fact>
-      </dl>
+      {/* The one provider icon (B-2510): type color, Primary's star. */}
+      <div className="flex items-start gap-3">
+        <ProviderTypeIcon
+          type={provider.type}
+          past={provider.status === "past"}
+          primary={provider.isPrimary}
+        />
+        <dl className="min-w-0 flex-1 space-y-3">
+          <Fact label={t("easy.who")} line="role">
+            {provider.status === "past" ? t("easy.whoPast", { role }) : role}
+          </Fact>
+        </dl>
+      </div>
       {details.length > 0 && <ContactDetails details={details} />}
     </>
   );
@@ -63,19 +72,23 @@ function MedicationFacts({
   const t = useText(search);
   const words = useWords();
   const summary = medicationSummaryLine(medication, passes, words);
+  // The one medication icon (B-2510): type color and sub-pill.
   return (
-    <dl className="space-y-3">
-      {summary && (
-        <Fact label={t("easy.schedule")} line="schedule">
-          {summary}
-        </Fact>
-      )}
-      {medication.status !== "current" && (
-        <Fact label={t("easy.status")} line="status">
-          {labelWords({ medicationStatus }, medication.status, words)}
-        </Fact>
-      )}
-    </dl>
+    <div className="flex items-start gap-3">
+      <MedicationTypeIcon type={medication.type} muted={medication.status !== "current"} />
+      <dl className="min-w-0 flex-1 space-y-3">
+        {summary && (
+          <Fact label={t("easy.schedule")} line="schedule">
+            {summary}
+          </Fact>
+        )}
+        {medication.status !== "current" && (
+          <Fact label={t("easy.status")} line="status">
+            {labelWords({ medicationStatus }, medication.status, words)}
+          </Fact>
+        )}
+      </dl>
+    </div>
   );
 }
 
