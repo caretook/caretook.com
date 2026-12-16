@@ -7,13 +7,14 @@ import { isLoggerRole, isOwnRowLogger, isWriterRole } from "../../constants/role
 // timelineEntryService applies the same rules (the permission map's
 // `groupOwn` enforces "their own entries" in SQL).
 
-/** What an Easy helper logs by hand: notes, events, symptoms, vitals and doses (Given all too). */
+/** What an Easy helper logs by hand: notes, events, symptoms, vitals, doses (Given all too) and nutrition. */
 export const LOGGED_KINDS = [
   "note",
   "event",
   "symptom",
   "vital",
   "dose",
+  "nutrition",
 ] as const satisfies readonly TimelineEntryKind[];
 
 /** Appointment fields only writers set: a series (and being off it), a reschedule and a cancellation. */
