@@ -81,6 +81,7 @@ export const jot = defineNamespace("jot", {
     instead: "{{title}} instead",
     makeIt: {
       vital: "Make it a vital",
+      nutrition: "Make it food or drink",
       symptom: "Make it a symptom",
       dose: "Make it a dose",
       note: "Make it a note",

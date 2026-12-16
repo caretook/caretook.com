@@ -1,5 +1,6 @@
 export const quickEntryKind = {
   vital: "Vital",
+  nutrition: "Nutrition",
   symptom: "Symptom",
   dose: "Dose",
   note: "Note",

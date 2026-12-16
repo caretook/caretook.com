@@ -481,6 +481,8 @@ export default {
       jotNoRepeat:
         "Jot no puede crear un evento que se repite, así que este es solo el primero. Conviértelo en tarea para que se repita.",
       readAsNote: "No se pudo leer esto como {{kind}}, así que es una nota.",
+      drinkAtMost: "Una bebida puede ser de {{most}} como máximo.",
+      caloriesAtMost: "Las calorías pueden ser {{most}} como máximo.",
     },
     device: {
       permission: "No tienes permiso para hacer eso.",
