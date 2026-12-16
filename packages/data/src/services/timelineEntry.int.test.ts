@@ -1,21 +1,23 @@
-import type { TimelineEntryCreateInput } from "../db";
+import type { TimelineEntryCreateInput, Tx } from "../db";
 
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { createGroup, createWorld, newYDoc, ok, system, typeParagraph } from "../../test/fixtures";
+import { racing } from "../../test/racing";
 import { SYSTEM_USER } from "../constants";
 import { getDb, withTransaction } from "../db";
-import { careGroupSchema, doseDuplicateUploadSchema, userSchema } from "../db/schema";
+import { careGroupSchema, doseDuplicateUploadSchema, symptomTypeId, userSchema } from "../db/schema";
 import { isError, newError } from "../errors";
-import { noteUpdateModel, timelineEntryModel } from "../models";
+import { noteUpdateModel, timelineEntryMemberModel, timelineEntryModel } from "../models";
 import {
   careGroupService,
   careRecipientService,
   medicationService,
   noteDocumentService,
+  symptomTypeService,
   timelineEntryService,
 } from ".";
 
@@ -268,6 +270,85 @@ describe("updating", () => {
         }),
       ),
     ).toMatchObject({ details: { name: "Pain", severity: 5 } });
+  });
+});
+
+describe("two changes to one entry at once", () => {
+  const event = { kind: "event", title: "Checkup" } as const;
+
+  it("keeps a place filled while another field is edited (B-2518)", async () => {
+    const { u, addNote } = await setup();
+    const { id } = await addNote(event);
+    const { first, second } = await racing(
+      (tx) => timelineEntryService.fillPlace({ ...u.admin.ctx, tx }, id, "12 Elm St"),
+      () => timelineEntryService.update(u.caretaker.ctx, id, { title: "Yearly checkup" }),
+    );
+    ok(first);
+    expect(ok(second)).toMatchObject({ title: "Yearly checkup", place: "12 Elm St" });
+  });
+
+  it("keeps both of two edits of different fields", async () => {
+    const { u, addNote } = await setup();
+    const { id } = await addNote(event);
+    const { first, second } = await racing(
+      (tx) => timelineEntryService.update({ ...u.admin.ctx, tx }, id, { place: "12 Elm St" }),
+      () => timelineEntryService.update(u.caretaker.ctx, id, { title: "Yearly checkup" }),
+    );
+    ok(first);
+    expect(ok(second)).toMatchObject({ title: "Yearly checkup", place: "12 Elm St" });
+  });
+
+  it("finds nothing to edit when the entry was deleted while it waited", async () => {
+    const { u, addNote } = await setup();
+    const { id } = await addNote(event);
+    const { first, second } = await racing(
+      (tx) => timelineEntryService.remove({ ...u.admin.ctx, tx }, id),
+      () => timelineEntryService.update(u.caretaker.ctx, id, { title: "Yearly checkup" }),
+    );
+    ok(first);
+    expect(codeOf(second)).toBe("timelineEntryService:notFound");
+  });
+
+  it("never waits on an entry the actor can't see (B-2519)", async () => {
+    const { u, addNote } = await setup();
+    const { id } = await addNote(event);
+    /** `write` as an outsider, failing rather than waiting for a lock. */
+    const asOutsider = (write: (ctx: typeof u.outsider.ctx & { tx: Tx }) => Promise<unknown>) =>
+      withTransaction(async (tx) => {
+        await tx.execute(sql`SET LOCAL lock_timeout = '500ms'`);
+        return write({ ...u.outsider.ctx, tx });
+      });
+    const codes = await withTransaction(async (tx) => {
+      ok(await timelineEntryMemberModel.lockEntryForClaim(id, tx));
+      return [
+        codeOf(await asOutsider((ctx) => timelineEntryService.fillPlace(ctx, id, "12 Elm St"))),
+        codeOf(await asOutsider((ctx) => timelineEntryService.update(ctx, id, { title: "Mine" }))),
+      ];
+    });
+    expect(codes).toEqual(["timelineEntryService:notFound", "timelineEntryService:notFound"]);
+  });
+
+  it("holds no symptom entry while it waits for the catalog, which a replace locks first", async () => {
+    const { u, group, addNote } = await setup();
+    const { id } = await addNote({
+      kind: "symptom",
+      title: null,
+      details: { name: "Nauseous", severity: 3 },
+    });
+    const [from, to] = [symptomTypeId(group.id, "Nauseous"), symptomTypeId(group.id, "Nausea")];
+    const { first, second } = await racing(
+      (tx) => symptomTypeService.lockCatalog(tx, group.id, "exclusive"),
+      () => timelineEntryService.update(u.caretaker.ctx, id, { details: { name: "Nauseous", severity: 5 } }),
+      async (tx) =>
+        ok(
+          await symptomTypeService.replace(
+            { ...u.owner.ctx, tx },
+            { groupId: group.id, id: from, replacementId: to },
+          ),
+        ),
+    );
+    ok(first);
+    expect(ok(second)).toMatchObject({ symptomTypeId: to, details: { name: "Nausea", severity: 5 } });
   });
 });
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { canHaveFiles, canLogEntry } from "../../../domain";
 import { canHaveNoteDocument } from "../live-notes/noteDocument";
 import { canLinkProviders } from "../providers/entryProvider";
-import { timelineEntryContentZSchema } from "./timelineEntry";
+import { TIMELINE_LIMITS, timelineEntryContentZSchema } from "./timelineEntry";
 
 const base = { occurredAt: "2026-11-17T12:00:00.000Z", timeZone: "America/Los_Angeles" };
 const paths = (input: unknown) => {
@@ -108,7 +108,7 @@ describe("appointment fields", () => {
   });
 
   it("limits the place and the reason", () => {
-    expect(paths({ ...event, place: "x".repeat(201) })).toEqual(["place"]);
+    expect(paths({ ...event, place: "x".repeat(TIMELINE_LIMITS.place + 1) })).toEqual(["place"]);
     expect(paths({ ...event, cancelledAt: later, cancelReason: "x".repeat(501) })).toEqual(["cancelReason"]);
   });
 

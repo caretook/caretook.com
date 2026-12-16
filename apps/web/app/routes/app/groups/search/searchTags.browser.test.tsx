@@ -88,14 +88,24 @@ const results = () =>
     (r) => `${r.dataset.result}:${r.dataset.resultId}`,
   );
 const statusLine = () => document.querySelector("[data-search-status]")?.textContent ?? "";
-const tagChips = () =>
-  [...document.querySelectorAll<HTMLAnchorElement>("[data-search-tags] nav a")].map((a) => a.textContent);
-const tagChip = (name: string) =>
-  [...document.querySelectorAll<HTMLAnchorElement>("[data-search-tags] nav a")].find(
-    (a) => a.textContent === name,
-  );
-const currentTag = () =>
-  document.querySelector("[data-search-tags] nav a[aria-current='true']")?.textContent ?? null;
+const sheet = () => page.getByRole("dialog", { name: "Filter search" });
+const openSheet = async () => {
+  await userEvent.click(await found(() => document.querySelector("[data-filter-button]")));
+  await expect.element(sheet()).toBeVisible();
+};
+const closeSheet = async () => {
+  await userEvent.keyboard("{Escape}");
+  await expect.element(sheet()).not.toBeInTheDocument();
+};
+/** Taps a tag in the filter sheet (a second tap turns it off), then closes the sheet. */
+const chooseTag = async (name: string) => {
+  await openSheet();
+  await userEvent.click(sheet().getByRole("button", { name, exact: true }));
+  await closeSheet();
+};
+/** The tag that's on: its removable chip under the field. */
+const tagOn = () => document.querySelector<HTMLElement>("[data-active-filter^='tag:']");
+const currentTag = () => tagOn()?.textContent ?? null;
 const resultChip = (id: string) =>
   document.querySelector<HTMLElement>(`[data-result-id="${id}"] [data-tag-chip]`);
 const resultChips = (id: string) =>
@@ -151,31 +161,32 @@ describe("search: the tag filter", () => {
     );
   });
 
-  test("the tags are colored chips: a tap filters, a second tap clears, keeping the text; an unknown tag is no filter", async () => {
+  test("the filter sheet has the tags in color, one on at a time; its chip's x clears it, keeping the text; an unknown tag is no filter", async () => {
     const device = await open("?q=metformin");
     await expect.poll(results).toEqual([`medication:${METFORMIN.id}`]);
-    await found(() => tagChip("Urgent"));
-    expect(tagChips()).toEqual(["Blood pressure", "Knee", "Urgent"]);
     expect(currentTag()).toBeNull();
-    // Each chip shows its tag's color (none: an empty ring).
-    expect(
-      tagChip("Blood pressure")?.querySelector("[data-tag-swatch]")?.getAttribute("data-tag-swatch"),
-    ).toBe(TAG_COLORS[2]);
-    // A dozen tags or fewer: no filter box.
-    expect(document.querySelector("[data-search-tag-filter]")).toBeNull();
+    await openSheet();
+    const options = [...sheet().element().querySelectorAll<HTMLElement>("[data-filter-option]")];
+    expect(options.map((o) => o.textContent)).toEqual(["Blood pressure", "Knee", "Urgent"]);
+    // Each shows its tag's color (none: an empty ring).
+    expect(options[0]?.querySelector("[data-tag-swatch]")?.getAttribute("data-tag-swatch")).toBe(
+      TAG_COLORS[2],
+    );
+    await closeSheet();
 
-    await userEvent.click(await found(() => tagChip("Urgent")));
+    await chooseTag("Urgent");
     await expect.poll(() => device.location()).toBe(`${BASE}?q=metformin&tag=${URGENT.id}`);
     await expect.poll(statusLine).toBe(resultCountText([], "metformin", "Urgent"));
     expect(currentTag()).toBe("Urgent");
 
     // One on at a time: another tap moves it.
-    await userEvent.click(await found(() => tagChip("Knee")));
+    await chooseTag("Knee");
     await expect.poll(() => device.location()).toBe(`${BASE}?q=metformin&tag=${KNEE.id}`);
     await expect.poll(results).toEqual([`medication:${METFORMIN.id}`]);
     expect(currentTag()).toBe("Knee");
+    expect(document.querySelector("[data-filter-result]")?.textContent).toBe("1 item");
 
-    await userEvent.click(await found(() => tagChip("Knee")));
+    await userEvent.click(await found(tagOn));
     await expect.poll(() => device.location()).toBe(`${BASE}?q=metformin`);
     await expect.poll(currentTag).toBeNull();
     await expect.poll(results).toEqual([`medication:${METFORMIN.id}`]);
@@ -186,21 +197,14 @@ describe("search: the tag filter", () => {
     expect(currentTag()).toBeNull();
   });
 
-  test("past a dozen tags a filter box narrows the chips, keeping the one that's on", async () => {
-    const more = Array.from({ length: 11 }, (_, i) => tag(`Extra ${String(i + 1).padStart(2, "0")}`));
-    await renderWithDevice({
-      route: ROUTES,
-      url: `${BASE}?tag=${URGENT.id}`,
-      fixtures: [...world(), ...more],
-      search: true,
-    });
-    const filter = await found(() => document.querySelector<HTMLInputElement>("[data-search-tag-filter]"));
-    expect(tagChips()).toHaveLength(14);
-    await userEvent.type(filter, "pres");
-    await expect.poll(tagChips).toEqual(["Blood pressure", "Urgent"]);
-    await userEvent.clear(filter);
-    await userEvent.type(filter, "zzz");
-    await expect.poll(tagChips).toEqual(["Urgent"]);
+  test("with nothing searched the sheet's button is Done, and a tag lists all it's on", async () => {
+    await open("");
+    await openSheet();
+    await expect.element(sheet().getByRole("button", { name: "Done", exact: true })).toBeVisible();
+    await userEvent.click(sheet().getByRole("button", { name: "Knee", exact: true }));
+    await expect.element(sheet().getByRole("button", { name: "Show 1 item" })).toBeVisible();
+    await closeSheet();
+    await expect.poll(results).toEqual([`medication:${METFORMIN.id}`]);
   });
 
   test("typing a tag's name finds what carries it, as title matches, with the tag's chip; -word still drops one; a tag nothing matching carries says so", async () => {
@@ -232,7 +236,7 @@ describe("search: the tag filter", () => {
     await userEvent.clear(field);
     await userEvent.type(field, "walk");
     await expect.poll(() => device.location()).toBe(`${BASE}?q=walk`);
-    await userEvent.click(await found(() => tagChip("Knee")));
+    await chooseTag("Knee");
     await expect.poll(statusLine).toBe(resultCountText([], "walk", "Knee"));
     expect(results()).toEqual([]);
   });
@@ -275,21 +279,23 @@ describe("search: the tag filter", () => {
     expect(await renameTag(device.db, alpha.id, "Alphabet")).toEqual({ ok: true });
     await device.settle();
     await expect.poll(() => resultChip(walk.id)?.textContent).toBe("Alphabet");
-    // The filter chip updates as before.
-    expect(tagChip("Alphabet")?.querySelector("[data-tag-swatch]")?.getAttribute("data-tag-swatch")).toBe(
-      TAG_COLORS[3],
-    );
+    // The filter sheet's choice follows too.
+    await openSheet();
+    const choice = sheet().getByRole("button", { name: "Alphabet", exact: true }).element();
+    expect(choice.querySelector("[data-tag-swatch]")?.getAttribute("data-tag-swatch")).toBe(TAG_COLORS[3]);
+    await closeSheet();
 
     // A deleted tag drops off the chips; the result stays for the other.
     expect(await deleteTag(device.db, alpine.id)).toEqual({ ok: true });
     await device.settle();
     await expect.poll(() => resultChips(walk.id)).toEqual([alpha.id]);
 
-    // Renamed so the text no longer names it: the result goes; the filter chip shows the new name.
+    // Renamed so the text no longer names it: the result goes; the filter sheet shows the new name.
     expect(await renameTag(device.db, alpha.id, "Beta")).toEqual({ ok: true });
     await device.settle();
     await expect.poll(results).toEqual([]);
-    await found(() => tagChip("Beta"));
+    await openSheet();
+    await expect.element(sheet().getByRole("button", { name: "Beta", exact: true })).toBeVisible();
   });
 });
 

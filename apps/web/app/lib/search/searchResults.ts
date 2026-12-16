@@ -72,11 +72,14 @@ export const parseSearchPage = (search: string): SearchPageQuery => {
   };
 };
 
-/** How many of each type to ask the index for: a few, or (for the section shown in full) many. */
+/**
+ * How many of each type to ask the index for: a few, or (for the section
+ * shown in full) many; every todo, as several can be one tree (`treeHits`).
+ */
 export const sectionLimits = (all: SearchItemType | null): Record<SearchItemType, number> => ({
   provider: all === "provider" ? FULL_SECTION_SIZE : SECTION_SIZE,
   medication: all === "medication" ? FULL_SECTION_SIZE : SECTION_SIZE,
-  todo: all === "todo" ? FULL_SECTION_SIZE : SECTION_SIZE,
+  todo: Number.POSITIVE_INFINITY,
   entry: all === "entry" ? FULL_SECTION_SIZE : SECTION_SIZE,
   condition: all === "condition" ? FULL_SECTION_SIZE : SECTION_SIZE,
 });
@@ -96,11 +99,38 @@ export const compareHits = (a: RankedHit, b: RankedHit) =>
   time(b.occurredAt) - time(a.occurredAt) ||
   (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
+/**
+ * Todo matches as the trees they're in (B-2529): one hit per tree, its top
+ * todo's id on its best match, and the total counts trees, so a tree with
+ * three matching steps is one result. `rootOf` is each live match's top todo;
+ * a match it doesn't have (deleted since it was indexed) drops out.
+ * `matched` is each tree's matches, best first.
+ */
+export const treeHits = (
+  hits: readonly RankedHit[],
+  rootOf: ReadonlyMap<string, string>,
+): HitSection & { matched: ReadonlyMap<string, readonly string[]> } => {
+  const trees: RankedHit[] = [];
+  const matched = new Map<string, string[]>();
+  for (const hit of [...hits].sort(compareHits)) {
+    const root = rootOf.get(hit.id);
+    if (!root) continue;
+    const ids = matched.get(root);
+    if (ids) {
+      ids.push(hit.id);
+      continue;
+    }
+    matched.set(root, [hit.id]);
+    trees.push({ ...hit, id: root });
+  }
+  return { hits: trees, total: trees.length, matched };
+};
+
 export type ResultSection = {
   type: SearchItemType;
   /** The results shown, best first. */
   hits: RankedHit[];
-  /** How many match in all. */
+  /** How many match in all (todos: how many trees). */
   total: number;
   /** How many match but aren't shown ("Show all N"). */
   hidden: number;

@@ -53,7 +53,7 @@ import {
  * the title wrapping before it; B-980), and `children` (its steps' `<li>`s,
  * which the row lists below itself at `stepsLevel`, not dimmed with it). The `easy` look
  * is easy mode's (the big tick and large text). With no `onTick` (easy mode's
- * Upcoming) no row has a tick. Search's rows (`list`, no tick) pass `search`
+ * Upcoming) no row has a tick. Search's matched rows pass `search`
  * (the title's matches marked) and a `footer` (its notes snippet, under the
  * due line); `data-*` props go on the
  * row's `<li>`, and `planner` marks a Planner day's row (`data-planner-todo`).
@@ -78,7 +78,7 @@ export type TodoRowLook = "list" | "easy" | "context";
 export type TodoParentRef = { id: string; title: string; parentId?: string | null };
 
 /** `data-*` attributes a caller puts on the row's `<li>` (search's `data-result`, …). */
-type DataHooks = { [attr: `data-${string}`]: string | undefined };
+export type DataHooks = { [attr: `data-${string}`]: string | undefined };
 
 export function TodoRow({
   todo,

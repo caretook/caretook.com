@@ -39,8 +39,8 @@ export type ListFilterSheet = {
   specs: readonly ListChoiceSpec[];
   /** What the URL has chosen. */
   state: FilterState;
-  /** How many rows the list shows: the result line and "Show N". */
-  count: number;
+  /** How many rows the list shows: the result line and "Show N" (null: nothing is listed yet, so "Done"). */
+  count: number | null;
   /** What the list's rows are called there ("3 medications"). */
   noun: FilterNoun;
   /** Chips after the sections' (not counted, not in the sheet). */
@@ -103,16 +103,19 @@ export function SheetFilterBar({
     <div className={`space-y-1.5 ${className}`} data-search-filter-bar="">
       <div className="flex items-center gap-2">
         {form}
-        <IconButton
-          ref={button}
-          label={on ? t("kit.filterOn", { count: on }) : t("kit.filter")}
-          icon={ListFilter}
-          count={on}
-          haspopup="dialog"
-          onPress={() => setOpen(true)}
-          className={CIRCLE}
-          data-filter-button=""
-        />
+        {/* Nothing to filter by, no button (the form stays put, so what's typed keeps its focus). */}
+        {sections.length > 0 && (
+          <IconButton
+            ref={button}
+            label={on ? t("kit.filterOn", { count: on }) : t("kit.filter")}
+            icon={ListFilter}
+            count={on}
+            haspopup="dialog"
+            onPress={() => setOpen(true)}
+            className={CIRCLE}
+            data-filter-button=""
+          />
+        )}
         {trailing && <div className="flex shrink-0">{trailing}</div>}
       </div>
       {(on > 0 || chips.length > 0) && (

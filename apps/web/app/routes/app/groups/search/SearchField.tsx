@@ -76,6 +76,7 @@ export function SearchField({
   return (
     <form
       role="search"
+      className="min-w-0 flex-1"
       onSubmit={(e) => {
         e.preventDefault();
         commit(text);
@@ -84,8 +85,8 @@ export function SearchField({
     >
       <Field label={label} labelHidden>
         {(control) => (
-          <div className="input input-lg w-full">
-            <Search className="size-5 opacity-60" aria-hidden="true" />
+          <div className="input w-full">
+            <Search className="size-4 opacity-60" aria-hidden="true" />
             <input
               {...control}
               ref={input}

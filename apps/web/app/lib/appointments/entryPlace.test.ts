@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PlaceProvider } from "./entryPlace";
+
+import { CONTACT_LIMITS, PROVIDER_LIMITS, RECIPIENT_LIMITS, TIMELINE_LIMITS } from "@caretook/data/schema";
 import { placeMapAction, placeSuggestions, placeToFill, providerPlace, shownPlace } from "./entryPlace";
 
 const clinic = { name: "Dr. Alvarez", address: "12 Elm St\nSuite 4\nSpringfield" };
@@ -134,6 +136,39 @@ describe("placeSuggestions", () => {
       "provider:practice",
       "provider:drugstore",
     ]);
+  });
+});
+
+describe("the longest place", () => {
+  // Every other character a line break: each becomes ", ", one longer.
+  const address = (max: number) => "x\n".repeat(max).slice(0, max - 1) + "x";
+  const name = (max: number) => "n".repeat(max);
+
+  it("is held whole, from any record, as a suggestion or a fill", () => {
+    const office: PlaceProvider = {
+      id: "office",
+      type: "practice",
+      name: name(PROVIDER_LIMITS.name),
+      address: address(PROVIDER_LIMITS.address),
+    };
+    const longest = [
+      { groupProviders: [office] },
+      {
+        groupProviders: [],
+        home: { name: name(RECIPIENT_LIMITS.name), address: address(CONTACT_LIMITS.address) },
+      },
+      {
+        groupProviders: [],
+        members: [
+          { userId: "u1", name: name(CONTACT_LIMITS.name), address: address(CONTACT_LIMITS.address) },
+        ],
+      },
+    ].map((from) => placeSuggestions({ linked: [], ...from })[0]?.text.length);
+    expect(longest).toHaveLength(3);
+    for (const length of [...longest, placeToFill(null, office, [office])?.length]) {
+      expect(length).toBeGreaterThan(CONTACT_LIMITS.address);
+      expect(length).toBeLessThanOrEqual(TIMELINE_LIMITS.place);
+    }
   });
 });
 

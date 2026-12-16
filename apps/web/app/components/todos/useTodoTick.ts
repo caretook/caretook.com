@@ -2,6 +2,7 @@ import type { TodoTicked } from "~/lib/todos/todoUndo";
 import type { ToastAction } from "~/components/ui/toastQueue";
 import type { UndoOutcome } from "~/lib/app-shell/recentActions";
 import type { ParentReady } from "~/lib/todos/todos.sync";
+import type { HeldTick } from "./heldTicks";
 
 import { todos as todoText } from "@caretook/data/i18n";
 import { useCallback, useRef, useState } from "react";
@@ -11,6 +12,7 @@ import { activeWords } from "~/lib/i18n/useWords";
 import { todoUndoLabel } from "~/lib/todos/todoUndo";
 import { getSync } from "~/lib/sync";
 import { completeTodo, openTodoIds, reopenTodo } from "~/lib/todos/todos.sync";
+import { stillTicked } from "./heldTicks";
 
 const writeFailed = () => textOf(todoText)("writeFailed");
 
@@ -110,14 +112,18 @@ async function forgetReopened(groupId: string) {
  * Undo reopens the subtask. Reopening a todo a toast counts takes it out
  * (`forgetReopened`). Reopening, from the same control, a todo it ticked
  * is that tick's Undo (B-2471): the steps it ticked reopen with it, not just
- * the todo, so nobody has to catch the toast. Each control has its own, so
+ * the todo, so nobody has to catch the toast. Only while they are still that
+ * tick's (`stillTicked`, B-2499): the todo undone and ticked again elsewhere
+ * reopens alone. A reopen that fails keeps its ticks, so the todo's next one
+ * reopens the steps left too. Each control has its own, so
  * `busy`, `error` and what it ticked are its own.
  */
 export function useTodoTick(groupId: string) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // What each of this control's ticks ticked, by the todo pressed: its reopen undoes them all.
-  const ticked = useRef(new Map<string, readonly TodoTicked[]>());
+  // `failed`: a reopen of them didn't reopen them all.
+  const ticked = useRef(new Map<string, { ticks: readonly HeldTick[]; failed?: boolean }>());
 
   const run = useCallback(async (write: () => Promise<{ ok: true } | { ok: false; error: string }>) => {
     setBusy(true);
@@ -139,8 +145,13 @@ export function useTodoTick(groupId: string) {
           // Already done (ticked elsewhere): nothing of this member's to undo.
           if (result.ok && result.ticked.length) {
             const ready = result.parentReady;
-            const ticks = result.ticked.map((t) => ({ todoId: t.id, title: t.title }));
-            ticked.current.set(target.id, ticks);
+            const at = Date.now();
+            const ticks = result.ticked.map((t) => ({ todoId: t.id, title: t.title, at }));
+            // Steps a failed reopen left done are still to reopen with it.
+            const before = ticked.current.get(target.id);
+            const ids = new Set(ticks.map((t) => t.todoId));
+            const left = before?.failed ? before.ticks.filter((t) => !ids.has(t.todoId)) : [];
+            ticked.current.set(target.id, { ticks: [...left, ...ticks] });
             recordTick(groupId, ticks, {
               own,
               offer: ready ? offerFor(ready, () => void tick(ready, true)) : undefined,
@@ -156,18 +167,21 @@ export function useTodoTick(groupId: string) {
   const reopen = useCallback(
     (todo: { id: string }) =>
       run(async () => {
-        const ticks = ticked.current.get(todo.id);
-        ticked.current.delete(todo.id);
-        const result = ticks
-          ? await reopenTicks(ticks).then((out) => (out.ok ? out : { ok: false as const, error: out.error }))
-          : await reopenTodo(getSync(), todo.id);
-        if (result.ok) {
-          // The todo is reopened whatever comes of this: a failed read only leaves it counted.
-          await forgetReopened(groupId).catch((e: unknown) =>
-            console.error("Couldn't update the tick's Undo", e),
-          );
+        const own = ticked.current.get(todo.id);
+        const held = own ? await stillTicked(getSync(), own.ticks) : [];
+        const undoes = held.some((t) => t.todoId === todo.id);
+        const result = undoes ? await reopenTicks(held) : await reopenTodo(getSync(), todo.id);
+        // Unless it was ticked again meanwhile.
+        if (own && ticked.current.get(todo.id) === own) {
+          if (result.ok) ticked.current.delete(todo.id);
+          else if (undoes) ticked.current.set(todo.id, { ...own, failed: true });
         }
-        return result;
+        // After a failure too: some may have reopened. What reopened has, whatever comes of this: a
+        // failed read only leaves it counted.
+        await forgetReopened(groupId).catch((e: unknown) =>
+          console.error("Couldn't update the tick's Undo", e),
+        );
+        return result.ok ? result : { ok: false as const, error: result.error };
       }),
     [groupId, run],
   );
