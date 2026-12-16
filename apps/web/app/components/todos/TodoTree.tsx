@@ -1,5 +1,5 @@
 import type { QuickAddParent } from "./TodoQuickAdd";
-import type { TodoRowLook } from "./TodoRow";
+import type { DataHooks, TodoRowLook } from "./TodoRow";
 import type { GuideIndent } from "./todoGuides";
 import type { LocalTodo } from "~/lib/todos/todos.sync";
 import type { TodoTreeNode } from "~/lib/todos/todoTreeView";
@@ -23,6 +23,9 @@ type RowProps = Omit<
   | "tickDelayMs"
   | "place"
 >;
+
+/** What one row shows that the others don't (`rowOf`): search's marks and notes line. */
+type OwnRowProps = Pick<Parameters<typeof TodoRow>[0], "search" | "footer"> & DataHooks;
 
 /** The run down a ticked parent's steps: each step's tick this much after the one above, all of them within `RUN_MS`. */
 const STEP_MS = 90;
@@ -55,7 +58,8 @@ const RUN_MS = 700;
  * past the siblings shown beside it (`place`), so in a filtered tree a move
  * skips the hidden ones between, and steps that swap places slide there
  * (`useStepMoves`); a top row standing alone (a linked
- * step, a split list's) has none, its siblings not being there.
+ * step, a split list's) has none, its siblings not being there. `rowOf`
+ * gives one todo's row props of its own (search: the matched rows' marks).
  */
 export function TodoTree({
   trees,
@@ -67,6 +71,7 @@ export function TodoTree({
   ticksLeave = false,
   arriving,
   label,
+  rowOf,
   ...row
 }: {
   trees: readonly TodoTreeNode<LocalTodo>[];
@@ -84,6 +89,8 @@ export function TodoTree({
   arriving?: ReadonlySet<string>;
   /** The top level's accessible name ("Open todos"). */
   label?: string;
+  /** A todo's own row props, over the tree's. */
+  rowOf?: (todo: LocalTodo) => OwnRowProps;
 } & RowProps) {
   const delays = tickDelays(trees);
   const list = useRef<HTMLUListElement>(null);
@@ -137,6 +144,7 @@ export function TodoTree({
           data-ticked-out={ticksLeave && top && node.todo.doneAt ? "" : undefined}
           data-ticked-in={top && arriving?.has(node.todo.id) ? "" : undefined}
           {...row}
+          {...rowOf?.(node.todo)}
         >
           {/* Its steps: the row lists them (with Add step's new one last), indented to its text. */}
           {node.children.length > 0 && level(node.children, [node.todo, ...chain], false, indent)}

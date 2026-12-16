@@ -13,16 +13,13 @@ export const search = defineNamespace("search", {
     preparing: "Preparing search…",
     onlyExclusions: "Add a word to search for: a search of only -exclusions matches nothing.",
   },
+  filter: "Filter search",
   period: {
     label: "When",
     help: "Only timeline entries have dates, so only they are searched.",
-    any: "Any time",
   },
   tags: {
     legend: "Tag",
-    find: "Find a tag",
-    chips: "Tags",
-    none: "No tags match.",
   },
   recent: {
     title: "Recent searches",

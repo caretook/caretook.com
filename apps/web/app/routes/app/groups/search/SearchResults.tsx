@@ -25,7 +25,7 @@ import { ConditionResultItem } from "./ConditionResultItem";
 import { EntryResultItem } from "./EntryResultItem";
 import { MedicationResultItem } from "./MedicationResultItem";
 import { ProviderResultItem } from "./ProviderResultItem";
-import { TodoResultItem } from "./TodoResultItem";
+import { SearchTodos } from "./SearchTodos";
 import { parseSearch } from "@caretook/data/domain";
 
 /**
@@ -62,7 +62,6 @@ export function SearchResults({
   const text = data.q.trim() !== "";
   // A tag with no text lists what carries it (`loadSearch`), without the index.
   const listing = !text && !!data.tag;
-  const now = new Date();
   // The results' own search (they can be the previous text's for a moment), for marking matches.
   const search = useMemo(() => parseSearch(data.q), [data.q]);
   // Medications' schedules read by pass name.
@@ -107,90 +106,84 @@ export function SearchResults({
             <span className={TITLE_SECTION}>{labelWords({ searchKind }, section.type, words)}</span>
             <span className="text-faint text-sm">{section.total}</span>
           </h2>
-          {/* Todos are the Todos page's rows, which leave the sides to their list. */}
-          <ul
-            className={`divide-base-300 border-base-300 divide-y rounded-box border ${section.type === "todo" ? "px-3" : ""}`}
-          >
-            {section.hits.map((hit) => {
-              if (section.type === "entry") {
-                const entry = data.entries[hit.id];
+          {section.type === "todo" ? (
+            <SearchTodos
+              groupId={groupId}
+              hits={section.hits}
+              found={data.todos}
+              notes={data.notes}
+              search={search}
+              timeZone={timeZone}
+              tagsOf={(id) => tagsOf(todoTags, id)}
+              nameOf={nameOf}
+              imageOf={imageOf}
+            />
+          ) : (
+            <ul className="divide-base-300 border-base-300 divide-y rounded-box border">
+              {section.hits.map((hit) => {
+                if (section.type === "entry") {
+                  const entry = data.entries[hit.id];
+                  return (
+                    entry && (
+                      <EntryResultItem
+                        key={hit.id}
+                        entry={entry}
+                        groupId={groupId}
+                        canWrite={canWrite}
+                        units={units}
+                        search={search}
+                        tags={tagsOf(entryTags, entry.id)}
+                        nameOf={nameOf}
+                        imageOf={imageOf}
+                      />
+                    )
+                  );
+                }
+                if (section.type === "provider") {
+                  const provider = data.providers[hit.id];
+                  return (
+                    provider && (
+                      <ProviderResultItem
+                        key={hit.id}
+                        provider={provider}
+                        notes={data.notes[hit.id]}
+                        search={search}
+                        onOpen={open({ type: "provider", id: provider.id })}
+                        tags={tagsOf(providerTags, provider.id)}
+                      />
+                    )
+                  );
+                }
+                if (section.type === "condition") {
+                  const condition = data.conditions[hit.id];
+                  return (
+                    condition && (
+                      <ConditionResultItem
+                        key={hit.id}
+                        condition={condition}
+                        search={search}
+                        onOpen={open({ type: "condition", id: condition.id })}
+                      />
+                    )
+                  );
+                }
+                const medication = data.medications[hit.id];
                 return (
-                  entry && (
-                    <EntryResultItem
+                  medication && (
+                    <MedicationResultItem
                       key={hit.id}
-                      entry={entry}
-                      groupId={groupId}
-                      canWrite={canWrite}
-                      units={units}
-                      search={search}
-                      tags={tagsOf(entryTags, entry.id)}
-                      nameOf={nameOf}
-                      imageOf={imageOf}
-                    />
-                  )
-                );
-              }
-              if (section.type === "provider") {
-                const provider = data.providers[hit.id];
-                return (
-                  provider && (
-                    <ProviderResultItem
-                      key={hit.id}
-                      provider={provider}
+                      medication={medication}
+                      passes={passes}
                       notes={data.notes[hit.id]}
                       search={search}
-                      onOpen={open({ type: "provider", id: provider.id })}
-                      tags={tagsOf(providerTags, provider.id)}
+                      onOpen={open({ type: "medication", id: medication.id })}
+                      tags={tagsOf(medicationTags, medication.id)}
                     />
                   )
                 );
-              }
-              if (section.type === "condition") {
-                const condition = data.conditions[hit.id];
-                return (
-                  condition && (
-                    <ConditionResultItem
-                      key={hit.id}
-                      condition={condition}
-                      search={search}
-                      onOpen={open({ type: "condition", id: condition.id })}
-                    />
-                  )
-                );
-              }
-              if (section.type === "todo") {
-                const todo = data.todos[hit.id];
-                return (
-                  todo && (
-                    <TodoResultItem
-                      key={hit.id}
-                      todo={todo}
-                      notes={data.notes[hit.id]}
-                      now={now}
-                      timeZone={timeZone}
-                      search={search}
-                      tags={tagsOf(todoTags, todo.id)}
-                      nameOf={nameOf}
-                    />
-                  )
-                );
-              }
-              const medication = data.medications[hit.id];
-              return (
-                medication && (
-                  <MedicationResultItem
-                    key={hit.id}
-                    medication={medication}
-                    passes={passes}
-                    notes={data.notes[hit.id]}
-                    search={search}
-                    onOpen={open({ type: "medication", id: medication.id })}
-                    tags={tagsOf(medicationTags, medication.id)}
-                  />
-                )
-              );
-            })}
-          </ul>
+              })}
+            </ul>
+          )}
           <SectionLinks
             section={section}
             groupId={groupId}
