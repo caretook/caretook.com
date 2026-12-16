@@ -1,5 +1,5 @@
 {
-  "id": "4811f1d6-a19a-4370-a8f2-197217f08ba5",
+  "id": "1c4ac121-110b-4487-8acf-d329b8407e26",
   "prevId": "e2e31727-3088-428a-87ab-2696efd42590",
   "version": "7",
   "dialect": "postgresql",
@@ -7096,6 +7096,12 @@
         },
         "send_key": {
           "name": "send_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "body_digest": {
+          "name": "body_digest",
           "type": "text",
           "primaryKey": false,
           "notNull": false

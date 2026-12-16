@@ -217,7 +217,16 @@ export const notify = async <N extends NotificationName>(
   const queued = await dbMayFail(async (): Promise<Queued> => {
     const [row] = await db
       .insert(outbox)
-      .values({ name, recipient, ...rendered, idempotencyKey, expiresAt, createdBy: by, updatedBy: by })
+      .values({
+        name,
+        recipient,
+        ...rendered,
+        bodyDigest: digestOf(rendered),
+        idempotencyKey,
+        expiresAt,
+        createdBy: by,
+        updatedBy: by,
+      })
       .onConflictDoNothing({ target: outbox.idempotencyKey })
       .returning({ id: outbox.id });
     if (row) return { id: row.id, created: true };
@@ -234,19 +243,20 @@ export const notify = async <N extends NotificationName>(
   return queued;
 };
 
-/** The send key of a body rewritten under `key`: the key and a digest of the body. */
-const rewrittenKey = (key: string, body: { subject: string; html: string; text: string }) =>
-  `${key}:${createHash("sha256")
+/** A short digest of a rendered body, to tell whether a rewrite changed it. */
+const digestOf = (body: { subject: string; html: string; text: string }) =>
+  createHash("sha256")
     .update(JSON.stringify([body.subject, body.html, body.text]))
     .digest("hex")
-    .slice(0, 16)}`;
+    .slice(0, 16);
 
 /**
  * Write a skipped row again from fresh data and put it back in the queue, due
  * now, under its old key: only while it is still `skipped` for `because` (a
  * later stop ends that). Once a send was tried, Resend may have taken the old
- * body under the key it was given, and refuses another body under it: the new
- * one goes under a send key of its own, the same for the same body. Returns
+ * body under the key it was given, and refuses another body under it: a
+ * changed body goes under a send key of its own, and the same body keeps the
+ * key it was tried with, so Resend still drops it as a repeat. Returns
  * whether it was queued again, or an AppError for bad data or a failed write.
  */
 export const requeueSkipped = async <N extends NotificationName>(
@@ -261,7 +271,12 @@ export const requeueSkipped = async <N extends NotificationName>(
 ): Promise<boolean | AppError> => {
   const config = getMailConfig();
   const [row] = await txOrDb(tx)
-    .select({ recipient: outbox.recipient, key: outbox.idempotencyKey, attempts: outbox.attempts })
+    .select({
+      recipient: outbox.recipient,
+      key: outbox.idempotencyKey,
+      attempts: outbox.attempts,
+      bodyDigest: outbox.bodyDigest,
+    })
     .from(outbox)
     .where(eq(outbox.id, id));
   if (!row) return false;
@@ -271,12 +286,16 @@ export const requeueSkipped = async <N extends NotificationName>(
     language,
   });
   if (isError(rendered)) return rendered;
+  const digest = digestOf(rendered);
+  // The stored body may be emptied by now: the digest says what it was.
+  const changed = row.attempts > 0 && row.bodyDigest !== digest;
   return dbMayFail(async () => {
     const updated = await txOrDb(tx)
       .update(outbox)
       .set({
         ...rendered,
-        ...(row.attempts > 0 ? { sendKey: rewrittenKey(row.key, rendered) } : {}),
+        bodyDigest: digest,
+        ...(changed ? { sendKey: `${row.key}:${digest}` } : {}),
         status: "pending",
         lastError: null,
         sentAt: null,
@@ -448,6 +467,8 @@ export const deliverDue = async ({
   );
   if (isError(suppressed)) logError("mail: couldn't read the suppressions", suppressed);
 
+  // An UPDATE returns rows in no set order: send the first due first.
+  claimed.sort((a, b) => Date.parse(a.nextAttemptAt) - Date.parse(b.nextAttemptAt));
   for (const row of claimed) {
     let result: Awaited<ReturnType<Sender["send"]>>;
     try {

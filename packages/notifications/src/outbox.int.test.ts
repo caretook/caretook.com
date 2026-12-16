@@ -302,6 +302,24 @@ describe("requeueSkipped", () => {
     expect(sender.sent[0]?.idempotencyKey).not.toBe(tried[0]);
     expect((await rowOf(id))?.idempotencyKey).toBe(tried[0]);
   });
+
+  it("sends the same body, put aside after a tried send, under the key it was tried with", async () => {
+    const id = await queue();
+    const tried: string[] = [];
+    await deliverDue({ sender: createMemorySender({ fail: (m) => (tried.push(m.idempotencyKey), true) }) });
+    // Put aside as a withdrawal does: its body emptied.
+    const because = "putAside";
+    await getDb()
+      .update(outbox)
+      .set({ status: "skipped", lastError: because, html: "", text: "" })
+      .where(eq(outbox.id, id));
+    expect(await requeueSkipped("testMessage", { id, because, data, language: "en" })).toBe(true);
+
+    const sender = createMemorySender();
+    expect(await deliverDue({ sender })).toMatchObject({ sent: 1 });
+    expect(tried).toHaveLength(1);
+    expect(sender.sent[0]?.idempotencyKey).toBe(tried[0]);
+  });
 });
 
 describe("a message's expiry", () => {
