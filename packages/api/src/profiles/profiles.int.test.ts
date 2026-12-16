@@ -1,4 +1,4 @@
-import { careRecipientHomeModel, careRecipientModel } from "@caretook/data";
+import { careRecipientHomeAddressModel, careRecipientHomeModel, careRecipientModel } from "@caretook/data";
 import { describe, expect, it } from "vitest";
 import { createGroup, createUser, ok, system } from "../../../data/test/fixtures";
 import { clientFor, rejection } from "../testing";
@@ -90,18 +90,23 @@ describe("careGroup.recipientDetails", () => {
 });
 
 describe("careGroup.saveRecipientHome", () => {
-  /** The stored home and zone, as the system reads them. */
+  /** The stored home, address and zone, as the system reads them. */
   const stored = async (groupId: string) => {
     const filter = { groupId: { type: "eq", value: groupId } } as const;
     const home = ok(await careRecipientHomeModel.get({ ...system, filter }));
+    const address = ok(await careRecipientHomeAddressModel.get({ ...system, filter }));
     const recipient = ok(await careRecipientModel.get({ ...system, filter }));
-    return { home: home && { city: home.city, state: home.state }, timeZone: recipient?.timeZone };
+    return {
+      home: home && { city: home.city, state: home.state },
+      address: address && { street: address.street, zip: address.zip },
+      timeZone: recipient?.timeZone,
+    };
   };
 
   it("makes the home on a writer's first save and sets the zone; then changes only what's given, and empty text clears", async () => {
     const s = await setup();
     const { groupId } = s;
-    const first = { home: { city: "Springfield", state: "CO" }, timeZone: "America/Denver" };
+    const first = { home: { city: "Springfield", state: "CO" }, address: null, timeZone: "America/Denver" };
     expect(
       await s.caretaker.api.careGroup.saveRecipientHome({
         groupId,
@@ -112,7 +117,7 @@ describe("careGroup.saveRecipientHome", () => {
     ).toEqual(first);
     expect(await stored(groupId)).toEqual(first);
 
-    const second = { home: { city: "Shelbyville", state: "CO" }, timeZone: "America/Denver" };
+    const second = { ...first, home: { city: "Shelbyville", state: "CO" } };
     expect(await s.owner.api.careGroup.saveRecipientHome({ groupId, city: "Shelbyville" })).toEqual(second);
     expect(await stored(groupId)).toEqual(second);
 
@@ -120,11 +125,37 @@ describe("careGroup.saveRecipientHome", () => {
     expect(await stored(groupId)).toEqual({ ...second, home: { city: "Shelbyville", state: null } });
   });
 
+  it("makes the home and its address on a first save of a street alone; a later city leaves them, and empty text clears", async () => {
+    const s = await setup();
+    const { groupId } = s;
+    const { timeZone } = await stored(groupId);
+    const street = "Maple House, Room 12\n100 Example St";
+    const first = { home: { city: null, state: null }, address: { street, zip: null }, timeZone };
+    expect(await s.caretaker.api.careGroup.saveRecipientHome({ groupId, street: ` ${street} ` })).toEqual(
+      first,
+    );
+    expect(await stored(groupId)).toEqual(first);
+
+    await s.owner.api.careGroup.saveRecipientHome({ groupId, zip: "97477" });
+    const third = {
+      home: { city: "Springfield", state: null },
+      address: { street, zip: "97477" },
+      timeZone,
+    };
+    expect(await s.owner.api.careGroup.saveRecipientHome({ groupId, city: "Springfield" })).toEqual(third);
+    expect(await stored(groupId)).toEqual(third);
+
+    const cleared = { ...third, address: { street: null, zip: "97477" } };
+    expect(await s.caretaker.api.careGroup.saveRecipientHome({ groupId, street: " " })).toEqual(cleared);
+    expect(await stored(groupId)).toEqual(cleared);
+  });
+
   it("refuses a viewer, and a bad zone, changing nothing", async () => {
     const s = await setup();
     const { groupId } = s;
+    await s.owner.api.careGroup.saveRecipientHome({ groupId, street: "100 Example St", zip: "97477" });
     const before = await stored(groupId);
-    const home = { groupId, city: "Springfield", state: "CO" };
+    const home = { groupId, city: "Springfield", state: "CO", street: "200 Example St", zip: "80000" };
 
     const refused = await rejection(
       s.viewer.api.careGroup.saveRecipientHome({ ...home, timeZone: "America/Denver" }),

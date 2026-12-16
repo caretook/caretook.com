@@ -59,7 +59,7 @@ export const profileCareGroup = {
       return toDetails(unwrap(await careRecipientDetailsService.get(context, groupId)));
     }),
 
-  /** Save where the recipient lives: City, State and the time zone. Fields left out keep their value. */
+  /** Save where the recipient lives: City, State, street, ZIP and the time zone. Fields left out keep their value. */
   saveRecipientHome: authedProcedure
     .input(careRecipientHomeZSchema.extend({ groupId: id }))
     .handler(async ({ context, input }) => {
