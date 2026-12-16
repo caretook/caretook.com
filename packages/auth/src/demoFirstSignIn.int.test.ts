@@ -1,7 +1,6 @@
 import { demoCopyService, getDb, isError } from "@caretook/data";
 import { sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { seed } from "../../data/src/db/seeds";
 import { createUser } from "../../data/test/fixtures";
 import { getAuth } from ".";
 
@@ -33,7 +32,12 @@ const templateNames = async () =>
 
 let errors: unknown[][];
 
+// The seed, reached at run time: a static import would bring the seeds into
+// this package's typecheck, under the DOM library they aren't written for.
+const SEEDS = new URL("../../data/src/db/seeds/index.ts", import.meta.url).href;
+
 beforeAll(async () => {
+  const { seed } = (await import(SEEDS)) as { seed: () => Promise<unknown> };
   const seeded = await seed();
   if (isError(seeded)) throw seeded;
 }, 120_000);

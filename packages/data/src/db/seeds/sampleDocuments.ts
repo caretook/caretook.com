@@ -133,11 +133,7 @@ export const seed = async (options: SampleDocumentOptions = {}) => {
       return true;
     }
     const link = await store.uploadUrl(key, { type, bytes: bytes.byteLength, expiresIn: 600 });
-    const response = await fetch(link.url, {
-      method: "PUT",
-      headers: link.headers,
-      body: new Uint8Array(bytes),
-    });
+    const response = await fetch(link.url, { method: "PUT", headers: link.headers, body: bytes });
     if (!response.ok) throw skipped(`the file store refused it (${response.status})`);
     return true;
   };
