@@ -1301,6 +1301,19 @@ describe("a clear symptom inside a rambling line is its own entry, the chat arou
     ["sorry its late, she has a cough, BP was high this morning", "Cough", "BP was high this morning"],
     ["just checking in, she has a rash, she refused her shower", "Rash", "she refused her shower"],
     ["sorry all, she is tired, skipped dinner", "Fatigue", "skipped dinner"],
+    // Care the writer gave, told in the first person, is no chat.
+    ["she has a cough, we called her neurologist", "Cough", "we called her neurologist"],
+    ["just checking in, she has a rash, I put cream on it", "Rash", "I put cream on it"],
+    [
+      "ok quick one, moms got the chills, I gave her soup and she ate it",
+      "Chills",
+      "I gave her soup and she ate it",
+    ],
+    [
+      "sorry its late, dad has a headache, we were out of tylenol so i ran to the store",
+      "Headache",
+      "we were out of tylenol so i ran to the store",
+    ],
   ])("keeps the care beside it: %s", (line, name, note) => {
     const parts = parse(line);
     expect(parts.map((p) => p.readings[0]!.kind)).toEqual(["symptom", "note"]);
