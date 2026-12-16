@@ -43,8 +43,8 @@ async function caught<T extends { ok: boolean }>(
  * deleted ones included so their chips grey) and its current members, and
  * what a mention does here: it links the provider to the entry, as the With
  * row does (a draft is saved first; a provider already linked stays one
- * link). A member picked on an event or a note is added as Going (an
- * event's) or With, as the With picker does, unless already there in that
+ * link). A member picked is added as Going (an
+ * event's) or With (a note's or lab results'), as the With picker does, unless already there in that
  * role; elsewhere a member's mention is a chip only. The popup's add row
  * creates a clinician and links it in one step, and a "From <group>" pick
  * copies that provider here and links the copy in one step. Deleting a

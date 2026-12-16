@@ -29,7 +29,7 @@ import { EntryPageHeader } from "./EntryPageHeader";
 import { EntryPrintView } from "./EntryPrintView";
 import { EntryTodos } from "./EntryTodos";
 import { entryTiming } from "~/lib/appointments/upcoming";
-import { entryHeading, landingField, titleState, withEventDraft } from "./entryPage";
+import { entryHeading, landingField, titleState, withEventDraft, wordsKind } from "./entryPage";
 import { loadEntry } from "./loadEntry";
 import { useEntryMentions } from "./useEntryMentions";
 import { useEntryPrint } from "./useEntryPrint";
@@ -37,10 +37,10 @@ import { useAddPhoto } from "./useAddPhoto";
 import { useLanding } from "./useLanding";
 import { useLiveEntry } from "./useLiveEntry";
 
-// Shared by web + native. A note (or event) is its live document: this page
+// Shared by web + native. A note (or an event, or lab results) is its live document: this page
 // is where it's written, by several people at once (Yjs), offline included.
 // Everything is local; edits sync through PowerSync like the rest of the
-// timeline. `/entries/new?kind=note|event` is a draft: the same route, so the
+// timeline. `/entries/new?kind=note|event|labResults` is a draft: the same route, so the
 // editor stays mounted when it's saved (see useLiveEntry).
 
 export function meta({ loaderData }: Route.MetaArgs) {
@@ -196,7 +196,7 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
             action={{ label: t("fieldsLost.ok"), onAction: live.dismissFieldsLost }}
             data-fields-lost=""
           >
-            {t(entry.kind === "event" ? "fieldsLost.event" : "fieldsLost.note")}
+            {t(`fieldsLost.${wordsKind(entry.kind)}`)}
           </Notice>
         )}
         {live.repeatLost && (
@@ -242,7 +242,7 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
             <LiveNotesEditor
               key={entry.id}
               ref={editor}
-              label={t(entry.kind === "event" ? "editorLabel.event" : "editorLabel.note")}
+              label={t(`editorLabel.${wordsKind(entry.kind)}`)}
               db={db}
               documentId={entry.id}
               groupId={groupId}
@@ -268,7 +268,7 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
                 aside: <EditorAvatars documentId={entry.id} groupId={groupId} viewerId={db.userId} />,
               }}
             />
-            {/* Notes and events link todos (planner-3); other kinds have no page here. */}
+            {/* Notes, events and lab results link todos; other kinds have no page here. */}
             {live.stored && canHaveNoteDocument(entry.kind) && (
               <EntryTodos entryId={entry.id} kind={entry.kind} />
             )}
