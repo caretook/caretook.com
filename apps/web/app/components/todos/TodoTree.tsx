@@ -49,7 +49,8 @@ const RUN_MS = 700;
  * so a step added in it is linked there too, and may pass `action` (a row's
  * own control, before its ⋯). A step listed under its parent here (a level
  * below, or the top of a `rootId` tree) has Move up and Move down in its ⋯
- * among the siblings shown (`place`); a top row standing alone (a linked
+ * past the siblings shown beside it (`place`), so in a filtered tree a move
+ * skips the hidden ones between; a top row standing alone (a linked
  * step, a split list's) has none, its siblings not being there.
  */
 export function TodoTree({
@@ -119,7 +120,11 @@ export function TodoTree({
           easyContext={look === "easy"}
           stepsLevel={above.length + 2}
           tickDelayMs={delay}
-          place={underParent ? { index, count: nodes.length } : undefined}
+          place={
+            underParent
+              ? { above: nodes[index - 1]?.todo.id ?? null, below: nodes[index + 1]?.todo.id ?? null }
+              : undefined
+          }
           data-ticked-out={ticksLeave && top && node.todo.doneAt ? "" : undefined}
           {...row}
         >

@@ -2,6 +2,7 @@ import type { ShouldRevalidateFunctionArgs } from "react-router";
 import type { Words } from "@caretook/data/i18n";
 import type { CodePreview, JoinStep } from "./joinPage";
 import type { Route } from "./+types/route";
+import type { CallRefusal } from "../callRefusal";
 
 import { ENGLISH, joining } from "@caretook/data/i18n";
 import { newCareGroupZSchema } from "@caretook/data/schema";
@@ -10,7 +11,6 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Form, Link, redirect, useNavigation, useRevalidator } from "react-router";
 import { NewGroupFields, newGroupFromForm } from "~/components/groups";
 import { Button, CheckField, Field, LINK } from "~/components/ui/plain";
-import { toActionResult } from "~/lib/core/api";
 import { accountUrls } from "~/lib/auth/accountUrls";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { authClient } from "~/lib/auth/auth-client";
@@ -26,6 +26,8 @@ import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { AuthCard, ErrorMessage } from "../AuthCard";
+import { callRefusal, refusalIn } from "../callRefusal";
+import { useSiteLanguage } from "../../marketing/site/language";
 import { LegalAgreement } from "../LegalAgreement";
 import { closedCode, stepForIssues } from "./joinPage";
 import { LEGAL_REQUIRED_MESSAGE } from "@caretook/data/domain";
@@ -116,7 +118,8 @@ export async function clientLoader({ params }: Route.ClientLoaderArgs): Promise<
 }
 
 type ActionData = {
-  error: string;
+  /** A form problem in words, or the call's refusal, said in the page's language where it's shown. */
+  error: string | CallRefusal;
   issues: { path: string; message: string }[];
   /** Refused because someone is signed in: the form stays as it is. */
   keepForm?: true;
@@ -145,7 +148,7 @@ export async function clientAction({ request, params }: Route.ClientActionArgs):
   };
   // Asked first, and said to the server, which refuses a session begun since: the account and group are for whoever the page was shown to, never made under another's session.
   const now = await signedIn({ fresh: true });
-  if (now === "unknown") return { error: authMessages.offline, issues: [] };
+  if (now === "unknown") return { error: { said: "offline" }, issues: [] };
   if (now) return someoneIn();
   try {
     await rpc.accessCode.signUp({
@@ -159,15 +162,7 @@ export async function clientAction({ request, params }: Route.ClientActionArgs):
     });
   } catch (e) {
     if (e instanceof ORPCError && e.code === "UNAUTHORIZED") return someoneIn();
-    if (isNetworkError(e)) return { error: authMessages.offline, issues: [] };
-    if (e instanceof ORPCError && e.code === "TOO_MANY_REQUESTS")
-      return { error: authMessages.tooManyTries, issues: [] };
-    const result = toActionResult(e);
-    if (result.ok) throw e;
-    return {
-      error: result.issues.length ? textOf(joining)("form.checkForm") : result.error,
-      issues: result.issues,
-    };
+    return { error: isNetworkError(e) ? { said: "offline" } : callRefusal(e), issues: [] };
   }
   // Confirm the address, then open Caretook, which goes straight to the new
   // group (the only one). An address that already has an account lands here
@@ -270,6 +265,14 @@ function JoinForm({
 }) {
   const submitOnce = useSubmitOnce();
   const t = useText(joining);
+  const language = useSiteLanguage();
+  // A call's refusal in the language on screen now; a form problem is already words.
+  const refused =
+    actionData &&
+    (typeof actionData.error === "string"
+      ? { error: actionData.error, issues: actionData.issues }
+      : refusalIn(actionData.error, language));
+  const issues = refused?.issues ?? [];
   const busy = useNavigation().state !== "idle";
   const [step, setStep] = useState<JoinStep>("account");
   const accountRef = useRef<HTMLDivElement>(null);
@@ -277,7 +280,7 @@ function JoinForm({
   const [shown, setShown] = useState<ActionData | undefined>(undefined);
   if (actionData && actionData !== shown) {
     setShown(actionData);
-    if (!actionData.keepForm) setStep(stepForIssues(actionData.issues.map((i) => i.path)));
+    if (!actionData.keepForm) setStep(stepForIssues(issues.map((i) => i.path)));
   }
   const { asked, failed } = page;
   useLayoutEffect(() => {
@@ -288,7 +291,7 @@ function JoinForm({
   }, [page]);
   // Refused because someone is signed in, then no word of who, or a server error: nothing was made, and it
   // can be tried again.
-  const error = actionData?.keepForm && (!asked || failed) ? authMessages.offline : actionData?.error;
+  const error = actionData?.keepForm && (!asked || failed) ? authMessages.offline : refused?.error;
   const covered = cover !== null;
   // The passwords never wait behind someone else's view. Shown again, the form asks for them on their step.
   useLayoutEffect(() => {
@@ -309,8 +312,8 @@ function JoinForm({
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [watching, revalidate]);
-  const issue = (path: string) => actionData?.issues.find((i) => i.path === path)?.message;
-  const groupIssues = (actionData?.issues ?? [])
+  const issue = (path: string) => issues.find((i) => i.path === path)?.message;
+  const groupIssues = issues
     .filter((i) => i.path.startsWith("group."))
     .map((i) => ({ ...i, path: i.path.slice("group.".length) }));
 

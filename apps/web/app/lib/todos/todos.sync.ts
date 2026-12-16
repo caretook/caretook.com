@@ -1669,12 +1669,18 @@ export const todoDescendantsQuery = (groupId: string, todoId: string): LocalQuer
 
 /**
  * Move step `id` one place up or down among its live siblings on this
- * device (writers), as `todoService.move`: it swaps with its neighbor and
- * the siblings are numbered in the new order (`movedPositions`), in one
- * local write. Each renumbered sibling uploads its `position` (the server's
- * `place`). First (up) or last (down), or a top-level todo: no change.
+ * device (writers), as `todoService.move`: it goes just past `past` (the
+ * next sibling its tree shows; by default its neighbor) and the siblings are
+ * numbered in the new order (`movedPositions`), in one local write. Each
+ * renumbered sibling uploads its `position` (the server's `place`). First
+ * (up) or last (down), or a top-level todo: no change.
  */
-export const moveTodo = async (db: SyncDb, id: string, direction: StepMove): Promise<TodoWriteResult> =>
+export const moveTodo = async (
+  db: SyncDb,
+  id: string,
+  direction: StepMove,
+  past?: string,
+): Promise<TodoWriteResult> =>
   db.drizzle.transaction(async (tx) => {
     const todo = await liveTodoIn(tx, id);
     if (!todo) return todoMissing;
@@ -1687,7 +1693,7 @@ export const moveTodo = async (db: SyncDb, id: string, direction: StepMove): Pro
         sql`SELECT * FROM todo WHERE parent_id = ${todo.parentId} AND deleted_at IS NULL`,
       ),
     );
-    for (const write of movedPositions(siblings, id, direction)) {
+    for (const write of movedPositions(siblings, id, direction, past)) {
       await tx.update(todos).set({ position: write.position }).where(eq(todos.id, write.id));
     }
     return { ok: true as const, id };

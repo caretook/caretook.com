@@ -125,11 +125,14 @@ export type TimelineData = {
   newer: { has: boolean; loading: boolean; load: () => void };
 };
 
+/** Only a medication change names the passes it touched (`withMedication`): a dose is built without them. */
+const namesPasses = (row: EntryRow) => row.kind === "medicationChange";
+
 /**
  * The timeline's entries, built from rows and kept by id: an entry is built
  * again only when its row's columns, its preview, or (a dose or change, which
- * name a medication) the medication lookup or the passes differ from last
- * time, and the list is the same array while no entry in it changed.
+ * name a medication) the medication lookup or (a change) the passes differ
+ * from last time, and the list is the same array while no entry in it changed.
  */
 class EntryCache {
   private built = new Map<
@@ -156,7 +159,7 @@ class EntryCache {
         hit.preview === preview &&
         (live ||
           medicationIdOf(hit.entry) === null ||
-          (hit.medicationOf === medicationOf && hit.passes === passes));
+          (hit.medicationOf === medicationOf && (hit.passes === passes || !namesPasses(row))));
       let entry: TimelineEntry | undefined;
       if (reuse) entry = hit.entry;
       else {

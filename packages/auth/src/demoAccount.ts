@@ -1,4 +1,5 @@
 import type { AppError } from "@caretook/data";
+import type { Language } from "@caretook/data/language";
 import type { AuthLimits } from "./limits";
 
 import {
@@ -11,6 +12,7 @@ import {
   withTransaction,
 } from "@caretook/data";
 import { getAuth } from "./auth";
+import { getAuthConfig } from "./config";
 import { accountForInbox, inputRefusal, isInboxTaken, signUpRefusal } from "./tickets";
 
 // The demo's start page (`APP_ENV=demo` only): a visitor gives an email
@@ -21,8 +23,8 @@ export type StartDemoInput = {
   email: string;
   /** The caller's address (for the sign-up limits only; never stored). */
   clientIp?: string | null;
-  /** The request's headers: the sign-in email is in the language they name. */
-  headers?: Headers;
+  /** The start page's language: the email is in it (none: the account's saved language, else English). */
+  language?: Language;
 };
 
 export type StartDemoOptions = {
@@ -37,6 +39,14 @@ const DEMO_HOME = "/app";
 
 const isDemo = (env: { APP_ENV?: string }) => env.APP_ENV?.trim() === "demo";
 
+/**
+ * The headers the senders read the email's language from (emails.ts's
+ * `requestLanguage`): a browser asking for the page's language. Not the
+ * language cookie: a request with a cookie must name a trusted origin.
+ */
+const headersFor = (language: Language | undefined) =>
+  new Headers(language ? { "accept-language": language } : {});
+
 /** The account's name: the address's part before the @. */
 const nameOf = (address: string) => address.slice(0, address.lastIndexOf("@"));
 
@@ -45,15 +55,24 @@ const nameOf = (address: string) => address.slice(0, address.lastIndexOf("@"));
  * confirms the address and signs in), or its sign-in email (the link and a
  * code, as `/sign-in` asks for it) for a confirmed one. Both senders queue
  * in the background and check a disabled account and the per-address
- * limits there. A failure is logged: the answer stays the same.
+ * limits there. A failure is logged: the answer stays the same. The email
+ * is in `language` when given (`headersFor`); the confirmation's sender reads
+ * only a request's headers, so it gets a request standing in for the page's.
  */
-const sendLink = async (account: { email: string; emailVerified: boolean }, headers: Headers) => {
+const sendLink = async (account: { email: string; emailVerified: boolean }, language?: Language) => {
   try {
     const api = getAuth().api;
+    const body = { email: account.email, callbackURL: DEMO_HOME };
+    const headers = headersFor(language);
     if (account.emailVerified) {
-      await api.signInMagicLink({ body: { email: account.email, callbackURL: DEMO_HOME }, headers });
+      await api.signInMagicLink({ body, headers });
     } else {
-      await api.sendVerificationEmail({ body: { email: account.email, callbackURL: DEMO_HOME }, headers });
+      const url = new URL("/api/auth/send-verification-email", getAuthConfig().baseURL ?? "http://localhost");
+      await api.sendVerificationEmail({
+        body,
+        headers,
+        request: new Request(url, { method: "POST", headers }),
+      });
     }
   } catch (error) {
     logError("demo: couldn't send the link", error);
@@ -72,7 +91,7 @@ const sendLink = async (account: { email: string; emailVerified: boolean }, head
  * (`accessCodeService:invalid`), the same for every address.
  */
 export const startDemo = async (
-  { email, clientIp, headers = new Headers() }: StartDemoInput,
+  { email, clientIp, language }: StartDemoInput,
   { limits, env = process.env }: StartDemoOptions = {},
 ): Promise<{ email: string } | AppError> => {
   if (!isDemo(env)) return newError({ code: "demo:off" });
@@ -87,7 +106,7 @@ export const startDemo = async (
   const existing = await accountForInbox(address);
   if (isError(existing)) return existing;
   if (existing) {
-    await sendLink(existing, headers);
+    await sendLink(existing, language);
     return answer;
   }
 
@@ -105,6 +124,6 @@ export const startDemo = async (
     // the one that made the account sends its confirmation.
     return isInboxTaken(created) ? answer : created;
   }
-  await sendLink(created, headers);
+  await sendLink(created, language);
   return answer;
 };
