@@ -2,15 +2,17 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { ok } from "../../test/fixtures";
 import { isError } from "../errors";
 import { SYSTEM_USER } from "../constants";
-import { getDb } from "./client";
+import { getDb, withTransaction } from "./client";
 import { resetStaging, wipeStaging } from "./resetStaging";
 import type { LocalFileStore } from "../files/fileStore";
 import { localFileStore, readLocal, writeLocal } from "../files/fileStore";
+import { copyFor, TEMPLATE_GROUP_IDS } from "../services/demoCopyService";
 import { purge } from "../services/documentPurgeService";
 import { openLinkToken } from "../utils/linkToken";
 import {
@@ -23,6 +25,7 @@ import {
   symptomKey,
   symptomTypeId,
   recipientDocumentSchema,
+  sessionSchema,
   storedFileRemovalSchema,
   symptomTypeSchema,
   timelineEntrySchema,
@@ -37,6 +40,7 @@ import { LINK_INVITE_ID, LINK_TOKEN } from "./seeds/invites";
 // the seeded groups. Fictional people throughout.
 
 const REAL_EMAIL = "robin.tester@caretook.test";
+const STAFF_EMAIL = "sam.staffer@caretook.test";
 const audits = { createdBy: SYSTEM_USER.id, updatedBy: SYSTEM_USER.id };
 
 const staging = () => {
@@ -95,12 +99,14 @@ describe("resetStaging", () => {
   afterAll(async () => {
     staging();
     await wipeStaging(store);
-    await getDb().delete(userSchema).where(eq(userSchema.email, REAL_EMAIL));
+    await getDb()
+      .delete(userSchema)
+      .where(inArray(userSchema.email, [REAL_EMAIL, STAFF_EMAIL]));
     vi.unstubAllEnvs();
     await rm(dir, { recursive: true, force: true });
   }, 60_000);
 
-  it("refuses anywhere but staging, before anything is deleted", async () => {
+  it("refuses anywhere but staging or the demo, before anything is deleted", async () => {
     const db = getDb();
     const [stray] = await db
       .insert(userSchema)
@@ -334,5 +340,59 @@ describe("resetStaging", () => {
     await db.delete(storedFileRemovalSchema);
     const res = await resetStaging(null);
     expect(isError(res) ? res : null).toBeNull();
+  }, 60_000);
+
+  it("on the demo, keeps only staff and their sessions, and removes visitors with their copies", async () => {
+    const db = getDb();
+    const demo = () => {
+      staging();
+      vi.stubEnv("APP_ENV", "demo");
+    };
+    demo();
+    expect(isError(await resetStaging(store))).toBe(false);
+
+    const signIn = async (email: string, role: "admin" | "member") => {
+      const [user] = await db
+        .insert(userSchema)
+        .values({ email, name: email.split("@")[0]!, role, emailVerified: true, ...audits })
+        .returning();
+      await db.insert(sessionSchema).values({
+        userId: user!.id,
+        token: randomUUID(),
+        expiresAt: new Date(Date.now() + 86_400_000),
+      });
+      return user!;
+    };
+    const staffer = await signIn(STAFF_EMAIL, "admin");
+    // A visitor signs in with a real-looking address (not `@example.com`) and gets the copies.
+    const visitor = await signIn("pat.visitor@caretook.test", "member");
+    const copies = ok(await withTransaction((tx) => copyFor(tx, { userId: visitor.id })));
+    const copyIds = Object.values(copies);
+    expect(copyIds).toHaveLength(2);
+
+    const res = await resetStaging(store);
+    expect(res).toEqual({ env: "demo" });
+
+    const users = await db.select({ id: userSchema.id, email: userSchema.email }).from(userSchema);
+    const ids = users.map((u) => u.id);
+    expect(ids).toContain(staffer.id);
+    expect(ids).not.toContain(visitor.id);
+    const sessions = await db
+      .select({ userId: sessionSchema.userId })
+      .from(sessionSchema)
+      .where(inArray(sessionSchema.userId, [staffer.id, visitor.id]));
+    expect(sessions.map((s) => s.userId)).toEqual([staffer.id]);
+
+    const groups = (await db.select({ id: careGroupSchema.id }).from(careGroupSchema)).map((g) => g.id);
+    for (const id of copyIds) expect(groups).not.toContain(id);
+    expect(groups).toEqual(expect.arrayContaining(Object.values(TEMPLATE_GROUP_IDS)));
+
+    // No kept account (every account not `@example.com` is one) joins a template group, as owner or at all.
+    const kept = users.filter((u) => !u.email.endsWith("@example.com")).map((u) => u.id);
+    const memberships = await db
+      .select({ groupId: careGroupMemberSchema.groupId })
+      .from(careGroupMemberSchema)
+      .where(inArray(careGroupMemberSchema.userId, kept));
+    expect(memberships).toEqual([]);
   }, 60_000);
 });

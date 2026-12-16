@@ -1,7 +1,8 @@
 import type { FileStore } from "../files/fileStore";
 import type { SeedEnv, SeedRefusal } from "./seeds/guard";
 
-import { getTableName, like, sql } from "drizzle-orm";
+import { getTableName, like, notInArray, sql } from "drizzle-orm";
+import { STAFF_ROLE_NAMES } from "../constants/roles";
 import { getDbConfig } from "../config";
 import { isError, newError } from "../errors";
 import { fileStore } from "../files/fileStore";
@@ -16,7 +17,7 @@ import { seed } from "./seeds";
 import { SEEDED_DOMAIN } from "./seeds/accounts";
 import { seedRefusal } from "./seeds/guard";
 
-// Reseed staging from scratch (B-449): empty it, then run the fictional seed.
+// Reseed staging or the demo from scratch (B-449): empty it, then run the fictional seed.
 //
 // Unlike `clear` (local only), this never drops anything: it deletes rows, as
 // the app role can, so the tables, roles, grants and publication stay, and
@@ -27,6 +28,10 @@ import { seedRefusal } from "./seeds/guard";
 // Everything those accounts made (groups, entries, connector and Google
 // links) goes, and the seed then makes each an owner of every seeded group
 // (`seeds/realOwners.ts`).
+//
+// On the demo (`APP_ENV=demo`) visitors sign in with real addresses, so only
+// staff accounts (a user with a staff role) stay; every other user goes, with
+// its accounts and sessions. The demo's seed makes no kept account an owner.
 
 /**
  * Tables the wipe leaves alone: sign-ins and their second factors (seeded
@@ -52,13 +57,20 @@ export const KEPT_TABLES: readonly string[] = [
 
 export type ResetRefusal = SeedRefusal | "db:reset:notStaging";
 
+/** The environments a reset may wipe. */
+export const RESET_ENVS = ["staging", "demo"] as const;
+export type ResetEnv = (typeof RESET_ENVS)[number];
+
+const resetEnvOf = (appEnv: string | undefined): ResetEnv | null =>
+  RESET_ENVS.find((env) => env === appEnv?.trim()) ?? null;
+
 /**
  * Why the reset must not run here, or null when it may: only with
- * `APP_ENV=staging`, and only when the seed that follows would run (a secret
- * `SEED_USER_PASSWORD`), so a refusal never leaves staging empty.
+ * `APP_ENV=staging` or `demo`, and only when the seed that follows would run
+ * (a secret `SEED_USER_PASSWORD`), so a refusal never leaves it empty.
  */
 export const resetRefusal = (env: SeedEnv): ResetRefusal | null =>
-  env.APP_ENV?.trim() === "staging" ? seedRefusal(env) : "db:reset:notStaging";
+  resetEnvOf(env.APP_ENV) ? seedRefusal(env) : "db:reset:notStaging";
 
 /**
  * The tables the wipe empties, of the public schema's `tables`: all but
@@ -99,15 +111,17 @@ const deleteRows = async (tx: Tx, table: string): Promise<(string | null)[]> => 
 };
 
 /**
- * Empty staging, keeping real sign-ins (above), in one transaction. The
- * stored objects its deleted rows named go from `store` after it commits
- * (`removeStoredFiles`); with such objects and no store it refuses and rolls
- * back, so the wipe never orphans them. Returns the tables it emptied, how
- * many seeded users it removed and how many objects went.
+ * Empty staging or the demo in one transaction, keeping staging's real
+ * sign-ins or the demo's staff (above). The stored objects its deleted rows
+ * named go from `store` after it commits (`removeStoredFiles`); with such
+ * objects and no store it refuses and rolls back, so the wipe never orphans
+ * them. Returns the tables it emptied, how many users it removed and how
+ * many objects went.
  */
 export const wipeStaging = async (store: FileStore | null) => {
   const refusal = await refuse();
   if (refusal) return refusal;
+  const demo = resetEnvOf(process.env.APP_ENV) === "demo";
 
   const wiped = await dbMayFail(
     () =>
@@ -129,9 +143,13 @@ export const wipeStaging = async (store: FileStore | null) => {
         // Their accounts and sessions go with them (ON DELETE CASCADE).
         const users = await tx
           .delete(userSchema)
-          .where(like(userSchema.email, `%${SEEDED_DOMAIN}`))
+          .where(
+            demo
+              ? notInArray(userSchema.role, [...STAFF_ROLE_NAMES])
+              : like(userSchema.email, `%${SEEDED_DOMAIN}`),
+          )
           .returning({ id: userSchema.id });
-        return { tables, seededUsers: users.length, keys: [...keys] };
+        return { tables, removedUsers: users.length, keys: [...keys] };
       }),
     "db:reset",
   );
@@ -160,13 +178,18 @@ export const removeStoredFiles = async (store: FileStore, keys: readonly string[
   return removed;
 };
 
-/** Wipe staging, then seed it again. Refuses anywhere but staging. */
+/**
+ * Wipe staging or the demo, then seed it again. Refuses anywhere else.
+ * Returns the environment it reset.
+ */
 export const resetStaging = async (store: FileStore | null = fileStore()) => {
   const refusal = await refuse();
   if (refusal) return refusal;
+  const env = resetEnvOf(process.env.APP_ENV)!;
   const wiped = await wipeStaging(store);
   if (isError(wiped)) return wiped;
-  console.log(`Emptied ${wiped.tables.length} table(s) and removed ${wiped.seededUsers} seeded user(s)`);
+  console.log(`Emptied ${wiped.tables.length} table(s) and removed ${wiped.removedUsers} user(s)`);
   if (wiped.removedObjects) console.log(`Removed ${wiped.removedObjects} stored object(s)`);
-  return seed();
+  const seeded = await seed();
+  return isError(seeded) ? seeded : { env };
 };
