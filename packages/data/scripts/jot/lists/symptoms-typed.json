@@ -272,11 +272,7 @@
           "name": ["Chills", "The chills"],
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2194"
-      }
+      ]
     },
     {
       "id": "st-016",
@@ -291,11 +287,7 @@
           "severity": 5,
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2194"
-      }
+      ]
     },
     {
       "id": "st-017",
@@ -1908,11 +1900,11 @@
           "time": "now"
         }
       ],
+      "reviewed": true,
       "sorted": {
         "as": "bug",
         "item": "B-2194"
-      },
-      "reviewed": true
+      }
     },
     {
       "id": "st-102",
@@ -3053,10 +3045,6 @@
           }
         }
       ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2194"
-      },
       "reviewed": true
     },
     {
@@ -4004,11 +3992,7 @@
           "severity": 4,
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2194"
-      }
+      ]
     },
     {
       "id": "st-213",
@@ -4581,11 +4565,11 @@
           }
         }
       ],
+      "reviewed": true,
       "sorted": {
         "as": "bug",
         "item": "B-2194"
-      },
-      "reviewed": true
+      }
     },
     {
       "id": "st-243",
@@ -5165,11 +5149,7 @@
             "part": "morning"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2194"
-      }
+      ]
     },
     {
       "id": "st-274",
