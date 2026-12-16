@@ -67,10 +67,10 @@ export default {
       other: "Otro",
     },
     medicationTypeBadge: {
-      prescription: "Receta",
-      otc: "Sin receta",
-      supplement: "Suplemento",
-      other: "Otro",
+      prescription: "Rec",
+      otc: "Libre",
+      supplement: "Sup",
+      other: "?",
     },
     medicationTypeGroup: {
       prescription: "Con receta",
