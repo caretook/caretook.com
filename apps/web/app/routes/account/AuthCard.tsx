@@ -37,6 +37,7 @@ export function AuthCard({
   children,
   pickLanguage = chooseLanguage,
   waitlist = false,
+  framed = false,
 }: {
   title: string;
   children: ReactNode;
@@ -44,6 +45,11 @@ export function AuthCard({
   pickLanguage?: typeof chooseLanguage;
   /** Shows the header's Join the waitlist button (off: these pages are for people already joining). */
   waitlist?: boolean;
+  /**
+   * Already inside the site's frame (header, `main`): only the card, with none of its own, and no language
+   * picker, as the site's words follow its address.
+   */
+  framed?: boolean;
 }) {
   const language = useLanguage();
   const t = useText(common);
@@ -52,6 +58,15 @@ export function AuthCard({
     setFailed(false);
     if ((await pickLanguage(next)) === "failed") setFailed(true);
   };
+  const card = (
+    <Card className="w-full max-w-sm">
+      <h1 className="text-2xl font-semibold">{title}</h1>
+      {children}
+      {!framed && <LanguagePicker className="mt-2" value={language} onChange={(next) => void choose(next)} />}
+      {failed && <ErrorMessage>{t("language.failed")}</ErrorMessage>}
+    </Card>
+  );
+  if (framed) return <div className="flex justify-center px-4 py-8">{card}</div>;
   return (
     <div className="flex min-h-dvh flex-col">
       <SiteHeader waitlist={waitlist} />
@@ -60,12 +75,7 @@ export function AuthCard({
         tabIndex={-1}
         className="flex flex-1 items-center justify-center px-4 py-8 focus:outline-none"
       >
-        <Card className="w-full max-w-sm">
-          <h1 className="text-2xl font-semibold">{title}</h1>
-          {children}
-          <LanguagePicker className="mt-2" value={language} onChange={(next) => void choose(next)} />
-          {failed && <ErrorMessage>{t("language.failed")}</ErrorMessage>}
-        </Card>
+        {card}
       </main>
     </div>
   );
