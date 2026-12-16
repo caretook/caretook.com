@@ -126,5 +126,6 @@ describe("noindex on staging", () => {
     for (const appEnv of ["production", undefined, "", "Staging-ish"])
       expect(robotsMeta(appEnv)).toBeUndefined();
     expect(isNoindex(" staging ")).toBe(true);
+    expect(isNoindex("demo")).toBe(true);
   });
 });
