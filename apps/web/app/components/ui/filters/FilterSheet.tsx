@@ -20,8 +20,8 @@ export type FilterSheetProps = {
   state: FilterState;
   /** Every chip, Clear all and the range fields hand back the whole new state. */
   onChange: (next: FilterState) => void;
-  /** How many rows the state shows, for "Show N entries". */
-  count: number;
+  /** How many rows the state shows, for "Show N entries"; null: nothing is listed yet, and it reads "Done". */
+  count: number | null;
   /** What the rows are called in "Show N …" (default: entries). */
   noun?: FilterNoun;
   /** A folded section's line while nothing is on, per section id ("Any time", "Anyone"); else "Any". */
@@ -127,7 +127,11 @@ function FilterSheetBody({
           </Button>
         )}
         <Button variant="primary" className="ms-auto" onClick={onDone}>
-          {count === 0 ? t(`kit.filterSheet.showNone.${noun}`) : t(`kit.filterSheet.show.${noun}`, { count })}
+          {count === null
+            ? t("actions.done")
+            : count === 0
+              ? t(`kit.filterSheet.showNone.${noun}`)
+              : t(`kit.filterSheet.show.${noun}`, { count })}
         </Button>
       </div>
     </div>

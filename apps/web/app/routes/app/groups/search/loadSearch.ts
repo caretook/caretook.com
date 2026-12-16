@@ -9,14 +9,14 @@ import type { LocalMedication } from "~/lib/medications/medications.sync";
 import type { LocalProvider } from "~/lib/providers/providers.sync";
 import type { LocalTodo } from "~/lib/todos/todos.sync";
 import type { LocalCondition } from "~/lib/profiles/conditions.sync";
-import type { ProviderResultRow } from "~/lib/search/searchPage.sync";
+import type { ProviderResultRow, SearchTodoRow } from "~/lib/search/searchPage.sync";
 import type { TagRow } from "~/lib/tags/tags.sync";
 
 import { activeTag } from "@caretook/data/schema";
 import { groupLinksByEntry } from "~/lib/providers/entryProviders";
 import { isLiveEntryKind } from "~/lib/live-notes/liveEntry";
 import { medicationIdOf, withMedication } from "~/lib/medications/medicationEntries";
-import { searchSections, sectionLimits } from "~/lib/search/searchResults";
+import { searchSections, sectionLimits, treeHits } from "~/lib/search/searchResults";
 import { loadSchedulePasses, toPasses } from "~/lib/medications/medicationPasses.sync";
 import { toEntryMedication } from "~/lib/medications/medicationTimeline.sync";
 import { toMedication } from "~/lib/medications/medications.sync";
@@ -37,6 +37,8 @@ import {
   readSearchProviders,
   readSearchTagLinks,
   readSearchTodos,
+  readTodoRoots,
+  searchTodoTreesQuery,
 } from "~/lib/search/searchPage.sync";
 import { tagsQuery } from "~/lib/tags/tags.sync";
 import { fromLocalTimestamp, readRows, toTimelineEntry } from "~/lib/timeline/timeline.sync";
@@ -63,9 +65,10 @@ export type SearchPageData = SearchPageQuery & {
   entries: Record<string, EntryResult>;
   providers: Record<string, ProviderResult>;
   medications: Record<string, LocalMedication>;
-  todos: Record<string, LocalTodo>;
+  /** The shown todos' whole trees, as rows, and the ids of those that matched. */
+  todos: { rows: SearchTodoRow[]; matched: string[] };
   conditions: Record<string, LocalCondition>;
-  /** The notes' text of the providers, medications and todos shown (by their id), for snippets. */
+  /** The notes' text of the providers, medications and matched todos shown (by their id), for snippets. */
   notes: Record<string, string>;
   /** The tags the text names (`matchingTagIds`) that each result shown carries, by its id, A to Z. */
   namedTags: Record<string, NamedTag[]>;
@@ -225,7 +228,7 @@ export const loadSearch = async (
     entries: {},
     providers: {},
     medications: {},
-    todos: {},
+    todos: { rows: [], matched: [] },
     conditions: {},
     notes: {},
     namedTags: {},
@@ -234,6 +237,7 @@ export const loadSearch = async (
   const listing = !!tag && !query.q.trim();
   if (!listing && (none.empty || status === "unavailable")) return none;
   let sections: ResultSection[];
+  let matchedIn: ReadonlyMap<string, readonly string[]>;
   try {
     const limits = sectionLimits(query.all);
     const results = listing
@@ -247,18 +251,27 @@ export const loadSearch = async (
           tag?.id ?? null,
           namedTags.map((t) => t.id),
         );
-    sections = searchSections(results, query);
+    // A found todo or step shows in its whole tree, each tree once.
+    const todoHits = results.todo.hits;
+    const roots = todoHits.length
+      ? await readTodoRoots(db, groupId, JSON.stringify(todoHits.map((h) => h.id)))
+      : [];
+    const trees = treeHits(todoHits, new Map(roots.map((r) => [r.id, r.root])));
+    matchedIn = trees.matched;
+    sections = searchSections({ ...results, todo: trees }, query);
   } catch (e) {
     // The index's tables are being created (or rebuilt): nothing to show yet.
     if (status === "preparing") return none;
     throw e;
   }
-  const ownerIds = JSON.stringify(
-    sections.filter((s) => s.type !== "entry").flatMap((s) => s.hits.map((h) => h.id)),
-  );
-  const hitIds = JSON.stringify(sections.flatMap((s) => s.hits.map((h) => h.id)));
-  const [{ entries, providers, medications, todos, conditions }, notes, carried] = await Promise.all([
-    readResultRows(db, groupId, idsOf(sections)),
+  const { todo: roots = [], ...ids } = idsOf(sections);
+  const matched = roots.flatMap((root) => matchedIn.get(root) ?? []);
+  const owners = [...(ids.provider ?? []), ...(ids.medication ?? []), ...(ids.condition ?? []), ...matched];
+  const ownerIds = JSON.stringify(owners);
+  const hitIds = JSON.stringify([...owners, ...(ids.entry ?? [])]);
+  const [{ entries, providers, medications, conditions }, todoRows, notes, carried] = await Promise.all([
+    readResultRows(db, groupId, ids),
+    roots.length ? readRows<SearchTodoRow>(db, searchTodoTreesQuery(groupId, roots)) : [],
     readNotes(db, groupId, ownerIds),
     readNamedTags(db, groupId, namedTags, hitIds),
   ]);
@@ -267,7 +280,7 @@ export const loadSearch = async (
     entry: entries,
     provider: providers,
     medication: medications,
-    todo: todos,
+    todo: byId(todoRows),
     condition: conditions,
   };
   return {
@@ -276,7 +289,7 @@ export const loadSearch = async (
     entries,
     providers,
     medications,
-    todos,
+    todos: { rows: todoRows, matched },
     conditions,
     notes: Object.fromEntries(notes),
     namedTags: carried,

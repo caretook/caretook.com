@@ -5,10 +5,10 @@ import type { GroupTagRow } from "~/lib/tags/tags.sync";
 import type { ReactNode } from "react";
 
 import { parseSearch } from "@caretook/data/domain";
+import { TodoRow } from "~/components/todos";
 import { EntryResultItem } from "../../search/EntryResultItem";
 import { MedicationResultItem } from "../../search/MedicationResultItem";
 import { ProviderResultItem } from "../../search/ProviderResultItem";
-import { TodoResultItem } from "../../search/TodoResultItem";
 
 /** What every tag's items share, read once by the tab. */
 export type TagItemsContext = {
@@ -87,14 +87,17 @@ const itemRow = ({ id, type }: TagItem, c: TagItemsContext): ReactNode => {
     const todo = c.rows.todos[id];
     return (
       todo && (
-        <TodoResultItem
+        <TodoRow
           key={id}
           todo={todo}
-          now={c.now}
+          now={c.now.getTime()}
           timeZone={c.timeZone}
-          search={NO_SEARCH}
-          tags={c.tagsOf(type, id)}
+          busy={false}
+          tagsOf={(todoId) => c.tagsOf(type, todoId)}
           nameOf={c.nameOf}
+          data-result="todo"
+          data-result-id={id}
+          data-done={todo.doneAt ? "" : undefined}
         />
       )
     );

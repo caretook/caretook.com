@@ -1,10 +1,10 @@
 # Providers
 
 - **Tables:**
-  - `provider`: `group_id`, `type` (`clinician | practice | pharmacy | other`), `name`, `specialty`, `practice_id`, `phones` jsonb `[{ label, number }]` (at most 6), `email`, `address`, `website`, `status` (`current | past`), **`is_primary`** (`primary` is an SQL keyword), `deleted_at`. Unique `(group_id, id)`.
+  - `provider`: `group_id`, `type` (`clinician | practice | pharmacy | lab | other`), `name`, `specialty`, `practice_id`, `phones` jsonb `[{ label, number }]` (at most 6), `email`, `address`, `website`, `status` (`current | past`), **`is_primary`** (`primary` is an SQL keyword), `deleted_at`. Unique `(group_id, id)`.
   - `timeline_entry_provider`: a note or event's link to a provider. Its id is `entryProviderId(entryId, providerId)`, a UUID v5, so device and server derive one row per pair. Composite FKs cascade; unlink is a hard delete.
 - **Rules** (`providerService`, `entryProviderService`; write through them):
-  - A practice must be a live practice or pharmacy in the same group, never the provider itself; practices and pharmacies have none. While live providers name one, it can't become a clinician or `other` (`practiceInUse`) or be deleted (`practiceHasProviders`, 409; `FOR UPDATE` here, `FOR SHARE` in `checkPractice`); the device refuses both too, and a refused Delete shows the refusal in the edit sheet. Practice ↔ pharmacy is allowed.
+  - A practice must be a live practice or pharmacy in the same group, never the provider itself; practices and pharmacies have none, and a lab may have one but never be one. While live providers name one, it can't change to another type (`practiceInUse`) or be deleted (`practiceHasProviders`, 409; `FOR UPDATE` here, `FOR SHARE` in `checkPractice`); the device refuses both too, and a refused Delete shows the refusal in the edit sheet. Practice ↔ pharmacy is fine.
   - Delete is soft and hides a provider from lists. Lists order primary, then current by name, then past by name.
   - Links go only to live notes and events in the same group; a deleted provider is refused; an id in another group is `unauthorized`; unlinking a missing link succeeds (replays).
 - **Device** (`lib/providers/providers.sync.ts`): queries (the list, one provider, an entry's providers with deleted ones greyed, a provider's entries, link history) and local writes (create, update, remove, restore, link, unlink, create-and-link in one transaction). A draft is materialized before linking. Its provider document writes `subject: "provider"`, `provider_id`.

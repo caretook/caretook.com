@@ -25,6 +25,7 @@ export default {
         clinician: "Ningún profesional clínico coincide con “{{text}}”.",
         practice: "Ningún consultorio coincide con “{{text}}”.",
         pharmacy: "Ninguna farmacia coincide con “{{text}}”.",
+        lab: "Ningún laboratorio coincide con “{{text}}”.",
         other: "Ningún otro contacto coincide con “{{text}}”.",
       },
       none: {
@@ -32,6 +33,7 @@ export default {
         clinician: "No hay profesionales clínicos.",
         practice: "No hay consultorios.",
         pharmacy: "No hay farmacias.",
+        lab: "No hay laboratorios.",
         other: "No hay otros contactos.",
       },
     },
@@ -131,6 +133,11 @@ export default {
         compounding: "Preparados magistrales",
         specialty: "De especialidades",
         hospital: "Hospitalaria",
+      },
+      lab: {
+        bloodTests: "Análisis de sangre",
+        imaging: "Diagnóstico por imágenes",
+        pathology: "Patología",
       },
       other: {
         homeHealthAide: "Auxiliar de salud en el hogar",
