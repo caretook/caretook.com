@@ -7,10 +7,7 @@ import { Message } from "~/components/ui";
 const PeopleSheet = lazy(() => import("./PeopleSheet").then((m) => ({ default: m.PeopleSheet })));
 const ProvidersSheet = lazy(() => import("./ProvidersSheet").then((m) => ({ default: m.ProvidersSheet })));
 
-export type EntryPeopleProps = Pick<
-  ComponentProps<typeof PeopleSheet>,
-  "entry" | "pending" | "ensureStored" | "needs"
->;
+export type EntryPeopleProps = Pick<ComponentProps<typeof PeopleSheet>, "entry" | "ensureStored" | "needs">;
 
 export type EntryProvidersProps = Pick<
   ComponentProps<typeof ProvidersSheet>,

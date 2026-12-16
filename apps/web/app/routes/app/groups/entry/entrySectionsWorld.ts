@@ -21,14 +21,22 @@ export const openSection = async (region = "with") => {
 export const ADD_LINK = () => document.querySelector<HTMLButtonElement>("main header [data-entry-actions]");
 /** The entry page's ⋯ menu, once it's there. */
 export const addLink = () => found(ADD_LINK, { message: "the entry's ⋯ menu" });
-const ADD_PEOPLE = (label: string = entries.text.menu.manageCaretakers) =>
+const ITEM = (label: string) =>
   [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find(
     (item) => item.textContent.trim() === label,
   ) ?? null;
+const ADD_PEOPLE = (label: string = entries.text.menu.manageCaretakers) => ITEM(label);
 /** Opens the People sheet: the page's ⋯, then its Manage caretakers (`label`, in another language). */
 export const openPeople = async (label?: string) => {
   await userEvent.click(await addLink());
   await userEvent.click(await found(() => ADD_PEOPLE(label), { message: "Manage caretakers" }));
+};
+/** Opens the providers sheet: the page's ⋯, then its Manage providers. */
+export const openProviders = async () => {
+  await userEvent.click(await addLink());
+  await userEvent.click(
+    await found(() => ITEM(entries.text.menu.manageProviders), { message: "Manage providers" }),
+  );
 };
 /** Whether the page's ⋯ offers Manage caretakers (no ⋯ offers nothing); the menu is closed again. */
 export const offersManageCaretakers = async () => {

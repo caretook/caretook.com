@@ -35,6 +35,7 @@ import { EntryTimeChip } from "./EntryTimeChip";
 import { EntryTitleRegion } from "./EntryTitleRegion";
 import { PeriodSuggestionChip } from "./PeriodSuggestionChip";
 import { ShareButton } from "./ShareButton";
+import { PlaceFillProvider } from "./usePlaceFill";
 
 /** Re-check every minute whether the event has ended. */
 const TICK_MS = 60_000;
@@ -110,7 +111,7 @@ export function EntryPageHeader({
     onDrop: live.dropProvider,
     onRestore: live.restoreProvider,
   };
-  const peopleSheet = usePeopleSheet({ ...people, pending });
+  const peopleSheet = usePeopleSheet(people);
   const providersSheet = useProvidersSheet({
     entry: people.entry,
     ensureStored: live.ensureStored,
@@ -239,7 +240,7 @@ export function EntryPageHeader({
         }
         sections={
           !deleted && (
-            <>
+            <PlaceFillProvider groupId={groupId} entryId={entry.id}>
               {providersSheet.element}
               {peopleSheet.element}
               <EntryProvidersSection
@@ -249,11 +250,11 @@ export function EntryPageHeader({
                 title={currentTitle}
                 pending={pending}
               />
-              <EntryPeopleSections {...people} pending={pending} />
+              <EntryPeopleSections {...people} />
               {stored && canHaveNoteDocument(entry.kind) && (
                 <EntryFiles entryId={entry.id} canAdd={live.canWriteText} />
               )}
-            </>
+            </PlaceFillProvider>
           )
         }
         suggestion={
