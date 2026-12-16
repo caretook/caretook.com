@@ -37,6 +37,7 @@ export function ProviderTypeIcon({
   past = false,
   removed = false,
   primary = false,
+  decorative = false,
   className = "size-9",
 }: {
   type: ProviderType;
@@ -44,6 +45,8 @@ export function ProviderTypeIcon({
   /** Deleted: plain and faded. */
   removed?: boolean;
   primary?: boolean | number | null;
+  /** Inside a link's, chip's or checkbox's name: the star without its word, so the name stays the provider's. */
+  decorative?: boolean;
   className?: string;
 }) {
   const t = useText(providerParts);
@@ -69,7 +72,7 @@ export function ProviderTypeIcon({
         data-primary=""
       >
         <Star aria-hidden="true" strokeWidth={2} className="fill-avatar-ochre text-base-100 size-full" />
-        <span className="sr-only">{t("primary")}</span>
+        {!decorative && <span className="sr-only">{t("primary")}</span>}
       </span>
     </span>
   );

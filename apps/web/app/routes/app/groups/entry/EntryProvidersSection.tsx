@@ -88,6 +88,7 @@ export function EntryProvidersSection({
         type={provider.type}
         removed={!!provider.deletedAt}
         primary={provider.isPrimary}
+        decorative
         className="size-6"
       />
     ),
@@ -136,6 +137,7 @@ function ProviderIcons({ linked, names }: { linked: readonly LocalProvider[]; na
             type={provider.type}
             removed={!!provider.deletedAt}
             primary={provider.isPrimary}
+            decorative
             className="ring-base-100 size-6 ring-2"
           />
         ))}
