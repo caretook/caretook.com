@@ -480,6 +480,24 @@ export const latestLiveRows = <T>(sql: string, params: unknown[]): T[] | undefin
   (watches.get(JSON.stringify([sql, params]))?.rows as T[] | null | undefined) ?? undefined;
 
 /**
+ * A watch's answer taken into a live query's state. Rows the same as those
+ * shown (`sameRows`: a first answer repeating what the loader read, or a
+ * restored window's kept rows) keep the shown array, so what's built from it
+ * (by identity: memos, memoized rows) isn't built or rendered again; an
+ * answer that changes nothing at all changes no state. An empty answer is
+ * always taken: an empty `initial` may be a marker for "not answered yet"
+ * (`useLoadedRecordTags`).
+ */
+export const keepSame = <S extends { rows: T[]; key: string | null }, T>(
+  state: S,
+  rows: T[],
+  key: string,
+): S => {
+  if (state.rows.length === 0 || !sameRows(state.rows, rows)) return { ...state, rows, key };
+  return state.key === key ? state : { ...state, key };
+};
+
+/**
  * Rows of a local query, kept up to date as the database changes (local
  * writes, or other members' changes arriving through sync). `initial` is
  * what the loader read, shown until the watch reports.
@@ -504,7 +522,7 @@ export const useLiveQuery = <T>(sql: string, params: unknown[], initial: T[]): T
     setState(current);
   }
 
-  useEffect(() => watchLiveQuery<T>(key, (rows) => setState((s) => ({ ...s, rows, key }))), [key]);
+  useEffect(() => watchLiveQuery<T>(key, (rows) => setState((s) => keepSame(s, rows, key))), [key]);
 
   return current.rows;
 };

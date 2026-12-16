@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { watchLiveQuery } from "~/lib/sync";
+import { keepSame, watchLiveQuery } from "~/lib/sync";
 
 type State<T> = { initial: T[]; rows: T[]; key: string | null };
 
@@ -25,7 +25,7 @@ export const useLiveRows = <T>(
     setState(current);
   }
 
-  useEffect(() => watchLiveQuery<T>(key, (rows) => setState((s) => ({ ...s, rows, key }))), [key]);
+  useEffect(() => watchLiveQuery<T>(key, (rows) => setState((s) => keepSame(s, rows, key))), [key]);
 
   return { rows: current.rows, fresh: current.key === key };
 };
