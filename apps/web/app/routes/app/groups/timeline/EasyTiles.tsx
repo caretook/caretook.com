@@ -2,10 +2,11 @@ import type { EasyTile, EasyTiles as TilesSetting } from "@caretook/data/schema"
 import type { RecipientWords } from "~/lib/assistant/easyTiles";
 
 import { timelineToday } from "@caretook/data/i18n";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import { KindIcon } from "~/components/entry";
 import { Button, LINK, Skeleton } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { keepsScroll } from "~/lib/app-shell/keepsScroll";
 import { tileKey, tileLabel } from "~/lib/assistant/easyTiles";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -58,6 +59,7 @@ export function EasyTiles({
 }) {
   const t = useText(timelineToday);
   const text = useWords();
+  const { pathname } = useLocation();
   return (
     <section
       aria-label={t("tiles.label")}
@@ -73,7 +75,7 @@ export function EasyTiles({
               <Button
                 to={href}
                 state={tile.kind === "note" ? undefined : SHEET_LINK_STATE}
-                preventScrollReset
+                preventScrollReset={keepsScroll(pathname, href)}
                 prefetch="render"
                 block
                 className="h-full min-h-11 flex-col gap-1 px-1 py-2 text-sm leading-tight font-semibold whitespace-normal"

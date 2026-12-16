@@ -13,7 +13,15 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createGroup, createUser, ok } from "../../data/test/fixtures";
 import { withRerunPlan } from "../../data/test/rerunPlan";
 import { handleOutboxCron } from "./cron";
-import { MAX_ATTEMPTS, REDACTED_BODY, deliverDue, notify, purgeFailed, purgeSent } from "./outbox";
+import {
+  MAX_ATTEMPTS,
+  REDACTED_BODY,
+  deliverDue,
+  notify,
+  purgeFailed,
+  purgeSent,
+  requeueSkipped,
+} from "./outbox";
 import { createMemorySender } from "./senders";
 
 const run = randomUUID().slice(0, 8);
@@ -273,6 +281,44 @@ describe("deliverDue", () => {
     const sender = createMemorySender();
     expect(await deliverDue({ sender })).toMatchObject({ claimed: 1, sent: 1 });
     expect(await rowOf(id)).toMatchObject({ status: "sent", attempts: 2 });
+  });
+});
+
+describe("requeueSkipped", () => {
+  it("sends a body rewritten after a tried send under a key of its own, and keeps the row's", async () => {
+    const id = await queue();
+    // The first try may have reached Resend with its answer lost.
+    const tried: string[] = [];
+    await deliverDue({ sender: createMemorySender({ fail: (m) => (tried.push(m.idempotencyKey), true) }) });
+    const because = "putAside";
+    await getDb().update(outbox).set({ status: "skipped", lastError: because }).where(eq(outbox.id, id));
+    const data = { name: "Avery", message: "Rewritten" };
+    expect(await requeueSkipped("testMessage", { id, because, data, language: "en" })).toBe(true);
+
+    const sender = createMemorySender();
+    expect(await deliverDue({ sender })).toMatchObject({ sent: 1 });
+    expect(sender.sent[0]?.text).toContain("Rewritten");
+    expect(tried).toHaveLength(1);
+    expect(sender.sent[0]?.idempotencyKey).not.toBe(tried[0]);
+    expect((await rowOf(id))?.idempotencyKey).toBe(tried[0]);
+  });
+
+  it("sends the same body, put aside after a tried send, under the key it was tried with", async () => {
+    const id = await queue();
+    const tried: string[] = [];
+    await deliverDue({ sender: createMemorySender({ fail: (m) => (tried.push(m.idempotencyKey), true) }) });
+    // Put aside as a withdrawal does: its body emptied.
+    const because = "putAside";
+    await getDb()
+      .update(outbox)
+      .set({ status: "skipped", lastError: because, html: "", text: "" })
+      .where(eq(outbox.id, id));
+    expect(await requeueSkipped("testMessage", { id, because, data, language: "en" })).toBe(true);
+
+    const sender = createMemorySender();
+    expect(await deliverDue({ sender })).toMatchObject({ sent: 1 });
+    expect(tried).toHaveLength(1);
+    expect(sender.sent[0]?.idempotencyKey).toBe(tried[0]);
   });
 });
 

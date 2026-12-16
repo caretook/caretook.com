@@ -15,6 +15,7 @@ import { useWords } from "~/lib/i18n/useWords";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { localTimeZone } from "~/lib/core/format";
 import { useGroup } from "~/lib/app-shell/group";
+import { keepsScroll } from "~/lib/app-shell/keepsScroll";
 import { offerUndo } from "~/lib/medications/passUndo";
 import { beginLanding, releaseLanding } from "~/lib/assistant/quickEntryLanding";
 import { draftState, eventDraftFor, eventDraftFrom } from "~/lib/assistant/quickEntryDraft";
@@ -426,7 +427,7 @@ export function useQuickEntry({
       return;
     }
     remove(card);
-    await navigate(target.to, { state: target.state, preventScrollReset: true });
+    await navigate(target.to, { state: target.state, preventScrollReset: keepsScroll(pathname, target.to) });
   };
 
   return {
