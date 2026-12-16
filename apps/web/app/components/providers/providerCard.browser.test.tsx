@@ -203,9 +203,16 @@ describe("a condensed row's two lines (B-1179)", () => {
     const line = row.querySelector("[data-provider-name]")?.closest("p") ?? null;
     const second = box(extras(row));
     expect(second.left).toBe(box(line).left);
-    for (const part of row.querySelectorAll("[data-marker], [data-quick-tags], [data-contact-actions]"))
+    for (const part of row.querySelectorAll("[data-marker], [data-quick-tags]"))
       expect(box(part).top).toBeGreaterThanOrEqual(box(line).bottom);
-    expect(box(row.querySelector("[data-marker], [data-quick-tags]")).left).toBe(second.left);
+    expect(box(row.querySelector("[data-marker], [data-quick-tags], [data-tag-chips]")).left).toBe(
+      second.left,
+    );
+    // The contact actions: a column on the right, centred on the row (B-2510).
+    const actions = box(row.querySelector("[data-contact-actions]"));
+    expect(actions.left).toBeGreaterThanOrEqual(box(line).right);
+    const middle = (b: DOMRect) => b.top + b.height / 2;
+    expect(Math.abs(middle(actions) - middle(box(row)))).toBeLessThanOrEqual(2);
   };
   /** Each own target takes every tap within 22px of its centre (so no other target, nor the row's open target, reaches in). */
   const expectFullTargets = (row: HTMLElement) => {
@@ -229,14 +236,14 @@ describe("a condensed row's two lines (B-1179)", () => {
   };
 
   test.each([320, 900])(
-    "at %ipx a long name has its line; the badge, tags and actions are under it",
+    "at %ipx a long name has its line; the badge and tags are under it, the actions in a right column",
     async (width) => {
       await renderWithDevice({ route: PROVIDER_ROUTES, url: PROVIDERS_URL, fixtures: fixtures(), width });
       const row = await rowIn(`[data-provider-id="${LONG.id}"][data-condensed]`);
       expectTwoLines(row);
       const line = box(row.querySelector("[data-provider-name]")?.closest("p") ?? null);
-      // Only the type icon and the row's padding beside it.
-      expect(box(row).width - line.width).toBeLessThanOrEqual(68);
+      // Only the type icon, the actions' column and the row's padding beside it.
+      expect(box(row).width - line.width).toBeLessThanOrEqual(68 + 44);
       // The tags are plain now: just the contact action is a target.
       expect(expectFullTargets(row)).toBe(1);
       for (const el of [row, document.documentElement])

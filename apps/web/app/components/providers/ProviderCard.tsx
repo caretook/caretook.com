@@ -70,11 +70,12 @@ export type ProviderCardProps = {
  * may tag it). Everything that acts (contact, tags, `trailing`) sits above
  * the stretched name. A past or removed provider is muted.
  *
- * Condensed is two lines at every width: the icon, name and specialty, then,
- * under the name, the badges, tags and contact actions. With none of those
- * (a viewer's untagged provider, a removed one) it's one line: the second is
- * hidden when its two groups are empty, so `QuickTags` alone decides whether
- * it shows anything.
+ * Condensed: the icon, name and specialty, then under the name the badges
+ * and tags; the contact actions in a column of their own on the right,
+ * centred on the row, so they never add a line (B-2510). With no badges or
+ * tags (a viewer's untagged provider, a removed one) it's one line: the
+ * second is hidden when empty, so `QuickTags` alone decides whether it
+ * shows anything.
  */
 export function ProviderCard({
   provider,
@@ -113,10 +114,10 @@ export function ProviderCard({
   const labelLine = label && <p className="text-muted text-sm">{label}</p>;
   if (look === "condensed") {
     const main = quickActions(provider, words)[0];
-    // `has-[>*>*]`: either group holds something.
+    // `has-[>*>*]`: the badges and tags hold something.
     return (
       <ListRow
-        className={`hover:bg-base-200/50 relative isolate grid grid-cols-[auto_minmax(0,1fr)_auto] items-center ${ROW_HIT_AREAS}`}
+        className={`hover:bg-base-200/50 relative isolate grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center ${ROW_HIT_AREAS}`}
         data-provider-id={provider.id}
         data-condensed=""
         {...data}
@@ -148,14 +149,19 @@ export function ProviderCard({
               {badges}
               {rowTags}
             </div>
-            <div className="ml-auto flex shrink-0 empty:hidden">
-              {actions === undefined && main ? <ContactActions actions={[main]} /> : actions}
-            </div>
+          </div>
+        )}
+        {!removed && (
+          <div
+            className={`relative z-10 col-start-3 row-span-2 row-start-1 ml-3 flex shrink-0 items-center self-center empty:hidden ${ROW_HIT_ROOM}`}
+            data-provider-actions=""
+          >
+            {actions === undefined && main ? <ContactActions actions={[main]} /> : actions}
           </div>
         )}
         {trailing && (
           <div
-            className="relative z-10 col-start-3 row-span-2 row-start-1 ml-3 flex shrink-0 items-center gap-1"
+            className="relative z-10 col-start-4 row-span-2 row-start-1 ml-3 flex shrink-0 items-center gap-1"
             data-card-trailing=""
           >
             {trailing}
