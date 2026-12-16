@@ -4,6 +4,7 @@ import { inArray } from "drizzle-orm";
 import { SYSTEM_USER } from "../../constants";
 import { getDb } from "../client";
 import { careGroupMemberSchema, careGroupSchema, careRecipientSchema, userSchema } from "../schema";
+import { DEV_GROUP_ID } from "./templateGroupIds";
 
 const seedAudits = { createdBy: SYSTEM_USER.id, updatedBy: SYSTEM_USER.id };
 
@@ -12,7 +13,7 @@ const seedAudits = { createdBy: SYSTEM_USER.id, updatedBy: SYSTEM_USER.id };
 // example, sample pictures and documents. Grandma Edie's.
 //
 // Fixed ids keep the seed idempotent and easy to reference in dev.
-export const DEV_GROUP_ID = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c0001";
+export { DEV_GROUP_ID };
 export const DEV_RECIPIENT_ID = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c0002";
 export const DEV_GROUP_NAME = "All the bells and whistles";
 
