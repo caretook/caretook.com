@@ -5,6 +5,7 @@ import { renderWithDevice } from "../../../../test/device";
 import { labelled } from "../../../../test/required";
 import { ERRORS } from "@caretook/data/errors";
 import { authMessages } from "~/lib/auth/authMessages";
+import { homeContent } from "./content";
 import { DemoStart, demoStartAction } from "./DemoStart";
 
 // The demo build's start page: one email field in the account card, one `demo.start` call, then "check
@@ -38,7 +39,9 @@ describe("the demo's start page", () => {
     await userEvent.fill(email(), "Visitor.Example@example.com");
     await userEvent.dblClick(submit());
     await expect.element(page.getByRole("heading", { level: 1 })).toHaveTextContent("Check your inbox");
-    await expect.element(page.getByRole("status")).toHaveTextContent(/visitor\.example@example\.com/);
+    await expect
+      .element(page.getByRole("status"))
+      .toHaveTextContent(homeContent.demoStart.sent("visitor.example@example.com"));
     expect(calls.of("demo.start")).toEqual([{ email: "Visitor.Example@example.com" }]);
   });
 
