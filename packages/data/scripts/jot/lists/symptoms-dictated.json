@@ -326,7 +326,11 @@
           "note": "both ankles",
           "time": "now"
         }
-      ]
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
     },
     {
       "id": "sd-018",

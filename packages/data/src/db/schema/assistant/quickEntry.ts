@@ -5158,34 +5158,77 @@ const writerChat = (text: string) => {
 };
 
 /**
- * Whether a piece beside a lifted symptom is only chat, to be dropped: it says nothing past its chat ("ok
- * quick one im in the car park lol"); it opens with the writer's own state ("I'm about to run out the
- * door", "sorry its late", "gotta run"); or it tells of the writer's time ("I have like two minutes"), the
- * rating's asking ("i asked her for a number") or the logging itself ("so I am writing it down"). Narrower
- * than `writerChat`: care the writer gave, told in the first person, is kept ("I put cream on it", "we
- * called her neurologist"); when unsure, it is kept.
+ * Whether a piece beside a lifted symptom is only chat, to be dropped. Fail closed by construction: the
+ * chat phrases are taken out of it (`CHAT`, the writer's own state and time, the logging itself: "sorry its
+ * late", "I have like two minutes", "so I'm just putting that in here") and it is chat only when nothing
+ * with content is left; a rating's asking is chat too ("so we did the whole 0 to 10 thing"). Care the writer
+ * gave or missed stays ("I put cream on it", "I forgot her inhaler", "sorry its late gave her ice").
  */
 const chatPiece = (text: string) => {
-  if (!sayingText(text)) return true;
   if (CARE_WORDS.test(text)) return false;
-  const words = proseWords(text);
-  const first = words[0];
-  if (!first) return true;
-  if (WRITER_STATE.has(withoutApostrophe(first.w))) return true;
-  const said = words.map((t) => t.raw).join(" ");
-  if (ratingAsked(text) || WRITER_TIME.test(said)) return true;
-  // The writer telling of the logging itself ("so I am writing it down", "so im logging it"), with no
-  // number that may be care ("I wrote down her BP 140/90").
-  return writerChat(text) && LOGGING_TALK.test(said) && !/\d/.test(said);
+  if (ratingAsked(text)) return true;
+  const tokens = tokenize(text);
+  const all = tokens.map((_, i) => i);
+  const chat = new Set([
+    ...chatWords(tokens, all),
+    ...phraseWords(tokens, WRITER_CHAT),
+    ...writerTime(tokens),
+  ]);
+  return all.every(
+    (i) =>
+      chat.has(i) ||
+      CHAT_FILLER.has(withoutApostrophe(tokens[i]!.w)) ||
+      !/[\p{L}\p{N}]/u.test(tokens[i]!.w) ||
+      saysNothingWord(tokens[i]!),
+  );
 };
 
-/** Words about the logging itself: "writing it down", "logging it", "put this in", "letting you know", "forgot". */
-const LOGGING_TALK =
-  /\b(?:log|logs|logging|logged|write|writing|wrote|written)\b|\bput (?:this|it|that) (?:in|here|down)\b|\bletting (?:you|everyone|everybody|yall|you all) know\b|\bforg[eo]t\b/iu;
+/** Phrases of the writer's own state and of the logging itself, taken out of a piece beside a symptom. */
+const WRITER_CHAT = [
+  ...["sorry its late", "sorry this is late", "sorry for the delay", "sorry im late"],
+  ...["typing w one hand", "typing with one hand", "just checking in", "checking in"],
+  ...["gotta run", "gotta go", "got to run", "got to go", "got a work call coming up"],
+  ...["about to run out the door", "run out the door", "going in here", "thats going in here"],
+  ...["putting that in here", "putting it in here", "putting this in here"],
+  ...["writing it down", "writing that down", "writing that in", "writing it in"],
+  ...["write this down", "write it down", "write everything down", "for the log"],
+  ...["logging it", "logging that", "logging this", "so here it is"],
+  ...["just letting you know", "letting you know", "letting everyone know", "so you know"],
+  ...["before i forget", "b4 i forget", "i almost forgot", "i wanted the family to have that"],
+].map((phrase) => phrase.split(" ").map(withoutApostrophe));
 
-/** The writer's own time, said in the first person: "I have like two minutes", "we've only got a sec". */
-const WRITER_TIME =
-  /^(?:i|we)(?:['’]?ve)? (?:only )?(?:have|got) (?:like |about |maybe )?(?:a|an|\S+) (?:minutes?|mins?|secs?|seconds?)\b/iu;
+/** Words left beside chat that say nothing of their own: "so I am", "just here", "for you guys". */
+const CHAT_FILLER = new Set([
+  ...PROSE_LEADS,
+  ...["am", "is", "was", "just", "here", "it", "that", "this", "a", "the", "to", "in", "for", "all", "you"],
+  ...["guys", "yall", "everyone", "everybody", "hi", "hey", "hello", "though", "tho", "sorry"],
+]);
+
+/** The words of `tokens` that make one of `phrases`, each phrase's words side by side. */
+const phraseWords = (tokens: readonly Token[], phrases: readonly (readonly string[])[]) => {
+  const found = new Set<number>();
+  for (let i = 0; i < tokens.length; i++)
+    for (const phrase of phrases)
+      if (phrase.every((w, d) => tokens[i + d] && withoutApostrophe(tokens[i + d]!.w) === w))
+        for (let d = 0; d < phrase.length; d++) found.add(i + d);
+  return found;
+};
+
+/** The words telling the writer's own time: "I have like two minutes", "we've only got a sec". */
+const writerTime = (tokens: readonly Token[]) => {
+  const word = (k: number) => withoutApostrophe(tokens[k]?.w ?? "");
+  for (let i = 0; i < tokens.length; i++) {
+    if (!["i", "we", "ive", "weve"].includes(word(i))) continue;
+    let k = i + 1;
+    if (word(k) === "only") k++;
+    if (!["have", "got"].includes(word(k))) continue;
+    k++;
+    if (["like", "about", "maybe"].includes(word(k))) k++;
+    if (/^(?:minutes?|mins?|secs?|seconds?)$/.test(word(k + 1)))
+      return new Set(Array.from({ length: k + 2 - i }, (_, d) => i + d));
+  }
+  return new Set<number>();
+};
 
 /** A piece about asking for the rating: "so we did the whole 0 to 10 thing", "i asked her for a number". */
 const ratingAsked = (text: string) => {
@@ -5199,9 +5242,6 @@ const ratingAsked = (text: string) => {
       [...words].every((w) => ["i", "we", "asked", "her", "him", "them", "and", "so"].includes(w)))
   );
 };
-
-/** The `WRITER` words that tell the writer's own state, never care given: not "I", "we", "me", "this". */
-const WRITER_STATE = new Set([...WRITER].filter((w) => !["i", "we", "were", "me", "this"].includes(w)));
 
 /** Words of care a note beside a symptom may hold, never chat: "I called the ER", "the nurse came". */
 const CARE_WORDS = {
