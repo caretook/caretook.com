@@ -37,7 +37,7 @@ import * as entryMembers from "./entryMembers";
 const STEPS = {
   users: () => users.seed(),
   accounts: () => accounts.seed(),
-  careGroups: () => careGroups.seed(),
+  careGroups: (now: number) => careGroups.seed(now),
   timelineEntries: (now: number) => timelineEntries.seed(now),
   secondGroup: (now: number) => secondGroup.seed(now),
   providers: (now: number) => providers.seed(now),
