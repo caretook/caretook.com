@@ -346,7 +346,7 @@ describe("editing a provider", () => {
     address: "9 Elm Lane\nSpringfield",
   });
 
-  test("a deep link to …/:id/edit opens the sheet filled in; primary and past save together: it moves under Past providers", async () => {
+  test("a deep link to …/:id/edit opens the sheet filled in; ticking Past unticks Primary (a past provider is never primary, B-2510): it saves past, not primary, under Past providers", async () => {
     const device = await open({ url: `${PROVIDERS_URL}/${BROOKS.id}/edit`, fixtures: [directory(), BROOKS] });
     await waitUntil(() => !!FORM(), "the edit sheet");
     expect(document.querySelector<HTMLElement>("[role=dialog] :is(h2, h3)")?.textContent).toContain(
@@ -361,12 +361,14 @@ describe("editing a provider", () => {
 
     await showTab("More");
     await userEvent.click(await found(() => field("isPrimary")));
+    expect(field("isPrimary")?.checked).toBe(true);
     await userEvent.click(await found(() => field("past")));
+    expect(field("isPrimary")?.checked).toBe(false);
     await userEvent.click(submit());
     // A deep link closes onto the list.
     await expect.poll(() => !SHEET() && device.location()).toBe(PROVIDERS_URL);
     await expect.poll(async () => (await stored(device, BROOKS.id))?.status).toBe("past");
-    expect((await stored(device, BROOKS.id))?.is_primary).toBe(1);
+    expect((await stored(device, BROOKS.id))?.is_primary).toBe(0);
     await device.settle();
     expect(listNames("Current providers")).not.toContain("Dr. Nadia Brooks");
     await expect.poll(() => listNames("Past providers")).toContain("Dr. Nadia Brooks");

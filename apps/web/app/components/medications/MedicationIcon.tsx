@@ -14,19 +14,20 @@ export const MEDICATION_GLYPH: LucideIcon = Pill;
 export function MedicationIcon({
   muted = false,
   fill = null,
-  className = "",
+  size = "size-8",
 }: {
   muted?: boolean;
   fill?: string | null;
-  className?: string;
+  /** The circle's size class; the glyph follows it at `size-6`. */
+  size?: "size-6" | "size-8" | "size-9";
 }) {
   return (
     <span
       aria-hidden="true"
-      className={`grid size-8 shrink-0 place-items-center rounded-full ${muted ? "bg-base-200 text-faint" : (fill ?? "bg-primary/15 text-primary-ink")} ${className}`.trim()}
+      className={`grid ${size} shrink-0 place-items-center rounded-full ${muted ? "bg-base-200 text-faint" : (fill ?? "bg-primary/15 text-primary-ink")}`}
       data-medication-icon=""
     >
-      <MEDICATION_GLYPH className="size-4" />
+      <MEDICATION_GLYPH className={size === "size-6" ? "size-3.5" : "size-4"} />
     </span>
   );
 }

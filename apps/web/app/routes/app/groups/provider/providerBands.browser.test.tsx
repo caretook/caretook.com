@@ -29,8 +29,8 @@ describe("the provider page's bands", () => {
       "(header)",
       "Contact",
       "Visits",
-      "Todos",
       "Notes",
+      "Todos",
       "Linked entries",
       "Medications",
     ]);

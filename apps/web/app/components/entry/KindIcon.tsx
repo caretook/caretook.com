@@ -1,10 +1,12 @@
 import type { TimelineEntryKind } from "@caretook/data/schema";
 import type { MouseEvent, ReactElement } from "react";
+import type { EntryMedication } from "~/lib/medications/medicationEntries";
 
 import { entries, labelWords } from "@caretook/data/i18n";
 import { entryKind } from "@caretook/data/labels/timeline";
 import { createContext, useContext } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
+import { MedicationTypeIcon } from "~/components/medications/MedicationTypePill";
 import { MemberAvatar } from "~/components/members";
 import { PageSearchContext } from "~/components/shell";
 import { IconChip, toast, useLatestSearchFrom } from "~/components/ui";
@@ -15,18 +17,30 @@ import { KIND_META } from "~/lib/timeline/entryDisplay";
 import { setAuthor, setKind } from "~/lib/timeline/timelineFilters";
 import { sheetlessSearch } from "~/lib/timeline/urls";
 
-/** A round icon for an entry's kind. Decorative: the kind is also given as text. */
+/**
+ * A round icon for an entry's kind. Decorative: the kind is also given as
+ * text. A dose whose live `medication` is known shows that medication's own
+ * icon (`MedicationTypeIcon`, B-2510); otherwise the kind's.
+ */
 export function KindIcon({
   kind,
   size = "md",
   title,
+  medication,
 }: {
   kind: TimelineEntryKind;
   size?: "sm" | "md";
+  medication?: EntryMedication | null;
   /** The hover text, when the icon is inside a control that does something. Default: the kind. */
   title?: string;
 }) {
   const label = labelWords({ entryKind }, kind, useWords());
+  if (kind === "dose" && medication && !medication.deletedAt)
+    return (
+      <span aria-hidden="true" title={title ?? label} className="inline-flex shrink-0" data-dose-icon="">
+        <MedicationTypeIcon decorative type={medication.type} size={size === "sm" ? "size-6" : "size-8"} />
+      </span>
+    );
   const { Icon, accent, look } = KIND_META[kind];
   return <IconChip icon={Icon} accent={accent} look={look} size={size} title={title ?? label} />;
 }
@@ -114,9 +128,18 @@ export function KindFilterLink(props: KindFilterLinkProps) {
   return <WithPageSearch>{(search) => <KindFilterLinkAt {...props} search={search} />}</WithPageSearch>;
 }
 
-type KindFilterLinkProps = { kind: TimelineEntryKind; size?: "sm" | "md" };
+type KindFilterLinkProps = {
+  kind: TimelineEntryKind;
+  size?: "sm" | "md";
+  medication?: EntryMedication | null;
+};
 
-function KindFilterLinkAt({ kind, size = "md", search }: KindFilterLinkProps & { search: string }) {
+function KindFilterLinkAt({
+  kind,
+  size = "md",
+  medication,
+  search,
+}: KindFilterLinkProps & { search: string }) {
   const t = useText(entries);
   const label = t(`showOnly.${kind}`);
   const links = useContext(ShowOnlyContext);
@@ -129,7 +152,7 @@ function KindFilterLinkAt({ kind, size = "md", search }: KindFilterLinkProps & {
       aria-label={label}
       className={`${FILTER_FOCUS} inline-flex shrink-0 ${CIRCLE_PRESS}`}
     >
-      <KindIcon kind={kind} size={size} title={label} />
+      <KindIcon kind={kind} size={size} title={label} medication={medication} />
     </Link>
   );
 }
