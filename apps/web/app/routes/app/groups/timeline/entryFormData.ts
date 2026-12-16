@@ -1,4 +1,7 @@
 import type {
+  Measure,
+  NutritionDetails,
+  Portion,
   TimelineEntryKind,
   TimelineEntryUpdateInput,
   UnitChoices,
@@ -6,7 +9,15 @@ import type {
   VitalType,
 } from "@caretook/data/schema";
 
-import { DEFAULT_UNITS, fromDisplay, unitChoicesZSchema, VITAL_TYPES, VITALS } from "@caretook/data/schema";
+import {
+  DEFAULT_UNITS,
+  fromDisplay,
+  measureFromDisplay,
+  measureToDisplay,
+  unitChoicesZSchema,
+  VITAL_TYPES,
+  VITALS,
+} from "@caretook/data/schema";
 import { parseZonedDateTime } from "@internationalized/date";
 import { formString } from "../../../../lib/core/form";
 import { localTimeZone } from "../../../../lib/core/format";
@@ -57,6 +68,46 @@ const readingsFromForm = (form: FormData, units: UnitChoices): VitalReading[] =>
   return readings;
 };
 
+/** A stored (canonical) amount as its input shows it, in the user's unit; "" for none. */
+export const amountInputValue = (measure: Measure, value: number | null | undefined, units: UnitChoices) =>
+  typeof value === "number" ? String(measureToDisplay(measure, value, units)) : "";
+
+/** The hidden input beside an amount's that holds the stored (canonical) value being edited. */
+export const storedAmountName = (name: string) => `${name}Stored`;
+
+/**
+ * An amount typed in the user's unit, as the canonical value to store; null
+ * when blank or not a number. Left as the edit showed it, it is the stored
+ * value itself, so opening and saving never drifts by a rounding ("240 mL"
+ * shown as 8.1 fl oz would come back as 239.5).
+ */
+const amountFromForm = (form: FormData, name: string, measure: Measure, units: UnitChoices) => {
+  const raw = formString(form, name).trim();
+  if (raw === "") return null;
+  const stored = formString(form, storedAmountName(name));
+  if (stored !== "" && raw === amountInputValue(measure, Number(stored), units)) return Number(stored);
+  const value = Number(raw);
+  return Number.isNaN(value) ? null : measureFromDisplay(measure, value, units);
+};
+
+/**
+ * A food or a drink, from the nutrition form: a food's portion (none chosen is
+ * null, which the server refuses) and optional energy in kcal, a drink's volume
+ * in mL; typed in the `units` the form showed.
+ */
+const nutritionFromForm = (form: FormData, units: UnitChoices): NutritionDetails => {
+  if (formString(form, "item") === "drink")
+    // A blank amount is null; the server explains it.
+    return { item: "drink", volume: amountFromForm(form, "volume", "volume", units) as number };
+  const portion = formString(form, "portion");
+  return {
+    item: "food",
+    // None chosen is null; the server explains it.
+    portion: (portion || null) as Portion,
+    energy: amountFromForm(form, "energy", "energy", units),
+  };
+};
+
 /**
  * The entry fields an EntryForm submits. The server validates them again
  * (per kind); this only shapes the form into the API's input. `units` are
@@ -73,9 +124,10 @@ export const entryContentFromForm = (form: FormData, units: UnitChoices) => {
   };
 
   // Notes and events aren't made in a form (their text is their live
-  // document), so anything but vitals is a symptom; a wrong kind's fields
-  // still fail validation.
+  // document), so anything but vitals or nutrition is a symptom; a wrong
+  // kind's fields still fail validation.
   if (kind === "vital") return { kind, ...shared, details: { readings: readingsFromForm(form, units) } };
+  if (kind === "nutrition") return { kind, ...shared, details: nutritionFromForm(form, units) };
   return {
     kind: "symptom" as const,
     ...shared,
