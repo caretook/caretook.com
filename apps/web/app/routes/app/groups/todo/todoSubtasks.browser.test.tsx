@@ -1,7 +1,7 @@
 import type { DeviceRoute } from "../../../../../test/device";
 import type { GroupRole } from "../../../../../test/fixtures";
 
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../../test/device";
 import { at, fx, hoursAgo, recordTag, tag, todo, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
@@ -72,7 +72,10 @@ const tree = () => band().getByCss("[data-todo-tree]");
 const rowOf = (todoId: string) => getByCss(`[data-todo="${todoId}"]`);
 const ADD = () => page.getByRole("button", { name: "Add step", exact: true });
 const PROGRESS = () => getByCss("[data-subtask-progress]");
-afterEach(() => clearTodoUndo());
+afterEach(() => {
+  vi.restoreAllMocks();
+  clearTodoUndo();
+});
 
 const badge = () => document.querySelector("main header [data-todo-badge]")?.textContent?.trim() ?? null;
 
@@ -322,6 +325,91 @@ describe("a parent's tick", () => {
     await device.settle();
   });
 
+  const ALL = [PARTY.id, INVITES.id, HALL.id, LAST_CARD.id];
+  const MARK_DONE = () => page.getByRole("button", { name: "Mark “Plan the party” done" });
+  const REOPEN = () => page.getByRole("button", { name: "Reopen “Plan the party”" });
+  /** Mark the party done with its three open steps. */
+  const markPartyDone = async (device: Device) => {
+    await expect.element(MARK_DONE()).toBeEnabled();
+    await userEvent.click(MARK_DONE());
+    await expect.element(REOPEN()).toBeEnabled();
+    await device.settle();
+    expect(await doneOf(device, ALL)).toEqual([true, true, true, true]);
+  };
+  /** The local writes whose place, from 1, is in `failing` throw. */
+  const failWrites = (device: Device, failing: readonly number[]) => {
+    // The hook logs what it caught; keep the expected error out of the output.
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { drizzle } = device.db;
+    const transaction = drizzle.transaction.bind(drizzle);
+    let n = 0;
+    return vi
+      .spyOn(drizzle, "transaction")
+      .mockImplementation((...args) =>
+        failing.includes(++n) ? Promise.reject(new Error("disk I/O error")) : transaction(...args),
+      );
+  };
+
+  test("undone from its toast, then ticked again elsewhere: the page's Reopen reopens just the todo, not a step someone else ticked since (B-2499)", async () => {
+    const device = await openParty(PARTY.id);
+    await markPartyDone(device);
+    await userEvent.click(ticksToast(4).getByRole("button", { name: "Undo" }));
+    await expect.poll(() => doneOf(device, ALL)).toEqual([false, false, false, false]);
+
+    // Sam ticks a step; this member ticks the other step and the party on another device.
+    const later = new Date(Date.now() + 1000).toISOString();
+    const tickedElsewhere = (f: typeof PARTY, by: string) => ({
+      ...f,
+      row: { ...f.row, done_at: later, done_by: by },
+    });
+    await device.sync([
+      SAM,
+      tickedElsewhere(HALL, SAM_ID),
+      tickedElsewhere(INVITES, TEST_USER.id),
+      tickedElsewhere(LAST_CARD, TEST_USER.id),
+      tickedElsewhere(PARTY, TEST_USER.id),
+    ]);
+    await expect.element(REOPEN()).toBeEnabled();
+    await userEvent.click(REOPEN());
+    await expect.element(MARK_DONE()).toBeInTheDocument();
+    await device.settle();
+    expect(await doneOf(device, ALL)).toEqual([false, true, true, true]);
+  });
+
+  test("a Reopen that fails can be pressed again: the steps reopen too, with the tick's Undo long gone (B-2499)", async () => {
+    const device = await openParty(PARTY.id);
+    await markPartyDone(device);
+    clearTodoUndo();
+    const writes = failWrites(device, [1, 2, 3, 4]);
+    await userEvent.click(REOPEN());
+    await expect.element(getByCss("[data-todo-status]").getByRole("alert")).toBeVisible();
+    expect(await doneOf(device, ALL)).toEqual([true, true, true, true]);
+    writes.mockRestore();
+
+    await userEvent.click(REOPEN());
+    await expect.poll(() => doneOf(device, ALL)).toEqual([false, false, false, false]);
+    await device.settle();
+  });
+
+  test("a Reopen that fails in part: its toast counts the step still done, and the todo's next Reopen reopens that step too (B-2499)", async () => {
+    const device = await openParty(PARTY.id);
+    await markPartyDone(device);
+    // The party reopens first, its deepest step last: only that one fails.
+    const writes = failWrites(device, [4]);
+    await userEvent.click(REOPEN());
+    await expect.element(getByCss("[data-todo-status]").getByRole("alert")).toBeVisible();
+    expect(await doneOf(device, ALL)).toEqual([false, false, false, true]);
+    await expect
+      .element(page.getByRole("alertdialog", { name: "Done: Post the last card", exact: true }))
+      .toBeInTheDocument();
+    writes.mockRestore();
+
+    await markPartyDone(device);
+    await userEvent.click(REOPEN());
+    await expect.poll(() => doneOf(device, ALL)).toEqual([false, false, false, false]);
+    await device.settle();
+  });
+
   const MINE = { assigneeId: TEST_USER.id };
   const MY_TOP = todo({ ...TOP_FIELDS, ...MINE });
 
@@ -368,6 +456,20 @@ describe("deleting a parent", () => {
     await openParty(PARTY.id);
     // Its two subtasks and the invites' three.
     await deleteFromPage("Plan the party", "Deleted: Plan the party and 5 steps");
+  });
+
+  test("opened from its own step's page, which went with it, it leaves for the list (B-2499)", async () => {
+    const device = await openParty(HALL.id);
+    await userEvent.click(getByCss("[data-todo-parent]").getByRole("link", { name: "Plan the party" }));
+    await deleteFromPage("Plan the party", "Deleted: Plan the party and 5 steps");
+    await expect.poll(() => device.location()).toBe(`/app/groups/${TEST_GROUP.id}/todos`);
+  });
+
+  test("a step opened from its parent's page goes back to it", async () => {
+    const device = await openParty(PARTY.id);
+    await userEvent.click(tree().getByRole("link", { name: "Book the hall" }));
+    await deleteFromPage("Book the hall", "Deleted: Book the hall");
+    await expect.poll(() => device.location()).toBe(pageOf(PARTY.id));
   });
 
   test("a todo with no subtasks names none", async () => {
