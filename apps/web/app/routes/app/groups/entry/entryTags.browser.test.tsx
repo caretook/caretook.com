@@ -9,8 +9,8 @@ import { at, fx, recordTag, tag, TEST_GROUP } from "../../../../../test/fixtures
 import * as entryRoute from "./route";
 
 // Tags on the entry page, with quick tags: every
-// chip under the time, plain, for every role; whoever may tag it does so
-// from ⋯ → Manage tags (the picker). The
+// chip on the time's line, for every role; whoever may tag it gets an × on
+// each chip and Add tag there, and ⋯ → Manage tags (the picker). The
 // chips follow live. Adding a tag in the picker gives it a color no other
 // group tag has. The rows' chips and the roles in full are
 // timeline/timelineTags.browser.test.tsx's.
@@ -73,10 +73,25 @@ const linksOf = async (device: Awaited<ReturnType<typeof openEntry>>, entryId: s
   ).map((r) => r.name);
 
 describe("tags on the entry page", () => {
-  test("a caretaker's chips are plain; Manage tags removes and adds a tag", async () => {
+  test("a caretaker's chips sit on the time's line with × and Add tag; Manage tags removes and adds a tag", async () => {
     const device = await openEntry("caretaker");
     await expect.poll(chips).toBe("Knee,Urgent");
-    expect(tagButtons()).toEqual([]);
+    expect(tagButtons()).toEqual(["Remove tag Knee", "Remove tag Urgent", "Add tag"]);
+    // Beside the time, not under it, and flush with the line's right edge.
+    const box = (region: string) =>
+      document.querySelector<HTMLElement>(`[data-region="${region}"]`)!.getBoundingClientRect();
+    const line = document.querySelector<HTMLElement>('[data-region="time"]')!.parentElement!;
+    expect(box("tags").top).toBeLessThan(box("time").bottom);
+    expect(box("tags").left).toBeGreaterThanOrEqual(box("time").right);
+    const chipsRight = document
+      .querySelector('[data-region="tags"] [data-tag-chips]')!
+      .getBoundingClientRect().right;
+    const add = document.querySelector('[data-region="tags"] [data-quick-tag-add]')!.getBoundingClientRect();
+    const firstChip = document.querySelector('[data-region="tags"] [data-tag-chip]')!.getBoundingClientRect();
+    // Add tag at the top row's right end, the chips to its left.
+    expect(Math.round(add.right)).toBe(Math.round(line.getBoundingClientRect().right));
+    expect(add.top).toBeLessThan(firstChip.bottom);
+    expect(chipsRight).toBeLessThan(add.left);
 
     await openPicker();
     await userEvent.click(page.getByRole("checkbox", { name: "Urgent" }));
@@ -93,6 +108,25 @@ describe("tags on the entry page", () => {
     await expect.poll(chips).toBe("Care home move,Knee");
     expect(document.querySelector('[data-region="tags"] [data-tag-more]')).toBeNull();
     await userEvent.click(page.getByRole("button", { name: "Done", exact: true }));
+  });
+
+  test("on a narrow phone a long time and many tags never push the page sideways: the tags drop under the time", async () => {
+    const LONG = fx.event({
+      title: "Hospital stay",
+      // A range over days, the time line's longest.
+      occurredAt: "2027-03-01T17:00:00.000Z",
+      endsAt: "2027-03-04T23:30:00.000Z",
+      via: "Claude",
+    });
+    await openEntry(
+      "caretaker",
+      [...world(), LONG, recordTag(URGENT.id, LONG.id), recordTag(MOVE.id, LONG.id)],
+      LONG.id,
+    );
+    await page.viewport(320, 700);
+    await expect.poll(chips).toBe("Care home move,Urgent");
+    expect(document.documentElement.scrollWidth).toBe(document.documentElement.clientWidth);
+    await page.viewport(420, 900);
   });
 
   test("adding a tag in the picker writes the one color no other group tag has", async () => {
@@ -141,10 +175,10 @@ describe("tags on the entry page", () => {
     expect(menuItems()).toEqual(["Print"]);
   });
 
-  test("an Easy helper gets Manage tags on their own entry only", async () => {
+  test("an Easy helper gets the tag controls and Manage tags on their own entry only", async () => {
     const own = await openEntry("easy_helper");
     await expect.poll(chips).toBe("Knee,Urgent");
-    expect(tagButtons()).toEqual([]);
+    expect(tagButtons()).toEqual(["Remove tag Knee", "Remove tag Urgent", "Add tag"]);
     await openPicker();
     await userEvent.click(page.getByRole("checkbox", { name: "Knee" }));
     await own.settle();

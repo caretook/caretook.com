@@ -17,9 +17,9 @@ import { TodayRow, TodayRowSkeleton } from "./TodayRow";
 /**
  * The Today card's role lines: "Your next: Driver · Dialysis · Tue, Jun 15
  * 9:00 AM" (the soonest event ahead you hold a role on; it opens the event,
- * See all the Planner's `?who=mine`), then a line per role still open on
- * events in the next week, "Driver needed · 2 events" (it and See all open the
- * Planner's `?who=unassigned`). Each hides when empty; remembered from
+ * See all the Planner's `?who=mine`), then one line for the roles still open on
+ * events in the next week, "Driver and Going needed · 2 events" (one row however
+ * many roles; it and See all open the Planner's `?who=unassigned`). Each hides when empty; remembered from
  * earlier this session they're dimmed, and on a first visit a skeleton holds
  * their place.
  */
@@ -41,6 +41,7 @@ export function TodayRoleRows({
   const mine = appUrls.planner(groupId, { [WHO_PARAM]: "mine" });
   const unassigned = appUrls.planner(groupId, { [WHO_PARAM]: "unassigned" });
   const next = roles.next;
+  const need = roles.need;
 
   return (
     <>
@@ -68,24 +69,25 @@ export function TodayRoleRows({
           <RepeatMark seriesId={next.entry.seriesId} className="text-muted ms-1" />
         </TodayRow>
       )}
-      {roles.needs.map((line) => {
-        const { role, count } = line;
-        return (
-          <TodayRow
-            key={role}
-            row="need"
-            status="neutral"
-            Icon={UserPlus}
-            stale={stale}
-            seeAll={unassigned}
-            seeAllLabel={t("today.needAll")}
+      {need && (
+        <TodayRow
+          row="need"
+          status="neutral"
+          Icon={UserPlus}
+          stale={stale}
+          seeAll={unassigned}
+          seeAllLabel={t("today.needAll")}
+        >
+          <Link
+            to={unassigned}
+            className="link-hover"
+            data-need-roles={need.roles.join(" ")}
+            data-need-count={need.count}
           >
-            <Link to={unassigned} className="link-hover" data-need-role={role} data-need-count={count}>
-              {needLineText(line, roleNames, words)}
-            </Link>
-          </TodayRow>
-        );
-      })}
+            {needLineText(need, roleNames, words)}
+          </Link>
+        </TodayRow>
+      )}
     </>
   );
 }
