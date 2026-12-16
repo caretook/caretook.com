@@ -4,13 +4,13 @@ import type { RoleNames } from "~/lib/timeline/entryMembersText";
 import type { TimedEntry } from "./upcoming";
 
 import { openRoles, peopleOf, readRole } from "@caretook/data/domain";
-import { ENGLISH, timeline } from "@caretook/data/i18n";
+import { ENGLISH, listWords, timeline } from "@caretook/data/i18n";
 import { roleText } from "~/lib/timeline/entryMembersText";
 import { entryTiming, upcomingOrder } from "./upcoming";
 
 // The Today card's role lines: the next event the reader holds a role on
-// ("Your next: Driver, Tue Dialysis") and, per role, how many events in the
-// next week still need someone in it ("Driver needed · 2 events"). Pure, so
+// ("Your next: Driver, Tue Dialysis") and one line for the roles events in the
+// next week still need someone in ("Driver and Going needed · 2 events"). Pure, so
 // web:unit tests it; `todayClaims.sync.ts` reads the rows.
 
 /** An event as these lines read it. */
@@ -61,41 +61,51 @@ export const yourNext = <Entry extends ClaimEntry>(
   return null;
 };
 
-/** One role still open on some events in the next week: the role (as it reads) and how many. */
-export type NeedLine = { role: EntryRole; count: number };
+/** The roles still open on events in the next week (as they read) and how many events. */
+export type NeedLine = { roles: EntryRole[]; count: number };
 
 /**
- * Per role, how many events still ahead and starting within `NEED_LINE_DAYS`
- * of `now` have it open (`openRoles`: needed, nobody in it), in the order the
- * roles first come up, soonest event first. A role nobody needs has no line.
+ * The one need line: the roles open (`openRoles`: needed, nobody in it) on
+ * events still ahead and starting within `NEED_LINE_DAYS` of `now`, in the
+ * order they first come up, soonest event first, and how many such events
+ * (each once, however many roles it lacks). Null when none needs anyone.
  */
-export const needLines = (
+export const needLine = (
   entries: readonly ClaimEntry[],
   needs: readonly (EntryNeed & OnEntry)[],
   links: readonly (EntryMemberLink & OnEntry)[],
   now: Date,
   memberIds?: ReadonlySet<string>,
-): NeedLine[] => {
+): NeedLine | null => {
   const needsOf = byEntry(needs);
   const linksOf = byEntry(links);
   const until = now.getTime() + NEED_LINE_DAYS * DAY_MS;
-  const counts = new Map<EntryRole, number>();
+  const roles = new Set<EntryRole>();
+  let count = 0;
   const soon = entries.filter((entry) => ahead(entry, now) && new Date(entry.occurredAt).getTime() < until);
   for (const entry of soon.sort(upcomingOrder)) {
     const open = openRoles(entry, needsOf.get(entry.id) ?? [], linksOf.get(entry.id) ?? [], memberIds);
-    for (const role of new Set<EntryRole>(open.map((one) => readRole(entry.kind, one))))
-      counts.set(role, (counts.get(role) ?? 0) + 1);
+    if (open.length === 0) continue;
+    count += 1;
+    for (const one of open) roles.add(readRole(entry.kind, one));
   }
-  return [...counts].map(([role, count]) => ({ role, count }));
+  return count ? { roles: [...roles], count } : null;
 };
 
 /**
- * A need line as it reads: the role named as everywhere else (`roleText`: a
- * built-in's word or the group's own name, as written), then how many events,
- * "Driver needed · 2 events".
+ * The need line as it reads: the roles named as everywhere else (`roleText`:
+ * a built-in's word or the group's own name, as written) in one list, then how
+ * many events, "Driver needed · 2 events", "Driver and Going needed · 3 events".
  */
 export const needLineText = (
-  { role, count }: NeedLine,
+  { roles, count }: NeedLine,
   roleNames: RoleNames | undefined,
   words: Words = ENGLISH,
-): string => words.of(timeline)("today.need", { count, role: roleText(role, roleNames, words) });
+): string =>
+  words.of(timeline)("today.need", {
+    count,
+    role: listWords(
+      roles.map((role) => roleText(role, roleNames, words)),
+      words,
+    ),
+  });

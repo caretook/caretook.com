@@ -117,8 +117,8 @@ export type TimelineEntryListFilters = {
  * all symptoms" (`clearSymptoms`).
  *
  * `easy` is easy mode's list: rows only, at the full timeline's type
- * scale (no zoom), with no filter links, no + menus and no care periods (markers or the day headers'
- * Change); the ⋯ menus and sheets are the full timeline's.
+ * scale (no zoom), with no filter links, no + menus, no care periods (markers or the day headers'
+ * Change) and no author or tags on a row or round; the ⋯ menus and sheets are the full timeline's.
  */
 export function TimelineEntryList({
   data,
@@ -389,10 +389,11 @@ export function TimelineEntryList({
       richText={look === "full" && canHaveNoteDocument(entry.kind) ? data.richTextOf(entry.id) : undefined}
       marks={parsed}
       easy={easy}
-      authorHidden={!authorAvatars}
+      // Easy mode: no author or tags on a row, so the entry itself is all it says.
+      authorHidden={easy || !authorAvatars}
       openTodos={canHaveNoteDocument(entry.kind) ? openTodos.get(entry.id) : undefined}
       fileCount={fileCounts.get(entry.id)}
-      tags={entryTags.get(entry.id)}
+      tags={easy ? undefined : entryTags.get(entry.id)}
       actions={actions}
     />
   );
@@ -469,6 +470,7 @@ export function TimelineEntryList({
                       occurredAt={it.occurredAt}
                       authorName={data.nameOf(it.entries[0]!.createdBy)}
                       authorImage={data.imageOf(it.entries[0]!.createdBy)}
+                      authorHidden={easy}
                       sheetTo={
                         it.entries.every((e) => mayChange(e.createdBy))
                           ? appUrls.passSheet(groupId, it.id, { search })

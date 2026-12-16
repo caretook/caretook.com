@@ -16,8 +16,8 @@ import { TIMELINE_URL } from "./timelineWorld";
 
 // The Today card's role lines on a fixed clock (10:00 on Wed Jun 9 2027, Los
 // Angeles): "Your next" names the soonest event ahead the reader holds a
-// role on and opens it; a line per role counts the events in the next week
-// that still need someone in it and opens the Planner's unassigned filter.
+// role on and opens it; one line names every role open on events in the next
+// week, counts those events and opens the Planner's unassigned filter.
 
 const G = TEST_GROUP.id;
 const HOUR = 60;
@@ -104,7 +104,7 @@ describe("the Today card's role lines", () => {
     await expect.poll(probe).toBe(`/app/groups/${G}/entries/${DIALYSIS.id}`);
   });
 
-  test("a line per role open on events in the next 7 days: filled and later ones aren't counted; it opens the Planner's unassigned", async () => {
+  test("one line for the roles open on events in the next 7 days: filled and later ones aren't counted; it opens the Planner's unassigned", async () => {
     const SOON = fx.event({ title: "Dialysis", occurredAt: clockMoment(DAY) });
     const FILLED = fx.event({ title: "Physio", occurredAt: clockMoment(2 * DAY) });
     const THURSDAY = fx.event({ title: "Dialysis", occurredAt: clockMoment(3 * DAY) });
@@ -118,9 +118,9 @@ describe("the Today card's role lines", () => {
       entryMember(FILLED.id, "driver", mark),
     ]);
     await openCard();
-    const link = await found(() => rows("need")[0]?.querySelector<HTMLAnchorElement>("a[data-need-role]"));
+    const link = await found(() => rows("need")[0]?.querySelector<HTMLAnchorElement>("a[data-need-roles]"));
     expect(rows("need")).toHaveLength(1);
-    expect([link.dataset.needRole, link.dataset.needCount]).toEqual(["driver", "2"]);
+    expect([link.dataset.needRoles, link.dataset.needCount]).toEqual(["driver", "2"]);
     expect(link.textContent).toBe(textOf(timelineWords)("today.need", { count: 2, role: driver }));
     // Nobody holds a role: no "Your next".
     expect(rows("your-next")).toHaveLength(0);
@@ -129,7 +129,7 @@ describe("the Today card's role lines", () => {
     await expect.poll(probe).toBe(`/app/groups/${G}/planner?who=unassigned`);
   });
 
-  test("a group's own role reads as written, its count singular or plural", async () => {
+  test("several roles share the one line, a group's own as written; each event counts once", async () => {
     const INTERPRETER = groupRole("Interpreter");
     const role = customRole(INTERPRETER.id);
     const MONDAY = fx.event({ title: "Cardiology", occurredAt: clockMoment(DAY) });
@@ -141,21 +141,18 @@ describe("the Today card's role lines", () => {
       TUESDAY,
       WEDNESDAY,
       entryNeed(MONDAY.id, role),
+      entryNeed(MONDAY.id, "driver"),
       entryNeed(TUESDAY.id, role),
       entryNeed(WEDNESDAY.id, "driver"),
     ]);
     await openCard();
-    const line = (name: string) =>
-      rows("need")
-        .map((row) => row.querySelector<HTMLAnchorElement>(`a[data-need-role="${name}"]`))
-        .find(Boolean);
-    const interpreter = await found(() => line(role));
-    const one = await found(() => line("driver"));
-    const need = textOf(timelineWords);
-    expect(interpreter.textContent).toBe(need("today.need", { count: 2, role: "Interpreter" }));
-    expect(interpreter.textContent).not.toMatch(/\ba\b|interpreter/);
-    expect(one.textContent).toBe(need("today.need", { count: 1, role: driver }));
-    expect(one.textContent).not.toBe(need("today.need", { count: 2, role: driver }));
+    const link = await found(() => rows("need")[0]?.querySelector<HTMLAnchorElement>("a[data-need-roles]"));
+    expect(rows("need")).toHaveLength(1);
+    expect([link.dataset.needRoles, link.dataset.needCount]).toEqual([`driver ${role}`, "3"]);
+    expect(link.textContent).toBe(
+      textOf(timelineWords)("today.need", { count: 3, role: `${driver} and Interpreter` }),
+    );
+    expect(link.textContent).not.toMatch(/\ba\b|interpreter/);
   });
 
   test("with neither, no role line shows", async () => {

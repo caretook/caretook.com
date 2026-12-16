@@ -75,7 +75,7 @@ export type EntryViewProps = {
   fileNotice?: ReactNode;
   /**
    * Its tags, from the list's one query: two chips, then "+N", for
-   * every role and in the easy view, as chips only unless `tagsReadOnly` is
+   * every role (none in the easy view: the list passes none), as chips only unless `tagsReadOnly` is
    * false (`RowTags`); whoever may tag it does so from the ⋯ menu.
    */
   tags?: readonly { id: string; name: string; color?: string | null }[];
