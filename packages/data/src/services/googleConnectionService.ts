@@ -31,6 +31,7 @@ import { googleTokenKeyConfigured, openGoogleToken, sealGoogleToken } from "../u
 import * as calendarSyncService from "./calendarSyncService";
 import { endAccess, enqueue, purgeStates, runFor } from "./googleCleanupService";
 import { lockLive, lockMember } from "./googleRun";
+import { demoLocked } from "./demoLock";
 
 // A member's Google Calendar connection for one care group.
 // Connect: `start` stores a state (hashed) and a PKCE verifier
@@ -123,6 +124,8 @@ export const configured = (client: GoogleCalendarClient | null = getGoogleCalend
  * with a state and PKCE kept for 10 minutes. Members only.
  */
 export const start = async (ctx: ServiceContext, groupId: string, opts: Opts = {}) => {
+  const locked = demoLocked();
+  if (locked) return locked;
   const client = ready(opts.client === undefined ? getGoogleCalendarClient() : opts.client);
   if (isError(client)) return client;
   const userId = await memberOf(ctx, groupId);
@@ -400,6 +403,8 @@ export const complete = async (
   { code, state }: { code: string; state: string },
   opts: Opts = {},
 ) => {
+  const locked = demoLocked();
+  if (locked) return locked;
   const client = ready(opts.client === undefined ? getGoogleCalendarClient() : opts.client);
   if (isError(client)) return client;
   if (!ctx.authUser) return newError({ code: "permissions:unauthenticated" });

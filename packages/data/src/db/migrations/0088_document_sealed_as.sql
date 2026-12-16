@@ -1,0 +1,1 @@
+ALTER TABLE "recipient_document" ADD COLUMN "sealed_as" uuid;

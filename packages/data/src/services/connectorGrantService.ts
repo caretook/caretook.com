@@ -17,6 +17,7 @@ import {
 import { isError, newError } from "../errors";
 import { careGroupMemberModel, careGroupModel, connectorGrantModel, userModel } from "../models";
 import { isSystemUser } from "../permissions";
+import { demoLocked } from "./demoLock";
 
 // A member's own AI assistant connected to their care groups.
 // The OAuth plugin (packages/auth) issues the tokens; a connection (a member
@@ -116,11 +117,13 @@ const refusal = async (actor: AuthUser, { groupId, scope }: GrantGroup, tx: Tx) 
  * consent, by one grant per group, each recording the consent version.
  * Returns the new grants, in `groups`' order.
  */
-export const grantGroups = (
+export const grantGroups = async (
   ctx: ServiceContext,
   { clientId, redirectUri, groups }: { clientId: string; redirectUri: string; groups: readonly GrantGroup[] },
-) =>
-  withTransaction(async (tx) => {
+) => {
+  const locked = demoLocked();
+  if (locked) return locked;
+  return withTransaction(async (tx) => {
     const actor = ctx.authUser;
     if (!actor || isSystemUser(actor)) return newError({ code: "permissions:unauthenticated" });
     const groupIds = new Set(groups.map((g) => g.groupId));
@@ -167,6 +170,7 @@ export const grantGroups = (
     }
     return views;
   }, ctx);
+};
 
 /**
  * Connect `clientId` to one group for the actor: `grantGroups` with one
@@ -181,6 +185,8 @@ export const grant = async (
     redirectUri,
   }: { clientId: string; groupId: string; scope: ConnectorScope; redirectUri: string },
 ) => {
+  const locked = demoLocked();
+  if (locked) return locked;
   const granted = await grantGroups(ctx, { clientId, redirectUri, groups: [{ groupId, scope }] });
   if (isError(granted)) return granted;
   return granted[0] ?? newError({ code: "baseModel:create:nothingCreated" });

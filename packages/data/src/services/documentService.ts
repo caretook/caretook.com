@@ -31,6 +31,7 @@ import { careGroupModel, careRecipientModel, recipientDocumentModel, timelineEnt
 import { isSystemUser } from "../permissions";
 import { queueRemoval, removeQueued } from "./documentPurgeService";
 import { actorRole } from "./emergencyContactService";
+import { demoLocked } from "./demoLock";
 import { invalid } from "./invalid";
 
 // The recipient's documents (documents): the group's file key, adding a file
@@ -245,8 +246,10 @@ const uploadLinks = async (
  * the adder may give (`audienceChoices`); without one the file starts at the
  * group's (`defaultAudienceFor`), so the adder always sees what they added.
  */
-export const begin = (ctx: ServiceContext, input: DocumentBeginInput) =>
-  withTransaction(async (tx) => {
+export const begin = async (ctx: ServiceContext, input: DocumentBeginInput) => {
+  const locked = demoLocked();
+  if (locked) return locked;
+  return withTransaction(async (tx) => {
     const parsed = documentBeginZSchema.safeParse(input);
     if (!parsed.success) return invalid("documentService:invalid", parsed.error);
     const { id, groupId, kind, name, mime, fileBytes, wrappedKey } = parsed.data;
@@ -346,6 +349,7 @@ export const begin = (ctx: ServiceContext, input: DocumentBeginInput) =>
 
     return { document: created, ...(await uploadLinks(configured.store, created)) };
   }, ctx);
+};
 
 /**
  * Finish adding (the member who began it): each stored object must be the

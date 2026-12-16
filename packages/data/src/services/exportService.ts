@@ -151,10 +151,11 @@ export const EXPORT_SPEC = {
     // The member's own rows only.
     memberCalendarSettingSchema: table(memberCalendarSettingModel, { omit: ["feedTokenHash"] }),
     reminderOverrideSchema: table(reminderOverrideModel, { parents: { entryId: "timelineEntrySchema" } }),
-    // A list of the finished documents the member sees (the model narrows by kind); never a key.
+    // A list of the finished documents the member sees (the model narrows by kind); never a key
+    // nor the id its file was sealed under.
     // The files aren't in it. An entry's files leave with their entry.
     recipientDocumentSchema: table(recipientDocumentModel, {
-      omit: ["wrappedKey", "fileKey", "previewKey", "state"],
+      omit: ["wrappedKey", "fileKey", "previewKey", "sealedAs", "state"],
       parents: { entryId: "timelineEntrySchema" },
       rows: { state: { type: "eq", value: "ready" } },
     }),
