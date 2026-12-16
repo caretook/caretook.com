@@ -116,12 +116,15 @@ describe("the care booklet", () => {
     ).toEqual(tables.map(() => "auto"));
   });
 
-  test("an owner sees the checklist, all ticked, with no Back link, and the front page: the profile, allergies and conditions, the header in her zone; unticking the front page empties ?pages= and disables Print; Print prints the ticked pages", async () => {
+  test("an owner sees the checklist, all ticked, under a Back link, and the front page: the profile, allergies and conditions, the header in her zone; unticking the front page empties ?pages= and disables Print; Print prints the ticked pages", async () => {
     const device = await open();
     await expect.poll(() => ticked().front).toBe(true);
     expect(picks().every((p) => p.endsWith("+"))).toBe(true);
-    // A primary page (the group menu opens it): no Back link, nor any other link, above the checklist.
-    expect(document.querySelector("main [data-booklet-controls] a")).toBeNull();
+    // Back, the one link above the checklist: opened first (no page before it), it goes to the timeline.
+    const links = [...document.querySelectorAll<HTMLAnchorElement>("main [data-booklet-controls] a")];
+    expect(links.map((a) => [a.textContent?.trim(), a.getAttribute("href")])).toEqual([
+      ["Back", `/app/groups/${TEST_GROUP.id}/timeline`],
+    ]);
     await expect.element(page.getByRole("checkbox", { name: /Profile/ })).toBeChecked();
     await expect.poll(lines).toEqual({
       name: "June Moreno",

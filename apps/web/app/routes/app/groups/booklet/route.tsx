@@ -4,8 +4,8 @@ import type { ShouldRevalidateFunctionArgs } from "react-router";
 import { booklet } from "@caretook/data/i18n";
 import { Printer } from "lucide-react";
 import { useEffect, useRef } from "react";
-import { useNavigate, useSearchParams } from "react-router";
-import { Button, CheckField, EmptyState, TITLE_PAGE, TITLE_SECTION } from "~/components/ui";
+import { useLocation, useNavigate, useSearchParams } from "react-router";
+import { BackLink, Button, CheckField, EmptyState, TITLE_PAGE, TITLE_SECTION } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
@@ -54,6 +54,7 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
   const t = useText(booklet);
   const words = useWords();
   const navigate = useNavigate();
+  const location = useLocation();
   const [search] = useSearchParams();
   // Only pages loaded as it opened (a role changed since adds none).
   const selection = bookletSelection(BOOKLET_PAGES, group.role, search.get(BOOKLET_PAGES_PARAM)).filter(
@@ -87,6 +88,19 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
       data-print-page=""
     >
       <div className="space-y-4 print:hidden" data-booklet-controls="">
+        <BackLink
+          to={appUrls.timeline(params.groupId)}
+          label={t("setup.back")}
+          // Back to the page it was opened from (the group menu, a page's Print, a print page),
+          // a step back in history; opened first (a bookmark, a reload in a new tab), the timeline.
+          onClick={(event) => {
+            if (location.key === "default") return;
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0)
+              return;
+            event.preventDefault();
+            void navigate(-1);
+          }}
+        />
         <h1 className={TITLE_PAGE}>{t("setup.title")}</h1>
         <fieldset className="space-y-3" data-booklet-checklist="">
           <legend className={`${TITLE_SECTION} mb-2`}>{t("setup.pagesToPrint")}</legend>
