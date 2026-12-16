@@ -148,10 +148,11 @@ describe("a settings page, with a remembered group", () => {
     await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
     await userEvent.click(groupButton());
     await expect.poll(() => menuItems().some(item)).toBe(true);
-    expect(menuItems().slice(-4)).toEqual([
+    expect(menuItems().slice(-5)).toEqual([
       textOf(frame)("group.finishSetup"),
       "Grandma June's profile",
       "Care periods",
+      "Print care booklet",
       "Group settings",
     ]);
     await userEvent.click(page.getByRole("menuitemradio", { name: /Grandpa Lou/ }));
