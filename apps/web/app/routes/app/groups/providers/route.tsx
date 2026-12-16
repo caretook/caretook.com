@@ -12,6 +12,7 @@ import { useMemo, useState } from "react";
 import { Outlet, useLocation } from "react-router";
 import { LayoutMenu } from "~/components/settings";
 import { useGroupRecordTags, useGroupTags } from "~/components/tags";
+import { PagePrint } from "~/components/print/controls";
 import { Button, Page, PageHeader } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
@@ -37,6 +38,9 @@ import { useProvidersView } from "./useProvidersView";
 // on the device (`lib/providers/providerDirectory.ts`).
 
 export const meta = () => [{ title: pageTitle(textOf(providersText)("title")) }];
+
+/** The care booklet's sheets the header's Print ticks. */
+const PROVIDER_SHEETS = ["providers", "contacts", "visit-notes"];
 
 /**
  * Every provider in the group (not deleted), and the user's groups (for
@@ -105,18 +109,21 @@ export default function Providers({ loaderData, params }: Route.ComponentProps) 
         title={t("title")}
         {...sectionAccent("providers", { easy: group.easyRole })}
         actions={
-          canImport && (
-            <Button
-              size="sm"
-              icon={Import}
-              label={importing("action")}
-              to={appUrls.importProviders(groupId, search)}
-              state={PROVIDER_SHEET_STATE}
-              prefetch="render"
-              preventScrollReset
-              data-import-providers=""
-            />
-          )
+          <>
+            {canImport && (
+              <Button
+                size="sm"
+                icon={Import}
+                label={importing("action")}
+                to={appUrls.importProviders(groupId, search)}
+                state={PROVIDER_SHEET_STATE}
+                prefetch="render"
+                preventScrollReset
+                data-import-providers=""
+              />
+            )}
+            <PagePrint sheets={PROVIDER_SHEETS} />
+          </>
         }
         add={
           group.canWrite && {

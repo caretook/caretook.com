@@ -131,6 +131,13 @@ export default {
     controls: {
       print: "Imprimir",
       booklet: "Imprimir la libreta de cuidado",
+      pageSheets: "Las hojas de esta página en la libreta de cuidado",
+      sheets: {
+        front: "Perfil",
+        routine: "Rutina diaria",
+        emergency: "Hoja de emergencia",
+        contacts: "Contactos del equipo de cuidado",
+      },
     },
   },
 } satisfies Translation<typeof medicationPrint>;

@@ -10,7 +10,6 @@ export const medicationPages = defineNamespace("medicationPages", {
   // The header's Add menu.
   menu: { medication: "Medication", pass: "Med time" },
   print: {
-    label: "Print",
     list: { label: "Medication list", description: "Every medication, and who to call" },
     week: { label: "Weekly chart", description: "A box to tick for each dose" },
   },

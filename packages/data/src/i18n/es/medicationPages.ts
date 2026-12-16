@@ -11,7 +11,6 @@ export default {
     tabs: { label: "Pestañas de medicamentos", schedule: "Horario", list: "Medicamentos", passes: "Rondas" },
     menu: { medication: "Medicamento", pass: "Ronda" },
     print: {
-      label: "Imprimir",
       list: { label: "Lista de medicamentos", description: "Todos los medicamentos y a quién llamar" },
       week: { label: "Tabla semanal", description: "Una casilla para marcar cada dosis" },
     },
