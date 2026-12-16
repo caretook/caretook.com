@@ -13,6 +13,7 @@ import type { SeedEntry } from "./timelineEntries";
 import type { SeedProvider } from "./providers";
 
 import { seedPasswordHash } from "./accounts";
+import { BASICS_GROUP_ID } from "./templateGroupIds";
 import { inArray } from "drizzle-orm";
 import { SYSTEM_USER } from "../../constants";
 import { getDb } from "../client";
@@ -85,7 +86,7 @@ type LocalTime = `${number}:${number}`;
 
 const basicsId = (range: string, n: number) =>
   `0b6f3c1e-5d1a-4c2e-9a77-3f1d2c${range}${String(n).padStart(4, "0")}`;
-export const BASICS_GROUP_ID = basicsId("00", 1);
+export { BASICS_GROUP_ID };
 export const BASICS_GROUP_NAME = "Just the basics";
 export const BASICS_RECIPIENT_ID = basicsId("00", 2);
 const DETAILS_ID = basicsId("00", 3);
