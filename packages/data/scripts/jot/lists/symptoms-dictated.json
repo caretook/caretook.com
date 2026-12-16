@@ -1935,7 +1935,11 @@
           "name": ["Itching", "Itchy", "Itchiness"],
           "time": "now"
         }
-      ]
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
     },
     {
       "id": "sd-100",
@@ -2540,7 +2544,11 @@
             "day": "2026-11-15"
           }
         }
-      ]
+      ],
+      "sorted": {
+        "as": "bug",
+        "item": "B-2194"
+      }
     },
     {
       "id": "sd-131",

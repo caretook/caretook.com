@@ -2394,6 +2394,7 @@ export const CHAT: readonly string[] = [
   // Sign-offs.
   ...["talk soon", "talk later", "ttyl", "catch you later", "have a good one", "keep you posted"],
   ...["how is everyone", "just so you've got it", "nothing dramatic", "one more thing"],
+  ...["hello everyone", "hey everyone", "hello everybody", "hi everybody", "that's it from me"],
 ];
 const CHAT_PHRASES = CHAT.map((phrase) => phrase.split(" ").map(withoutApostrophe)).sort(
   (a, b) => b.length - a.length,
@@ -5156,6 +5157,52 @@ const writerChat = (text: string) => {
   );
 };
 
+/**
+ * Whether a piece beside a lifted symptom is only chat, to be dropped: it says nothing past its chat ("ok
+ * quick one im in the car park lol"); it opens with the writer's own state ("I'm about to run out the
+ * door", "sorry its late", "gotta run"); or it tells of the writer's time ("I have like two minutes"), the
+ * rating's asking ("i asked her for a number") or the logging itself ("so I am writing it down"). Narrower
+ * than `writerChat`: care the writer gave, told in the first person, is kept ("I put cream on it", "we
+ * called her neurologist"); when unsure, it is kept.
+ */
+const chatPiece = (text: string) => {
+  if (!sayingText(text)) return true;
+  if (CARE_WORDS.test(text)) return false;
+  const words = proseWords(text);
+  const first = words[0];
+  if (!first) return true;
+  if (WRITER_STATE.has(withoutApostrophe(first.w))) return true;
+  const said = words.map((t) => t.raw).join(" ");
+  if (ratingAsked(text) || WRITER_TIME.test(said)) return true;
+  // The writer telling of the logging itself ("so I am writing it down", "so im logging it"), with no
+  // number that may be care ("I wrote down her BP 140/90").
+  return writerChat(text) && LOGGING_TALK.test(said) && !/\d/.test(said);
+};
+
+/** Words about the logging itself: "writing it down", "logging it", "put this in", "letting you know", "forgot". */
+const LOGGING_TALK =
+  /\b(?:log|logs|logging|logged|write|writing|wrote|written)\b|\bput (?:this|it|that) (?:in|here|down)\b|\bletting (?:you|everyone|everybody|yall|you all) know\b|\bforg[eo]t\b/iu;
+
+/** The writer's own time, said in the first person: "I have like two minutes", "we've only got a sec". */
+const WRITER_TIME =
+  /^(?:i|we)(?:['’]?ve)? (?:only )?(?:have|got) (?:like |about |maybe )?(?:a|an|\S+) (?:minutes?|mins?|secs?|seconds?)\b/iu;
+
+/** A piece about asking for the rating: "so we did the whole 0 to 10 thing", "i asked her for a number". */
+const ratingAsked = (text: string) => {
+  const tokens = tokenize(text);
+  const words = new Set(tokens.map((t) => withoutApostrophe(t.w)));
+  return (
+    tokens.some((_, i) => inScale(tokens, i)) ||
+    (writerChat(text) && ["number", "numbers", "scale", "rating", "score"].some((w) => words.has(w))) ||
+    // "i asked", its answer read as the rating: "i asked and he told me 7 out of 10".
+    (words.size > 0 &&
+      [...words].every((w) => ["i", "we", "asked", "her", "him", "them", "and", "so"].includes(w)))
+  );
+};
+
+/** The `WRITER` words that tell the writer's own state, never care given: not "I", "we", "me", "this". */
+const WRITER_STATE = new Set([...WRITER].filter((w) => !["i", "we", "were", "me", "this"].includes(w)));
+
 /** Words of care a note beside a symptom may hold, never chat: "I called the ER", "the nurse came". */
 const CARE_WORDS = {
   test: (text: string) =>
@@ -6096,9 +6143,24 @@ const readChunk = (
   // Beside a dose too: what tells of the dose has joined its note (`besideDose`).
   const symptomOf = (r: ReadCandidate) => best(r.part).actions[0]?.type === "logSymptom";
   // Around a lifted symptom only chat is dropped; a piece of care stays a note ("she didnt eat lunch").
-  if (rambling && [...lifted].some(symptomOf) && [...lifted].every((r) => symptomOf(r) || doseKey(r) !== null))
-    for (const r of notes)
-      if (!lifted.has(r) && writerChat(r.text) && !CARE_WORDS.test(r.text)) dropped.add(r);
+  if (
+    rambling &&
+    [...lifted].some(symptomOf) &&
+    [...lifted].every((r) => symptomOf(r) || doseKey(r) !== null)
+  )
+    for (const r of notes) {
+      if (lifted.has(r)) continue;
+      // The writer's own words right after asking for the rating are that exchange too ("so we did the
+      // whole 0 to 10 thing, he rolled his eyes at me obviously").
+      const before = reads[reads.indexOf(r) - 1];
+      const exchange =
+        !!before &&
+        dropped.has(before) &&
+        ratingAsked(before.text) &&
+        writerChat(r.text) &&
+        !CARE_WORDS.test(r.text);
+      if (chatPiece(r.text) || exchange) dropped.add(r);
+    }
   // Each lifted part, and each group of the rest where its part goes.
   const slots: (QuickEntryPart | ReadCandidate[])[] = [];
   const firstRest = reads.find((r) => !lifted.has(r) && !dropped.has(r));
