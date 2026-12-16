@@ -1,3 +1,4 @@
+import { isDemoEnv } from "../../utils/deployedEnvs";
 import { environmentName } from "../environmentMarker";
 
 /**
@@ -41,7 +42,7 @@ export type SeedRefusal =
 
 /** The public seeded environments: staging and the demo (`APP_ENV=staging` or `demo`). */
 export const isPublicSeedEnv = (appEnv: string | undefined): boolean =>
-  appEnv === "staging" || appEnv === "demo";
+  appEnv === "staging" || isDemoEnv(appEnv);
 
 const isLocal = (url: string | undefined) => {
   try {

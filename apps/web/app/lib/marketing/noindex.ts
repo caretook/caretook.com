@@ -1,3 +1,5 @@
+import { isDemoEnv } from "@caretook/data/deployedEnvs";
+
 /**
  * Staging and the demo are public but must never be indexed. `APP_ENV`
  * (`staging` | `production`; unset in dev, tests and check builds) is baked in
@@ -15,7 +17,7 @@ export const BUILD_APP_ENV: string | undefined = import.meta.env.APP_ENV;
 export const isNoindex = (appEnv: string | undefined) => ["staging", "demo"].includes(appEnv?.trim() ?? "");
 
 /** Is this the demo build (its home page is the start page)? */
-export const isDemoBuild = (appEnv: string | undefined) => appEnv?.trim() === "demo";
+export const isDemoBuild = isDemoEnv;
 
 /**
  * Is this the demo build? Read when called, not once at import, so a screen
