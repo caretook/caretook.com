@@ -226,6 +226,22 @@ describe("step positions", () => {
     ]);
   });
 
+  it("moves a step past the named sibling, those between staying put", () => {
+    const siblings = [step("a", 1), step("b", 2), step("c", 3), step("d", 4)];
+    expect(movedPositions(siblings, "a", "down", "c")).toEqual([
+      { id: "b", position: 1 },
+      { id: "c", position: 2 },
+      { id: "a", position: 3 },
+    ]);
+    expect(movedPositions(siblings, "d", "up", "b")).toEqual([
+      { id: "d", position: 2 },
+      { id: "b", position: 3 },
+      { id: "c", position: 4 },
+    ]);
+    // Past a sibling the other way: nothing.
+    expect(movedPositions(siblings, "c", "down", "a")).toEqual([]);
+  });
+
   it("moves nothing past either end", () => {
     const siblings = [step("x", 1), step("y", 2)];
     expect(movedPositions(siblings, "x", "up")).toEqual([]);

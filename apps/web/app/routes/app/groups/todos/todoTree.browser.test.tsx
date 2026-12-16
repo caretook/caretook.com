@@ -197,7 +197,8 @@ describe("a step's Move up and Move down", () => {
     await expect.poll(steps).toEqual(["Buy the candles", "Order the cake"]);
     await expect.element(actions("Order the cake")).toHaveFocus();
 
-    // Now last: Move up only.
+    // Now last: Move up only. Reopened once the closed menu has faded out (reopened mid-fade, it gets no focus).
+    await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
     await userEvent.keyboard("{Enter}");
     await expect.element(page.getByRole("menuitem", { name: "Move up" })).toBeVisible();
     expect(document.querySelector('[role="menu"]')?.textContent).not.toContain("Move down");
@@ -206,6 +207,22 @@ describe("a step's Move up and Move down", () => {
     await userEvent.click(actions("Plan the birthday"));
     await expect.element(page.getByRole("menuitem", { name: "Edit" })).toBeVisible();
     expect(document.querySelector('[role="menu"]')?.textContent).not.toMatch(/Move (up|down)/);
+  });
+
+  test("in a filtered tree, Move down on the first shown step moves it past the next shown one, not just the hidden one between", async () => {
+    const fixtures = [
+      ...world().filter((t) => t.id !== id(7)),
+      todo({ id: id(7), title: "Order the cake", parentId: id(6), assigneeId: TEST_USER.id, position: 1 }),
+      todo({ id: id(9), title: "Wrap the gift", parentId: id(6), position: 2 }),
+      todo({ id: CANDLES, title: "Buy the candles", parentId: id(6), assigneeId: TEST_USER.id, position: 3 }),
+    ];
+    await renderWithDevice({ route: ROUTES, url: `${LIST}?who=mine`, role: "owner", fixtures });
+    await expect.element(page.getByText("Buy the candles")).toBeVisible();
+    expect(steps()).toEqual(["Order the cake", "Buy the candles"]);
+
+    await userEvent.click(actions("Order the cake"));
+    await userEvent.click(page.getByRole("menuitem", { name: "Move down" }));
+    await expect.poll(steps).toEqual(["Buy the candles", "Order the cake"]);
   });
 
   test("a reader sees no move actions: no ⋯ on any step", async () => {
