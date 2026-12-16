@@ -27,6 +27,7 @@ import {
   txOrDb,
   userSchema,
 } from "@caretook/data";
+import { createHash } from "node:crypto";
 import { and, eq, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getMailConfig } from "./config";
@@ -233,11 +234,20 @@ export const notify = async <N extends NotificationName>(
   return queued;
 };
 
+/** The send key of a body rewritten under `key`: the key and a digest of the body. */
+const rewrittenKey = (key: string, body: { subject: string; html: string; text: string }) =>
+  `${key}:${createHash("sha256")
+    .update(JSON.stringify([body.subject, body.html, body.text]))
+    .digest("hex")
+    .slice(0, 16)}`;
+
 /**
  * Write a skipped row again from fresh data and put it back in the queue, due
  * now, under its old key: only while it is still `skipped` for `because` (a
- * later stop ends that). Returns whether it was queued again, or an AppError
- * for bad data or a failed write.
+ * later stop ends that). Once a send was tried, Resend may have taken the old
+ * body under the key it was given, and refuses another body under it: the new
+ * one goes under a send key of its own, the same for the same body. Returns
+ * whether it was queued again, or an AppError for bad data or a failed write.
  */
 export const requeueSkipped = async <N extends NotificationName>(
   name: N,
@@ -251,7 +261,7 @@ export const requeueSkipped = async <N extends NotificationName>(
 ): Promise<boolean | AppError> => {
   const config = getMailConfig();
   const [row] = await txOrDb(tx)
-    .select({ recipient: outbox.recipient })
+    .select({ recipient: outbox.recipient, key: outbox.idempotencyKey, attempts: outbox.attempts })
     .from(outbox)
     .where(eq(outbox.id, id));
   if (!row) return false;
@@ -266,6 +276,7 @@ export const requeueSkipped = async <N extends NotificationName>(
       .update(outbox)
       .set({
         ...rendered,
+        ...(row.attempts > 0 ? { sendKey: rewrittenKey(row.key, rendered) } : {}),
         status: "pending",
         lastError: null,
         sentAt: null,
@@ -331,7 +342,7 @@ const messageOf = (row: typeof outbox.$inferSelect, config: { from: string; appU
     subject: row.subject,
     html: row.html,
     text: row.text,
-    idempotencyKey: row.idempotencyKey,
+    idempotencyKey: row.sendKey ?? row.idempotencyKey,
     ...(headers ? { headers } : {}),
   };
 };
