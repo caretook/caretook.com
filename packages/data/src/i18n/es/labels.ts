@@ -66,6 +66,7 @@ export default {
       supplement: "Suplemento",
       other: "Otro",
     },
+    // Short, for the list's sub-pill (B-2502); never "Rx", which reads as an X-ray (radiografía).
     medicationTypeBadge: {
       prescription: "Rec",
       otc: "Libre",
