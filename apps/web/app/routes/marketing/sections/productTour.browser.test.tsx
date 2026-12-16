@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 
 import { renderInRouter } from "../../../../test/device";
+import { found } from "../../../../test/found";
 import { content } from "../features/content";
 import { homeContent } from "../home/content";
 import { openMarketing, scrollsSideways } from "../marketingWorld";
@@ -441,6 +442,31 @@ test("the round buttons stand clear of, and halfway up, Features' pictures, and 
   await beside(helpers, "booklet");
 });
 
+test("the pressed switch's underline, the app tabs' own, slides from the switch pressed before", async () => {
+  await openMarketing("/", { width: 1280 });
+  await shows(ids[0]);
+  const underline = () => section(tour.id).querySelectorAll<HTMLElement>("[data-tab-pill]");
+  expect(underline()).toHaveLength(1);
+  const from = underline()[0]!.getBoundingClientRect();
+  switches(tour.id)[2]?.click();
+  await expect.poll(() => switches(tour.id)[2]?.querySelector("[data-tab-pill]")).toBeTruthy();
+  const pill = underline()[0]!;
+  expect(underline()).toHaveLength(1);
+  expect(getComputedStyle(pill).animationName).toBe("tab-pill");
+  // A busy run can find the slide already over; while it runs, frozen at its start it stands under the switch pressed before.
+  const [slide] = pill.getAnimations();
+  if (slide) {
+    slide.pause();
+    slide.currentTime = 0;
+    expect(Math.abs(pill.getBoundingClientRect().left - from.left)).toBeLessThan(1.5);
+    expect(Math.abs(pill.getBoundingClientRect().width - from.width)).toBeLessThan(1.5);
+    slide.finish();
+  }
+  const to = switches(tour.id)[2]!.getBoundingClientRect();
+  expect(pill.getBoundingClientRect().left).toBeCloseTo(to.left, 0);
+  expect(pill.getBoundingClientRect().width).toBeCloseTo(to.width, 0);
+});
+
 test("under reduced motion a change is there at once", async () => {
   await motion("reduce");
   await openMarketing("/", { width: 1280 });
@@ -452,6 +478,8 @@ test("under reduced motion a change is there at once", async () => {
     (panel?.getBoundingClientRect().left ?? NaN) - el.getBoundingClientRect().left;
   switches(tour.id)[1]?.click();
   expect(left(second)).toBe(0);
+  const underline = await found(() => switches(tour.id)[1]?.querySelector<HTMLElement>("[data-tab-pill]"));
+  expect(getComputedStyle(underline).animationName).toBe("none");
   switches(tour.id)[3]?.click();
   steps(tour.id)[1]?.click();
   expect(left(first), "round the end too").toBe(0);

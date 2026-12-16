@@ -1244,3 +1244,105 @@ describe("a refusal and a given said of one dose settle by what was said last", 
     expect(entries(line)).toEqual(expected);
   });
 });
+
+describe("a clear symptom inside a rambling line is its own entry, the chat around it dropped", () => {
+  /** Each part's best kind, and a symptom's name, severity and note. */
+  const symptoms = (line: string, over?: Partial<QuickEntryContext>) =>
+    parse(line, over).map((p) => {
+      const a = action(p.readings[0]!);
+      return a.type === "logSymptom" ? [a.name, a.severity, a.note] : [p.readings[0]!.kind];
+    });
+
+  test.each([
+    ["ok quick one im in the car park lol, moms got the chills", [["Chills", null, null]]],
+    [
+      "Okay so I'm about to run out the door, I have like two minutes, but um, Dad's got a cough, so I'm just putting that in here.",
+      [["Cough", null, null]],
+    ],
+    // A rating's own words ("0 to 10") name no symptom and rate nothing.
+    [
+      "so we did the whole 0 to 10 thing, he rolled his eyes at me obviously, headache's a 4",
+      [["Headache", 4, null]],
+    ],
+    // Care the writer gave stays a note before it; only the chat is dropped.
+    [
+      "So I'm helping Mom with her socks, and I've got a work call coming up, but anyway both her ankles are swollen, just so everybody knows.",
+      [["note"], ["Swelling", null, "both ankles"]],
+    ],
+    // A rating in a piece after its symptom's is its severity; a place after it, its note.
+    [
+      "sorry typing w one hand here, shes dizzy and i asked her for a number and she goes 5",
+      [["Dizziness", 5, null]],
+    ],
+    [
+      "gotta run but b4 i forget, mom is getting cramps, its in her calves, ok bye",
+      [["Cramps", null, "calves"]],
+    ],
+  ])("%s", (line, expected) => {
+    expect(symptoms(line)).toEqual(expected);
+  });
+
+  test.each([
+    // Prose with no clear symptom stays one note; a thing called a pain is no symptom.
+    ["Mom was in good spirits, we watched a film", [["note"]]],
+    ["Parking is a pain, I was late, she slept", [["note"]]],
+    ["she was tired, rested after lunch", [["note"]]],
+    // A line opening with an event stays an event; a forced note stays whole.
+    ["Dr Lee friday 2pm, she has a headache, I will bring the card", [["event"]]],
+    ["n: ok quick one, moms got the chills", [["note"]]],
+    // Care words beside it are no chat: they stay a note.
+    ["the client is dizzy, I called the ER", [["Dizziness", null, null], ["note"]]],
+  ])("stays as it was: %s", (line, expected) => {
+    expect(symptoms(line)).toEqual(expected);
+  });
+
+  // Only chat is dropped: a piece of care beside the symptom stays a note, without the chat.
+  test.each([
+    ["ok quick one, moms got the chills, she didnt eat lunch", "Chills", "she didnt eat lunch"],
+    ["sorry its late, she has a cough, BP was high this morning", "Cough", "BP was high this morning"],
+    ["just checking in, she has a rash, she refused her shower", "Rash", "she refused her shower"],
+    ["sorry all, she is tired, skipped dinner", "Fatigue", "skipped dinner"],
+    // Care the writer gave, told in the first person, is no chat.
+    ["she has a cough, we called her neurologist", "Cough", "we called her neurologist"],
+    ["just checking in, she has a rash, I put cream on it", "Rash", "I put cream on it"],
+    [
+      "ok quick one, moms got the chills, I gave her soup and she ate it",
+      "Chills",
+      "I gave her soup and she ate it",
+    ],
+    [
+      "sorry its late, dad has a headache, we were out of tylenol so i ran to the store",
+      "Headache",
+      "we were out of tylenol so i ran to the store",
+    ],
+    // Care missed or written down is no chat about the logging; chat in the same piece leaves the care.
+    ["she has a cough, I forgot her inhaler", "Cough", "I forgot her inhaler"],
+    ["mom has a headache, I wrote her BP down", "Headache", "I wrote her BP down"],
+  ])("keeps the care beside it: %s", (line, name, note) => {
+    const parts = parse(line);
+    expect(parts.map((p) => p.readings[0]!.kind)).toEqual(["symptom", "note"]);
+    expect(symptoms(line)[0]).toEqual([name, null, null]);
+    expect(noteText(parts[1]!.readings[0]!)).toBe(note);
+  });
+
+  test.each([
+    ["sorry its late gave her ice, dad has a headache", "Headache", "gave her ice"],
+    [
+      "she has a cough, just letting you know we called the neurologist",
+      "Cough",
+      "we called the neurologist",
+    ],
+  ])("keeps the care beside chat in its piece: %s", (line, name, care) => {
+    const parts = parse(line);
+    const symptom = parts.findIndex((p) => p.readings[0]!.kind === "symptom");
+    expect(parts.map((p) => p.readings[0]!.kind).sort()).toEqual(["note", "symptom"]);
+    expect(symptoms(line)[symptom]).toEqual([name, null, null]);
+    expect(noteText(parts[1 - symptom]!.readings[0]!)).toContain(care);
+  });
+
+  test("a group's own spelling of a symptom's word is kept over the usual name", () => {
+    const own = { symptoms: [{ name: "Dizzy" }] } as Partial<QuickEntryContext>;
+    expect(symptoms("ok quick one, she's dizzy", own)).toEqual([["Dizzy", null, null]]);
+    expect(symptoms("ok quick one, she's dizzy")).toEqual([["Dizziness", null, null]]);
+  });
+});
