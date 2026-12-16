@@ -7,7 +7,7 @@ export default {
   text: {
     menu: {
       edit: "Editar",
-      addPeople: "Agregar personas",
+      addPeople: "Administrar personas",
       reschedule: "Reprogramar",
       cancel: "Cancelar evento",
       uncancel: "Deshacer la cancelación",

@@ -65,7 +65,7 @@ describe("entryActionItems", () => {
       expect(entryActionItems(kind, { canEdit: true, canPrepare: true })).not.toContain("prepare");
   });
 
-  it("gives notes and events Add people after Edit and before Prepare, and other kinds none", () => {
+  it("gives notes and events Manage people after Edit and before Prepare, and other kinds none", () => {
     expect(
       entryActionItems("event", { canEdit: true, canEditSeries: true, canAddPeople: true, canPrepare: true }),
     ).toEqual(["editSeries", "addPeople", "prepare", "delete"]);

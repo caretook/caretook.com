@@ -254,8 +254,9 @@ export const TimelineEntryRow = memo(function TimelineEntryRow({
 
 /**
  * An entry's time, beside its first line: "All day" or the time, a series
- * visit's repeat mark after it, and `elsewhere` (rows not grouped by day)
- * the day over it.
+ * visit's repeat mark just before it (so the times line up down the right
+ * edge, repeating or not), and `elsewhere` (rows not grouped by day) the day
+ * over it.
  */
 function EntryTime({ entry, elsewhere }: { entry: TimelineEntry; elsewhere?: boolean }) {
   const t = useText(entries);
@@ -263,7 +264,8 @@ function EntryTime({ entry, elsewhere }: { entry: TimelineEntry; elsewhere?: boo
   const words = useWords();
   const since = entrySince(entry);
   return (
-    <>
+    <span className="flex items-center gap-1" data-entry-time="">
+      <RepeatMark seriesId={entry.seriesId} className="text-muted" />
       <time
         dateTime={entry.occurredAt}
         className="text-muted text-right text-sm whitespace-nowrap tabular-nums"
@@ -287,8 +289,7 @@ function EntryTime({ entry, elsewhere }: { entry: TimelineEntry; elsewhere?: boo
           </>
         )}
       </time>
-      <RepeatMark seriesId={entry.seriesId} className="text-muted" />
-    </>
+    </span>
   );
 }
 

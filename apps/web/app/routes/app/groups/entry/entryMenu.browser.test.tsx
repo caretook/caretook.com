@@ -20,7 +20,7 @@ const NOTE = fx.note({ text: "Slept through", occurredAt: hoursAgo(3) });
 const open = (id: string, role: GroupRole = "caretaker") =>
   renderWithDevice({ route: PROVIDER_ROUTES, url: entryUrl(id), role, fixtures: [directory(), VISIT, NOTE] });
 
-/** What the page's own buttons would say to do what the menu's Add people or Prepare does. */
+/** What the page's own buttons would say to do what the menu's Manage people or Prepare does. */
 const INLINE: readonly string[] = [menu.addPeople, menu.prepare, entryMembers.text.sheet.list.title];
 /** The page's buttons that do so beside its ⋯ menu. */
 const inline = () =>
@@ -43,7 +43,7 @@ const choose = async (name: string) => {
 };
 
 describe("the entry page's ⋯ menu", () => {
-  test("an upcoming event: no inline Prepare or Add people; the ⋯ has both, and each opens its sheet", async () => {
+  test("an upcoming event: no inline Prepare or Manage people; the ⋯ has both, and each opens its sheet", async () => {
     const device = await open(VISIT.id);
     await addLink();
     await device.settle();
@@ -63,7 +63,7 @@ describe("the entry page's ⋯ menu", () => {
     expect(await device.queued()).toEqual([]);
   });
 
-  test("a note: Add people, and no Prepare", async () => {
+  test("a note: Manage people, and no Prepare", async () => {
     const device = await open(NOTE.id);
     await addLink();
     await device.settle();

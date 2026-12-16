@@ -8,3 +8,4 @@ apps/web/app/components/ui/Toast.browser.test.tsx	the room a toast takes at the 
 apps/web/app/lib/documents/uploadOutbox.browser.test.tsx	the outbox a database closed as a drain reads whether its confirmed row arrived: nothing said, the file kept, the next sign-in's drain runs (B-2167)	B-2334
 apps/web/app/lib/documents/uploadOutbox.browser.test.tsx	the outbox a read failing while the database is open still warns	B-2335
 packages/notifications/src/reminders.int.test.ts	a queued reminder after its member's access or consent ends sends nothing claimed in the same sweep once it's revoked mid-sweep	B-2366
+apps/web/app/routes/app/groups/planner/plannerTags.browser.test.tsx	?tag= on the Planner the sheet offers a tag on an upcoming event or a dated todo, of the kind shown; not one only on an event that has ended or an undated todo; with one on, the others stay	B-2400

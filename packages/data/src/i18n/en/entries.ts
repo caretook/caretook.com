@@ -4,7 +4,7 @@ import { defineNamespace } from "../namespace";
 export const entries = defineNamespace("entries", {
   menu: {
     edit: "Edit",
-    addPeople: "Add people",
+    addPeople: "Manage people",
     reschedule: "Reschedule",
     cancel: "Cancel event",
     uncancel: "Undo cancel",

@@ -14,8 +14,8 @@ import { mayAddSubtask, TodoQuickAdd } from "./TodoQuickAdd";
 import { TodoRepeatMark } from "./TodoRepeatMark";
 import { TodoTick } from "./TodoTick";
 import { TodoPartOf, TodoProgressMark } from "./TodoTreeMarks";
-import { guideIndent, STEP_LINE, stepElbow, stepsBelow } from "./todoGuides";
-import { afterMenuCloses, Highlight, ViaTag } from "~/components/ui";
+import { GREYED_TICK, GUIDE_INDENT, guideIndent, STEP_LINE, stepElbow, stepsBelow } from "./todoGuides";
+import { Highlight, ViaTag } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
 import { useWords } from "~/lib/i18n/useWords";
@@ -43,12 +43,12 @@ import {
  * on open subtasks); a listed subtask "Part of <parent>".
  * The `context` look is an ancestor shown only to place a
  * branch: dimmed, no tick, still a link to its page. A tree (`TodoTree`)
- * passes a `list` row `subtaskAncestors` (its ⋯'s Add subtask opens the
- * quick add's field under the title, focus in it; Escape closes it and
- * focus goes back to the ⋯), an `easy` row `addSubtask` (its inline quick
- * add: its button right-aligned at the end of the title's line, the title
- * wrapping before it; B-980), and `children`
- * (the nested list, below the row and not dimmed with it). The `easy` look
+ * passes a `list` row `subtaskAncestors` (its ⋯'s Add step opens the
+ * quick add as a new step at the end of its steps, focus in it; Escape closes
+ * it and focus goes back to the ⋯; B-2385), an `easy` row `addSubtask` (its
+ * inline quick add: its button right-aligned at the end of the title's line,
+ * the title wrapping before it; B-980), and `children` (its steps' `<li>`s,
+ * which the row lists below itself at `stepsLevel`, not dimmed with it). The `easy` look
  * is easy mode's (the big tick and large text). With no `onTick` (easy mode's
  * Upcoming) no row has a tick. Search's rows (`list`, no tick) pass `search`
  * (the title's matches marked) and a `footer` (its notes snippet, under the
@@ -96,6 +96,7 @@ export function TodoRow({
   step,
   easyContext = false,
   children,
+  stepsLevel,
   ...data
 }: {
   todo: LocalTodo;
@@ -137,6 +138,8 @@ export function TodoRow({
   easyContext?: boolean;
   /** What goes under the row in its list item: a tree's next level. */
   children?: ReactNode;
+  /** Its steps' depth (`data-todo-level`). */
+  stepsLevel?: number;
 } & DataHooks) {
   const group = useGroup();
   const words = useWords();
@@ -145,13 +148,8 @@ export function TodoRow({
   const [addingSubtask, setAddingSubtask] = useState(false);
   const rowRef = useRef<HTMLDivElement>(null);
   const mayAdd = !!subtaskAncestors && !context && mayAddSubtask(group.role, subtaskAncestors, todo);
-  // Asked again while open: back to its field once the menu has closed.
-  const addSubtaskHere = () =>
-    addingSubtask
-      ? void afterMenuCloses(() =>
-          rowRef.current?.querySelector<HTMLElement>("[data-subtask-add] input")?.focus(),
-        )
-      : setAddingSubtask(true);
+  // Its ⋯'s Add step is disabled while the field is open (`TodoMenu`'s `addingSubtask`).
+  const addSubtaskHere = () => setAddingSubtask(true);
   const mayTick =
     !!onTick && !context && canCompleteTodo({ role: group.role, userId: group.userId, todo: todo });
   const state = todoState(todo, now, timeZone);
@@ -216,8 +214,7 @@ export function TodoRow({
   const placeTick = context && onTick && (
     <input
       type="checkbox"
-      // The box at full strength (a disabled box fades to 20%), in the guide line's colour (`todoGuides`).
-      className={`checkbox border-base-300 shrink-0 disabled:opacity-100 ${easy ? "checkbox-xl" : ""}`}
+      className={`${GREYED_TICK} ${easy ? "checkbox-xl" : ""}`}
       checked={!!todo.doneAt}
       disabled
       readOnly
@@ -228,9 +225,34 @@ export function TodoRow({
   );
   // The tree's guide lines (`todoGuides`): on to the next step, the curve in
   // to this one's tick, and down from under it to its own steps.
+  const indent = guideIndent(easy ? "easy" : look, !!onTick);
+  // Add step's field, as the last of its steps (B-2385).
+  const newStep = mayAdd && addingSubtask && (
+    <li className={STEP_LINE[indent]} data-todo-new-step="">
+      <div className={`py-2.5 ${stepElbow(indent, false)}`}>
+        <TodoQuickAdd
+          parent={todo}
+          ancestors={subtaskAncestors}
+          form="compact"
+          open
+          onClose={() => {
+            setAddingSubtask(false);
+            rowRef.current?.querySelector<HTMLElement>("[data-todo-menu]")?.focus();
+          }}
+        />
+      </div>
+    </li>
+  );
+  const steps = (children || newStep) && (
+    // To the row's text, the guide line at its tick's centre (`todoGuides`).
+    <ul className={GUIDE_INDENT[indent]} data-todo-level={stepsLevel}>
+      {children}
+      {newStep}
+    </ul>
+  );
   const guide = {
     li: step ? STEP_LINE[step] : undefined,
-    row: `${step ? stepElbow(step, easy) : ""} ${children ? stepsBelow(guideIndent(easy ? "easy" : look, !!onTick)) : ""}`,
+    row: `${step ? stepElbow(step, easy) : ""} ${steps ? stepsBelow(indent) : ""}`,
   };
 
   if (easy) {
@@ -268,7 +290,7 @@ export function TodoRow({
             <TodoPartOf groupId={group.id} parent={parent} className="text-muted block text-base" />
           </div>
         </div>
-        {children}
+        {steps}
       </li>
     );
   }
@@ -307,19 +329,6 @@ export function TodoRow({
                 {titleText}
               </Link>,
             )}
-            {mayAdd && addingSubtask && (
-              <TodoQuickAdd
-                parent={todo}
-                ancestors={subtaskAncestors}
-                form="compact"
-                open
-                onClose={() => {
-                  setAddingSubtask(false);
-                  rowRef.current?.querySelector<HTMLElement>("[data-todo-menu]")?.focus();
-                }}
-                className="mt-1"
-              />
-            )}
             <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
               {line && (
                 <span className={state === "overdue" ? "text-error-ink" : "text-muted"} data-todo-due>
@@ -343,7 +352,11 @@ export function TodoRow({
               className="col-start-3 row-start-1 -my-1 -me-2 flex shrink-0 flex-col items-end"
               data-todo-actions=""
             >
-              <TodoMenu todo={todo} onAddSubtask={mayAdd ? addSubtaskHere : undefined} />
+              <TodoMenu
+                todo={todo}
+                onAddSubtask={mayAdd ? addSubtaskHere : undefined}
+                addingSubtask={addingSubtask}
+              />
             </div>
           )}
           {/* The row's bottom right, under the ⋯: who has it, beside the text. */}
@@ -352,7 +365,7 @@ export function TodoRow({
         {/* The claim, or "Unassigned", on a line of its own under the row. */}
         {!lone && !step && <RowEnd className="mt-1 -me-2 ps-9">{withClaim(badge)}</RowEnd>}
       </div>
-      {children}
+      {steps}
     </li>
   );
 }

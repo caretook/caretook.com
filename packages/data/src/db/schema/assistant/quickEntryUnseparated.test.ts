@@ -292,7 +292,7 @@ describe("a rated symptom after another log split", () => {
     ["gave metformin knee pain 4", ["dose", "gave metformin"], ["Knee pain", 4, "knee pain 4"]],
     ["bp 130/85 pain level 6", ["vital", "bp 130/85"], ["Pain", 6, "pain level 6"]],
     ["bp 130/85 pain 4 nausea 3", ["vital", "bp 130/85"], ["Pain", 4, "pain 4"], ["Nausea", 3, "nausea 3"]],
-    ["bp 130/85 short of breath 4", ["vital", "bp 130/85"], ["Short of breath", 4, "short of breath 4"]],
+    ["bp 130/85 short of breath 4", ["vital", "bp 130/85"], ["Shortness of breath", 4, "short of breath 4"]],
   ])("%s", (line, ...expected) => {
     expect(shape(line)).toEqual(expected);
   });

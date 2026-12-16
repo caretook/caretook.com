@@ -26,6 +26,13 @@ export const GUIDE_INDENT: Record<GuideIndent, string> = {
 export const guideIndent = (look: string, ticks: boolean): GuideIndent =>
   look === "easy" ? (ticks ? "easyTick" : "easyPlain") : "list";
 
+/**
+ * A greyed tick: a box that can't be ticked here, at full strength (a disabled
+ * box fades to 20%) in the guide line's colour. A context row's (it only places
+ * its branch) and Add step's new step (B-2385).
+ */
+export const GREYED_TICK = "checkbox border-base-300 shrink-0 disabled:opacity-100";
+
 const LINE = "after:border-base-300 after:pointer-events-none after:absolute after:border-s";
 
 /** A step's `<li>`: the line on down past it to the next step. */
