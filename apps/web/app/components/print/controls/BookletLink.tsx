@@ -5,12 +5,11 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { useText } from "~/lib/i18n/useText";
 
 /**
- * The link to the care booklet, named "Print care booklet". `short` shows
- * only "Print", where no other Print is beside it (the profile's header).
- * Every role that reaches a page with it can open the booklet: the easy roles
- * are kept from both (`lib/assistant/easyModeLock.ts`).
+ * The link to the care booklet, named "Print care booklet" (the print
+ * pages' row). Every role that reaches a page with it can open the booklet:
+ * the easy roles are kept from both (`lib/assistant/easyModeLock.ts`).
  */
-export function BookletLink({ groupId, short = false }: { groupId: string; short?: boolean }) {
+export function BookletLink({ groupId }: { groupId: string }) {
   const t = useText(medicationPrint);
   return (
     <Button
@@ -21,7 +20,7 @@ export function BookletLink({ groupId, short = false }: { groupId: string; short
       aria-label={t("controls.booklet")}
       data-print-link=""
     >
-      {short ? t("controls.print") : t("controls.booklet")}
+      {t("controls.booklet")}
     </Button>
   );
 }

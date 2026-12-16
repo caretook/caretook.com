@@ -1,6 +1,6 @@
 # Todos
 
-**Not entries:** completing one writes none.
+**Not entries:** completing writes none.
 
 ## The table and its rules
 
@@ -32,33 +32,33 @@
 ## Subtasks
 
 - ✅ **A subtask is a todo with `parent_id`** (`0047_todo_subtasks`, indexed), set on create and upsert only.
-- **Tree rules** (`todoTree.ts`, both sides): `MAX_TODO_DEPTH` 3, `depthOf`, `canHaveSubtask`, `rollupOf`, `subtaskProgress`, `inheritedDue`, `clampDue`, `upcomingListsSubtask` (connectors), `siblingOrder`. Trees: `todoTreeView.ts` (`todoTrees`, `todoDayTrees`).
-- **Due:** a new subtask takes its parent's; never after the direct parent's day. The server clamps a writer's edit (a parent's new day clamps open descendants); the device refuses a moved day (`todos:dueAfterParent`).
+- **Tree rules** (`todoTree.ts`, both sides): `MAX_TODO_DEPTH` 3, `depthOf`, `canHaveSubtask`, `rollupOf`, `subtaskProgress`, `inheritedDue`, `clampDue`, `upcomingListsSubtask` (connectors), `siblingOrder`. **Step order** (`0087_todo_position`): unplaced by date, then `position`; new steps last; `todoService.move`/`place`, device `moveTodo`. Trees: `todoTreeView.ts` (`todoTrees`, `todoDayTrees`).
+- **Due:** a new subtask takes its parent's, never after it. The server clamps a writer's edit (and open descendants); the device refuses (`todos:dueAfterParent`).
 - **Service:** a bad parent (missing, deleted, other group, repeating, too deep) is `todoService:badParent`; a rule on a subtask or a parent is `todoService:repeatWithSubtasks`. `parentId` is in `completionOnly`'s fields.
 - **Rollup** (`todoService.rollUp(tx, parentId)`): only reopens (B-1050; old done ones stay), after a child's create, reopen or remove, to the top. `complete` with an open subtask: `todoService:openSubtasks`. `remove` cascades to live descendants, rolls up, returns `{ ids }`.
 - **Device:** `parentId` in the device schema; `createTodo` checks `canHaveSubtask`, `updateTodo` refuses a new repeat or late day; `removeTodo` takes live descendants along. `subtasksQuery`, `subtaskProgressQuery(groupId)`, `progressByParent`. `planRollup`: the reopen chain in the change's transaction, flagged `ROLLUP_METADATA`, to `rollUpUploaded` (server rows decide). `parentReady`: an open parent, all subtasks done, `canCompleteTodo` allows.
-- ✅ **The page:** `TodoSubtasks`: "n of m done" (children), the descendants' `TodoTree` (`todoDescendantsQuery`, `rootId`), `TodoQuickAdd` (full); "Part of" links up.
+- ✅ **The page:** `TodoSubtasks`: "n of m done" (children), the descendants' `TodoTree` (`todoDescendantsQuery`, `rootId`), full `TodoQuickAdd`; "Part of" up.
 - ✅ **The parent's tick** ticks open descendants too (deepest first, one transaction, Undo) if `canCompleteTodo` allows each; else `waitsOnSubtasks` disables it, "n of m" (rows' `openAssignees`; writers never wait). Last subtask's toast: Mark done. No Repeat on a tree.
-- ✅ **Lists:** the Todos page sections trees (`todoTreesQuery`); Done trees (`doneTreePage`: newest first, paged; a done subtask of an open parent stays); Filter's `?status=done`: Done alone. Planner, easy: day trees ([appointments](appointments.md)). **Subtasks on their own** (`todoView.ts`, `?subtasks=own`; Todos and Upcoming's Filter; easy roles keep trees): `splitTrees` (one row each, by own due), "Part of" via `parentOf`, quick-add depth: `ancestorChain`.
+- ✅ **Lists:** the Todos page sections trees (`todoTreesQuery`); Done trees (`doneTreePage`, newest first, paged); `?status=done`: Done alone (a new todo's return drops it). Planner, easy: day trees ([appointments](appointments.md)). **Subtasks on their own** (`todoView.ts`, `?subtasks=own`; Todos and Upcoming's Filter; easy roles keep trees): `splitTrees` (one row each, by own due), "Part of" via `parentOf`, quick-add depth: `ancestorChain`.
 
 ## On the device (`lib/todos/todos.sync.ts`)
 
 - An unflagged done PATCH maps to `complete` or `reopen`.
-- `dueTodosQuery`, `dueTodosThrough`: the Today card; `linkedTodosQuery`, `linkOf`, `TodoLink`: provider and medication links.
+- `dueTodosQuery`, `dueTodosThrough` (Today), `linkedTodosQuery`, `linkOf`, `TodoLink`.
 - Undo: [app-shell](app-shell.md).
 
 ## Screens
 
 - **The Todos tab** (`routes/app/groups/todos/`, the Planner's): no Add. Filters: Assigned to (`?who=`), Tag, Subtasks; Overdue, Today, by day, No date; Done, 20 trees a page.
-- **Sheets:** `todos/new` (`appUrls.newTodo`), `todos/:todoId/edit` (`TodoForm`; `TodoLinkFields`: `LinkToBox`, chips; posts `providerId`, `medicationId`, `entryIds`; edit: `addEntryIds`/`removeEntryIds`, the assignee if changed). Close to their opener (`TODO_SHEET_STATE`; Planner Add: `PLANNER_TODO_STATE`). `todos/new` prefills from `TODO_PREFILL_PARAMS` or quick entry's state.
-- **One row, one menu:** `TodoRow` (Todos and Upcoming: its `list` look, plain chips) with writers' `TodoMenu` ⋯ (Add step: `TodoQuickAdd` last; Edit, Manage tags, Reopen once done, Delete; the page's lacks Add subtask). Assignee: `TodoAssignee` (24px). **Trees:** `todoGuides.ts` lines; a step's claim under its text; context ticks greyed.
+- **Sheets:** `todos/new`, `todos/:todoId/edit` (`TodoForm`; `TodoLinkFields`: `LinkToBox`, chips; posts `providerId`, `medicationId`, `entryIds`; edit: `addEntryIds`/`removeEntryIds`, the assignee if changed). Close to their opener (`TODO_SHEET_STATE`; Planner Add: `PLANNER_TODO_STATE`). `todos/new` prefills from `TODO_PREFILL_PARAMS` or quick entry's state.
+- **One row, one menu:** `TodoRow` (Todos and Upcoming: its `list` look, plain chips) with writers' `TodoMenu` ⋯ (Add step: `TodoQuickAdd` last; Edit, Manage tags, a step's Move up/down, Reopen once done, Delete; the page's lacks Add subtask). Assignee: `TodoAssignee` (24px). **Trees:** `todoGuides.ts` lines; a step's claim under its text; context ticks greyed.
 - **The todo page** (`routes/app/groups/todo/`), banded: `TodoHeader` (writers' `TodoMenu`), Details, Linked to (shared displays; writers' `LinkToBox`, Remove; deleted: `RemovedLinkRow`), Status (`TodoCompletion`), Notes (`useTodoNotes`, live); missing, deleted: 404.
-- **Claim** (`TodoClaim`) where a row ticks and on the page: "I'll take it", my chip with ×, else children. `useClaimMoves`: focus, Undo; filtered out: `focusNearTodo`/`focusNearRow`; refusals toast.
+- **Claim** (`TodoClaim`) where a row ticks and on the page: "I'll take it", my chip with ×. `useClaimMoves`: focus, Undo; filtered out: `focusNearTodo`/`focusNearRow`; refusals toast.
 - **The tick** (`TodoTick`, `useTodoTick`, `TickBox`): the logo draws in, then a done top's steps; open lists hold, then fold (`useTickHold`); a reopen leaves its toast. **Easy roles:** the Planner (read-only), a todo's page (no edit or delete); tick their own, claim open ones.
-- **Link to box** (`LinkToBox`; `linkSearch.sync.ts`, pure `linkOptions.ts`): the device search index, `compareHits` order, linked ones out; type chips, a type word (`linkTypeWord`). Empty or a type word: `linkSuggestions`. `LinkedTodos` (provider, medication): open ones; writers' `TodoQuickAdd`.
-- **An entry's Todos** (`entry/EntryTodos.tsx`): open, done (newest 20); writers' add, link, Remove.
+- **Link to box** (`LinkToBox`; `linkSearch.sync.ts`, pure `linkOptions.ts`): the device search index, `compareHits` order, linked ones out; type chips, a type word (`linkTypeWord`). Empty or a type word: `linkSuggestions`. `LinkedTodos` (provider, medication), an entry's Todos: `TodoTree` (`useLinkedTodos`); a step of an unlinked parent is a top row, "Part of".
+- **An entry's Todos**: open, done trees (newest 20); add, link, Remove (linked rows).
 
 ## Seeds and checks
 
-- **Seeds** (`seeds/todos.ts`): every state, a linked one, a weekly one, one with subtasks; viewer@'s "Pick up groceries".
-- **Tests:** unit, integration, component; `roundtrip` (`todo`, `timeline_entry_todo`): viewer@ ticks offline and a weekly one.
+- **Seeds** (`seeds/todos.ts`): every state, linked, weekly, subtasks; viewer@'s "Pick up groceries".
+- **Tests:** unit, integration, component; `roundtrip`: viewer@ ticks offline, a weekly one.

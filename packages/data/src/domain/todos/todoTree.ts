@@ -96,15 +96,23 @@ export type SiblingFields = {
   dueOn: string | null;
   dueTime: string | null;
   createdAt: string;
+  /** A step's set place (`movedPositions`, `nextPosition`); null keeps the date order. */
+  position?: number | null;
 };
 
 /**
- * Two siblings' order (a `sort` comparator): dated before undated; dated by
- * day, and on one day timed ones by time before day-only ones; then by when
- * they were made, then the id. In SQL: `SIBLING_ORDER_SQL`. Done or open
- * doesn't move a sibling.
+ * Two siblings' order (a `sort` comparator). A step's set position comes
+ * first: unplaced ones (null: top-level todos, and steps from before steps
+ * were ordered) before placed ones, placed ones by position. Then, for the
+ * unplaced and any tie: dated before undated; dated by day, and on one day
+ * timed ones by time before day-only ones; then by when they were made, then
+ * the id. In SQL: `SIBLING_ORDER_SQL`. Done or open doesn't move a sibling.
  */
 export const compareSiblings = (a: SiblingFields, b: SiblingFields) => {
+  const pa = a.position ?? null;
+  const pb = b.position ?? null;
+  if ((pa === null) !== (pb === null)) return pa === null ? -1 : 1;
+  if (pa !== null && pb !== null && pa !== pb) return pa < pb ? -1 : 1;
   if (!a.dueOn !== !b.dueOn) return a.dueOn ? -1 : 1;
   if (a.dueOn && b.dueOn && a.dueOn !== b.dueOn) return a.dueOn < b.dueOn ? -1 : 1;
   if (!a.dueTime !== !b.dueTime) return a.dueTime ? -1 : 1;
@@ -114,11 +122,39 @@ export const compareSiblings = (a: SiblingFields, b: SiblingFields) => {
 };
 
 /** `compareSiblings` as an `ORDER BY` list, for the device's tree queries. */
-export const SIBLING_ORDER_SQL = "due_on IS NULL, due_on, due_time IS NULL, due_time, created_at, id";
+export const SIBLING_ORDER_SQL =
+  "position IS NOT NULL, position, due_on IS NULL, due_on, due_time IS NULL, due_time, created_at, id";
 
 /** A todo's subtasks (or any siblings) in tree order (`compareSiblings`), as a new array. */
 export const siblingOrder = <T extends SiblingFields>(siblings: readonly T[]): T[] =>
   [...siblings].sort(compareSiblings);
+
+/** The position a new step takes: after every sibling's (`siblings`: their positions, unplaced ones null). */
+export const nextPosition = (siblings: readonly (number | null | undefined)[]) =>
+  Math.max(0, ...siblings.filter((p): p is number => typeof p === "number")) + 1;
+
+/** Which way a step moves among its siblings. */
+export type StepMove = "up" | "down";
+
+/**
+ * The writes that move step `id` one place `direction` among its live
+ * `siblings` (itself included): it swaps with its neighbor there, and every
+ * sibling is numbered 1, 2, … in the new order, so unplaced ones take their
+ * place where they show. Only the siblings whose position changes are
+ * returned; none when it's first (up) or last (down), or not among them.
+ */
+export const movedPositions = <T extends SiblingFields>(
+  siblings: readonly T[],
+  id: string,
+  direction: StepMove,
+): { id: string; position: number }[] => {
+  const order = siblingOrder(siblings);
+  const at = order.findIndex((s) => s.id === id);
+  const to = direction === "up" ? at - 1 : at + 1;
+  if (at < 0 || to < 0 || to >= order.length) return [];
+  [order[at], order[to]] = [order[to]!, order[at]!];
+  return order.flatMap((s, i) => ((s.position ?? null) === i + 1 ? [] : [{ id: s.id, position: i + 1 }]));
+};
 
 /**
  * Whether the connectors' `upcoming` lists a subtask (text

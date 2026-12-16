@@ -11,7 +11,15 @@ import { guideIndent } from "./todoGuides";
 
 type RowProps = Omit<
   Parameters<typeof TodoRow>[0],
-  "todo" | "look" | "addSubtask" | "subtaskAncestors" | "planner" | "children" | "stepsLevel" | "tickDelayMs"
+  | "todo"
+  | "look"
+  | "addSubtask"
+  | "subtaskAncestors"
+  | "planner"
+  | "children"
+  | "stepsLevel"
+  | "tickDelayMs"
+  | "place"
 >;
 
 /** The run down a ticked parent's steps: each step's tick this much after the one above, all of them within `RUN_MS`. */
@@ -36,7 +44,13 @@ const RUN_MS = 700;
  * `MAX_TODO_DEPTH` offers none there either. A ticked parent's steps tick
  * one after another down the tree (`tickDelayMs`, B-2427). With `ticksLeave`
  * (a list of open todos) a done top row is on its way out: `data-ticked-out`,
- * which folds while its list is `data-todos-leaving` (`useTickHold`).
+ * which folds while its list is `data-todos-leaving` (`useTickHold`). A
+ * linked list (a provider's, medication's or entry's Todos) passes `link`,
+ * so a step added in it is linked there too, and may pass `action` (a row's
+ * own control, before its ⋯). A step listed under its parent here (a level
+ * below, or the top of a `rootId` tree) has Move up and Move down in its ⋯
+ * among the siblings shown (`place`); a top row standing alone (a linked
+ * step, a split list's) has none, its siblings not being there.
  */
 export function TodoTree({
   trees,
@@ -46,6 +60,7 @@ export function TodoTree({
   className = "",
   planner = false,
   ticksLeave = false,
+  label,
   ...row
 }: {
   trees: readonly TodoTreeNode<LocalTodo>[];
@@ -59,6 +74,8 @@ export function TodoTree({
   planner?: boolean;
   /** A list of open todos: a done top row folds away (`data-ticked-out`). */
   ticksLeave?: boolean;
+  /** The top level's accessible name ("Open todos"). */
+  label?: string;
 } & RowProps) {
   const delays = tickDelays(trees);
   const level = (
@@ -67,7 +84,7 @@ export function TodoTree({
     top: boolean,
     under?: GuideIndent,
   ) =>
-    nodes.map((node) => {
+    nodes.map((node, index) => {
       const nodeLook = node.context ? "context" : look;
       // A context row in an easy tree is easy-sized (`easyContext`): its steps' indent is easy mode's.
       const indent = guideIndent(node.context ? look : nodeLook, !!row.onTick);
@@ -78,6 +95,7 @@ export function TodoTree({
           : above;
       const adds = adding && !node.context;
       const delay = delays.get(node.todo.id);
+      const underParent = !!node.todo.parentId && (!top || ancestors.length > 0);
       return (
         <TodoRow
           key={node.todo.id}
@@ -86,7 +104,14 @@ export function TodoTree({
           subtaskAncestors={adds && nodeLook === "list" ? chain : undefined}
           addSubtask={
             adds && nodeLook !== "list" ? (
-              <TodoQuickAdd parent={node.todo} ancestors={chain} form="compact" inline className="mt-1" />
+              <TodoQuickAdd
+                parent={node.todo}
+                ancestors={chain}
+                link={row.link}
+                form="compact"
+                inline
+                className="mt-1"
+              />
             ) : undefined
           }
           planner={planner && top && !node.context}
@@ -94,6 +119,7 @@ export function TodoTree({
           easyContext={look === "easy"}
           stepsLevel={above.length + 2}
           tickDelayMs={delay}
+          place={underParent ? { index, count: nodes.length } : undefined}
           data-ticked-out={ticksLeave && top && node.todo.doneAt ? "" : undefined}
           {...row}
         >
@@ -104,7 +130,7 @@ export function TodoTree({
     });
 
   return (
-    <ul className={className} data-todo-tree="" data-todo-level={ancestors.length + 1}>
+    <ul className={className} aria-label={label} data-todo-tree="" data-todo-level={ancestors.length + 1}>
       {level(trees, ancestors, true)}
     </ul>
   );

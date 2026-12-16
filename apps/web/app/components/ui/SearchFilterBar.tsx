@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { ListFilterSheet } from "./SheetFilterBar";
 
 import { Search } from "lucide-react";
@@ -26,6 +27,8 @@ type SearchBarProps = {
   withQuery: (search: string, q: string) => string;
   /** Classes for the outer element. */
   className?: string;
+  /** A control at the row's right end, after Filter (a list's View options: a `CIRCLE` menu). */
+  trailing?: ReactNode;
 };
 
 export type SearchFilterBarProps = SearchBarProps & {
@@ -36,8 +39,8 @@ export type SearchFilterBarProps = SearchBarProps & {
 /**
  * Every list page's search and filter bar (the timeline keeps its own): a
  * search box (its placeholder naming what it searches, "Type to search
- * medications") filling a row with the Filter button at its
- * end, and the chips of the filters on beneath. What's typed filters the list
+ * medications") filling a row, then the Filter button, then any `trailing`
+ * control (as the timeline's row), and the chips of the filters on beneath. What's typed filters the list
  * at once (`onChange`) and is written to `?q=` (replacing the entry, so Back
  * leaves the list), so a reload keeps it. The Filter button opens the shared
  * filter sheet (`SheetFilterBar`), its every change (an Undo's too) made over
@@ -52,6 +55,7 @@ export function SearchFilterBar({
   withQuery,
   sheet,
   className = "",
+  trailing,
 }: SearchFilterBarProps) {
   const location = useLocation();
   const navigate = useNavigate();
@@ -101,5 +105,5 @@ export function SearchFilterBar({
   );
   const go = (change: (search: string) => string) =>
     void navigate({ search: change(withQuery(latestSearch(), text.current)) }, NAVIGATION);
-  return <SheetFilterBar form={form} sheet={sheet} go={go} className={className} />;
+  return <SheetFilterBar form={form} sheet={sheet} go={go} className={className} trailing={trailing} />;
 }
