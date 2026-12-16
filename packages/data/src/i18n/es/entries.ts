@@ -42,6 +42,7 @@ export default {
       medicationChange: "Mostrar solo cambios de medicamentos",
       conditionChange: "Mostrar solo cambios de afecciones",
       nutrition: "Mostrar solo nutrición",
+      labResults: "Mostrar solo resultados de laboratorio",
       author: "Mostrar solo los registros de {{name}}",
     },
     showingOnly: {
@@ -53,6 +54,7 @@ export default {
       medicationChange: "Solo cambios de medicamentos",
       conditionChange: "Solo cambios de afecciones",
       nutrition: "Solo nutrición",
+      labResults: "Solo resultados de laboratorio",
       author: "Solo los registros de {{name}}",
     },
     deleted: {
@@ -64,6 +66,7 @@ export default {
       medicationChange: "Cambio de medicamento eliminado",
       conditionChange: "Cambio de afección eliminado",
       nutrition: "Registro de nutrición eliminado",
+      labResults: "Resultados de laboratorio eliminados",
       other: "Registro eliminado",
     },
     copyLink: {

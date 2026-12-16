@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { canHaveFiles, canLogEntry } from "../../../domain";
+import { canHaveNoteDocument } from "../live-notes/noteDocument";
+import { canLinkProviders } from "../providers/entryProvider";
 import { TIMELINE_LIMITS, timelineEntryContentZSchema } from "./timelineEntry";
 
 const base = { occurredAt: "2026-11-17T12:00:00.000Z", timeZone: "America/Los_Angeles" };
@@ -31,6 +34,45 @@ describe("event content", () => {
   it("rejects a body, even an empty one: its text is its live document", () => {
     expect(paths({ ...base, kind: "event", title: "Visit", body: "Dr. Lee" })).toEqual(["body"]);
     expect(paths({ ...base, kind: "event", title: "Visit", body: "" })).toEqual(["body"]);
+  });
+});
+
+describe("lab results content", () => {
+  const labResults = { ...base, kind: "labResults" };
+  // Midnight Nov 17 in Los Angeles.
+  const midnight = "2026-11-17T08:00:00.000Z";
+  const later = "2026-11-17T13:00:00.000Z";
+  const otherId = "2f8a4c1e-0000-4000-8000-000000000001";
+
+  it("needs no title, and has a time or is all day from the start of its day", () => {
+    expect(paths(labResults)).toEqual([]);
+    expect(paths({ ...labResults, title: "Yearly blood test", body: null, details: null })).toEqual([]);
+    expect(paths({ ...labResults, occurredAt: midnight, allDay: true })).toEqual([]);
+    expect(paths({ ...labResults, allDay: true })).toEqual(["occurredAt"]);
+  });
+
+  it("refuses a body, details, and what only an event or a series has", () => {
+    const refused = {
+      body: "Iron is low",
+      details: { name: "Iron" },
+      endsAt: later,
+      place: "Example Lab",
+      cancelledAt: later,
+      cancelReason: "Lab closed",
+      rescheduledTo: otherId,
+      seriesId: otherId,
+      seriesDay: "2026-11-17",
+      seriesDetached: true,
+    };
+    for (const [field, value] of Object.entries(refused))
+      expect(paths({ ...labResults, [field]: value }), field).toContain(field);
+  });
+
+  it("has a live document, files and providers, and an Easy helper may log it", () => {
+    expect(canHaveNoteDocument("labResults")).toBe(true);
+    expect(canHaveFiles("labResults")).toBe(true);
+    expect(canLinkProviders("labResults")).toBe(true);
+    expect(canLogEntry("easy_helper", "labResults")).toBe(true);
   });
 });
 

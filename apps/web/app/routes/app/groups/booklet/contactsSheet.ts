@@ -10,8 +10,8 @@ import { parsePhones } from "~/lib/profiles/phones";
 // The care team contacts page's view model: who to call, in the order the
 // page prints it. Call first (the group's emergency order, its primary
 // contact marked), the care team (every member with their relationship and
-// the phones they share), the providers to call (current clinicians and
-// practices; an after-hours number listed again under its own heading) and
+// the phones they share), the providers to call (current clinicians,
+// practices and labs; an after-hours number listed again under its own heading) and
 // the pharmacies. A section with nothing in it is left out. Pure: the page
 // renders it from the device's copy.
 
@@ -117,7 +117,7 @@ export const contactsSheet = (
     .sort((a, b) => a.name.localeCompare(b.name, words.locale) || a.userId.localeCompare(b.userId));
   if (team.length) sections.push({ id: "careTeam", title: t("contacts.sections.careTeam"), members: team });
 
-  const clinicians = toCall(providers, ["clinician", "practice"]).map((p) => ({
+  const clinicians = toCall(providers, ["clinician", "practice", "lab"]).map((p) => ({
     id: p.id,
     name: p.name,
     specialty: blank(p.specialty),

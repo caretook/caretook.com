@@ -197,6 +197,7 @@ export const errors = defineNamespace("errors", {
       hasConditions: "Remove the conditions on file before recording No known conditions",
       invalidNoKnown: "No known conditions needs a time, or none to clear it",
       badProvider: "Choose a provider in this care group",
+      labProvider: "A lab can't diagnose or manage a condition",
       providerNotFound: "That provider is gone. It may have been deleted.",
       managerNotInGroup: "A condition and the providers who manage it must be in one care group",
     },

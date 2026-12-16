@@ -265,6 +265,7 @@ export const DEMO_COPY_REGISTRY: Readonly<Record<string, CopyRule>> = {
   ),
   care_recipient_details: copy(),
   care_recipient_home: copy(),
+  care_recipient_home_address: copy(),
   condition_manager: {
     how: "derive",
     dates: moved(),

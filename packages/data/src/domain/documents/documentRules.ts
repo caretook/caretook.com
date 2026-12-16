@@ -21,7 +21,12 @@ export const ENTRY_FILE_KIND = "entry";
  * The timeline entries files go on. Apart from the kinds with live text
  * (`NOTE_DOCUMENT_KINDS`): a symptom takes files but has no live document.
  */
-export const ENTRY_FILE_KINDS = ["note", "event", "symptom"] as const satisfies readonly TimelineEntryKind[];
+export const ENTRY_FILE_KINDS = [
+  "note",
+  "event",
+  "labResults",
+  "symptom",
+] as const satisfies readonly TimelineEntryKind[];
 
 /** Whether an entry of `kind` may have files. */
 export const canHaveFiles = (kind: string): kind is (typeof ENTRY_FILE_KINDS)[number] =>

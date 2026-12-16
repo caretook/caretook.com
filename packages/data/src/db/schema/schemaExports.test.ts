@@ -287,6 +287,7 @@ const SCHEMA_EXPORTS = [
   "carePeriodUpsertZSchema",
   "careRecipientDetailsSchema",
   "careRecipientDetailsUpdateZSchema",
+  "careRecipientHomeAddressSchema",
   "careRecipientHomeSchema",
   "careRecipientInsertZSchema",
   "careRecipientProfileZSchema",
