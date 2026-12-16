@@ -217,6 +217,7 @@ export default {
         hasConditions: "Quita las afecciones registradas antes de anotar Sin afecciones conocidas",
         invalidNoKnown: "Sin afecciones conocidas necesita una hora, o ninguna para borrarlo",
         badProvider: "Elige un profesional de salud de este grupo de cuidado",
+        labProvider: "Un laboratorio no puede diagnosticar ni atender una afección",
         providerNotFound: "Ese profesional de salud ya no está. Es posible que se haya eliminado.",
         managerNotInGroup:
           "Una afección y los profesionales de salud que la atienden deben estar en el mismo grupo de cuidado",

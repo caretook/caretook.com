@@ -114,6 +114,10 @@ export const PROFILES_ERRORS = {
     message: "Choose a provider in this care group",
     statusCode: 400,
   },
+  "recipientConditionService:labProvider": {
+    message: "A lab can't diagnose or manage a condition",
+    statusCode: 400,
+  },
   "recipientConditionService:providerNotFound": {
     message: "That provider is gone. It may have been deleted.",
     statusCode: 404,
