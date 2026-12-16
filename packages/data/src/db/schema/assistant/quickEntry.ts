@@ -1410,8 +1410,8 @@ const nutritionLimitWarning = (amount: NutritionAmount, value: number): QuickEnt
 /**
  * One food or one drink. A food is a food verb and the portion after it ("ate
  * half lunch", "ate all of dinner 600 kcal"); a drink, a drink verb and an
- * amount with a volume unit ("drank 8 oz water"), or that amount alone ("200
- * ml juice"). Words a vital or dose took aren't read. What was eaten or drunk
+ * amount with a volume unit ("drank 8 oz water"), or that amount leading a
+ * line that names no symptom ("200 ml juice"). Words a vital or dose took aren't read. What was eaten or drunk
  * is the words after the portion or amount (else after the verb); the rest,
  * the note. Forced (`f:`), a portion needs no verb ("f: half lunch").
  */
@@ -1427,6 +1427,11 @@ const nutritionReadings = (s: PartState, forced: boolean): QuickEntryReading[] =
   }
   const verb = s.free.find((i) => free(i) && (FOOD_VERBS.has(tokens[i]!.w) || DRINK_VERBS.has(tokens[i]!.w)));
   const verbUsed = verb === undefined ? [] : [verb];
+  // A bare amount is a drink only leading its part, with no symptom said: "200 ml juice", not "vomited 200
+  // ml", "gave 15 ml lactulose" or "200 ml vomit".
+  const leadsAlone = (amount: NutritionAmount) =>
+    s.free.filter((i) => i < amount.used[0]!).every((i) => FILLER.has(tokens[i]!.w)) &&
+    !hasSymptomWord(tokens, s.free);
   const energy = amounts.find((a) => a.measure === "energy");
   const volume = amounts.find((a) => a.measure === "volume");
 
@@ -1446,7 +1451,7 @@ const nutritionReadings = (s: PartState, forced: boolean): QuickEntryReading[] =
     if (energy && kcal != null) warnings = nutritionLimitWarning(energy, kcal);
     core = food.used;
     used = [...verbUsed, ...food.used, ...(energy?.used ?? [])];
-  } else if (volume && (verb === undefined || DRINK_VERBS.has(tokens[verb]!.w))) {
+  } else if (volume && (verb === undefined ? leadsAlone(volume) : DRINK_VERBS.has(tokens[verb]!.w))) {
     const mL = measureFromDisplay("volume", volume.value, volume.units);
     details = { item: "drink", volume: mL };
     warnings = nutritionLimitWarning(volume, mL);
