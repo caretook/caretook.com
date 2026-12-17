@@ -28,6 +28,8 @@ export const PERSONAL_ACCESS_EXCLUDED = [
   // Invites: the link token's hash and its sealed copy (INVITE_LINK_KEY).
   "care_group_invite.token_hash",
   "care_group_invite.token_ciphertext",
+  // An app invite's token hash.
+  "app_invite.token_hash",
   // An access code is itself the sign-up credential.
   "access_code.code",
   // Emails carry sign-in links and codes, reset links and invite links.
