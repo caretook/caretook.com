@@ -200,6 +200,8 @@ const DOMAIN_EXPORTS = [
   "linkLabel",
   "localDate",
   "localTime",
+  "maskEmail",
+  "maskName",
   "medicationTypeLabel",
   "mergeEditors",
   "movedPositions",
