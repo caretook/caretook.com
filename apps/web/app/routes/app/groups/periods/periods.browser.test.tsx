@@ -200,7 +200,8 @@ describe("adding a period", () => {
 
   test("the Add sheet names the recipient's City, State in its zone note", async () => {
     await open({
-      extra: [
+      fixtures: [
+        ...track(),
         fx.recipient({ timeZone: "America/Chicago" }),
         recipientHome({ city: "Springfield", state: "IL" }),
       ],
