@@ -80,6 +80,7 @@ export const createRpcHandler = ({
       context: {
         getAuthUser: lazyAuthUser(lookupNamed(request.headers.get(USER_HEADER), lookup)),
         clientIp,
+        requestHeaders: request.headers,
         ...(userLimits ? { userLimits } : {}),
         ...(ipLimits ? { ipLimits } : {}),
       },
