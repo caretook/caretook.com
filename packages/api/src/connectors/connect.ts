@@ -218,11 +218,13 @@ export type ConnectRedirect = { state: "redirect"; to: string };
  * continue page with the same signed query, or `invalid` when the app is
  * turned off. Null for anything else (an assistant's request).
  */
-const appRequestRoute = async (signed: ConnectRequest) => {
+const appRequestRoute = async (
+  signed: ConnectRequest,
+): Promise<ConnectRedirect | { state: "invalid" } | null | AppError> => {
   const app = await registeredAppService.byClientId(signed.clientId);
   if (isError(app) || !app) return app;
-  if (!app.enabled) return { state: "invalid" } as const;
-  return { continueUrl: `/accounts/${encodeURIComponent(app.slug)}/continue?${signed.search}` };
+  if (!app.enabled) return { state: "invalid" };
+  return { state: "redirect", to: `/accounts/${encodeURIComponent(app.slug)}/continue?${signed.search}` };
 };
 
 /**
@@ -236,8 +238,8 @@ export const appSignInUrl = async (search: string, auth: () => Auth = getAuth) =
   if (!signed) return null;
   const route = await appRequestRoute(signed);
   if (isError(route)) return route;
-  if (!route || !("continueUrl" in route)) return null;
-  return `/sign-in?${new URLSearchParams({ redirectTo: route.continueUrl }).toString()}`;
+  if (route?.state !== "redirect") return null;
+  return `/sign-in?${new URLSearchParams({ redirectTo: route.to }).toString()}`;
 };
 
 /**
@@ -254,7 +256,7 @@ export const loadConnectPage = async (
   if (!signed) return { state: "invalid" };
   const route = await appRequestRoute(signed);
   if (isError(route)) return route;
-  if (route) return "continueUrl" in route ? { state: "redirect", to: route.continueUrl } : route;
+  if (route) return route;
   const client = await connectorGrantService.client(signed.clientId);
   if (isError(client)) return client;
   const host = hostOf(signed.redirectUri);
