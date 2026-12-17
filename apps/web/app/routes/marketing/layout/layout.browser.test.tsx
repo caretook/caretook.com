@@ -451,7 +451,7 @@ describe("the header fits in each language", () => {
     ["English", "/", layoutContent.header.waitlist],
     ["Spanish", "/es", layoutContentEs.header.waitlist],
   ] as const;
-  const WIDTHS = [767, 768, 800, 829, 830, 1024, 1280];
+  const WIDTHS = [767, 768, 800, 829, 830, 900, 901, 918, 919, 1024, 1151, 1152, 1280];
   /** How many lines an element's text takes. */
   const lines = (el: Element) => {
     const range = document.createRange();
