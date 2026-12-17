@@ -34,7 +34,7 @@ import { seriesVisitId } from "../domain/appointments";
 import { nextTodoId } from "../domain/appointments/todoRepeat";
 import { addDays } from "../domain/core/entryTiming";
 import { dayInZone, zonedInstant } from "../domain/core/zonedDay";
-import { daysBetween, moveRule } from "../domain/demo/dateShift";
+import { daysBetween, moveInstant, moveRule } from "../domain/demo/dateShift";
 import { customRole } from "../domain/timeline";
 import { isError } from "../errors";
 import { DEMO_COPY_REGISTRY, DEMO_GROUP_DATES, namesDatePath, UUID_PATTERN } from "./demoCopyRegistry";
@@ -359,14 +359,19 @@ const removeExtras = async () => {
 const copy = async (userId: string, now?: number) =>
   ok(await withTransaction((tx) => copyFor(tx, { userId, now })));
 
-/** Each template group's creation day and zone (its care recipient's). */
+/** Each template group's creation instant, day and zone (its care recipient's). */
 const templateDays = async () => {
   const groups = (
     await getDb().execute<{ id: string; created_at: string; zone: string }>(sql`
       SELECT g.id, g.created_at, r.time_zone AS zone FROM care_group g JOIN care_recipient r ON r.group_id = g.id
       WHERE g.id IN (${sql.join(TEMPLATES, sql`, `)})`)
   ).rows;
-  return groups.map((g) => ({ id: g.id, zone: g.zone, day: dayInZone(new Date(g.created_at), g.zone) }));
+  return groups.map((g) => ({
+    id: g.id,
+    zone: g.zone,
+    created: new Date(g.created_at).toISOString(),
+    day: dayInZone(new Date(g.created_at), g.zone),
+  }));
 };
 
 let visitorA: string;
@@ -380,9 +385,12 @@ beforeAll(async () => {
   await addExtras();
   visitorA = (await createUser("demo-a")).user.id;
   visitorB = (await createUser("demo-b")).user.id;
-  // Copy A is made MOVE_DAYS after the bells template's creation day; copy B the day it was seeded.
-  const bells = (await templateDays()).find((g) => g.id === DEV)!;
-  copyA = await copy(visitorA, zonedInstant(addDays(bells.day, MOVE_DAYS), "12:00", bells.zone).getTime());
+  // Copy A is made MOVE_DAYS after the templates were, at the time of day the later one was (so no
+  // entry logged before then lands after copy A's now); copy B the day they were seeded.
+  const at = Math.max(
+    ...(await templateDays()).map((g) => new Date(moveInstant(g.created, MOVE_DAYS, g.zone)).getTime()),
+  );
+  copyA = await copy(visitorA, at);
   copyB = await copy(visitorB);
 }, 120_000);
 
@@ -597,6 +605,183 @@ describe("demoCopyService.copyFor", () => {
       );
       for (const column of timeColumns) compare(column, (r) => [r[column]], 0);
     }
+  });
+
+  /** Rows of the copy `groupId` naming an entry (`entry_id`) it doesn't hold, by table. */
+  const strays = async (groupId: string, tx: Tx) => {
+    const entries = new Set((await rowsOf("timeline_entry", [groupId], tx)).map((e) => str(e, "id")));
+    const tables = [
+      ...new Set(
+        (await columnTypes(copiedTables)).filter((c) => c.column === "entry_id").map((c) => c.table),
+      ),
+    ];
+    const found: string[] = [];
+    for (const table of tables)
+      for (const row of await rowsOf(table, [groupId], tx))
+        if (row.entry_id && !entries.has(str(row, "entry_id"))) found.push(table);
+    return found;
+  };
+
+  it("leaves out an entry logged before the template was made that would land after the copy's now", async () => {
+    const db = getDb();
+    const marker = "Logged before the reset";
+    let seen:
+      | { res: unknown; ahead: number; planned: number; kept: number; notes: number; strays: string[] }
+      | undefined;
+    await db
+      .transaction(async (tx) => {
+        // The template made at 15:00; one of its notes, with members, logged at 14:00 that day; the copy made at 10:00.
+        const { zone, day } = (await templateDays()).find((g) => g.id === DEV)!;
+        const reset = zonedInstant(day, "15:00", zone).toISOString();
+        await tx.execute(sql`UPDATE care_group SET created_at = ${reset} WHERE id = ${DEV}`);
+        const withMembers = new Set(
+          (await rowsOf("timeline_entry_member", [DEV], tx)).map((m) => str(m, "entry_id")),
+        );
+        const notes = (await rowsOf("timeline_entry", [DEV], tx)).filter(
+          (e) => e.kind === "note" && !e.all_day && !e.series_id,
+        );
+        const note = notes.find((e) => withMembers.has(str(e, "id"))) ?? notes[0]!;
+        const logged = zonedInstant(day, "14:00", zone).toISOString();
+        await tx.execute(
+          sql`UPDATE timeline_entry SET occurred_at = ${logged}, title = ${marker} WHERE id = ${str(note, "id")}`,
+        );
+        await tx.execute(sql`
+          INSERT INTO note_document (id, group_id, subject, entry_id, created_by, updated_by)
+          VALUES (${str(note, "id")}, ${DEV}, 'entry', ${str(note, "id")}, ${SYSTEM_USER.id}, ${SYSTEM_USER.id})
+          ON CONFLICT (id) DO NOTHING`);
+        const now = zonedInstant(addDays(day, 3), "10:00", zone).getTime();
+        const res = await copyFor(tx, { userId: visitorA, now });
+        if (isError(res)) {
+          seen = { res, ahead: 0, planned: 0, kept: 0, notes: 0, strays: [] };
+          return tx.rollback();
+        }
+        const at = (e: TemplateRow) => new Date(str(e, "occurred_at")).getTime();
+        const copied = await rowsOf("timeline_entry", [res.bells], tx);
+        const held = new Set(copied.map((e) => str(e, "id")));
+        seen = {
+          res,
+          // Ahead of the copy's now: only what was still to come when the template was made.
+          ahead: copied.filter((e) => at(e) > now).length,
+          planned: (await rowsOf("timeline_entry", [DEV], tx)).filter((e) => at(e) >= Date.parse(reset))
+            .length,
+          kept: copied.filter((e) => e.title === marker).length,
+          notes: (await rowsOf("note_document", [res.bells], tx)).filter(
+            (d) => d.entry_id && !held.has(str(d, "entry_id")),
+          ).length,
+          strays: await strays(res.bells, tx),
+        };
+        tx.rollback();
+      })
+      .catch(() => undefined);
+    expect(isError(seen?.res)).toBe(false);
+    expect(seen?.ahead).toBe(seen?.planned);
+    expect(seen?.kept).toBe(0);
+    expect(seen?.notes).toBe(0);
+    expect(seen?.strays).toEqual([]);
+  });
+
+  it("copies one round a day of a Med time when today's round, logged before the reset, is left out", async () => {
+    const db = getDb();
+    type Seen = {
+      res: unknown;
+      found: boolean;
+      ahead: number;
+      planned: number;
+      splitRounds: string[];
+      roundsADay: number[];
+      merged: string[];
+      ids: number;
+      unique: number;
+      kept: string[];
+      strays: string[];
+    };
+    let seen: Seen | undefined;
+    await db
+      .transaction(async (tx) => {
+        const { zone } = (await templateDays()).find((g) => g.id === DEV)!;
+        const dayOf = (e: TemplateRow) => dayInZone(new Date(str(e, "occurred_at")), zone);
+        const at = (e: TemplateRow) => new Date(str(e, "occurred_at")).getTime();
+        // A Med time with rounds on two days in a row: yesterday's and today's.
+        const rounds = new Map<string, TemplateRow[]>();
+        for (const e of await rowsOf("timeline_entry", [DEV], tx)) {
+          const d = details(e);
+          if (e.kind !== "dose" || !d.passId || !d.passLogId || e.deleted_at) continue;
+          rounds.set(d.passLogId, [...(rounds.get(d.passLogId) ?? []), e]);
+        }
+        const byPass = [...rounds.values()].map((doses) => ({
+          pass: details(doses[0]!).passId!,
+          day: dayOf(doses[0]!),
+          doses,
+        }));
+        const pair = byPass
+          .map((today) => ({
+            today,
+            yesterday: byPass.find((r) => r.pass === today.pass && r.day === addDays(today.day, -1)),
+          }))
+          .find((p) => p.yesterday);
+        if (!pair) {
+          seen = { found: false } as Seen;
+          return tx.rollback();
+        }
+        const { today } = pair;
+        const first = Math.min(...today.doses.map(at));
+        const last = Math.max(...today.doses.map(at));
+        // The template made a minute after today's round; the copy, three days on, a minute before its time.
+        const reset = new Date(last + 60_000).toISOString();
+        await tx.execute(sql`UPDATE care_group SET created_at = ${reset} WHERE id = ${DEV}`);
+        const now = new Date(moveInstant(new Date(first).toISOString(), 3, zone)).getTime() - 60_000;
+        const res = await copyFor(tx, { userId: visitorA, now });
+        if (isError(res)) {
+          seen = { res, found: true } as Seen;
+          return tx.rollback();
+        }
+        const copied = await rowsOf("timeline_entry", [res.bells], tx);
+        const doses = copied.filter((e) => e.kind === "dose" && details(e).passLogId);
+        const daysOfRound = new Map<string, Set<string>>();
+        const sizes = new Map<string, number>();
+        const largest = Math.max(...[...rounds.values()].map((r) => r.length));
+        const roundsOfDay = new Map<string, Set<string>>();
+        for (const e of doses) {
+          const d = details(e);
+          daysOfRound.set(d.passLogId!, (daysOfRound.get(d.passLogId!) ?? new Set()).add(dayOf(e)));
+          sizes.set(d.passLogId!, (sizes.get(d.passLogId!) ?? 0) + 1);
+          const key = `${d.passId}|${dayOf(e)}`;
+          roundsOfDay.set(key, (roundsOfDay.get(key) ?? new Set()).add(d.passLogId!));
+        }
+        seen = {
+          res,
+          found: true,
+          ahead: copied.filter((e) => at(e) > now).length,
+          planned: (await rowsOf("timeline_entry", [DEV], tx)).filter((e) => at(e) >= Date.parse(reset))
+            .length,
+          splitRounds: [...daysOfRound].filter(([, days]) => days.size > 1).map(([round]) => round),
+          roundsADay: [...roundsOfDay.values()].map((r) => r.size).filter((n) => n > 1),
+          // Two days' rounds merged into one: more doses than any template round.
+          merged: [...sizes].filter(([, n]) => n > largest).map(([round]) => round),
+          ids: copied.length,
+          unique: new Set(copied.map((e) => str(e, "id"))).size,
+          // Doses logged before the reset (today's round) ahead of the copy's now: none.
+          kept: doses
+            .filter(
+              (e) =>
+                at(e) > now &&
+                new Date(moveInstant(str(e, "occurred_at"), -3, zone)).getTime() < Date.parse(reset),
+            )
+            .map((e) => str(e, "occurred_at")),
+          strays: await strays(res.bells, tx),
+        };
+        tx.rollback();
+      })
+      .catch(() => undefined);
+    expect(seen?.found).toBe(true);
+    expect(isError(seen?.res)).toBe(false);
+    expect(seen?.ahead).toBe(seen?.planned);
+    expect(seen?.splitRounds).toEqual([]);
+    expect(seen?.roundsADay).toEqual([]);
+    expect(seen?.merged).toEqual([]);
+    expect(seen?.unique).toBe(seen?.ids);
+    expect(seen?.kept).toEqual([]);
+    expect(seen?.strays).toEqual([]);
   });
 
   it("keeps the template's members, its owner the owner, and adds the visitor as a caretaker", async () => {
