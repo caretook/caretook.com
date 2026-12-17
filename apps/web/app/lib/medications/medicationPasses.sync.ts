@@ -12,7 +12,6 @@ import type { LocalQuery } from "../timeline/timeline.sync";
 
 import {
   canAddPass,
-  intervalPassMixIssue,
   isIntervalTiming,
   isPassSlot,
   medicationPassContentZSchema,
