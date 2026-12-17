@@ -66,7 +66,7 @@ export const homeContent = {
         id: "jot",
         label: "Jot",
         body: [
-          "Write one line about a walk and a blood pressure reading. Jot turns it into two entries for you to review.",
+          "Write or say one line about a walk and a blood pressure reading. Jot turns it into two entries for you to review.",
         ],
         image: {
           name: "quick-entry",
