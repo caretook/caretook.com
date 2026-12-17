@@ -234,15 +234,15 @@ export const setShow = (search: string, show: UpcomingShow) => {
 };
 
 /**
- * The search a link carries to the Planner tab (Upcoming: what it shows,
- * every author, who, every tag and the todo view) or to Past (every author,
- * who, every tag and the view, so going back to Upcoming keeps them), never
- * anything else.
+ * The search a link carries to the Planner tab or to Past, the same both
+ * ways: what it shows (Show is on both), every author, who, every tag and the
+ * todo view (Past ignores the last two, but going back to Upcoming keeps
+ * them), never anything else.
  */
-export const tabSearch = (search: string, tab: "planner" | "past") => {
+export const tabSearch = (search: string) => {
   const { show, authors, tags, view, who } = parseUpcomingFilters(search);
   const out = new URLSearchParams();
-  if (tab === "planner" && show !== "all") out.set(show === "event" ? KIND_PARAM : SHOW_PARAM, show);
+  if (show !== "all") out.set(show === "event" ? KIND_PARAM : SHOW_PARAM, show);
   for (const id of authors) out.append(AUTHOR_PARAM, id);
   if (who !== DEFAULT_WHO) out.set(WHO_PARAM, who);
   for (const id of tags) out.append(TAG_PARAM, id);

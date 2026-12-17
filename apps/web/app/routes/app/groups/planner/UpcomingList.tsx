@@ -75,7 +75,7 @@ export function UpcomingList({
 }: {
   data: UpcomingListData;
   groupId: string;
-  /** The list's name for screen readers ("Upcoming", "Past events"). */
+  /** The list's name for screen readers ("Upcoming", "Past"). */
   label: string;
   empty: string;
   children?: ReactNode;
