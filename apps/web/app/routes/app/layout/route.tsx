@@ -75,6 +75,8 @@ export async function clientLoader({ context }: Route.ClientLoaderArgs) {
  *   group menu's name truncates for them when the header is tight);
  * - header `sections` (wide screens): `SectionNav` on group routes;
  * - header `search`: the magnifier that opens the group's search, on group routes;
+ * - header `waitlist`: on the demo build only, `DemoWaitlist` (Join the waitlist),
+ *   at every width;
  * - header `user`: `UserMenu`;
  * - `announcement`: `DemoNotice` on the demo build, then staff's banner
  *   (`Announcement`), when there is one, then `TwoFactorNotice`, for someone
