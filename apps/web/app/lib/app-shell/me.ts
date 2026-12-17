@@ -72,17 +72,19 @@ export type MySettings = Pick<
   authorAvatars?: AuthorAvatars;
   /** Whether your own contact details hold anything; unset while unknown (an older cache or server). */
   hasContactDetails?: boolean;
+  /** Whether Caretook's terms are owed (an account made through an app); unset while unknown (an older cache or server). */
+  termsDue?: boolean;
 };
 /**
  * A change to some settings. `units` may name only some measures;
  * `setupDismissed` adds to the list, and `groupSetup` names only the groups
  * it changes and adds to each (`mergeGroupSetup`).
  */
-export type SettingsChange = Partial<Omit<MySettings, "units" | "hasContactDetails">> & {
+export type SettingsChange = Partial<Omit<MySettings, "units" | "hasContactDetails" | "termsDue">> & {
   units?: Partial<MySettings["units"]>;
 };
 /** What this device keeps of the server's copy: the settings, and what only the server decides (never pending). */
-type SettingsCopy = SettingsChange & Pick<MySettings, "hasContactDetails">;
+type SettingsCopy = SettingsChange & Pick<MySettings, "hasContactDetails" | "termsDue">;
 
 const DEFAULTS: MySettings = {
   units: DEFAULT_UNITS,
@@ -484,6 +486,7 @@ const refresh = async (request: Request, userId: string, sends: boolean) => {
       authorAvatars: resolveAuthorAvatars(me.preferences),
       // An older server doesn't say: what's known stays.
       ...("hasContactDetails" in me && { hasContactDetails: me.hasContactDetails }),
+      ...("termsDue" in me && { termsDue: me.termsDue }),
     };
     cacheSettings(userId, merge(copy, read.landed));
     markKnown(userId);
@@ -497,19 +500,49 @@ const refresh = async (request: Request, userId: string, sends: boolean) => {
   }
 };
 
-/** Each user's refresh in flight: loaders on one navigation share it. */
-const refreshing = new Map<string, ReturnType<typeof refresh>>();
+/** Each user's refresh in flight, and when it began: loaders on one navigation share it. */
+const refreshing = new Map<string, { refreshed: ReturnType<typeof refresh>; at: number }>();
 
 const sharedRefresh = (request: Request, userId: string, sends: boolean) => {
   let inflight = refreshing.get(userId);
   if (!inflight) {
     const mine = refresh(request, userId, sends).finally(() => {
-      if (refreshing.get(userId) === mine) refreshing.delete(userId);
+      if (refreshing.get(userId)?.refreshed === mine) refreshing.delete(userId);
     });
-    inflight = mine;
-    refreshing.set(userId, mine);
+    inflight = { refreshed: mine, at: Date.now() };
+    refreshing.set(userId, inflight);
   }
-  return inflight;
+  return inflight.refreshed;
+};
+
+/**
+ * Whether the user owes Caretook's terms, as this device knows it. On a
+ * device that doesn't know their settings yet, it waits for the refresh in
+ * flight (`startSettings`, a loader's), at most `NETWORK_ANSWER_MS` from
+ * when it began. False with no answer, or from a server that doesn't say.
+ */
+export const termsOwed = async (userId: string): Promise<boolean> => {
+  const inflight = settingsKnown(userId) ? undefined : refreshing.get(userId);
+  if (inflight) {
+    const left = Math.max(0, inflight.at + NETWORK_ANSWER_MS - Date.now());
+    await withTimeout(
+      inflight.refreshed.catch(() => undefined),
+      left,
+      () => undefined,
+    );
+  }
+  return settingsKnown(userId) && readCache(userId)?.termsDue === true;
+};
+
+/**
+ * The user has agreed to Caretook's terms, or the server says they owe none:
+ * a refresh reading meanwhile doesn't undo it. Nothing is kept with no cache
+ * (the next refresh brings it).
+ */
+export const termsAgreed = (userId: string) => {
+  const read = reading.get(userId);
+  if (read) read.landed = { ...read.landed, termsDue: false };
+  if (readCache(userId)?.termsDue) cacheSettings(userId, { termsDue: false });
 };
 
 /**

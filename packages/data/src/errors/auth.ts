@@ -35,6 +35,10 @@ export const AUTH_ERRORS = {
     message: "Turn on two-factor sign-in in your account settings to do this",
     statusCode: 403,
   },
+  "legal:required": {
+    message: "Agree to Caretook's terms to do this",
+    statusCode: 403,
+  },
   "authKeys:failed": {
     message: "Failed to rotate the JWT signing keys",
   },

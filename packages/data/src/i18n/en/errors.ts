@@ -46,6 +46,7 @@ export const errors = defineNamespace("errors", {
       locked: "The demo doesn't do this: it's a sample to look around in",
     },
     twoFactor: { required: "Turn on two-factor sign-in in your account settings to do this" },
+    legal: { required: "Agree to Caretook's terms to do this" },
     calendarSettingService: {
       notMember: "Care group not found",
       invalid: "These calendar settings can't be saved as they are",
