@@ -708,6 +708,13 @@
       "when": 1797493763379,
       "tag": "0100_registered_apps",
       "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1797531601594,
+      "tag": "0101_app_invites",
+      "breakpoints": true
     }
   ]
 }

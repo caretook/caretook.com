@@ -114,6 +114,14 @@ export const errors = defineNamespace("errors", {
       staffAccount: "A Caretook staff account can't be deleted here",
       lastOwner: "Make someone else an owner of each care group you share, or delete the group, first",
     },
+    appInviteService: {
+      invalid: "Check the email address and try again",
+      notFound: "No such invite",
+      alreadyInvited: "That address already has an invite waiting",
+      dailyLimit: "This app has sent as many invites as it can today. Try again tomorrow.",
+      wrongEmail: "This invite is for a different email address",
+      unusable: "This invite can no longer be used",
+    },
     groupLimitService: {
       atLimit: "You've started as many care groups as the free plan allows. Contact us if you need more.",
     },

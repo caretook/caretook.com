@@ -1,4 +1,5 @@
 import { accessCodeExistingAccount } from "./templates/accessCodeExistingAccount";
+import { appInvite } from "./templates/appInvite";
 import { assistantsRequested } from "./templates/assistantsRequested";
 import { contactMessage } from "./templates/contactMessage";
 import { demoBackLink, demoFirstLink } from "./templates/demoLink";
@@ -42,6 +43,7 @@ export const NOTIFICATIONS = {
   demoFirstLink,
   demoBackLink,
   firstAccountCode,
+  appInvite,
 } as const;
 
 export type Notifications = typeof NOTIFICATIONS;
