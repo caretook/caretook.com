@@ -4,13 +4,13 @@ import type { Auth } from "./auth";
 import { getDb, isError, newError, oauthAccessTokenSchema, oauthRefreshTokenSchema } from "@caretook/data";
 import { isAPIError } from "better-auth/api";
 import { and, eq, isNull } from "drizzle-orm";
-import { APP_CLIENT_SCOPES } from "./connectors";
+import { APP_CLIENT_SCOPES, asStaffClientCall } from "./connectors";
 
 // A registered app's OAuth client, made and changed through the OAuth
 // plugin's own server-side endpoints with the staff member's request
 // headers: the plugin generates and encrypts the secret its own way, and
-// `clientPrivileges` (connectors.ts) lets the call through only for a
-// session whose account may manage apps. Every app client belongs to one
+// `clientPrivileges` (connectors.ts) lets the call through only inside
+// `asStaffClientCall` and for a session whose account may manage apps. Every app client belongs to one
 // reference, so any such staff member manages each.
 //
 // The client: confidential (client_secret_basic), authorization code with
@@ -28,7 +28,7 @@ const refused = (cause?: unknown): AppError =>
 /** The plugin's refusal (an APIError) as our error, carrying it as the cause; anything else is thrown on. */
 const viaPlugin = async <T>(call: () => Promise<T>): Promise<T | AppError> => {
   try {
-    return await call();
+    return await asStaffClientCall(call);
   } catch (error) {
     if (isAPIError(error)) return refused(error);
     throw error;
@@ -62,7 +62,10 @@ const revokeClientTokens = async (clientId: string) => {
 
 /** The `AppClientIssuer` for `registeredAppService`, acting as the staff member whose request `headers` are. */
 export const appClientIssuer = (auth: Auth, headers: Headers): AppClientIssuer => {
-  const update = (clientId: string, change: { disabled?: boolean; redirect_uris?: string[] }) =>
+  const patch = (
+    clientId: string,
+    change: { disabled?: boolean; client_name?: string; client_uri?: string; redirect_uris?: string[] },
+  ) =>
     viaPlugin(() =>
       auth.api.adminUpdateOAuthClient({ body: { client_id: clientId, update: change }, headers }),
     );
@@ -99,14 +102,18 @@ export const appClientIssuer = (auth: Auth, headers: Headers): AppClientIssuer =
       return client.client_secret ? { clientSecret: client.client_secret } : refused();
     },
     setDisabled: async (clientId, disabled) => {
-      const changed = await update(clientId, { disabled });
+      const changed = await patch(clientId, { disabled });
       if (isError(changed)) return changed;
       if (disabled) await revokeClientTokens(clientId);
       return null;
     },
-    setRedirects: async (clientId, redirectUris) => {
-      if (!allHttps(redirectUris)) return insecure();
-      const changed = await update(clientId, { redirect_uris: redirectUris });
+    update: async (clientId, { name, homeUrl, redirectUris }) => {
+      if (redirectUris && !allHttps(redirectUris)) return insecure();
+      const changed = await patch(clientId, {
+        ...(name === undefined ? {} : { client_name: name }),
+        ...(homeUrl === undefined ? {} : { client_uri: homeUrl }),
+        ...(redirectUris === undefined ? {} : { redirect_uris: redirectUris }),
+      });
       if (isError(changed)) return changed;
       return null;
     },
