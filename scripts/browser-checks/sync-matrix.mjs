@@ -610,11 +610,16 @@ export const cleanupSql = (ctx, recordedAt) =>
 // The column comparison (B-371): a row reaching the other
 // device isn't enough; every column its stream sends must arrive as written.
 
+/** Words that can follow a FROM table without being its alias. */
+const NOT_AN_ALIAS = new Set(["WHERE", "INNER", "LEFT", "RIGHT", "FULL", "CROSS", "JOIN", "ON"]);
+
 /**
- * The columns each table's stream sends, from powersync/sync-config.yaml:
- * every `SELECT <columns> FROM <table>` in it (comments dropped, a
- * `"table".` prefix stripped), unioned per table. `sync-matrix.test.mjs`
- * holds it to packages/data's full reader (`syncedColumns`).
+ * The columns each table's stream sends, keyed by the table's name on the
+ * device: every `SELECT <columns> FROM <table> [[AS] <alias>]` in
+ * powersync/sync-config.yaml (comments dropped, a `"table".` prefix
+ * stripped), under the alias when there is one (`FROM public_profile AS
+ * "user"` gives `user`), unioned per name. `sync-matrix.test.mjs` holds it to
+ * packages/data's reader (`deviceColumns`).
  */
 export const streamColumns = (configText) => {
   const text = configText
@@ -622,8 +627,11 @@ export const streamColumns = (configText) => {
     .filter((line) => !line.trimStart().startsWith("#"))
     .join("\n");
   const out = new Map();
-  for (const m of text.matchAll(/\bSELECT\s+([\s\S]+?)\s+FROM\s+"?([a-z_]+)"?/gi)) {
-    const table = m[2];
+  const tableAndAlias = /\bSELECT\s+([\s\S]+?)\s+FROM\s+"?([a-z_]+)"?(?:\s+(AS\s+)?("?)([a-z_]+)\4)?/gi;
+  for (const m of text.matchAll(tableAndAlias)) {
+    const [, , from, as, quote, alias] = m;
+    const isAlias = alias && (as || quote || !NOT_AN_ALIAS.has(alias.toUpperCase()));
+    const table = isAlias ? alias : from;
     const set = out.get(table) ?? new Set();
     for (const raw of m[1].split(",")) set.add(raw.trim().replace(/^"?[a-z_]+"?\./, ""));
     out.set(table, set);
