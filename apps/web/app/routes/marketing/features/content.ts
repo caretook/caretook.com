@@ -27,7 +27,7 @@ export const content = {
 
   intro: {
     heading: "Everything your family needs to track, in one place",
-    lead: "One shared place for what happened today, what they take and what's coming up, so everyone helping is working from the same facts.",
+    lead: "One shared place for what happened today, what they take, and what's coming up, so everyone helping is working from the same facts.",
   } satisfies PageIntroContent,
 
   groups: [
@@ -41,7 +41,7 @@ export const content = {
           label: "Timeline",
           heading: "One shared timeline",
           paragraphs: [
-            "Catch up on today or look back through weeks of notes, symptoms and readings to see what’s changed. Each entry shows who added it and when.",
+            "Catch up on today or look back through weeks of notes, symptoms, and readings to see what’s changed. Each entry shows who added it and when.",
           ],
           image: {
             name: "timeline-rows",
@@ -53,7 +53,7 @@ export const content = {
           label: "Jot",
           heading: "Jot it down, typed or spoken",
           paragraphs: [
-            "A walk and a blood pressure reading can fit in one sentence. Jot turns it into two entries for you to review.",
+            "Typed or spoken, it all goes in one box. Jot sorts the vital reading, the symptom, and the note into the right records for you to check.",
           ],
           image: {
             name: "quick-entry",
@@ -65,7 +65,7 @@ export const content = {
           label: "Symptoms",
           heading: "Symptoms, rated 0 to 10",
           paragraphs: [
-            "When the doctor asks if the pain is getting worse, you can compare today’s rating with last week’s.",
+            "When the doctor asks if a symptom is getting worse, you can compare today’s rating with last week’s.",
           ],
           image: {
             name: "symptoms",
@@ -77,7 +77,7 @@ export const content = {
           label: "Vitals",
           heading: "Vitals at a glance",
           paragraphs: [
-            "See the latest blood pressure, blood sugar and other readings at a glance, along with when each was taken.",
+            "See the latest blood pressure, blood sugar, and other readings at a glance, along with when each was taken.",
           ],
           image: {
             name: "vitals",
@@ -99,13 +99,14 @@ export const content = {
     {
       id: "meds",
       heading: "Medications",
+      intro: "Everyone helping can see what was given, what changed, and what each one is for.",
       sections: [
         {
           id: "medications",
           label: "Today",
           heading: "What's been given, and what's next",
           paragraphs: [
-            "See what's due, what's been given and who gave it. Mark the whole morning round given with one tap.",
+            "See what's due, what's been given, and who gave it. Mark the whole morning round given with one tap.",
           ],
           image: {
             name: "medications",
@@ -117,7 +118,7 @@ export const content = {
           label: "Schedules",
           heading: "A schedule that fits real life",
           paragraphs: [
-            "Twice a day, every six hours or only when needed. Caretook warns you if it's too soon for another dose.",
+            "Twice a day, every six hours, or only when needed. Caretook warns you if it's too soon for another dose.",
           ],
           image: {
             name: "med-schedules",
@@ -129,7 +130,7 @@ export const content = {
           label: "Details",
           heading: "What each one is for",
           paragraphs: [
-            "Keep the reason, the prescriber, the pharmacy and the refills left together, so anyone can answer the doctor's questions.",
+            "Keep the reason, the prescriber, the pharmacy, and the refills left together, so anyone can answer the doctor's questions.",
           ],
           image: {
             name: "med-details",
@@ -141,7 +142,7 @@ export const content = {
           label: "Changes",
           heading: "What's new, what's stopped",
           paragraphs: [
-            "Every start, stop and dose change is on the timeline, ready for the next appointment.",
+            "Every start, stop, and dose change is on the timeline, ready for the next appointment.",
           ],
           image: {
             name: "med-changes",
@@ -153,7 +154,7 @@ export const content = {
     {
       id: "planning",
       heading: "Appointments and planning",
-      intro: "Know who’s going to the appointment, what the doctor said and who’s following up.",
+      intro: "Know who’s going to the appointment, what the doctor said, and who’s following up.",
       sections: [
         {
           id: "notes-together",
@@ -162,7 +163,7 @@ export const content = {
           alsoAt: ["live-now"],
           heading: "Notes, written together",
           paragraphs: [
-            "You and your sister can write in the same note during an appointment, even if one of you joins by phone.",
+            "You and your sister can write in the same note during an appointment or a phone call, even if you’re miles apart.",
           ],
           image: {
             name: "live-note",
@@ -176,7 +177,7 @@ export const content = {
           alsoAt: ["calendars"],
           heading: "A planner you share",
           paragraphs: [
-            "See upcoming appointments in the calendar you already use. Before each appointment, catch up on what’s changed since you last saw that provider.",
+            "See what’s coming up and who’s going. Before you walk in, catch up on what’s changed since you last saw that doctor.",
           ],
           image: {
             name: "planner",
@@ -188,7 +189,7 @@ export const content = {
           label: "Todos",
           heading: "What needs doing, and who's got it",
           paragraphs: [
-            "When someone offers to help, they can see what’s still open and take a task like picking up a prescription.",
+            "When someone asks how they can help, the answer is already there. They take something off the list, and everyone sees it’s covered.",
           ],
           image: {
             name: "todos",
@@ -200,7 +201,7 @@ export const content = {
           label: "Providers",
           heading: "Providers and contacts",
           paragraphs: [
-            "Anyone helping can find the right number for the doctor or pharmacy without waiting for a reply in the family chat.",
+            "Don’t dig through the family chat for the cardiologist’s number. Call from here, then check when you were last there and what was said.",
           ],
           image: {
             name: "providers",
@@ -243,7 +244,7 @@ export const content = {
           label: "Booklet",
           heading: "A care booklet, for anyone who'd rather use paper",
           paragraphs: [
-            "Print the pages you need and fill them in by hand: doses, meals, symptoms, todos and notes from each appointment. Emergency contacts and their daily routine are in there too.",
+            "Print the pages you need and fill them in by hand: doses, meals, symptoms, todos, and notes from each appointment. Emergency contacts and their daily routine are in there too.",
           ],
           // The printed page is always white, so its light and dark files are the same picture (one hash).
           image: {
@@ -256,7 +257,7 @@ export const content = {
           label: "Profile",
           heading: "A profile of the person you care for",
           paragraphs: [
-            "When a new doctor asks about allergies, insurance or medical history, the details are all on one page.",
+            "When a new doctor asks about allergies, insurance, or medical history, the details are all on one page.",
           ],
           image: {
             name: "profile",
@@ -275,7 +276,7 @@ export const content = {
           label: "Offline",
           heading: "Works with no signal",
           paragraphs: [
-            "Even in a waiting room with no signal, you can read and add notes. Your changes sync when you’re back online.",
+            "Lose signal and almost nothing changes. Read the whole journal, log doses, and take notes, and it all syncs when you’re back online.",
           ],
           image: {
             name: "offline",
@@ -287,7 +288,7 @@ export const content = {
           label: "Search",
           heading: "Find anything",
           paragraphs: [
-            "Find the first mention of a symptom or what the doctor said, even if you don’t remember the date.",
+            "You know somebody wrote it down, just not when. One word finds it, whether it’s in a note, an appointment, or a todo.",
           ],
           image: {
             name: "search",
@@ -299,7 +300,7 @@ export const content = {
           label: "AI assistants",
           heading: "Connect your own Claude or ChatGPT",
           paragraphs: [
-            "If a group owner enables it, Claude or ChatGPT can help you catch up before an appointment. The AI provider receives what it reads under its own terms. Caretook itself doesn't use AI on your care group's records.",
+            "Ask your own Claude or ChatGPT how the week went, and it answers from your family’s journal. It’s off until a group owner turns it on.",
           ],
           image: {
             name: "assistants",
@@ -312,8 +313,8 @@ export const content = {
 
   cta: {
     id: "get-started",
-    heading: "Ready when your family is",
-    body: "Caretook is free for families. Join the waitlist, or use your access code if you have one.",
+    heading: "You don’t have to keep it all in your head",
+    body: "Caretook is free for families. We’re opening it a few families at a time.",
     actions: [
       { label: "Join the waitlist", href: MARKETING_LINKS.waitlist },
       { label: layoutContent.header.demo, href: MARKETING_LINKS.demo },

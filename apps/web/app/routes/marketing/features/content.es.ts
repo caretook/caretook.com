@@ -33,7 +33,7 @@ export const contentEs = {
           label: "Cronología",
           heading: "Una sola cronología compartida",
           paragraphs: [
-            "Ponte al día con lo de hoy o repasa las notas, los síntomas y las mediciones de las últimas semanas para ver qué ha cambiado. Cada registro muestra quién lo agregó y cuándo.",
+            "Consulta lo de hoy o repasa semanas de notas, síntomas y mediciones para ver qué cambió. Cada registro muestra quién lo agregó y cuándo.",
           ],
           image: {
             name: "timeline-rows",
@@ -46,7 +46,7 @@ export const contentEs = {
           // Differs from the English on purpose: outside English, Jot saves one plain note (`jotMode`).
           heading: "Anótalo con Jot, escrito o hablado",
           paragraphs: [
-            "Cuando tienes poco tiempo, basta con escribir o decir una frase. Jot la guarda como una nota en español.",
+            "Escrito o hablado, todo va en un mismo cuadro. Jot lo guarda como una nota en español.",
           ],
           image: {
             name: "quick-entry",
@@ -58,7 +58,7 @@ export const contentEs = {
           label: "Síntomas",
           heading: "Síntomas, de 0 a 10",
           paragraphs: [
-            "Si el médico pregunta si el dolor ha empeorado, puedes comparar la intensidad de hoy con la de la semana pasada.",
+            "Si el médico pregunta si un síntoma ha empeorado, puedes comparar la intensidad de hoy con la de la semana pasada.",
           ],
           image: {
             name: "symptoms",
@@ -94,6 +94,7 @@ export const contentEs = {
     {
       id: "meds",
       heading: "Medicamentos",
+      intro: "Quienes ayudan pueden ver qué se dio, qué cambió y para qué es cada medicamento.",
       sections: [
         {
           id: "medications",
@@ -156,7 +157,7 @@ export const contentEs = {
           alsoAt: ["live-now"],
           heading: "Notas, escritas en conjunto",
           paragraphs: [
-            "Tú y tu hermana pueden escribir en la misma nota durante la cita, aunque una participe por teléfono.",
+            "Tú y tu hermana pueden escribir en la misma nota durante una cita o una llamada, aunque estén a kilómetros de distancia.",
           ],
           image: {
             name: "live-note",
@@ -169,7 +170,7 @@ export const contentEs = {
           alsoAt: ["calendars"],
           heading: "Un planificador compartido",
           paragraphs: [
-            "Consulta las próximas citas en tu calendario habitual. Antes de cada cita, repasa qué ha cambiado desde la última vez que vieron a ese profesional.",
+            "Consulta qué viene y quién irá. Antes de entrar, repasa qué ha cambiado desde la última cita con ese médico.",
           ],
           image: {
             name: "planner",
@@ -181,7 +182,7 @@ export const contentEs = {
           label: "Tareas",
           heading: "Lo que hay que hacer, y quién se encarga",
           paragraphs: [
-            "Cuando alguien ofrece ayuda, puede ver qué queda pendiente y encargarse de una tarea como recoger un medicamento.",
+            "Cuando alguien pregunta cómo ayudar, la respuesta ya está ahí. Elige algo de la lista y todos ven que ya está cubierto.",
           ],
           image: {
             name: "todos",
@@ -193,7 +194,7 @@ export const contentEs = {
           label: "Profesionales",
           heading: "Profesionales de salud y contactos",
           paragraphs: [
-            "Quien esté ayudando puede encontrar el teléfono del médico o la farmacia sin esperar una respuesta en el chat familiar.",
+            "No busques el teléfono de cardiología en el chat familiar. Llama desde aquí y revisa cuándo fue la última cita y qué se dijo.",
           ],
           image: {
             name: "providers",
@@ -267,7 +268,7 @@ export const contentEs = {
           label: "Sin señal",
           heading: "Funciona sin señal",
           paragraphs: [
-            "Aunque no haya señal en la sala de espera, puedes leer y añadir notas. Los cambios se sincronizan cuando recuperas la conexión.",
+            "Sin señal, casi nada cambia. Lee todo el diario, registra dosis y toma notas: todo se sincroniza cuando recuperas la conexión.",
           ],
           image: {
             name: "offline",
@@ -279,7 +280,7 @@ export const contentEs = {
           label: "Búsqueda",
           heading: "Encuentra lo que sea",
           paragraphs: [
-            "Encuentra la primera mención de un síntoma o lo que dijo el médico, aunque no recuerdes la fecha.",
+            "Sabes que alguien lo anotó, pero no cuándo. Una palabra basta para encontrarlo, esté en una nota, una cita o una tarea.",
           ],
           image: {
             name: "search",
@@ -291,7 +292,7 @@ export const contentEs = {
           label: "Asistentes de IA",
           heading: "Conecta tu propio Claude o ChatGPT",
           paragraphs: [
-            "Si un propietario del grupo lo activa, Claude o ChatGPT pueden ayudarte a ponerte al día antes de una cita. El proveedor de IA recibe los datos que lee y aplica sus propias condiciones. Caretook en sí no usa IA con los registros de tu grupo de cuidado.",
+            "Pregunta a tu propio Claude o ChatGPT cómo fue la semana y te responde con el diario de tu familia. Solo si un propietario del grupo lo activa.",
           ],
           image: {
             name: "assistants",
@@ -304,8 +305,8 @@ export const contentEs = {
 
   cta: {
     id: "get-started",
-    heading: "Aquí, cuando tu familia lo necesite",
-    body: "Caretook es gratis para las familias. Únete a la lista de espera, o usa tu código de acceso si tienes uno.",
+    heading: "No tienes que guardarlo todo en la cabeza",
+    body: "Caretook es gratis para las familias. Lo estamos abriendo a unas pocas familias a la vez.",
     actions: [
       { label: "Únete a la lista de espera", href: waitlistPath("es") },
       { label: layoutContentEs.header.demo, href: MARKETING_LINKS.demo },
