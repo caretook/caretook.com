@@ -221,6 +221,7 @@ const SCHEMA_EXPORTS = [
   "UNIT_OPTIONS",
   "VITALS",
   "VITAL_TYPES",
+  "WAITLIST_INVITE_DAYS",
   "accessCodeCreateZSchema",
   "accessCodeRedemptionSchema",
   "accessCodeSchema",
