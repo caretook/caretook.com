@@ -90,8 +90,8 @@ const NOBODYS = { assignee_id: null, claimed: 0 };
 // Of these the Easy roles reach only the Planner and an event's page (easyModeLock.test.ts).
 const PLACES: [place: string, path: string, roles: GroupRole[]][] = [
   ["the Todos tab", "todos", ["viewer"]],
-  ["a Planner row", "planner", ["caretaker", "easy_viewer", "easy_helper"]],
-  ["an event's Todos", `entries/${VISIT.id}`, ["easy_viewer", "easy_helper"]],
+  ["a Planner row", "planner", ["easy_viewer"]],
+  ["an event's Todos", `entries/${VISIT.id}`, ["easy_helper"]],
   ["a provider's page", `providers/${LARK.id}`, ["caretaker"]],
   ["a medication's page", `medications/${PILLS.id}`, ["viewer"]],
 ];

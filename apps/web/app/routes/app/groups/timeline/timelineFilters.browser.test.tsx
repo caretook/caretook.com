@@ -81,7 +81,8 @@ const SAM_NAME = "Sam Okafor";
 beforeEach(() => chooseAuthorAvatars());
 
 describe("the kind icon", () => {
-  test.each(["owner", "viewer"] as const)(
+  // As a viewer: the tests below are an owner's.
+  test.each(["viewer"] as const)(
     "%s: every icon is a named link; a symptom's shows only symptoms, with its chip; the chip clears it; every author is a named link; one tap shows only theirs, with their chip and avatar",
     async (role) => {
       const device = await openTimeline({ role });

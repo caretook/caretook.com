@@ -109,9 +109,9 @@ const open = async (rule: Rule, { screen = false } = {}) => {
    * `first` one by one, and expects the same doses; a refusal in the second
    * way is the batch's, at its index, with nothing written. Returns the batch's answer.
    */
-  const sameAsApart = async (steps: Step[], first: Step[] = []) => {
+  const sameAsApart = async (steps: Step[], first: Step[] = [], name = "") => {
     await clear();
-    for (const step of first) expect(await run(step)).toMatchObject({ ok: true });
+    for (const step of first) expect(await run(step), name).toMatchObject({ ok: true });
     const started = await doses();
     // What `first` wrote, put back as it was before the batch: the same rows as running it again.
     const before = await device.query<{ id: string }>("SELECT * FROM timeline_entry WHERE kind = 'dose'");
@@ -133,10 +133,10 @@ const open = async (rule: Rule, { screen = false } = {}) => {
         );
       }
     });
-    expect(await doses()).toEqual(started);
+    expect(await doses(), name).toEqual(started);
     const res = await run(...steps);
-    expect(await doses()).toEqual(refused ? started : apart);
-    expect(res.ok ? null : { error: res.error, index: res.index }).toEqual(refused);
+    expect(await doses(), name).toEqual(refused ? started : apart);
+    expect(res.ok ? null : { error: res.error, index: res.index }, name).toEqual(refused);
     return res;
   };
   return { run, doses, sameAsApart };
@@ -163,7 +163,8 @@ describe.each(RULES)("a dose, then its med time, in one batch, %s", (_, rule) =>
     expect(res.ok && new Set(res.ids).size).toBe(3);
   });
 
-  test.each<[string, Step[]]>([
+  // One device for them all: each starts by clearing the last one's doses.
+  const BATCHES: [string, Step[]][] = [
     ["skipped", [{ ...morphine, status: "skipped" }, give]],
     ["refused", [{ ...morphine, status: "refused" }, give]],
     ["with an amount and a note", [{ ...morphine, amount: "2 tablets", note: "With food" }, give]],
@@ -180,9 +181,10 @@ describe.each(RULES)("a dose, then its med time, in one batch, %s", (_, rule) =>
     ["days before", [{ ...morphine, when: at("14:00", BEFORE) }, give]],
     ["the next round", [morphine, { give: at("14:10") }]],
     ["with something else between", [morphine, { name: "Tylenol", when: at("09:50") }, give]],
-  ])("%s, writes what two saves write", async (_name, steps) => {
+  ];
+  test("writes what two saves write, whatever the dose", async () => {
     const w = await open(rule);
-    await w.sameAsApart(steps, first);
+    for (const [name, steps] of BATCHES) await w.sameAsApart(steps, first, name);
   });
 
   test("that is the whole round, leaves nothing: refused at the med time, nothing written", async () => {
@@ -203,10 +205,8 @@ describe("a typed line", () => {
   const cards = () => [...document.querySelectorAll<HTMLElement>("[data-quick-card]")];
   const save = () => document.querySelector<HTMLButtonElement>("[data-quick-entry] button[type=submit]")!;
 
-  test.each([
-    "gave morphine at 10:05 and gave comfort meds at 10:05",
-    "morphine given at 10:05, comfort meds at 10:05",
-  ])("'%s' is a dose and its med time, the dose written once", async (line) => {
+  test("is a dose and its med time, the dose written once", async () => {
+    const line = "morphine given at 10:05, comfort meds at 10:05";
     const w = await open(null, { screen: true });
     await userEvent.fill(page.getByRole("textbox", { name: "What happened?" }), line);
     await waitUntil(

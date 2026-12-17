@@ -1,7 +1,7 @@
 import type { LinkType } from "./linkOptions";
 
 import { describe, expect, test } from "vitest";
-import { renderWithDevice } from "../../../test/device";
+import { openDevice, renderWithDevice } from "../../../test/device";
 import { at, fx, TEST_GROUP } from "../../../test/fixtures";
 import { parseSearch } from "@caretook/data/domain";
 import { searchGroup } from "../search/search.sync";
@@ -40,9 +40,7 @@ const TOMORROW = fx.event({
 
 describe("suggestLinkables", () => {
   test("past all-day events don't crowd the next timed event out of the suggestions", async () => {
-    const { db } = await renderWithDevice({
-      element: <p>Device</p>,
-      url: `/app/groups/${TEST_GROUP.id}/todos`,
+    const { db } = await openDevice({
       fixtures: [ended, TOMORROW],
     });
     const suggested = await suggestLinkables(db, TEST_GROUP.id, { now: NOW });

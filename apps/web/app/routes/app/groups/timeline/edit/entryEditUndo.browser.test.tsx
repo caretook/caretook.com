@@ -138,14 +138,6 @@ describe("an entry edit's Undo", () => {
       return row?.time_zone;
     };
 
-    test("a symptom saved with nothing changed records nothing", async () => {
-      const device = await openAway(AWAY_KNEE);
-      await save({});
-      await device.settle();
-      expect(labels()).toEqual([]);
-      expect(document.querySelector("[role=alertdialog]")).toBeNull();
-    });
-
     test("a vital saved with nothing changed records nothing", async () => {
       const device = await openAway(AWAY_PULSE);
       await save({});

@@ -88,15 +88,13 @@ const minutesAgo = (m: number) => at(new Date(Date.now() - m * 60_000));
 const rows = () => [...document.querySelectorAll("[data-easy-list] ol > li")];
 
 describe("an easy role", () => {
-  test.each(["easy_helper", "easy_viewer"] as const)(
-    "%s is sent to the timeline from other group pages",
-    async (role) => {
-      const device = await open({ role, url: `${base}/providers` });
-      await expect.poll(device.location).toBe(TIMELINE_URL);
-      await waitUntil(isEasy, "the easy view");
-      expect(page.getByRole("heading", { name: "Providers" }).elements()).toHaveLength(0);
-    },
-  );
+  // The Easy helper's: easyRolePages.browser.test.tsx.
+  test.each(["easy_viewer"] as const)("%s is sent to the timeline from other group pages", async (role) => {
+    const device = await open({ role, url: `${base}/providers` });
+    await expect.poll(device.location).toBe(TIMELINE_URL);
+    await waitUntil(isEasy, "the easy view");
+    expect(page.getByRole("heading", { name: "Providers" }).elements()).toHaveLength(0);
+  });
 
   test("keeps their notes' and events' pages, in the reduced header, and reaches account settings from the user menu", async () => {
     const note = fx.note({ text: "Lunch went well" });

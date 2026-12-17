@@ -126,7 +126,7 @@ const WAYS = [
   { way: "Back", act: () => Promise.resolve(pressBack()) },
 ] as const;
 
-describe.each(WAYS)("$way", ({ act }) => {
+describe.each(WAYS)("$way", ({ way, act }) => {
   test("a changed form asks; Keep editing keeps the values, Discard closes", async () => {
     const { location } = await openSheet();
     await userEvent.fill(nameField(), "Changed");
@@ -146,6 +146,9 @@ describe.each(WAYS)("$way", ({ act }) => {
     await expect.poll(location).toBe("/");
     await expect.poll(overlay).toBeNull();
   });
+
+  // Close and a tap outside on an unchanged sheet: sheetExit.browser.test.tsx.
+  if (way !== "Escape" && way !== "Back") return;
 
   test("an unchanged form closes without asking", async () => {
     const { location } = await openSheet();

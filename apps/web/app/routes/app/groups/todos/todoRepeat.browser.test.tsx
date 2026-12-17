@@ -8,6 +8,8 @@ import * as newSheet from "./new/route";
 import * as todosRoute from "./route";
 import * as todoPage from "../todo/route";
 import { renderWithDevice } from "../../../../../test/device";
+import { shortHold } from "../../../../../test/holdTimers";
+import { TICK_HOLD_MS } from "~/lib/core/useHold";
 import { found } from "../../../../../test/found";
 import { todo, TEST_GROUP, TEST_TIME_ZONE, TEST_USER } from "../../../../../test/fixtures";
 import { clearTodoUndo } from "~/lib/todos/todoUndo";
@@ -176,6 +178,7 @@ describe("the form's Repeat", () => {
 
 describe("a repeating todo in the list", () => {
   test("has the mark, named for screen readers; a tick moves it to Done and brings the next under its day; Undo takes the next away", async () => {
+    shortHold(TICK_HOLD_MS);
     const device = await open();
     const mark = (await found(() => row(BINS_ID))).querySelector("[data-repeat-mark]");
     expect(mark?.textContent).toBe("Repeats");
@@ -221,6 +224,7 @@ describe("a todo repeating on the last day of the month", () => {
     });
 
   test("says so on its page, and a tick makes the next on the next month's last day", async () => {
+    shortHold(TICK_HOLD_MS);
     const device = await open(EVERYONE, [monthEnd("2027-06-30")]);
     await userEvent.click(page.getByRole("checkbox", { name: "Mark “Order supplies” done" }));
     await expect.poll(() => titles("2027-07-31")).toEqual(["Order supplies"]);
