@@ -64,9 +64,6 @@ export const roleNamesFor = (appEnv: string | undefined): RoleNames =>
  * other columns reach only PowerSync's server-side storage, in the snapshot,
  * never devices.
  *
- * - "user": its email, role, preferences and disabled fields must never
- *   reach devices (the streams and the publication list id, name, image and
- *   the two avatar ids).
  * - "note_document" and "timeline_entry": `search_vector` (migration 0016,
  *   hand-written, not in the Drizzle schema) is derived from text these
  *   tables already sync, and devices build their own index.
@@ -80,7 +77,6 @@ export const roleNamesFor = (appEnv: string | undefined): RoleNames =>
  * fails when a synced table can't be read with `SELECT *`.
  */
 export const REPLICATION_WHOLE_TABLES: readonly string[] = [
-  "user",
   "note_document",
   "timeline_entry",
   "care_recipient",
