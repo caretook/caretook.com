@@ -91,6 +91,8 @@ export type { AuditEntryInput } from "./adminAuditService";
 export { auditActorId, staffRefusal } from "./staffAccess";
 import * as adminGrantService from "./adminGrantService";
 export { adminGrantService };
+import * as firstAccountService from "./firstAccountService";
+export { firstAccountService };
 // Not in `services` below: it reads several tables and has no model of its own.
 import * as accountAdminService from "./accountAdminService";
 export { accountAdminService };
