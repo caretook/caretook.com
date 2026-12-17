@@ -274,6 +274,18 @@ export const MODEL_ERRORS = {
   "waitlistEntryModel:search": {
     message: "Failed to search the waitlist",
   },
+  "waitlistEntryModel:invite": {
+    message: "Failed to record the waitlist invite",
+  },
+  "waitlistService:notFound": {
+    message: "That person isn't on the waitlist",
+    statusCode: 404,
+  },
+  // 409, not 403: the page shows the message as it is.
+  "waitlistService:suppressed": {
+    message: "We don't email that address: it bounced or marked our mail as spam. Nothing was sent.",
+    statusCode: 409,
+  },
   "carePeriodModel:remove": {
     message: "Failed to delete the care period",
   },

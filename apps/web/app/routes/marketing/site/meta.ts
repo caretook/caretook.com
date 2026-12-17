@@ -73,6 +73,8 @@ export type MarketingMetaInput = {
   /** The page's address in each language it's written in; with more than one, the `hreflang` links. */
   alternates?: readonly PageAlternate[];
   image?: { path: string; width: number; height: number; alt: string };
+  /** The link card's own title and description (`PageMeta.share`); else the page's. */
+  share?: { title: string; description: string };
   /** JSON-LD objects, each emitted as its own `<script type="application/ld+json">`. */
   jsonLd?: object[];
 };
@@ -86,12 +88,14 @@ export function marketingMeta({
   jsonLd = [],
   language = ENGLISH,
   alternates = [],
+  share,
 }: MarketingMetaInput): MetaDescriptor[] {
   const fullTitle = pageTitle(title);
   const url = absoluteUrl(siteUrl, path);
   const imageUrl = absoluteUrl(siteUrl, image.path);
   const translated = alternates.length > 1;
   const english = alternates.find((a) => a.language === ENGLISH);
+  const card = share ?? { title: fullTitle, description };
   return [
     { title: fullTitle },
     { name: "description", content: description },
@@ -118,8 +122,8 @@ export function marketingMeta({
       : []),
     { property: "og:type", content: "website" },
     { property: "og:site_name", content: SITE_NAME },
-    { property: "og:title", content: fullTitle },
-    { property: "og:description", content: description },
+    { property: "og:title", content: card.title },
+    { property: "og:description", content: card.description },
     { property: "og:url", content: url },
     { property: "og:image", content: imageUrl },
     { property: "og:image:width", content: String(image.width) },
@@ -132,8 +136,8 @@ export function marketingMeta({
           .map((a) => ({ property: "og:locale:alternate", content: OG_LOCALES[a.language] }))
       : []),
     { name: "twitter:card", content: "summary_large_image" },
-    { name: "twitter:title", content: fullTitle },
-    { name: "twitter:description", content: description },
+    { name: "twitter:title", content: card.title },
+    { name: "twitter:description", content: card.description },
     { name: "twitter:image", content: imageUrl },
     { name: "twitter:image:alt", content: image.alt },
     ...jsonLd.map((data) => ({ "script:ld+json": data })),

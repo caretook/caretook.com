@@ -5,7 +5,7 @@ import { registeredAppService } from "@caretook/data";
 import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createUser, ok } from "../../../data/test/fixtures";
-import { appSignInUrl, loadConnectPage } from "../connectors/connect";
+import { appContinuePath, appSignInUrl, loadConnectPage } from "../connectors/connect";
 import {
   authorize,
   authRequest,
@@ -80,7 +80,7 @@ describe("a registered app's request at /connect", () => {
     const search = await appAuthorize(app.clientId);
     const to = new URL(ok(await appSignInUrl(search)) ?? "", TEST_ORIGIN);
     expect(to.pathname).toBe("/sign-in");
-    expect(to.searchParams.get("redirectTo")).toBe(`/accounts/${app.slug}/continue?${search}`);
+    expect(to.searchParams.get("redirectTo")).toBe(appContinuePath(app.slug, search));
   });
 
   it("sends someone signed in straight to the app's continue page", async () => {
@@ -88,7 +88,7 @@ describe("a registered app's request at /connect", () => {
     const search = await appAuthorize(app.clientId, person.cookies);
     expect(ok(await loadConnectPage(person.authUser, search))).toEqual({
       state: "redirect",
-      to: `/accounts/${app.slug}/continue?${search}`,
+      to: appContinuePath(app.slug, search),
     });
   });
 
