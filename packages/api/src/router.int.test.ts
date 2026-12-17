@@ -69,6 +69,7 @@ describe("auth", () => {
       setupDismissed: [],
       groupSetup: {},
       hasContactDetails: false,
+      termsDue: false,
     });
   });
 });
