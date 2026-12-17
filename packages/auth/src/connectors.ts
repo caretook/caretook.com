@@ -96,16 +96,17 @@ type ClaimsInfo = {
 };
 
 /**
- * A registered app's claims about the person, by scope, the same in the ID
- * token and at userinfo: `name` and `picture` (only when the account has one)
- * with `profile`, `email` and `email_verified` with `email`. `sub` (the user
+ * A registered app's claims about the person, the same in the ID token and
+ * at userinfo (both need `openid`, which only apps' clients hold): always
+ * `name`, `email` and `email_verified`, whichever identity scopes the app
+ * asked for, and `picture` only when the account has one. `sub` (the user
  * id) is the plugin's.
  */
-export const appIdentityClaims = ({ user, scopes }: ClaimsInfo) => ({
-  ...(scopes.includes("profile") ? { name: user.name ?? undefined, picture: user.image || undefined } : {}),
-  ...(scopes.includes("email")
-    ? { email: user.email ?? undefined, email_verified: user.emailVerified === true }
-    : {}),
+export const appIdentityClaims = ({ user }: ClaimsInfo) => ({
+  name: user.name ?? undefined,
+  email: user.email ?? undefined,
+  email_verified: user.emailVerified === true,
+  picture: user.image || undefined,
 });
 
 /** The one owner of every registered app's client, so any staff member who may manage apps manages each. */

@@ -18,7 +18,7 @@ import {
   registeredAppService,
   SYSTEM_USER,
 } from "@caretook/data";
-import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createGroup, createUser, ok } from "../../../data/test/fixtures";
 import { submitConnectPage } from "../connectors/connect";
@@ -45,7 +45,7 @@ import {
 // userinfo, discovery, and what stays shut: assistants off the identity
 // scopes, an app's token off /mcp, and no code before a second factor.
 
-const APP_REDIRECT = "https://harbor.example.com/auth/callback";
+const APP_REDIRECT = "https://harbor.example.com:8443/auth/callback";
 const IDENTITY_SCOPES = ["openid", "profile", "email"];
 
 /** Set one column of an account directly (test setup only). */
@@ -84,12 +84,17 @@ type App = Awaited<ReturnType<typeof registerApp>>;
 const basic = (app: App) => `Basic ${Buffer.from(`${app.clientId}:${app.secret}`).toString("base64")}`;
 
 /** The app sends the browser to authorize: where the plugin sends it next. */
-const appAuthorize = async (app: App, cookies: Headers | undefined, challenge: string) => {
+const appAuthorize = async (
+  app: App,
+  cookies: Headers | undefined,
+  challenge: string,
+  { scope = IDENTITY_SCOPES.join(" "), redirectUri = APP_REDIRECT } = {},
+) => {
   const params = new URLSearchParams({
     response_type: "code",
     client_id: app.clientId,
-    redirect_uri: APP_REDIRECT,
-    scope: IDENTITY_SCOPES.join(" "),
+    redirect_uri: redirectUri,
+    scope,
     state: "st",
     nonce: "n-0S6",
     code_challenge: challenge,
@@ -101,9 +106,9 @@ const appAuthorize = async (app: App, cookies: Headers | undefined, challenge: s
 type AppTokens = { access_token: string; id_token: string; scope: string };
 
 /** The whole sign-in for `cookies`' account: authorize, consent, the code exchange. The app's tokens. */
-const signInToApp = async (app: App, cookies: Headers) => {
+const signInToApp = async (app: App, cookies: Headers, scope?: string) => {
   const { verifier, challenge } = pkce();
-  const consentPage = await appAuthorize(app, cookies, challenge);
+  const consentPage = await appAuthorize(app, cookies, challenge, scope ? { scope } : {});
   const consent = await getAuth().api.oauth2Consent({
     body: { accept: true, oauth_query: consentPage.search.slice(1) },
     headers: cookies,
@@ -199,6 +204,43 @@ describe("OpenID Connect for registered apps", () => {
     expect(info).not.toHaveProperty("picture");
   });
 
+  it("puts name, email and email_verified in the ID token even when the app asks for openid alone", async () => {
+    const person = await signedIn("oidc-openid-only");
+    const tokens = await signInToApp(app, person.cookies, "openid");
+    expect(verifiedHs256(tokens.id_token, app.secret).claims).toMatchObject({
+      sub: person.user.id,
+      name: "oidc-openid-only",
+      email: person.user.email,
+      email_verified: true,
+    });
+  });
+
+  it("matches the app's redirect address exactly, port included", async () => {
+    const person = await signedIn("oidc-redirect");
+    for (const redirectUri of [
+      "https://harbor.example.com/auth/callback",
+      "https://harbor.example.com:8444/auth/callback",
+    ]) {
+      const params = new URLSearchParams({
+        response_type: "code",
+        client_id: app.clientId,
+        redirect_uri: redirectUri,
+        scope: IDENTITY_SCOPES.join(" "),
+        state: "st",
+        code_challenge: pkce().challenge,
+        code_challenge_method: "S256",
+      });
+      const res = await authRequest(`/oauth2/authorize?${params}`, { headers: person.cookies });
+      const location = res.headers.get("location") ?? "";
+      expect([redirectUri, location.includes("/connect") || location.startsWith(redirectUri)]).toEqual([
+        redirectUri,
+        false,
+      ]);
+    }
+    const { challenge } = pkce();
+    expect((await appAuthorize(app, person.cookies, challenge)).pathname).toBe("/connect");
+  });
+
   it("names the picture only for an account that has one", async () => {
     const person = await signedIn("oidc-picture");
     const picture = "https://images.example.com/rowan.png";
@@ -285,15 +327,17 @@ describe("OpenID Connect for registered apps", () => {
       redirectHost: "harbor.example.com",
       scope: "readWrite",
       consentVersion: CONNECTOR_CONSENT_VERSION,
-      consentedAt: new Date().toISOString(),
+      consentedAt: "2026-01-01T00:00:00.000Z",
       createdBy: SYSTEM_USER.id,
       updatedBy: SYSTEM_USER.id,
     });
-    const forged = await connectorGrantService.verify("any", async () => ({
-      userId: owner.user.id,
-      clientId: app.clientId,
-      scopes: [...OAUTH_SCOPES],
-    }));
+    const forged = await connectorGrantService.verify("any", () =>
+      Promise.resolve({
+        userId: owner.user.id,
+        clientId: app.clientId,
+        scopes: [...OAUTH_SCOPES],
+      }),
+    );
     expect(isError(forged) && forged.code).toBe("connectorGrantService:invalidToken");
   });
 
