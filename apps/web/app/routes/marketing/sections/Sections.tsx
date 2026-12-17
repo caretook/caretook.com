@@ -2,7 +2,7 @@ import type { ButtonVariant } from "~/components/ui/plain";
 
 import { Link } from "react-router";
 import { FullLogo } from "~/components/brand";
-import { Button } from "~/components/ui/plain";
+import { Button, LINK } from "~/components/ui/plain";
 import { buttonClass } from "~/components/ui/buttonClass";
 import { useWaitlistLink } from "../layout/waitlistLink";
 import { useSiteLanguage } from "../site/language";
@@ -17,7 +17,7 @@ import type { Cta, CtaBandContent, HeroContent } from "./types";
 
 /**
  * A call to action. `/join` belongs to another part of the site (access
- * codes), so it loads as a document; everything else navigates in place.
+ * codes) and the demo is another site, so they load as documents; everything else navigates in place.
  */
 export function CtaLink({
   cta,
@@ -37,7 +37,7 @@ export function CtaLink({
       </Link>
     );
   }
-  return cta.href.startsWith(MARKETING_LINKS.join) ? (
+  return cta.href.startsWith(MARKETING_LINKS.join) || cta.href === MARKETING_LINKS.demo ? (
     <Button {...look} href={cta.href}>
       {cta.label}
     </Button>
@@ -56,6 +56,9 @@ export const CTA_ON_ACCENT = "bg-base-100 text-base-content";
  * (a long Spanish one would push the page sideways at 360 px).
  */
 const HERO_CTA = "max-[768px]:whitespace-normal max-sm:h-11 max-sm:min-h-0 max-sm:px-[0.6rem] max-sm:text-sm";
+
+/** The hero's quietest call to action: a text link on its own line under the buttons, a full tap target high. */
+const HERO_LINK = `mt-2 inline-flex min-h-11 items-center max-sm:text-sm ${LINK}`;
 
 /**
  * The descriptor: its closing words (`link`, less the full stop) link to the founders' story, the link
@@ -135,10 +138,17 @@ export function Hero({ content }: { content: HeroContent }) {
             <p className={`mt-5 max-w-2xl text-pretty ${LEAD} min-[980px]:mt-0 min-[980px]:leading-[1.65]`}>
               {content.lead}
             </p>
-            <div className="mt-8 flex flex-wrap gap-3 max-[768px]:gap-[0.1rem] min-[980px]:mt-6">
+            <div className="mt-8 flex flex-wrap gap-3 max-sm:gap-2 min-[980px]:mt-6">
               <CtaLink cta={content.primary} variant="primary" className={HERO_CTA} />
-              {content.secondary && <CtaLink cta={content.secondary} variant="ghost" className={HERO_CTA} />}
+              {content.secondary && (
+                <CtaLink cta={content.secondary} variant="outlined" className={HERO_CTA} />
+              )}
             </div>
+            {content.tertiary && (
+              <a href={content.tertiary.href} className={HERO_LINK}>
+                {content.tertiary.label}
+              </a>
+            )}
           </div>
         </div>
       </div>

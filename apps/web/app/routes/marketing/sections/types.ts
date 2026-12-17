@@ -21,7 +21,8 @@ export type Cta = { label: string; href: string };
  */
 export type HeroLockup = { descriptor: string; link: readonly [string, string] };
 
-type HeroCopy = { lead: string; primary: Cta; secondary?: Cta };
+/** The hero's calls to action, loudest first: a filled button, an outlined one, a text link under them. */
+type HeroCopy = { lead: string; primary: Cta; secondary?: Cta; tertiary?: Cta };
 
 /** A hero leads with either home's lockup or the page's own `h1` heading. */
 export type HeroContent = HeroCopy &

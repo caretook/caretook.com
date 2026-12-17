@@ -9,7 +9,7 @@ export const layoutContentEs = {
     homeLabel: "Inicio de Caretook",
     signIn: "Iniciar sesión",
     waitlist: "Únete a la lista de espera",
-    demo: "Ver una demostración",
+    demo: "Prueba una demostración",
     menu: "Menú",
     navLabel: "Principal",
   },
