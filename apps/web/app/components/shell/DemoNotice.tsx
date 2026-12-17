@@ -5,9 +5,9 @@ import { useText } from "~/lib/i18n/useText";
 
 /**
  * The demo build's warning on every /app page, first in the frame's
- * announcement region: enter no real health information; everything added is
- * temporary. The kit `Notice` in the info tone, with no dismiss: it stays for
- * the whole visit. Any other build renders nothing.
+ * announcement region: enter no real health information; expect everything
+ * added to be deleted every few days. The kit `Notice` in the info tone, with
+ * no dismiss: it stays for the whole visit. Any other build renders nothing.
  */
 export function DemoNotice({
   appEnv = BUILD_APP_ENV,

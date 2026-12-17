@@ -95,7 +95,7 @@ export const homeContent = {
   demoStart: {
     title: "Try the Caretook demo",
     intro:
-      "A private demo with made-up families, just for you. Enter your email address and we'll send a link to open it. Please don't enter real health information: everything here is temporary.",
+      "A private demo with made-up families, just for you. Enter your email address and we'll send a link to open it. Please don't enter real health information: expect everything here to be deleted every few days.",
     email: "Email",
     joinWaitlist: "Also join the waitlist for news when Caretook opens",
     submit: "Email me a link",

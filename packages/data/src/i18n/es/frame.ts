@@ -100,7 +100,7 @@ export default {
     },
     demo: {
       notice:
-        "No escribas información de salud real. Todo lo que agregues es temporal y se eliminará periódicamente.",
+        "No escribas información de salud real. Cuenta con que todo lo que agregues se borre cada pocos días.",
     },
     error: {
       notFoundTitle: "No encontramos la página",
