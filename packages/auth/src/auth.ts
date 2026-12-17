@@ -27,6 +27,7 @@ import {
   CONNECTOR_DISABLED_PATHS,
   connectorAuthSchema,
   connectorOAuthProvider,
+  connectorRegistrationBody,
   connectorTokens,
 } from "./connectors";
 import { firstDemoSignIn } from "./demoFirstSignIn";
@@ -203,7 +204,8 @@ const refuseTrustedDevice = (path: string, body: unknown) =>
  * known from a breach is refused (breachedPassword.ts). A password
  * change ends the other sessions, and a second factor never trusts the device
  * (above). An address change's link whose new address was taken meanwhile is
- * an expired one (emailChange.ts). Sign-in counts toward our limits
+ * an expired one (emailChange.ts). An assistant's registration drops the
+ * identity scopes it asked for (connectors.ts). Sign-in counts toward our limits
  * and refuses a disabled account (above).
  */
 const beforeHooks = (limits: AuthLimits, liveUser: LiveUser, breachCheck: BreachCheck) =>
@@ -219,6 +221,8 @@ const beforeHooks = (limits: AuthLimits, liveUser: LiveUser, breachCheck: Breach
     const expired = await refuseTakenAddress(ctx);
     if (expired) return { context: { query: expired } };
     await limitRegistration(limits, ctx.path, ctx.headers);
+    const registration = connectorRegistrationBody(ctx.path, ctx.body);
+    if (registration) return { context: { body: registration } };
     const answer = await limitSignIn(limits, ctx.path, ctx.body);
     if (answer) return ctx.json(answer);
     await refuseDisabledSignIn(ctx.path, ctx.body, (password) => ctx.context.password.hash(password));

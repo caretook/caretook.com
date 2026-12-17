@@ -378,7 +378,7 @@ describe("the OAuth dance", () => {
       token_endpoint: `${TEST_ORIGIN}/api/auth/oauth2/token`,
       registration_endpoint: `${TEST_ORIGIN}/api/auth/oauth2/register`,
       revocation_endpoint: `${TEST_ORIGIN}/api/auth/oauth2/revoke`,
-      scopes_supported: ["group:read", "group:write", "offline_access"],
+      scopes_supported: ["group:read", "group:write", "offline_access", "openid", "profile", "email"],
       response_types_supported: ["code"],
       grant_types_supported: ["authorization_code", "refresh_token"],
       code_challenge_methods_supported: ["S256"],
