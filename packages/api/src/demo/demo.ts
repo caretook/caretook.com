@@ -1,15 +1,21 @@
 import { startDemo } from "@caretook/auth";
-import { languageZSchema, publicEmailZ } from "@caretook/data";
+import { languageZSchema, newError, publicEmailZ, userService } from "@caretook/data";
+import { isDemoEnv } from "@caretook/data/deployedEnvs";
 import { inBackground } from "@caretook/notifications";
+import { ORPCError } from "@orpc/server";
 import { z } from "zod";
-import { unwrap } from "../errors";
-import { publicProcedure } from "../procedures";
+import { toORPCError, unwrap } from "../errors";
+import { limitedProcedure, publicProcedure } from "../procedures";
 import { sendToWaitlist } from "./demoWaitlist";
 
 // `demo.start`: the demo's start page asks for a link. Web only, and refused
 // (not found) outside the demo. Past the sign-up limits it answers the same.
 // The address reads as the waitlist's does (`publicEmailZ`: trimmed, lowercased).
 // `language`: the start page's (`/es` is Spanish), for the emailed link.
+//
+// `demo.joinWaitlist`: the app header's "Join the waitlist" on the demo. Signed
+// in, under its own per-user limit, and not found outside the demo. It takes no
+// address: it sends the account's own, and waits for the waitlist's answer.
 
 export const demo = {
   /** Make the visitor's account if it has none and email a link; answers the address. */
@@ -34,4 +40,13 @@ export const demo = {
         ),
       );
     }),
+
+  /** Put the caller's own address on caretook.com's waitlist: `{ joined }`, false when it didn't take. */
+  joinWaitlist: limitedProcedure("demoWaitlist").handler(async ({ context }) => {
+    if (!isDemoEnv(process.env.APP_ENV)) throw toORPCError(newError({ code: "demo:off" }));
+    const user = unwrap(await userService.getWholeById(context, context.authUser.id));
+    // The account was deleted after the session was issued.
+    if (!user) throw new ORPCError("UNAUTHORIZED");
+    return { joined: await sendToWaitlist(user.email) };
+  }),
 };
