@@ -205,7 +205,7 @@ streams:
         FROM recipient_document WHERE group_id IN my_groups
         AND (kind = 'directive' OR kind = 'other' OR kind = 'entry') AND audience = 'everyone' AND state = 'ready'
 
-  # The recipient's sensitive details (phones, email, address, insurance,
+  # The recipient's sensitive details (phones, email, insurance,
   # outside contacts) and their home's street for owners, admins and caretakers only (WRITER_ROLES in
   # constants/roles.ts): viewers' and the easy roles' devices never hold them.
   # A role change moves a device in or out on its next sync. PowerSync has no
@@ -219,7 +219,7 @@ streams:
         WHERE user_id = auth.user_id() AND role != 'viewer' AND role != 'easy_helper' AND role != 'easy_viewer'
     queries:
       - >-
-        SELECT id, group_id, recipient_id, phones, email, address, insurance, outside_contacts, updated_at,
+        SELECT id, group_id, recipient_id, phones, email, insurance, outside_contacts, updated_at,
         created_at, created_by, updated_by
         FROM care_recipient_details WHERE group_id IN writer_groups
       # The home's street address and ZIP. Its City, State are every member's (`care_recipient_home`).
