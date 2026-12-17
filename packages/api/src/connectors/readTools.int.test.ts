@@ -1199,6 +1199,7 @@ describe("read tools", { timeout: 60_000 }, () => {
       expect(placeOf(timeline.structuredContent.entries as never)).toEqual(expected);
       expect(placeOf(upcoming.structuredContent.items as never)).toEqual(expected);
       expect((search.structuredContent.entries as { title: string }[]).map((h) => h.title)).toEqual([
+        "Street only",
         "Therapy visit",
       ]);
     }
