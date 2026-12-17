@@ -31,7 +31,9 @@ import {
 // (`demoCopyRegistry`'s `derive`) are built again from the copy's, with its
 // moved dates. Every date the registry names as moved (columns, JSON paths,
 // repeat rules) moves by the whole days from the template group's creation day
-// to the copy's day, keeping its wall-clock time in its row's zone. Ids the
+// to the copy's day, keeping its wall-clock time in its row's zone; a timeline
+// entry that had happened when the template was made but would fall after the
+// copy's now is left out, with what hangs off it (`leftOut`). Ids the
 // copy doesn't hold (members' accounts, the system user) stay as they are.
 // Documents share the template's stored bytes: a copy group gets its own file
 // key, each document's file key is wrapped again with it under the copy's id,
@@ -182,6 +184,60 @@ const idMap = (
   return { idOf, copyRow };
 };
 
+/**
+ * The template rows a copy leaves out: each timeline entry that had happened
+ * when its template was made (`occurred_at` before the group's `created_at`)
+ * but whose moved time falls after `now`, as when a copy is made earlier in the
+ * day than its template was, so a copy shows no logged entry ahead of its own
+ * now. Moving such an entry back a day instead would land it on the day before's
+ * own sample (a daily Med time's round and dose ids are built from its day, so
+ * the two would merge or collide). With an entry go its whole dose round
+ * (`passLogId`) and every row naming a left-out row in a column (its members,
+ * needs, tags, links, roles, documents, its note document, which shares its
+ * id, and that note's updates). Planned things (entries after the template was
+ * made) move with their group.
+ */
+const leftOut = (
+  rows: { table: string; row: TemplateRow }[],
+  now: number,
+  shiftOf: (row: TemplateRow) => { days: number; zone: string; reset: number } | undefined,
+) => {
+  const roundOf = (row: TemplateRow) => {
+    const details = row.details as Record<string, unknown> | null;
+    return typeof details?.passLogId === "string" ? details.passLogId : null;
+  };
+  const out = new Set<{ table: string; row: TemplateRow }>();
+  const ids = new Set<string>();
+  const rounds = new Set<string>();
+  const leave = (held: { table: string; row: TemplateRow }) => {
+    out.add(held);
+    ids.add(idOfRow(held.row).toLowerCase());
+    const round = held.table === "timeline_entry" ? roundOf(held.row) : null;
+    if (round) rounds.add(round);
+  };
+  for (const held of rows) {
+    if (held.table !== "timeline_entry") continue;
+    const shift = shiftOf(held.row);
+    const at = typeof held.row.occurred_at === "string" ? held.row.occurred_at : null;
+    if (!shift || !at || new Date(at).getTime() >= shift.reset) continue;
+    if (new Date(moveInstant(at, shift.days, shift.zone)).getTime() > now) leave(held);
+  }
+  const hangsOff = ({ table, row }: { table: string; row: TemplateRow }) => {
+    const round = table === "timeline_entry" ? roundOf(row) : null;
+    if (round && rounds.has(round)) return true;
+    return Object.values(row).some((v) => typeof v === "string" && ids.has(v.toLowerCase()));
+  };
+  for (let grew = out.size > 0; grew;) {
+    grew = false;
+    for (const held of rows)
+      if (!out.has(held) && hangsOff(held)) {
+        leave(held);
+        grew = true;
+      }
+  }
+  return out;
+};
+
 type Rekey = (table: string, template: TemplateRow, copy: TemplateRow) => TemplateRow;
 
 const keyUnavailable = (cause?: unknown) => newError({ code: "demoCopyService:keyUnavailable", cause });
@@ -247,7 +303,8 @@ const documentKeys = async (
  * Copy both template groups for `userId`, who joins each copy as a caretaker
  * beside the template's members (its owner stays the owner). Each copy's dates
  * move by the whole days from its template's creation day to `now`'s (the
- * clock by default), both in its care recipient's zone. One transaction
+ * clock by default), both in its care recipient's zone; an entry logged before
+ * the template was made never lands after `now` (`leftOut`). One transaction
  * (a savepoint in `tx`): a failure leaves nothing. Returns the copies' ids.
  * Refuses when a table with a `group_id` column has no registry entry
  * (`demoCopyService:unlisted`), a template group is missing
@@ -301,25 +358,33 @@ export const copyFor = (
           .filter((r) => r.table === "care_group")
           .map(({ row }) => {
             const zone = zones.get(idOfRow(row)) ?? FALLBACK_TIME_ZONE;
-            const created = dayInZone(new Date(String(row.created_at)), zone);
+            const reset = new Date(String(row.created_at));
+            const created = dayInZone(reset, zone);
             return [
               idOfRow(row),
-              { days: daysBetween(created, dayInZone(new Date(now), zone)), zone },
+              { days: daysBetween(created, dayInZone(new Date(now), zone)), zone, reset: reset.getTime() },
             ] as const;
           }),
       );
+      const shiftOf = (table: string, row: TemplateRow) =>
+        shifts.get(table === "care_group" ? idOfRow(row) : String(row.group_id));
+      const zoneOf = (row: TemplateRow, zone: string) =>
+        typeof row.time_zone === "string" && row.time_zone ? row.time_zone : zone;
+      const out = leftOut(rows, now, (row) => {
+        const shift = shiftOf("timeline_entry", row);
+        return shift && { ...shift, zone: zoneOf(row, shift.zone) };
+      });
+      const kept = rows.filter((held) => !out.has(held));
       const moverFor = (table: string, row: TemplateRow) => {
-        const shift = shifts.get(table === "care_group" ? idOfRow(row) : String(row.group_id));
-        if (!shift) return UNMOVED;
-        const own = typeof row.time_zone === "string" && row.time_zone ? row.time_zone : shift.zone;
-        return moverOf(shift.days, own);
+        const shift = shiftOf(table, row);
+        return shift ? moverOf(shift.days, zoneOf(row, shift.zone)) : UNMOVED;
       };
 
-      const { idOf, copyRow } = idMap(rows, registry, moverFor);
-      const rekey = await documentKeys(rows, idOf);
+      const { idOf, copyRow } = idMap(kept, registry, moverFor);
+      const rekey = await documentKeys(kept, idOf);
       if (isError(rekey)) return rekey;
       for (const table of insertOrder) {
-        const copies = rows
+        const copies = kept
           .filter((r) => r.table === table)
           .map((r) => rekey(table, r.row, copyRow(table, r.row)));
         if (!copies.length) continue;
