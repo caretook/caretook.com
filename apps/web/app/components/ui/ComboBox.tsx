@@ -63,8 +63,7 @@ const ICON_ITEM = "grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3";
  * it stays closed (even when the caller clears the text) until the field is
  * typed in, tapped, arrowed into or left.
  *
- * `reopenOn` is for a filter beside the field (the Link to box's type
- * chips): when it changes, the cursor goes back in the field and its list
+ * `reopenOn` is for a filter beside the field (type chips, say): when it changes, the cursor goes back in the field and its list
  * opens again (when there's text to list for), showing what the filter left.
  *
  * `control` puts it inside a `Field`: the field's control props (its id,

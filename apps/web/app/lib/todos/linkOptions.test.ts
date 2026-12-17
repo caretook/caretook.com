@@ -173,7 +173,7 @@ describe("the empty box's suggestions (B-947)", () => {
     ).toEqual(["e2"]);
   });
 
-  it("keeps only the chip's type when one is on", () => {
+  it("keeps only a type word's type when one is typed", () => {
     const all = {
       cameFrom: provider("p1"),
       upcoming: [event("e1"), event("e2")],
