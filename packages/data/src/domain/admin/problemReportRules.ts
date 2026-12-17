@@ -77,6 +77,11 @@ export const problemReportSendZSchema = z.strictObject({
     .max(PROBLEM_MESSAGE_MAX),
   details: problemReportDetailsZSchema,
   picture: z.base64().optional(),
+  /**
+   * Whether the sender ticked "You can send me an email": optional, so a
+   * report an older app kept on the device still sends, as a no.
+   */
+  mayEmail: z.boolean().optional(),
 });
 export type ProblemReportSendInput = z.input<typeof problemReportSendZSchema>;
 
@@ -93,3 +98,35 @@ export const problemReportStatusZSchema = z.object({
   status: z.enum(PROBLEM_REPORT_STATUSES),
 });
 export type ProblemReportStatusInput = z.input<typeof problemReportStatusZSchema>;
+
+/** What stands for the hidden part of a masked address. */
+const HIDDEN = "\u2022\u2022\u2022";
+
+/** `part`'s first character, then the hidden mark (`m•••`). */
+const masked = (part: string) => `${[...part][0] ?? ""}${HIDDEN}`;
+
+/**
+ * An address with only its first letters and top-level domain left
+ * (`maria@gmail.com` is `m•••@g•••.com`): enough to recognise, not to write to.
+ */
+export const maskEmail = (email: string) => {
+  const at = email.lastIndexOf("@");
+  if (at < 0) return masked(email);
+  const domain = email.slice(at + 1);
+  const dot = domain.lastIndexOf(".");
+  const host = dot < 0 ? masked(domain) : `${masked(domain.slice(0, dot))}${domain.slice(dot)}`;
+  return `${masked(email.slice(0, at))}@${host}`;
+};
+
+/** Letters and digits only, lower-cased: how a name is compared with an address. */
+const bare = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+
+/**
+ * A sender's name as staff may see it beside a masked address: masked too
+ * when it gives the address away (it holds an @, or it is the address's part
+ * before the @, as a demo visitor's name is).
+ */
+export const maskName = (name: string, email: string) => {
+  const local = bare(email.slice(0, Math.max(0, email.lastIndexOf("@"))));
+  return name.includes("@") || (local !== "" && bare(name) === local) ? masked(name.trim()) : name;
+};
