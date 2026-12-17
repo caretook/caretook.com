@@ -6,6 +6,7 @@ import type { AuthLimits } from "./limits";
 import {
   accessCodeService,
   accountSchema,
+  appInviteService,
   careGroupInviteService,
   emailDomain,
   emailKey,
@@ -18,6 +19,7 @@ import {
   newError,
   normalizeAccessCode,
   normalizeInviteEmail,
+  registeredAppService,
   SYSTEM_USER,
   userModel,
   withTransaction,
@@ -30,13 +32,16 @@ import { createAuthLimits, PUBLIC_MAIL_DOMAINS } from "./limits";
 
 // Caretook is invitation-only: public sign-up stays off (`disableSignUp`),
 // and an account is created only here, with a ticket: an email invite's
-// token or an invite link's (slices 3 and 4), or a staff access code (slice 5),
-// which also starts the person's own care group.
+// token or an invite link's, a staff access code, which also starts the
+// person's own care group, or an app's email invite, which makes the account
+// in the app's name.
 
 export type Ticket =
   // `legal`: the person ticked the box; the acceptance is recorded with the account.
   | { kind: "invite"; token: string; legal: true }
-  | { kind: "accessCode"; code: string; group: NewCareGroupInput; legal: true };
+  | { kind: "accessCode"; code: string; group: NewCareGroupInput; legal: true }
+  // `appTerms`: the person accepted the app's terms, recorded with the account; Caretook's are owed.
+  | { kind: "appInvite"; token: string; appTerms: true };
 
 export type SignUpWithTicketInput = {
   ticket: Ticket;
@@ -192,6 +197,7 @@ export const signUpWithTicket = async (
   opts: SignUpWithTicketOptions = {},
 ): Promise<{ id: string | null; email: string; emailVerified: boolean; groupId?: string } | AppError> => {
   if (ticket.kind === "accessCode") return signUpWithAccessCode({ ticket, name, email, password }, opts);
+  if (ticket.kind === "appInvite") return signUpWithAppInvite({ ticket, name, email, password }, opts);
   const invite = await careGroupInviteService.ticketFor(ticket.token);
   if (isError(invite)) return invite;
   const byEmail = invite.kind === "email";
@@ -339,4 +345,60 @@ const signUpWithAccessCode = async (
   }
   if ("existing" in result && result.existing) return existingAccount(result.existing);
   return result;
+};
+
+/**
+ * An app's email invite's sign-up: the address must be the invite's, and the
+ * account starts verified (the link proved the address). In one transaction:
+ * the account, the app's current terms accepted at sign-up and the invite
+ * accepted by it. No acceptance of Caretook's own is recorded: the account
+ * owes Caretook's terms until it opens Caretook. Any refusal or failed write
+ * leaves nothing behind. An address with an account answers
+ * `ticket:accountExists` (the person signs in from the same link instead).
+ */
+const signUpWithAppInvite = async (
+  {
+    ticket,
+    name,
+    email,
+    password,
+  }: SignUpWithTicketInput & { ticket: Extract<Ticket, { kind: "appInvite" }> },
+  opts: SignUpWithTicketOptions,
+) => {
+  const invite = await appInviteService.ticketFor(ticket.token);
+  if (isError(invite)) return invite;
+  if (!emailMatches(invite, { email })) return newError({ code: "ticket:emailMismatch" });
+
+  const ctx = await getAuth().$context;
+  const { minPasswordLength, maxPasswordLength } = ctx.password.config;
+  if (password.length < minPasswordLength || password.length > maxPasswordLength) {
+    return newError({ code: "ticket:weakPassword" });
+  }
+
+  const address = normalizeInviteEmail(invite.email);
+  const refused = inputRefusal(name, address) ?? (await signUpRefusal({ kind: "invite" }, address, opts));
+  if (refused) return refused;
+  const breached = await breachRefusal(password, opts);
+  if (breached) return breached;
+  // Hashed before the lookup, for an address with an account too, so both answers take as long.
+  const hash = await ctx.password.hash(password);
+
+  const created = await withTransaction(async (tx) => {
+    const existing = await accountForInbox(address, tx);
+    if (isError(existing)) return existing;
+    if (existing) return newError({ code: "ticket:accountExists" });
+    const user = await createAccount(tx, { email: address, name, emailVerified: true, hash });
+    if (isError(user)) return user;
+    const terms = await registeredAppService.acceptTerms(user.id, invite.appId, tx, { atSignUp: true });
+    if (isError(terms)) return terms;
+    const accepted = await appInviteService.accept(tx, { token: ticket.token, userId: user.id });
+    if (isError(accepted)) return accepted;
+    return user;
+  });
+  if (isError(created) && isInboxTaken(created)) {
+    // Two sign-ups with one inbox at once: the unique email key decides.
+    const taken = await accountForInbox(address);
+    if (!isError(taken) && taken) return newError({ code: "ticket:accountExists" });
+  }
+  return created;
 };
