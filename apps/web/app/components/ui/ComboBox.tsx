@@ -14,9 +14,7 @@ import {
   ListBoxItem,
   ListBoxSection,
   Popover as AriaPopover,
-  TextArea,
-  TextAreaContext,
-  useSlottedContext,
+  useContextProps,
 } from "react-aria-components";
 import { SURFACE } from "./styles";
 import { common } from "@caretook/data/i18n";
@@ -257,22 +255,22 @@ export function ComboBox({
 
 /**
  * Inside the combo box: its text field as a textarea. React Aria gives a combo
- * box's props to an `Input` alone, so they're handed on. Nothing outside the
- * combo box's state: React Aria also renders the children once to collect the
- * options, where an `Input` hides itself and a `TextArea` doesn't.
+ * box's props to an `Input` alone, so this takes them from the same context (a
+ * plain textarea: its own `TextArea` costs the app bundle more). Nothing outside
+ * the combo box's state: React Aria also renders the children once to collect the
+ * options, where only its own parts hide themselves.
  */
-function ComboBoxTextArea(props: ComponentProps<typeof TextArea>) {
+function ComboBoxTextArea({ ref: own, ...props }: ComponentProps<"input">) {
   const state = useContext(ComboBoxStateContext);
-  const given = useSlottedContext(InputContext);
-  if (!state || !given) return null;
   // An input's props and ref, but for `type`: the combo box only focuses it and reads its text and box.
-  const { type: _type, ref, ...rest } = given as ComponentProps<"input">;
+  const [{ type: _type, ...given }, ref] = useContextProps(props, own as Ref<HTMLInputElement>, InputContext);
+  if (!state) return null;
   return (
-    <TextAreaContext
-      value={{ ...(rest as ComponentProps<"textarea">), ref: ref as unknown as Ref<HTMLTextAreaElement> }}
-    >
-      <TextArea rows={1} {...props} />
-    </TextAreaContext>
+    <textarea
+      rows={1}
+      {...(given as ComponentProps<"textarea">)}
+      ref={ref as unknown as Ref<HTMLTextAreaElement>}
+    />
   );
 }
 
