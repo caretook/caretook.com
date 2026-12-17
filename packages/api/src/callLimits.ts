@@ -246,6 +246,7 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
   "admin.careGroup.createWithOwnerInvite": { ...staff, kind: "email-sending" },
   "admin.waitlist.list": staff,
   "admin.waitlist.export": staff,
+  "admin.waitlist.invite": staff,
   "admin.audit.list": staff,
   "admin.users.search": staff,
   "admin.users.get": staff,

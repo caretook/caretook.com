@@ -37,6 +37,7 @@ export async function action({ request }: Route.ActionArgs): Promise<CreateAppRe
       redirectUris: linesOf(formString(form, "redirectUris")),
       termsUrl: field("termsUrl"),
       privacyUrl: field("privacyUrl"),
+      termsVersion: Number(field("termsVersion")),
       reason: field("reason"),
     });
     return {
@@ -120,6 +121,24 @@ export default function Apps({ loaderData, actionData }: Route.ComponentProps) {
               </Field>
               <Field kind="input" label="Privacy link" error={issue("privacyUrl")}>
                 {(control) => <input {...control} name="privacyUrl" type="url" required />}
+              </Field>
+              <Field
+                kind="input"
+                label="Terms version"
+                help="People accept each version. Raise it later to ask again."
+                error={issue("termsVersion")}
+              >
+                {(control) => (
+                  <input
+                    {...control}
+                    name="termsVersion"
+                    type="number"
+                    min={1}
+                    step={1}
+                    defaultValue={1}
+                    required
+                  />
+                )}
               </Field>
             </div>
             <Field
