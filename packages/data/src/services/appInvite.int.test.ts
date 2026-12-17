@@ -28,7 +28,7 @@ const issuer: AppClientIssuer = {
   },
   rotate: () => Promise.resolve({ clientSecret: "unused" }),
   setDisabled: () => Promise.resolve(null),
-  setRedirects: () => Promise.resolve(null),
+  update: () => Promise.resolve(null),
 };
 
 const codeOf = (res: unknown) => (isError(res) ? res.code : null);
