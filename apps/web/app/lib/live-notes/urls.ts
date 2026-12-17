@@ -13,9 +13,9 @@ export const WITH_PROVIDER_PARAM = "provider";
 export const PRINT_PARAM = "print";
 
 export const liveNoteUrls = {
-  /** A note's or event's page (also a share link). */
+  /** A note's, event's or lab results' page (also a share link). */
   entry: (groupId: string, entryId: string) => `${groupHome(groupId)}/entries/${segment(entryId)}`,
-  /** A new note or event (a draft until its first change), starting at `at` when given. An unknown kind is dropped. */
+  /** A new note, event or lab results (a draft until its first change), starting at `at` when given. An unknown kind is dropped. */
   newEntry: (groupId: string, kind: LiveEntryKind, { at }: { at?: string } = {}) =>
     `${groupHome(groupId)}/entries/${NEW_ENTRY}${searchString({
       kind: isLiveEntryKind(kind) ? kind : null,

@@ -3,11 +3,13 @@
 // `todo`, `profile`, `provider`, `medication`, `periods`, `period`), which this package can't
 // import; links.test.ts keeps them equal.
 
+import { canHaveNoteDocument } from "@caretook/data";
+
 const groupPath = (groupId: string) => `/app/groups/${encodeURIComponent(groupId)}`;
 
-/** Where a member checks an entry: a note's or event's page, else its edit sheet over the timeline. */
+/** Where a member checks an entry: the page of one with a note document; else its edit sheet. */
 export const entryPath = (groupId: string, entry: { id: string; kind: string }) =>
-  entry.kind === "note" || entry.kind === "event"
+  canHaveNoteDocument(entry.kind)
     ? `${groupPath(groupId)}/entries/${encodeURIComponent(entry.id)}`
     : `${groupPath(groupId)}/timeline/${encodeURIComponent(entry.id)}/edit`;
 

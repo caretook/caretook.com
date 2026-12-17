@@ -6,6 +6,7 @@ import type { MemberRow } from "./timeline.sync";
 
 import { readRole } from "@caretook/data/domain";
 import { useMemo } from "react";
+import { isLiveEntryKind } from "~/lib/live-notes/liveEntry";
 import { useLiveQuery } from "~/lib/sync";
 import { linkMember } from "./entryMembers.sync";
 import { membersQuery, readRows } from "./timeline.sync";
@@ -22,9 +23,9 @@ export function useMentionMembers(groupId: string): readonly MentionMember[] {
   return useMemo(() => rows.map(({ user_id: userId, name }) => ({ userId, name })), [rows]);
 }
 
-/** The role a mentioned member is added in: an event's Going, a note's With; elsewhere none (a chip only). */
+/** The role a mentioned member is added in: an event's Going, a note's or lab results' With; elsewhere none (a chip only). */
 export const mentionRole = (kind: string): EntryRole | null =>
-  kind === "event" ? "going" : kind === "note" ? "with" : null;
+  kind === "event" ? "going" : isLiveEntryKind(kind) ? "with" : null;
 
 /**
  * Adds a mentioned member to the entry in `role` (`linkMember`), unless a

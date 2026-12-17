@@ -31,7 +31,7 @@ const CASES = [
     filters: { kind: null, author: null },
     // Without a kind, only the kinds the timeline shows (a newer app's kinds stay out).
     where:
-      "group_id = ? AND deleted_at IS NULL AND kind IN ('note', 'symptom', 'event', 'vital', 'dose', 'medicationChange', 'conditionChange', 'nutrition')",
+      "group_id = ? AND deleted_at IS NULL AND kind IN ('note', 'symptom', 'event', 'vital', 'dose', 'medicationChange', 'conditionChange', 'nutrition', 'labResults')",
     params: [GROUP, 31],
   },
   {
@@ -44,7 +44,7 @@ const CASES = [
     name: "an author",
     filters: { kind: null, author: AUTHOR },
     where:
-      "group_id = ? AND deleted_at IS NULL AND kind IN ('note', 'symptom', 'event', 'vital', 'dose', 'medicationChange', 'conditionChange', 'nutrition') AND created_by = ?",
+      "group_id = ? AND deleted_at IS NULL AND kind IN ('note', 'symptom', 'event', 'vital', 'dose', 'medicationChange', 'conditionChange', 'nutrition', 'labResults') AND created_by = ?",
     params: [GROUP, AUTHOR, 31],
   },
   {

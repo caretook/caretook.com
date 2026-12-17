@@ -39,6 +39,7 @@ import { materializeLiveEntry, oneSaveAtATime } from "~/lib/live-notes/liveEntry
 import { linkProvider, unlinkProvider } from "~/lib/providers/providers.sync";
 import { canWrite as writesIn, forbidden, toTimelineEntry, updateEntry } from "~/lib/timeline/timeline.sync";
 import { canChangeEntry, canChangeEntryText, canLogEntry, noteText } from "@caretook/data/domain";
+import { wordsKind } from "./entryPage";
 
 /** Where the page was opened from: the screen Back names, and the deleted notice says. */
 export type BackWhere = "timeline" | "planner" | "provider" | "todo";
@@ -366,7 +367,7 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
    * and the toast never takes focus from the field being typed in.
    */
   const savedDraft = useCallback(() => {
-    toast({ message: t(draft.kind === "event" ? "saved.event" : "saved.note") });
+    toast({ message: t(`saved.${wordsKind(draft.kind)}`) });
     // Left while it was being saved: the URL is another page's now.
     renaming.current = true;
     rename();
