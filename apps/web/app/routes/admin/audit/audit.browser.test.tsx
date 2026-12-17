@@ -23,6 +23,7 @@ const STAFF_NAV = [
   "Audit",
   "Settings",
   "Suppressions",
+  "Apps",
 ];
 
 const CODE = "CARE-7K2P-4XQM";
