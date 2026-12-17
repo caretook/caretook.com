@@ -1,5 +1,5 @@
 {
-  "id": "d9c542a5-f6b0-453b-9f14-9ec914238329",
+  "id": "3fdeceef-e43b-42ea-9314-caca26f0f0da",
   "prevId": "394f31d9-87ff-4234-b2ca-d4e109759c67",
   "version": "7",
   "dialect": "postgresql",
@@ -319,6 +319,19 @@
           "primaryKey": false,
           "notNull": false
         },
+        "may_email": {
+          "name": "may_email",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "kept_email": {
+          "name": "kept_email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "status": {
           "name": "status",
           "type": "text",
@@ -423,6 +436,10 @@
         "problem_report_message_check": {
           "name": "problem_report_message_check",
           "value": "char_length(\"problem_report\".\"message\") BETWEEN 1 AND 5000"
+        },
+        "problem_report_kept_email_check": {
+          "name": "problem_report_kept_email_check",
+          "value": "\"problem_report\".\"kept_email\" IS NULL OR \"problem_report\".\"may_email\""
         },
         "problem_report_closed_check": {
           "name": "problem_report_closed_check",
@@ -2524,63 +2541,6 @@
           ]
         }
       },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.public_profile": {
-      "name": "public_profile",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "image": {
-          "name": "image",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "avatar_color": {
-          "name": "avatar_color",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "avatar_icon": {
-          "name": "avatar_icon",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "public_profile_id_user_id_fk": {
-          "name": "public_profile_id_user_id_fk",
-          "tableFrom": "public_profile",
-          "tableTo": "user",
-          "columnsFrom": [
-            "id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
