@@ -77,6 +77,8 @@ async function readApp(redirectTo: string) {
 export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   const params = new URL(request.url).searchParams;
   const redirectTo = safeRedirect(params.get("redirectTo"));
+  // Read alongside the session checks; it never throws.
+  const app = readApp(redirectTo);
   // A copy kept for its owner past its limit goes, even if nobody signs in (B-290).
   await expireKeptCopy().catch((e: unknown) => console.error("Couldn't expire the kept copy", e));
   // A sign-out made offline is finished first: its session must not skip ahead
@@ -90,7 +92,7 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   if (data) throw redirect(redirectTo);
   return {
     redirectTo,
-    app: await readApp(redirectTo),
+    app: await app,
     // The app sent them here signed out; signing out, and the account pages' links, name nowhere in it.
     sessionEnded: params.has("redirectTo") && !redirectTo.startsWith(accountUrls.invite("")),
     method: parseSignInMethod(params.get("with")),

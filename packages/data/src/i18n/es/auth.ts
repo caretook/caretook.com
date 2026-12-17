@@ -20,7 +20,6 @@ export default {
       resend: "Enviar un enlace y un código nuevos",
     },
     appBrand: {
-      logoAlt: "Logotipo de {{name}}",
       account: "Esta es una cuenta de Caretook. También sirve en Caretook.",
     },
     twoFactor: {

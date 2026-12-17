@@ -17,7 +17,6 @@ export const auth = defineNamespace("auth", {
     resend: "Send a new link and code",
   },
   appBrand: {
-    logoAlt: "{{name}} logo",
     account: "This is a Caretook account. It works in Caretook too.",
   },
   twoFactor: {

@@ -54,7 +54,7 @@ describe("sign-in under an app's path", () => {
     await expect.element(page.getByText("Harbor Notes", { exact: true })).toBeVisible();
     await expect.element(page.getByText(CAN)).toBeVisible();
     await expect
-      .element(page.getByRole("img", { name: "Harbor Notes logo" }))
+      .element(page.getByRole("img", { name: "Harbor Notes" }))
       .toHaveAttribute("src", "/accounts/harbor-notes/logo");
     await expect.element(page.getByRole("button", { name: "Sign in" })).toBeVisible();
 

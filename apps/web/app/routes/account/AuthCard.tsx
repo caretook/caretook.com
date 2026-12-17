@@ -72,7 +72,7 @@ export function AuthCard({
           {app.hasLogo && (
             <img
               src={`/accounts/${encodeURIComponent(app.slug)}/logo`}
-              alt={tAuth("appBrand.logoAlt", { name: app.name })}
+              alt={app.name}
               className="size-12 rounded object-contain"
             />
           )}
