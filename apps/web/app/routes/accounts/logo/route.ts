@@ -13,7 +13,7 @@ export const loader = async ({ params }: Route.LoaderArgs) => {
   if (isError(app) || !app?.enabled) return notFound();
   const logo = await registeredAppService.logoBySlug(slug);
   if (isError(logo) || !logo) return notFound();
-  return new Response(logo.bytes, {
+  return new Response(new Uint8Array(logo.bytes), {
     headers: {
       "content-type": logo.type,
       "content-length": String(logo.bytes.byteLength),
