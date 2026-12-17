@@ -19,3 +19,4 @@ apps/web/app/components/ui/Toast.browser.test.tsx	the room a toast takes at the 
 apps/web/app/routes/app/groups/entry/entryPickersLost.browser.test.tsx	the People sheet, open as the role changes made easy_helper and back: the sheet is closed, its provider kept, focus not taken	B-2531
 apps/web/app/components/ui/Toast.browser.test.tsx	the room a toast takes at the page's end a page about as tall as the screen (800px) clears it too	B-2539
 apps/web/app/routes/app/groups/entry/entryFileAdd.browser.test.tsx	adding a file to an entry Add reads Add Image with the editor's add-image icon, opens the picker and adds the chosen file	B-2606
+apps/web/app/routes/app/groups/timeline/timelineSheetUrls.browser.test.tsx	the add sheet + → Symptom goes to new/symptom with the filters; Back, Cancel, Escape and a save each close it onto the same scroll, pages and filters, leaving no sheet behind	B-2621
