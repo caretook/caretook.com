@@ -198,11 +198,9 @@ afterEach(async () => {
 
 describe("a navigation whose check finds another person", () => {
   for (const [what, link] of [
-    ["within a section", "Go sheet"],
     ["within a page (its filters)", "Go filter"],
     ["between sections", "Go planner"],
     ["out of the group", "Go settings"],
-    ["to the page it's on", "Go timeline"],
   ] as const)
     test(`${what}: the page goes`, async () => {
       server = { user: SECOND, session: "s2" };

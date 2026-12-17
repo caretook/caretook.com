@@ -487,7 +487,7 @@ type Phone = { label: string; number: string };
 
 /**
  * The recipient's writers-only details (only writers' devices have the row):
- * phones, email, address, insurance plans and outside contacts, as JSON text.
+ * phones, email, insurance plans and outside contacts, as JSON text.
  */
 export const recipientDetails = ({
   phones = [],

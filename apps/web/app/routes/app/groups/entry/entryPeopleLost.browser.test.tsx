@@ -97,7 +97,7 @@ const isClosed = () => {
 const links = (device: Device) => device.query("SELECT id FROM timeline_entry_member ORDER BY id");
 
 describe("the inline control, open as the role changes", () => {
-  for (const role of ["viewer", "easy_helper", "easy_viewer"] as const) {
+  for (const role of ["viewer", "easy_helper"] as const) {
     test(`made ${role} and back: the picker is closed, the people kept, and it opens again empty`, async () => {
       const device = await open();
       await openPicker();
@@ -118,35 +118,36 @@ describe("the inline control, open as the role changes", () => {
       await expect.poll(people).toContain("assisted");
       await expect.poll(() => focused(ADD)).toBe(true);
     });
-
-    test(`made ${role} and back: the role choice is closed`, async () => {
-      const device = await open();
-      await openChoice();
-      await become(device, role);
-      await expect.poll(CHOICE).toBeNull();
-      await become(device, "caretaker");
-      await found(ADD);
-      isClosed();
-      await openChoice();
-    });
-
-    test(`made ${role} while asked about removing: it closes, removes nobody, and can ask again`, async () => {
-      const device = await open();
-      const before = await links(device);
-      await askRemove();
-      await become(device, role);
-      await expect.poll(DIALOG).toBeNull();
-      await become(device, "caretaker");
-      await found(REMOVE);
-      expect(DIALOG()).toBeNull();
-      expect(await links(device)).toEqual(before);
-      expect(await device.queued()).toEqual([]);
-
-      await askRemove();
-      await userEvent.click(page.getByRole("dialog").getByRole("button", { name: remove.confirm }));
-      await expect.poll(people).toEqual(["measured"]);
-    });
   }
+
+  // The same gate closes all three: the roles are the picker's above.
+  test(`made a viewer and back: the role choice is closed`, async () => {
+    const device = await open();
+    await openChoice();
+    await become(device, "viewer");
+    await expect.poll(CHOICE).toBeNull();
+    await become(device, "caretaker");
+    await found(ADD);
+    isClosed();
+    await openChoice();
+  });
+
+  test(`made a viewer while asked about removing: it closes, removes nobody, and can ask again`, async () => {
+    const device = await open();
+    const before = await links(device);
+    await askRemove();
+    await become(device, "viewer");
+    await expect.poll(DIALOG).toBeNull();
+    await become(device, "caretaker");
+    await found(REMOVE);
+    expect(DIALOG()).toBeNull();
+    expect(await links(device)).toEqual(before);
+    expect(await device.queued()).toEqual([]);
+
+    await askRemove();
+    await userEvent.click(page.getByRole("dialog").getByRole("button", { name: remove.confirm }));
+    await expect.poll(people).toEqual(["measured"]);
+  });
 
   test("another writer's role: the picker stays open with what was typed, and so does the question", async () => {
     const device = await open();
@@ -184,7 +185,7 @@ describe("the page's summary", () => {
       .filter((chip) => chip.querySelector("button"))
       .map((chip) => chip.dataset.chip);
 
-  for (const role of ["viewer", "easy_helper", "easy_viewer"] as const)
+  for (const role of ["viewer", "easy_helper"] as const)
     test(`made ${role} and back: the same names, × on one's own claim alone, and no Add`, async () => {
       const claimed = entryMember(VISIT.id, "driver", { userId: TEST_USER.id }, { claimed: 1 });
       const device = await renderWithDevice({

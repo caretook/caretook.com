@@ -73,6 +73,8 @@ export const roleNamesFor = (appEnv: string | undefined): RoleNames =>
  * - "care_recipient": its retired `place` column has left the Drizzle schema
  *   and the streams but waits in the database for its drop (B-2553), which
  *   takes the table off this list.
+ * - "care_recipient_details": its retired `address` column waits for the same
+ *   drop (B-2553), which takes this table off too.
  *
  * Keep this list short; the parser still refuses `*` in streams. A test
  * fails when a synced table can't be read with `SELECT *`.
@@ -82,6 +84,7 @@ export const REPLICATION_WHOLE_TABLES: readonly string[] = [
   "note_document",
   "timeline_entry",
   "care_recipient",
+  "care_recipient_details",
 ];
 
 /**

@@ -72,9 +72,9 @@ const open = async (state: EventDraft) => {
 };
 const buttonNamed = (name: string) =>
   [...document.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === name);
-const TITLE = () => document.querySelector<HTMLInputElement>("main header input");
+const TITLE = () => document.querySelector<HTMLTextAreaElement>("main header textarea");
 const HEADER_TIME = () => document.querySelector<HTMLTimeElement>("main header time");
-const PLACE = () => document.querySelector<HTMLInputElement>('main [data-region="place"] input');
+const PLACE = () => document.querySelector<HTMLTextAreaElement>('main [data-region="place"] textarea');
 const EDITOR = () => document.querySelector<HTMLElement>(".ProseMirror");
 const chipNames = () =>
   [...document.querySelectorAll('main header [data-region="with"] li[data-chip]')].map((li) =>

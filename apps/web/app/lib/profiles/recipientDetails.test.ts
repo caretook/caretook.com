@@ -29,7 +29,6 @@ describe("toRecipientDetails", () => {
       group_id: "g",
       phones: JSON.stringify([{ number: "(555) 010-2231", label: "Home" }]),
       email: " edie@example.com ",
-      address: "",
       insurance: JSON.stringify([
         { rank: "secondary", memberId: "EM-2", insurer: "Example Mutual", id: "b", phone: "(555) 010-3310" },
         { id: "bad", insurer: "No member ID" },
@@ -42,7 +41,6 @@ describe("toRecipientDetails", () => {
     expect(details).toEqual({
       phones: [{ label: "Home", number: "(555) 010-2231" }],
       email: "edie@example.com",
-      address: null,
       insurance: [
         {
           id: "b",
@@ -103,7 +101,8 @@ describe("detailsMatch", () => {
   it("checks only the fields a save set", () => {
     expect(detailsMatch(device, { email: "a@example.com" })).toBe(true);
     expect(detailsMatch(device, { email: null })).toBe(false);
-    expect(detailsMatch(device, { phones: [{ label: "Home", number: "1" }], address: "" })).toBe(true);
+    expect(detailsMatch(device, { phones: [{ label: "Home", number: "1" }] })).toBe(true);
+    expect(detailsMatch(EMPTY_DETAILS, { email: "" })).toBe(true);
     expect(detailsMatch(device, { insurance: [plan({ memberId: "M-2" })] })).toBe(false);
     expect(detailsMatch(device, { insurance: [plan({})] })).toBe(true);
   });

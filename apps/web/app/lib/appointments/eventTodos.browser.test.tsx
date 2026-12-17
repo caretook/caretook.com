@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { renderWithDevice } from "../../../test/device";
-import { entryTodo, fx, series, todo, TEST_GROUP, TEST_USER } from "../../../test/fixtures";
+import { openDevice } from "../../../test/device";
+import { entryTodo, fx, series, todo, TEST_USER } from "../../../test/fixtures";
 import { fixClock } from "../../../test/found";
 import { laTime, NOW } from "../../routes/app/groups/planner/plannerWorld";
 import { entryTodosQuery } from "../todos/entryTodos.sync";
@@ -41,10 +41,8 @@ const GONE = todo({
 });
 const LINKS = [OPEN, NEW, DONE, GONE].map((t) => entryTodo(VISIT.id, t.id));
 
-const device = (fixtures: Parameters<typeof renderWithDevice>[0]["fixtures"]) =>
-  renderWithDevice({
-    element: <p>Device</p>,
-    url: `/app/groups/${TEST_GROUP.id}/planner`,
+const device = (fixtures: NonNullable<Parameters<typeof openDevice>[0]>["fixtures"]) =>
+  openDevice({
     fixtures,
   });
 type Db = Awaited<ReturnType<typeof device>>["db"];

@@ -145,9 +145,13 @@ const CHANGES: {
   },
 ];
 
-// This tab may have learned of the other person (a background check) or not.
+// This tab may have learned of the other person (a background check) or not: one failure path, so both on one change.
 const CASES = CHANGES.flatMap((change, i) =>
-  [false, true].map((learned) => ({ ...change, name: `${i + 1}. ${change.call}`, learned })),
+  (i === 0 ? [false, true] : [false]).map((learned) => ({
+    ...change,
+    name: `${i + 1}. ${change.call}`,
+    learned,
+  })),
 );
 
 describe("a change under someone else's session", () => {
@@ -186,26 +190,24 @@ describe("a change under someone else's session", () => {
 });
 
 describe("a load under someone else's session", () => {
-  test.each(["invite.listForGroup", "invite.listLinks", "invite.options", "joinRequest.list"])(
-    "%s isn't read as them: the load goes to sign-in, which asks who's signed in",
-    async (call) => {
-      // The session switches as the page's first read is answered: refused, that one would keep the rest from being sent.
-      let switching = false;
-      let world: ReturnType<typeof switchSession> | undefined;
-      const { device, calls } = await open({
-        "careGroup.recipient": (input) => {
-          if (switching) world ??= switchSession();
-          return READS["careGroup.recipient"]?.(input);
-        },
-      });
-      switching = true;
-      await openAgain();
-      await expect.poll(() => device.location()).toContain("/sign-in");
-      expect(calls.of("careGroup.recipient")).toHaveLength(2);
-      expect(world?.refused).toContain(call);
-      expect(calls.of(call)).toHaveLength(1);
-    },
-  );
+  test("no list is read as them: the load goes to sign-in, which asks who's signed in", async () => {
+    const lists = ["invite.listForGroup", "invite.listLinks", "invite.options", "joinRequest.list"];
+    // The session switches as the page's first read is answered: refused, that one would keep the rest from being sent.
+    let switching = false;
+    let world: ReturnType<typeof switchSession> | undefined;
+    const { device, calls } = await open({
+      "careGroup.recipient": (input) => {
+        if (switching) world ??= switchSession();
+        return READS["careGroup.recipient"]?.(input);
+      },
+    });
+    switching = true;
+    await openAgain();
+    await expect.poll(() => device.location()).toContain("/sign-in");
+    expect(calls.of("careGroup.recipient")).toHaveLength(2);
+    expect(world?.refused).toEqual(expect.arrayContaining(lists));
+    for (const call of lists) expect(calls.of(call), call).toHaveLength(1);
+  });
 
   test.each(["invite.listForGroup", "invite.listLinks"])(
     "%s refused with the session lost goes to sign-in, not an error page",

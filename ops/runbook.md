@@ -163,7 +163,7 @@ Staging only:
 
 1. An instance per environment in the **US region** (us-east-1, the closest Cloud offers). Ask PowerSync:
    - whether Cloud can run in **us-east-2**, beside the database;
-   - whether Cloud's first snapshot of a table runs `SELECT *` as the self-hosted service does (it's why the replication role reads `user`, `note_document`, `timeline_entry` and `care_recipient` whole: `REPLICATION_WHOLE_TABLES`);
+   - whether Cloud's first snapshot of a table runs `SELECT *` as the self-hosted service does (it's why the replication role reads `user`, `note_document`, `timeline_entry`, `care_recipient` and `care_recipient_details` whole: `REPLICATION_WHOLE_TABLES`);
    - whether Cloud serves `/probes/liveness` (the smoke check's `powersync` step uses it);
    - where bucket storage lives, how it's encrypted, how long it keeps removed rows, and the breach-notification terms (for `data-copies.md`).
 2. **Create and deploy the instance once in the dashboard** before the first Action run; the Action only pushes sync configs to an instance that exists. `powersync/service.production.example.yaml` is the reference for every setting:

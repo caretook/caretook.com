@@ -13,7 +13,8 @@ import {
   hereOnlyRoleId,
 } from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
-import { renderWithDevice } from "../../../test/device";
+import { page } from "vitest/browser";
+import { openDevice, renderWithDevice } from "../../../test/device";
 import {
   entryMember,
   entryNeed,
@@ -64,15 +65,14 @@ const open = async (
   fixtures: DeviceOptions["fixtures"] = [],
   options: Pick<DeviceOptions, "element" | "role"> = {},
 ) => {
-  const { db, queued, screen } = await renderWithDevice({
-    element: <p>Device</p>,
-    ...options,
-    fixtures: [interpreter, elsewhere, event, note, dose, fixtures],
-  });
+  const { element, role } = options;
+  const world = { role, fixtures: [interpreter, elsewhere, event, note, dose, fixtures] };
+  const device = element ? await renderWithDevice({ element, ...world }) : await openDevice(world);
+  const { db, queued } = device;
   const people = (id: string) => readRows<EntryMemberRow>(db, entryMembersQuery(id));
   const needs = (id: string) => readRows<EntryNeedRow>(db, needsQuery(id));
   const writes = async (type: string) => (await queued()).filter((w) => w.type === type);
-  return { db, people, needs, writes, queued, screen };
+  return { db, people, needs, writes, queued };
 };
 
 /** A reschedule's new time. */
@@ -363,13 +363,13 @@ describe("renaming and hiding a role", () => {
         </>
       );
     };
-    const { db, screen, people } = await open([], { element: <Roles /> });
+    const { db, people } = await open([], { element: <Roles /> });
     await setRoleHidden(db, owner, "driver", true);
-    await expect.element(screen.getByText("Hidden: driver")).toBeVisible();
+    await expect.element(page.getByText("Hidden: driver")).toBeVisible();
     await setRoleHidden(db, owner, "driver", false);
-    await expect.element(screen.getByText("Hidden: none")).toBeVisible();
+    await expect.element(page.getByText("Hidden: none")).toBeVisible();
     expect(
-      screen
+      page
         .getByRole("listitem")
         .elements()
         .map((li) => li.textContent),

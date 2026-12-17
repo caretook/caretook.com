@@ -370,7 +370,7 @@ describe("a draft", () => {
 });
 
 describe("who sees it", () => {
-  for (const role of ["viewer", "easy_helper", "easy_viewer"] as const)
+  for (const role of ["viewer", "easy_helper"] as const)
     test(`${role}: nothing of it`, async () => {
       await mount(VISIT.id, [NEEDS_DRIVER, DRIVING], role);
       await found(() => document.querySelector("main"));

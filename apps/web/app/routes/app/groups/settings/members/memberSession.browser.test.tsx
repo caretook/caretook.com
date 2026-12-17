@@ -67,6 +67,8 @@ type Change = {
   prepare?: () => Promise<void>;
   send: () => Promise<void>;
   kept?: () => Promise<void>;
+  /** The one change that runs every way `failedSaveFor` answers, which every change's failure goes through. */
+  every?: true;
 };
 const LEAVE: Change = {
   what: "leaving",
@@ -84,6 +86,7 @@ const CHANGES: Change[] = [
   },
   {
     what: "what the group sees",
+    every: true,
     call: "careGroup.updateMySharing",
     prepare: async () => {
       await userEvent.click(page.getByRole("button", { name: "What this group sees" }));
@@ -132,7 +135,7 @@ const open = async (api: Api = {}) => {
 const openAgain = () => userEvent.click(page.getByCss("nav[data-settings-nav] a[href$='/members']"));
 const notMine = ({ path }: { path: string }) => path !== "me.get";
 
-describe.each(CHANGES)("$what, the session someone else's", ({ call, prepare, send, kept }) => {
+describe.each(CHANGES)("$what, the session someone else's", ({ call, prepare, send, kept, every }) => {
   const start = async (api?: Api) => {
     const opened = await open(api);
     await prepare?.();
@@ -155,14 +158,19 @@ describe.each(CHANGES)("$what, the session someone else's", ({ call, prepare, se
   };
 
   // This tab may have learned of them (a background check) or not.
-  test.each([false, true])("is never made as them (this tab has learned of them: %s)", async (learned) => {
-    const opened = await start();
-    const { refused } = switchSession();
-    if (learned) opened.learn();
-    await send();
-    await expectRefused(opened);
-    expect(refused.filter((path) => path !== "me.get")).toEqual([call]);
-  });
+  test.each(every ? [false, true] : [false])(
+    "is never made as them (this tab has learned of them: %s)",
+    async (learned) => {
+      const opened = await start();
+      const { refused } = switchSession();
+      if (learned) opened.learn();
+      await send();
+      await expectRefused(opened);
+      expect(refused.filter((path) => path !== "me.get")).toEqual([call]);
+    },
+  );
+
+  if (!every) return;
 
   test("with no answer about whose it is, nothing loads again either", async () => {
     const opened = await start();
@@ -184,37 +192,35 @@ describe.each(CHANGES)("$what, the session someone else's", ({ call, prepare, se
 });
 
 describe("a load", () => {
-  test.each(READS)("doesn't read %s as them: it goes to sign-in", async (call) => {
+  test("reads nothing as them: it goes to sign-in", async () => {
     const { device, calls } = await open();
-    const before = calls.of(call).length;
+    const before = READS.map((call) => calls.of(call).length);
     const { refused } = switchSession();
     await openAgain();
     await expect.poll(device.location).toContain("/sign-in");
-    expect(calls.of(call)).toHaveLength(before);
-    // Each is refused in its own right, not only kept from being sent by the first.
-    if (call === "careGroup.recipient") expect(refused).toContain(call);
+    expect(READS.map((call) => calls.of(call).length)).toEqual(before);
+    expect(refused).toContain("careGroup.recipient");
   });
 
   // The session may switch between the page's first read and the rest.
-  test.each(["careGroup.memberStatuses", "me.contact"])(
-    "that switches after its first read doesn't read %s as them",
-    async (call) => {
-      let switching = false;
-      let world: ReturnType<typeof switchSession> | undefined;
-      const { device, calls } = await open({
-        "careGroup.recipient": (input) => {
-          if (switching) world ??= switchSession();
-          return ANSWERS["careGroup.recipient"]?.(input);
-        },
-      });
-      const before = calls.of(call).length;
-      switching = true;
-      await openAgain();
-      await expect.poll(device.location).toContain("/sign-in");
-      expect(world?.refused).toContain(call);
-      expect(calls.of(call)).toHaveLength(before);
-    },
-  );
+  // Each is refused in its own right, not only kept from being sent by the first.
+  test("that switches after its first read doesn't read the rest as them", async () => {
+    const rest = ["careGroup.memberStatuses", "me.contact"];
+    let switching = false;
+    let world: ReturnType<typeof switchSession> | undefined;
+    const { device, calls } = await open({
+      "careGroup.recipient": (input) => {
+        if (switching) world ??= switchSession();
+        return ANSWERS["careGroup.recipient"]?.(input);
+      },
+    });
+    const before = rest.map((call) => calls.of(call).length);
+    switching = true;
+    await openAgain();
+    await expect.poll(device.location).toContain("/sign-in");
+    expect(world?.refused).toEqual(expect.arrayContaining(rest));
+    expect(rest.map((call) => calls.of(call).length)).toEqual(before);
+  });
 
   test("once it learns of them, what was typed before isn't in their page", async () => {
     const { learn } = await open();

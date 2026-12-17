@@ -61,7 +61,7 @@ const open = (id: string, options: Partial<Parameters<typeof renderWithDevice>[0
 const chips = () => [...document.querySelectorAll<HTMLAnchorElement>("main [data-period-suggestion]")];
 const chip = () => chips()[0] ?? null;
 const onEntry = () => !!document.querySelector("main .ProseMirror");
-const TITLE = () => document.querySelector<HTMLInputElement>("main header input");
+const TITLE = () => document.querySelector<HTMLTextAreaElement>("main header textarea");
 
 describe("the period suggestion", () => {
   test('"Admitted to Riverside General" offers one chip; it opens the add sheet with the type, the event\'s time and its linked practice; saving comes back to the entry, the chip gone', async () => {

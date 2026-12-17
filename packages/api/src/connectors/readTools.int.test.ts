@@ -4,6 +4,7 @@ import {
   careGroupInviteService,
   careGroupService,
   careRecipientDetailsService,
+  careRecipientHomeService,
   careRecipientService,
   dueDoses,
   duePasses,
@@ -1798,9 +1799,11 @@ describe("read tools: nothing private leaves", { timeout: 60_000 }, () => {
       await careRecipientDetailsService.update(w.owner.ctx, w.group.id, {
         phones: [{ label: "Home", number: secrets.recipientPhone }],
         email: secrets.recipientEmail,
-        address: secrets.recipientAddress,
         insurance: [{ rank: "primary", insurer: "Fictional Health", memberId: secrets.insurance }],
       } as never),
+    );
+    ok(
+      await careRecipientHomeService.saveHome(w.owner.ctx, w.group.id, { street: secrets.recipientAddress }),
     );
     ok(
       await careRecipientDetailsService.updateOutsideContacts(w.owner.ctx, w.group.id, [

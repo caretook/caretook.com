@@ -3,7 +3,7 @@ import type { EntryMemberRow } from "../timeline/entryMembers.sync";
 import { peopleOf } from "@caretook/data/domain";
 import { doseSlotId, entryMemberId } from "@caretook/data/schema";
 import { expect, test } from "vitest";
-import { renderWithDevice } from "../../../test/device";
+import { openDevice } from "../../../test/device";
 import { entryMember, fx, newId, TEST_USER } from "../../../test/fixtures";
 import { GROUP, LISINOPRIL, METFORMIN, world } from "../../routes/app/groups/medications/medicationWorld";
 import {
@@ -39,8 +39,8 @@ const marks = entryMember(slotId, "gave", mark);
 const marksDose = (deletedAt: string | null) =>
   fx.dose({ id: slotId, medicationId: LISINOPRIL.id, occurredAt: AT, scheduledFor: "08:00", deletedAt });
 
-const open = async (extra: Parameters<typeof renderWithDevice>[0]["fixtures"] = []) => {
-  const { db } = await renderWithDevice({ element: <p>Device</p>, fixtures: [...world(), MARK, extra] });
+const open = async (extra: NonNullable<Parameters<typeof openDevice>[0]>["fixtures"] = []) => {
+  const { db } = await openDevice({ fixtures: [...world(), MARK, extra] });
   const gave = async (id: string) =>
     peopleOf(
       { kind: "dose", details: { status: "given" }, createdBy: TEST_USER.id },

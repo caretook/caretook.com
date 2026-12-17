@@ -329,7 +329,6 @@ export const careRecipientDetails = sqliteTable(
     recipientId: text("recipient_id"),
     phones: text("phones"),
     email: text("email"),
-    address: text("address"),
     insurance: text("insurance"),
     outsideContacts: text("outside_contacts"),
     updatedAt: text("updated_at"),

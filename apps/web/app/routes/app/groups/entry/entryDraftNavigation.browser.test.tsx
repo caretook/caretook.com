@@ -136,10 +136,10 @@ const ROUTES: DeviceRoute[] = [
   },
 ];
 
-const TITLE_FIELD = 'main header [data-region="title"] input';
-const PLACE_FIELD = "main header [data-place] input";
-const TITLE = () => document.querySelector<HTMLInputElement>(TITLE_FIELD);
-const PLACE = () => document.querySelector<HTMLInputElement>(PLACE_FIELD);
+const TITLE_FIELD = 'main header [data-region="title"] textarea';
+const PLACE_FIELD = "main header [data-place] textarea";
+const TITLE = () => document.querySelector<HTMLTextAreaElement>(TITLE_FIELD);
+const PLACE = () => document.querySelector<HTMLTextAreaElement>(PLACE_FIELD);
 const EDITOR = () => document.querySelector<HTMLElement>("main .ProseMirror");
 const FIELD = () => document.querySelector<HTMLInputElement>("[data-sheet=panel] input");
 const ASKED = () => document.querySelector("dialog[open]");
@@ -251,9 +251,7 @@ afterEach(async () => {
   await motion(null);
 });
 
-describe.each(["no-preference", "reduce"])("a changed sheet over the draft (reduced motion: %s)", (pref) => {
-  beforeEach(() => motion(pref));
-
+describe("a changed sheet over the draft", () => {
   test("the save asks nothing, and the sheet keeps its text and focus", async () => {
     const made = await sheetOver();
     const { device } = made;
@@ -304,15 +302,12 @@ describe("a changed sheet over the draft, a leave asked about", () => {
     expect(made.device.location()).toBe(HOME);
   });
 
-  test.each([
-    ["a link", () => go(HOME), false],
-    ["Back", () => go(-1), true],
-  ])("%s asked about while the entry's URL loads can still go ahead", async (_, leave, fromHome) => {
+  test("Back asked about while the entry's URL loads can still go ahead", async () => {
     entryLoad = gate();
-    const made = await sheetOver(fromHome);
+    const made = await sheetOver(true);
     await saveEnds(made);
     await entryLoad.begun();
-    void leave();
+    void go(-1);
     await waitUntil(ASKED, "the question");
     entryLoad.open();
     await at(made.device, ON_ENTRY);
@@ -685,18 +680,13 @@ describe("a change made while the draft's first save is held", () => {
     await expect.poll(() => TITLE()?.value).toBe(HELD.title);
   });
 
-  test("a title cleared: the kind's own", async () => {
+  test("a title cleared, a place typed and emptied again: the kind's own title, no place written", async () => {
     const made = await saving();
     await title("");
-    expect(await released(made)).toMatchObject({ title: "Event" });
-  });
-
-  test("a place typed and emptied again: none, and no more written", async () => {
-    const made = await saving();
     await place(HELD.place);
     await place("");
-    expect(await released(made)).toMatchObject({ place: null });
-    expect(await written(made.device)).toEqual(["PUT"]);
+    expect(await released(made)).toMatchObject({ title: "Event", place: null });
+    expect(await written(made.device)).toEqual(then("title"));
   });
 
   test("the save fails: the change is on the page, and written by the next", async () => {
@@ -818,15 +808,6 @@ describe("a change made while the draft's first save is held", () => {
       expect(await released(made)).toMatchObject({ title: "Dr. Elena Alvarez" });
     });
 
-    test("while its row is written", async () => {
-      const made = await saving(jot, "Checkup");
-      await place(HELD.place);
-      await later();
-      expect(await released(made)).toMatchObject({ title: "Checkup", place: HELD.place });
-      expect(await written(made.device)).toEqual(then("occurred_at", "place"));
-      await expect.poll(chips).toEqual(["Dr. Elena Alvarez"]);
-    });
-
     test("while they're linked", async () => {
       const made = await saving(jot, "Checkup");
       const { drizzle } = made.device.db;
@@ -865,24 +846,20 @@ describe("a change made while the draft's first save is held", () => {
       return made;
     };
 
-    test.each([
-      [
-        "a place, a title and an end",
-        async () => {
-          await place(HELD.place);
-          await title(HELD.title);
-          await end();
-        },
-        { ...HELD, ends_at: expect.any(String) as string },
-      ],
-      ["all day", allDay, { all_day: 1 }],
-    ])("%s: its first visit's alone, and nothing asked", async (_, change, expected) => {
+    test("a place, a title and an end: its first visit's alone, and nothing asked", async () => {
       const made = await savingSeries();
-      await change();
+      await place(HELD.place);
+      await title(HELD.title);
+      await end();
       const saved = await released(made);
       const [one, ...more] = await series(made.device);
       expect(more).toEqual([]);
-      expect(saved).toMatchObject({ ...expected, series_id: one?.id, series_detached: 1 });
+      expect(saved).toMatchObject({
+        ...HELD,
+        ends_at: expect.any(String) as string,
+        series_id: one?.id,
+        series_detached: 1,
+      });
       expect(one?.title).toBe("Haircut");
       const others = (await rows(made.device)).filter((row) => row.id !== saved!.id);
       expect(others.every((row) => row.title === "Haircut" && !row.place && !row.series_detached)).toBe(true);

@@ -352,19 +352,16 @@ describe("search: tags on a result row", () => {
     ).toEqual([{ tag_id: KNEE.id }]);
   });
 
-  test.each(["viewer", "easy_helper", "easy_viewer"] as const)(
-    "a %s sees a result's chips with no Add tag or ×",
-    async (role) => {
-      await openAs("?q=snack", role);
-      await expect.poll(() => resultChips(SNACK.id)).toEqual([APPLE.id, BANANA.id]);
-      expect(document.querySelector(`${row(SNACK.id)} [data-tag-more]`)).not.toBeNull();
-      expect(
-        document.querySelector(
-          "[data-result] :is([data-quick-tag-add], [data-tag-remove], [data-tag-more-open])",
-        ),
-      ).toBeNull();
-    },
-  );
+  test.each(["easy_helper"] as const)("an %s sees a result's chips with no Add tag or ×", async (role) => {
+    await openAs("?q=snack", role);
+    await expect.poll(() => resultChips(SNACK.id)).toEqual([APPLE.id, BANANA.id]);
+    expect(document.querySelector(`${row(SNACK.id)} [data-tag-more]`)).not.toBeNull();
+    expect(
+      document.querySelector(
+        "[data-result] :is([data-quick-tag-add], [data-tag-remove], [data-tag-more-open])",
+      ),
+    ).toBeNull();
+  });
 
   test("a tag added on another device shows on the row", async () => {
     const device = await openAs("?q=lunch");

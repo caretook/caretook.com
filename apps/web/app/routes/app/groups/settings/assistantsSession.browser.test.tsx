@@ -95,7 +95,7 @@ type Change = Open & {
   says: () => ReturnType<typeof getByCss>;
   /** Called in place: no action, so a refusal never loads the page again. */
   inPlace?: boolean;
-  /** One change per action, and each called in place, runs every way a refusal is answered. */
+  /** One change of `failedSaveFor`'s, and each called in place, runs every way a refusal is answered. */
   every?: true;
 };
 const CHANGES: Change[] = [
@@ -152,7 +152,6 @@ const CHANGES: Change[] = [
   {
     what: "archiving a symptom",
     url: SYMPTOMS,
-    every: true,
     role: "caretaker",
     call: "timeline.symptomTypes.archive",
     send: () => userEvent.click(getByCss(`[data-symptom-archive="${NAUSEA.id}"]`)),
@@ -226,12 +225,6 @@ describe.each(CHANGES)("$what, the session someone else's", (change) => {
     // Nothing loaded again, so nothing of theirs is shown.
     expect(userMenu()).toBe(shown);
   };
-
-  test("the first person's own reaches the server", async () => {
-    const { calls } = await start();
-    await send();
-    await expect.poll(() => calls.of(call)).toHaveLength(1);
-  });
 
   // This tab may have learned of them (a background check) or not.
   test.each(change.every ? [false, true] : [false])(

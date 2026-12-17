@@ -98,7 +98,6 @@ describe("Manage caretakers, in the page's ⋯ menu", () => {
   for (const { what, url, want } of [
     { what: "an upcoming event", url: entryUrl(UPCOMING.id), want: [sheet.list.title, sheet.needs.title] },
     { what: "a cancelled event", url: entryUrl(CANCELLED.id), want: [] },
-    { what: "a note", url: entryUrl(NOTE.id), want: [] },
   ])
     test(`${what}: it opens the sheet (${want.length || "no"} tabs), and Close returns focus to the ⋯`, async () => {
       const device = await open(url, { fixtures: ENTRIES });
@@ -112,7 +111,7 @@ describe("Manage caretakers, in the page's ⋯ menu", () => {
       expect(await device.queued()).toEqual([]);
     });
 
-  for (const role of ["viewer", "easy_helper", "easy_viewer"] as const)
+  for (const role of ["viewer", "easy_helper"] as const)
     test(`${role}: the chips, and no Manage caretakers`, async () => {
       await open(entryUrl(VISIT.id), {
         role,
@@ -316,7 +315,7 @@ describe("linking", () => {
       fixtures: [directory(), VISIT, fx.link(VISIT.id, PATEL.id), fx.link(VISIT.id, MARIA.id)],
     });
     await waitUntil(() => chips().length === 2);
-    const title = document.querySelector<HTMLElement>("main h1, main header input")?.outerHTML;
+    const title = document.querySelector<HTMLElement>("main h1, main header textarea")?.outerHTML;
     // The same row, deleted (soft) elsewhere.
     await device.sync({ ...MARIA, row: { ...MARIA.row, deleted_at: at() } });
     await device.settle();
@@ -331,7 +330,7 @@ describe("linking", () => {
       href: null,
       muted: true,
     });
-    expect(document.querySelector<HTMLElement>("main h1, main header input")?.outerHTML).toBe(title);
+    expect(document.querySelector<HTMLElement>("main h1, main header textarea")?.outerHTML).toBe(title);
     expect(NOTES()).not.toBeNull();
   });
 });

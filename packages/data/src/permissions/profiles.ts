@@ -20,8 +20,8 @@ export const PROFILES_PERMISSIONS = {
     delete: groupEntry(MANAGERS),
   },
 
-  // The recipient's sensitive details (profiles): phones, email, address,
-  // insurance and outside contacts. Owners, admins and caretakers only;
+  // The recipient's sensitive details (profiles): phones, email, insurance
+  // and outside contacts. Owners, admins and caretakers only;
   // viewers get none (and the writers stream keeps it off their devices).
   // Outside contacts are the managers': careRecipientDetailsService checks
   // the role and writes them as the system.

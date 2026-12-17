@@ -16,7 +16,7 @@ const NEW = (kind: "event" | "note") => `/app/groups/${GROUP}/entries/new?kind=$
 const ON_ENTRY = /\/entries\/[0-9a-f-]{36}$/;
 const ROUTE = { path: "/app/groups/:groupId/entries/:entryId", module: entryRoute };
 
-const TITLE = () => document.querySelector<HTMLInputElement>("main header input");
+const TITLE = () => document.querySelector<HTMLTextAreaElement>("main header textarea");
 const EDITOR = () => document.querySelector<HTMLElement>(".ProseMirror");
 const editorFocused = () => !!document.activeElement?.classList.contains("ProseMirror");
 const toasts = () => [...document.querySelectorAll<HTMLElement>('[role="alertdialog"]')];
