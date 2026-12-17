@@ -3,7 +3,7 @@ import { BRAND } from "../../../components/brand/name";
 import { layoutContent } from "../layout/content";
 import type { HeroContent, PageMeta, TourContent, WaitlistDialogContent } from "../sections/types";
 import { MARKETING_LINKS } from "../site/pages";
-import { HOME_PRICE_PROMISE, PRICE_HEADLINE } from "../site/price";
+import { HOME_PRICE_PROMISE, PRICE_HEADLINE, PRICE_LINE } from "../site/price";
 
 /**
  * Home page copy (draft: the user edits it). Change the words here; the
@@ -25,6 +25,7 @@ export const homeContent = {
       link: ["made by", "caregivers who've been there"],
     },
     lead: "How they slept, what the doctor said, which medication changed: write it down once and everyone helping can see it. Nobody has to retell the story. Nothing gets lost in the group chat.",
+    note: PRICE_LINE,
     primary: { label: "Join the waitlist", href: MARKETING_LINKS.waitlist },
     secondary: { label: layoutContent.header.demo, href: MARKETING_LINKS.demo },
     tertiary: { label: "Have an access code?", href: MARKETING_LINKS.join },

@@ -7,6 +7,7 @@ import type {
   ShowcaseGroupContent,
 } from "../sections/types";
 import { MARKETING_LINKS } from "../site/pages";
+import { PRICE_LINE } from "../site/price";
 
 /**
  * Features page copy. The words are the user's (2026-12-13, B-2060; the
@@ -314,7 +315,8 @@ export const content = {
   cta: {
     id: "get-started",
     heading: "You don’t have to keep it all in your head",
-    body: "Caretook is free for families. We’re opening it a few families at a time.",
+    body: "We’re opening Caretook a few families at a time.",
+    note: PRICE_LINE,
     actions: [
       { label: "Join the waitlist", href: MARKETING_LINKS.waitlist },
       { label: layoutContent.header.demo, href: MARKETING_LINKS.demo },
