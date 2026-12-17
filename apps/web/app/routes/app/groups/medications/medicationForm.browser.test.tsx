@@ -173,6 +173,8 @@ const startedOn = async (device: Awaited<ReturnType<typeof open>>, id: string) =
   (
     await device.query<{ started_on: string | null }>("SELECT started_on FROM medication WHERE id = ?", [id])
   )[0]?.started_on;
+/** The test clock's day (it starts at 12:00 on it), in the recipient's zone and the device's. */
+const TODAY = dayInZone(CLOCK, TEST_TIME_ZONE);
 /** The start of `day` in the recipient's zone, as the device stores a time. */
 const dayStart = (day: string) => at(zonedInstant(day, "00:00", TEST_TIME_ZONE));
 const badge = () =>
@@ -330,7 +332,7 @@ describe("adding", () => {
   test("Started on opens on the recipient's today; a chosen later day is saved and dates the Started entry at its start (B-2503)", async () => {
     const device = await open(`${LIST}/new`);
     await waitUntil(() => !!FORM(), "the add sheet");
-    const today = dayInZone(new Date(), TEST_TIME_ZONE);
+    const today = TODAY;
     await expect.poll(() => field("startedOn")?.value).toBe(today);
     await userEvent.fill(await found(() => field("name")), "Sertraline");
     const later = addDays(today, 3);
@@ -404,7 +406,7 @@ describe("editing", () => {
     const device = await open(medicationUrl(LOSARTAN.id));
     await openEdit(device);
     expect(field("startedOn")?.value).toBe("");
-    const earlier = addDays(dayInZone(new Date(), TEST_TIME_ZONE), -10);
+    const earlier = addDays(TODAY, -10);
     await userEvent.fill(await found(() => field("startedOn")), earlier);
     const before = (await device.queued()).length;
     await userEvent.click(submit());
@@ -619,8 +621,7 @@ describe("the status actions", () => {
     expect(requiredLabels(OPEN_DIALOG())).toEqual(["Stopped on"]);
     await userEvent.click(await found(() => dialogButton("Mark completed")));
     await expect.poll(badge).toBe(STATUS_LABELS.completed);
-    const today = new Date();
-    const day = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+    const day = TODAY;
     expect(await medication(device, LOSARTAN.id)).toMatchObject({
       status: "completed",
       stop_reason: null,
