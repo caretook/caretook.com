@@ -38,7 +38,6 @@ const TYPED = "Typed by the first person";
 const card = (id: string) => getByCss(`main [data-section="${id}"]`);
 const saveIn = (id: string) => userEvent.click(card(id).getByRole("button", { name: "Save" }));
 const name = () => card("group-details").getByRole("textbox", { name: "Name" });
-const zone = () => card("care-recipient").getByRole("combobox", { name: "Time zone" });
 const fixedSet = () => card("easy-tiles").getByRole("radio", { name: "A fixed set" });
 const outside = () => card("details-outside-allowed").getByRole("switch");
 const sheet = () => page.getByRole("dialog", { name: "New care group", exact: true });
@@ -50,7 +49,6 @@ const ANSWERS: Api = {
   "me.get": () => ({ id: TEST_USER.id, avatar: { color: null, icon: null } }),
   "careGroup.recipient": () => ({ id: "r", name: "June Moreno", preferredName: "Grandma June" }),
   "careGroup.update": () => null,
-  "careGroup.updateRecipient": () => null,
   "careGroup.delete": () => ({ groupId: TEST_GROUP.id }),
   "careGroup.create": () => ({ groupId: NEW_GROUP, name: "Lou's care" }),
   "calendars.group.setDetailsAllowed": () => null,
@@ -78,15 +76,6 @@ const CHANGES: {
     send: () => saveIn("group-details"),
     kept: () => expect.element(name()).toHaveValue(TYPED),
     says: () => card("group-details"),
-  },
-  {
-    what: "the time zone",
-    url: DETAILS,
-    call: "careGroup.updateRecipient",
-    prepare: () => userEvent.selectOptions(zone(), "America/New_York"),
-    send: () => saveIn("care-recipient"),
-    kept: () => expect.element(zone()).toHaveValue("America/New_York"),
-    says: () => card("care-recipient"),
   },
   {
     what: "the easy mode tiles",
@@ -230,9 +219,9 @@ describe("the wait after the server's yes is for the form's user, whoever's copy
     const [mine] = await device.query<{ id: string }>("SELECT id FROM care_group_member WHERE user_id = ?", [
       TEST_USER.id,
     ]);
-    await CHANGES[4]?.prepare?.();
+    await CHANGES[3]?.prepare?.();
     Object.assign(device.db, { userId: OTHER_USER.id });
-    await CHANGES[4]?.send();
+    await CHANGES[3]?.send();
     await expect.poll(() => calls.of("careGroup.delete")).toHaveLength(1);
     await device.settle();
     expect(device.location()).toBe(DETAILS);
@@ -242,9 +231,9 @@ describe("the wait after the server's yes is for the form's user, whoever's copy
 
   test("a new group waits for theirs to come", async () => {
     const { device, calls } = await open(NEW);
-    await CHANGES[5]?.prepare?.();
+    await CHANGES[4]?.prepare?.();
     Object.assign(device.db, { userId: OTHER_USER.id });
-    await CHANGES[5]?.send();
+    await CHANGES[4]?.send();
     await expect.poll(() => calls.of("careGroup.create")).toHaveLength(1);
     await device.settle();
     // The wait has begun; the new group's own load reads the copy as it was.
