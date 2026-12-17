@@ -2,10 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import { JOT } from "~/components/quick-entry/quickEntryCopy";
 
-import { MARKETING_LINKS } from "../site/pages";
+import { MARKETING_LINKS, waitlistPath } from "../site/pages";
 import { content as faq } from "../faq/content";
+import { contentEs as faqEs } from "../faq/content.es";
 import { homeContent } from "../home/content";
+import { homeContentEs } from "../home/content.es";
 import { content, featureSections } from "./content";
+import { contentEs } from "./content.es";
 
 const nonEmpty = (s: string | undefined) => typeof s === "string" && s.trim().length > 0;
 
@@ -72,6 +75,9 @@ describe("features content", () => {
       "symptoms",
       "vitals",
       "medications",
+      "med-schedules",
+      "med-details",
+      "med-changes",
       "todos",
       "planner",
       "providers",
@@ -85,9 +91,30 @@ describe("features content", () => {
     }
   });
 
-  it("shows the care booklet with no unshipped sheet", () => {
-    const booklet = featureSections.find((s) => s.id === "booklet");
-    expect(strings(booklet).join(" ")).not.toMatch(/as-needed|visit notes|timeline sheet/i);
+  // The user's four-screen tour (B-2161): Today keeps the old #medications address.
+  it("tours Medications in four screens, in both languages, each with its own picture", () => {
+    for (const { groups } of [content, contentEs]) {
+      const sections = groups.find((g) => g.id === "meds")?.sections ?? [];
+      expect(sections.map((s) => s.id)).toEqual([
+        "medications",
+        "med-schedules",
+        "med-details",
+        "med-changes",
+      ]);
+      expect(new Set(sections.map((s) => s.image.name)).size).toBe(sections.length);
+    }
+  });
+
+  // What the app doesn't do: remind about doses, check interactions or block a dose.
+  it("claims no dose reminders, interaction checks or blocked doses for medications", () => {
+    for (const { groups } of [content, contentEs]) {
+      for (const text of strings(groups.find((g) => g.id === "meds"))) {
+        expect(
+          /remind|interact|prevent|block|stops you|recordatori|recuerd|interacci|impid|bloque/i.test(text),
+          text,
+        ).toBe(false);
+      }
+    }
   });
 
   it("names Claude and ChatGPT in the assistants section", () => {
@@ -96,18 +123,22 @@ describe("features content", () => {
     for (const word of ["Claude", "ChatGPT"]) expect(text).toContain(word);
   });
 
-  // The app's word for a calendar item is "event" (docs/domain/appointments.md).
-  // The one exception: the paragraphs of four features sections, also the
-  // user's words (card a1687, 2026-12-11).
-  it("says event or visit, never appointment, on features and home", () => {
-    const home = strings(homeContent);
-    const theirs = ["notes-together", "planner", "todos", "assistants"];
-    const features = featureSections.filter((s) => theirs.includes(s.id));
-    expect(features.map((s) => s.id).sort()).toEqual([...theirs].sort());
-    const mine = strings(content).filter((text) => !features.some((s) => s.paragraphs.includes(text)));
-    for (const text of [...mine, ...home]) {
-      expect(/appointment/i.test(text), text).toBe(false);
-    }
+  // The app's word for a calendar item is "event" (docs/domain/appointments.md);
+  // marketing says "appointment", never "visit" (user, 2026-12-17, B-2625).
+  // Picture alt texts may say "event" where they describe the app's screen.
+  it("says appointment, never visit or event, on features, home and the FAQ, in both languages", () => {
+    const copy = (value: unknown): string[] => {
+      if (typeof value === "string") return [value];
+      if (Array.isArray(value)) return value.flatMap(copy);
+      if (value && typeof value === "object")
+        return Object.entries(value).flatMap(([key, part]) => (key === "alt" ? [] : copy(part)));
+      return [];
+    };
+    for (const text of copy([content, homeContent, faq]))
+      expect(/\b(visits?|events?)\b/i.test(text), text).toBe(false);
+    // "Consulta" the verb ("check") stays: only the noun, after its article, is an appointment.
+    for (const text of copy([contentEs, homeContentEs, faqEs]))
+      expect(/\bvisitas?\b|\beventos?\b|\b(la|las|una|cada) consultas?\b/i.test(text), text).toBe(false);
   });
 
   it("lists nothing as coming: no band for it, and no built feature said to be on its way", () => {
@@ -118,16 +149,18 @@ describe("features content", () => {
       ["FAQ", faq],
     ] as const) {
       for (const text of strings(value)) {
-        // "as soon as you're back online" is the one "soon" that stays.
+        // "as soon as you're back online" and "too soon for another dose" stay.
         expect(
-          /coming[\s-]+soon|(?<!\bas )\bsoon\b|\bnot yet\b|\bon the way\b/i.test(text),
+          /coming[\s-]+soon|(?<!\b(?:as|too) )\bsoon\b|\bnot yet\b|\bon the way\b/i.test(text),
           `${page}: "${text}"`,
         ).toBe(false);
       }
     }
   });
 
-  it("ends with both calls to action", () => {
-    expect(content.cta.actions.map((a) => a.href)).toEqual([MARKETING_LINKS.waitlist, MARKETING_LINKS.join]);
+  it("ends with the waitlist, the demo, then an access code, in both languages", () => {
+    const { waitlist, demo, join } = MARKETING_LINKS;
+    expect(content.cta.actions.map((a) => a.href)).toEqual([waitlist, demo, join]);
+    expect(contentEs.cta.actions.map((a) => a.href)).toEqual([waitlistPath("es"), demo, join]);
   });
 });

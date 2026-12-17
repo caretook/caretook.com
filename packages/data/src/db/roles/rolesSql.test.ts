@@ -120,10 +120,11 @@ describe("syncedColumns", () => {
     );
     const tables = schemaTables();
     const grants = Object.fromEntries(syncedColumns(config, tables).map((g) => [g.table, g.columns]));
-    expect(grants.user).toEqual(["id", "name", "image", "avatar_color", "avatar_icon"]);
+    expect(grants.public_profile).toEqual(["id", "name", "image", "avatar_color", "avatar_icon"]);
     expect(grants.timeline_entry).toContain("group_id");
-    // Never synced: account tables, invites, the audit log.
+    // Never synced: accounts and their tables, invites, the audit log.
     for (const table of [
+      "user",
       "account",
       "session",
       "verification",
@@ -193,7 +194,6 @@ describe("rolesSql", () => {
       .map((g) => g.table);
     // Columns outside the Drizzle schema (search_vector) show only in the integration test.
     expect(partial.filter((t) => !REPLICATION_WHOLE_TABLES.includes(t))).toEqual([]);
-    expect(partial).toContain("user");
   });
 
   it("refuses a sync config it can't read", () => {

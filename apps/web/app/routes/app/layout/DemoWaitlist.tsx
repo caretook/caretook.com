@@ -1,14 +1,12 @@
 import { common } from "@caretook/data/i18n";
 import { Check, ListPlus } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 import { Button, HIT_AREA, Message, useShowModal } from "~/components/ui";
-import { readItem, writeItem } from "~/lib/auth/storedItem";
 import { rpc } from "~/lib/core/rpc";
 import { useLanguage, useText } from "~/lib/i18n/useText";
+import { joinedInApp, keepJoinedInApp } from "~/lib/marketing/demoWaitlistRecord";
 import { DEMO_WAITLIST_TEXT } from "./demoWaitlistText";
-
-/** This device remembers, per account, that it joined, so the button says so after a reload. */
-const joinedKey = (userId: string) => `caretook:demo-waitlist:${userId}`;
+import { useDemoWaitlistNudge } from "./useDemoWaitlistNudge";
 
 type State = "ask" | "sending" | "failed" | "joined";
 
@@ -16,28 +14,40 @@ type State = "ask" | "sending" | "failed" | "joined";
  * The demo app's header button, Join the waitlist (the frame renders it only
  * on the demo build). It opens a small dialog naming the visitor's own address
  * with one button to join (`demo.joinWaitlist`, which sends the session's
- * address, never one from here). The dialog waits for the answer: it says so
+ * address, never one from here, and refuses a session that isn't this
+ * account's). The dialog waits for the answer: it says so
  * plainly when it didn't work, and when it did; from then on the button says
- * "On the waitlist", and opens the dialog's "you're on it" again.
+ * "On the waitlist", after a reload too (this device remembers it, per account),
+ * and opens the dialog's "you're on it" again. After ten minutes of use a toast
+ * offers the same dialog, once (`useDemoWaitlistNudge`).
  *
  * Below `lg` it's its icon alone (as the section links are), its name still
  * read out; from `lg`, the icon and the name.
  */
 export function DemoWaitlist({ userId, email }: { userId: string; email: string }) {
-  const words = DEMO_WAITLIST_TEXT[useLanguage()];
+  const language = useLanguage();
+  const words = DEMO_WAITLIST_TEXT[language];
   const kit = useText(common);
-  const [state, setState] = useState<State>(() => (readItem(joinedKey(userId)) ? "joined" : "ask"));
+  const [state, setState] = useState<State>(() => (joinedInApp(userId) ? "joined" : "ask"));
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDialogElement>(null);
   const ownClose = useShowModal(ref, open);
   const titleId = useId();
   const joined = state === "joined";
   const sending = state === "sending";
+  const openDialog = useCallback(() => {
+    setState((now) => (now === "failed" ? "ask" : now));
+    setOpen(true);
+  }, []);
+  const endNudge = useDemoWaitlistNudge({ userId, joined, language, onJoin: openDialog });
 
   const join = async () => {
     setState("sending");
-    const answer = await rpc.demo.joinWaitlist().catch(() => ({ joined: false }));
-    if (answer.joined) writeItem(joinedKey(userId), "1");
+    // Names the account shown: a session changed in another tab is refused, not joined.
+    const answer = await rpc.demo
+      .joinWaitlist(undefined, { context: { forUser: userId } })
+      .catch(() => ({ joined: false }));
+    if (answer.joined) keepJoinedInApp(userId);
     setState(answer.joined ? "joined" : "failed");
   };
 
@@ -48,8 +58,8 @@ export function DemoWaitlist({ userId, email }: { userId: string; email: string 
     icon: joined ? Check : ListPlus,
     "data-demo-waitlist": "",
     onClick: () => {
-      if (state === "failed") setState("ask");
-      setOpen(true);
+      endNudge();
+      openDialog();
     },
   } as const;
   const [before, address, after] = words.ask(email);

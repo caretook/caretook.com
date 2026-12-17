@@ -577,6 +577,7 @@ const SCHEMA_EXPORTS = [
   "providerUpdateZSchema",
   "providerUpsertZSchema",
   "publicEmailZ",
+  "publicProfileSchema",
   "rateLimitHitSchema",
   "rateLimitSchema",
   "readAvatarChoice",

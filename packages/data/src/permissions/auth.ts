@@ -67,6 +67,10 @@ export const AUTH_PERMISSIONS = {
     delete: SYSTEM_ONLY_ENTRY,
   },
 
+  // Co-members' view of an account, written only by a trigger on `user`.
+  // Server code reads a co-member through the user model's public fields.
+  publicProfileSchema: SYSTEM_ONLY_SCHEMA,
+
   // Better Auth's tables: it uses them through its own adapter, never our
   // models, so only the system may touch them here.
   sessionSchema: SYSTEM_ONLY_SCHEMA,

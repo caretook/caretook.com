@@ -13,7 +13,9 @@ import { adminUrls } from "../adminUrls";
 import { REPORT_STATUS_LABEL } from "../reports/reportSearch";
 import { pictureOf, statusOf } from "./reportData";
 
-// /admin/reports/:reportId: who sent it and when, their words as plain text
+// /admin/reports/:reportId: who sent it and when, and whether they said we
+// may email them about it (if not, the server sends the address masked, and
+// there is no mailto: their account's page is the way to them), their words as plain text
 // with their line breaks, the technical details that went with it, the
 // status control, and, when one came, a "Show picture" that asks for it:
 // the picture is never part of the page's own load.
@@ -33,10 +35,18 @@ export function ReportPage({ report }: { report: ReportData }) {
               {sender.name || sender.email}
             </Link>{" "}
             (
-            <a href={mailtoHref(sender.email) ?? undefined} className={LINK}>
-              {sender.email}
-            </a>
+            {report.mayEmail ? (
+              <a href={mailtoHref(sender.email) ?? undefined} className={LINK}>
+                {sender.email}
+              </a>
+            ) : (
+              sender.email
+            )}
             )
+          </dd>
+          <dt className="text-muted">Email</dt>
+          <dd data-report-may-email={report.mayEmail ? "yes" : "no"}>
+            {report.mayEmail ? "Open to an email about this problem" : "Didn't ask to be emailed"}
           </dd>
           <dt className="text-muted">Sent</dt>
           <dd>{adminTime(report.createdAt)}</dd>

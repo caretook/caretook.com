@@ -182,12 +182,48 @@ describe("the matrix's column comparison", () => {
   const deviceWritten = SYNC_MATRIX.filter((r) => r.by === "device").map((r) => r.table);
 
   it("reads each table's streamed columns as packages/data's sync config reader does", async () => {
-    const { syncedColumns } = await import("../../packages/data/src/db/roles/syncConfig.ts");
+    const { deviceColumns } = await import("../../packages/data/src/db/roles/syncConfig.ts");
     const { schemaTables } = await import("../../packages/data/src/db/roles/schemaTables.ts");
-    const full = syncedColumns(config, schemaTables());
+    const full = deviceColumns(config, schemaTables());
     expect([...streams.keys()].sort()).toEqual(full.map((t) => t.table).sort());
     for (const { table, columns } of full)
       expect([...(streams.get(table) ?? [])].sort()).toEqual([...columns].sort());
+  });
+
+  it("names a table read under an alias as the device does, and the grants by the table's own name", async () => {
+    const { deviceColumns, syncedColumns, SyncConfigError } =
+      await import("../../packages/data/src/db/roles/syncConfig.ts");
+    const tables = {
+      public_profile: ["id", "name", "image", "avatar_color", "avatar_icon"],
+      care_group_member: ["id", "group_id", "user_id", "role"],
+    };
+    const renamed = `config:
+  edition: 3
+streams:
+  member_profiles:
+    with:
+      my_groups: SELECT group_id FROM care_group_member WHERE user_id = auth.user_id()
+    query: >-
+      SELECT "user".id, "user".name, "user".image FROM public_profile AS "user"
+      INNER JOIN care_group_member ON care_group_member.user_id = "user".id
+      WHERE care_group_member.group_id IN my_groups
+`;
+    const byName = (list) => Object.fromEntries(list.map((t) => [t.table, t.columns]));
+    expect(byName(deviceColumns(renamed, tables))).toEqual({ user: ["id", "name", "image"] });
+    const streamed = streamColumns(renamed);
+    expect([...streamed.get("user")].sort()).toEqual(["id", "image", "name"]);
+    expect(streamed.has("public_profile")).toBe(false);
+    expect(Object.keys(byName(syncedColumns(renamed, tables))).sort()).toEqual([
+      "care_group_member",
+      "public_profile",
+    ]);
+    // Unquoted, and with no AS, the alias still names the device's table.
+    expect([
+      ...streamColumns(renamed.replace('AS "user"', "u").replaceAll('"user".', "u.")).keys(),
+    ]).toContain("u");
+    expect(() =>
+      deviceColumns(renamed.replace('"user".image FROM', "care_group_member.role FROM"), tables),
+    ).toThrow(SyncConfigError);
   });
 
   it("streams every matrix table", () => {

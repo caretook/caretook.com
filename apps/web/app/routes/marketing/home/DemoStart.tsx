@@ -9,6 +9,7 @@ import { Button, CheckField, Field, Notice } from "~/components/ui/plain";
 import { useSubmitOnce } from "~/lib/auth/useSubmitOnce";
 import { formString } from "~/lib/core/form";
 import { rpc } from "~/lib/core/rpc";
+import { keepTickedAtStart } from "~/lib/marketing/demoWaitlistRecord";
 // The account pages' card and their refusals, across route folders: one look and one say for every sign-up form.
 import { AuthCard, ErrorMessage, StatusMessage } from "../../account/AuthCard";
 import { callRefusal, refusalIn } from "../../account/callRefusal";
@@ -37,6 +38,9 @@ export async function sendDemoStart(form: FormData): Promise<DemoStartData> {
   const joinWaitlist = form.get("joinWaitlist") === "on";
   try {
     const answer = await rpc.demo.start({ email, joinWaitlist, ...(language ? { language } : {}) });
+    // The app then never asks them to join (`useDemoWaitlistNudge`). On the literal, though only the demo
+    // shows this form: every build has this chunk, and the import would split a shared one the app loads.
+    if (import.meta.env.DEMO_BUILD && joinWaitlist) keepTickedAtStart();
     return { sentTo: answer.email };
   } catch (e) {
     // Offline, fetch rejects with a TypeError (`lib/sync`'s `isNetworkError`, which marketing pages don't import).

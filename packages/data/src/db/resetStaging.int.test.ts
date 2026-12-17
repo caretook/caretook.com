@@ -10,9 +10,10 @@ import { isError } from "../errors";
 import { SYSTEM_USER } from "../constants";
 import { getDb, withTransaction } from "./client";
 import { REMOVED_SENDER, resetStaging, wipeStaging } from "./resetStaging";
+import { maskEmail } from "../domain/admin/problemReportRules";
 import type { LocalFileStore } from "../files/fileStore";
 import { localFileStore, readLocal, writeLocal } from "../files/fileStore";
-import { copyFor, TEMPLATE_GROUP_IDS } from "../services/demoCopyService";
+import { copyFor, copyKeys, TEMPLATE_GROUP_IDS } from "../services/demoCopyService";
 import { purge } from "../services/documentPurgeService";
 import { send } from "../services/problemReportService";
 import { open, picture } from "../services/problemReportStaffService";
@@ -369,7 +370,8 @@ describe("resetStaging", () => {
     const staffer = await signIn(STAFF_EMAIL, "admin");
     // A visitor signs in with a real-looking address (not `@example.com`) and gets the copies.
     const visitor = await signIn("pat.visitor@caretook.test", "member");
-    const copies = ok(await withTransaction((tx) => copyFor(tx, { userId: visitor.id })));
+    const keys = ok(await copyKeys());
+    const copies = ok(await withTransaction((tx) => copyFor(tx, { userId: visitor.id, keys })));
     const copyIds = Object.values(copies);
     expect(copyIds).toHaveLength(2);
 
@@ -401,7 +403,7 @@ describe("resetStaging", () => {
 
   const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 7, 7, 7, 7]).toString("base64");
   /** A new account called `email`, its context, and a report with a picture that it sent. */
-  const reporter = async (email: string, role: "admin" | "member") => {
+  const reporter = async (email: string, role: "admin" | "member", mayEmail?: boolean) => {
     const [user] = await getDb()
       .insert(userSchema)
       .values({ email, name: email.split("@")[0]!, role, emailVerified: true, ...audits })
@@ -424,6 +426,7 @@ describe("resetStaging", () => {
             errorCodes: [],
           },
           picture: JPEG,
+          mayEmail,
         },
         { mail: () => Promise.resolve({ id: randomUUID() }) },
       ),
@@ -442,6 +445,8 @@ describe("resetStaging", () => {
     const visitors = [
       await reporter("kit.visitor@caretook.test", "member"),
       await reporter("lou.visitor@caretook.test", "member"),
+      // Said we may email them: their address stays with the report.
+      await reporter("max.visitor@caretook.test", "member", true),
     ];
     const [first, second] = visitors;
     await db
@@ -457,14 +462,17 @@ describe("resetStaging", () => {
       for (const [i, visitor] of visitors.entries()) {
         expect(after).not.toContain(visitor.user.email);
         const kept = await reportRow(visitor.reportId);
-        // Nothing about the report changes but whose it is, and that names nobody.
+        // Nothing about the report changes but whose it is, and that names nobody;
+        // nothing but the address of one who may be emailed.
         expect(kept).toEqual({
           ...before[i],
+          keptEmail: before[i]!.mayEmail ? visitor.user.email : null,
           userId: REMOVED_SENDER.id,
           createdBy: SYSTEM_USER.id,
           updatedBy: SYSTEM_USER.id,
         });
         expect(JSON.stringify(kept)).not.toContain(visitor.user.id);
+        if (!kept!.mayEmail) expect(JSON.stringify(kept)).not.toContain(visitor.user.email);
       }
       expect((await reportRow(staffer.reportId))?.userId).toBe(staffer.user.id);
     }
@@ -472,7 +480,12 @@ describe("resetStaging", () => {
     // Staff still open it, and its picture.
     expect(ok(await open(staffer.ctx, first!.reportId))).toMatchObject({
       message: "The save button did nothing",
-      sender: REMOVED_SENDER,
+      mayEmail: false,
+      sender: { ...REMOVED_SENDER, email: maskEmail(REMOVED_SENDER.email) },
+    });
+    expect(ok(await open(staffer.ctx, visitors[2]!.reportId))).toMatchObject({
+      mayEmail: true,
+      sender: { id: REMOVED_SENDER.id, email: "max.visitor@caretook.test" },
     });
     expect(await picture(staffer.ctx, first!.reportId)).toEqual({ picture: JPEG });
     // The account they moved to can't sign in.

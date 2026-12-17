@@ -153,6 +153,17 @@ const localWrite = (page, statements) =>
         .then(() => true),
     statements,
   );
+/**
+ * Waits (bounded) until the device has saved a ticked todo: its checkbox shows
+ * checked before the local write lands, so a read of the row or the queue
+ * right after the tick races it. Asserts nothing: the caller's check does.
+ */
+const tickSaved = (page, id) =>
+  until(
+    async () =>
+      (await localRows(page, "SELECT id FROM todo WHERE id = ? AND done_at IS NOT NULL", [id])).length === 1,
+    10_000,
+  );
 const queued = (page) =>
   page.evaluate(() => window.caretookSync.powersync.getUploadQueueStats().then((s) => s.count));
 const rpc = (page, path, json) =>
@@ -1029,6 +1040,7 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
     );
     await press(C, `${todoRow}.querySelector("[data-todo-tick]")`);
     await wf(C, `${todoRow}?.querySelector("[data-todo-tick]")?.checked`);
+    await tickSaved(C, viewerTodo);
     await localWrite(C, [
       {
         sql: "UPDATE todo SET title = ?, updated_at = ?, updated_by = ? WHERE id = ?",
@@ -1195,6 +1207,7 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
     await wf(C, `!window.caretookSync.powersync.currentStatus.connected`, 20_000);
     await press(C, `${stepRow}.querySelector("[data-todo-tick]")`);
     await wf(C, `${stepRow}?.querySelector("[data-todo-tick]")?.checked`);
+    await tickSaved(C, viewerStep);
     const offStep = await doneOn(C, viewerStep);
     const offParent = await doneOn(C, stepParent);
     const stepQueued = await queued(C);

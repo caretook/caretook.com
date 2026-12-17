@@ -684,8 +684,29 @@
     {
       "idx": 97,
       "version": "7",
-      "when": 1797488853971,
-      "tag": "0097_registered_apps",
+      "when": 1797483705195,
+      "tag": "0097_problem_report_may_email",
+      "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1797490997956,
+      "tag": "0098_public_profile",
+      "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1797492329503,
+      "tag": "0099_public_profile_publication",
+      "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "7",
+      "when": 1797493763379,
+      "tag": "0100_registered_apps",
       "breakpoints": true
     }
   ]

@@ -1,5 +1,6 @@
 import type { DeviceOptions, DeviceRoute } from "../../../test/device";
 
+import { jot as jotText } from "@caretook/data/i18n";
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -85,19 +86,35 @@ describe("the link to the cheat sheet", () => {
     const tips = await found(panel);
     const own = page.elementLocator(tips).getByRole("link", { name: QUICK_ENTRY_HELP });
     await expect.element(own).toBeVisible();
-    // The X comes first, then the examples, then the link; focus on either is still in the box.
+    // The X comes first, then the link, then the examples; focus on any is still in the box.
     await userEvent.tab();
     expect(document.activeElement).toBe(tips.querySelector("button"));
+    await userEvent.tab();
+    expect(document.activeElement).toBe(own.element());
     for (const example of tips.querySelectorAll("[data-quick-example]")) {
       await userEvent.tab();
       expect(document.activeElement).toBe(example);
     }
-    await userEvent.tab();
-    expect(document.activeElement).toBe(own.element());
     expect(panel()).toBe(tips);
     await userEvent.click(own);
     await expect.poll(() => device.location()).toBe(HELP_URL);
     await onCheatSheet();
+  });
+
+  test.each([320, 390])("at %ipx it's above the examples in view, clear of the X (B-2623)", async (width) => {
+    await open({ url: PROVIDERS_URL, width, height: 700 });
+    expect(window.innerWidth).toBe(width);
+    await openSheet();
+    await userEvent.click(ask());
+    const tips = await found(panel);
+    await sheetFits();
+    const own = link().element().getBoundingClientRect();
+    const close = tips.querySelector("button")!.getBoundingClientRect();
+    const caption = page.elementLocator(tips).getByText(jotText.text.tips.caption).element();
+    expect(own.top).toBeGreaterThanOrEqual(tips.getBoundingClientRect().top);
+    expect(own.bottom).toBeLessThanOrEqual(caption.getBoundingClientRect().top);
+    expect(own.right).toBeLessThanOrEqual(close.left);
+    expect(tips.scrollWidth).toBeLessThanOrEqual(tips.clientWidth);
   });
 
   test("an Easy helper's tips open it, and the page stays", async () => {
