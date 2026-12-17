@@ -929,6 +929,26 @@ describe("suitePace", () => {
     expect(suitePace(samples(10), samples(10, 1.1, 0.8)).bound).toBeGreaterThan(1.1);
   });
 
+  it.each([
+    ["no faster", 1],
+    ["10% slower", 1.1],
+  ])("doesn't take a slower startup for a gain: a suite %s, its startup 1 s longer", (_, gain) => {
+    const after = samples(10, gain).map((r) => ({
+      ...r,
+      shards: r.shards.map((s) => ({ ...s, startup: s.startup + 1 })),
+    }));
+    expect(suitePace(samples(10), after).bound).toBeGreaterThanOrEqual(gain);
+  });
+
+  it("adds the slope's own doubt when the two sides' startups differ", () => {
+    const rough = samples(10).map((r, i) => ({
+      ...r,
+      shards: r.shards.map((s) => ({ ...s, pace: s.pace * s.startup ** (i % 2 ? 0.2 : -0.2) })),
+    }));
+    const near = suitePace(rough, samples(10, 0.8)).error;
+    expect(suitePace(rough, samples(10, 0.8, 0.5)).error).toBeGreaterThan(near);
+  });
+
   it("backs less of the same gain with fewer runs", () => {
     const few = suitePace(samples(MIN_RUNS), samples(MIN_RUNS, 0.9)).upper;
     expect(few).toBeGreaterThan(suitePace(samples(20), samples(20, 0.9)).upper);
@@ -995,7 +1015,7 @@ describe("the refresh of a suite-wide change", () => {
    * CI as gh and git show it: ten runs without the change, ten with it (their files at
    * `gain` of their time, `grown` the first file's own growth).
    */
-  const world = ({ gain = 0.9, grown = 1, table = TABLE, ceiling = 2000, older = 0 } = {}) => {
+  const world = ({ gain = 0.9, grown = 1, table = TABLE, ceiling = 2000, older = 0, onHead = true } = {}) => {
     const runs = Array.from({ length: 20 }, (_, i) => ({ id: 100 + i, sha: `sha${i}`, with: i >= 10 }));
     /** @type {string[]} */ const written = [];
     /** @type {string[]} */ const ceilings = [];
@@ -1041,7 +1061,7 @@ describe("the refresh of a suite-wide change", () => {
         sha === "gone" ? null : Number(sha.slice(3)) < older ? OLDER : TABLE,
       tableSince: () => "2027-06-09T12:00:00Z",
       hasChange: (/** @type {string} */ sha, /** @type {string} */ change) =>
-        change === CHANGE && runs.some((r) => r.sha === sha && r.with),
+        change === CHANGE && (sha === "HEAD" ? onHead : runs.some((r) => r.sha === sha && r.with)),
       ceiling: {
         previous: () => table,
         read: () => ({ "web:components": ceiling }),
@@ -1071,6 +1091,11 @@ describe("the refresh of a suite-wide change", () => {
     expect(at91.ceilings.map((t) => JSON.parse(t))).toEqual([{ "web:components": 850 }]);
   });
 
+  it("caps only the runner's pace, so a big gain isn't booked twice over", () => {
+    const booked = world({ gain: 0.6 }).book(0.61);
+    expect(booked["web:components"][file(0, "d")]).toBe(24.4);
+  });
+
   it("books a file that got slower than the rest slower", () => {
     const booked = world({ grown: 2 }).book(0.91);
     expect(booked["web:components"][file(0, "a")]).toBeGreaterThan(18);
@@ -1084,6 +1109,9 @@ describe("the refresh of a suite-wide change", () => {
     expect(text).toMatch(/10 runs without c0ffee1, pace [\d.]+ to [\d.]+ .*\n {2}100 [\d.]+, 101 /);
     expect(text).toMatch(/10 runs with c0ffee1, pace [\d.]+ to [\d.]+ .*\n {2}110 [\d.]+, 111 /);
     expect(text).toContain("standard error");
+    expect(text).toContain(
+      "of 22 green runs since the table changed, left out 0 on another table and 1 without",
+    );
     expect(text).toContain("so the runs back 0.91");
     expect(text).toContain("1: left out, git hasn't its commit");
   });
@@ -1092,6 +1120,7 @@ describe("the refresh of a suite-wide change", () => {
     ["a pace under what the runs back", {}, 0.9, /back a pace of 0.91, not 0.9/],
     ["any pace when nothing got faster", { gain: 1 }, 0.99, /no gain past their noise/],
     ["any pace when the suite got slower", { gain: 1.1 }, 0.99, /no gain past their noise/],
+    ["a change HEAD doesn't have", { onHead: false }, 0.95, /HEAD doesn't have the change/],
     ["a table the runs without the change don't have", { older: 10 }, 0.95, /before the change; there are 0/],
     ["a table changed since every run (a second booking)", { table: OLDER }, 0.95, /there are 0/],
   ])("refuses %s, and writes nothing", (_, options, pace, why) => {

@@ -21,8 +21,8 @@
 // never rises again), with only the median to even them out.
 //
 // `refresh --pace <n> --change <commit>` books such a change without the runners' noise
-// (B-2640): the refresh as always, then the component shards' seconds times <n>, the
-// suite's pace since the change (0.95: 5% faster). The pace is measured, never chosen.
+// (B-2640): the refresh as always, but <n>, the suite's pace since the change (0.95: 5%
+// faster), isn't taken for the component shards' runners', so it stays in their seconds. The pace is measured, never chosen.
 // It takes no run ids: it reads every green whole-tier CI run whose commit has the table
 // being replaced, those without the change against those with it (suiteEvidence), prints
 // them, their count and their spread, and refuses an <n> under what they back
@@ -332,11 +332,12 @@ function medianPace(rows, table) {
  * raises the pace and so shrinks its own new entry, while a median barely moves. Nor
  * the gate's floor of 1: with only slow shards corrected, the fast ones would pull the
  * table down at each refresh. Capped to MAX_PACE either way, past which the change is
- * taken as the tests' own; 1 when too few files are in the table to tell.
+ * taken as the tests' own; 1 when too few files are in the table to tell. A suite-wide
+ * change's pace (`suite`) is taken out before the cap, so only the runner's is capped.
  * @param {{ project: string, file: string, seconds: number }[]} rows @param {Durations} table
  */
-export function refreshPace(rows, table) {
-  return Math.min(MAX_PACE, Math.max(1 / MAX_PACE, medianPace(rows, table) ?? 1));
+export function refreshPace(rows, table, suite = 1) {
+  return Math.min(MAX_PACE, Math.max(1 / MAX_PACE, (medianPace(rows, table) ?? suite) / suite));
 }
 
 /** The tier's total in a table: the sum of its files' seconds, to a tenth. */
@@ -479,8 +480,8 @@ export function refreshArgs(args) {
  * `io.ceiling`, it then ratchets the tier's ceiling (ratchetCeiling) and files the
  * prune item it asks for, but only when every run ran the whole component tier
  * (tierShortfall): a partial run's low total would lower the ceiling for good.
- * `suite` multiplies the component shards' seconds after that: a suite-wide change's
- * pace, which only `refreshChange` gives, once the runs back it.
+ * `suite` is a suite-wide change's pace, kept in the component files' seconds rather
+ * than taken for their runners'; only `refreshChange` gives it, once the runs back it.
  * @param {string | string[]} runIds
  * @param {GhIo & {
  *   write: (text: string) => void,
@@ -499,12 +500,11 @@ export function refresh(runIds, io, { noPace = false, suite = 1 } = {}) {
     if (shortfall.length) partial.push(`${runId} (${shortfall.join(", ")})`);
     const rows = logs.flatMap((j) => {
       const found = parseShardLog(j.text);
-      const pace = noPace ? 1 : refreshPace(found, previous);
+      const pace = noPace ? 1 : refreshPace(found, previous, COMPONENT_JOB.test(j.name) ? suite : 1);
       io.log(
         `${runId} ${j.name}: ${found.length} files, ${Math.round(found.reduce((s, r) => s + r.seconds, 0))} s in all, pace ${thousandths(pace)}`,
       );
-      const change = COMPONENT_JOB.test(j.name) ? suite : 1;
-      return found.map((r) => ({ ...r, seconds: (r.seconds / pace) * change }));
+      return found.map((r) => ({ ...r, seconds: r.seconds / pace }));
     });
     if (!rows.length) throw new Error(`shards refresh: no file lines in run ${runId}'s shard logs`);
     return rows;
@@ -559,13 +559,21 @@ export function suiteEvidence(change, table, io) {
   const same = JSON.stringify(table);
   /** @type {import("./suite-pace.mjs").RunSample[]} */ const before = [];
   /** @type {import("./suite-pace.mjs").RunSample[]} */ const after = [];
+  const leftOut = { table: 0, tier: 0 };
   for (const { databaseId, headSha } of listed) {
     const run = String(databaseId);
     const its = io.tableAt(headSha);
     if (!its) io.log(`${run}: left out, git hasn't its commit ${headSha.slice(0, 9)}`);
-    if (!its || JSON.stringify(its) !== same) continue;
+    if (!its) continue;
+    if (JSON.stringify(its) !== same) {
+      leftOut.table++;
+      continue;
+    }
     const json = io.gh(["run", "view", run, "--json", "jobs"]);
-    if (tierShortfall(json).length) continue;
+    if (tierShortfall(json).length) {
+      leftOut.tier++;
+      continue;
+    }
     const shards = shardJobs(json)
       .filter((j) => COMPONENT_JOB.test(j.name))
       .map((j) => {
@@ -576,6 +584,10 @@ export function suiteEvidence(change, table, io) {
     if (told.length < shards.length) io.log(`${run}: left out, a shard's log has no pace or no startup`);
     else (io.hasChange(headSha, change) ? after : before).push({ run, shards: told });
   }
+  io.log(
+    `of ${listed.length} green runs since the table changed, left out ${leftOut.table} on another table ` +
+      `and ${leftOut.tier} without the whole component tier`,
+  );
   return { before, after };
 }
 
@@ -587,6 +599,9 @@ export function suiteEvidence(change, table, io) {
  * @param {Parameters<typeof refresh>[1] & ChangeIo & { ceiling: CeilingIo }} io
  */
 export function refreshChange({ pace, commit }, io) {
+  // Booked on a branch without it, the new table would get runs without the change.
+  if (!io.hasChange("HEAD", commit))
+    throw new Error(`shards refresh: HEAD doesn't have the change ${commit}`);
   // The refresh reads the runs with the change again.
   /** @type {Map<string, string>} */ const read = new Map();
   const gh = (/** @type {string[]} */ args) => {
@@ -605,6 +620,10 @@ export function refreshChange({ pace, commit }, io) {
     io.log(`${runs.length} runs ${side} ${commit}, pace ${low} to ${high} at the same runner speed:`);
     io.log(`  ${runs.map((r, i) => `${r.run} ${thousandths(paces[i])}`).join(", ")}`);
   }
+  io.log(
+    `Vitest's startup, the runners' speed: ${thousandths(found.startup.before)} s without, ` +
+      `${thousandths(found.startup.after)} s with (slope ${thousandths(found.slope)}; a slower one never adds to the gain)`,
+  );
   io.log(
     `the change's pace: ${thousandths(found.ratio)}, standard error ${thousandths(found.error)}, ` +
       `at most ${thousandths(found.upper)} (one-sided 95%), so the runs back ${found.bound}`,
