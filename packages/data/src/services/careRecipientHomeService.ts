@@ -6,15 +6,22 @@ import { optionalTextZSchema, timeZoneZSchema } from "../db/schema";
 import { canEditRecipient } from "../domain/profiles/profileVisibility";
 import { HOME_LIMITS } from "../domain/profiles/recipientHome";
 import { isError, newError } from "../errors";
-import { careGroupMemberModel, careRecipientHomeModel, careRecipientModel } from "../models";
+import {
+  careGroupMemberModel,
+  careRecipientHomeAddressModel,
+  careRecipientHomeModel,
+  careRecipientModel,
+} from "../models";
 import { rejectError } from "../permissions";
 import { actorRole } from "./emergencyContactService";
 import { invalid } from "./invalid";
 
 // Where the recipient lives: their City, State (`care_recipient_home`, one
-// row per recipient, made on the first save) and the time zone that applies
-// there (`care_recipient.time_zone`), saved together. Every member reads
-// them from their device; owners, admins and caretakers write.
+// row per recipient, made on the first save), its street and ZIP
+// (`care_recipient_home_address`, one row per home, made on their first save)
+// and the time zone that applies there (`care_recipient.time_zone`), saved
+// together. Owners, admins and caretakers write. Every member reads the City,
+// State and zone from their device; only writers read the street and ZIP.
 
 export const schemaName = careRecipientHomeModel.schemaName;
 
@@ -22,13 +29,22 @@ export const schemaName = careRecipientHomeModel.schemaName;
 export const careRecipientHomeZSchema = z.strictObject({
   city: optionalTextZSchema(HOME_LIMITS.city).optional(),
   state: optionalTextZSchema(HOME_LIMITS.state).optional(),
+  street: optionalTextZSchema(HOME_LIMITS.street).optional(),
+  zip: optionalTextZSchema(HOME_LIMITS.zip).optional(),
   timeZone: timeZoneZSchema.optional(),
 });
 
+/** The fields that were given, or null when none were. */
+const given = <T extends object>(fields: T): Partial<T> | null => {
+  const entries = Object.entries(fields).filter(([, value]) => value !== undefined);
+  return entries.length ? (Object.fromEntries(entries) as Partial<T>) : null;
+};
+
 /**
- * Save the recipient's City, State and time zone, all or none (owners, admins
- * and caretakers), and return them as saved. A non-member gets not-found; a
- * viewer `permissions:unauthorized`. A save of the zone alone makes no home row.
+ * Save the recipient's City, State, street, ZIP and time zone, all or none
+ * (owners, admins and caretakers), and return them as saved. A non-member gets
+ * not-found; a viewer `permissions:unauthorized`. A street or ZIP makes the
+ * home row if there is none; a save of the zone alone makes no row.
  */
 export const saveHome = (
   ctx: ServiceContext,
@@ -38,42 +54,85 @@ export const saveHome = (
   withTransaction(async (tx) => {
     const parsed = careRecipientHomeZSchema.safeParse(input);
     if (!parsed.success) return invalid("careRecipientHomeService:invalid", parsed.error);
-    const { timeZone, ...fields } = parsed.data;
-    const place = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined));
+    const { city, state, street, zip, timeZone } = parsed.data;
+    const placeData = given({ city, state });
+    const addressData = given({ street, zip });
 
     const scope = { ...ctx, tx };
-    const byGroup = { groupId: { type: "eq", value: groupId } } as const;
 
-    const recipient = await careRecipientModel.get({ ...scope, filter: byGroup });
+    const recipient = await careRecipientModel.get({
+      ...scope,
+      filter: { groupId: { type: "eq", value: groupId } },
+    });
     if (isError(recipient)) return recipient;
     if (!recipient) return newError({ code: "careRecipientService:notFound" });
 
     const role = await actorRole(ctx, groupId, tx);
     if (isError(role)) return role;
     if (!canEditRecipient(role, "identity")) return rejectError(ctx.authUser);
+    if (addressData && !canEditRecipient(role, "details")) return rejectError(ctx.authUser);
 
-    const byRecipient = { recipientId: { type: "eq", value: recipient.id } } as const;
-    const getHome = () => careRecipientHomeModel.get({ ...scope, filter: byRecipient });
-    let home = await getHome();
-    if (isError(home)) return home;
+    const getSaved = async () => {
+      const home = await careRecipientHomeModel.get({
+        ...scope,
+        filter: { recipientId: { type: "eq", value: recipient.id } },
+      });
+      if (isError(home)) return home;
+      if (!home) return { home: null, address: null };
+      const address = await careRecipientHomeAddressModel.get({
+        ...scope,
+        filter: { homeId: { type: "eq", value: home.id } },
+      });
+      if (isError(address)) return address;
+      return { home, address };
+    };
+    let saved = await getSaved();
+    if (isError(saved)) return saved;
 
-    if (Object.keys(place).length) {
-      if (!home) {
-        // No row to update yet: two first saves queue on the group's members,
-        // and the later one finds the row the first made.
-        const members = await careGroupMemberModel.lockGroupMembers(groupId, tx);
-        if (isError(members)) return members;
-        home = await getHome();
-        if (isError(home)) return home;
-      }
-      const saved = home
-        ? await careRecipientHomeModel.update({ ...scope, filter: byRecipient, data: place })
-        : await careRecipientHomeModel.create({
-            ...scope,
-            data: { groupId, recipientId: recipient.id, ...place },
-          });
+    if (((placeData || addressData) && !saved.home) || (addressData && !saved.address)) {
+      // A row to write isn't there to update yet: two first saves queue on the
+      // group's members, and the later one finds the rows the first made.
+      const members = await careGroupMemberModel.lockGroupMembers(groupId, tx);
+      if (isError(members)) return members;
+      saved = await getSaved();
       if (isError(saved)) return saved;
-      home = Array.isArray(saved) ? (saved[0] ?? null) : saved;
+    }
+    let { home, address } = saved;
+
+    if (!home && (placeData || addressData)) {
+      const created = await careRecipientHomeModel.create({
+        ...scope,
+        data: { groupId, recipientId: recipient.id, ...placeData },
+      });
+      if (isError(created)) return created;
+      home = created;
+    } else if (home && placeData) {
+      const updated = await careRecipientHomeModel.update({
+        ...scope,
+        filter: { id: { type: "eq", value: home.id } },
+        data: placeData,
+      });
+      if (isError(updated)) return updated;
+      home = updated[0] ?? null;
+    }
+
+    if (home && addressData) {
+      if (address) {
+        const updated = await careRecipientHomeAddressModel.update({
+          ...scope,
+          filter: { id: { type: "eq", value: address.id } },
+          data: addressData,
+        });
+        if (isError(updated)) return updated;
+        address = updated[0] ?? null;
+      } else {
+        const created = await careRecipientHomeAddressModel.create({
+          ...scope,
+          data: { groupId, homeId: home.id, ...addressData },
+        });
+        if (isError(created)) return created;
+        address = created;
+      }
     }
 
     if (timeZone !== undefined) {
@@ -87,6 +146,7 @@ export const saveHome = (
 
     return {
       home: home && { city: home.city, state: home.state },
+      address: address && { street: address.street, zip: address.zip },
       timeZone: timeZone ?? recipient.timeZone,
     };
   }, ctx);

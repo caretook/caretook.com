@@ -48,12 +48,11 @@ streams:
       # `no_known_allergies_at`: "No known allergies" was recorded (medications-2).
       # `no_known_conditions_at`: "No known conditions" was recorded (conditions).
       # The daily routine (meals, mobility, sleep) and likes and dislikes: every member sees them.
-      # `place`: where they live ("City, State"), named by the timeline's "… in …" time text.
       - >-
         SELECT id, group_id, name, preferred_name, time_zone, date_of_birth,
         code_status, blood_type, primary_language, pronouns, notes, no_known_allergies_at,
         created_at, updated_at, created_by, updated_by, no_known_conditions_at,
-        routine_meals, routine_mobility, routine_sleep, likes, dislikes, place
+        routine_meals, routine_mobility, routine_sleep, likes, dislikes
         FROM care_recipient WHERE group_id IN my_groups
       # Where the recipient lives (City, State): every member sees it. Its time zone is care_recipient's.
       - >-
@@ -207,7 +206,7 @@ streams:
         AND (kind = 'directive' OR kind = 'other' OR kind = 'entry') AND audience = 'everyone' AND state = 'ready'
 
   # The recipient's sensitive details (phones, email, address, insurance,
-  # outside contacts) for owners, admins and caretakers only (WRITER_ROLES in
+  # outside contacts) and their home's street for owners, admins and caretakers only (WRITER_ROLES in
   # constants/roles.ts): viewers' and the easy roles' devices never hold them.
   # A role change moves a device in or out on its next sync. PowerSync has no
   # `IN (…)` over a list, so this lists the roles that aren't writers: every
@@ -223,6 +222,10 @@ streams:
         SELECT id, group_id, recipient_id, phones, email, address, insurance, outside_contacts, updated_at,
         created_at, created_by, updated_by
         FROM care_recipient_details WHERE group_id IN writer_groups
+      # The home's street address and ZIP. Its City, State are every member's (`care_recipient_home`).
+      - >-
+        SELECT id, group_id, home_id, street, zip, created_at, updated_at, created_by, updated_by
+        FROM care_recipient_home_address WHERE group_id IN writer_groups
       # The recipient's files for writers' devices only, once stored: every kind
       # at audience `everyone` or `writers` (`fileVisibleTo`; ID and insurance
       # cards at either, as the details above). `admins` is the next stream's.
