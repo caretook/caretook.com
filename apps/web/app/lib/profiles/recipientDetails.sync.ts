@@ -15,7 +15,7 @@ import { readRows } from "../timeline/timeline.sync";
 
 /** The group's details row (none until someone saves them, and none on a viewer's device). */
 export const recipientDetailsQuery = (groupId: string): LocalQuery => ({
-  sql: `SELECT id, group_id, phones, email, address, insurance, outside_contacts, updated_at
+  sql: `SELECT id, group_id, phones, email, insurance, outside_contacts, updated_at
     FROM care_recipient_details WHERE group_id = ? ORDER BY id LIMIT 1`,
   params: [groupId],
 });

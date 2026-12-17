@@ -146,20 +146,22 @@ describe("the recipient's details", () => {
     ok(
       await careRecipientDetailsService.update(s.caretaker.ctx, s.groupId, {
         phones: [{ label: "Home", number: "555 010 2231" }],
-        address: "1 Example Way",
+        email: "edie@example.com",
         insurance: [{ insurer: "Medicare", memberId: "1EG4" }],
       }),
     );
     for (const who of [s.owner, s.admin, s.caretaker]) {
       const details = ok(await careRecipientDetailsService.get(who.ctx, s.groupId));
-      expect(details).toMatchObject({ address: "1 Example Way", insurance: [{ insurer: "Medicare" }] });
+      expect(details).toMatchObject({ email: "edie@example.com", insurance: [{ insurer: "Medicare" }] });
     }
 
     expect(codeOf(await careRecipientDetailsService.get(s.viewer.ctx, s.groupId))).toBe(
       "careRecipientDetailsService:notAllowed",
     );
     expect(
-      codeOf(await careRecipientDetailsService.update(s.viewer.ctx, s.groupId, { address: "Elsewhere" })),
+      codeOf(
+        await careRecipientDetailsService.update(s.viewer.ctx, s.groupId, { email: "else@example.com" }),
+      ),
     ).toBe("careRecipientDetailsService:notAllowed");
     // Not even through the model: viewers' scope is `none`.
     expect(
@@ -176,14 +178,14 @@ describe("the recipient's details", () => {
     const s = await setup();
     ok(
       await careRecipientDetailsService.update(s.owner.ctx, s.groupId, {
+        phones: [PHONE],
         email: "edie@example.com",
-        address: "A",
       }),
     );
-    ok(await careRecipientDetailsService.update(s.owner.ctx, s.groupId, { address: "" }));
+    ok(await careRecipientDetailsService.update(s.owner.ctx, s.groupId, { email: "" }));
     expect(ok(await careRecipientDetailsService.get(s.owner.ctx, s.groupId))).toMatchObject({
-      email: "edie@example.com",
-      address: null,
+      phones: [PHONE],
+      email: null,
     });
   });
 
@@ -231,7 +233,9 @@ describe("the recipient's details", () => {
       "careRecipientService:notFound",
     );
     expect(
-      codeOf(await careRecipientDetailsService.update(s.outsider.ctx, s.groupId, { address: "Somewhere" })),
+      codeOf(
+        await careRecipientDetailsService.update(s.outsider.ctx, s.groupId, { email: "else@example.com" }),
+      ),
     ).toBe("careRecipientService:notFound");
     expect(
       codeOf(

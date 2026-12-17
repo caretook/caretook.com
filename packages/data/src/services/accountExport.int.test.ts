@@ -130,7 +130,6 @@ const fill = async (owner: Person, group: { id: string }, recipient: { id: strin
   await db.insert(schema.careRecipientDetailsSchema).values({
     id: recipientId,
     ...common,
-    address: `1 ${marker} Street`,
     email: `${marker.toLowerCase()}@example.com`,
   });
   const homeId = randomUUID();

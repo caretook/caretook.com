@@ -7,7 +7,7 @@ import { callAction } from "../providers/contactActions";
 import { parsePhones } from "./phones";
 import type { Words } from "@caretook/data/i18n";
 
-// The recipient's writers-only details (profiles): phones, email, address,
+// The recipient's writers-only details (profiles): phones, email,
 // insurance plans and outside contacts, as the device has them (the synced
 // `care_recipient_details` row, JSON as text) and as the profile shows them.
 // Pure, so web:unit tests it.
@@ -15,13 +15,12 @@ import type { Words } from "@caretook/data/i18n";
 /** The row's columns, as the device has them. */
 export type RecipientDetailsRow = DeviceRow<
   typeof careRecipientDetails,
-  "id" | "group_id" | "phones" | "email" | "address" | "insurance" | "outside_contacts" | "updated_at"
+  "id" | "group_id" | "phones" | "email" | "insurance" | "outside_contacts" | "updated_at"
 >;
 
 export type RecipientDetails = {
   phones: ContactPhone[];
   email: string | null;
-  address: string | null;
   insurance: InsurancePlan[];
   outsideContacts: OutsideContact[];
 };
@@ -30,7 +29,6 @@ export type RecipientDetails = {
 export const EMPTY_DETAILS: RecipientDetails = {
   phones: [],
   email: null,
-  address: null,
   insurance: [],
   outsideContacts: [],
 };
@@ -96,7 +94,6 @@ export const toRecipientDetails = (row: RecipientDetailsRow | null | undefined):
     ? {
         phones: parsePhones(row.phones),
         email: row.email?.trim() || null,
-        address: row.address?.trim() || null,
         insurance: parseInsurance(row.insurance),
         outsideContacts: parseOutsideContacts(row.outside_contacts),
       }
@@ -118,7 +115,7 @@ export const insuranceCall = (plan: InsurancePlan, words?: Words): ContactAction
   plan.phone ? callAction(plan.insurer, { label: "", number: plan.phone }, words) : null;
 
 /** What the Contact and Insurance sheets save, compared to what the device has. */
-export type SavedDetails = Partial<Pick<RecipientDetails, "phones" | "email" | "address" | "insurance">>;
+export type SavedDetails = Partial<Pick<RecipientDetails, "phones" | "email" | "insurance">>;
 
 const phoneKey = (phones: readonly ContactPhone[]) =>
   JSON.stringify(phones.map((p) => [p.label.trim(), p.number.trim()]));
@@ -132,5 +129,4 @@ const planKey = (plans: readonly InsurancePlan[]) =>
 export const detailsMatch = (device: RecipientDetails, saved: SavedDetails) =>
   (saved.phones === undefined || phoneKey(device.phones) === phoneKey(saved.phones)) &&
   (saved.email === undefined || device.email === (saved.email?.trim() || null)) &&
-  (saved.address === undefined || device.address === (saved.address?.trim() || null)) &&
   (saved.insurance === undefined || planKey(device.insurance) === planKey(saved.insurance));
