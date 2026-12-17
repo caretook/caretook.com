@@ -22,6 +22,14 @@ describe("passActionFromForm", () => {
         time: "12:30",
       },
     );
+    const members = form({ intent: "update", passId: "p" });
+    for (const id of ["a", "b"]) members.append("addMedication", id);
+    members.append("removeMedication", "c");
+    expect(passActionFromForm(members)).toEqual({
+      intent: "update",
+      passId: "p",
+      medications: { add: ["a", "b"], remove: ["c"] },
+    });
     expect(passActionFromForm(form({ intent: "remove", passId: "p" }))).toEqual({
       intent: "remove",
       passId: "p",
