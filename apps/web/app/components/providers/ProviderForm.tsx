@@ -6,7 +6,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useFetcher } from "react-router";
 import { common, labelWords, providerParts, providerShell } from "@caretook/data/i18n";
 import { providerType } from "@caretook/data/labels/providers";
-import { PROVIDER_LIMITS, PROVIDER_TYPES } from "@caretook/data/schema";
+import { PROVIDER_LIMITS } from "@caretook/data/schema";
 import { PhoneFields } from "~/components/contact";
 import {
   Button,
@@ -23,7 +23,7 @@ import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { PHONE_LABELS } from "~/lib/providers/contactActions";
 import { specialtySuggestions } from "~/lib/providers/specialties";
-import { FIELD, hasPractice } from "~/lib/providers/providerFormData";
+import { FIELD, hasPractice, PROVIDER_TYPE_CHOICES } from "~/lib/providers/providerFormData";
 
 const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.path === path)?.message;
 
@@ -120,7 +120,7 @@ export function ProviderForm({
                 <ChoiceGroup
                   name={FIELD.type}
                   label={t("form.type")}
-                  options={PROVIDER_TYPES.map((value) => ({
+                  options={PROVIDER_TYPE_CHOICES.map((value) => ({
                     value,
                     label: labelWords({ providerType }, value, words),
                   }))}
