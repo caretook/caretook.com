@@ -52,4 +52,4 @@ From `CALL_LIMITS` (`callLimits.ts`). Tests fail on a call missing, unlimited or
 - other `/api/auth/*`: · BA 100/10 s (`verify-email`: · 5/h an address); any request with a session: · · 300/min a session
 - `/mcp`: · 600/min · 60/min a grant; `/api/calendar/:file`: · 60/min · 30/min a token; `/api/google/connect` `callback`, `/connect`: 300/min · 6,000/min; `/admin/*`: its procedures' 300/min
 - `/api/cron/*`: `CRON_SECRET`; `/api/waitlist/demo`: `DEMO_WAITLIST_SECRET`; `/api/webhooks/resend`: Svix's signature
-- None: `/api/reminders/unsubscribe/:token` (signed token), `/accounts/:slug/logo` (two reads by slug, cached a day), `/.well-known/*` (static), `/dev/*` (404)
+- None: `/api/reminders/unsubscribe/:token` (signed token), `/.well-known/*` (static), `/dev/*` (404)
