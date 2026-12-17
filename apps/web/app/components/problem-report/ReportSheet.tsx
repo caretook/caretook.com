@@ -6,7 +6,16 @@ import { PROBLEM_MESSAGE_MAX } from "@caretook/data/domain";
 import { common, frame, problemReport } from "@caretook/data/i18n";
 import { useEffect, useId, useRef, useState } from "react";
 import { useMatches } from "react-router";
-import { Button, ConfirmDialog, Field, FormFooter, Message, Notice, Sheet } from "~/components/ui";
+import {
+  Button,
+  CheckField,
+  ConfirmDialog,
+  Field,
+  FormFooter,
+  Message,
+  Notice,
+  Sheet,
+} from "~/components/ui";
 import { holdRefusedToast } from "~/lib/app-shell/refusedToast";
 import { reportDetails } from "~/lib/app-shell/reportDetails";
 import { sendReport } from "~/lib/app-shell/sendReport";
@@ -23,8 +32,9 @@ import { ReportPicture } from "./ReportPicture";
  * with it, and Send; then whether it was sent or waits on the device, said
  * here rather than in a toast, which an error screen has no place for. One
  * that didn't go keeps the words in the box, and the picture, which is only
- * ever held here: it needs a connection. A report the server refused earlier
- * opens with its words, to send again as a new report or to discard.
+ * ever held here: it needs a connection. Whether the team may email them
+ * about it is asked, unticked. A report the server refused earlier opens with
+ * its words and that answer, to send again as a new report or to discard.
  */
 export function ReportSheet({
   userId,
@@ -46,6 +56,7 @@ export function ReportSheet({
   const [refusedId, setRefusedId] = useState(before?.id);
   const [id, setId] = useState(() => crypto.randomUUID());
   const [message, setMessage] = useState(before?.message ?? "");
+  const [mayEmail, setMayEmail] = useState(before?.mayEmail === true);
   const [wordless, setWordless] = useState(false);
   const [outcome, setOutcome] = useState<SendOutcome | null>(null);
   /** Counts the answers: each is a new alert, as the sheet takes the same words in the same one for old news and closes unasked. */
@@ -66,7 +77,7 @@ export function ReportSheet({
   const send = async () => {
     setBusy(true);
     setOutcome(null);
-    const result = await sendReport(userId, { id, message, details, picture: picture?.base64 });
+    const result = await sendReport(userId, { id, message, details, picture: picture?.base64, mayEmail });
     const kept = readReport(userId, id) !== null;
     // The words are safe elsewhere now: the report they came from goes.
     if (refusedId !== undefined && refusedId !== id && (result === "sent" || kept))
@@ -151,6 +162,13 @@ export function ReportSheet({
             onReading={setReading}
             offline={!online}
             busy={busy}
+          />
+          <CheckField
+            name="mayEmail"
+            label={t("mayEmail")}
+            checked={mayEmail}
+            disabled={busy}
+            onChange={(event) => setMayEmail(event.target.checked)}
           />
           <Message key={answers} tone="error" data-report-failed={outcome ?? undefined}>
             {outcome &&

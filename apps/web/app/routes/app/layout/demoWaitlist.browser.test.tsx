@@ -5,6 +5,7 @@ import { apiCalls } from "../../../../test/api";
 import { renderWithDevice } from "../../../../test/device";
 import { fx, TEST_GROUP, TEST_USER } from "../../../../test/fixtures";
 import { PROBE } from "../../../../test/probe";
+import { switchSession } from "../settings/account/sessionWorld";
 import { DEMO_WAITLIST_TEXT } from "./demoWaitlistText";
 
 // The demo app's header button, Join the waitlist: its dialog names the
@@ -64,6 +65,20 @@ describe("the demo's Join the waitlist", () => {
     await expect
       .poll(() => dialog()?.querySelector("[data-demo-waitlist-done]")?.textContent)
       .toBe(EN.done(TEST_USER.email).join(""));
+  });
+
+  test("a session changed in another tab is refused: nothing joined, nothing remembered", async () => {
+    const calls = apiCalls();
+    await open(calls.record({ "demo.joinWaitlist": () => ({ joined: true }) }));
+    await userEvent.click(page.getByRole("banner").getByRole("button", { name: EN.join }));
+    const { refused } = switchSession({ answered: 0 });
+    await userEvent.click(page.getByRole("button", { name: EN.confirm, exact: true }));
+    await expect.poll(() => dialog()?.querySelector('[role="alert"]')?.textContent).toBe(EN.failed);
+    // Refused because it named the shown account, so it never reached the other person's session.
+    expect(refused).toContain("demo.joinWaitlist");
+    expect(calls.of("demo.joinWaitlist")).toHaveLength(0);
+    expect(dialog()?.querySelector("[data-demo-waitlist-done]")?.textContent).toBe("");
+    expect(localStorage.getItem(`caretook:demo-waitlist:${TEST_USER.id}`)).toBeNull();
   });
 
   test("off the demo build the header has no such button", async () => {

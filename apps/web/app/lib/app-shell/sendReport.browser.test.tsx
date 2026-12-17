@@ -102,7 +102,7 @@ describe("a problem report", () => {
       })
       .toEqual([]);
     await sendWaiting(TEST_USER.id);
-    expect(sent).toEqual([{ ...report, attempt: 1 }]);
+    expect(sent).toEqual([{ ...report, attempt: 1, mayEmail: false }]);
   });
 
   test.for([
