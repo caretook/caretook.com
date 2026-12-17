@@ -47,6 +47,7 @@ export default {
       twoFactor: {
         required: "Activa la verificación en dos pasos en la configuración de tu cuenta para hacer esto",
       },
+      legal: { required: "Acepta los términos de Caretook para hacer esto" },
       calendarSettingService: {
         notMember: "No encontramos el grupo de cuidado",
         invalid: "Esta configuración del calendario no se puede guardar así",

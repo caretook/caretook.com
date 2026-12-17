@@ -1,7 +1,15 @@
 import type { AppError, AuthUser, StaffCapability } from "@caretook/data";
 import type { IpLimitName, IpLimits, UserLimitName, UserLimits } from "./rateLimit";
 
-import { appSettingService, countServerError, isError, logError, newError, staffCan } from "@caretook/data";
+import {
+  appSettingService,
+  countServerError,
+  isError,
+  legalAcceptanceService,
+  logError,
+  newError,
+  staffCan,
+} from "@caretook/data";
 import { twoFactorRequirement } from "@caretook/data/domain";
 import { inBackground } from "@caretook/notifications";
 import { ORPCError, os } from "@orpc/server";
@@ -211,6 +219,16 @@ export const needsTwoFactor = async (
 /** Throws `twoFactor:required` (a 403) when `needsTwoFactor`. */
 export const ensureTwoFactor = async (authUser: AuthUser, opts: { asManager?: boolean } = {}) => {
   if (await needsTwoFactor(authUser, opts)) throw toORPCError(newError({ code: "twoFactor:required" }));
+};
+
+/**
+ * Throws `legal:required` (a 403) while `authUser` owes Caretook's terms: an
+ * account made through an app's invite that hasn't agreed to them yet
+ * (`legalAcceptanceService.owesTerms`). A failed read throws as a server error.
+ */
+export const ensureTerms = async (authUser: AuthUser) => {
+  if (unwrap(await legalAcceptanceService.owesTerms(authUser.id)))
+    throw toORPCError(newError({ code: "legal:required" }));
 };
 
 /** Refuses a caller whose two-factor sign-in is required and off. */
