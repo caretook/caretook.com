@@ -1,3 +1,4 @@
+import type { AppClientIssuer } from "@caretook/data";
 import type { AuthUserLookup } from "../procedures";
 
 import {
@@ -7,6 +8,7 @@ import {
   careGroupInviteService,
   careGroupMemberModel,
   careGroupModel,
+  careGroupService,
   careRecipientModel,
   getDb,
   isError,
@@ -14,13 +16,14 @@ import {
   legalAcceptanceService,
   medicationPassModel,
   newError,
+  registeredAppService,
   SYSTEM_USER,
   userModel,
 } from "@caretook/data";
 import { setBackgroundRunner, sharedMemorySender } from "@caretook/notifications";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
-import { createGroup, createUser } from "../../../data/test/fixtures";
+import { createGroup, createUser, ok } from "../../../data/test/fixtures";
 import { createRpcHandler } from "../handler";
 import { clientFor, codesOf } from "../testing";
 import { LEGAL_VERSIONS } from "@caretook/data/domain";
@@ -103,6 +106,84 @@ describe("careGroup.create", () => {
       /^BAD_REQUEST/,
     );
     expect(await codesOf(anonymous.careGroup.create({ recipientName: "Edie" }))).toBe("UNAUTHORIZED:");
+  });
+});
+
+describe("careGroup.create for someone who owes Caretook's terms", () => {
+  /** Plain SQL on the test database. */
+  const sql = (text: string, values: unknown[]) => getDb().$client.query(text, values);
+
+  const issuer: AppClientIssuer = {
+    issue: async ({ name, redirectUris }) => {
+      const clientId = `app-${randomUUID()}`;
+      await sql("INSERT INTO oauth_client (client_id, name, redirect_uris) VALUES ($1, $2, $3)", [
+        clientId,
+        name,
+        redirectUris,
+      ]);
+      return { clientId, clientSecret: `secret-${randomUUID()}` };
+    },
+    rotate: () => Promise.resolve({ clientSecret: "unused" }),
+    setDisabled: () => Promise.resolve(null),
+    update: () => Promise.resolve(null),
+  };
+
+  /** A person with one acceptance of a fictional app's terms: made at sign-up, or by signing in to it. */
+  const withAppAcceptance = async (label: string, atSignUp: boolean) => {
+    const admin = await createUser(`${label}-staff`, "admin");
+    const { app } = ok(
+      await registeredAppService.create(
+        admin.ctx,
+        {
+          slug: `harbor-notes-${randomUUID().slice(0, 8)}`,
+          name: "Harbor Notes",
+          homeUrl: "https://harbor.example.com",
+          termsUrl: "https://harbor.example.com/terms",
+          privacyUrl: "https://harbor.example.com/privacy",
+          redirectUris: ["https://harbor.example.com/auth/callback"],
+          reason: "Test app",
+        },
+        issuer,
+      ),
+    );
+    const person = await createUser(label);
+    await sql(
+      "INSERT INTO registered_app_acceptance (user_id, app_id, terms_version, at_sign_up) VALUES ($1, $2, 1, $3)",
+      [person.user.id, app.id, atSignUp],
+    );
+    return { ...person, api: clientFor(person.ctx.authUser) };
+  };
+
+  const groupsOf = async (userId: string) =>
+    (await sql("SELECT group_id FROM care_group_member WHERE user_id = $1", [userId])).rows as unknown[];
+
+  it("refuses an app-made account until it agrees, and makes no group", async () => {
+    const person = await withAppAcceptance("terms-owed-create", true);
+    expect(await codesOf(person.api.careGroup.create({ recipientName: "Lou Example" }))).toBe(
+      "FORBIDDEN:legal:required",
+    );
+    expect(await groupsOf(person.user.id)).toEqual([]);
+
+    await person.api.me.acceptTerms({ legal: true });
+    const { groupId } = await person.api.careGroup.create({ recipientName: "Lou Example" });
+    expect(await careGroupMemberModel.getRole(groupId, person.user.id)).toBe("owner");
+  });
+
+  it("lets an older account that only signed in to an app start one", async () => {
+    const person = await withAppAcceptance("terms-app-sign-in-create", false);
+    const { groupId } = await person.api.careGroup.create({ recipientName: "Ann Example" });
+    expect(await careGroupMemberModel.getRole(groupId, person.user.id)).toBe("owner");
+  });
+
+  it("is the procedure's rule, not the service's", async () => {
+    const person = await withAppAcceptance("terms-owed-service", true);
+    const created = ok(
+      await careGroupService.create(person.ctx, {
+        name: "Example care",
+        recipient: { name: "Lou Example", timeZone: "America/Los_Angeles" },
+      }),
+    );
+    expect(created.group).toBeTruthy();
   });
 });
 
