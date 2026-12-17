@@ -2,6 +2,7 @@ import type { RecipientDetailsRow } from "~/lib/profiles/recipientDetails";
 import type { AllergyRows } from "~/lib/medications/allergies.sync";
 import type { ConditionRows } from "~/lib/profiles/conditions.sync";
 import type { PassRow } from "~/lib/medications/medicationPasses.sync";
+import type { HomeAddressRow } from "~/lib/profiles/homeAddress.sync";
 import type { SyncDb } from "~/lib/sync";
 import type { MedicationRow } from "~/lib/medications/medications.sync";
 import type { MemberDetailRow } from "~/lib/care-groups/members.sync";
@@ -19,6 +20,7 @@ import { medicationsQuery, toMedications } from "~/lib/medications/medications.s
 import { loadMemberDetailRows, memberDetailsQuery } from "~/lib/care-groups/members.sync";
 import { recipientProfileQuery, toRecipientProfile } from "~/lib/profiles/profile.sync";
 import { providersQuery, toProviders } from "~/lib/providers/providers.sync";
+import { loadHomeAddressRows, useHomeAddress } from "~/lib/profiles/homeAddress.sync";
 import { recipientDetailsQuery } from "~/lib/profiles/recipientDetails.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import { emergencySheet } from "./emergencyPrintSheet";
@@ -32,6 +34,7 @@ import { emergencySheet } from "./emergencyPrintSheet";
 export type EmergencySheetRows = {
   profileRows: RecipientProfileRow[];
   detailsRows: RecipientDetailsRow[];
+  addressRows: HomeAddressRow[];
   memberRows: MemberDetailRow[];
   medicationRows: MedicationRow[];
   providerRows: ProviderRow[];
@@ -44,6 +47,7 @@ export async function loadEmergencySheetRows(db: SyncDb, groupId: string): Promi
   const [
     profileRows,
     detailsRows,
+    addressRows,
     memberRows,
     medicationRows,
     providerRows,
@@ -53,6 +57,7 @@ export async function loadEmergencySheetRows(db: SyncDb, groupId: string): Promi
   ] = await Promise.all([
     readRows<RecipientProfileRow>(db, recipientProfileQuery(groupId)),
     readRows<RecipientDetailsRow>(db, recipientDetailsQuery(groupId)),
+    loadHomeAddressRows(db, groupId),
     loadMemberDetailRows(db, groupId),
     readRows<MedicationRow>(db, medicationsQuery(groupId)),
     readRows<ProviderRow>(db, providersQuery(groupId)),
@@ -63,6 +68,7 @@ export async function loadEmergencySheetRows(db: SyncDb, groupId: string): Promi
   return {
     profileRows,
     detailsRows,
+    addressRows,
     memberRows,
     medicationRows,
     providerRows,
@@ -89,6 +95,7 @@ export function useEmergencySheet(groupId: string, initial: EmergencySheetRows) 
   );
   const profileRows = useLiveQuery<RecipientProfileRow>(q.profile.sql, q.profile.params, initial.profileRows);
   const detailsRows = useLiveQuery<RecipientDetailsRow>(q.details.sql, q.details.params, initial.detailsRows);
+  const { text: address } = useHomeAddress(groupId, initial.addressRows);
   const memberRows = useLiveQuery<MemberDetailRow>(q.members.sql, q.members.params, initial.memberRows);
   const medicationRows = useLiveQuery<MedicationRow>(
     q.medications.sql,
@@ -105,6 +112,7 @@ export function useEmergencySheet(groupId: string, initial: EmergencySheetRows) 
     return emergencySheet({
       recipient: row ? toRecipientProfile(row) : null,
       details: toRecipientDetails(detailsRows[0]),
+      address,
       members: memberRows,
       medications: toMedications(medicationRows),
       providers: toProviders(providerRows),
@@ -118,6 +126,7 @@ export function useEmergencySheet(groupId: string, initial: EmergencySheetRows) 
   }, [
     profileRows,
     detailsRows,
+    address,
     memberRows,
     medicationRows,
     providerRows,
