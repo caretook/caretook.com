@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { personChip } from "~/components/members/people/personChip";
 import { FillNeed } from "~/components/members/people/FillNeed";
 import { NeedScopeDialog } from "~/components/members/people/NeedScopeDialog";
+import { PersonPicker } from "~/components/members/people/PersonPicker";
 import { Button, CheckField, ChipList, ConfirmDialog, List, ListRow, Message } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
@@ -124,20 +125,24 @@ function Panel({ entry, ensureStored, onUndoRefused }: RolesNeededProps) {
                     picking={picking === role}
                     className="ml-auto"
                     onOpen={() => setPicking(role)}
-                    members={members}
-                    meId={meId}
-                    there={people}
-                    nameOfMember={nameOfMember}
-                    onPick={(person) => {
-                      refocus.current = role;
-                      setPicking(null);
-                      needs.fill(role, person);
-                    }}
-                    onClose={(reason) => {
-                      refocus.current = reason === "escape" ? role : null;
-                      setPicking(null);
-                    }}
-                  />
+                  >
+                    <PersonPicker
+                      roleName={roleName}
+                      members={members}
+                      meId={meId}
+                      there={people}
+                      nameOfMember={nameOfMember}
+                      onPick={(person) => {
+                        refocus.current = role;
+                        setPicking(null);
+                        needs.fill(role, person);
+                      }}
+                      onClose={(reason) => {
+                        refocus.current = reason === "escape" ? role : null;
+                        setPicking(null);
+                      }}
+                    />
+                  </FillNeed>
                 )}
               </ListRow>
             );

@@ -42,6 +42,7 @@ export function strayRoles(all: EntryPeopleRead, series: EveryVisitRoles | undef
 
 /** "Fill it" and its picker, only where writers fill roles: a list's rows never load them. */
 const FillNeed = lazy(() => import("./FillNeed").then((m) => ({ default: m.FillNeed })));
+const PersonPicker = lazy(() => import("./PersonPicker").then((m) => ({ default: m.PersonPicker })));
 
 /** The every-visit writes, loaded with the first one: they stay out of the app's first load. */
 const everyVisit = () => import("~/lib/appointments/seriesRoles.sync");
@@ -296,19 +297,23 @@ export function PeopleSummary({
                   roleName={roleWord(role)}
                   picking={picking === role}
                   onOpen={() => setPicking(role)}
-                  members={members}
-                  meId={meId}
-                  there={(whole ?? read).roles.find((r) => r.role === role)?.people ?? []}
-                  nameOfMember={nameOfMember}
-                  onPick={(person) => {
-                    setPicking(null);
-                    fillWith(role, person, "userId" in person ? nameOfMember(person.userId) : person.name);
-                  }}
-                  onClose={(reason) => {
-                    refocus.current = reason === "escape" ? role : null;
-                    setPicking(null);
-                  }}
-                />
+                >
+                  <PersonPicker
+                    roleName={roleWord(role)}
+                    members={members}
+                    meId={meId}
+                    there={(whole ?? read).roles.find((r) => r.role === role)?.people ?? []}
+                    nameOfMember={nameOfMember}
+                    onPick={(person) => {
+                      setPicking(null);
+                      fillWith(role, person, "userId" in person ? nameOfMember(person.userId) : person.name);
+                    }}
+                    onClose={(reason) => {
+                      refocus.current = reason === "escape" ? role : null;
+                      setPicking(null);
+                    }}
+                  />
+                </FillNeed>
               </Suspense>
             )}
           </div>

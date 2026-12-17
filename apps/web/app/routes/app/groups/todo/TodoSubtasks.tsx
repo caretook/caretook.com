@@ -19,7 +19,8 @@ import { todoTrees } from "~/lib/todos/todoTreeView";
  * done" over the shared `TodoTree` of every live todo under this one
  * (children and grandchildren nested, done ones struck in place), each row
  * with its tick for whoever may complete it (a parent's waits on its own
- * open subtasks) and Undo for the shown ones, and for writers each row's
+ * open subtasks) and Undo for the shown ones, writers' "Fill it" beside an
+ * open one's "I'll take it", and for writers each row's
  * compact quick add where a subtask may go; then writers' "Add subtask"
  * field (the shared `TodoQuickAdd`, full) while the todo may take one. No
  * subtasks and no add: no band. The parent follows its children on the
@@ -77,6 +78,7 @@ export function TodoSubtasks({
             trees={trees}
             adding={adding}
             ancestors={chain}
+            fill
             className="rounded-box border-base-300 bg-base-100 divide-base-200 divide-y border px-3"
             nameOf={nameOf}
             now={now}
