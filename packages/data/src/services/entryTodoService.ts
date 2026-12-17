@@ -12,7 +12,7 @@ import { invalid } from "./invalid";
 // Links between a timeline entry and the todos it links, many to
 // many. Write through here: this is where both ends are checked (a live
 // entry and a live todo, both in the link's group). No kind check: screens
-// show links only on notes and events (`NOTE_DOCUMENT_KINDS`).
+// show links only on notes, events and lab results (`NOTE_DOCUMENT_KINDS`).
 //
 // A link's id is derived from its pair (`entryTodoId`), so linking is
 // idempotent everywhere: a replay, or two devices linking the same todo.
