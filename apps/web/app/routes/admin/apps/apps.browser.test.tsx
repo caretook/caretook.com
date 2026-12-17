@@ -1,6 +1,6 @@
 import type { ApiOutputs } from "~/lib/core/rpc";
 
-import { describe, expect, test } from "vitest";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { openAdmin, postedForms } from "../adminWorld";
 import * as app from "../app/route";
@@ -120,16 +120,50 @@ describe("/admin/apps/:appId", () => {
       ok: true,
       intent: "rotate",
       message: "The secret is replaced. The old one no longer works.",
-      secret: { clientId: a.clientId, clientSecret: "rotated-secret-value" },
+      clientSecret: "rotated-secret-value",
     }));
-    await openApp(a, { actionResult: posted.actionResult });
+    await openApp({ ...a, clientId: "client-from-the-loaded-app" }, { actionResult: posted.actionResult });
     await userEvent.fill(
       page.getByRole("region", { name: "Secret" }).getByLabelText("Reason"),
       "Leaked in a log",
     );
     await userEvent.click(page.getByRole("button", { name: "Rotate secret" }));
     await expect.element(page.getByText("rotated-secret-value")).toBeVisible();
-    expect(posted.posts).toEqual([{ intent: "rotate", clientId: a.clientId, reason: "Leaked in a log" }]);
+    expect(document.querySelector("[data-client-id]")?.textContent).toBe("client-from-the-loaded-app");
+    expect(posted.posts).toEqual([{ intent: "rotate", reason: "Leaked in a log" }]);
+  });
+
+  test("Copy secret says to copy by hand when the clipboard is missing or refuses, and says copied when it writes", async () => {
+    await openApp(appDto(), {
+      actionResult: { ok: true, intent: "rotate", message: "Replaced.", clientSecret: "copy-me-secret" },
+    });
+    await userEvent.fill(page.getByRole("region", { name: "Secret" }).getByLabelText("Reason"), "Rotate");
+    await userEvent.click(page.getByRole("button", { name: "Rotate secret" }));
+    const copyButton = page.getByRole("button", { name: "Copy secret" });
+    const failed = page.getByRole("alert").filter({ hasText: /copy it by hand/ });
+
+    // An insecure page has no clipboard at all.
+    Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+    try {
+      await userEvent.click(copyButton);
+      await expect.element(failed).toBeVisible();
+    } finally {
+      delete (navigator as { clipboard?: unknown }).clipboard;
+    }
+
+    const written: string[] = [];
+    const write = vi
+      .spyOn(navigator.clipboard, "writeText")
+      .mockRejectedValueOnce(new Error("NotAllowedError"))
+      .mockImplementation((text) => (written.push(text), Promise.resolve()));
+    onTestFinished(() => write.mockRestore());
+    await userEvent.click(copyButton);
+    await expect.element(failed).toBeVisible();
+    expect(written).toEqual([]);
+
+    await userEvent.click(copyButton);
+    await expect.element(page.getByRole("button", { name: "Secret copied" })).toBeVisible();
+    expect(written).toEqual(["copy-me-secret"]);
   });
 
   test("support sees the app without edit, rotate or turn-off controls", async () => {
