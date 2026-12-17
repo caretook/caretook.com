@@ -23,7 +23,7 @@ const plan = (key: string, fields: Partial<Record<string, string>>): [string, st
 ];
 
 describe("parseRecipientContact", () => {
-  it("reads the phones (without blank rows), email and address; empty clears", () => {
+  it("reads the phones (without blank rows) and email, and no address; empty clears", () => {
     const parsed = parseRecipientContact(
       form([
         ["phoneLabel", "Home"],
@@ -31,7 +31,6 @@ describe("parseRecipientContact", () => {
         ["phoneLabel", ""],
         ["phoneNumber", ""],
         ["email", ""],
-        ["address", "1 Elm St\nSpringfield"],
       ]),
     );
     expect(parsed).toEqual({
@@ -39,7 +38,6 @@ describe("parseRecipientContact", () => {
       data: {
         phones: [{ label: "Home", number: "(555) 010-2231" }],
         email: null,
-        address: "1 Elm St\nSpringfield",
       },
     });
   });
@@ -52,7 +50,6 @@ describe("parseRecipientContact", () => {
         ["phoneLabel", "Home"],
         ["phoneNumber", "call me"],
         ["email", "not an email"],
-        ["address", ""],
       ]),
     );
     expect(parsed.ok).toBe(false);

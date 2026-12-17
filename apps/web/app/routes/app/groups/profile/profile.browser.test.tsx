@@ -109,15 +109,10 @@ describe("the page by role", () => {
     for (const id of ["contact", "insurance", "emergency"])
       expect(editLink(`[data-edit-sheet="${id}"]`)?.getAttribute("href")).toBe(sheetUrl(id as "contact"));
     await expect.element(getByCss("main [data-viewer-more]")).not.toBeInTheDocument();
-    // Contact calls, texts, emails and maps; Insurance shows each plan by rank with a call.
+    // Contact calls, texts and emails; Insurance shows each plan by rank with a call.
     await expect
       .poll(contactLinks)
-      .toEqual([
-        "call=tel:5550107100",
-        "text=sms:5550107100",
-        "email=mailto:june.moreno@example.com",
-        "map=https://www.google.com/maps/search/?api=1&query=22%20Birch%20Road%2C%20Springfield%2C%20OR%2097477",
-      ]);
+      .toEqual(["call=tel:5550107100", "text=sms:5550107100", "email=mailto:june.moreno@example.com"]);
     const [first, second] = plans();
     expect(plans()).toHaveLength(2);
     expect(first).toMatchObject({
@@ -394,7 +389,7 @@ describe("the Basics sheet", () => {
 });
 
 describe("the Contact sheet", () => {
-  test("starts from the device's copy; a bad number is refused on its field, focused, with nothing sent; a save of phones, email and address is one call, the sheet closes and the card shows them", async () => {
+  test("starts from the device's copy; a bad number is refused on its field, focused, with nothing sent; a save of phones and email is one call, the sheet closes and the card shows them", async () => {
     const device = await openProfile({ role: "caretaker" });
     await userEvent.click(page.getByRole("link", { name: "Edit contact" }));
     await expect.poll(device.location).toBe(sheetUrl("contact"));
@@ -407,7 +402,7 @@ describe("the Contact sheet", () => {
     expect(document.querySelector('[role=dialog] [name="phoneLabel"]')?.tagName).toBe("INPUT");
     expect(document.querySelector("[role=dialog] [data-phone-label]")).toBeNull();
     await expect.element(field("email")).toHaveValue(DETAILS.email);
-    await expect.element(field("address")).toHaveValue(DETAILS.address);
+    expect(document.querySelector('[role=dialog] [name="address"]')).toBeNull();
 
     await userEvent.click(page.getByRole("button", { name: /Add a phone number/ }));
     await expect.poll(() => numbers().length).toBe(2);
@@ -420,7 +415,6 @@ describe("the Contact sheet", () => {
 
     await userEvent.fill(field("phoneNumber").nth(1), "(555) 010-7199");
     await userEvent.fill(field("email"), "june.m@example.com");
-    await userEvent.fill(field("address"), "9 Oak Lane\nSpringfield, OR 97477");
     await userEvent.click(page.getByRole("button", { name: "Save" }));
 
     await expect.poll(device.location).toBe(PROFILE_URL);
@@ -433,9 +427,6 @@ describe("the Contact sheet", () => {
         "email=mailto:june.m@example.com",
       ]),
     );
-    await expect
-      .element(getByCss("main [data-recipient-contact]"))
-      .toMatchTextContent(/9 Oak Lane, Springfield, OR 97477/);
     expect(device.calls.of("careGroup.updateRecipientDetails")).toEqual([
       {
         groupId: TEST_GROUP.id,
@@ -444,7 +435,6 @@ describe("the Contact sheet", () => {
           { label: "Mobile", number: "(555) 010-7199" },
         ],
         email: "june.m@example.com",
-        address: "9 Oak Lane\nSpringfield, OR 97477",
       },
     ]);
   });
