@@ -22,6 +22,7 @@ const PUBLIC_PROCEDURES = [
   "public.waitlist.join",
   "public.contact.send",
   "public.announcement",
+  "app.bySlug",
 ];
 
 type Tree = { readonly [key: string]: unknown };

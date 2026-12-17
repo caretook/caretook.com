@@ -28,6 +28,7 @@ import { formString } from "~/lib/core/form";
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
 import { safeRedirect } from "~/lib/core/redirect";
+import { rpc } from "~/lib/core/rpc";
 import { AuthCard, EmailField, ErrorMessage, StatusMessage } from "./account/AuthCard";
 import { TwoFactorStep } from "./account/TwoFactorStep";
 import { DEMO_START, DemoStart, sendDemoStart } from "./marketing/home/DemoStart";
@@ -62,9 +63,22 @@ export function meta({}: Route.MetaArgs) {
 const demoLinkFailed = (redirectTo: string) =>
   new URL(redirectTo, "https://caretook.invalid").searchParams.has("error");
 
+/** The slug of the app a `redirectTo` under `/accounts/<slug>/` belongs to, or null. */
+const appSlugOf = (redirectTo: string) => /^\/accounts\/([^/?#]+)\//.exec(redirectTo)?.[1] ?? null;
+
+/** The app the page is for: null when there is none, it's turned off, or it can't be read. */
+async function readApp(redirectTo: string) {
+  const slug = appSlugOf(redirectTo);
+  if (!slug) return null;
+  const found = await rpc.app.bySlug({ slug }).catch(() => null);
+  return found?.enabled ? { slug: found.slug, name: found.name, hasLogo: found.hasLogo } : null;
+}
+
 export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   const params = new URL(request.url).searchParams;
   const redirectTo = safeRedirect(params.get("redirectTo"));
+  // Read alongside the session checks; it never throws.
+  const app = readApp(redirectTo);
   // A copy kept for its owner past its limit goes, even if nobody signs in (B-290).
   await expireKeptCopy().catch((e: unknown) => console.error("Couldn't expire the kept copy", e));
   // A sign-out made offline is finished first: its session must not skip ahead
@@ -78,6 +92,7 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   if (data) throw redirect(redirectTo);
   return {
     redirectTo,
+    app: await app,
     // The app sent them here signed out; signing out, and the account pages' links, name nowhere in it.
     sessionEnded: params.has("redirectTo") && !redirectTo.startsWith(accountUrls.invite("")),
     method: parseSignInMethod(params.get("with")),
@@ -193,6 +208,7 @@ export default function SignIn({ loaderData, actionData: answer }: Route.Compone
   const actionData = answer && "intent" in answer ? answer : undefined;
   const {
     redirectTo,
+    app,
     sessionEnded,
     method,
     linkExpired,
@@ -214,7 +230,7 @@ export default function SignIn({ loaderData, actionData: answer }: Route.Compone
 
   if (twoFactor)
     return (
-      <AuthCard title={t("signIn.heading")}>
+      <AuthCard title={t("signIn.heading")} app={app ?? undefined}>
         <TwoFactorStep
           redirectTo={redirectTo}
           error={
@@ -244,7 +260,11 @@ export default function SignIn({ loaderData, actionData: answer }: Route.Compone
   }
 
   return (
-    <AuthCard title={t("signIn.heading")} waitlist={!redirectTo.startsWith(accountUrls.invite(""))}>
+    <AuthCard
+      title={t("signIn.heading")}
+      app={app ?? undefined}
+      waitlist={!redirectTo.startsWith(accountUrls.invite(""))}
+    >
       {offlineTooLong && <StatusMessage>{t("messages.offlineTooLong")}</StatusMessage>}
       {rateLimited && <StatusMessage>{t("messages.sessionRateLimited")}</StatusMessage>}
       {twoFactorEnded && <ErrorMessage>{t(`messages.${twoFactorEndKey[twoFactorEnded]}`)}</ErrorMessage>}
