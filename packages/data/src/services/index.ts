@@ -261,3 +261,8 @@ export { problemReportStaffService };
 import * as registeredAppService from "./registeredAppService";
 export { registeredAppService };
 export type { AppClientIssuer, PublicRegisteredApp, RegisteredAppSummary } from "./registeredAppService";
+
+// Not in `services`: invites to make an account in an app's name (the system's only).
+import * as appInviteService from "./appInviteService";
+export { appInviteService };
+export type { AppInviteEmail, AppInviteMailer } from "./appInviteService";

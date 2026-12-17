@@ -2,6 +2,7 @@ import type { InferSelectModel } from "drizzle-orm";
 
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   check,
   customType,
   index,
@@ -124,6 +125,8 @@ export const registeredAppAcceptanceSchema = pgTable(
       .notNull()
       .references(() => registeredAppSchema.id, { onDelete: "cascade" }),
     termsVersion: integer("terms_version").notNull(),
+    // Recorded as the account was made, through an app's invite.
+    atSignUp: boolean("at_sign_up").notNull().default(false),
     acceptedAt: timestampColumn("accepted_at").defaultNow().notNull(),
   },
   (t) => [

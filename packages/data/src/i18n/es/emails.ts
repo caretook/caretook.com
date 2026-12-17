@@ -40,6 +40,17 @@ export default {
       footer:
         "La invitación funciona durante 7 días y solo con esta dirección de correo. Si no la esperabas, puedes ignorar este correo.",
     },
+    appInvite: {
+      subject: "{{inviter}} te invitó a {{app}}",
+      subjectNoInviter: "Te invitaron a {{app}}",
+      preview: "Crea tu cuenta para {{app}}.",
+      body: "{{inviter}} te invitó a {{app}}. Caretook gestiona las cuentas de {{app}}, así que crearás una cuenta de Caretook para usarla.",
+      bodyNoInviter:
+        "Te invitaron a {{app}}. Caretook gestiona las cuentas de {{app}}, así que crearás una cuenta de Caretook para usarla.",
+      button: "Aceptar la invitación",
+      footer:
+        "Caretook gestiona las cuentas de {{app}}. La invitación funciona durante 7 días y solo con esta dirección de correo. Si no la esperabas, puedes ignorar este correo.",
+    },
     joinRequested: {
       subject: "{{who}} pidió unirse al grupo de cuidado de {{group}}",
       preview: "{{who}} espera tu respuesta.",
