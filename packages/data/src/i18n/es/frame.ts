@@ -64,6 +64,9 @@ export default {
       failedWaiting_many: "No se puede sincronizar, reintentando · {{count}} en espera",
       failedWaiting_other: "No se puede sincronizar, reintentando · {{count}} en espera",
       failedHint: "El servidor no pudo guardar un cambio. Volverá a intentarlo pronto.",
+      failedToast:
+        "Los cambios no se pueden sincronizar ahora. Se guardan en este dispositivo y Caretook sigue intentándolo.",
+      details: "Estado de la sincronización",
       syncing: "Sincronizando…",
       synced: "Todos los cambios están sincronizados",
       notSaved_one: "{{count}} sin guardar",
