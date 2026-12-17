@@ -60,6 +60,8 @@ export const SUPPRESSION_EXEMPT: readonly NotificationName[] = [
   "twoFactorChanged",
   "demoFirstLink",
   "demoBackLink",
+  // With no staff yet, nobody could clear the suppression.
+  "firstAccountCode",
 ];
 
 const BACKOFF_BASE_MS = 60_000;
