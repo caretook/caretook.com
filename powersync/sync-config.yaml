@@ -6,8 +6,11 @@
 # Rules:
 # - Members sync only the care groups they belong to. Removing a membership
 #   drops that group's buckets, so the next sync removes its data from the device.
-# - Never sync emails or account tables. The `user` table is also limited to
-#   public columns by the Postgres publication (migration 0005).
+# - Never sync emails or account tables. Accounts (`user`) are never synced:
+#   PowerSync may not read them. Co-members' names, pictures and avatars come
+#   from `public_profile`, a copy the database keeps of each account's public
+#   columns, read under the quoted alias `"user"` so devices keep their `user`
+#   table.
 # - Soft-deleted timeline entries are synced, so deletes reach other devices.
 #   A deleted entry's live document still syncs; screens hide it with the entry.
 #
@@ -263,6 +266,6 @@ streams:
     with:
       my_groups: SELECT group_id FROM care_group_member WHERE user_id = auth.user_id()
     query: >-
-      SELECT "user".id, "user".name, "user".image, "user".avatar_color, "user".avatar_icon FROM "user"
+      SELECT "user".id, "user".name, "user".image, "user".avatar_color, "user".avatar_icon FROM public_profile AS "user"
       INNER JOIN care_group_member ON care_group_member.user_id = "user".id
       WHERE care_group_member.group_id IN my_groups

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ProseContent } from "../sections/types";
+import { MARKETING_LINKS, pagePath, waitlistPath } from "../site/pages";
 import { content } from "./content";
 import { contentEs } from "./content.es";
 
@@ -27,6 +28,19 @@ describe("about content", () => {
     );
   });
 
+  it("ends with Contact, the waitlist, then the demo, in both languages", () => {
+    for (const [language, { cta }] of [
+      ["en", content],
+      ["es", contentEs],
+    ] as const) {
+      expect(cta.actions.map((a) => a.href)).toEqual([
+        pagePath("contact", language),
+        waitlistPath(language),
+        MARKETING_LINKS.demo,
+      ]);
+    }
+  });
+
   it("says why Caretook exists and who's behind it", () => {
     const ids = content.sections.map((s) => s.id);
     expect(ids).toContain("why");
@@ -47,7 +61,7 @@ describe("about content", () => {
     }
   });
 
-  it("uses no pronoun in a sentence that names Tedder", () => {
+  it("uses no pronoun in a sentence that names Kal", () => {
     const sentences = content.sections
       .flatMap((s) => [
         s.heading,
@@ -56,6 +70,6 @@ describe("about content", () => {
       ])
       .flatMap((p) => p.split(/(?<=\.)\s+/));
     const third = /\b(he|him|his|she|her|hers|they|them|their|theirs)\b/i;
-    for (const s of sentences.filter((s) => s.includes("Tedder"))) expect(third.test(s), s).toBe(false);
+    for (const s of sentences.filter((s) => s.includes("Kal"))) expect(third.test(s), s).toBe(false);
   });
 });

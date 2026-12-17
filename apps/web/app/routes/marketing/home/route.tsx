@@ -4,11 +4,11 @@ import type { Route } from "./+types/route";
 import { Link } from "react-router";
 import { SERIF } from "../sections/look";
 import { ProductTour } from "../sections/ProductTour";
-import { CtaLink, Hero } from "../sections/Sections";
+import { CtaPair, Hero } from "../sections/Sections";
 import { metaLanguage, useSiteLanguage } from "../site/language";
-import { marketingMeta, organizationJsonLd, pageMeta, siteUrlFrom } from "../site/meta";
+import { marketingMeta, organizationJsonLd, pageMeta, siteUrlFrom, webSiteJsonLd } from "../site/meta";
 import { STORY_OPENING } from "../about/story";
-import { foundersPath, pagePath } from "../site/pages";
+import { ENGLISH, foundersPath, pagePath } from "../site/pages";
 import { homeContent } from "./content";
 import { homeContentEs } from "./content.es";
 import { DemoStart } from "./DemoStart";
@@ -23,7 +23,8 @@ export function meta({ matches }: Route.MetaArgs) {
     ...CONTENT[language].meta,
     ...pageMeta("home", language),
     siteUrl,
-    jsonLd: [organizationJsonLd(siteUrl)],
+    // The site has one name and one root, so only the English home names it.
+    jsonLd: [organizationJsonLd(siteUrl), ...(language === ENGLISH ? [webSiteJsonLd(siteUrl)] : [])],
   });
 }
 
@@ -114,7 +115,11 @@ function HomePage() {
           </h2>
           <p className="my-4 leading-[1.6]">{words.price.body}</p>
         </div>
-        <CtaLink cta={words.hero.primary} variant="primary" className="justify-self-center" />
+        <CtaPair
+          primary={words.hero.primary}
+          secondary={words.hero.secondary}
+          className="justify-center justify-self-center"
+        />
       </section>
     </>
   );

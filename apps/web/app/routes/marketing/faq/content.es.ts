@@ -66,7 +66,7 @@ export const contentEs = {
         {
           question: "¿En qué se diferencia de un chat de grupo?",
           answer: [
-            "Un chat de grupo sirve para dar noticias, pero no para volver a encontrarlas. Caretook mantiene los medicamentos, las mediciones, los síntomas y las notas de las visitas en orden y fáciles de buscar, así que “¿cuándo empezó eso?” es una búsqueda, no un buen rato deslizando la pantalla. Un familiar que se une después puede leer todo el historial.",
+            "Un chat de grupo sirve para dar noticias, pero no para volver a encontrarlas. Caretook mantiene los medicamentos, las mediciones, los síntomas y las notas de las citas en orden y fáciles de buscar, así que “¿cuándo empezó eso?” es una búsqueda, no un buen rato deslizando la pantalla. Un familiar que se une después puede leer todo el historial.",
           ],
         },
         {
@@ -84,7 +84,7 @@ export const contentEs = {
         {
           question: "¿Sirve Caretook para alguien que no usa apps?",
           answer: [
-            "Sí. El modo fácil le da una pantalla más sencilla con botones grandes. Para quien prefiere no usar ninguna app, imprime una libreta de cuidado con una hoja semanal de dosis para marcar con bolígrafo.",
+            "Sí. El modo fácil le da una pantalla más sencilla con botones grandes. Para quien prefiere no usar ninguna app, imprime una libreta de cuidado para completar con bolígrafo, con páginas para dosis, comidas, síntomas, tareas y citas.",
           ],
         },
       ],
@@ -141,13 +141,13 @@ export const contentEs = {
         {
           question: "¿Usa Caretook IA con nuestra información?",
           answer: [
-            "Hoy no. Si agregamos funciones de IA propias, solo usaremos proveedores que no conserven tus datos ni entrenen con ellos. Conectar tu propio asistente es aparte y es decisión tuya; mira la siguiente pregunta.",
+            "No con los registros de tu grupo de cuidado. Nuestro personal puede apoyarse en herramientas de IA para responder los mensajes de ayuda, clasificar los informes de problemas y administrar las cuentas, solo con empresas de IA que no entrenan con esa información. Si agregamos funciones de IA para los registros de cuidado, solo usaremos proveedores que no conserven tus datos ni entrenen con ellos. Conectar tu propio asistente es aparte y es decisión tuya; mira la siguiente pregunta.",
           ],
         },
         {
           question: "¿Puedo conectar mi propio asistente de IA, como Claude o ChatGPT?",
           answer: [
-            "Sí, si un propietario de tu grupo de cuidado lo activó (está desactivado hasta que lo haga). Al conectarlo, lo que puedes ver en ese grupo va al proveedor de IA que elegiste, bajo los términos de ese proveedor. Los datos de contacto de los miembros y de la persona a su cuidado no se envían, salvo que alguien los haya puesto en una nota, en el lugar de un evento o en otro texto, y no guardamos registro de lo que leyó el asistente, solo de que lo conectaste y de cuándo se usó por última vez.",
+            "Sí, si un propietario de tu grupo de cuidado lo activó (está desactivado hasta que lo haga). Al conectarlo, lo que puedes ver en ese grupo va al proveedor de IA que elegiste, bajo los términos de ese proveedor. Los datos de contacto de los miembros y de la persona a su cuidado no se envían, salvo que alguien los haya puesto en una nota, en el lugar de una cita o en otro texto, y no guardamos registro de lo que leyó el asistente, solo de que lo conectaste y de cuándo se usó por última vez.",
             "Puedes desconectarlo en Configuración, en Dispositivos, y un propietario puede desactivarlo para todo el grupo.",
           ],
         },
@@ -166,7 +166,7 @@ export const contentEs = {
         {
           question: "¿Pueden dos personas escribir la misma nota a la vez?",
           answer: [
-            "Sí. Las notas y los eventos se escriben en conjunto: todos ven aparecer las palabras de los demás, y nada de lo que alguien escribe se pierde, aunque alguien estuviera sin conexión.",
+            "Sí. Las notas y las citas se escriben en conjunto: todos ven aparecer las palabras de los demás, y nada de lo que alguien escribe se pierde, aunque alguien estuviera sin conexión.",
           ],
         },
       ],

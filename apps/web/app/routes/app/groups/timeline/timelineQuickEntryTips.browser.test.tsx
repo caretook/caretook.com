@@ -12,7 +12,7 @@ import * as timeline from "./timelineWithBox";
 import { TIMELINE_URL } from "./timelineWorld";
 
 // Quick entry's tips panel (B-621), on the test device: "Why don't you try"
-// with the four examples, the two shorthands and the commas, floating under
+// with the examples, under the cheat sheet's link, floating under
 // the empty box on a user's first three real focuses (a press or Tab, never
 // a focus the app makes) while it's focused; the X ends it for good. It gives
 // way to a card or the matching names, and storage that throws shows nothing.

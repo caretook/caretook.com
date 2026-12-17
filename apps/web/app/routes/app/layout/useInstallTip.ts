@@ -8,7 +8,6 @@ import { promptInstall, useInstallWay, usePromptAsked } from "~/lib/app-shell/in
 import { installTipDismissed, saveSettings, useCachedSettings, useSettingsKnown } from "~/lib/app-shell/me";
 import { useInSetupFlow } from "~/lib/app-shell/setupFlow";
 import { useText } from "~/lib/i18n/useText";
-import { onDemo } from "~/lib/marketing/noindex";
 
 /** Under the settings cache's prefix, so signing out (`forgetSettings`) clears it. */
 const dismissedKey = (userId: string) => `caretook:settings:${userId}:install-tip`;
@@ -45,7 +44,6 @@ const onTipPage = (path: string, groupId: string | undefined) => {
  * its x and Show me how dismiss it, and opening the setup install page or the welcome while this device can install, which
  * says the same, or refusing the prompt its Install opened; closing because it no longer applies, or over a setup page,
  * doesn't. It shows only on `/app` and the group's timeline (a sheet over it too). It stays away while the browser's prompt is up, unanswered. Never is the account's (`installTip`).
- * The demo (`onDemo`) never offers it: a visitor's copy is temporary.
  * Returns whether the steps' sheet is open (opening another page closes it), and how to close it.
  */
 export function useInstallTip(userId: string) {
@@ -72,7 +70,7 @@ export function useInstallTip(userId: string) {
   useEffect(() => () => setStepsOpen(false), [pathname]);
 
   // Read each render: another tab may have dismissed it since.
-  const wanted = known && !never && !onDemo() && !isDismissed(userId);
+  const wanted = known && !never && !isDismissed(userId);
   const applies = wanted && !inFlow && onTipPage(path, groupId) ? way : null;
   const shown = applies === "prompt" && asked ? null : applies;
 

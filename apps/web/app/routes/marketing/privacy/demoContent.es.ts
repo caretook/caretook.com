@@ -23,7 +23,7 @@ export const demoContentEs: DemoPrivacyContent = {
       id: "sharing",
       heading: "Quién lo ve",
       body: [
-        "Nuestro equipo y las empresas que alojan la demostración, la sincronizan y envían su correo. No lo vendemos ni lo usamos para publicidad.",
+        "Nuestro equipo y las empresas que alojan la demostración, la sincronizan, envían su correo y hacen funcionar las herramientas de IA que nuestro equipo puede usar con los informes de problemas. No lo vendemos ni lo usamos para publicidad.",
         "Agregamos tu dirección de correo a nuestra lista de espera solo si pides unirte. En ese caso se queda en la lista hasta que nos pidas quitarla, aunque se borre la demostración.",
       ],
     },
@@ -32,7 +32,7 @@ export const demoContentEs: DemoPrivacyContent = {
       heading: "Cuándo se borra",
       body: [
         "Cuenta con que todo en la demostración se borre cada pocos días: tu cuenta de la demostración, tu dirección de correo y lo que agregaste. También puedes borrar tu cuenta cuando quieras, en Configuración, Cuenta.",
-        "Algunas cosas se quedan más tiempo. Las copias de seguridad de nuestra base de datos, los correos que te enviamos y los registros de conexión desaparecen en unas cinco semanas. Si el correo a tu dirección rebota o se marca como spam, guardamos un registro de la dirección. También se queda nuestro registro de acciones del personal, que puede incluir una dirección de correo. Cuando borramos la demostración, los informes de problemas que enviaste se quedan para que podamos resolverlos, sin tu correo ni tu cuenta: ya no podemos saber quién envió uno, salvo que sus palabras o su imagen lo muestren. Borramos un informe 90 días después de cerrarlo. Si borras tu cuenta, tus informes se borran con ella.",
+        'Algunas cosas se quedan más tiempo. Las copias de seguridad de nuestra base de datos, los correos que te enviamos y los registros de conexión desaparecen en unas cinco semanas. Si el correo a tu dirección rebota o se marca como spam, guardamos un registro de la dirección. También se queda nuestro registro de acciones del personal, que puede incluir una dirección de correo. Cuando borramos la demostración, los informes de problemas que enviaste se quedan para que podamos resolverlos, sin tu cuenta. Un informe conserva tu dirección de correo solo si marcaste "Pueden enviarme un correo electrónico para hablar de este problema" en él, para que podamos escribirte sobre él; sin esa marca, la dirección también se borra y ya no podemos saber quién envió uno, salvo que sus palabras o su imagen lo muestren. Borramos un informe 90 días después de cerrarlo. Si borras tu cuenta, tus informes se borran con ella.',
       ],
     },
   ],

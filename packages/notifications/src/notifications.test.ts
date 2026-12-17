@@ -79,13 +79,18 @@ const SAMPLES: { [N in keyof typeof NOTIFICATIONS]: Parameters<typeof renderNoti
   twoFactorChanged: { name: "Avery", change: "on", supportEmail: "support@example.com" },
   demoFirstLink: { token: "eyJhbGci.demo-x.sig_3" },
   demoBackLink: { token: "magicTokenDEMO" },
+  firstAccountCode: { code: "CARE-7K3M-Q9TD" },
 };
 
 // Notifications whose email carries no link.
 const LINKLESS = new Set<keyof typeof NOTIFICATIONS>(["contactMessage"]);
 
 // Mail to the team, which stays English.
-const TEAM_MAIL = new Set<keyof typeof NOTIFICATIONS>(["contactMessage", "problemReport"]);
+const TEAM_MAIL = new Set<keyof typeof NOTIFICATIONS>([
+  "contactMessage",
+  "problemReport",
+  "firstAccountCode",
+]);
 
 type Text = { readonly [key: string]: string | Text };
 
@@ -180,6 +185,11 @@ describe("the registry", () => {
     expect(signIn.html).toContain("135790");
     expect(signIn.text).toContain("135790");
     expect(signIn.subject).not.toContain("135790");
+    const first = await render("firstAccountCode");
+    expect(extractLinks(first.html)).toEqual([`${APP_URL}/join/CARE-7K3M-Q9TD`]);
+    expect(first.subject).not.toContain("7K3M");
+    expect(NOTIFICATIONS.firstAccountCode.sensitive).toBe(true);
+    expect(SUPPRESSION_EXEMPT).toContain("firstAccountCode");
     const existing = await render("accessCodeExistingAccount");
     expect(extractLinks(existing.html)).toEqual([`${APP_URL}/sign-in?redirectTo=%2Fapp%2Fgroups%2Fnew`]);
   });

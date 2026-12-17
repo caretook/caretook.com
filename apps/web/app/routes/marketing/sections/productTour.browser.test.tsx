@@ -24,6 +24,7 @@ afterEach(() => devtools().send("Emulation.setEmulatedMedia", { features: [] }))
 
 const { tour } = homeContent;
 const ids = tour.views.map((v) => v.id);
+const last = ids.length - 1;
 
 const section = (id: string) => document.getElementById(id) as HTMLElement;
 const track = (id: string) => section(id).querySelector("[data-track]") as HTMLElement;
@@ -178,7 +179,9 @@ describe.each([420, 1280])("home's tour at %i", (width) => {
     for (const [button, at] of [
       [next, 2],
       [next, 3],
+      [next, last],
       [next, 0],
+      [back, last],
       [back, 3],
       [back, 2],
       [back, 1],
@@ -236,12 +239,12 @@ test("the switches' keys move the focus and the view, round the ends, and the pa
   const buttons = switches(tour.id);
   buttons[0]?.focus({ preventScroll: true });
   for (const [key, at] of [
-    ["End", 3],
-    ["End", 3],
+    ["End", last],
+    ["End", last],
     ["ArrowRight", 0],
     ["Home", 0],
-    ["ArrowLeft", 3],
-    ["ArrowLeft", 2],
+    ["ArrowLeft", last],
+    ["ArrowLeft", last - 1],
     ["Home", 0],
     ["ArrowRight", 1],
   ] as const) {
@@ -261,11 +264,11 @@ test("a press over the seam slides on, one way, and presses from a copy or quick
   const el = track(tour.id);
   const buttons = switches(tour.id);
   const [back, next] = steps(tour.id) as [HTMLElement, HTMLElement];
-  buttons[3]?.click();
-  await shows(ids[3]);
+  buttons[last]?.click();
+  await shows(ids[last]);
   for (const [button, at, over] of [
     [next, 0, 1],
-    [back, 3, -1],
+    [back, last, -1],
   ] as const) {
     const been = route(tour.id);
     await pressAndStay(button, ids[at]);
@@ -277,27 +280,27 @@ test("a press over the seam slides on, one way, and presses from a copy or quick
     expect(way, "one way").toEqual([...way].sort((a, b) => (a - b) * over));
   }
   // A finger's scroll on to a copy rests on the real view, and a press before it rests counts from that view.
-  swipeTo(tour.id, 4);
+  swipeTo(tour.id, ids.length);
   await shows(ids[0]);
   swipeTo(tour.id, -1);
-  await shows(ids[3]);
-  swipeTo(tour.id, 4);
+  await shows(ids[last]);
+  swipeTo(tour.id, ids.length);
   next.click();
   await shows(ids[1]);
   swipeTo(tour.id, -1);
   back.click();
-  await shows(ids[2]);
+  await shows(ids[last - 1]);
   // Quick presses over the seam each count.
   buttons[0]?.click();
   await shows(ids[0]);
-  buttons[3]?.click();
-  await shows(ids[3]);
+  buttons[last]?.click();
+  await shows(ids[last]);
   const been = route(tour.id);
   next.click();
   next.click();
   await shows(ids[1]);
   expect(
-    been.filter((at) => at > 2.1 && at < 3.9),
+    been.filter((at) => at > 2.1 && at < ids.length - 0.1),
     "not back past the views between",
   ).toEqual([]);
   // Presses quicker than the slide each count.
@@ -323,7 +326,7 @@ test("a second swipe over the seam, as the first still slides on to the copy, co
   section(tour.id).scrollIntoView({ block: "center" });
   const el = track(tour.id);
   // One way: the presses below count both ways over the seam.
-  const [from, way, first, second] = [3, 1, 0, 1] as const;
+  const [from, way, first, second] = [last, 1, 0, 1] as const;
   switches(tour.id)[from]?.click();
   await shows(ids[from]);
   const start = el.scrollLeft;
@@ -347,8 +350,8 @@ test("three quick presses over the seam slide on from where the picture is, one 
   const el = track(tour.id);
   const [back, next] = steps(tour.id) as [HTMLElement, HTMLElement];
   for (const [button, from, end, way] of [
-    [next, 2, 1, 1],
-    [back, 1, 2, -1],
+    [next, last - 1, 1, 1],
+    [back, 1, last - 1, -1],
   ] as const) {
     switches(tour.id)[from]?.click();
     await shows(ids[from]);
@@ -477,7 +480,7 @@ test("under reduced motion a change is there at once", async () => {
   expect(left(second)).toBe(0);
   const underline = await found(() => switches(tour.id)[1]?.querySelector<HTMLElement>("[data-tab-pill]"));
   expect(getComputedStyle(underline).animationName).toBe("none");
-  switches(tour.id)[3]?.click();
+  switches(tour.id)[last]?.click();
   steps(tour.id)[1]?.click();
   expect(left(first), "round the end too").toBe(0);
 });

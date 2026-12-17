@@ -34,7 +34,12 @@ const IN_IMAGE = "${{ needs.plan.outputs.chromium_image }}";
 const NO_IMAGE = "${{ needs.plan.outputs.chromium_image == '' }}";
 
 /** Secrets only the Actions hold: never a Vercel or server variable. */
-const CI_ONLY_SECRETS = ["VERCEL_TOKEN", "POWERSYNC_ADMIN_TOKEN", "MIGRATIONS_DATABASE_URL"];
+const CI_ONLY_SECRETS = [
+  "VERCEL_TOKEN",
+  "POWERSYNC_ADMIN_TOKEN",
+  "MIGRATIONS_DATABASE_URL",
+  "FIRST_ACCOUNT_EMAIL",
+];
 
 const secretsIn = (text) => [...new Set([...text.matchAll(/\bsecrets\.([A-Za-z0-9_]+)/g)].map((m) => m[1]))];
 
@@ -51,6 +56,7 @@ describe("the deploy workflows", () => {
       ".github/workflows/ci.yml",
       ".github/workflows/db-access.yml",
       ".github/workflows/deploy.yml",
+      ".github/workflows/first-account.yml",
       ".github/workflows/reset-staging.yml",
       ".github/workflows/rotate-jwks.yml",
       ".github/workflows/seed-staging.yml",
@@ -791,6 +797,20 @@ describe("the deploy workflows", () => {
     }
     for (const line of rest.filter((l) => !commands.includes(l) && l !== caseCheck))
       expect(line).not.toMatch(/\$\{?(email|reason|case)\b/i);
+  });
+
+  it("mails the first account's code to a secret address, never an input, and not on the demo", () => {
+    const doc = parseYaml(read(".github/workflows/first-account.yml"));
+    expect(Object.keys(doc.on.workflow_dispatch.inputs)).toEqual(["environment"]);
+    expect(doc.on.workflow_dispatch.inputs.environment.options).toEqual(["staging", "production"]);
+    const [job, ...others] = Object.values(doc.jobs);
+    expect(others).toEqual([]);
+    // The environment's required reviewer holds production's run.
+    expect(job.environment).toBe("${{ inputs.environment }}");
+    const step = job.steps.at(-1);
+    expect(step.env.FIRST_ACCOUNT_EMAIL).toBe("${{ secrets.FIRST_ACCOUNT_EMAIL }}");
+    expect(step.env.APP_ENV).toBe("${{ inputs.environment }}");
+    expect(step.run).toBe("pnpm --silent admin:first-account");
   });
 
   it("seeds staging only, and grants run in the chosen environment", () => {

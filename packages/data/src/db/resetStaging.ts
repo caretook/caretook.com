@@ -35,12 +35,14 @@ import { seedRefusal } from "./seeds/guard";
 // staff accounts (a user with a staff role) stay; every other user goes, with
 // its accounts and sessions. The demo's seed makes no kept account an owner.
 // The problem reports visitors sent stay (B-2599): they move to one account
-// that stands for every removed sender, so none keeps an address or a link to
-// who sent it.
+// that stands for every removed sender, so none keeps a link to who sent it.
+// One whose sender said they may be emailed keeps their address (`keptEmail`);
+// any other keeps none.
 
 /**
  * Tables the wipe leaves alone: sign-ins and their second factors (seeded
- * users are deleted from them afterwards), the signing keys, and
+ * users are deleted from them afterwards), each account's public profile
+ * (it goes with its account, by the cascade), the signing keys, and
  * configuration that isn't care data (staff settings such as the email
  * allowlist, bounced addresses, the OAuth resource), and the database's
  * environment marker. The append-only tables (`APP_APPEND_ONLY_TABLES`, the audit
@@ -50,6 +52,7 @@ import { seedRefusal } from "./seeds/guard";
  */
 export const KEPT_TABLES: readonly string[] = [
   "user",
+  "public_profile",
   "account",
   "session",
   "jwks",
@@ -136,7 +139,8 @@ const demoVisitors = () =>
 
 /**
  * Move the problem reports of the demo's visitors to `REMOVED_SENDER`, so
- * deleting the visitors (a report goes with its sender) leaves them. Locks
+ * deleting the visitors (a report goes with its sender) leaves them; one
+ * whose sender may be emailed keeps the sender's address. Locks
  * the visitors first: a report being sent meanwhile is either moved too or
  * refused, never stored and then deleted.
  */
@@ -155,7 +159,13 @@ const keepVisitorReports = async (tx: Tx) => {
   await tx
     .update(problemReportSchema)
     // Its dates stay: they say when it was sent and last changed.
-    .set({ userId: REMOVED_SENDER.id, ...audits, updatedAt: sql`${problemReportSchema.updatedAt}` })
+    .set({
+      userId: REMOVED_SENDER.id,
+      // Read from the row as it was, so from the sender's own account.
+      keptEmail: sql`CASE WHEN ${problemReportSchema.mayEmail} THEN (SELECT ${userSchema.email} FROM ${userSchema} WHERE ${userSchema.id} = ${problemReportSchema.userId}) END`,
+      ...audits,
+      updatedAt: sql`${problemReportSchema.updatedAt}`,
+    })
     .where(
       inArray(
         problemReportSchema.userId,

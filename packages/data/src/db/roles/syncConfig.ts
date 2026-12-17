@@ -232,9 +232,17 @@ const EXPRESSION_WORDS = new Set([
 ]);
 const CLAUSE_WORDS = new Set(["FROM", "WHERE", "JOIN", "INNER", "LEFT", "RIGHT", "FULL", "CROSS", "ON"]);
 
-type ColumnRef = { qualifier: string | null; column: string };
+type ColumnRef = { qualifier: string | null; column: string; renamed?: boolean };
 
-/** One stream query's column references, resolved to `table → columns`. */
+/** What one stream query sends a device: its table's name there, and the selected columns. */
+type DeviceRead = { name: string; table: string; columns: string[] };
+
+/**
+ * One stream query's column references, resolved to `table → columns`
+ * (`resolved`), and what it sends a device (`device`): the FROM table under
+ * its alias, if it has one, with the select list's columns. A selected column
+ * from a joined table, or renamed with an alias, is `foreign`/`renamed` there.
+ */
 const queryColumns = (sql: string, cteNames: ReadonlySet<string>, tables: SchemaTables) => {
   const tokens = tokenize(sql);
   let pos = 0;
@@ -270,9 +278,12 @@ const queryColumns = (sql: string, cteNames: ReadonlySet<string>, tables: Schema
     selected.push(ref);
     if (isWord(peek(), "AS")) {
       pos++;
-      if (!isName(peek())) bad("expected an alias after AS");
+      const alias = peek();
+      if (!isName(alias)) return bad("expected an alias after AS");
+      ref.renamed = nameOf(alias) !== ref.column;
       pos++;
     } else if (isName(peek()) && !isWord(peek(), "FROM")) {
+      ref.renamed = nameOf(peek() as Token) !== ref.column;
       pos++; // a bare alias
     }
     if (isPunct(peek(), ",")) {
@@ -286,6 +297,7 @@ const queryColumns = (sql: string, cteNames: ReadonlySet<string>, tables: Schema
 
   // FROM table [alias] { [INNER|LEFT] JOIN table [alias] ON … }
   const aliases = new Map<string, string>();
+  let lastAlias: string | null = null;
   const readTable = () => {
     const t = peek();
     if (!isName(t)) return bad("expected a table name");
@@ -303,13 +315,19 @@ const queryColumns = (sql: string, cteNames: ReadonlySet<string>, tables: Schema
     aliases.set(table, table);
     if (isWord(peek(), "AS")) pos++;
     const alias = peek();
+    lastAlias = null;
     if (isName(alias) && !(alias.kind === "ident" && CLAUSE_WORDS.has(alias.value.toUpperCase()))) {
-      aliases.set(nameOf(alias), table);
+      lastAlias = nameOf(alias);
+      aliases.set(lastAlias, table);
       pos++;
     }
     return table;
   };
   const fromTables = [readTable()];
+  const fromTable = fromTables[0] as string;
+  // The device gets the FROM table under its alias, if it has one; the select
+  // list's qualifiers must name it so.
+  const deviceName = lastAlias ?? fromTable;
 
   // Everything after the first table: JOINs, ON and WHERE expressions.
   const expressionRefs: ColumnRef[] = [];
@@ -359,6 +377,17 @@ const queryColumns = (sql: string, cteNames: ReadonlySet<string>, tables: Schema
     }
   }
 
+  // A selected column is the FROM table's when unqualified (a lone table) or
+  // qualified by the FROM table's own name or alias, read before any JOIN.
+  const fromNames = new Set([fromTable, deviceName]);
+  const device = {
+    name: deviceName,
+    table: fromTable,
+    columns: selected.map((ref) => ref.column),
+    foreign: selected.filter((ref) => ref.qualifier !== null && !fromNames.has(ref.qualifier)),
+    renamed: selected.filter((ref) => ref.renamed),
+  };
+
   const resolved = new Map<string, Set<string>>();
   for (const ref of [...selected, ...expressionRefs]) {
     let table: string | undefined;
@@ -376,7 +405,7 @@ const queryColumns = (sql: string, cteNames: ReadonlySet<string>, tables: Schema
     if (!set) resolved.set(name, (set = new Set()));
     set.add(ref.column);
   }
-  return resolved;
+  return { resolved, device };
 };
 
 // ---------------------------------------------------------------------------
@@ -385,14 +414,10 @@ const queryColumns = (sql: string, cteNames: ReadonlySet<string>, tables: Schema
 const isMap = (v: YamlValue | undefined): v is { [key: string]: YamlValue } =>
   !!v && typeof v === "object" && !Array.isArray(v);
 
-/**
- * Every column the sync config reads, per table: each stream's query select
- * lists, plus the columns its `with` (parameter) queries, joins and filters
- * use, since PowerSync evaluates those on its replicated copy too. The union
- * across streams; tables in no stream aren't listed. Throws a SyncConfigError
- * on `*`, an unknown table or column, or anything it can't read.
- */
-export const syncedColumns = (configText: string, tables: SchemaTables): TableColumns[] => {
+type StreamQuery = { stream: string; sql: string; cteNames: ReadonlySet<string>; isWith: boolean };
+
+/** Every query in the config, stream by stream: its `with` queries, then `query` and `queries`. */
+const streamQueries = (configText: string): StreamQuery[] => {
   const root = parseYaml(configText);
   if (!isMap(root)) throw new SyncConfigError("the sync config isn't a mapping");
   if ("bucket_definitions" in root)
@@ -400,47 +425,60 @@ export const syncedColumns = (configText: string, tables: SchemaTables): TableCo
   const streams = root.streams;
   if (!isMap(streams)) throw new SyncConfigError("the sync config has no streams");
 
-  const all = new Map<string, Set<string>>();
-  for (const [streamName, stream] of Object.entries(streams)) {
-    if (!isMap(stream)) throw new SyncConfigError(`stream ${streamName} isn't a mapping`);
-    const ctes = isMap(stream.with) ? stream.with : {};
-    if (stream.with !== undefined && !isMap(stream.with))
-      throw new SyncConfigError(`stream ${streamName}: "with" isn't a mapping`);
+  const out: StreamQuery[] = [];
+  for (const [stream, def] of Object.entries(streams)) {
+    if (!isMap(def)) throw new SyncConfigError(`stream ${stream} isn't a mapping`);
+    const ctes = isMap(def.with) ? def.with : {};
+    if (def.with !== undefined && !isMap(def.with))
+      throw new SyncConfigError(`stream ${stream}: "with" isn't a mapping`);
     const cteNames = new Set(Object.keys(ctes).map((k) => k.toLowerCase()));
+    const add = (sql: string, isWith: boolean) => out.push({ stream, sql, cteNames, isWith });
 
-    const queries: string[] = [];
     for (const [name, q] of Object.entries(ctes)) {
-      if (typeof q !== "string")
-        throw new SyncConfigError(`stream ${streamName}: with.${name} isn't a query`);
-      queries.push(q);
+      if (typeof q !== "string") throw new SyncConfigError(`stream ${stream}: with.${name} isn't a query`);
+      add(q, true);
     }
-    if (typeof stream.query === "string") queries.push(stream.query);
-    else if (stream.query !== undefined)
-      throw new SyncConfigError(`stream ${streamName}: query isn't a string`);
-    if (Array.isArray(stream.queries)) {
-      for (const q of stream.queries) {
-        if (typeof q !== "string") throw new SyncConfigError(`stream ${streamName}: a query isn't a string`);
-        queries.push(q);
+    if (typeof def.query === "string") add(def.query, false);
+    else if (def.query !== undefined) throw new SyncConfigError(`stream ${stream}: query isn't a string`);
+    if (Array.isArray(def.queries)) {
+      for (const q of def.queries) {
+        if (typeof q !== "string") throw new SyncConfigError(`stream ${stream}: a query isn't a string`);
+        add(q, false);
       }
-    } else if (stream.queries !== undefined) {
-      throw new SyncConfigError(`stream ${streamName}: queries isn't a list`);
+    } else if (def.queries !== undefined) {
+      throw new SyncConfigError(`stream ${stream}: queries isn't a list`);
     }
-    if (stream.query === undefined && stream.queries === undefined)
-      throw new SyncConfigError(`stream ${streamName} has no query`);
+    if (def.query === undefined && def.queries === undefined)
+      throw new SyncConfigError(`stream ${stream} has no query`);
+  }
+  return out;
+};
 
-    for (const q of queries) {
-      let found: Map<string, Set<string>>;
-      try {
-        found = queryColumns(q, cteNames, tables);
-      } catch (e) {
-        if (e instanceof SyncConfigError) throw new SyncConfigError(`stream ${streamName}: ${e.message}`);
-        throw e;
-      }
-      for (const [table, cols] of found) {
-        let set = all.get(table);
-        if (!set) all.set(table, (set = new Set()));
-        for (const c of cols) set.add(c);
-      }
+/** `queryColumns` on one stream query, its errors naming the stream. */
+const readQuery = (q: StreamQuery, tables: SchemaTables) => {
+  try {
+    return queryColumns(q.sql, q.cteNames, tables);
+  } catch (e) {
+    if (e instanceof SyncConfigError) throw new SyncConfigError(`stream ${q.stream}: ${e.message}`);
+    throw e;
+  }
+};
+
+/**
+ * Every column the sync config reads, per table: each stream's query select
+ * lists, plus the columns its `with` (parameter) queries, joins and filters
+ * use, since PowerSync evaluates those on its replicated copy too. The union
+ * across streams; tables in no stream aren't listed. Throws a SyncConfigError
+ * on `*`, an unknown table or column, or anything it can't read. Keyed by the
+ * table's name in Postgres: what the grants and the publication need.
+ */
+export const syncedColumns = (configText: string, tables: SchemaTables): TableColumns[] => {
+  const all = new Map<string, Set<string>>();
+  for (const q of streamQueries(configText)) {
+    for (const [table, cols] of readQuery(q, tables).resolved) {
+      let set = all.get(table);
+      if (!set) all.set(table, (set = new Set()));
+      for (const c of cols) set.add(c);
     }
   }
 
@@ -448,4 +486,43 @@ export const syncedColumns = (configText: string, tables: SchemaTables): TableCo
     table,
     columns: (tables[table] ?? []).filter((c) => all.get(table)?.has(c)),
   }));
+};
+
+/**
+ * The columns each stream sends devices, keyed by the table's name on the
+ * device: the FROM table's alias when it has one (`FROM public_profile AS
+ * "user"` gives `user`), else its name. Only `query` and `queries` count (a
+ * `with` query sends nothing), and only their select lists, every column of
+ * which must be the FROM table's, under its own name. The union across
+ * streams, in the schema's column order. Throws a SyncConfigError on anything
+ * `syncedColumns` refuses, and on a select list naming a joined table's
+ * column or renaming one, or one device table read from two tables.
+ */
+export const deviceColumns = (configText: string, tables: SchemaTables): TableColumns[] => {
+  const all = new Map<string, DeviceRead>();
+  for (const q of streamQueries(configText)) {
+    if (q.isWith) continue;
+    const { device } = readQuery(q, tables);
+    const where = `stream ${q.stream}: in: ${q.sql}`;
+    const [foreign] = device.foreign;
+    if (foreign)
+      throw new SyncConfigError(
+        `${where}: "${foreign.qualifier}.${foreign.column}" isn't a column of the FROM table (${device.name})`,
+      );
+    const [renamed] = device.renamed;
+    if (renamed) throw new SyncConfigError(`${where}: "${renamed.column}" is renamed for devices`);
+    const seen = all.get(device.name);
+    if (seen && seen.table !== device.table)
+      throw new SyncConfigError(
+        `${where}: device table "${device.name}" is read from both ${seen.table} and ${device.table}`,
+      );
+    const entry = seen ?? { name: device.name, table: device.table, columns: [] };
+    all.set(device.name, entry);
+    for (const c of device.columns) if (!entry.columns.includes(c)) entry.columns.push(c);
+  }
+
+  return [...all.keys()].sort().map((name) => {
+    const { table, columns } = all.get(name) as DeviceRead;
+    return { table: name, columns: (tables[table] ?? []).filter((c) => columns.includes(c)) };
+  });
 };

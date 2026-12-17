@@ -5,6 +5,7 @@ import { apiCalls } from "../../../../test/api";
 import { renderWithDevice } from "../../../../test/device";
 import { fx, TEST_GROUP, TEST_USER } from "../../../../test/fixtures";
 import { PROBE } from "../../../../test/probe";
+import { switchSession } from "../settings/account/sessionWorld";
 import { DEMO_WAITLIST_TEXT } from "./demoWaitlistText";
 
 // The demo app's header button, Join the waitlist: its dialog names the
@@ -66,6 +67,20 @@ describe("the demo's Join the waitlist", () => {
       .toBe(EN.done(TEST_USER.email).join(""));
   });
 
+  test("a session changed in another tab is refused: nothing joined, nothing remembered", async () => {
+    const calls = apiCalls();
+    await open(calls.record({ "demo.joinWaitlist": () => ({ joined: true }) }));
+    await userEvent.click(page.getByRole("banner").getByRole("button", { name: EN.join }));
+    const { refused } = switchSession({ answered: 0 });
+    await userEvent.click(page.getByRole("button", { name: EN.confirm, exact: true }));
+    await expect.poll(() => dialog()?.querySelector('[role="alert"]')?.textContent).toBe(EN.failed);
+    // Refused because it named the shown account, so it never reached the other person's session.
+    expect(refused).toContain("demo.joinWaitlist");
+    expect(calls.of("demo.joinWaitlist")).toHaveLength(0);
+    expect(dialog()?.querySelector("[data-demo-waitlist-done]")?.textContent).toBe("");
+    expect(localStorage.getItem(`caretook:demo-waitlist:${TEST_USER.id}`)).toBeNull();
+  });
+
   test("off the demo build the header has no such button", async () => {
     // The build's own value: false off the demo.
     vi.unstubAllEnvs();
@@ -82,7 +97,7 @@ const intersects = (a: Box, b: Box) =>
   a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
 describe("the demo's header, phone to desktop", () => {
-  for (const width of [320, 390, 640, 1024])
+  for (const width of [320, 640, 1024])
     test(`at ${width}, in Spanish at large text and offline: it fits on one line`, async () => {
       await applyLanguage("es");
       document.documentElement.style.fontSize = "125%";

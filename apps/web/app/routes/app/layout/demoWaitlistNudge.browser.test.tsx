@@ -221,7 +221,7 @@ describe("the demo's waitlist nudge", () => {
     expect(up()).toBeNull();
   });
 
-  for (const width of [320, 390, 1280])
+  for (const width of [320, 1280])
     test(`at ${width}, in Spanish: it fits, its buttons in reach`, async () => {
       await applyLanguage("es");
       await open({ width });

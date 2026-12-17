@@ -1,3 +1,4 @@
+import type { Language } from "@caretook/data/language";
 import type { CSSProperties, KeyboardEvent, ReactNode, RefObject } from "react";
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -214,6 +215,7 @@ function Switches({
   controls: string;
   look: Look;
 }) {
+  const language = useSiteLanguage();
   const row = useRowInSight<HTMLDivElement>(shown);
   // The app's tabs' slide: the underline moves from the switch that was pressed.
   useTabSlide(row, shown, `tour:${controls}`);
@@ -237,7 +239,7 @@ function Switches({
           aria-controls={controls}
           onClick={() => show(i)}
           onKeyDown={(event) => onKeyDown(event, i)}
-          className={`${SWITCH} ${look.switch}`}
+          className={`${SWITCH} ${look.switch} ${look.switchText[language]}`}
         >
           {view.label}
           {i === shown && (
@@ -342,7 +344,12 @@ type Look = Record<
   | "panelText"
   | "picture",
   string
->;
+> & {
+  /** The switches' text size, by language: Spanish's labels are longer. */
+  switchText: Record<Language, string>;
+};
+
+const FEATURES_SWITCH_TEXT = "max-[901px]:text-[0.93rem] min-[901px]:text-[0.98rem]";
 
 /** What differs between home's one tour and the Features page's run of them. */
 const LOOKS = {
@@ -352,10 +359,15 @@ const LOOKS = {
     heading:
       "leading-[1.12] font-[650] tracking-[-0.04em] max-[901px]:text-[clamp(1.45rem,6.5vw,1.85rem)] min-[901px]:text-[clamp(1.75rem,3vw,2.5rem)]",
     switches:
-      "justify-between max-[901px]:mt-[0.4rem] max-[901px]:gap-1 max-[370px]:gap-[0.1rem] min-[901px]:mt-4 min-[901px]:gap-[clamp(0.7rem,1.9vw,1.8rem)]",
+      "justify-between max-[901px]:mt-[0.4rem] max-[901px]:gap-1 max-[901px]:overflow-x-auto max-[901px]:[scrollbar-width:none] max-[370px]:gap-[0.1rem] min-[901px]:mt-4 min-[901px]:gap-2",
     switch:
-      "max-[901px]:text-[clamp(0.78rem,3.75vw,1.03rem)] max-[901px]:tracking-[-0.025em] max-[370px]:tracking-[-0.035em] min-[901px]:min-h-12 min-[901px]:px-[0.1rem] min-[901px]:text-[clamp(0.94rem,1.5vw,1.1rem)]",
-    underline: "-bottom-px",
+      "max-[901px]:tracking-[-0.025em] max-[370px]:tracking-[-0.035em] min-[901px]:min-h-12 min-[901px]:px-[0.1rem]",
+    // Sized so the five switches share one row from 320 px.
+    switchText: {
+      en: "max-[901px]:text-[clamp(0.78rem,3.75vw,1.03rem)] min-[901px]:text-[clamp(0.94rem,1.5vw,1.1rem)]",
+      es: "max-[901px]:text-[clamp(0.72rem,3.4vw,1.03rem)] min-[901px]:text-[clamp(0.86rem,1.35vw,1.1rem)]",
+    },
+    underline: "max-[901px]:bottom-0 min-[901px]:-bottom-px",
     description:
       "max-w-[32ch] self-center text-[clamp(1.25rem,1.8vw,1.6rem)] leading-normal tracking-[-0.025em] text-pretty",
     pictures: "",
@@ -370,8 +382,8 @@ const LOOKS = {
     heading: "text-[clamp(2rem,3.3vw,2.9rem)] leading-[1.1] font-[650] tracking-[-0.045em]",
     switches:
       "gap-4 max-[901px]:mt-3 max-[901px]:overflow-x-auto max-[901px]:[scrollbar-width:none] min-[901px]:mt-[1.3rem] min-[901px]:flex-wrap",
-    switch:
-      "max-[901px]:text-[0.93rem] max-[901px]:tracking-[-0.025em] min-[901px]:px-[0.1rem] min-[901px]:text-[0.98rem]",
+    switch: "max-[901px]:tracking-[-0.025em] min-[901px]:px-[0.1rem]",
+    switchText: { en: FEATURES_SWITCH_TEXT, es: FEATURES_SWITCH_TEXT },
     underline: "max-[901px]:bottom-0 min-[901px]:-bottom-px",
     description: "mt-[1.7rem] text-[1.06rem]/[1.6] text-base-content/82",
     pictures: "min-[901px]:self-center",

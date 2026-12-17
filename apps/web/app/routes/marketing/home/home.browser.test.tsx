@@ -1,8 +1,10 @@
 import { describe, expect, test } from "vitest";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { BRAND } from "~/components/brand";
+import { found } from "../../../../test/found";
 import { STORY_OPENING } from "../about/story";
 import { openMarketing, scrollsSideways } from "../marketingWorld";
+import { MARKETING_LINKS } from "../site/pages";
 import { homeContent } from "./content";
 import { homeContentEs } from "./content.es";
 
@@ -175,15 +177,39 @@ test("on a phone the old section links land at the tour, and the story and the p
   expect(ground(promise)).not.toBe(ground(section));
   expect(ground(story)).toBe("rgba(0, 0, 0, 0)");
   expect(section?.textContent).toContain(homeContent.promise.body);
-  // The story links to About's who section, the promise to the privacy policy, and the price has the waitlist button.
+  // The story links to About's who section, the promise to the privacy policy, and the price has the waitlist and demo buttons.
   expect(hrefOf(story?.querySelector("a"))).toBe("/about#who");
   expect(hrefOf(promise?.querySelector("a"))).toBe("/privacy");
   expect(story?.textContent).toContain(STORY_OPENING.en);
   const price = document.getElementById(homeContent.price.id);
   expect(price?.querySelector("h2")?.textContent).toBe(homeContent.price.heading);
-  expect(hrefOf(price?.querySelector("a"))).toBe("/#waitlist");
+  expect([...(price?.querySelectorAll("a") ?? [])].map((a) => a.getAttribute("href"))).toEqual([
+    MARKETING_LINKS.waitlist,
+    MARKETING_LINKS.demo,
+  ]);
   expect(scrollsSideways(), "no horizontal scroll").toBe(false);
 });
+
+// Five switches, and Spanish's names are long: none is cut off, scrolled away or run into the next.
+test.each([
+  ["/", homeContent],
+  ["/es", homeContentEs],
+] as const)(
+  "at %s the tour's switches all fit on one row, on phones and beside the pictures",
+  async (url, words) => {
+    await openMarketing(url, { width: 320 });
+    const row = await found(() => document.querySelector(`#${words.tour.id} [aria-pressed]`)?.parentElement);
+    expect([...row.children].map((el) => el.textContent)).toEqual(words.tour.views.map((v) => v.label));
+    for (const width of [320, 390, 901, 1280]) {
+      await page.viewport(width, 900);
+      expect(row.scrollWidth, `no scroll at ${width}`).toBeLessThanOrEqual(row.clientWidth);
+      const boxes = [...row.children].map((el) => el.getBoundingClientRect());
+      for (const [i, next] of boxes.slice(1).entries()) {
+        expect(next.left - (boxes[i]?.right ?? Infinity), `gap ${i} at ${width}`).toBeGreaterThanOrEqual(4);
+      }
+    }
+  },
+);
 
 // Spanish at the narrowest width: its long buttons wrap instead of pushing the page sideways.
 test("/es at 360: no sideways scroll, and the hero's and the story's links go to the Spanish About page", async () => {

@@ -117,6 +117,11 @@ describe("the providers step", () => {
 const stepDone = (id: string) =>
   document.querySelector(`[data-setup-step="${id}"]`)?.hasAttribute("data-done");
 const form = (hook: string) => document.querySelector<HTMLFormElement>(`[data-setup-page] [${hook}]`);
+/** The provider form's type choices, in order, and the chosen one. */
+const providerTypes = () => {
+  const radios = [...(form("data-provider-form")?.querySelectorAll<HTMLInputElement>('[name="type"]') ?? [])];
+  return { choices: radios.map((r) => r.value), chosen: radios.find((r) => r.checked)?.value };
+};
 const option = (text: string) =>
   [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
     (o) => o.firstElementChild?.textContent === text,
@@ -151,16 +156,26 @@ describe("the whole flow", () => {
     await expect.element(page.getByRole("heading", { name: stepTitle("providers"), level: 1 })).toBeVisible();
     expect(addedList()).toBeNull();
     expect(document.querySelector("[data-form-cancel]")).toBeNull();
+    // It starts on Practice, the first choice (B-2630), and so does the fresh form after a save.
+    const startsOnPractice = {
+      choices: ["practice", "pharmacy", "clinician", "lab", "other"],
+      chosen: "practice",
+    };
+    await expect.poll(providerTypes).toEqual(startsOnPractice);
+    await userEvent.click(
+      await found(() => form("data-provider-form")?.querySelector<HTMLInputElement>('[value="clinician"]')),
+    );
     await userEvent.fill(page.getByRole("textbox", { name: "Name" }), "Dr. Imani Castellanos");
     await userEvent.click(page.getByRole("button", { name: "Add provider" }));
     await expect.poll(addedList).not.toBeNull();
     await expect.element(page.getByRole("link", { name: "Dr. Imani Castellanos" })).toBeVisible();
     await expect.element(page.getByRole("textbox", { name: "Name" })).toHaveValue("");
-    const providerRows = await device.query<{ name: string }>(
-      "SELECT name FROM provider WHERE group_id = ?",
+    expect(providerTypes()).toEqual(startsOnPractice);
+    const providerRows = await device.query<{ name: string; type: string }>(
+      "SELECT name, type FROM provider WHERE group_id = ?",
       [TEST_GROUP.id],
     );
-    expect(providerRows.map((r) => r.name)).toEqual(["Dr. Imani Castellanos"]);
+    expect(providerRows).toEqual([{ name: "Dr. Imani Castellanos", type: "clinician" }]);
     await expect.poll(() => stepDone("providers")).toBe(true);
     const providerForm = await found(() => form("data-provider-form"));
     expect(addedList()?.compareDocumentPosition(providerForm)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
@@ -307,6 +322,7 @@ describe("the install page", () => {
     stopWatching();
     resetInstall();
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
     Reflect.deleteProperty(navigator, "userAgent");
   });
 
@@ -326,8 +342,12 @@ describe("the install page", () => {
     await expect.poll(device.location).toBe(TIMELINE);
   });
 
-  test("in iOS Chrome, the period step's Next goes straight to the Timeline", async () => {
-    phone(IOS_CHROME);
+  test.each([
+    ["in iOS Chrome", IOS_CHROME, ""],
+    ["on the demo", IPHONE, "demo"],
+  ])("%s, the period step's Next goes straight to the Timeline", async (_, userAgent, appEnv) => {
+    vi.stubEnv("APP_ENV", appEnv);
+    phone(userAgent);
     const device = await open(`${BASE}/setup/period`, "owner");
     await next();
     await expect.poll(device.location).toBe(TIMELINE);

@@ -56,7 +56,7 @@ type Try = "sent" | "refused" | "later" | "blocked";
  */
 const trySend = async (
   userId: string,
-  { id, message, details, picture }: Report,
+  { id, message, details, picture, mayEmail }: Report,
   kept: boolean,
   version: string | undefined,
 ): Promise<Try> => {
@@ -65,7 +65,7 @@ const trySend = async (
   const attempt = nextAttempt(userId, id);
   try {
     await rpc.problemReports.send(
-      { id, attempt, message, details, picture },
+      { id, attempt, message, details, picture, mayEmail },
       {
         context: { forUser: userId },
         signal: AbortSignal.timeout(picture === undefined ? WORDS_ANSWER_MS : PICTURE_ANSWER_MS),

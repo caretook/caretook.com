@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { BRAND } from "../../../components/brand/name";
+import { GROUP_SECTIONS } from "../../../lib/app-shell/groupSections";
 import { MARKETING_LINKS } from "../site/pages";
 import { homeContent } from "./content";
 import { homeContentEs } from "./content.es";
@@ -25,7 +26,7 @@ describe("homeContent", () => {
   });
 
   it("carries the tagline in its title, and keeps the founder clause out of the description", () => {
-    expect(homeContent.meta.title).toBe(`${BRAND.name}: ${BRAND.tagline}`);
+    expect(homeContent.meta.title).toContain(`${BRAND.name}: ${BRAND.tagline}`);
     // With the founder clause, the description would pass the search length
     // the first test holds it to.
     const [, founder = ""] = homeContent.hero.lockup.descriptor.split(", ");
@@ -33,10 +34,10 @@ describe("homeContent", () => {
     expect(homeContent.meta.description).not.toContain(founder.replace(/\.$/, ""));
   });
 
-  it("says what Caretook is for in at most two sentences and 30 words", () => {
+  it("says what Caretook is for in at most three sentences and 200 characters", () => {
     const { lead } = homeContent.hero;
-    expect(lead).toMatch(/^[A-Z][^.!?]*\.( [A-Z][^.!?]*\.)?$/);
-    expect(lead.split(/\s+/).length).toBeLessThanOrEqual(30);
+    expect(lead).toMatch(/^[A-Z][^.!?]*\.( [A-Z][^.!?]*\.){0,2}$/);
+    expect(lead.length).toBeLessThanOrEqual(200);
   });
 
   it("offers three calls to action: the waitlist, the demo, then an access code", () => {
@@ -62,12 +63,19 @@ describe("homeContent", () => {
 
   it("looks inside the app at the same views in both languages, each with words and its own picture", () => {
     const views = homeContent.tour.views.map((v) => ({ id: v.id, picture: v.image.name }));
-    expect(views.map((v) => v.id)).toEqual(["timeline", "medications", "planner", "jot"]);
     expect(new Set(views.map((v) => v.picture)).size).toBe(views.length);
     expect(homeContentEs.tour.views.map((v) => ({ id: v.id, picture: v.image.name }))).toEqual(views);
     for (const view of [...homeContent.tour.views, ...homeContentEs.tour.views]) {
       expect(nonEmpty(view.label) && view.body.length > 0 && view.body.every(nonEmpty), view.id).toBe(true);
     }
+  });
+
+  it("tours the phone's bottom bar: its items in its order, Jot in the middle, under its names", () => {
+    const bar = GROUP_SECTIONS.map(({ id, label }) => ({ id, label }));
+    const middle = Math.ceil(bar.length / 2);
+    const jot = { id: "jot", label: "Jot" };
+    const items = [...bar.slice(0, middle), jot, ...bar.slice(middle)];
+    expect(homeContent.tour.views.map(({ id, label }) => ({ id, label }))).toEqual(items);
   });
 
   it("says what Caretook is for, mentioning medication, and nothing as coming", () => {

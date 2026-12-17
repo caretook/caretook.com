@@ -3,7 +3,8 @@ import { foundersPath, pagePath } from "../site/pages";
 import { PRICE_PROMISE } from "../site/price";
 
 /**
- * FAQ copy. The words are the user's (2026-12-11): don't reword them. The page
+ * FAQ copy. The words are the user's (2026-12-11; an event is an "appointment"
+ * here, 2026-12-17): don't reword them. The page
  * and its `FAQPage` JSON-LD are both built from `groups`, so they always match.
  * Keep answers true to what the app does today; anything that changes a
  * privacy promise also changes the privacy policy.
@@ -47,7 +48,7 @@ export const content = {
         {
           question: "What does beta testing involve?",
           answer: [
-            "We’re looking for family caregivers who can try Caretook in their daily routine and tell us what helped, what got in the way and what was missing.",
+            "We’re looking for family caregivers who can try Caretook in their daily routine and tell us what helped, what got in the way, and what was missing.",
           ],
         },
         {
@@ -65,7 +66,7 @@ export const content = {
         {
           question: "How is this different from a group text?",
           answer: [
-            "A group text is good at getting news out and bad at finding it again. Caretook keeps medications, readings, symptoms and visit notes in order and searchable, so “when did that start?” is a search, not a scroll. A relative who joins later can read the whole record.",
+            "A group text is good at getting news out and bad at finding it again. Caretook keeps medications, readings, symptoms, and appointment notes in order and searchable, so “when did that start?” is a search, not a scroll. A relative who joins later can read the whole record.",
           ],
         },
         {
@@ -83,7 +84,7 @@ export const content = {
         {
           question: "Does Caretook work for someone who doesn't use apps?",
           answer: [
-            "Yes. Easy mode gives them a simpler screen with big buttons. For anyone who'd rather not use an app at all, print a care booklet with a weekly dose chart to mark by pen.",
+            "Yes. Easy mode gives them a simpler screen with big buttons. For anyone who'd rather not use an app at all, print a care booklet to fill in by pen, with pages for doses, meals, symptoms, todos, and appointments.",
           ],
         },
       ],
@@ -95,15 +96,15 @@ export const content = {
         {
           question: "Who can see what we write?",
           answer: [
-            "Only the members of your care group. Each care group is its own private space, and nobody outside it can see its timeline, notes or members.",
+            "Only the members of your care group. Each care group is its own private space, and nobody outside it can see its timeline, notes, or members.",
             "Caretook staff don't browse your care information. We look only when you ask for help that needs it, or to investigate a security problem or a bug that may have exposed or damaged your information. Our rules require us to record it and to tell your group's owners afterwards. Problem reports are different: when someone sends us one, we open it, and it may show care information. We record each time we open one, but we don't tell the group's owners.",
           ],
         },
         {
           question: "What's the difference between a viewer and a caretaker?",
           answer: [
-            "Caretakers can add, edit and delete entries and write notes. Viewers can follow the timeline, medications and planner but can't change them, apart from ticking off a todo assigned to them, which suits a relative who wants to stay informed. A viewer doesn't see the phone, address or insurance of the person being cared for.",
-            "Caretakers can also update the profile of the person being cared for, apart from the emergency contacts. Owners and admins manage the group: rename it, change roles and remove members, and they manage the emergency contacts.",
+            "Caretakers can add, edit, and delete entries and write notes. Viewers can follow the timeline, medications, and planner but can't change them, apart from ticking off a todo assigned to them, which suits a relative who wants to stay informed. A viewer doesn't see the phone, address, or insurance of the person being cared for.",
+            "Caretakers can also update the profile of the person being cared for, apart from the emergency contacts. Owners and admins manage the group: rename it, change roles, and remove members, and they manage the emergency contacts.",
           ],
         },
         {
@@ -128,7 +129,7 @@ export const content = {
         {
           question: "Is Caretook covered by HIPAA?",
           answer: [
-            `No. HIPAA applies to health care providers, insurers and the companies that work for them. Caretook is a tool families use for themselves, so it falls outside it. Other privacy laws do apply to us, and our own commitments are in the [privacy policy](${pagePath("privacy")}) and the [consumer health data notice](${pagePath("health-data-privacy")}).`,
+            `No. HIPAA applies to health care providers, insurers, and the companies that work for them. Caretook is a tool families use for themselves, so it falls outside it. Other privacy laws do apply to us, and our own commitments are in the [privacy policy](${pagePath("privacy")}) and the [consumer health data notice](${pagePath("health-data-privacy")}).`,
           ],
         },
         {
@@ -140,13 +141,13 @@ export const content = {
         {
           question: "Does Caretook use AI on our information?",
           answer: [
-            "Not today. If we add AI features of our own, we'll only use providers that don't keep your data or train on it. Connecting your own assistant is separate and is your choice; see the next question.",
+            "Not on your care group's records. Our staff may use AI tools to help answer support messages, sort problem reports and handle account admin, only with AI companies that don't train on that information. If we add AI features for care records, we'll only use providers that don't keep your data or train on it. Connecting your own assistant is separate and is your choice; see the next question.",
           ],
         },
         {
           question: "Can I connect my own AI assistant like Claude or ChatGPT?",
           answer: [
-            "Yes, if an owner of your care group has turned it on (it's off until they do). When you connect, what you can see in that group goes to the AI vendor you chose, under that vendor's terms. Members' and the care recipient's contact details aren't sent unless someone put them in a note, an event's place or other text, and we keep no record of what the assistant read, only that you connected and when it was last used.",
+            "Yes, if an owner of your care group has turned it on (it's off until they do). When you connect, what you can see in that group goes to the AI vendor you chose, under that vendor's terms. Members' and the care recipient's contact details aren't sent unless someone put them in a note, an appointment's place or other text, and we keep no record of what the assistant read, only that you connected and when it was last used.",
             "You can disconnect in Settings, then Devices, and an owner can switch it off for the whole group.",
           ],
         },
@@ -165,7 +166,7 @@ export const content = {
         {
           question: "Can two of us write the same note at once?",
           answer: [
-            "Yes. Notes and events are written together: everyone sees each other's words appear, and nothing anyone types is lost, even if one of you was offline.",
+            "Yes. Notes and appointments are written together: everyone sees each other's words appear, and nothing anyone types is lost, even if one of you was offline.",
           ],
         },
       ],
@@ -195,7 +196,7 @@ export const content = {
         {
           question: "What happens to our information if a care group is deleted?",
           answer: [
-            "Everything in it is deleted with it: the timeline, notes, readings and memberships. Members' phones remove their copy the next time they sync.",
+            "Everything in it is deleted with it: the timeline, notes, readings, and memberships. Members' phones remove their copy the next time they sync.",
           ],
         },
       ],

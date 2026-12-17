@@ -39,7 +39,7 @@ export const demoContent: DemoPrivacyContent = {
       id: "sharing",
       heading: "Who sees it",
       body: [
-        "Our team, and the companies that host the demo, sync it and send its email. We don't sell it or use it for ads.",
+        "Our team, and the companies that host the demo, sync it, send its email and run the AI tools our team may use on problem reports. We don't sell it or use it for ads.",
         "We add your email address to our waitlist only if you ask to join it. It then stays on the waitlist until you ask us to take it off, even after the demo is cleared.",
       ],
     },
@@ -49,7 +49,7 @@ export const demoContent: DemoPrivacyContent = {
       heading: "When it's deleted",
       body: [
         "Expect everything in the demo to be deleted every few days: your demo account, your email address and what you added. You can also delete your account at any time, in Settings, Account.",
-        "A few things stay longer. Copies in our database's backups, the emails we sent you and connection logs go within about five weeks. If email to your address bounces or is reported as spam, we keep a record of the address. Our log of staff actions, which can include an email address, stays too. When we clear the demo, the problem reports you sent stay so we can fix them, without your email or account: we can no longer tell who sent one, unless its words or picture show it. We delete a report 90 days after we close it. If you delete your account, your reports go with it.",
+        'A few things stay longer. Copies in our database\'s backups, the emails we sent you and connection logs go within about five weeks. If email to your address bounces or is reported as spam, we keep a record of the address. Our log of staff actions, which can include an email address, stays too. When we clear the demo, the problem reports you sent stay so we can fix them, without your account. A report keeps your email address only if you ticked "You can send me an email to discuss this problem" on it, so we can write to you about it; without that tick the address goes too, and we can no longer tell who sent one, unless its words or picture show it. We delete a report 90 days after we close it. If you delete your account, your reports go with it.',
       ],
     },
   ],
