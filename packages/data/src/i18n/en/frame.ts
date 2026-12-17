@@ -90,7 +90,7 @@ export const frame = defineNamespace("frame", {
   },
   demo: {
     notice:
-      "Don't enter any real health information. Everything you add is temporary and will be deleted regularly.",
+      "Don't enter any real health information. Expect everything you add to be deleted every few days.",
   },
   error: {
     notFoundTitle: "Not found",
