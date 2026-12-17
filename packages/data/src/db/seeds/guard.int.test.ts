@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { verifyPassword } from "better-auth/crypto";
 import { and, eq, inArray } from "drizzle-orm";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { seed } from ".";
+import { clear } from "../clear";
 import { getDb } from "../client";
+import { migrate } from "../migrate";
 import {
   accessCodeSchema,
   accountSchema,
@@ -31,6 +33,16 @@ const strayAudits = { createdBy: SYSTEM_USER.id, updatedBy: SYSTEM_USER.id };
 const seededAdmin = () => getDb().select().from(userSchema).where(eq(userSchema.email, "admin@example.com"));
 
 describe("seed", () => {
+  // Other files in this worker seed the same accounts and groups and leave them (B-2391), so this
+  // one starts from an empty, migrated database, as the global setup makes it: a refusal that wrote
+  // anything shows. setup.ts has already refused any but this worker's own test database.
+  beforeAll(async () => {
+    for (const step of [clear, migrate]) {
+      const res = await step();
+      if (isError(res)) throw res;
+    }
+  }, 60_000);
+
   afterEach(() => {
     vi.unstubAllEnvs();
   });
@@ -97,8 +109,7 @@ describe("seed", () => {
     });
 
     it("seeds the demo part only and rotates the dev password away", async () => {
-      // The worker's database holds what earlier files left (an onboarding user, invites, access
-      // codes), so each check compares before and after the demo seed, never a table to empty.
+      // Each check compares before and after the demo seed, so it holds whatever the database had.
       const db = getDb();
       const notInDemo = async () => ({
         staffAndOnboarding: await db
@@ -149,7 +160,7 @@ describe("seed", () => {
       expect(after.staffAndOnboarding).toEqual(before.staffAndOnboarding);
       expect(after.invites.map((i) => i.id).sort()).toEqual(before.invites.map((i) => i.id).sort());
       expect(after.accessCodes.map((c) => c.id).sort()).toEqual(before.accessCodes.map((c) => c.id).sort());
-      // The template group existed before only if an earlier file seeded it; else connectors stay off.
+      // With no template group before, connectors stay off.
       expect(after.connectorsEnabled).toBe(before.connectorsEnabled ?? false);
 
       const stored = await db
