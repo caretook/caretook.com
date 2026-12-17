@@ -78,7 +78,7 @@ const open = (url: string, options: Parameters<typeof renderWithDevice>[0] = {})
 
 // --- DOM helpers (live-notes.mjs's selectors) ---------------------------------
 const HEADER = () => document.querySelector<HTMLElement>("main header");
-const TITLE = () => document.querySelector<HTMLInputElement>("main header input");
+const TITLE = () => document.querySelector<HTMLTextAreaElement>("main header textarea");
 const EDITOR = () => document.querySelector<HTMLElement>(".ProseMirror");
 const editorFocused = () => !!document.activeElement?.classList.contains("ProseMirror");
 const TOOLBAR = () => document.querySelector<HTMLElement>('[role=toolbar][aria-label="Formatting"]');
@@ -105,7 +105,7 @@ const CHIPS = () => [
 const AVATARS = () => [
   ...document.querySelectorAll<HTMLElement>('main [data-region="editors"] [data-person]'),
 ];
-const PLACE = () => document.querySelector<HTMLInputElement>('main [data-region="place"] input');
+const PLACE = () => document.querySelector<HTMLTextAreaElement>('main [data-region="place"] textarea');
 const PLACE_REGION = () => document.querySelector<HTMLElement>('main [data-region="place"]');
 const MAP = () =>
   document.querySelector<HTMLAnchorElement>('main [data-region="place"] a[data-action="map"]');
@@ -731,6 +731,26 @@ describe("Share", () => {
       .poll(() => shared)
       .toEqual([{ title: "Morning", url: location.origin + entryPath(note.id) }]);
     expect(SHARE_STATUS()?.childElementCount).toBe(0);
+  });
+});
+
+describe("a long title", () => {
+  test("wraps on a phone, whole; a pasted line break is a space, and Enter saves rather than adding one", async () => {
+    const LONG = fx.event({
+      title: "Cardiology follow-up with the new clinic, bring the blood pressure log",
+      occurredAt: hoursAgo(2),
+    });
+    const device = await open(`/app/groups/${GROUP}/entries/${LONG.id}`, { fixtures: [LONG], width: 390 });
+    const title = await found(TITLE);
+    const line = parseFloat(getComputedStyle(title).lineHeight);
+    expect(title.clientHeight).toBeGreaterThanOrEqual(line * 2);
+    expect(title.scrollHeight).toBeLessThanOrEqual(title.clientHeight);
+    await userEvent.fill(title, "Eye\n exam");
+    expect(title.value).toBe("Eye exam");
+    expect(title.clientHeight).toBeLessThan(line * 2);
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(async () => (await stored(device, LONG.id))?.title).toBe("Eye exam");
+    expect(document.activeElement).not.toBe(title);
   });
 });
 

@@ -91,7 +91,7 @@ const menuItem = (text) =>
 const bodyHas = (text) => `document.body.textContent.includes(${JSON.stringify(text)})`;
 
 const HEADER = `document.querySelector("main header")`;
-const TITLE = `document.querySelector("main header input")`;
+const TITLE = `document.querySelector("main header textarea")`;
 const EDITOR = `document.querySelector(".ProseMirror")`;
 const EDITOR_FOCUSED = `document.activeElement?.classList.contains("ProseMirror")`;
 const editorHas = (text) => `!!${EDITOR}?.textContent.includes(${JSON.stringify(text)})`;
@@ -150,7 +150,7 @@ async function typeInEditor(page, text) {
 const newParagraph = (page) => page.keyboard.press("Enter");
 const setTitle = async (page, value) => {
   await page.evaluate(`${TITLE}.focus()`);
-  await page.locator("main header input").first().fill(value);
+  await page.locator("main header textarea").first().fill(value);
 };
 const blurTitle = (page) => page.evaluate(`${TITLE}.blur()`);
 
@@ -741,7 +741,7 @@ test(
         // -----------------------------------------------------------------------
         section("Appointment details offline, then reconnect");
         const CHIP_DIALOG = `document.querySelector('[role=dialog][aria-label="When it happened"]')`;
-        const PLACE = `document.querySelector('main [data-region="place"] input')`;
+        const PLACE = `document.querySelector('main [data-region="place"] textarea')`;
         const PLACE_REGION = `document.querySelector('main [data-region="place"]')`;
         const HEADER_TEXT = `${HEADER_TIME}?.textContent ?? ""`;
         await visit(C, entryPath(E1));
@@ -753,7 +753,7 @@ test(
         await check("details: the header's badge says Offline", await waits(A, SHOWS_OFFLINE, 20_000));
         const offPlace = `${tag} offline place`;
         await A.evaluate(`${PLACE}.focus()`);
-        await A.locator('main [data-region="place"] input').fill(offPlace);
+        await A.locator('main [data-region="place"] textarea').fill(offPlace);
         await A.keyboard.press("Enter");
         await press(A, TIME_CHIP);
         await wf(A, `${CHIP_DIALOG}?.querySelector('input[type=checkbox]')`, 5000);

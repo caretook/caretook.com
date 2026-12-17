@@ -95,7 +95,7 @@ test("a viewer reads the text and gets no controls", async () => {
   expect(document.querySelector(`[aria-label="${editorLabel.labResults}"]`)).not.toBeNull();
   expect(
     document.querySelector(
-      `main header input, main header button[aria-label="${entrySections.text.time.change}"], [data-add-file], [data-todo-quick-add], [role=toolbar]`,
+      `main header textarea, main header button[aria-label="${entrySections.text.time.change}"], [data-add-file], [data-todo-quick-add], [role=toolbar]`,
     ),
   ).toBeNull();
 });

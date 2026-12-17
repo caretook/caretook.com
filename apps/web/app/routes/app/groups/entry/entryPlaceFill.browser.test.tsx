@@ -74,7 +74,7 @@ const entryWrites = async (device: Device) =>
     .map((op) => [op.op, op.data?.place ?? null, op.metadata ?? null]);
 const fillOf = (place: string) => [["PATCH", place, ENTRY_PLACE_FILL_METADATA]];
 const SCOPE = () => document.querySelector("dialog[open][data-series-scope]");
-const PLACE = () => document.querySelector<HTMLInputElement>('main [data-region="place"] input');
+const PLACE = () => document.querySelector<HTMLTextAreaElement>('main [data-region="place"] textarea');
 
 beforeEach(() => {
   clearToasts();

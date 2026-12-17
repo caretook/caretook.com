@@ -13,7 +13,7 @@ const EDITABLE_TEXT = '.live-notes[contenteditable="true"]';
  * is one, as the page opens. Returns that field, null with no landing.
  */
 export function useLanding(
-  titleInput: RefObject<HTMLInputElement | null>,
+  titleInput: RefObject<HTMLTextAreaElement | null>,
   choose: () => "title" | "text" | null,
 ): "title" | "text" | null {
   // Looked at in the render, for the editor's autofocus; taken once it's committed (a render may be dropped).

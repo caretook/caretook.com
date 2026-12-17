@@ -136,8 +136,8 @@ describe("a provider's edit", () => {
 });
 
 describe("the entry page's field saves", () => {
-  const TITLE = () => document.querySelector<HTMLInputElement>('main [data-region="title"] input');
-  const PLACE = () => document.querySelector<HTMLInputElement>('main [data-region="place"] input');
+  const TITLE = () => document.querySelector<HTMLTextAreaElement>('main [data-region="title"] textarea');
+  const PLACE = () => document.querySelector<HTMLTextAreaElement>('main [data-region="place"] textarea');
   const SCOPE = () => document.querySelector("dialog[open][data-series-scope]");
   const MRI = series({ title: "Knee MRI" });
   const event = (days: number, v: Parameters<typeof fx.event>[0] = {}) =>
@@ -168,7 +168,7 @@ describe("the entry page's field saves", () => {
         [id],
       )
     )[0];
-  const typeIn = async (field: () => HTMLInputElement | null, text: string) => {
+  const typeIn = async (field: () => HTMLTextAreaElement | null, text: string) => {
     await userEvent.click(await found(field));
     await userEvent.keyboard(text);
   };

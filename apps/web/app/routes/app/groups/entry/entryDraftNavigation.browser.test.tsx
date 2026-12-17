@@ -136,10 +136,10 @@ const ROUTES: DeviceRoute[] = [
   },
 ];
 
-const TITLE_FIELD = 'main header [data-region="title"] input';
-const PLACE_FIELD = "main header [data-place] input";
-const TITLE = () => document.querySelector<HTMLInputElement>(TITLE_FIELD);
-const PLACE = () => document.querySelector<HTMLInputElement>(PLACE_FIELD);
+const TITLE_FIELD = 'main header [data-region="title"] textarea';
+const PLACE_FIELD = "main header [data-place] textarea";
+const TITLE = () => document.querySelector<HTMLTextAreaElement>(TITLE_FIELD);
+const PLACE = () => document.querySelector<HTMLTextAreaElement>(PLACE_FIELD);
 const EDITOR = () => document.querySelector<HTMLElement>("main .ProseMirror");
 const FIELD = () => document.querySelector<HTMLInputElement>("[data-sheet=panel] input");
 const ASKED = () => document.querySelector("dialog[open]");

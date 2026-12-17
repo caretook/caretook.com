@@ -6,12 +6,13 @@ import { page, userEvent } from "vitest/browser";
 import { found, waitUntil } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
 import { at, fx, recordTag, tag, TEST_GROUP } from "../../../../../test/fixtures";
+import { openSection, sectionToggle } from "./entrySectionsWorld";
 import * as entryRoute from "./route";
 
-// Tags on the entry page, with quick tags: every
-// chip on the time's line, for every role; whoever may tag it gets an × on
-// each chip and Add tag there, and ⋯ → Manage tags (the picker). The
-// chips follow live. Adding a tag in the picker gives it a color no other
+// The entry page's Tags section: closed, its first chips on its line; open,
+// every chip, for every role; whoever may tag it gets an × on each chip and
+// Add tag there, and ⋯ → Manage tags (the picker). With no tags it's "None" and
+// Add tag for them, and no section for a viewer. The chips follow live. Adding a tag in the picker gives it a color no other
 // group tag has. The rows' chips and the roles in full are
 // timeline/timelineTags.browser.test.tsx's.
 
@@ -45,12 +46,19 @@ const openEntry = (role: GroupRole, fixtures = world(), id = VISIT.id) =>
     role,
   });
 
+/** The chips in the open section's body, or (none open) on the closed section's line. */
 const chips = () =>
-  [...document.querySelectorAll('[data-region="tags"] [data-tag-chip]')]
+  [
+    ...document.querySelectorAll(
+      sectionToggle("tags")?.getAttribute("aria-expanded") === "true"
+        ? '[data-region="tags"] [data-collapse] [data-tag-chip]'
+        : '[data-region="tags"] [data-section-summary] [data-tag-chip]',
+    ),
+  ]
     .map((c) => c.textContent?.trim())
     .join(",");
 const tagButtons = () =>
-  [...document.querySelectorAll('[data-region="tags"] button')].map(
+  [...document.querySelectorAll('[data-region="tags"] button:not([data-section-toggle])')].map(
     (b) => b.getAttribute("aria-label") ?? b.textContent?.trim(),
   );
 const MENU = () =>
@@ -73,25 +81,26 @@ const linksOf = async (device: Awaited<ReturnType<typeof openEntry>>, entryId: s
   ).map((r) => r.name);
 
 describe("tags on the entry page", () => {
-  test("a caretaker's chips sit on the time's line with × and Add tag; Manage tags removes and adds a tag", async () => {
-    const device = await openEntry("caretaker");
+  test("a caretaker's Tags section: closed, two chips and how many more; open, every chip with × and Add tag; Manage tags removes and adds a tag", async () => {
+    const device = await openEntry("caretaker", [...world(), recordTag(MOVE.id, VISIT.id)]);
+    await expect.poll(chips).toBe("Care home move,Knee");
+    const line = await found(() => document.querySelector('[data-region="tags"] [data-section-summary]'));
+    expect(line.querySelector("[data-tag-more]")?.textContent).toContain("+1");
+    expect(line.querySelector("button")).toBeNull();
+    // Not on the time's line.
+    const time = await found(() => document.querySelector('[data-region="time"]'));
+    expect(time.parentElement?.querySelector("[data-tag-chip]")).toBeNull();
+
+    await openSection("tags");
+    expect(chips()).toBe("Care home move,Knee,Urgent");
+    expect(tagButtons()).toEqual([
+      "Remove tag Care home move",
+      "Remove tag Knee",
+      "Remove tag Urgent",
+      "Add tag",
+    ]);
+    await userEvent.click(page.getByRole("button", { name: "Remove tag Care home move" }));
     await expect.poll(chips).toBe("Knee,Urgent");
-    expect(tagButtons()).toEqual(["Remove tag Knee", "Remove tag Urgent", "Add tag"]);
-    // Beside the time, not under it, and flush with the line's right edge.
-    const box = (region: string) =>
-      document.querySelector<HTMLElement>(`[data-region="${region}"]`)!.getBoundingClientRect();
-    const line = document.querySelector<HTMLElement>('[data-region="time"]')!.parentElement!;
-    expect(box("tags").top).toBeLessThan(box("time").bottom);
-    expect(box("tags").left).toBeGreaterThanOrEqual(box("time").right);
-    const chipsRight = document
-      .querySelector('[data-region="tags"] [data-tag-chips]')!
-      .getBoundingClientRect().right;
-    const add = document.querySelector('[data-region="tags"] [data-quick-tag-add]')!.getBoundingClientRect();
-    const firstChip = document.querySelector('[data-region="tags"] [data-tag-chip]')!.getBoundingClientRect();
-    // Add tag at the top row's right end, the chips to its left.
-    expect(Math.round(add.right)).toBe(Math.round(line.getBoundingClientRect().right));
-    expect(add.top).toBeLessThan(firstChip.bottom);
-    expect(chipsRight).toBeLessThan(add.left);
 
     await openPicker();
     await userEvent.click(page.getByRole("checkbox", { name: "Urgent" }));
@@ -110,7 +119,44 @@ describe("tags on the entry page", () => {
     await userEvent.click(page.getByRole("button", { name: "Done", exact: true }));
   });
 
-  test("on a narrow phone a long time and many tags never push the page sideways: the tags drop under the time", async () => {
+  test("no tags: None and Add tag; the picker stays open as the first goes on and the last comes off, then focus is on the section", async () => {
+    const BARE = fx.note({ text: "Nothing on it" });
+    const device = await openEntry("caretaker", [BARE, URGENT, KNEE], BARE.id);
+    await found(() => document.querySelector('[data-region="tags"]'));
+    expect(sectionToggle("tags")).toBeNull();
+    expect(document.querySelector('[data-region="tags"]')?.textContent).toContain("None");
+    expect(tagButtons()).toEqual(["Add tag"]);
+
+    const picker = () => document.querySelector("[data-tag-picker]");
+    const tick = async (name: string) => {
+      await userEvent.click(page.getByRole("checkbox", { name }));
+      await device.settle();
+    };
+    await userEvent.click(page.getByRole("button", { name: "Add tag" }));
+    await found(picker);
+    await tick("Urgent");
+    await waitUntil(() => !!sectionToggle("tags"), "the section's toggle");
+    expect(picker()).not.toBeNull();
+    await tick("Urgent");
+    await waitUntil(() => !sectionToggle("tags"), "None again");
+    expect(picker()).not.toBeNull();
+    await tick("Knee");
+    await userEvent.click(page.getByRole("button", { name: "Done", exact: true }));
+    await expect.poll(picker).toBeNull();
+    await expect.poll(chips).toBe("Knee");
+    expect(await linksOf(device, BARE.id)).toEqual(["Knee"]);
+    await expect.poll(() => document.activeElement === sectionToggle("tags")).toBe(true);
+  });
+
+  test("a viewer sees no Tags section on an entry with none", async () => {
+    const BARE = fx.note({ text: "Nothing on it" });
+    const device = await openEntry("viewer", [BARE, URGENT], BARE.id);
+    await found(MENU);
+    await device.settle();
+    expect(document.querySelector('[data-region="tags"]')).toBeNull();
+  });
+
+  test("on a narrow phone a long time and long tag names never push the page sideways, closed or open", async () => {
     const LONG = fx.event({
       title: "Hospital stay",
       // A range over days, the time line's longest.
@@ -118,14 +164,18 @@ describe("tags on the entry page", () => {
       endsAt: "2027-03-04T23:30:00.000Z",
       via: "Claude",
     });
-    await openEntry(
-      "caretaker",
-      [...world(), LONG, recordTag(URGENT.id, LONG.id), recordTag(MOVE.id, LONG.id)],
-      LONG.id,
-    );
+    const WORDY = tag("Occupational therapy at home");
+    const links = [URGENT, MOVE, WORDY].map(({ id }) => recordTag(id, LONG.id));
+    await openEntry("caretaker", [...world(), LONG, WORDY, ...links], LONG.id);
     await page.viewport(320, 700);
-    await expect.poll(chips).toBe("Care home move,Urgent");
-    expect(document.documentElement.scrollWidth).toBe(document.documentElement.clientWidth);
+    const fits = () => document.documentElement.scrollWidth === document.documentElement.clientWidth;
+    await expect.poll(chips).toBe("Care home move,Occupational therapy at home");
+    expect(fits()).toBe(true);
+    // Long names are cut, so the closed section keeps one line.
+    expect((await found(() => sectionToggle("tags"))).getBoundingClientRect().height).toBeLessThan(44);
+    await openSection("tags");
+    await expect.poll(chips).toBe("Care home move,Occupational therapy at home,Urgent");
+    expect(fits()).toBe(true);
     await page.viewport(420, 900);
   });
 
@@ -138,6 +188,8 @@ describe("tags on the entry page", () => {
     await userEvent.fill(page.getByRole("searchbox", { name: "Find or add a tag" }), "Lab results");
     await userEvent.click(page.getByRole("button", { name: "Add “Lab results”" }));
     await device.settle();
+    await userEvent.click(page.getByRole("button", { name: "Done", exact: true }));
+    await openSection("tags");
     await expect.poll(chips).toBe("Knee,Lab results,Urgent");
     const [added] = await device.query<{ color: string | null }>(
       "SELECT color FROM tag WHERE group_id = ? AND name = ?",
@@ -158,7 +210,9 @@ describe("tags on the entry page", () => {
     ]);
     await expect.poll(chips).toBe("Knee,Urgent");
     const chip = (id: string) =>
-      document.querySelector<HTMLElement>(`[data-region="tags"] [data-tag-chip="${id}"]`)!;
+      document.querySelector<HTMLElement>(
+        `[data-region="tags"] [data-section-summary] [data-tag-chip="${id}"]`,
+      )!;
     expect(chip(KNEE.id).classList).toContain(`bg-avatar-${color}`);
     expect(chip(KNEE.id).dataset.tagColor).toBe(color);
     expect(chip(URGENT.id).className).not.toMatch(/bg-avatar-/);
@@ -168,6 +222,7 @@ describe("tags on the entry page", () => {
 
   test("a viewer sees the chips and no buttons, and ⋯ has no Manage tags", async () => {
     await openEntry("viewer");
+    await openSection("tags");
     await expect.poll(chips).toBe("Knee,Urgent");
     expect(tagButtons()).toEqual([]);
     await userEvent.click(await found(MENU));
@@ -177,6 +232,7 @@ describe("tags on the entry page", () => {
 
   test("an Easy helper gets the tag controls and Manage tags on their own entry only", async () => {
     const own = await openEntry("easy_helper");
+    await openSection("tags");
     await expect.poll(chips).toBe("Knee,Urgent");
     expect(tagButtons()).toEqual(["Remove tag Knee", "Remove tag Urgent", "Add tag"]);
     await openPicker();
@@ -187,6 +243,7 @@ describe("tags on the entry page", () => {
     await own.screen.unmount();
 
     await openEntry("easy_helper", world(), SAMS.id);
+    await openSection("tags");
     await expect.poll(chips).toBe("Knee");
     expect(tagButtons()).toEqual([]);
     await userEvent.click(await found(MENU));

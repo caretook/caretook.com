@@ -189,7 +189,7 @@ describe("focus", () => {
     const control = await found(CLAIM);
     const field = await found(() =>
       document.querySelector<HTMLElement>(
-        "main header [data-region=title] *[tabindex], main header input, main header textarea, main header button",
+        "main header [data-region=title] *[tabindex], main header textarea, main header button",
       ),
     );
     control.click();
