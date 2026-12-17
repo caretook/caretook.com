@@ -1,7 +1,14 @@
 import { describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../../test/device";
-import { contactShare, fx, hoursAgo, recipientDetails, TEST_GROUP } from "../../../../../test/fixtures";
+import {
+  contactShare,
+  fx,
+  hoursAgo,
+  recipientHome,
+  recipientHomeAddress,
+  TEST_GROUP,
+} from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
 import * as entryRoute from "./route";
 
@@ -27,7 +34,8 @@ const BASE = [
   DRUGSTORE,
   ROSA,
   MEMBER,
-  recipientDetails({ address: "1 Birch Ln" }),
+  recipientHome(),
+  recipientHomeAddress(),
   contactShare({ memberId: MEMBER.row.id, userId: ROSA.id, address: "8 Pine Ct" }),
   fx.link(VISIT.id, DOCTOR.id),
 ];
@@ -62,6 +70,7 @@ describe("the event's place", () => {
 
     (await found(INPUT)).focus();
     await expect.poll(names).toEqual(["Elm Practice", "Corner Pharmacy", "Home", "Rosa Delgado"]);
+    expect(OPTIONS()[2]?.textContent).toMatch(/1428 Elm Street[\s\S]*Springfield, OR 97477/);
 
     await userEvent.keyboard("corn");
     await expect.poll(names).toEqual(["Corner Pharmacy", "corn"]);

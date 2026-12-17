@@ -2,7 +2,7 @@
 
 PRD: `live-notes-ux`.
 
-- **What they are:** the text of every **note and event** (`NOTE_DOCUMENT_KINDS`), a Yjs document. **Its id is the entry's id**, so two devices adding one offline make the same row and merge.
+- **What they are:** the text of every **note, event and lab results** (`NOTE_DOCUMENT_KINDS`), a Yjs document. **Its id is the entry's id**, so two devices adding one offline make the same row and merge.
 - **Tables:**
   - `note_document`: `snapshot` (compacted Yjs, base64), derived `text`, and `editors` jsonb `{ [userId]: lastEditAt }` (default `{}`, system-only writes; a forged one in an upload is ignored).
   - A deleted entry, provider, medication, period or todo has its note emptied ([data-layer](data-layer.md#scrub)).
@@ -11,7 +11,7 @@ PRD: `live-notes-ux`.
   - Composite FKs cascade from the entry (unique `(group_id, id)`).
 - **Helpers** (`db/schema/live-notes/noteYjs.ts`, client-safe): base64, `isYjsUpdate`, `buildNoteDoc`, `encodeNoteDoc`, `noteText` and its inverse `noteDocFromText(text, mentions?)` (one paragraph per line, `• ` lines as a bullet list; each `NoteMention { id, label }` becomes a mention node at `@<label>`, longest first, else at the end; none leaves the output unchanged). The fragment is `NOTE_FRAGMENT = "default"`.
 - **`noteDocumentService`** (write through it):
-  - `create` is idempotent and requires a live note or event; an id another group's document holds is a 403 (checked as the system).
+  - `create` is idempotent and requires a live entry of those kinds; an id another group's document holds is a 403 (checked as the system).
   - `appendUpdate` is idempotent on the update id; locks its owner (B-1053).
   - `currentText` includes pending updates (AI, workers); so do the timeline service's reads (`withDocumentText`, read-only), and search first compacts the group's pending updates (`compactPending`).
   - `compact` (system, row locked `FOR UPDATE`) folds pending updates into the snapshot and text, merges their authors into `editors` (`mergeEditors`, latest time per user), and deletes them.
@@ -33,10 +33,10 @@ PRD: `live-notes-ux`.
     - **actions:** once the entry exists, `ShareButton` for everyone, plus `EntryActions` (⋯ → Delete at once with Undo, back to the timeline) for writers.
   - **Share** (`share.ts` beside the entry route): the Web Share API when `canShare` allows it, else the clipboard with a "Link copied" status; a dismissed sheet shows nothing; a failed copy, the link. The origin is `VITE_API_ORIGIN || location.origin`.
   - Symptom or vital ids and non-members get a bare 404.
-  - ✅ **Todos:** a stored note's or event's page has the Todos section (`EntryTodos`, [todos](todos.md)); a todo can show on several entries.
+  - ✅ **Todos:** a stored entry's page has the Todos section (`EntryTodos`, [todos](todos.md)); a todo can show on several entries.
   - **The route only composes**: `loadEntry.ts` (the loader's reads and 404 rules), the `useLiveEntry` hook (`canWrite`, `ensureSaved`, `commitTitle`, `remove`…; no JSX), `EntryPageHeader` (fills `EntryHeader`'s regions and owns the delete dialog) and `EntryTitleRegion` (the title and chips; it owns the typed text). Pure, tested: `entryPage.ts`. **`LiveNotesEditor` takes an optional `ref`** (`LiveNotesEditorHandle { focus() }`); a picked title chip focuses the editor through it.
 - **Visit prep**: `prependNoteSection(doc, lines)` (`schema/noteYjs.ts`; typed lines: heading, subheading, bullet) inserts at a document's start in one transaction and syncs as an ordinary `note_update` (`insertNoteSection` in `lib/appointments/visitPrep.sync.ts`, writers only, creating the document if there is none). A rerun prepends a newer dated one. What goes in it: [appointments](appointments.md). `appendNoteSection` (paragraphs, bullets as their own list) is its twin at the end, for a connector's `append_to_entry`; `noteDocumentService.currentDoc` gives the document with pending updates.
-- **Print** (everyone, notes and events): the entry page's `EntryPrintView` (title, time, place, With providers, text) shows only in print; the rest of the page is `print:hidden`. Rows elsewhere link to `appUrls.printEntry` (`?print=1`), which prints once the photos settle (at most 5 s) and drops the parameter (`useEntryPrint.ts`). The text prints through `NoteRichText`, a photo as its preview from the entry's own files (else, or when marked disturbing, its line).
+- **Print** (everyone): the entry page's `EntryPrintView` (title, time, place, With providers, text) shows only in print; the rest of the page is `print:hidden`. Rows elsewhere link to `appUrls.printEntry` (`?print=1`), which prints once the photos settle (at most 5 s) and drops the parameter (`useEntryPrint.ts`). The text prints through `NoteRichText`, a photo as its preview from the entry's own files (else, or when marked disturbing, its line).
 - **Full screen:** a native dialog the editor moves into (same Tiptap and Yjs), title and avatars in its bar by Exit; Escape closes it unless the mention popup is open. **Without `canWrite`**, on the page, it's plain (`data-note-plain`): no box; empty, "No text yet" (editor hidden, mounted); full screen if any text.
 - **Editor:** Tiptap StarterKit (`undoRedo: false`: Collaboration brings Yjs undo; `link: false`); lazy (`lazyEditor.tsx`, `budget.json` `lazyOnly`): read-only `NotePreview` stands in; a field focused first cancels its autofocus; `focus()` waits.
 - **Photos:** a block atom `NOTE_PHOTO_NODE` (`id`: the entry file's id), always in the schema (`notes/NotePhoto.tsx`; an editor without it deletes it). `noteText` skips it; `noteRichText` yields `{ kind: "photo", id }`, a photo-icon line (`NotePhotoLine`). The node view shows the file's preview (`useEntryFiles`, `usePreview`), else that line, and links to `appUrls.entryFile`; a marked file's link sits in `DisturbingWarning`. `onAddPhoto` (the entry page's `useAddPhoto`, for a stored entry the member may change) gives an add-photo button, online only, inserting at the cursor.

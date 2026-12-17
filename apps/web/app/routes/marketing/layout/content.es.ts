@@ -18,6 +18,7 @@ export const layoutContentEs = {
     siteHeading: "Caretook",
     siteNavLabel: "Sitio",
     signIn: "Iniciar sesión",
+    mainSite: "caretook.com",
     legalHeading: "Legal",
     legalNavLabel: "Legal",
     owner: "Caretook",

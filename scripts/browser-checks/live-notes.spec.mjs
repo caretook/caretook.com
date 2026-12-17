@@ -38,6 +38,7 @@ import {
   DEV_FAMILY as GROUP,
   DEV_FAMILY_TIMELINE as TIMELINE,
   PASSWORD,
+  SHOWS_OFFLINE,
   SMOKE,
   expect,
   psql,
@@ -613,7 +614,7 @@ test(
           15_000,
         );
         dA.offline(true);
-        await waits(A, `document.body.textContent.includes("Offline")`, 20_000);
+        await check("offline: the header's badge says Offline", await waits(A, SHOWS_OFFLINE, 20_000));
         const offWord = `${tag}-offline`;
         const queuedBefore = await A.evaluate(QUEUED);
         await newParagraph(A);
@@ -749,7 +750,7 @@ test(
         await press(A, `${rowOf(E1)}.querySelector('a[aria-label^="Open "]')`);
         await wf(A, `location.pathname === ${JSON.stringify(entryPath(E1))} && ${PLACE}`, 15_000);
         dA.offline(true);
-        await waits(A, `document.body.textContent.includes("Offline")`, 20_000);
+        await check("details: the header's badge says Offline", await waits(A, SHOWS_OFFLINE, 20_000));
         const offPlace = `${tag} offline place`;
         await A.evaluate(`${PLACE}.focus()`);
         await A.locator('main [data-region="place"] input').fill(offPlace);

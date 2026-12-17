@@ -18,7 +18,7 @@ export const profilePages = defineNamespace("profilePages", {
     basics: "Nothing added yet.",
     location: "No location yet.",
     note: "No note yet. Add what anyone helping should know, such as how they hear or get around.",
-    contact: "No phone, email or address yet.",
+    contact: "No phone or email yet.",
     insurance: "No insurance plans yet.",
     emergency: "No emergency contacts yet.",
   },
@@ -30,7 +30,14 @@ export const profilePages = defineNamespace("profilePages", {
     insurance: "Edit insurance",
     emergency: "Edit emergency contacts",
   },
-  location: { city: "City", state: "State", timeZone: "Time zone" },
+  location: {
+    address: "Address",
+    street: "Street address",
+    city: "City",
+    state: "State",
+    zip: "ZIP code",
+    timeZone: "Time zone",
+  },
   insurance: {
     memberId: "Member ID",
     groupNumber: "Group number",
@@ -43,7 +50,7 @@ export const profilePages = defineNamespace("profilePages", {
     add: "Add a plan",
     most: "{{limit}} plans is the most",
   },
-  contactForm: { mobile: "Mobile", email: "Email", address: "Address" },
+  contactForm: { mobile: "Mobile", email: "Email" },
   basicsForm: {
     name: "Name",
     preferredName: "Preferred name",

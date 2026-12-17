@@ -48,6 +48,11 @@ export const isPracticeType = (type: string): type is (typeof PRACTICE_TYPES)[nu
 /** Whether a provider of this type may be set as diagnosing or managing a condition: a lab only runs tests. */
 export const canTreatConditions = (type: string) => type !== "lab";
 
+/** Refusals of a condition's provider, the same on the device and the server. */
+export const LAB_PROVIDER_MESSAGE = "A lab can't diagnose or manage a condition";
+export const BAD_CONDITION_PROVIDER_MESSAGE = "Choose a provider in this care group";
+export const PROVIDER_GONE_MESSAGE = "That provider is gone. It may have been deleted.";
+
 /**
  * A practice or pharmacy becoming something clinicians can't work at. Refused
  * while live providers name it as their practice (practice ↔ pharmacy is fine).

@@ -16,7 +16,7 @@
 
 ## Entry links
 
-- ✅ **`timeline_entry_todo`** links entries and todos: id `entryTodoId` (UUID v5 of the pair), cascading composite FKs, unique pair, hard-delete unlink; PUT/DELETE via `linkTable`. Only notes and events (`NOTE_DOCUMENT_KINDS`). Soft deletes keep link rows. Who links: `WRITERS`.
+- ✅ **`timeline_entry_todo`** links entries and todos: id `entryTodoId` (UUID v5 of the pair), cascading composite FKs, unique pair, hard-delete unlink; PUT/DELETE via `linkTable`. Only `NOTE_DOCUMENT_KINDS`. Soft deletes keep link rows. Who links: `WRITERS`.
 - Old clients' `event_id`: ignored (`serverSet`).
 - **Touched:** a next with a link row (`isTouched`, `reopenTodo`).
 - ✅ **Device** (`lib/todos/entryTodos.sync.ts`): `linkTodo`, `unlinkTodo`, `entryTodoRow`; `entryTodosQuery`, `todoEntriesQuery`, `openTodoCountsQuery`. `createTodo`, `updateTodo` write link rows in their transaction.
@@ -55,9 +55,9 @@
 - **The todo page** (`routes/app/groups/todo/`), banded: `TodoHeader` (writers' `TodoMenu`), Details (Status: `TodoCompletion`), Steps, Notes (`useTodoNotes`, live), Linked to (shared displays; writers' `LinkToBox`, Remove; deleted: `RemovedLinkRow`); missing, deleted: 404. Back: opener (`todoOrigin.ts`).
 - **Claim** (`TodoClaim`) where a row ticks and on the page: "I'll take it", my chip with ×. `useClaimMoves`: focus, Undo; filtered out: `focusNearTodo`/`focusNearRow`; refusals toast.
 - **The tick** (`TodoTick`, `useTodoTick`, `TickBox`): the logo draws, then a done top's steps; lists hold, fold (`useTickHold`; an entry's into Done); reopen leaves its toast (just ticked: Undo). **Easy roles:** the Planner (read-only), a todo's page (no edit or delete); tick their own, claim open ones.
-- **Link to box** (`LinkToBox`; `linkSearch.sync.ts`, pure `linkOptions.ts`): the device search index (`compareHits`), linked ones out; type chips, a type word (`linkTypeWord`). Empty or a type word: `linkSuggestions`. `LinkedTodos` (provider, medication), an entry's Todos: `TodoTree` (`useLinkedTodos`); a step of an unlinked parent is a top row, "Part of".
+- **Link to box** (`LinkToBox`; `linkSearch.sync.ts`, pure `linkOptions.ts`): the device search index (`compareHits`), linked ones out; type chips (Notes: lab results too), a type word. Empty or a type word: `linkSuggestions`. `LinkedTodos` (provider, medication), an entry's Todos: `TodoTree` (`useLinkedTodos`); a step of an unlinked parent is a top row, "Part of".
 - **An entry's Todos**: open, done trees (newest 20); add, link, Remove (linked rows).
 
 ## Seeds and checks
 
-- **Seeds** (`seeds/todos.ts`): all states, linked, weekly, steps; viewer@'s "Pick up groceries"; `roundtrip`: viewer@ ticks offline, a weekly one.
+- **Seeds** (`seeds/todos.ts`): all states, linked, weekly, steps, free, a tree; viewer@'s "Pick up groceries"; `roundtrip`: viewer@ ticks offline, a weekly one.

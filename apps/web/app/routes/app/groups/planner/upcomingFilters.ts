@@ -31,7 +31,8 @@ import { todoSheetSections, todoSheetSpecs, todoSheetState } from "../todos/Todo
 // Past's sheet's By), the tags (`?tag=`, repeated: a section on Upcoming, a
 // chip carried to Past), who it's assigned to (`?who=`, the Todos tab's)
 // and the todo view (`?subtasks=own`): sections on Upcoming, carried to Past
-// and back, though Past ignores them. Pure, so web:unit tests it.
+// and back, though Past ignores them. Past has Upcoming's Show too, and its own By.
+// Pure, so web:unit tests it.
 
 /** What Upcoming lists: everything (nothing chosen), events only, or todos only. */
 export const UPCOMING_SHOWS = ["all", "event", "todos"] as const;
@@ -142,23 +143,22 @@ export const upcomingEntryFilters = ({
 
 type Named = { id: string; name: string };
 
+/** The Show section, Upcoming's and Past's: pick one, Events or Todos; nothing chosen is both. */
+export const showSheetSection = (words: Words = activeWords()): FilterSheetSection => ({
+  id: SHOW_PARAM,
+  title: labelWords({ filterName }, "show", words),
+  pick: "one",
+  options: (["event", "todos"] as const).map((id) => ({ id, label: words.of(planner)(`show.${id}`) })),
+});
+
 /**
- * Upcoming's filter sheet: Show (pick one: Events, Todos; nothing chosen is
- * both), then the Todos tab's sections (`todoSheetSections`): Assigned to,
- * Tag (when the group has tags), Subtasks.
+ * Upcoming's filter sheet: Show (`showSheetSection`), then the Todos tab's
+ * sections (`todoSheetSections`): Assigned to, Tag (when the group has tags), Subtasks.
  */
 export const upcomingSheetSections = (
   tags: readonly Named[],
   words: Words = activeWords(),
-): FilterSheetSection[] => [
-  {
-    id: SHOW_PARAM,
-    title: labelWords({ filterName }, "show", words),
-    pick: "one",
-    options: (["event", "todos"] as const).map((id) => ({ id, label: words.of(planner)(`show.${id}`) })),
-  },
-  ...todoSheetSections(tags, words),
-];
+): FilterSheetSection[] => [showSheetSection(words), ...todoSheetSections(tags, words)];
 
 /** Where each of Upcoming's sections lives in the URL. */
 export const upcomingSheetSpecs = (tags: readonly { id: string }[]): ListChoiceSpec[] => [
@@ -267,14 +267,11 @@ export const upcomingShowOnly = {
 };
 
 /**
- * Where Past's row links lead (`ShowOnlyContext`): Past lists events only, so
- * a kind icon stays where it is; an avatar shows that one person (in place of
- * any others). Every `?tag=` and other filter stays.
+ * Where Past's row links lead (`ShowOnlyContext`): as Upcoming's, a kind icon
+ * to events only, an avatar to that one person (in place of any others).
+ * Every `?tag=` and other filter stays.
  */
-export const pastShowOnly = {
-  kind: (search: string) => search,
-  author: upcomingShowOnly.author,
-};
+export const pastShowOnly = upcomingShowOnly;
 
 /** What `showsEntry` reads of an entry's people (`readEntryPeople`'s result). */
 type EntryPeopleOn = { holds: (userId: string) => boolean; open: readonly OpenNeed[] };
@@ -325,17 +322,19 @@ export const emptyUpcomingText = (
   });
 };
 
-/** What an empty Past tab says, naming what is on. */
+/** What an empty Past tab says, naming what is on: under Todos, its todos' sentences. */
 export const emptyPastText = (
   authorName?: string | null,
   q = "",
   tagName?: string | null,
+  show: UpcomingShow = "all",
   words: Words = activeWords(),
 ) => {
   const author = authorName ?? "";
   const tag = tagName ?? "";
   const text = q.trim();
-  return words.of(planner)(`emptyPast.${emptyVariant(author, tag, text)}`, { author, tag, text });
+  const key = show === "todos" ? "emptyPastTodos" : "emptyPast";
+  return words.of(planner)(`${key}.${emptyVariant(author, tag, text)}`, { author, tag, text });
 };
 
 /** The search box's text from the URL (`?q=`, the timeline's parameter), normalized. */

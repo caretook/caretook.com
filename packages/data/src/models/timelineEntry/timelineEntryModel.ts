@@ -294,6 +294,30 @@ export const mayChange = async (
 export const createMany = baseModel.createMany({ schemaName, dbToModel });
 
 /**
+ * Date a medication's "started" entry, deleted or not, at `occurredAt`: its
+ * start day changed. As the system (the entry is system-written); the caller
+ * has checked the actor may write the medication.
+ */
+export const moveMedicationStarted = (medicationId: string, occurredAt: string, tx: Tx) => {
+  const t = timelineEntrySchema;
+  return dbMayFail(
+    () =>
+      tx
+        .update(t)
+        .set({ occurredAt })
+        .where(
+          and(
+            sql`${t.kind} = 'medicationChange'`,
+            sql`${t.details}->>'medicationId' = ${medicationId}`,
+            sql`${t.details}->>'change' = 'started'`,
+          ),
+        )
+        .returning({ id: t.id }),
+    "baseModel:update",
+  );
+};
+
+/**
  * Bring a soft-deleted entry back as the actor's own, with `content`: a dose
  * another member deleted whose shared id this member then uploaded. Checked
  * against the table's **create** permission, since it adds the actor's entry

@@ -19,7 +19,13 @@ import { useText } from "~/lib/i18n/useText";
 import { loadDueDoses } from "~/lib/medications/dueDoses.sync";
 import { onlyMedicationSheetChanged } from "~/lib/medications/medicationSheets";
 import { deletePass } from "~/lib/medications/deletePass";
-import { createPass, passQuery, toPass, updatePass } from "~/lib/medications/medicationPasses.sync";
+import {
+  createPass,
+  passQuery,
+  setPassMedications,
+  toPass,
+  updatePass,
+} from "~/lib/medications/medicationPasses.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import { passActionFromForm } from "./passActions";
 import { PassForm } from "./PassForm";
@@ -31,7 +37,8 @@ import { byRound, loadPasses, usePasses, usePassZoneNote, useTodayPasses } from 
 // passes (Morning, Evening…) in the day's order, with the medications in
 // each and today's state of each, read from the device's local copy (live,
 // so it works offline and follows other members' changes). Writers log a
-// pass (Given all, as on Schedule), rename, retime and delete them here (a
+// pass (Given all, as on Schedule), rename, retime, take medications out of
+// and put others in (the edit sheet's), and delete them here (a
 // delete at once, with Undo, and an edit's save offers Undo too (`recordEdit`); local
 // writes; see lib/medications/medicationPasses.sync.ts)
 // and add one in the add-pass sheet (`new`, a child route, opened from the
@@ -57,12 +64,20 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
   switch (action.intent) {
     case "create":
       return createPass(db, group.id, { name: action.name, time: action.time, timing: action.timing });
-    case "update":
-      return updateWithUndo(db, group.id, action.passId, {
+    case "update": {
+      // Out first, in last: a timing change can then pass with a medication
+      // taken out, and one put in is checked against the new timing.
+      const { add = [], remove = [] } = action.medications ?? {};
+      const removed = await setPassMedications(db, action.passId, { add: [], remove });
+      if (!removed.ok) return removed;
+      const saved = await updateWithUndo(db, group.id, action.passId, {
         name: action.name,
         time: action.time,
         timing: action.timing,
       });
+      if (!saved.ok) return saved;
+      return setPassMedications(db, action.passId, { add, remove: [] });
+    }
     case "remove":
       return deletePass(db, action.passId);
   }
@@ -135,6 +150,8 @@ export default function MedicationPasses({ loaderData, params }: Route.Component
     const memberIds = passes.find((row) => row.pass.id === pass.id)?.memberIds ?? [];
     setEditing({ pass, anchors: anchorsOf(pass, memberIds) });
   };
+  // The edited pass's medications, live.
+  const editingRow = editing && passes.find((row) => row.pass.id === editing.pass.id);
   const zoneNote = usePassZoneNote();
   const close = () => setEditing(null);
 
@@ -164,6 +181,9 @@ export default function MedicationPasses({ loaderData, params }: Route.Component
           <PassForm
             pass={editing.pass}
             anchors={editing.anchors}
+            medications={editingRow?.medications ?? []}
+            others={editingRow?.others ?? []}
+            canWrite={group.canWrite}
             zoneNote={zoneNote}
             onDone={close}
             onCancel={close}

@@ -14,6 +14,7 @@ import {
   recordTagService,
   scheduleHistory,
   scheduleWithPasses,
+  STARTED_MOVE_METADATA,
   tagService,
   timelineEntryService,
   toChangeTime,
@@ -477,6 +478,35 @@ describe("sync.upload: medication change entries", () => {
     });
     expect(res.results.map((r) => r.status)).toEqual(["rejected", "rejected"]);
     expect(await changesOf(refused)).toHaveLength(0);
+  });
+
+  it("takes a device's start day edit: the medication's update moves the 'started' entry, and the device's flagged move of it is dropped (B-2503)", async () => {
+    const { owner, group, recipient, changesOf } = await setup();
+    const id = randomUUID();
+    const entryId = medicationChangeId(id, SAVED_AT);
+    const res = await owner.api.sync.upload({
+      ops: [
+        { op: "PUT", table: "medication", id, data: medicationRow(group.id, recipient.id) },
+        {
+          op: "PATCH",
+          table: "medication",
+          id,
+          data: { started_on: "2026-11-10", updated_at: EDITED_AT },
+        },
+        {
+          op: "PATCH",
+          table: "timeline_entry",
+          id: entryId,
+          data: { occurred_at: "2026-11-10 08:00:00.000Z", updated_at: EDITED_AT },
+          metadata: STARTED_MOVE_METADATA,
+        },
+      ],
+    });
+    expect(res.results.map((r) => r.status)).toEqual(["applied", "applied", "applied"]);
+    const changes = await changesOf(id);
+    expect(changes.map((c) => [c.id, new Date(c.occurredAt).toISOString()])).toEqual([
+      [entryId, "2026-11-10T08:00:00.000Z"],
+    ]);
   });
 
   it("lets a device delete a change entry, as a correction", async () => {

@@ -1,4 +1,4 @@
-import type { SearchItemType } from "@caretook/data/schema";
+import type { NoteDocumentKind, SearchItemType } from "@caretook/data/schema";
 import type { TimelineEntry } from "~/lib/core/rpc";
 import type { RankedHit } from "~/lib/search/searchResults";
 import type { SyncDb } from "~/lib/sync";
@@ -19,9 +19,10 @@ import { tagsQuery } from "~/lib/tags/tags.sync";
 import { readRows, toLocalTimestamp, toTimelineEntry } from "~/lib/timeline/timeline.sync";
 import { linkSuggestions, linkTypeWord, SUGGESTED_UPCOMING } from "./linkOptions";
 import { isEmptySearch, parseSearch } from "@caretook/data/domain";
+import { NOTE_DOCUMENT_KINDS } from "@caretook/data/schema";
 
 // The "Link to…" box's search: what a todo can link to (its
-// provider and medication slots, live notes and events) that matches the
+// provider and medication slots, live notes, events and lab results) that matches the
 // typed text, through site search's device index and its tag match, in
 // site search's order. `lib/search` is used through its exports only.
 
@@ -76,9 +77,15 @@ const readMedications = async (db: SyncDb, groupId: string, ids: string) => {
 /** Every entry `searchGroup` matched: its sections are cut in JS, so asking for all costs no more SQL. */
 const ALL_ENTRIES = Number.MAX_SAFE_INTEGER;
 
+/** The kinds each type of the box lists: Events its own, Notes every other kind with a document. */
+const KINDS_OF: Record<"note" | "event", readonly NoteDocumentKind[]> = {
+  event: ["event"],
+  note: NOTE_DOCUMENT_KINDS.filter((kind) => kind !== "event"),
+};
+
 /**
- * The first `limit` of the entry hits that are live notes or live, not
- * cancelled events, in their order (B-988: many matching doses, vitals or
+ * The first `limit` of the entry hits that are live notes or lab results, or
+ * live, not cancelled events, in their order (B-988: many matching doses, vitals or
  * symptoms never crowd them out). One light query over the ids; the rows
  * and notes' text are read only for the ones kept.
  */
@@ -89,7 +96,7 @@ const linkableEntryHits = async (
   { limit, skip, type }: { limit: number; skip: ReadonlySet<string>; type: LinkType | null },
 ) => {
   if (!hits.length || limit <= 0) return [];
-  const kinds = type === "note" || type === "event" ? [type] : ["note", "event"];
+  const kinds = type === "note" || type === "event" ? KINDS_OF[type] : NOTE_DOCUMENT_KINDS;
   const rows = await db.powersync.getAll<DeviceRow<typeof timelineEntries, "id">>(
     `SELECT id FROM timeline_entry
      WHERE group_id = ? AND deleted_at IS NULL AND cancelled_at IS NULL
@@ -100,16 +107,16 @@ const linkableEntryHits = async (
   return hits.filter((h) => linkable.has(h.id) && !skip.has(h.id)).slice(0, limit);
 };
 
-/** The live notes and events among `ids` (a cancelled event left out), with the notes' text. */
+/** The live notes, events and lab results among `ids` (a cancelled event left out), with the text of all but events. */
 const readEntries = async (db: SyncDb, groupId: string, ids: string) => {
   const rows = await db.powersync.getAll<EntryRow>(
     `SELECT * FROM timeline_entry
      WHERE group_id = ? AND deleted_at IS NULL AND cancelled_at IS NULL
-       AND kind IN ('note', 'event') AND ${inIds("id")}`,
-    [groupId, ids],
+       AND kind IN (SELECT value FROM json_each(?)) AND ${inIds("id")}`,
+    [groupId, JSON.stringify(NOTE_DOCUMENT_KINDS), ids],
   );
   const entries = rows.flatMap((row) => toTimelineEntry(row) ?? []);
-  const noteIds = JSON.stringify(entries.filter((e) => e.kind === "note").map((e) => e.id));
+  const noteIds = JSON.stringify(entries.filter((e) => e.kind !== "event").map((e) => e.id));
   const documents = await db.powersync.getAll<NoteDocRow>(
     `SELECT d.id, d.snapshot, d.text,
             (SELECT json_group_array(u.data) FROM note_update u WHERE u.document_id = d.id) AS updates
@@ -129,18 +136,18 @@ const readEntries = async (db: SyncDb, groupId: string, ids: string) => {
 
 /**
  * What a todo can link to that matches `text` in one group: providers,
- * medications, live notes and live, not cancelled events, never a todo, a
+ * medications, live notes, lab results and live, not cancelled events, never a todo, a
  * condition or another entry kind. The text is site search's (its parser,
  * its tag-name match), and the list is in site search's order (title
  * matches first, then rank, then newest: `compareHits`), at most `limit`,
  * the ids in `exclude` (what's linked already) left out. A type word
  * typed first or last (`linkTypeWord`: "provider lee") is read first and
- * keeps only its type, as `type` does (the box's chip); the word wins.
+ * keeps only its type, as `type` does; the word wins.
  * When that finds nothing, the whole text is searched as typed (an event
  * named "Eye doctor" is still found by "eye doctor"). An empty or
  * exclusion-only text (or a type word alone) finds nothing. `wordType`
  * is the type word the list was narrowed by: null with none, or when the
- * whole text was searched instead (its chip isn't on then).
+ * whole text was searched instead.
  * Throws while the index is being created; the caller says "Preparing search…".
  */
 export const searchLinkables = async (
@@ -210,7 +217,7 @@ const searchOne = async (
 
 // --- Suggestions (B-947) -----------------------------------------------------
 
-/** The rows `picks` name, by id: those that are live in the group (a note or event as its own kind). */
+/** The rows `picks` name, by id: those that are live in the group (an event as one, any other entry as a note). */
 const readPicks = async (db: SyncDb, groupId: string, picks: readonly LinkPick[]) => {
   const of = (...types: LinkType[]) =>
     JSON.stringify(picks.filter((p) => types.includes(p.type)).map((p) => p.id));

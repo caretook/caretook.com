@@ -1,5 +1,5 @@
 import type { Words } from "@caretook/data/i18n";
-import type { ProviderStatus, ProviderType } from "@caretook/data/schema";
+import type { ProviderStatus, ProviderType, TimelineEntryKind } from "@caretook/data/schema";
 import type { PickableEvent } from "../../routes/app/groups/todos/todoLinks";
 
 import { upcomingTitle } from "../appointments/upcomingLabels";
@@ -15,22 +15,8 @@ import { activeWords } from "~/lib/i18n/useWords";
 // name and a second line, with what's already linked left out. The search
 // itself is `linkSearch.sync.ts`'s.
 
-/** What a todo links to: its provider or medication slot, or a note or event (a link row). */
+/** What a todo links to: its provider or medication slot, or an event or a note (a link row; lab results count as a note). */
 export type LinkType = "provider" | "medication" | "note" | "event";
-
-/** The box's type chips, in order: All (`null`), then one per type. */
-export const linkTypeChips = (
-  words: Words = activeWords(),
-): readonly { type: LinkType | null; label: string }[] => {
-  const t = words.of(todoText);
-  return [
-    { type: null, label: t("link.chip.all") },
-    { type: "provider", label: t("link.chip.provider") },
-    { type: "event", label: t("link.chip.event") },
-    { type: "medication", label: t("link.chip.medication") },
-    { type: "note", label: t("link.chip.note") },
-  ];
-};
 
 /** The words that name a type when typed first or last (folded: case and accents ignored). */
 const TYPE_WORDS: Record<string, LinkType> = {
@@ -87,8 +73,13 @@ export type LinkableProvider = {
 /** A medication as the box shows it. */
 export type LinkableMedication = { name: string; strength: string | null; status: string };
 
-/** A note as the box shows it: `text` is its document's (its first line names an untitled one). */
-export type LinkableNote = { kind: string; title: string | null; occurredAt: string; text: string | null };
+/** A note, or lab results, as the box shows it: `text` is its document's (its first line names an untitled one). */
+export type LinkableNote = {
+  kind: TimelineEntryKind;
+  title: string | null;
+  occurredAt: string;
+  text: string | null;
+};
 
 /** One thing the link search found, with the row it shows. */
 export type LinkCandidate =
@@ -97,13 +88,14 @@ export type LinkCandidate =
   | { type: "event"; id: string; event: PickableEvent }
   | { type: "note"; id: string; note: LinkableNote };
 
-/** One option in the box: its name, a second line, and (a provider) its type for the icon. */
+/** One option in the box: its name, a second line, and for the icon a provider's type or a note's kind. */
 export type LinkOption = {
   id: string;
   type: LinkType;
   label: string;
   description: string;
   providerType?: ProviderType;
+  entryKind?: TimelineEntryKind;
 };
 
 type Where = { locale?: string; timeZone?: string };
@@ -152,6 +144,7 @@ const optionOf = (candidate: LinkCandidate, now: Date, where: Where, words: Word
         type: "note",
         label: linkedEntryName(n, n.text, words),
         description: dayLabel(n.occurredAt, zone, now, where.locale ?? words.locale, dayNames(words)),
+        entryKind: n.kind,
       };
     }
   }
@@ -187,7 +180,7 @@ export const SUGGESTED_RECENT = 5;
  * `SUGGESTED_UPCOMING` of the `upcoming` events (soonest first), then the
  * last `SUGGESTED_RECENT` of the `recent`ly viewed (newest first). Each
  * once (where it first comes), what's `linked` already left out, and only
- * the chip's `type` when one is on; the counts are of what's left.
+ * `type` when a type word names one; the counts are of what's left.
  */
 export const linkSuggestions = ({
   cameFrom = null,
