@@ -71,7 +71,7 @@ export function BackLogo({ lead }: { lead: string }) {
     <span className={`flex items-center ${s.gap}`}>
       {/* Tuned by eye: the short letters ("aretoo") as far below the line above as the logo's ("are, taken"). */}
       <span className="flex flex-col items-end pt-px whitespace-nowrap">
-        <span className={`${s.tagline} -mb-[0.22rem] ${TAGLINE}`}>{lead}</span>{" "}
+        <span className={`${s.tagline} -mb-0.75 ${TAGLINE}`}>{lead}</span>{" "}
         <span className={`${s.name} ${NAME}`}>{BRAND.name}</span>
       </span>
       <LogoMark className={`${s.mark} shrink-0`} />
