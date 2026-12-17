@@ -50,7 +50,7 @@ A member connects their own assistant to **the care groups they tick**: it reads
   - **`log_past_doses`** (≤ `SHEET_DOSE_MARKS_MAX` marks) runs `assistantActionService.logPastDoses` (shared `openBatch`): ids from `doseSlotIdFor`, 14 days; each slot locked whatever its answer (`lockDoseSlot`; an interval medication's day too); rounds by `passKeyOf`. Outcomes and times by `sheetDosePlan` (`cantPlace`: none). A repeated time: the earlier, or `at`. Never changes a dose.
   - **Notes are for what has happened:** `add_note`, `update_entry`, `append_to_entry` refuse a note ahead (pointing to `add_todo`); `append_to_entry` a stored future one too.
   - Answers: `actionPreview` wording, a link (`links.ts`).
-- **Edits and conditions** are server-only (`runnableActionZSchema`). `append_to_entry`: a live note or event. `update_entry`: title, time (a series visit detaches). Conditions use `recipientConditionService`. Refused: deleted (`entryDeleted`, `conditionDeleted`), symptoms, vitals, doses (`notEditable`), another group's id (`entryNotFound`/`conditionNotFound`).
+- **Edits and conditions** are server-only (`runnableActionZSchema`). `append_to_entry`: a live entry with text. `update_entry`: title, time (a series visit detaches). Conditions use `recipientConditionService`. Refused: deleted (`entryDeleted`, `conditionDeleted`), symptoms, vitals, doses (`notEditable`), another group's (`entryNotFound`, `conditionNotFound`).
 
 ## The "via" tag
 
