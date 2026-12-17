@@ -357,6 +357,7 @@ export const weeklySheet = ({
           status: m.status,
           dose: m.dose,
           createdAt: m.createdAt ?? null,
+          startedOn: m.startedOn,
           stoppedOn: m.stoppedOn,
         },
         passes,

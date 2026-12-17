@@ -548,25 +548,13 @@ const inSharedRounds = ({ rule }: IntervalSpan) => !!rule.passId && rule.from ==
 const asRead = (medication: DueMedication, rule: IntervalSpan["rule"]) =>
   rule.passId ? { ...medication, schedule: rule } : medication;
 
-/** A pass's rule holds for a medication from the day it started, as clock slots do. */
-const fromStart = (medication: DueMedication, spans: readonly IntervalSpan[], timeZone: string) =>
-  spans.flatMap((span): IntervalSpan[] => {
-    if (!span.rule.passId || !medication.startedOn) return [span];
-    const from = Math.max(span.from, startOfDay(medication.startedOn, timeZone).getTime());
-    return from < span.to ? [{ ...span, from }] : [];
-  });
-
 /**
  * One medication's slots under rules of its own chain or grid (`intervalSlots`):
  * every interval but a from-given pass's, whose chain is shared.
  */
 const ownIntervalSlots = (medication: DueMedication, input: IntervalInput): DoseSlot[] => {
   const fromMs = input.from.getTime();
-  const spans = fromStart(
-    medication,
-    input.intervalsOf(medication, input.from, input.to),
-    input.timeZone,
-  ).filter((span) => !inSharedRounds(span));
+  const spans = input.intervalsOf(medication, input.from, input.to).filter((span) => !inSharedRounds(span));
   if (!spans.length) return [];
   const { recent, earlier } = intervalDoses(medication, input);
   return spans.flatMap((span) => {
@@ -616,7 +604,7 @@ const sharedChains = (input: IntervalInput): RoundMember[][] => {
   const byRule = new Map<string, RoundMember[]>();
   for (const medication of input.inRounds) {
     const spans = input.intervalsOf(medication, new Date(0), input.to).filter(inSharedRounds);
-    for (const span of fromStart(medication, spans, input.timeZone)) {
+    for (const span of spans) {
       const { passId, everyMinutes, startsAt } = span.rule;
       const key = `${passId}|${everyMinutes}|${Date.parse(startsAt)}`;
       byRule.set(key, [...(byRule.get(key) ?? []), { medication, span }]);
