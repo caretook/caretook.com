@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { apiCalls, refusal } from "../../../../test/api";
 import { renderWithDevice } from "../../../../test/device";
@@ -6,6 +6,7 @@ import { labelled } from "../../../../test/required";
 import { ERRORS } from "@caretook/data/errors";
 import { authMessages } from "~/lib/auth/authMessages";
 import spanish from "../../../../../../packages/data/src/i18n/es/auth";
+import { tickedAtStart } from "~/lib/marketing/demoWaitlistRecord";
 import { homeContent } from "./content";
 import { homeContentEs } from "./content.es";
 import { DemoStart, demoStartAction } from "./DemoStart";
@@ -67,7 +68,8 @@ describe("the demo's start page", () => {
     ]);
   });
 
-  test("a ticked waitlist box sends joinWaitlist: true", async () => {
+  test("a ticked waitlist box sends joinWaitlist: true, and this device remembers it", async () => {
+    vi.stubEnv("DEMO_BUILD", "true");
     const calls = apiCalls();
     await open(calls.record({ "demo.start": () => ({ email: "visitor.example@example.com" }) }));
     await userEvent.fill(email(), "visitor.example@example.com");
@@ -77,6 +79,9 @@ describe("the demo's start page", () => {
     expect(calls.of("demo.start")).toEqual([
       { email: "visitor.example@example.com", language: "en", joinWaitlist: true },
     ]);
+    // The app on this device then never asks them to join.
+    expect(tickedAtStart()).toBe(true);
+    vi.unstubAllEnvs();
   });
 
   test("an error from the call shows the join page's error, and the form stays", async () => {
