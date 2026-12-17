@@ -293,7 +293,7 @@ export function PeopleSummary({
             {fills && (
               <Suspense fallback={null}>
                 <FillNeed
-                  role={role}
+                  need={role}
                   roleName={roleWord(role)}
                   picking={picking === role}
                   onOpen={() => setPicking(role)}

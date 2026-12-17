@@ -13,7 +13,7 @@ import { useText } from "~/lib/i18n/useText";
  * show it. It carries no picker of its own, so a place may load one on tap.
  */
 export function FillNeed({
-  role,
+  need,
   roleName,
   picking,
   className,
@@ -21,7 +21,7 @@ export function FillNeed({
   children,
 }: {
   /** What is filled (an event's role, `todo`): the picker's `data-person-picker`. */
-  role: string;
+  need: string;
   /** Its name, for the button's ("Fill it: Driver"). */
   roleName: string;
   picking: boolean;
@@ -34,7 +34,7 @@ export function FillNeed({
   const t = useText(entryMembersText);
   if (picking)
     return (
-      <div className="min-w-40 flex-1" data-person-picker={role}>
+      <div className="min-w-40 flex-1" data-person-picker={need}>
         {children}
       </div>
     );

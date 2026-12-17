@@ -86,7 +86,7 @@ export function TodoClaim({
         children
       )}
       {fills && (
-        <FillNeed role="todo" roleName={todo.title} picking={picking} onOpen={() => setPicking(true)}>
+        <FillNeed need="todo" roleName={todo.title} picking={picking} onOpen={() => setPicking(true)}>
           <Suspense fallback={null}>
             <TodoFillPicker
               title={todo.title}

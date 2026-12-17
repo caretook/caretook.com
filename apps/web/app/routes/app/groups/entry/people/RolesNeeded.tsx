@@ -120,7 +120,7 @@ function Panel({ entry, ensureStored, onUndoRefused }: RolesNeededProps) {
                 )}
                 {needed && (open || picking === role) && (
                   <FillNeed
-                    role={role}
+                    need={role}
                     roleName={roleName}
                     picking={picking === role}
                     className="ml-auto"
