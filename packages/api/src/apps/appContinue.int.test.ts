@@ -89,11 +89,18 @@ const submit = (app: App, person: Person, search: string, fields: Record<string,
 
 const continueAs = (person: Person) => ({ forUser: person.user.id, accept: "on", intent: "continue" });
 
-/** A redirect back to the app: its address, with a code (or the error) and the state. */
+let discovery: { issuer: string; authorization_response_iss_parameter_supported?: boolean };
+
+/**
+ * A redirect back to the app: its address, with its state unchanged and the
+ * issuer when discovery says it's sent; its parameters (a code, or the error).
+ */
 const toApp = (url: string) => {
   const to = new URL(url);
   expect(`${to.origin}${to.pathname}`).toBe(APP_REDIRECT);
   expect(to.searchParams.get("state")).toBe("st");
+  if (discovery.authorization_response_iss_parameter_supported)
+    expect(to.searchParams.get("iss")).toBe(discovery.issuer);
   return to.searchParams;
 };
 
@@ -120,6 +127,7 @@ describe("an app's continue page", () => {
 
   beforeAll(async () => {
     admin = await signedIn("continue-admin", "admin");
+    discovery = (await (await authRequest("/.well-known/openid-configuration")).json()) as typeof discovery;
   });
 
   it("goes straight on to the app with a code for someone with its current terms", async () => {
