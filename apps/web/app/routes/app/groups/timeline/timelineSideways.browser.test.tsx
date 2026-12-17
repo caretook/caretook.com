@@ -55,10 +55,8 @@ afterEach(async () => {
 });
 
 describe("no sideways scroll at phone widths", () => {
-  test.each([
-    ["a long title", LONG],
-    ["an unbroken title", UNBROKEN],
-  ])(
+  // A long title there: the next test's card.
+  test.each([["an unbroken title", UNBROKEN]])(
     "the next visit of a repeating event and a repeating todo, each with %s, in the Today card",
     async (_, title) => {
       const device = await openTimeline({
