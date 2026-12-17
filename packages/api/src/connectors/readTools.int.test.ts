@@ -1656,7 +1656,7 @@ describe("read tools", { timeout: 60_000 }, () => {
   });
 
   it("recipient_profile: City, State to a viewer and a caretaker, never the street or ZIP; none under an older consent", async () => {
-    const handler = handlerAt(new Date());
+    const handler = handlerAt();
     const w = await world();
     ok(
       await careRecipientHomeService.saveHome(w.owner.ctx, w.group.id, {
