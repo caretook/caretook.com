@@ -85,7 +85,7 @@ describe("the deploy workflows", () => {
     expect(deploy.jobs.deploy.environment).toMatch(/main.*production.*staging/);
   });
 
-  it("deploys the demo by a manual run, from staging only", () => {
+  it("deploys the demo by a manual run, from main only", () => {
     const deploy = parseYaml(read(".github/workflows/deploy.yml"));
     expect(deploy.on.workflow_dispatch.inputs.environment.options).toEqual(["demo"]);
     // The push mapping is kept; a dispatch takes the input.
@@ -99,8 +99,8 @@ describe("the deploy workflows", () => {
     expect(guard.if).toBe("github.event_name == 'workflow_dispatch'");
     const runGuard = (ref) =>
       spawnSync("bash", ["-c", guard.run], { env: { ...process.env, REF_NAME: ref }, encoding: "utf8" });
-    expect(runGuard("staging").status).toBe(0);
-    for (const ref of ["main", "dev", "prd/demo-site-3"]) expect(runGuard(ref).status).toBe(1);
+    expect(runGuard("main").status).toBe(0);
+    for (const ref of ["staging", "dev", "prd/demo-site-3"]) expect(runGuard(ref).status).toBe(1);
   });
 
   it.each(WORKFLOWS.filter((p) => !/\/(deploy|ci|chromium-image|watch)\.yml$/.test(p)))(
