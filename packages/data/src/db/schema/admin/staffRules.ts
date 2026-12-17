@@ -53,6 +53,10 @@ export const STAFF_CAPABILITIES = {
   "settings.write": ADMIN,
   /** List, open and change the problem reports people send, their pictures included. */
   "problemReports.handle": BOTH,
+  /** List and open the apps that sign people in with Caretook (never their secret). */
+  "apps.read": BOTH,
+  /** Register and change an app, its logo and admins; rotate its secret; turn it off and on. */
+  "apps.manage": ADMIN,
 } as const satisfies Record<string, readonly StaffRoleName[]>;
 
 export type StaffCapability = keyof typeof STAFF_CAPABILITIES;

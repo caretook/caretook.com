@@ -14,6 +14,7 @@ import {
   isOwnerRole,
   isError,
   readOnlyByOwner,
+  registeredAppService,
   scopesForRole,
   SYSTEM_USER,
   userModel,
@@ -180,7 +181,7 @@ const offGroups = async (authUser: AuthUser, groups: MemberGroup[]) => {
 const CONNECT_ROUTE = "/connect";
 
 /**
- * The signed-in member for a /connect request: counted on the per-IP
+ * The signed-in member for a /connect request (or another signed-in web route's, by `route`): counted on the per-IP
  * signed-in ceiling before the session is read, and on the member's
  * per-user default once it is. Resolves to the member, null when signed
  * out, the session reader's error, or the Response to answer with (a 429
@@ -194,29 +195,79 @@ export const connectMember = async (
     getAuthUser,
     ipLimits,
     userLimits,
+    route = CONNECT_ROUTE,
   }: {
     getAuthUser: (headers: Headers) => Promise<AuthUser | null | AppError>;
     ipLimits?: IpLimits;
     userLimits?: UserLimits;
+    /** The route the requests are counted on (its `CALL_LIMITS` key); /connect unless given. */
+    route?: string;
   },
 ): Promise<AuthUser | null | AppError | Response> => {
   const limits = { ipLimits, userLimits };
-  const ipRefused = await limitSignedInRoute(request, CONNECT_ROUTE, limits);
+  const ipRefused = await limitSignedInRoute(request, route, limits);
   if (ipRefused) return ipRefused;
   const authUser = await getAuthUser(request.headers);
   if (!authUser || isError(authUser)) return authUser;
-  const userRefused = await limitSignedInRoute(request, CONNECT_ROUTE, { ...limits, authUser });
+  const userRefused = await limitSignedInRoute(request, route, { ...limits, authUser });
   return userRefused ?? authUser;
 };
 
-/** The consent page for a signed-in member; `invalid` for a query the plugin didn't sign, or an expired one. */
+/** Where /connect sends a person instead of showing its page. */
+export type ConnectRedirect = { state: "redirect"; to: string };
+
+/** A registered app's continue page for `slug`, with the signed query (without "?"). */
+export const appContinuePath = (slug: string, search: string) =>
+  `/accounts/${encodeURIComponent(slug)}/continue?${search}`;
+
+/** Sign-in, then back to `continuePath`: the sign-in page carries the app's name and logo from it. */
+export const appSignInPath = (continuePath: string) =>
+  `/sign-in?${new URLSearchParams({ redirectTo: continuePath }).toString()}`;
+
+/**
+ * A registered app's request, which never shows the consent page: its
+ * continue page with the same signed query, or `invalid` when the app is
+ * turned off. Null for anything else (an assistant's request).
+ */
+const appRequestRoute = async (
+  signed: ConnectRequest,
+): Promise<ConnectRedirect | { state: "invalid" } | null | AppError> => {
+  const app = await registeredAppService.byClientId(signed.clientId);
+  if (isError(app) || !app) return app;
+  if (!app.enabled) return { state: "invalid" };
+  return { state: "redirect", to: appContinuePath(app.slug, signed.search) };
+};
+
+/**
+ * Where /connect sends someone signed out when the request is a registered
+ * app's: sign-in, then the app's continue page with the same signed query.
+ * Null for any other request (the web app's own sign-in, back to /connect),
+ * an unsigned or expired one, or a turned-off app's (refused once signed in).
+ */
+export const appSignInUrl = async (search: string, auth: () => Auth = getAuth) => {
+  const signed = await signedConnectRequest(search, auth);
+  if (!signed) return null;
+  const route = await appRequestRoute(signed);
+  if (isError(route)) return route;
+  if (route?.state !== "redirect") return null;
+  return appSignInPath(route.to);
+};
+
+/**
+ * The consent page for a signed-in member; `invalid` for a query the plugin
+ * didn't sign, an expired one, or a turned-off app's. A registered app's
+ * request goes to the app's continue page instead.
+ */
 export const loadConnectPage = async (
   authUser: AuthUser,
   search: string,
   auth: () => Auth = getAuth,
-): Promise<ConnectPage | AppError> => {
+): Promise<ConnectPage | ConnectRedirect | AppError> => {
   const signed = await signedConnectRequest(search, auth);
   if (!signed) return { state: "invalid" };
+  const route = await appRequestRoute(signed);
+  if (isError(route)) return route;
+  if (route) return route;
   const client = await connectorGrantService.client(signed.clientId);
   if (isError(client)) return client;
   const host = hostOf(signed.redirectUri);

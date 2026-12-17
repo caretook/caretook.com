@@ -3,6 +3,8 @@ import type { ValidatedToken } from "@caretook/data";
 
 import { getOAuthProviderApi, oauthProvider, verifyOAuthQueryParams } from "@better-auth/oauth-provider";
 import { createAuthEndpoint } from "better-auth/api";
+import { getDb, staffCan, userSchema } from "@caretook/data";
+import { eq } from "drizzle-orm";
 import {
   OAUTH_SCOPES,
   oauthAccessTokenSchema,
@@ -26,7 +28,12 @@ import {
 //   - The login step and the consent step are both /connect: it sends the
 //     member to /sign-in?redirectTo=… first, then shows our consent page
 //     (one group, the scope, the consent text).
-//   - No session-backed client admin: registration is the only way in.
+//   - Registered apps sign people in with OpenID Connect through the same
+//     plugin: confidential clients with the identity scopes only, an ID
+//     token signed HS256 with the client's secret, and userinfo.
+//   - No session-backed client admin over HTTP: registration is the only way
+//     in for assistants. Server side, staff who may manage registered apps
+//     create, update and rotate those apps' clients (registeredApps.ts).
 
 /** Our consent page, which is also where the plugin sends a signed-out member. */
 export const CONNECT_PAGE = "/connect";
@@ -35,8 +42,9 @@ export const CONNECT_PAGE = "/connect";
 export const mcpResourceUrl = (origin: string) => `${origin.replace(/\/$/, "")}/mcp`;
 
 // The plugin's endpoints we don't use (client and consent admin, OIDC's
-// userinfo and logout): 404 over HTTP. `clientPrivileges`
-// refuses the client admin ones anyway.
+// logout): 404 over HTTP. `clientPrivileges` refuses the client admin ones
+// anyway. Userinfo stays on for registered apps (it needs `openid`, which
+// only their clients hold).
 export const CONNECTOR_DISABLED_PATHS = [
   "/oauth2/create-client",
   "/oauth2/get-client",
@@ -51,7 +59,6 @@ export const CONNECTOR_DISABLED_PATHS = [
   "/oauth2/get-consents",
   "/oauth2/update-consent",
   "/oauth2/delete-consent",
-  "/oauth2/userinfo",
   "/oauth2/end-session",
   "/oauth2/end-session/confirm",
   "/admin/oauth2/create-client",
@@ -59,11 +66,80 @@ export const CONNECTOR_DISABLED_PATHS = [
   "/admin/oauth2/resources",
 ];
 
+/** The identity scopes a registered app's client holds (OpenID Connect). */
+export const APP_CLIENT_SCOPES = ["openid", "profile", "email"] as const;
+
+/**
+ * An open registration's body with the identity scopes dropped from its
+ * `scope` (none left: the connector scopes), or null when it names none: an
+ * assistant asking for every advertised scope still registers, with the
+ * connector scopes only. The plugin would refuse the whole registration.
+ */
+export const connectorRegistrationBody = (path: string, body: unknown) => {
+  if (path !== "/oauth2/register" || !body || typeof body !== "object") return null;
+  const scope = (body as Record<string, unknown>).scope;
+  if (typeof scope !== "string") return null;
+  const asked = scope.split(" ").filter(Boolean);
+  const kept = asked.filter((s) => !(APP_CLIENT_SCOPES as readonly string[]).includes(s));
+  if (kept.length === asked.length) return null;
+  return { ...body, scope: (kept.length ? kept : OAUTH_SCOPES).join(" ") };
+};
+
+type ClaimsInfo = {
+  user: {
+    name?: string | null;
+    email?: string | null;
+    emailVerified?: boolean | null;
+    image?: string | null;
+  };
+  scopes: readonly string[];
+};
+
+/**
+ * A registered app's claims about the person, the same in the ID token and
+ * at userinfo (both need `openid`, which only apps' clients hold): always
+ * `name`, `email` and `email_verified`, whichever identity scopes the app
+ * asked for, and `picture` only when the account has one. `sub` (the user
+ * id) is the plugin's.
+ */
+export const appIdentityClaims = ({ user }: ClaimsInfo) => ({
+  name: user.name ?? undefined,
+  email: user.email ?? undefined,
+  email_verified: user.emailVerified === true,
+  picture: user.image || undefined,
+});
+
+/** The one owner of every registered app's client, so any staff member who may manage apps manages each. */
+export const APP_CLIENT_REFERENCE = "registered-apps";
+
+/** The client actions staff may take, server side only (the paths stay off over HTTP). */
+const STAFF_CLIENT_ACTIONS: readonly string[] = ["create", "update", "rotate"];
+
+/** Whether `userId`'s account, read live, may manage registered apps. */
+const mayManageApps = async (userId: string) => {
+  const [row] = await getDb()
+    .select({ role: userSchema.role, disabledAt: userSchema.disabledAt })
+    .from(userSchema)
+    .where(eq(userSchema.id, userId))
+    .limit(1);
+  return Boolean(row && !row.disabledAt && staffCan([row.role], "apps.manage"));
+};
+
 /** The OAuth provider plugin, configured for connectors. `origin` is BETTER_AUTH_URL. */
 export const connectorOAuthProvider = (origin: string) => {
   const resource = mcpResourceUrl(origin);
   return oauthProvider({
-    scopes: [...OAUTH_SCOPES],
+    // The identity scopes are only for registered apps' clients, which staff
+    // make server side: assistants register with the connector scopes alone
+    // (identity scopes asked for are dropped first, in auth.ts's before
+    // hook, by `connectorRegistrationBody`). Discovery advertises them all,
+    // as the plugin's OpenID Connect metadata, with ID tokens signed HS256
+    // with the client's secret (opaque access tokens).
+    scopes: [...OAUTH_SCOPES, ...APP_CLIENT_SCOPES],
+    clientRegistrationDefaultScopes: [...OAUTH_SCOPES],
+    clientRegistrationAllowedScopes: [...OAUTH_SCOPES],
+    customIdTokenClaims: appIdentityClaims,
+    customUserInfoClaims: appIdentityClaims,
     loginPage: CONNECT_PAGE,
     consentPage: CONNECT_PAGE,
     grantTypes: ["authorization_code", "refresh_token"],
@@ -77,7 +153,9 @@ export const connectorOAuthProvider = (origin: string) => {
     disableJwtPlugin: true,
     resources: [{ identifier: resource, name: "Caretook" }],
     clientRegistrationDefaultResources: [resource],
-    clientPrivileges: () => false,
+    clientPrivileges: async ({ action, user }) =>
+      !!user && STAFF_CLIENT_ACTIONS.includes(action) && (await mayManageApps(user.id)),
+    clientReference: () => APP_CLIENT_REFERENCE,
     resourcePrivileges: () => false,
   });
 };

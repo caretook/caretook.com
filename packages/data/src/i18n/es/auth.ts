@@ -19,6 +19,25 @@ export default {
       code: "Código",
       resend: "Enviar un enlace y un código nuevos",
     },
+    appBrand: {
+      account: "Esta es una cuenta de Caretook. También sirve en Caretook.",
+    },
+    appContinue: {
+      title: "Continuar",
+      heading: "Continuar a {{app}}",
+      intro: "Antes de iniciar sesión, lee y acepta los términos de {{app}}.",
+      terms: "Términos de uso",
+      privacy: "Política de privacidad",
+      accept: "Acepto los términos de uso y la política de privacidad de {{app}}.",
+      continue: "Continuar",
+      continuing: "Continuando…",
+      notTicked: "Primero marca la casilla para aceptar.",
+      otherUser:
+        "Ahora iniciaste sesión con otra cuenta, así que no se aceptó nada. Revisa los términos e inténtalo de nuevo.",
+      invalidTitle: "Este inicio de sesión no puede continuar",
+      invalid:
+        "El enlace venció o la aplicación no está disponible. Vuelve a iniciar sesión desde la aplicación.",
+    },
     twoFactor: {
       ask: "Tu cuenta pide un segundo paso. Escribe el código de 6 dígitos de tu aplicación de autenticación.",
       askBackup:

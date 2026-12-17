@@ -701,6 +701,13 @@
       "when": 1797492329503,
       "tag": "0099_public_profile_publication",
       "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "7",
+      "when": 1797493763379,
+      "tag": "0100_registered_apps",
+      "breakpoints": true
     }
   ]
 }

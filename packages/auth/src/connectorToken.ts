@@ -1,7 +1,10 @@
 import type { ValidateToken } from "@caretook/data";
 import type { Auth } from "./auth";
 
-import { oauthProviderAuthServerMetadata } from "@better-auth/oauth-provider";
+import {
+  oauthProviderAuthServerMetadata,
+  oauthProviderOpenIdConfigMetadata,
+} from "@better-auth/oauth-provider";
 import { getAuth } from "./auth";
 
 /**
@@ -23,3 +26,7 @@ export const isSignedConnectQuery = async (query: string, auth: () => Auth = get
 /** RFC 8414's authorization-server metadata, for the root `/.well-known/` routes (the issuer is `/api/auth`). */
 export const connectorAuthServerMetadata = (request: Request, auth: () => Auth = getAuth) =>
   oauthProviderAuthServerMetadata(auth())(request);
+
+/** OpenID Connect's discovery document (the plugin's), for the root `/.well-known/openid-configuration` route. */
+export const connectorOpenIdConfiguration = (request: Request, auth: () => Auth = getAuth) =>
+  oauthProviderOpenIdConfigMetadata(auth())(request);

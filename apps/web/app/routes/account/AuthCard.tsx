@@ -32,14 +32,20 @@ function SiteHeader({ waitlist }: { waitlist: boolean }) {
   );
 }
 
+/** An app whose name and logo the card carries. */
+export type AuthCardApp = { slug: string; name: string; hasLogo: boolean };
+
 export function AuthCard({
   title,
+  app,
   children,
   pickLanguage = chooseLanguage,
   waitlist = false,
   framed = false,
 }: {
   title: string;
+  /** The app signing in: its logo and name above the form, and a line that this is a Caretook account. */
+  app?: AuthCardApp;
   children: ReactNode;
   /** Applies a chosen language (tests pass their own). */
   pickLanguage?: typeof chooseLanguage;
@@ -53,6 +59,7 @@ export function AuthCard({
 }) {
   const language = useLanguage();
   const t = useText(common);
+  const tAuth = useText(auth);
   const [failed, setFailed] = useState(false);
   const choose = async (next: Language) => {
     setFailed(false);
@@ -60,7 +67,20 @@ export function AuthCard({
   };
   const card = (
     <Card className="w-full max-w-sm">
+      {app && (
+        <div className="flex items-center gap-3" data-app-brand>
+          {app.hasLogo && (
+            <img
+              src={`/accounts/${encodeURIComponent(app.slug)}/logo`}
+              alt={app.name}
+              className="size-12 rounded object-contain"
+            />
+          )}
+          <p className="text-xl font-semibold">{app.name}</p>
+        </div>
+      )}
       <h1 className="text-2xl font-semibold">{title}</h1>
+      {app && <p className="text-sm opacity-80">{tAuth("appBrand.account")}</p>}
       {children}
       {!framed && <LanguagePicker className="mt-2" value={language} onChange={(next) => void choose(next)} />}
       {failed && <ErrorMessage>{t("language.failed")}</ErrorMessage>}

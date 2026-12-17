@@ -5,6 +5,7 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import * as schema from "../db/schema";
 import * as admin from "../db/schema/admin";
+import * as apps from "../db/schema/apps";
 import * as connectors from "../db/schema/connectors";
 import * as marketing from "../db/schema/marketing";
 import * as notifications from "../db/schema/notifications";
@@ -24,6 +25,7 @@ const root = path.resolve(here, "..");
 /** Folders whose messages no translated screen shows. */
 const ELSEWHERE = {
   "db/schema/admin": "staff screens stay English",
+  "db/schema/apps": "staff screens stay English",
   "db/schema/connectors": "the connector stays English",
   "db/schema/marketing": "the public site's forms",
   "db/schema/notifications": "staff screens stay English",
@@ -142,7 +144,7 @@ const messagesOf = (value: unknown, seen: Set<unknown>): string[] => {
 
 const seen = new Set<unknown>();
 /** The schemas of the folders in `ELSEWHERE`: their messages aren't a translated screen's. */
-const elsewhere = [admin, connectors, marketing, notifications].flatMap((module): unknown[] =>
+const elsewhere = [admin, apps, connectors, marketing, notifications].flatMap((module): unknown[] =>
   Object.values(module),
 );
 /** Whether a message as it runs is on the list, its numbers filled in. */
