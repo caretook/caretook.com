@@ -14,7 +14,8 @@ import {
   signInCookies,
   TEST_ORIGIN,
 } from "../connectors/testing";
-import { appContinuePath, loadAppContinue, submitAppContinue } from "./appContinue";
+import { appContinuePath } from "../connectors/connect";
+import { loadAppContinue, submitAppContinue } from "./appContinue";
 
 // The consent step of a registered app's sign-in, as its page drives it: the
 // app's current terms accepted goes straight on with a code; otherwise the

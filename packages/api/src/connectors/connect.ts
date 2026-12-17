@@ -216,6 +216,14 @@ export const connectMember = async (
 /** Where /connect sends a person instead of showing its page. */
 export type ConnectRedirect = { state: "redirect"; to: string };
 
+/** A registered app's continue page for `slug`, with the signed query (without "?"). */
+export const appContinuePath = (slug: string, search: string) =>
+  `/accounts/${encodeURIComponent(slug)}/continue?${search}`;
+
+/** Sign-in, then back to `continuePath`: the sign-in page carries the app's name and logo from it. */
+export const appSignInPath = (continuePath: string) =>
+  `/sign-in?${new URLSearchParams({ redirectTo: continuePath }).toString()}`;
+
 /**
  * A registered app's request, which never shows the consent page: its
  * continue page with the same signed query, or `invalid` when the app is
@@ -227,7 +235,7 @@ const appRequestRoute = async (
   const app = await registeredAppService.byClientId(signed.clientId);
   if (isError(app) || !app) return app;
   if (!app.enabled) return { state: "invalid" };
-  return { state: "redirect", to: `/accounts/${encodeURIComponent(app.slug)}/continue?${signed.search}` };
+  return { state: "redirect", to: appContinuePath(app.slug, signed.search) };
 };
 
 /**
@@ -242,7 +250,7 @@ export const appSignInUrl = async (search: string, auth: () => Auth = getAuth) =
   const route = await appRequestRoute(signed);
   if (isError(route)) return route;
   if (route?.state !== "redirect") return null;
-  return `/sign-in?${new URLSearchParams({ redirectTo: route.to }).toString()}`;
+  return appSignInPath(route.to);
 };
 
 /**

@@ -3,7 +3,7 @@ import type { Auth } from "@caretook/auth";
 
 import { APP_CLIENT_SCOPES, getAuth } from "@caretook/auth";
 import { isError, registeredAppService } from "@caretook/data";
-import { signedConnectRequest } from "../connectors/connect";
+import { appContinuePath, appSignInPath, signedConnectRequest } from "../connectors/connect";
 
 // /accounts/<slug>/continue's server side, framework-free so its integration
 // test drives the same code the page does. /connect sends a registered app's
@@ -38,10 +38,6 @@ export type AppContinuePage =
 export type AppContinueRefusal = "invalid" | "notTicked" | "otherUser";
 
 export type AppContinueOutcome = { redirect: string } | { error: AppContinueRefusal };
-
-/** The continue page's own address for `slug`, with the signed query. */
-export const appContinuePath = (slug: string, search: string) =>
-  `/accounts/${encodeURIComponent(slug)}/continue?${search}`;
 
 /**
  * The signed request and its app, when the plugin signed it, it's fresh, its
@@ -88,8 +84,7 @@ export const loadAppContinue = async (
   if (isError(request)) return request;
   if (!request) return { state: "invalid" };
   if (!authUser) {
-    const params = new URLSearchParams({ redirectTo: appContinuePath(slug, search) });
-    return { state: "redirect", to: `/sign-in?${params.toString()}` };
+    return { state: "redirect", to: appSignInPath(appContinuePath(slug, search)) };
   }
   const current = await registeredAppService.hasCurrentTerms(authUser.id, request.app.id);
   if (isError(current)) return current;
