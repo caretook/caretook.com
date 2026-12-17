@@ -10,7 +10,7 @@ import { clientFor, outcomes, patchOp, sqliteTime } from "./testing";
 // id the device gave it.
 
 type Ctx = Parameters<typeof medicationService.create>[0];
-type World = Awaited<ReturnType<typeof createWorld>>;
+type World = { u: { owner: { ctx: Ctx } } };
 type Schedule = Parameters<typeof medicationService.create>[1]["schedule"];
 
 const medicationOf = async (ctx: Ctx, groupId: string, name: string, schedule: Schedule) =>
