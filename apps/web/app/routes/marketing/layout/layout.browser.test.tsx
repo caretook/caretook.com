@@ -356,6 +356,9 @@ describe("the demo build's frame", () => {
       const { screen } = await openMarketing(path, { width });
       await expect.element(screen.getByRole("main").getByRole("textbox")).toBeVisible();
       expect(links(screen.getByRole("banner"))).toEqual([path]);
+      await expect
+        .element(screen.getByRole("banner").getByRole("link"))
+        .toHaveAccessibleName(`${BRAND.name} Demo`);
       expect(document.querySelector("header button")).toBeNull();
       expect(links(screen.getByRole("contentinfo"))).toEqual([...legal, MARKETING_LINKS.mainSite]);
       expect(scrollsSideways()).toBe(false);

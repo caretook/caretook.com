@@ -1,3 +1,4 @@
+import { DEMO_WORD, DemoRibbon } from "./DemoRibbon";
 import { BRAND } from "./name";
 
 /** The check's outline: a tapered brush stroke, on the mark's 64-unit grid (the todo tick's mark too, `TickBox`). */
@@ -61,7 +62,8 @@ const SIZES = {
  * heading's name is "Caretook Care, taken."). In `header` the tagline is
  * hidden from screen readers, so the link around it is named "Caretook". With `wordHiddenBelow`, the
  * words are screen-reader text below that breakpoint (the mark stays), so a
- * link around it keeps its name on narrow screens.
+ * link around it keeps its name on narrow screens. On the demo build the mark
+ * wears the `DemoRibbon` and the logo's text ends in "Demo".
  */
 export function FullLogo({
   size = "header",
@@ -72,9 +74,14 @@ export function FullLogo({
 }) {
   const s = SIZES[size];
   const hidden = wordHiddenBelow === "sm" ? "max-sm:sr-only" : "";
-  return (
+  const mark = <LogoMark className={`${s.mark} shrink-0`} />;
+  const logo = (
     <span className={`flex items-center ${s.gap}`} data-logo>
-      <LogoMark className={`${s.mark} shrink-0`} />
+      {import.meta.env.DEMO_BUILD ? (
+        <DemoRibbon words={wordHiddenBelow ?? "always"}>{mark}</DemoRibbon>
+      ) : (
+        mark
+      )}
       <span className={`flex flex-col ${hidden}`}>
         <span className={`${s.name} leading-none font-bold tracking-tight`} data-logo-part="name">
           {BRAND.name}
@@ -88,5 +95,13 @@ export function FullLogo({
         </span>
       </span>
     </span>
+  );
+  // `DEMO_BUILD` is a literal at build: no other build holds the ribbon or this wrapper.
+  return import.meta.env.DEMO_BUILD ? (
+    <span className="relative isolate block">
+      {logo} <span className="sr-only">{DEMO_WORD}</span>
+    </span>
+  ) : (
+    logo
   );
 }

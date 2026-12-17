@@ -1,3 +1,4 @@
+import { DemoRibbon } from "./DemoRibbon";
 import { LogoMark } from "./Logo";
 
 export type LoadingMarkProps = {
@@ -17,12 +18,14 @@ export type LoadingMarkProps = {
  * step change is announced and a percentage isn't. Plain classes on the theme
  * tokens, so it renders before any script runs; its container's CSS
  * (`[data-app-loading]`, `[data-page-loading]` in app.css) fades it in and
- * drops the spinner and the bar under reduced motion.
+ * drops the spinner and the bar under reduced motion. On the demo build the
+ * mark wears the `DemoRibbon`.
  */
 export function LoadingMark({ message, detail, progress }: LoadingMarkProps) {
+  const mark = <LogoMark className="size-16" />;
   return (
     <div className="flex flex-col items-center gap-4">
-      <LogoMark className="size-16" />
+      {import.meta.env.DEMO_BUILD ? <DemoRibbon>{mark}</DemoRibbon> : mark}
       <p className="text-muted flex items-center gap-2">
         <span className="loading loading-spinner loading-sm" aria-hidden="true" />
         <span role="status" aria-label={message}>

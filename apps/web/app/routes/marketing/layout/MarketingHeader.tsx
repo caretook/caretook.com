@@ -18,14 +18,14 @@ const FADE =
 
 const HEADER = `sticky top-0 z-30 ${HEADER_SURFACE}`;
 
-/** The wordmark, linking home. */
+/** The wordmark, linking home; on the demo build named by the logo's own text, which says it's the demo. */
 function HomeLink() {
   const language = useSiteLanguage();
   return (
     <Link
       to={pagePath("home", language)}
       className="mr-auto rounded-field"
-      aria-label={FRAME_WORDS[language].header.homeLabel}
+      aria-label={import.meta.env.DEMO_BUILD ? undefined : FRAME_WORDS[language].header.homeLabel}
     >
       <FullLogo />
     </Link>

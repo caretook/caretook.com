@@ -1,5 +1,6 @@
 {
   "forbidden": ["@tiptap/", "yjs", "y-", "prosemirror-", "@powersync/", "rrule", "@internationalized/date", "apps/web/app/lib/i18n/RichText.tsx",
+    "apps/web/app/components/brand/DemoRibbon.tsx",
     "apps/web/app/lib/care-periods/currentPeriod.sync.ts", "apps/web/app/lib/care-periods/carePeriods.sync.ts",
     "apps/web/app/lib/care-periods/periodDisplay.ts", "apps/web/app/lib/providers/providers.sync.ts",
     "apps/web/app/lib/timeline/timeline.sync.ts", "apps/web/app/lib/sync/schema.ts"],
