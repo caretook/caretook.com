@@ -38,7 +38,8 @@ export const SITE_LOOK = [
   "[--line:color-mix(in_oklab,var(--color-base-content)_11%,transparent)]",
   "[&_.btn]:rounded-2xl [&_.btn]:shadow-none [&_main_.btn]:min-h-12",
   "motion-safe:[&_.btn]:transition-transform motion-safe:[&_.btn]:duration-180 motion-safe:[&_.btn:hover]:-translate-y-0.5",
-  "[&_form_:is(input,select,textarea)]:rounded-xl",
+  // Not tick boxes: rounded this far they're circles, which read as radio buttons.
+  "[&_form_:is(input:not([type=checkbox],[type=radio]),select,textarea)]:rounded-xl",
 ].join(" ");
 
 /**

@@ -361,6 +361,16 @@ describe("the demo build's frame", () => {
       expect(scrollsSideways()).toBe(false);
     },
   );
+
+  test("the frame's field corner stays off tick boxes: one is a square, not a circle", async () => {
+    vi.stubEnv("DEMO_BUILD", "true");
+    const { screen } = await openMarketing("/");
+    await expect.element(screen.getByRole("checkbox")).toBeVisible();
+    const corner = (el: Element) => parseFloat(getComputedStyle(el).borderTopLeftRadius);
+    const box = screen.getByRole("checkbox").element();
+    expect(corner(box)).toBeLessThan(box.getBoundingClientRect().width / 2);
+    expect(corner(screen.getByRole("main").getByRole("textbox").element())).toBeGreaterThan(corner(box));
+  });
 });
 
 describe("the refreshed look", () => {
