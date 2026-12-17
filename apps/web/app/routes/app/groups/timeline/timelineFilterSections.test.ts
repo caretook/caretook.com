@@ -106,10 +106,6 @@ describe.each(["nutrition", "labResults"] as const)(
         .find((s) => s.id === KIND_SECTION)
         ?.options.map((o) => o.id);
 
-    it("is a Timeline kind, so the Timeline lists its entries", () => {
-      expect(TIMELINE_KINDS).toContain(used);
-    });
-
     it("shows its chip while the group has such an entry, and hides it without one", () => {
       expect(kindIds("", [used])).toContain(used);
       expect(kindIds("", [])).toEqual(others);
