@@ -45,15 +45,6 @@ export const homeContentEs = {
         },
       },
       {
-        id: "medications",
-        label: "Medicamentos",
-        body: ["Consulta las dosis pendientes y marca cada una como dada, omitida o rechazada."],
-        image: {
-          name: "medications",
-          alt: "El horario de medicamentos de hoy de Grandma Edie: la ronda de la mañana ya dada, con quién la dio, la de la noche a continuación con un botón de Todo dado, unas gotas para los ojos a la hora de dormir y acetaminofén según necesidad.",
-        },
-      },
-      {
         id: "planner",
         label: "Planificador",
         body: ["Organiza citas y tareas en un solo lugar y mira quién se encarga de cada una."],
@@ -69,6 +60,26 @@ export const homeContentEs = {
         image: {
           name: "quick-entry",
           alt: "Jot con una línea escrita sobre caminar hasta el buzón con el andador y una presión arterial de 128/76, lista para guardarse como una nota.",
+        },
+      },
+      {
+        id: "medications",
+        label: "Medicamentos",
+        body: ["Consulta las dosis pendientes y marca cada una como dada, omitida o rechazada."],
+        image: {
+          name: "medications",
+          alt: "El horario de medicamentos de hoy de Grandma Edie: la ronda de la mañana ya dada, con quién la dio, la de la noche a continuación con un botón de Todo dado, unas gotas para los ojos a la hora de dormir y acetaminofén según necesidad.",
+        },
+      },
+      {
+        id: "providers",
+        label: "Profesionales",
+        body: [
+          "Quien esté ayudando puede encontrar el teléfono del médico o la farmacia, sin preguntar en el chat familiar.",
+        ],
+        image: {
+          name: "providers",
+          alt: "El directorio de profesionales de salud de Grandma Edie: su farmacia, médicos, consultorio de medicina familiar, auxiliar de salud en casa y hospital, cada uno con un botón para llamar.",
         },
       },
     ],

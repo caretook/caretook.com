@@ -34,6 +34,7 @@ export const homeContent = {
     id: "see-it",
     heading: "A look inside Caretook",
     all: "Explore all features",
+    // The phone's bottom bar: its items, in its order (content.test.ts holds them to it).
     views: [
       {
         id: "timeline",
@@ -42,15 +43,6 @@ export const homeContent = {
         image: {
           name: "timeline-rows",
           alt: "Grandma Edie's timeline: a line for today with one overdue todo, her latest blood pressure and the next event, then today's entries.",
-        },
-      },
-      {
-        id: "medications",
-        label: "Medications",
-        body: ["See what’s due and mark each dose as given, skipped or refused."],
-        image: {
-          name: "medications",
-          alt: "Grandma Edie's medication schedule for today: the Morning round done, with who gave it, the Evening round next with a Given all button, an eye drop at bedtime, and acetaminophen as needed.",
         },
       },
       {
@@ -71,6 +63,26 @@ export const homeContent = {
         image: {
           name: "quick-entry",
           alt: "Jot with one typed line, read as two entries to save: a note about walking to the mailbox with the walker and a blood pressure reading of 128/76.",
+        },
+      },
+      {
+        id: "medications",
+        label: "Medications",
+        body: ["See what’s due and mark each dose as given, skipped or refused."],
+        image: {
+          name: "medications",
+          alt: "Grandma Edie's medication schedule for today: the Morning round done, with who gave it, the Evening round next with a Given all button, an eye drop at bedtime, and acetaminophen as needed.",
+        },
+      },
+      {
+        id: "providers",
+        label: "Providers",
+        body: [
+          "Anyone helping can find the number for the doctor or pharmacy, without asking the family chat.",
+        ],
+        image: {
+          name: "providers",
+          alt: "Grandma Edie's provider directory: her pharmacy, doctors, family medicine practice, home health aide and hospital, each with a call button.",
         },
       },
     ],
