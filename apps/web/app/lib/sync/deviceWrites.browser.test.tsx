@@ -1,7 +1,7 @@
 import { SYNC_WRITE_LIMIT } from "@caretook/data/domain";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { renderWithDevice } from "../../../test/device";
-import { fx, series, TEST_GROUP } from "../../../test/fixtures";
+import { openDevice } from "../../../test/device";
+import { fx, series } from "../../../test/fixtures";
 import { fixClock } from "../../../test/found";
 import { laTime, NOW } from "../../routes/app/groups/planner/plannerWorld";
 import { applySeriesEdit } from "../appointments/series.sync";
@@ -53,9 +53,7 @@ const NOV_19 = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2fd301";
 const SPLIT_OPS = 2 + 3 + 87 * (1 + 1 + 3);
 
 const device = () =>
-  renderWithDevice({
-    element: <p>Device</p>,
-    url: `/app/groups/${TEST_GROUP.id}/planner`,
+  openDevice({
     fixtures: [PROVIDERS, INFUSION, VISITS],
   });
 type Db = Awaited<ReturnType<typeof device>>["db"];

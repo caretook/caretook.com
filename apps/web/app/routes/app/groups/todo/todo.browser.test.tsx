@@ -186,14 +186,8 @@ describe("focus, when someone else deletes it", () => {
   const deleteIt = (device: Awaited<ReturnType<typeof open>>) =>
     device.sync({ ...REPEATING, row: { ...REPEATING.row, deleted_at: at() } });
 
+  // Its menu and its notes lose focus the same way as an entry's: entry.browser.test.tsx.
   const TAKEN: [string, () => Promise<unknown>][] = [
-    [
-      "its ⋯ menu open",
-      async () => {
-        await userEvent.click(menu());
-        await waitUntil(() => document.activeElement?.closest('[role="menu"]'), "focus in the menu");
-      },
-    ],
     [
       "its Delete dialog open",
       async () => {
@@ -202,7 +196,6 @@ describe("focus, when someone else deletes it", () => {
         await waitUntil(() => document.activeElement?.closest("dialog[open]"), "focus in the dialog");
       },
     ],
-    ["its notes focused", async () => (await found(() => EDITOR().query() as HTMLElement | null)).focus()],
   ];
   test.each(TAKEN)("%s: focus goes to the notice's link", async (_, take) => {
     const device = await openIt();

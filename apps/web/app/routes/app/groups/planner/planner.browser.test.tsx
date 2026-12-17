@@ -324,22 +324,19 @@ describe("adding", () => {
     await expect.poll(() => device.location()).toBe(`${base}?kind=event&when=pick`);
   });
 
-  for (const [name, tabName, url] of [
-    ["Upcoming", "Upcoming", () => PLANNER_URL],
-    ["Todos", "Todos", () => TODOS_URL],
-  ] as const)
-    test(`on ${name}: Todo opens the add sheet, and Cancel comes back to ${name}`, async () => {
-      const device = await openPlanner({ role: "caretaker", url: url() });
-      await userEvent.click(addButton());
-      await userEvent.click(page.getByRole("menuitem", { name: "Todo" }));
-      const dialog = page.getByRole("dialog", { name: "Add a todo" });
-      await expect.element(dialog).toBeInTheDocument();
-      expect(device.location()).toBe(`${TODOS_URL}/new`);
-      await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
-      await expect.poll(() => device.location()).toBe(url());
-      await expect.poll(() => tab(tabName).getAttribute("aria-current")).toBe("page");
-      expect(document.querySelector('[role="dialog"]')).toBeNull();
-    });
+  // From Upcoming: plannerAddTodo.browser.test.tsx.
+  test("on Todos: Todo opens the add sheet, and Cancel comes back to Todos", async () => {
+    const device = await openPlanner({ role: "caretaker", url: TODOS_URL });
+    await userEvent.click(addButton());
+    await userEvent.click(page.getByRole("menuitem", { name: "Todo" }));
+    const dialog = page.getByRole("dialog", { name: "Add a todo" });
+    await expect.element(dialog).toBeInTheDocument();
+    expect(device.location()).toBe(`${TODOS_URL}/new`);
+    await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+    await expect.poll(() => device.location()).toBe(TODOS_URL);
+    await expect.poll(() => tab("Todos").getAttribute("aria-current")).toBe("page");
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
 
   test("a viewer sees the Planner with the same header and no Add menu, on every tab", async () => {
     const device = await openPlanner({ role: "viewer" });

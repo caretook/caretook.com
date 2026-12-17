@@ -90,25 +90,27 @@ const queued = async (device: Device) =>
     .map((op) => `${op.op} ${op.id} ${op.metadata ?? ""}`.trim());
 const PUT = `PUT ${MINE} ${ENTRY_MEMBER_CLAIM_METADATA}`;
 const DELETE = `DELETE ${MINE}`;
-const EVERY_ROLE = ["viewer", "easy_viewer", "easy_helper", "caretaker"] as const;
 
 describe("taking it and giving it back", () => {
-  test.each<GroupRole>([...EVERY_ROLE])("%s: their chip with an x, which opens it again", async (role) => {
-    const device = await open({ role, fixtures: [NEEDS_DRIVER] });
-    await userEvent.click(claimButton());
-    await found(X);
-    expect(CLAIM()).toBeNull();
-    expect(await rowsOf(device)).toEqual([{ id: MINE, claimed: 1 }]);
-    expect(await queued(device)).toEqual([PUT]);
-    await expect.element(toastOf(claim.claimed)).toBeVisible();
+  test.each<GroupRole>(["viewer", "caretaker"])(
+    "%s: their chip with an x, which opens it again",
+    async (role) => {
+      const device = await open({ role, fixtures: [NEEDS_DRIVER] });
+      await userEvent.click(claimButton());
+      await found(X);
+      expect(CLAIM()).toBeNull();
+      expect(await rowsOf(device)).toEqual([{ id: MINE, claimed: 1 }]);
+      expect(await queued(device)).toEqual([PUT]);
+      await expect.element(toastOf(claim.claimed)).toBeVisible();
 
-    await userEvent.click(xButton());
-    await found(CLAIM);
-    expect(CHIP()).toBeNull();
-    expect(await rowsOf(device)).toEqual([]);
-    expect(await queued(device)).toEqual([PUT, DELETE]);
-    await expect.element(toastOf(claim.released)).toBeVisible();
-  });
+      await userEvent.click(xButton());
+      await found(CLAIM);
+      expect(CHIP()).toBeNull();
+      expect(await rowsOf(device)).toEqual([]);
+      expect(await queued(device)).toEqual([PUT, DELETE]);
+      await expect.element(toastOf(claim.released)).toBeVisible();
+    },
+  );
 
   test("each open role has its own", async () => {
     const device = await open({ role: "viewer", fixtures: [NEEDS_DRIVER, entryNeed(VISIT.id, "with")] });

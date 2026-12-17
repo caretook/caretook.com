@@ -6,6 +6,8 @@ import { page, userEvent } from "vitest/browser";
 import { apiCalls } from "../../../../../test/api";
 import { TEST_GROUP, TEST_TIME_ZONE, todo } from "../../../../../test/fixtures";
 import { fixClock, found } from "../../../../../test/found";
+import { shortHold } from "../../../../../test/holdTimers";
+import { TICK_HOLD_MS } from "~/lib/core/useHold";
 import { CARDIOLOGY, menuItem, NOW, openPlanner, rowActions } from "./plannerWorld";
 
 // The Planner's cards render again only for their own entry: ticking a todo
@@ -48,6 +50,7 @@ afterEach(() => vi.useRealTimers());
 
 describe("Planner cards", () => {
   test("ticking a todo, and a sheet opening and closing, render no card again", async () => {
+    shortHold(TICK_HOLD_MS);
     const device = await openPlanner({ extra: [ERRAND], api, frame: true });
     await found(() => document.querySelector(`[data-upcoming-item="${CARDIOLOGY.id}"]`));
     await found(() => document.querySelector(`[data-planner-todo="${ERRAND.id}"]`));

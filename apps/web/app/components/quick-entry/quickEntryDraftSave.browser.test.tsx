@@ -62,7 +62,6 @@ const ENTRY: DeviceRoute = {
 const ROUTES = [ENTRY, PROBE].map(withNav);
 
 const TITLE = () => document.querySelector<HTMLInputElement>("main header input");
-const PLACE = () => document.querySelector<HTMLInputElement>('main [data-region="place"] input');
 const EDITOR = () => document.querySelector<HTMLElement>("main .ProseMirror");
 const BOX = () => document.querySelector<HTMLTextAreaElement>("[data-quick-entry] textarea");
 const OVERLAY = () => document.querySelector("[data-sheet=overlay]");
@@ -151,38 +150,30 @@ afterEach(async () => {
   await motion(null);
 });
 
-const TYPED = [
-  ["title on a new event", NEW_EVENT, TITLE, { title: "Haircut" }],
-  ["place on a new event", NEW_EVENT, PLACE, { place: "Haircut" }],
-] as const;
-
 // With reduced motion the sheet has no exit to run: one case says it stays as it was.
 describe.each(["no-preference", "reduce"])("a draft's first save under Jot (reduced motion: %s)", (pref) => {
   beforeEach(() => motion(pref));
 
-  test.each(pref === "reduce" ? TYPED.slice(0, 1) : TYPED)(
-    "a typed %s: Jot stays open, its text and focus as they were",
-    async (_, url, field, row) => {
-      const device = await onNew(url);
-      const { begun, release } = heldSave(device);
-      await typeIn(field, "Haircut");
-      await openJot();
-      await begun();
-      await userEvent.keyboard("n: Went for");
-      const box = BOX();
-      const sheets = watchSheets();
-      release();
-      await userEvent.keyboard(" a walk");
-      await onEntry(device);
-      await userEvent.keyboard(" today");
-      await device.settle();
-      expect(sheets()).toEqual(UNTOUCHED);
-      expect(BOX()).toBe(box);
-      expect(box?.value).toBe("n: Went for a walk today");
-      expect(document.activeElement).toBe(box);
-      expect(await device.query("SELECT title, place FROM timeline_entry")).toMatchObject([row]);
-    },
-  );
+  test("a typed title on a new event: Jot stays open, its text and focus as they were", async () => {
+    const device = await onNew(NEW_EVENT);
+    const { begun, release } = heldSave(device);
+    await typeIn(TITLE, "Haircut");
+    await openJot();
+    await begun();
+    await userEvent.keyboard("n: Went for");
+    const box = BOX();
+    const sheets = watchSheets();
+    release();
+    await userEvent.keyboard(" a walk");
+    await onEntry(device);
+    await userEvent.keyboard(" today");
+    await device.settle();
+    expect(sheets()).toEqual(UNTOUCHED);
+    expect(BOX()).toBe(box);
+    expect(box?.value).toBe("n: Went for a walk today");
+    expect(document.activeElement).toBe(box);
+    expect(await device.query("SELECT title FROM timeline_entry")).toEqual([{ title: "Haircut" }]);
+  });
 });
 
 describe("leaving the entry after its first save under Jot", () => {

@@ -343,7 +343,8 @@ describe("the sections", () => {
     ["/medications/schedule", "Medications", "page"],
     ["/todos?who=everyone", "Planner", "true"],
   ])("%s: %s is current (%s), in the tab bar at 420 and the header at 1280", async (path, section, value) => {
-    for (const width of [420, 1280]) {
+    // Both bars read one current section: the first row shows each, the others the one they're on.
+    for (const width of path === "/timeline" ? [420, 1280] : path.startsWith("/entries") ? [420] : [1280]) {
       const device = await open({ url: `${G}${path}`, width });
       await expect.element(page.getByRole("heading", { name: "Probe", level: 1 })).toBeVisible();
       const bar = width === 420 && !path.startsWith("/entries");

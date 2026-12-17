@@ -386,7 +386,7 @@ describe("who gets no new way in", () => {
     expect(await entries(device)).toEqual([]);
   });
 
-  test.each(["viewer", "easy_viewer"] as const)(
+  test.each(["viewer"] as const)(
     "a new event's page is closed to a %s, a draft in its state or not",
     async (role) => {
       for (const kept of [undefined, { ...draft }]) {

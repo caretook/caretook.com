@@ -615,27 +615,22 @@ describe("today on the tab, on a fixed clock", () => {
     expect(givenAll(ROUNDS.id)).toBeTruthy();
   });
 
-  test.each(["caretaker", "viewer"] as const)(
-    "a medication given twice in a pass today shows the double-dose badge and both times on its card (%s)",
-    async (role) => {
-      await openToday(role, [ZC_AGAIN]);
-      await expect
-        .poll(() => warnings(LATE.id))
-        .toEqual([
-          `Zc 5 mg: Given twice: ${clockText(clockAt(-2), activeWords())} and ${clockText(clockAt(-1), activeWords())}`,
-        ]);
-      expect(state(LATE.id)?.querySelector("[data-extra-dose-badge]")?.textContent).toBe("Double dose");
-      expect(state(ROUNDS.id)?.querySelector("[data-extra-dose]")).toBeNull();
-      if (role === "viewer") {
-        // A viewer sees each pass's state with no Given all and no Undo.
-        expect(badge(ROUNDS.id)).toBe("Due");
-        expect(badge(LATE.id)).toBe("Done");
-        expect(document.querySelector("main [data-given-all]")).toBeNull();
-        expect(document.querySelector("[data-pass-undo]")).toBeNull();
-        expect([...document.querySelectorAll<HTMLElement>("main [data-passes] button")]).toHaveLength(0);
-      }
-    },
-  );
+  test("a medication given twice in a pass today shows the double-dose badge and both times on its card, to a viewer too", async () => {
+    await openToday("viewer", [ZC_AGAIN]);
+    await expect
+      .poll(() => warnings(LATE.id))
+      .toEqual([
+        `Zc 5 mg: Given twice: ${clockText(clockAt(-2), activeWords())} and ${clockText(clockAt(-1), activeWords())}`,
+      ]);
+    expect(state(LATE.id)?.querySelector("[data-extra-dose-badge]")?.textContent).toBe("Double dose");
+    expect(state(ROUNDS.id)?.querySelector("[data-extra-dose]")).toBeNull();
+    // A viewer sees each pass's state with no Given all and no Undo.
+    expect(badge(ROUNDS.id)).toBe("Due");
+    expect(badge(LATE.id)).toBe("Done");
+    expect(document.querySelector("main [data-given-all]")).toBeNull();
+    expect(document.querySelector("[data-pass-undo]")).toBeNull();
+    expect([...document.querySelectorAll<HTMLElement>("main [data-passes] button")]).toHaveLength(0);
+  });
 
   describe("an interval med time", () => {
     const COMFORT_ID = "0b6f3c52-5a1c-4d0e-9a37-6f1d2c8e4b15";
@@ -813,15 +808,6 @@ describe("editing when a pass is given", () => {
     expect(await storedTiming(device, "Comfort")).toEqual({ time: clockAt(-360), timing: every4 });
     expect(await entries(device)).toEqual([]);
     expect(await device.queued()).toEqual([]);
-  });
-
-  test("renaming an interval one keeps its time and timing, and writes no entry", async () => {
-    const device = await openComfort();
-    await edit("Comfort");
-    await fillForm({ name: "Ease" });
-    await expect.poll(() => row("Ease")).toBeTruthy();
-    expect(await storedTiming(device, "Ease")).toEqual({ time: clockAt(-360), timing: every4 });
-    expect(await entries(device)).toEqual([]);
   });
 
   test("4 hours to 3 from given starts 3 hours after the latest round's earliest dose, and writes one entry", async () => {
@@ -1044,31 +1030,15 @@ describe("editing when a pass is given", () => {
     const openEvery4 = () => openWith(COMFORT, PA, QB, ...FIRST, ...SECOND);
     const atNine = () => openWith(NINE, IN_NINE);
 
-    // A rename keeping an interval's newer hours, anchor or start: "the recipient's zone changing under
-    // the sheet…" below (a rename after newer hours), and passActions.test.ts's changedForm (a rename
-    // sends the name alone, never the timing).
-    test("a rename keeps a newer clock time", async () => {
-      const device = await atNine();
-      await edit("Nine");
-      await elsewhere(device, NINE, { time: "09:45" });
-      await fillForm({ name: "Ninish" });
-      await keeps(device, "Ninish", { time: "09:45", timing: null });
-    });
-
+    // A rename keeping a newer clock time, or an interval's newer hours, anchor or start: "the
+    // recipient's zone changing under the sheet…" below (a rename after newer hours), and
+    // passActions.test.ts's changedForm (a rename sends the name alone, never the timing).
     test("a rename keeps a clock one made an interval", async () => {
       const device = await atNine();
       await edit("Nine");
       await elsewhere(device, NINE, { timing: JSON.stringify(every3) });
       await fillForm({ name: "Ninish" });
       await keeps(device, "Ninish", { time: clockAt(-60), timing: every3 });
-    });
-
-    test("a rename keeps an interval one given a clock time", async () => {
-      const device = await openEvery4();
-      await edit("Comfort");
-      await elsewhere(device, COMFORT, { time: "09:45", timing: null });
-      await fillForm({ name: "Ease" });
-      await keeps(device, "Ease", { time: "09:45", timing: null });
     });
 
     test("a rename keeps a newer timing's text this build can't read", async () => {

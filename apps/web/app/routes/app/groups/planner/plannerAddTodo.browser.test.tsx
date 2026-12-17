@@ -43,18 +43,15 @@ describe("Add > Todo from the Planner", () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
-  for (const [name, url] of [
-    ["Upcoming", PLANNER_URL],
-    ["Past", PAST_URL],
+  for (const [name, url, way] of [
+    ["Upcoming", PLANNER_URL, "Cancel"],
+    ["Past", PAST_URL, "Escape"],
   ] as const) {
-    test(`from ${name}, Cancel and Escape go back to ${name}`, async () => {
+    test(`from ${name}, ${way} goes back to ${name}`, async () => {
       const device = await openPlanner({ role: "caretaker", url });
       await openAddTodo();
-      await userEvent.click(sheet().getByRole("button", { name: "Cancel" }));
-      await expect.poll(() => device.location()).toBe(url);
-      await expect.poll(() => tabCurrent(name)).toBe("page");
-      await openAddTodo();
-      await userEvent.keyboard("{Escape}");
+      if (way === "Cancel") await userEvent.click(sheet().getByRole("button", { name: "Cancel" }));
+      else await userEvent.keyboard("{Escape}");
       await expect.poll(() => device.location()).toBe(url);
       await expect.poll(() => tabCurrent(name)).toBe("page");
       expect(document.querySelector('[role="dialog"]')).toBeNull();

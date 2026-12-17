@@ -3,7 +3,7 @@ import type { EntryMemberRow } from "./entryMembers.sync";
 import { customRole } from "@caretook/data/domain";
 import { entryMemberId } from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
-import { renderWithDevice } from "../../../test/device";
+import { openDevice, renderWithDevice } from "../../../test/device";
 import { entryMember, fx, hoursAgo, newId, TEST_GROUP, TEST_USER } from "../../../test/fixtures";
 import {
   entryMembersQuery,
@@ -22,7 +22,7 @@ import { peopleOf } from "@caretook/data/domain";
 // refuse, and what the reads leave out. Every name is made up.
 
 const open = async (fixtures: Parameters<typeof renderWithDevice>[0]["fixtures"]) => {
-  const { db } = await renderWithDevice({ element: <p>Device</p>, fixtures });
+  const { db } = await openDevice({ fixtures });
   const people = (id: string) => readRows<EntryMemberRow>(db, entryMembersQuery(id));
   const queued = async () =>
     ((await db.powersync.getCrudBatch(100))?.crud ?? [])
@@ -90,7 +90,7 @@ describe("linkMember", () => {
   test("viewers and the easy roles can't link or unlink", async () => {
     for (const role of ["viewer", "easy_helper", "easy_viewer"] as const) {
       const judy = entryMember(event.id, "driver", { name: "Judy Lark" });
-      const { db } = await renderWithDevice({ element: <p>Device</p>, role, fixtures: [event, judy] });
+      const { db } = await openDevice({ role, fixtures: [event, judy] });
       expect(await linkMember(db, event.id, "going", { userId: TEST_USER.id })).toMatchObject({ ok: false });
       expect(await unlinkMember(db, [judy.id])).toMatchObject({ ok: false });
       expect(await readRows(db, entryMembersQuery(event.id))).toHaveLength(1);
