@@ -42,7 +42,8 @@ export const CONNECT_PAGE = "/connect";
 export const mcpResourceUrl = (origin: string) => `${origin.replace(/\/$/, "")}/mcp`;
 
 // The plugin's endpoints we don't use (client and consent admin, OIDC's
-// logout): 404 over HTTP. `clientPrivileges` refuses the client admin ones
+// logout): 404 over HTTP, and discovery leaves the logout endpoint out
+// (`servedDiscovery`). `clientPrivileges` refuses the client admin ones
 // anyway. Userinfo stays on for registered apps (it needs `openid`, which
 // only their clients hold).
 export const CONNECTOR_DISABLED_PATHS = [
@@ -65,6 +66,22 @@ export const CONNECTOR_DISABLED_PATHS = [
   "/admin/oauth2/update-client",
   "/admin/oauth2/resources",
 ];
+
+/** The plugin's discovery documents, under the issuer (`/api/auth`) or at the root. */
+const DISCOVERY_PATH = /\/\.well-known\/(openid-configuration|oauth-authorization-server)(\/|$)/;
+
+/**
+ * A discovery document as served: the plugin's, without `end_session_endpoint`
+ * (OIDC's logout is off, so it would 404). The plugin has no option to drop it.
+ */
+export const servedDiscovery = async (response: Response) => {
+  if (response.status !== 200 || !response.body) return response;
+  const document = (await response.json()) as Record<string, unknown>;
+  delete document.end_session_endpoint;
+  const headers = new Headers(response.headers);
+  headers.delete("content-length");
+  return new Response(JSON.stringify(document), { status: response.status, headers });
+};
 
 /** The identity scopes a registered app's client holds (OpenID Connect). */
 export const APP_CLIENT_SCOPES = ["openid", "profile", "email"] as const;
@@ -128,14 +145,17 @@ const mayManageApps = async (userId: string) => {
 /** The OAuth provider plugin, configured for connectors. `origin` is BETTER_AUTH_URL. */
 export const connectorOAuthProvider = (origin: string) => {
   const resource = mcpResourceUrl(origin);
-  return oauthProvider({
+  const plugin = oauthProvider({
     // The identity scopes are only for registered apps' clients, which staff
     // make server side: assistants register with the connector scopes alone
     // (identity scopes asked for are dropped first, in auth.ts's before
-    // hook, by `connectorRegistrationBody`). Discovery advertises them all,
-    // as the plugin's OpenID Connect metadata, with ID tokens signed HS256
-    // with the client's secret (opaque access tokens).
+    // hook, by `connectorRegistrationBody`). Discovery is the plugin's OpenID
+    // Connect metadata (ID tokens signed HS256 with the client's secret,
+    // opaque access tokens), and advertises only the connector scopes: an
+    // assistant may copy them into its authorize, and would get
+    // `invalid_scope` for an identity one. Apps are told their scopes.
     scopes: [...OAUTH_SCOPES, ...APP_CLIENT_SCOPES],
+    advertisedMetadata: { scopes_supported: [...OAUTH_SCOPES] },
     clientRegistrationDefaultScopes: [...OAUTH_SCOPES],
     clientRegistrationAllowedScopes: [...OAUTH_SCOPES],
     customIdTokenClaims: appIdentityClaims,
@@ -158,6 +178,18 @@ export const connectorOAuthProvider = (origin: string) => {
     clientReference: () => APP_CLIENT_REFERENCE,
     resourcePrivileges: () => false,
   });
+  // The plugin answers its discovery paths under the issuer itself, before
+  // any endpoint or response hook runs: its answer is trimmed here.
+  const onRequest = plugin.onRequest;
+  return {
+    ...plugin,
+    onRequest: async (request: Request, ctx: Parameters<typeof onRequest>[1]) => {
+      const result = await onRequest(request, ctx);
+      return result && "response" in result && DISCOVERY_PATH.test(new URL(request.url).pathname)
+        ? { response: await servedDiscovery(result.response) }
+        : result;
+    },
+  };
 };
 
 const bodyString = (body: unknown, key: string) => {
