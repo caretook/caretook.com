@@ -17,14 +17,20 @@ import { APP_CLIENT_SCOPES } from "./connectors";
 // PKCE, the identity scopes only, consent not skipped (the consent step is
 // where the app's terms are asked), redirect addresses https only.
 
-const refused = (): AppError => newError({ code: "registeredAppService:clientRefused" });
+/** The plugin refused (`cause`: its APIError, whose status and message the logs keep). */
+const refused = (cause?: unknown): AppError =>
+  newError({
+    code: "registeredAppService:clientRefused",
+    ...(cause === undefined ? {} : { cause }),
+    ...(isAPIError(cause) ? { meta: { status: cause.status, message: cause.message } } : {}),
+  });
 
-/** The plugin's refusal (an APIError) as our error; anything else is thrown on. */
+/** The plugin's refusal (an APIError) as our error, carrying it as the cause; anything else is thrown on. */
 const viaPlugin = async <T>(call: () => Promise<T>): Promise<T | AppError> => {
   try {
     return await call();
   } catch (error) {
-    if (isAPIError(error)) return refused();
+    if (isAPIError(error)) return refused(error);
     throw error;
   }
 };
