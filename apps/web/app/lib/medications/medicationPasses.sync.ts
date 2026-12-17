@@ -12,7 +12,9 @@ import type { LocalQuery } from "../timeline/timeline.sync";
 
 import {
   canAddPass,
+  intervalPassMixIssue,
   isIntervalTiming,
+  isPassSlot,
   medicationPassContentZSchema,
   medicationsInPass,
   medicationUpdateZSchema,
@@ -35,7 +37,7 @@ import { keptSchedulesMetadata, timeInZone } from "@caretook/data/domain";
 import { eq, sql } from "drizzle-orm";
 import { useMemo } from "react";
 import { useLiveQuery } from "../sync/index";
-import { recipientQuery, toMedications } from "./medications.sync";
+import { recipientQuery, toMedications, updateMedication } from "./medications.sync";
 import { toPassTiming } from "./passTiming";
 import { medicationPasses, medications, timelineEntries } from "../sync/schema";
 import { refuse, invalid } from "../core/api";
@@ -282,6 +284,73 @@ export const updatePass = async (
       });
   });
   return { ok: true, id };
+};
+
+/**
+ * A schedule with a slot in the pass added (last, with no amount of its own):
+ * a scheduled one only; anything else, or one already in it, unchanged.
+ */
+export const withPassSlot = (schedule: MedicationSchedule, passId: string): MedicationSchedule =>
+  schedule.type === "scheduled" && !scheduleHasPass(schedule, passId)
+    ? { ...schedule, slots: [...schedule.slots, { passId }] }
+    : schedule;
+
+/**
+ * A schedule with its slot in the pass taken out (unlike a pass's delete, its
+ * time goes with it); as needed when that was its only time. Unchanged when
+ * it isn't in the pass.
+ */
+export const withoutPassSlot = (schedule: MedicationSchedule, passId: string): MedicationSchedule => {
+  if (schedule.type !== "scheduled" || !scheduleHasPass(schedule, passId)) return schedule;
+  const slots = schedule.slots.filter((slot) => !(isPassSlot(slot) && slot.passId === passId));
+  return slots.length ? { ...schedule, slots } : { type: "asNeeded" };
+};
+
+/** Medications to take out of a pass and to put in it, by id. */
+export type PassMedicationsChange = { add: readonly string[]; remove: readonly string[] };
+
+/**
+ * Take medications out of a pass and put others in it: each changed
+ * medication's schedule is saved through `updateMedication`, so each writes
+ * its own change entry and uploads as its own schedule edit. Every rewrite is
+ * checked before any is written (the schedule's own rules, and a timed pass
+ * beside another slot: `intervalPassMixIssue`), so a refusal writes none. A
+ * medication gone, or already as asked, is skipped. Writers only.
+ */
+export const setPassMedications = async (
+  db: SyncDb,
+  passId: string,
+  { add, remove }: PassMedicationsChange,
+): Promise<ActionResult> => {
+  if (!add.length && !remove.length) return { ok: true };
+  const live = await livePass(db, passId);
+  if (!live) return passMissing;
+  const { groupId } = live.pass;
+  if (!(await canWrite(db, groupId))) return forbidden;
+  const meds = new Map(
+    toMedications(await readRows<MedicationRow>(db, groupMedicationsQuery(groupId))).map((m) => [m.id, m]),
+  );
+  const asked = [
+    ...remove.map((id) => ({ id, rewrite: withoutPassSlot })),
+    ...add.map((id) => ({ id, rewrite: withPassSlot })),
+  ];
+  const rewrites = asked.flatMap(({ id, rewrite }) => {
+    const medication = meds.get(id);
+    const schedule = medication && rewrite(medication.schedule, passId);
+    return medication && schedule && schedule !== medication.schedule ? [{ medication, schedule }] : [];
+  });
+  const passes = await groupPasses(db, groupId);
+  for (const { medication, schedule } of rewrites) {
+    const shape = medicationUpdateZSchema.safeParse({ schedule });
+    if (!shape.success) return invalid("The medication is invalid", shape.error);
+    const mix = intervalPassMixIssue(schedule, passes, medication.schedule);
+    if (mix) return refuse(mix.message, [mix]);
+  }
+  for (const { medication, schedule } of rewrites) {
+    const result = await updateMedication(db, medication.id, { schedule });
+    if (!result.ok) return result;
+  }
+  return { ok: true };
 };
 
 /** A medication's schedule as a pass's delete rewrote it (`rewrite`), and as it was before (`prior`). */

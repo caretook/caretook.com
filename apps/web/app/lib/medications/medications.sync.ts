@@ -40,6 +40,7 @@ import {
   schedulePassIds,
   scheduleWithPasses,
   slotIdReach,
+  STARTED_MOVE_METADATA,
   timelineEntryContentZSchema,
   withoutPass,
 } from "@caretook/data/schema";
@@ -585,7 +586,7 @@ export const createMedication = async (
  * group and recipient are fixed; the merged medication must be valid. A stop,
  * a restart or an edit to a tracked field writes its change entry in the
  * same transaction, and a prescriber or pharmacy added with the edit goes in
- * it first. Only the columns that changed are written (the schedule compared
+ * it first; a new start day moves the "started" entry (`startedEntryTime`). Only the columns that changed are written (the schedule compared
  * as JSON), so an edit that changes nothing queues nothing.
  */
 export const updateMedication = async (
@@ -630,7 +631,13 @@ export const updateMedication = async (
 
   const recipient = await recipientOf(db, existing.groupId);
   const now = nowTimestamp();
-  const entry = changeEntryRow(db.userId, existing, before, after, now, recipient?.time_zone ?? "UTC");
+  const timeZone = recipient?.time_zone ?? "UTC";
+  const entry = changeEntryRow(db.userId, existing, before, after, now, timeZone);
+  // A new start day moves the "started" entry, from the add, as the server's update does.
+  const startedAt =
+    "startedOn" in changed && existing.createdAt
+      ? toLocalTimestamp(startedEntryTime(after, existing.createdAt, timeZone))
+      : null;
   await db.drizzle.transaction(async (tx) => {
     for (const provider of added.rows) await tx.insert(providers).values(provider);
     await tx
@@ -638,6 +645,14 @@ export const updateMedication = async (
       .set({ ...changed, updatedAt: now, updatedBy: db.userId })
       .where(eq(medications.id, id));
     if (entry) await tx.insert(timelineEntries).values(entry);
+    // `_metadata` is PowerSync's, outside the Drizzle table: the flag drops this PATCH on upload.
+    if (startedAt)
+      await tx.run(
+        sql`UPDATE ${timelineEntries} SET occurred_at = ${startedAt}, updated_at = ${now},
+              _metadata = ${STARTED_MOVE_METADATA}
+            WHERE kind = 'medicationChange' AND json_extract(details, '$.medicationId') = ${id}
+              AND json_extract(details, '$.change') = 'started'`,
+      );
   });
   return { ok: true, id };
 };

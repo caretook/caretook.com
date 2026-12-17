@@ -98,6 +98,11 @@ export const medicationPages = defineNamespace("medicationPages", {
     clock: "At a time",
     time: "Time",
     changes: "Every medication in {{pass}} changes with it.",
+    medications: "Medications",
+    addMedication: "Add a medication to {{pass}}",
+    chooseMedication: "Choose a medication",
+    noOtherMedications: "No other medications at set times",
+    removed: "Removed from {{pass}}: {{name}}",
   },
   // A medication's delete, on Recent actions and its toast with Undo.
   deleted: "Deleted: {{name}}",

@@ -24,7 +24,7 @@ import { LinkToBox } from "./LinkToBox";
 // order, never a todo, a condition, another entry kind or a cancelled
 // event; each choice with its type's icon and a second line; what's linked
 // left out. The options' words are `linkOptions.test.ts`'s. Then the
-// type chips and typed type words, and what the box finds by (B-946's
+// typed type words (no type buttons), and what the box finds by (B-946's
 // phones and linked conditions, B-988, B-989), and what the empty box
 // suggests (B-947); their order is `linkOptions.test.ts`'s.
 
@@ -93,13 +93,6 @@ const show = (
 const BOX = () => page.getByRole("combobox", { name: "Link to" });
 const optionText = () =>
   [...document.querySelectorAll<HTMLElement>('[role="option"]')].map((o) => o.textContent);
-// While the list is open, React Aria hides the rest of the page from the
-// accessibility tree, so the chips are found by their text, as a tap finds them.
-const chip = (name: string) => page.getByCss('[aria-label="Link type"]').getByText(name, { exact: true });
-const pressed = () =>
-  [...document.querySelectorAll<HTMLElement>('[aria-label="Link type"] [aria-pressed="true"]')].map(
-    (b) => b.textContent,
-  );
 /** Replace the box's text with `text`, as typed. */
 const search = async (text: string) => {
   await userEvent.clear(BOX());
@@ -111,8 +104,10 @@ const names = () => optionText().flatMap((t) => (t && t !== "Nothing to link mat
 afterEach(() => forgetRecentlyViewed());
 
 describe("the Link to box", () => {
-  test("finds a provider, a medication, a note and an event in one list, title matches first", async () => {
+  test("has no type buttons, and finds a provider, a medication, a note and an event in one list, title matches first", async () => {
     await show();
+    // The box alone: no type buttons beside it.
+    expect(document.querySelectorAll("[data-link-to-box] button")).toHaveLength(0);
     await userEvent.click(BOX());
     await userEvent.keyboard("lark");
     await expect.poll(() => optionText().length).toBe(4);
@@ -145,29 +140,18 @@ describe("the Link to box", () => {
   });
 });
 
-describe("the Link to box's type chips and type words", () => {
-  test("a chip narrows to its type, one on at a time; All is on at first", async () => {
+describe("the Link to box's type words", () => {
+  test("a type word typed first or last narrows to its type", async () => {
     await show();
-    expect(pressed()).toEqual(["All"]);
     await search("lark");
     await expect.poll(() => optionText().length).toBe(4);
-    await userEvent.click(chip("Providers"));
-    expect(pressed()).toEqual(["Providers"]);
+    await search("provider lark");
     await expect.poll(names).toEqual(["Dr. Mira LarkCardiology"]);
-    await userEvent.click(chip("Meds"));
-    expect(pressed()).toEqual(["Meds"]);
+    await search("lark meds");
     await expect.poll(() => names().map((t) => t.slice(0, 9))).toEqual(["Metformin"]);
-    await userEvent.click(chip("Notes"));
+    await search("notes lark");
     await expect.poll(() => names().map((t) => t.slice(0, 14))).toEqual(["Asked Dr. Lark"]);
-    await userEvent.click(chip("Events"));
-    await expect.poll(() => names().map((t) => t.slice(0, 14))).toEqual(["Lark follow-up"]);
-    await userEvent.click(chip("All"));
-    await expect.poll(() => optionText().length).toBe(4);
-    // A type word typed turns its chip on; a chip tapped takes the word out, keeping the rest.
-    await search("lark notes");
-    await expect.poll(pressed).toEqual(["Notes"]);
-    await userEvent.click(chip("Events"));
-    await expect.element(BOX()).toHaveValue("lark");
+    await search("lark events");
     await expect.poll(() => names().map((t) => t.slice(0, 14))).toEqual(["Lark follow-up"]);
   });
 });
@@ -239,9 +223,7 @@ describe("what the Link to box finds by", () => {
   test("a provider's name with a type word, practice and phone; a medication's brand, reason and linked condition", async () => {
     const device = await show([], () => {}, FINDS);
     await search("provider lee");
-    await expect.poll(pressed).toEqual(["Providers"]);
     await expect.poll(() => names().map((t) => t.slice(0, 11))).toEqual(["Dr. Ana Lee"]);
-    await userEvent.click(chip("All"));
     const finds = async (text: string, name: string) => {
       await search(text);
       await expect.poll(() => names().some((t) => t.startsWith(name)), { message: text }).toBe(true);
@@ -271,8 +253,6 @@ describe("what the Link to box finds by", () => {
     // A type word that finds nothing of its type is searched as typed: an event named "Eye doctor".
     await search("eye doctor");
     await expect.poll(() => names().map((t) => t.slice(0, 10))).toEqual(["Eye doctor"]);
-    // Its type word didn't narrow it, so its chip isn't on.
-    await expect.poll(pressed).toEqual(["All"]);
   });
 
   test("renaming a tag, or tagging and untagging, refreshes an open tag-name search (B-989)", async () => {
@@ -354,16 +334,14 @@ describe("the empty Link to box's suggestions (B-947)", () => {
       expect(names().join(" ")).not.toContain(gone);
   });
 
-  test("a chip, or a type word alone, narrows them; typing replaces them with results", async () => {
+  test("a type word alone narrows them; typing replaces them with results", async () => {
     await fromLark();
     await userEvent.click(BOX());
     await expect.poll(() => names().length).toBe(5);
-    await userEvent.click(chip("Meds"));
+    await userEvent.keyboard("meds");
     await expect.poll(firstWords).toEqual(["Metformin"]);
-    await userEvent.click(chip("All"));
     await search("diet");
     await expect.poll(() => names().map((t) => t.slice(0, 14))).toEqual(["Asked Dr. Lark"]);
-    expect(pressed()).toEqual(["All"]);
   });
 
   test("what's linked is left out, and a pick closes the list until an arrow key or typing opens it", async () => {

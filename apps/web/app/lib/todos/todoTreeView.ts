@@ -139,7 +139,7 @@ export const listedMatches = <T extends TreeTodo>(
 };
 
 /** The newest `doneAt` among a node's shown (not context) todos, "" if none. */
-const newestDone = <T extends TreeTodo>(node: TodoTreeNode<T>): string =>
+export const newestDone = <T extends TreeTodo>(node: TodoTreeNode<T>): string =>
   node.children.reduce(
     (newest, child) => {
       const at = newestDone(child);
