@@ -107,7 +107,7 @@ export const connectorOAuthProvider = (origin: string) => {
     resources: [{ identifier: resource, name: "Caretook" }],
     clientRegistrationDefaultResources: [resource],
     clientPrivileges: async ({ action, user }) =>
-      STAFF_CLIENT_ACTIONS.includes(action) && (await mayManageApps(user.id)),
+      !!user && STAFF_CLIENT_ACTIONS.includes(action) && (await mayManageApps(user.id)),
     clientReference: () => APP_CLIENT_REFERENCE,
     resourcePrivileges: () => false,
   });
