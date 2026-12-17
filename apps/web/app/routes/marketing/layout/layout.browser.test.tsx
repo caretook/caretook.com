@@ -445,3 +445,41 @@ describe("the refreshed look", () => {
     },
   );
 });
+
+describe("the header fits in each language", () => {
+  const LANGUAGES = [
+    ["English", "/", layoutContent.header.waitlist],
+    ["Spanish", "/es", layoutContentEs.header.waitlist],
+  ] as const;
+  const WIDTHS = [767, 768, 800, 829, 830, 900, 901, 918, 919, 1024, 1151, 1152, 1280];
+  /** How many lines an element's text takes. */
+  const lines = (el: Element) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+  };
+
+  test.each(LANGUAGES.flatMap((language) => WIDTHS.map((width) => [width, ...language] as const)))(
+    "at %i px in %s nothing scrolls sideways and the waitlist button is on screen",
+    async (width, _, path, waitlist) => {
+      const { screen } = await openMarketing(path, { width });
+      const button = screen.getByRole("banner").getByRole("link", { name: waitlist });
+      await expect.element(button).toBeVisible();
+      expect(scrollsSideways()).toBe(false);
+      const { left, right } = button.element().getBoundingClientRect();
+      expect(left).toBeGreaterThanOrEqual(0);
+      expect(right).toBeLessThanOrEqual(window.innerWidth);
+    },
+  );
+
+  test.each(LANGUAGES)("in %s at 1280 each header link is on one line", async (_, path) => {
+    await openMarketing(path, { width: 1280 });
+    await expect.poll(() => shown(headerNav())).toBe(true);
+    // Every link but the wordmark's, whose logo is drawn on two lines.
+    const links = [...(document.querySelector("header")?.querySelectorAll("a") ?? [])].filter(
+      (a) => a.checkVisibility({ visibilityProperty: true }) && a.getAttribute("href") !== path,
+    );
+    expect(links.length).toBeGreaterThan(4);
+    for (const link of links) expect(lines(link), link.textContent ?? "").toBe(1);
+  });
+});
