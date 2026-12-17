@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ProseContent } from "../sections/types";
+import { MARKETING_LINKS, pagePath, waitlistPath } from "../site/pages";
 import { content } from "./content";
 import { contentEs } from "./content.es";
 
@@ -25,6 +26,19 @@ describe("about content", () => {
     expect(contentEs.sections.map((s) => s.paragraphs.length)).toEqual(
       content.sections.map((s) => s.paragraphs.length),
     );
+  });
+
+  it("ends with Contact, the waitlist, then the demo, in both languages", () => {
+    for (const [language, { cta }] of [
+      ["en", content],
+      ["es", contentEs],
+    ] as const) {
+      expect(cta.actions.map((a) => a.href)).toEqual([
+        pagePath("contact", language),
+        waitlistPath(language),
+        MARKETING_LINKS.demo,
+      ]);
+    }
   });
 
   it("says why Caretook exists and who's behind it", () => {

@@ -72,7 +72,8 @@ export default function SetupProviders({ loaderData }: Route.ComponentProps) {
         </section>
       )}
       <Card title={t("add.provider")}>
-        <ProviderForm key={formKey} practices={practices} onDone={added} />
+        {/* Starts on Practice, so clinicians added next have theirs to pick (B-2630). */}
+        <ProviderForm key={formKey} initialType="practice" practices={practices} onDone={added} />
       </Card>
     </>
   );

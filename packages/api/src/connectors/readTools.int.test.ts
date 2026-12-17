@@ -1166,6 +1166,7 @@ describe("read tools", { timeout: 60_000 }, () => {
       "Therapy visit": "Home, 1428 Elm Street, Springfield, OR 97477",
       "Nurse visit": "Casa, 9 Old Road, Eugene, OR 97401",
       Checkup: "Oak Clinic, 12 Birch Lane",
+      "Street only": "Visit at 1428 ELM street.",
     };
     let hours = 10;
     for (const [title, place] of Object.entries(places))
@@ -1177,7 +1178,12 @@ describe("read tools", { timeout: 60_000 }, () => {
           place,
         }),
       );
-    const expected = { "Therapy visit": "Home", "Nurse visit": "Casa", Checkup: "Oak Clinic, 12 Birch Lane" };
+    const expected = {
+      "Therapy visit": "Home",
+      "Nurse visit": "Casa",
+      Checkup: "Oak Clinic, 12 Birch Lane",
+      "Street only": "Home",
+    };
 
     for (const who of [w.caretaker, w.viewer]) {
       const token = await w.connect(who);
@@ -1193,9 +1199,29 @@ describe("read tools", { timeout: 60_000 }, () => {
       expect(placeOf(timeline.structuredContent.entries as never)).toEqual(expected);
       expect(placeOf(upcoming.structuredContent.items as never)).toEqual(expected);
       expect((search.structuredContent.entries as { title: string }[]).map((h) => h.title)).toEqual([
+        "Street only",
         "Therapy visit",
       ]);
     }
+  });
+
+  it("withoutHomeAddress: a group with no recipient row gives places unchanged to a member, not-found to a non-member (B-2595)", async () => {
+    const w = await world();
+    const outsider = await createUser("outsider");
+    // The recipient's dependents (the default med-time rounds) go first.
+    const client = getDb().$client;
+    const deps = await client.query(
+      `SELECT conrelid::regclass::text AS tbl FROM pg_constraint WHERE confrelid = 'care_recipient'::regclass AND contype = 'f'`,
+    );
+    for (const { tbl } of deps.rows)
+      await client.query(`DELETE FROM ${tbl} WHERE group_id = $1`, [w.group.id]).catch(() => undefined);
+    await client.query("DELETE FROM care_recipient WHERE group_id = $1", [w.group.id]);
+    const places = ["Oak Clinic, 12 Birch Lane", null];
+    expect(ok(await careRecipientHomeService.withoutHomeAddress(w.viewer.ctx, w.group.id, places))).toEqual(
+      places,
+    );
+    const refused = await careRecipientHomeService.withoutHomeAddress(outsider.ctx, w.group.id, places);
+    expect(refused).toMatchObject({ code: "careRecipientService:notFound" });
   });
 
   it("upcoming: lists open todos with a due day, overdue first, and no stored future note", async () => {

@@ -249,7 +249,12 @@ describe("applyRoles", () => {
   it("lets the replication role read only the synced tables, and only their columns", async () => {
     const { generated: made, summary } = applied();
     const replication = await connectAs(names.replication);
-    expect(await failsWith(replication, `SELECT id, name, image FROM "user"`)).toBeNull();
+    // Accounts are refused, even their id; co-members' profiles read whole.
+    expect(await failsWith(replication, `SELECT id FROM "user"`)).toBe(INSUFFICIENT_PRIVILEGE);
+    expect(await failsWith(replication, `SELECT * FROM "user"`)).toBe(INSUFFICIENT_PRIVILEGE);
+    expect(
+      await failsWith(replication, `SELECT id, name, image, avatar_color, avatar_icon FROM public_profile`),
+    ).toBeNull();
     expect(await failsWith(replication, `SELECT id, group_id, title FROM timeline_entry`)).toBeNull();
     // Conditions: the table and the recipient's flag.
     expect(
@@ -362,15 +367,14 @@ describe("applyRoles", () => {
       Object.fromEntries(Object.entries(lists).map(([t, cols]) => [t, [...cols].sort()]));
     const expected = Object.fromEntries(made.replication.map((g) => [g.table, g.columns]));
     expect(sorted(summary.publication)).toEqual(sorted(expected));
-    expect([...(summary.publication.user ?? [])].sort()).toEqual([
+    expect([...(summary.publication.public_profile ?? [])].sort()).toEqual([
       "avatar_color",
       "avatar_icon",
       "id",
       "image",
       "name",
     ]);
+    expect(summary.publication).not.toHaveProperty("user");
     expect(summary.publication).not.toHaveProperty("account");
-    // "user" is granted whole for the snapshot, but its changes replicate only these.
-    expect(summary.publication.user).not.toContain("email");
   });
 });

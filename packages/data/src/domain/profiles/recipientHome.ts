@@ -119,10 +119,13 @@ const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&
  * A place with the recipient's home address taken out. One that starts with
  * a Home name and a comma ("Home, …", "Casa, …", any case) becomes that name
  * alone, whatever address follows. One that holds the saved street (case,
- * spacing and punctuation ignored; of a street on several lines, each line
- * with a number in it, or the whole street when none has) becomes the first
- * name. Anything else comes back as it was. `homeNames` are the Home
- * suggestion's name in each language, the first the default.
+ * spacing and punctuation ignored) becomes the first name. Of a street on
+ * several lines only the first line with a number in it counts (the house
+ * number and street, "1428 Elm St"), or the whole street when no line has
+ * one: a later numbered line ("Apt 2", "#4") is too short to name the home
+ * alone and turns up inside unrelated places ("50 Oak Ave Apt 22").
+ * Anything else comes back as it was. `homeNames` are the Home suggestion's
+ * name in each language, the first the default.
  */
 export const placeWithoutHome = (
   place: string | null,
@@ -135,8 +138,6 @@ export const placeWithoutHome = (
   );
   if (named) return named;
   const lines = (street ?? "").split("\n").map(bare).filter(Boolean);
-  const numbered = lines.filter((line) => /\d/.test(line));
-  const parts = numbered.length ? numbered : lines.length ? [lines.join("")] : [];
-  const inPlace = bare(place);
-  return parts.some((part) => inPlace.includes(part)) ? (homeNames[0] ?? place) : place;
+  const key = lines.find((line) => /\d/.test(line)) ?? lines.join("");
+  return key && bare(place).includes(key) ? (homeNames[0] ?? place) : place;
 };

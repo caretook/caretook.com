@@ -8,7 +8,12 @@ import { z } from "zod";
 import { SYSTEM_USER } from "../constants";
 import { dbMayFail, txOrDb, withTransaction } from "../db";
 import { auditChanges, problemReportSchema as report, userSchema } from "../db/schema";
-import { problemReportListZSchema, problemReportStatusZSchema } from "../domain/admin/problemReportRules";
+import {
+  maskEmail,
+  maskName,
+  problemReportListZSchema,
+  problemReportStatusZSchema,
+} from "../domain/admin/problemReportRules";
 import { isError, newError } from "../errors";
 import * as adminAuditService from "./adminAuditService";
 import { invalid } from "./invalid";
@@ -21,14 +26,47 @@ import { auditActorId, staffRefusal } from "./staffAccess";
 // capability check, and name their columns. A report can show health
 // information, so the list never holds its words, and opening a report or its
 // picture is audited first, each on its own. An entry names the report's id,
-// its sender and statuses, never words.
+// its sender and statuses, never words. A sender who didn't say they may be
+// emailed reaches staff masked (`shownSender`): the full address never leaves
+// the server; their account's own page is the audited way to it.
 
 /** Reports per page. */
 const PAGE_SIZE = 50;
 
 const notFound = () => newError({ code: "problemReportStaffService:notFound" });
 
-const sender = { id: userSchema.id, name: userSchema.name, email: userSchema.email };
+/** A report's sender as read: the account, its address or the one a demo reset kept, and the tick. */
+const sender = {
+  sender: { id: userSchema.id, name: userSchema.name, email: userSchema.email },
+  keptEmail: report.keptEmail,
+  mayEmail: report.mayEmail,
+};
+
+/**
+ * A row's sender as staff see it: the full address only when they may email
+ * it; otherwise masked, and so is a name that gives it away.
+ */
+const shownSender = <
+  R extends {
+    sender: { id: string; name: string | null; email: string };
+    keptEmail: string | null;
+    mayEmail: boolean;
+  },
+>({
+  sender: { id, name, email: accountEmail },
+  keptEmail,
+  mayEmail,
+  ...rest
+}: R) => {
+  const email = keptEmail ?? accountEmail;
+  return {
+    ...rest,
+    mayEmail,
+    sender: mayEmail
+      ? { id, name, email }
+      : { id, name: name === null ? null : maskName(name, email), email: maskEmail(email) },
+  };
+};
 
 /** One audit entry about a report: its sender as the target, its id, and `changes`. */
 const audit = (
@@ -61,7 +99,7 @@ export const list = async (ctx: ServiceContext, input: ProblemReportListInput) =
       db
         .select({
           id: report.id,
-          sender,
+          ...sender,
           hasPicture,
           status: report.status,
           createdAt: report.createdAt,
@@ -82,7 +120,7 @@ export const list = async (ctx: ServiceContext, input: ProblemReportListInput) =
     "problemReportService:query",
   );
   if (isError(total)) return total;
-  return { count: total[0]?.count ?? 0, page, pageSize: PAGE_SIZE, data: rows };
+  return { count: total[0]?.count ?? 0, page, pageSize: PAGE_SIZE, data: rows.map(shownSender) };
 };
 
 /**
@@ -99,7 +137,7 @@ export const open = async (ctx: ServiceContext, id: string) => {
       txOrDb(ctx.tx)
         .select({
           id: report.id,
-          sender,
+          ...sender,
           message: report.message,
           details: report.details,
           hasPicture,
@@ -120,7 +158,7 @@ export const open = async (ctx: ServiceContext, id: string) => {
     id: found.id,
     userId: found.sender.id,
   });
-  return isError(audited) ? audited : found;
+  return isError(audited) ? audited : shownSender(found);
 };
 
 /**

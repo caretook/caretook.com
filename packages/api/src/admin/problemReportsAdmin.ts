@@ -7,7 +7,8 @@ import { staffProcedure } from "../procedures";
 // `admin.problemReports.*`: the problem reports people send from inside the
 // app, for Caretook staff (`problemReports.handle`: admin and support). A
 // report can show care information, so the list holds who sent each and
-// whether it has a picture, never its words; opening a report and opening its
+// whether it has a picture, never its words, and an address masked unless the
+// sender said they may be emailed (`mayEmail`); opening a report and opening its
 // picture are each recorded in the audit log by the service.
 
 type Dated = { createdAt: string; updatedAt: string; closedAt: string | null };
@@ -30,9 +31,10 @@ export const problemReportsAdmin = {
         count: res.count,
         page: res.page,
         pageSize: res.pageSize,
-        reports: res.data.map(({ id, sender, hasPicture, status, ...rest }) => ({
+        reports: res.data.map(({ id, sender, mayEmail, hasPicture, status, ...rest }) => ({
           id,
           sender,
+          mayEmail,
           hasPicture,
           status,
           ...dates(rest),
@@ -44,10 +46,10 @@ export const problemReportsAdmin = {
   open: staffProcedure("problemReports.handle")
     .input(reportIdZSchema)
     .handler(async ({ context, input }) => {
-      const { id, sender, message, details, hasPicture, status, ...rest } = unwrap(
+      const { id, sender, mayEmail, message, details, hasPicture, status, ...rest } = unwrap(
         await problemReportStaffService.open(context, input.id),
       );
-      return { id, sender, message, details, hasPicture, status, ...dates(rest) };
+      return { id, sender, mayEmail, message, details, hasPicture, status, ...dates(rest) };
     }),
 
   /** A report's picture as its JPEG's base64 (recorded in the audit log). */

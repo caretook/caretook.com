@@ -38,7 +38,7 @@ import { daysBetween, moveInstant, moveRule } from "../domain/demo/dateShift";
 import { customRole } from "../domain/timeline";
 import { isError } from "../errors";
 import { DEMO_COPY_REGISTRY, DEMO_GROUP_DATES, namesDatePath, UUID_PATTERN } from "./demoCopyRegistry";
-import { copyFor, TEMPLATE_GROUP_IDS } from "./demoCopyService";
+import { copyFor, copyKeys, TEMPLATE_GROUP_IDS } from "./demoCopyService";
 
 // The demo copier on the seeded database: two copies for two people,
 // compared with the template groups table by table.
@@ -356,8 +356,10 @@ const removeExtras = async () => {
   await db.delete(timelineEntrySchema).where(inArray(timelineEntrySchema.id, extras.entries));
 };
 
-const copy = async (userId: string, now?: number) =>
-  ok(await withTransaction((tx) => copyFor(tx, { userId, now })));
+const copy = async (userId: string, now?: number) => {
+  const keys = ok(await copyKeys());
+  return ok(await withTransaction((tx) => copyFor(tx, { userId, now, keys })));
+};
 
 /** Each template group's creation instant, day and zone (its care recipient's). */
 const templateDays = async () => {
@@ -417,7 +419,7 @@ describe("demoCopyService.copyFor", () => {
         const groups = async () =>
           (await tx.execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM care_group`)).rows[0]!.n;
         const before = await groups();
-        const res = await copyFor(tx, { userId: visitorA });
+        const res = await copyFor(tx, { userId: visitorA, keys: ok(await copyKeys()) });
         seen = { res, before, after: await groups() };
         tx.rollback();
       })
@@ -650,7 +652,7 @@ describe("demoCopyService.copyFor", () => {
           VALUES (${str(note, "id")}, ${DEV}, 'entry', ${str(note, "id")}, ${SYSTEM_USER.id}, ${SYSTEM_USER.id})
           ON CONFLICT (id) DO NOTHING`);
         const now = zonedInstant(addDays(day, 3), "10:00", zone).getTime();
-        const res = await copyFor(tx, { userId: visitorA, now });
+        const res = await copyFor(tx, { userId: visitorA, now, keys: ok(await copyKeys()) });
         if (isError(res)) {
           seen = { res, ahead: 0, planned: 0, kept: 0, notes: 0, strays: [] };
           return tx.rollback();
@@ -730,7 +732,7 @@ describe("demoCopyService.copyFor", () => {
         const reset = new Date(last + 60_000).toISOString();
         await tx.execute(sql`UPDATE care_group SET created_at = ${reset} WHERE id = ${DEV}`);
         const now = new Date(moveInstant(new Date(first).toISOString(), 3, zone)).getTime() - 60_000;
-        const res = await copyFor(tx, { userId: visitorA, now });
+        const res = await copyFor(tx, { userId: visitorA, now, keys: ok(await copyKeys()) });
         if (isError(res)) {
           seen = { res, found: true } as Seen;
           return tx.rollback();
@@ -822,7 +824,7 @@ describe("demoCopyService.copyFor", () => {
         const before = await counts(tx);
         const res = await copyFor(
           tx,
-          { userId: visitorA },
+          { userId: visitorA, keys: ok(await copyKeys()) },
           { ...DEMO_COPY_REGISTRY, demo_copy_failing: { how: "copy", dates: { move: [] } } },
         );
         seen = { res, before, after: await counts(tx) };

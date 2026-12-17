@@ -1,7 +1,8 @@
+import { layoutContentEs } from "../layout/content.es";
 import type { Translated } from "../sections/types";
 import type { AboutContent } from "./content";
 
-import { pagePath, waitlistPath } from "../site/pages";
+import { MARKETING_LINKS, pagePath, waitlistPath } from "../site/pages";
 import { STORY_OPENING } from "./story";
 
 /**
@@ -93,6 +94,7 @@ export const contentEs = {
     actions: [
       { label: "Escríbenos", href: pagePath("contact", "es") },
       { label: "Únete a la lista de espera", href: waitlistPath("es") },
+      { label: layoutContentEs.header.demo, href: MARKETING_LINKS.demo },
     ],
   },
 } satisfies Translated<AboutContent>;

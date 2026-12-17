@@ -32,9 +32,10 @@ export function EntryTagsSection({
   // Here, not in the control: the first tag on, or the last one off, swaps the control under an open picker.
   const picker = useTagPicker();
   const editable = canTagRecord(group.role, { target: "entry", createdBy }, group.userId);
-  // The first tag added here takes its Add tag away: focus goes to the section's toggle instead.
-  const [addingFirst, setAddingFirst] = useState(false);
-  const section = useLostFocus(addingFirst && !!tags?.length);
+  // The first tag on, or the last off, swaps away the control used (Add tag, a chip's ×):
+  // focus goes to the section's first control instead (its toggle, or the empty row's Add tag).
+  const [hadTags, setHadTags] = useState<boolean>();
+  const section = useLostFocus(hadTags !== undefined && hadTags !== !!tags?.length);
   // Nothing until the tags are read, so "None" never flashes before them.
   if (!tags || (!tags.length && !editable)) return null;
 
@@ -46,27 +47,25 @@ export function EntryTagsSection({
       createdBy={createdBy}
       max={null}
       tags={tags}
-      picker={{
-        ask: (record) => {
-          setAddingFirst(!tags.length);
-          picker.ask(record);
-        },
-      }}
+      picker={picker}
     />
   );
   return (
-    <div ref={section}>
-      <EntrySection
-        region="tags"
-        title={t("chips.label")}
-        empty={!tags.length}
-        showEmpty
-        action={editable && control}
-        summary={<TagChips tags={tags} max={ROW_CHIPS} inButton />}
-      >
-        {control}
-      </EntrySection>
+    <>
+      {/* The section's own clicks only, not the picker's (outside it). */}
+      <div ref={section} onClickCapture={() => setHadTags(!!tags.length)}>
+        <EntrySection
+          region="tags"
+          title={t("chips.label")}
+          empty={!tags.length}
+          showEmpty
+          action={editable && control}
+          summary={<TagChips tags={tags} max={ROW_CHIPS} inButton />}
+        >
+          {control}
+        </EntrySection>
+      </div>
       {picker.sheet}
-    </div>
+    </>
   );
 }
