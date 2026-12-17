@@ -1,15 +1,17 @@
 // The app's motion, shortened for component tests. Every sheet, dialog, menu
-// and Collapse opens and closes on `--motion` (240 ms) and feedback moves on
-// `--motion-fast` (120 ms), and a sheet's exit holds its close or navigation
-// for as long as its transition (`useSheetExit`'s `exitMs`). Tests open and
-// close overlays many times each, so waiting the real length cost the
-// component tier minutes. Here both run at a tenth of their length: still a
+// and Collapse opens on `--motion` (240 ms), sheets, menus and popovers close on
+// `--motion-exit` (150 ms) and feedback moves on `--motion-fast` (120 ms), and a
+// sheet's exit holds its close or navigation for as long as its transition
+// (`useSheetExit`'s `exitMs`). Tests open and close overlays many times each,
+// so waiting the real length cost the component tier minutes. Here all three
+// (every length app.css names) run at a tenth of their length: still a
 // transition (the same code paths, `transitionend` and the held exit), only
 // shorter. A test that measures the motion itself takes it back at its real
 // length with `realMotion()`, for the test or (in a `beforeEach`) its file.
 
 const ID = "test-fast-motion";
-const FAST = ":root:root { --motion: 24ms; --motion-fast: 12ms; }";
+/** Exported for motion.test.ts: every motion length app.css names, at a tenth. */
+export const FAST = ":root:root { --motion: 24ms; --motion-fast: 12ms; --motion-exit: 15ms; }";
 
 /** Shorten the motion (test/setup.ts, before each test). */
 export const fastMotion = () => {

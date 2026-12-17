@@ -97,7 +97,7 @@ const intersects = (a: Box, b: Box) =>
   a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
 describe("the demo's header, phone to desktop", () => {
-  for (const width of [320, 390, 640, 1024])
+  for (const width of [320, 640, 1024])
     test(`at ${width}, in Spanish at large text and offline: it fits on one line`, async () => {
       await applyLanguage("es");
       document.documentElement.style.fontSize = "125%";

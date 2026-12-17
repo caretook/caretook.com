@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../test/device";
 import { holdTimers, shortHold } from "../../../test/holdTimers";
-import { TICK_HOLD_MS } from "~/lib/core/useHold";
+import { LEAVE_MS, TICK_HOLD_MS } from "~/lib/core/useHold";
 import { at, fx, todo, TEST_GROUP, TEST_TIME_ZONE, TEST_USER } from "../../../test/fixtures";
 import * as medicationRoute from "../../routes/app/groups/medication/route";
 import * as providerRoute from "../../routes/app/groups/provider/route";
@@ -76,7 +76,7 @@ afterEach(() => {
 
 describe("LinkedTodos", () => {
   test("a provider's page lists its open todos, overdue first, with ticks and Undo for a writer", async () => {
-    shortHold(TICK_HOLD_MS);
+    shortHold(TICK_HOLD_MS, LEAVE_MS);
     const device = await open(`providers/${LARK.id}`);
     await expect.element(region()).toBeInTheDocument();
     expect(titles()).toEqual(["Call Dr. Lark's office", "Ask about the stress test"]);
@@ -211,7 +211,7 @@ describe("LinkedTodos", () => {
   });
 
   test("a medication's page lists its todos; a viewer assigned one can tick it", async () => {
-    shortHold(TICK_HOLD_MS);
+    shortHold(TICK_HOLD_MS, LEAVE_MS);
     const device = await open(`medications/${METFORMIN.id}`, "viewer");
     await expect.element(region()).toBeInTheDocument();
     expect(titles()).toEqual(["Refill Metformin"]);

@@ -7,7 +7,7 @@ import { page, userEvent } from "vitest/browser";
 import * as plannerRoute from "./route";
 import { renderWithDevice } from "../../../../../test/device";
 import { shortHold } from "../../../../../test/holdTimers";
-import { TICK_HOLD_MS } from "~/lib/core/useHold";
+import { LEAVE_MS, TICK_HOLD_MS } from "~/lib/core/useHold";
 import { at, fx, todo, TEST_GROUP, TEST_TIME_ZONE, TEST_USER } from "../../../../../test/fixtures";
 import { addDays, localDate } from "@caretook/data/domain";
 
@@ -130,6 +130,7 @@ describe("todos on the Planner tab", () => {
   });
 
   test("a todo row is the Todos list's: its time in the due line, a writer's ⋯ at its right with Add subtask (B-2009)", async () => {
+    shortHold(TICK_HOLD_MS, LEAVE_MS);
     await open();
     await expect.poll(() => rowOf(SAMS)?.dataset.todoLook).toBe("list");
     const row = rowOf(SAMS)!;
@@ -147,7 +148,7 @@ describe("todos on the Planner tab", () => {
   });
 
   test("ticking a todo completes it (a done-only upload); it leaves the Planner tab, and Undo brings it back", async () => {
-    shortHold(TICK_HOLD_MS);
+    shortHold(TICK_HOLD_MS, LEAVE_MS);
     const device = await open();
     const tick = page.getByRole("checkbox", { name: "Mark “Call the pharmacy” done" });
     await expect.element(tick).toBeInTheDocument();

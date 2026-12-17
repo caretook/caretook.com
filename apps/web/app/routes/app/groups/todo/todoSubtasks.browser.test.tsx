@@ -468,16 +468,11 @@ describe("deleting a parent", () => {
     await expect.poll(() => device.location()).toBe(`/app/groups/${TEST_GROUP.id}/todos`);
   });
 
-  test("a step opened from its parent's page goes back to it", async () => {
+  test("a step opened from its parent's page goes back to it; with no subtasks, the toast names none", async () => {
     const device = await openParty(PARTY.id);
     await userEvent.click(tree().getByRole("link", { name: "Book the hall" }));
     await deleteFromPage("Book the hall", "Deleted: Book the hall");
     await expect.poll(() => device.location()).toBe(pageOf(PARTY.id));
-  });
-
-  test("a todo with no subtasks names none", async () => {
-    await openParty(HALL.id);
-    await deleteFromPage("Book the hall", "Deleted: Book the hall");
   });
 });
 
