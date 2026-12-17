@@ -1655,6 +1655,35 @@ describe("read tools", { timeout: 60_000 }, () => {
     expect(result.content[0]?.text).toMatch(/Edie \(Edith Example\), age 8[34]/);
   });
 
+  it("recipient_profile: City, State to a viewer and a caretaker, never the street or ZIP; none under an older consent", async () => {
+    const handler = handlerAt();
+    const w = await world();
+    ok(
+      await careRecipientHomeService.saveHome(w.owner.ctx, w.group.id, {
+        street: "1428 Elm Street",
+        city: "Springfield",
+        state: "OR",
+        zip: "97477",
+      }),
+    );
+    for (const who of [w.viewer, w.caretaker]) {
+      const token = await w.connect(who);
+      const shared = await callTool(handler, token, "recipient_profile");
+      expect(shared.structuredContent.recipient).toMatchObject({ livesIn: "Springfield, OR" });
+      expect(shared.content[0]?.text).toContain("Lives in: Springfield, OR");
+      for (const secret of ["Elm Street", "97477"]) expect(JSON.stringify(shared)).not.toContain(secret);
+
+      await getDb().$client.query("UPDATE connector_grant SET consent_version = $1 WHERE user_id = $2", [
+        "2026-12-14",
+        who.user.id,
+      ]);
+      const older = await callTool(handler, token, "recipient_profile");
+      expect(JSON.stringify(older)).not.toContain("Springfield");
+      expect(older.structuredContent.recipient).toMatchObject({ livesIn: null });
+      expect(older.content[0]?.text).toContain("connect it again");
+    }
+  });
+
   it("recipient_profile: conditions in order with providers' names, the flag, no deleted ones, no contact details", async () => {
     const handler = handlerAt(new Date());
     const w = await world();

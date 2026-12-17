@@ -16,6 +16,8 @@ export type ToolContext = {
   scope: ConnectorScope;
   /** The group's read-only setting is what stops this connection writing (never a read grant). */
   readOnlyByOwner?: boolean;
+  /** Whether the grant's consent named the recipient's City, State, so it may be sent. */
+  homeAllowed: boolean;
   clientName: string;
   /** The server's clock, for defaults such as "the last 90 days". */
   now: Date;

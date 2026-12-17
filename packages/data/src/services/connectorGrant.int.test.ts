@@ -398,6 +398,7 @@ describe("connectorGrantService.verify", () => {
           scope: "readWrite",
           readOnlyByOwner: false,
           grantId: ok(grant).id,
+          consentVersion: CONNECTOR_CONSENT_VERSION,
         },
       ],
     });
@@ -426,6 +427,7 @@ describe("connectorGrantService.verify", () => {
         scope: g.scope,
         readOnlyByOwner: false,
         grantId: g.id,
+        consentVersion: CONNECTOR_CONSENT_VERSION,
       })),
     );
     expect(verified.authUser.groupRoles).toEqual({ [w.group.id]: "caretaker", [second.id]: "caretaker" });

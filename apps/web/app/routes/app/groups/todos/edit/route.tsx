@@ -11,7 +11,7 @@ import { recordEdit } from "~/lib/app-shell/editUndo";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
 import { useText } from "~/lib/i18n/useText";
-import { useWords } from "~/lib/i18n/useWords";
+import { useZoneNote } from "~/lib/profiles/useZoneNote";
 import { useLiveQuery } from "~/lib/sync";
 import {
   linkedLiveEntries,
@@ -32,7 +32,6 @@ import {
   useLinkChoices,
 } from "../todoSheet";
 import { editTodoGuard } from "~/lib/todos/todoSheets";
-import { scheduleZoneNote } from "@caretook/data/schema";
 
 const NO_ROWS: TodoRow[] = [];
 
@@ -127,9 +126,9 @@ export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function EditTodoSheet({ loaderData, params }: Route.ComponentProps) {
   const t = useText(todoPages);
-  const words = useWords();
   const close = useCloseTodoSheet();
   const group = useGroup();
+  const zoneNote = useZoneNote(group.recipient?.timeZone ?? null);
   const members = useAssigneeMembers(params.groupId, loaderData.memberRows);
   const links = useLinkChoices(params.groupId, loaderData.linkRows);
 
@@ -154,11 +153,7 @@ export default function EditTodoSheet({ loaderData, params }: Route.ComponentPro
         members={members}
         meId={group.userId}
         links={links}
-        zoneNote={scheduleZoneNote(
-          group.recipient?.timeZone ?? null,
-          Intl.DateTimeFormat().resolvedOptions().timeZone,
-          words,
-        )}
+        zoneNote={zoneNote}
         repeatable={repeatable}
         onDone={close}
         onCancel={close}

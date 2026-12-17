@@ -6,7 +6,7 @@ import { withTransaction } from "../db";
 import { LANGUAGES } from "../db/schema/app-shell/language";
 import { optionalTextZSchema, timeZoneZSchema } from "../db/schema";
 import { canEditRecipient } from "../domain/profiles/profileVisibility";
-import { HOME_LIMITS, placeWithoutHome } from "../domain/profiles/recipientHome";
+import { HOME_LIMITS, homePlace, placeWithoutHome } from "../domain/profiles/recipientHome";
 import { isError, newError } from "../errors";
 import { entrySections } from "../i18n/en/entrySections";
 import { serverWords } from "../i18n/server";
@@ -26,6 +26,7 @@ import { invalid } from "./invalid";
 // and the time zone that applies there (`care_recipient.time_zone`), saved
 // together. Owners, admins and caretakers write. Every member reads the City,
 // State and zone from their device; only writers read the street and ZIP.
+// A connected assistant reads the City, State alone (`getPlace`), as its member.
 
 export const schemaName = careRecipientHomeModel.schemaName;
 
@@ -154,6 +155,20 @@ export const saveHome = (
       timeZone: timeZone ?? recipient.timeZone,
     };
   }, ctx);
+
+/**
+ * The recipient's "City, State" (`homePlace`) in group `groupId`, read as
+ * `ctx`'s member through the home's own permissions, or null when none is
+ * saved or `ctx` can't see it. Never the street or ZIP.
+ */
+export const getPlace = async (ctx: ServiceContext, groupId: string) => {
+  const home = await careRecipientHomeModel.get({
+    ...ctx,
+    filter: { groupId: { type: "eq", value: groupId } },
+  });
+  if (isError(home)) return home;
+  return homePlace(home);
+};
 
 /** The Home suggestion's name in every language, English first. */
 const homeNames = () => [
