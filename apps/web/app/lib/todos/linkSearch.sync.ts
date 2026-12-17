@@ -142,12 +142,12 @@ const readEntries = async (db: SyncDb, groupId: string, ids: string) => {
  * matches first, then rank, then newest: `compareHits`), at most `limit`,
  * the ids in `exclude` (what's linked already) left out. A type word
  * typed first or last (`linkTypeWord`: "provider lee") is read first and
- * keeps only its type, as `type` does (the box's chip); the word wins.
+ * keeps only its type, as `type` does; the word wins.
  * When that finds nothing, the whole text is searched as typed (an event
  * named "Eye doctor" is still found by "eye doctor"). An empty or
  * exclusion-only text (or a type word alone) finds nothing. `wordType`
  * is the type word the list was narrowed by: null with none, or when the
- * whole text was searched instead (its chip isn't on then).
+ * whole text was searched instead.
  * Throws while the index is being created; the caller says "Preparing search…".
  */
 export const searchLinkables = async (

@@ -254,7 +254,9 @@ const DERIVED: { name: string; table: string; holds: (row: TemplateRow) => boole
     table: "timeline_entry",
     holds: (r) => {
       const d = details(r);
-      return !!d.passLogId && d.passLogId === passRoundId(`pass:${d.passId}`, utcDay(str(r, "occurred_at")));
+      // The recipient's day: an evening's round is on the next UTC day.
+      const day = dayInZone(new Date(str(r, "occurred_at")), str(r, "time_zone"));
+      return !!d.passLogId && d.passLogId === passRoundId(`pass:${d.passId}`, day);
     },
   },
 ];

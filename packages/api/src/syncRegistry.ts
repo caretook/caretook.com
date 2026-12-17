@@ -24,6 +24,7 @@ import {
   recipientAllergyService,
   recipientConditionService,
   seriesRoleService,
+  STARTED_MOVE_METADATA,
   symptomTypeService,
   tagService,
   timelineEntryService,
@@ -339,6 +340,8 @@ const timelineEntryRow = softDelete({
       if (isError(theirs)) return theirs;
       if (theirs) return applied;
     }
+    // A medication's "started" entry moved with its start day: the medication's update moved it here.
+    if (op.metadata === STARTED_MOVE_METADATA) return applied;
     if (data.deleted_at) return remove(ctx, op.id);
     const content = mapped(TIMELINE_CONTENT, data);
     // An Undo of one's own delete, any kind: the same row back, with the

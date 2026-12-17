@@ -1,6 +1,6 @@
 import type { MemberDetailRow } from "~/lib/care-groups/members.sync";
 import type { PlaceProvider } from "~/lib/appointments/entryPlace";
-import type { RecipientDetailsRow } from "~/lib/profiles/recipientDetails";
+import type { HomeAddressRow } from "~/lib/profiles/homeAddress.sync";
 
 import { useMemo } from "react";
 import { entrySections as sectionText } from "@caretook/data/i18n";
@@ -9,10 +9,10 @@ import { useGroup } from "~/lib/app-shell/group";
 import { memberDetailsQuery } from "~/lib/care-groups/members.sync";
 import { useText } from "~/lib/i18n/useText";
 import { memberShare } from "~/lib/profiles/memberContact";
-import { useRecipientDetails } from "~/lib/profiles/recipientDetails.sync";
+import { useHomeAddress } from "~/lib/profiles/homeAddress.sync";
 import { useLiveQuery } from "~/lib/sync";
 
-const NO_DETAILS: RecipientDetailsRow[] = [];
+const NO_ADDRESS: HomeAddressRow[] = [];
 const NO_MEMBERS: MemberDetailRow[] = [];
 
 /** The places to offer for an event, from the group's records on this device, narrowed by `typed`. */
@@ -27,7 +27,9 @@ export function usePlaceSuggestions({
 }) {
   const t = useText(sectionText);
   const { id: groupId } = useGroup();
-  const { address } = useRecipientDetails(groupId, NO_DETAILS);
+  const { street, text } = useHomeAddress(groupId, NO_ADDRESS);
+  // "Springfield, OR" alone is no place to drive to: Home is offered with a street.
+  const address = street ? text : null;
   const query = useMemo(() => memberDetailsQuery(groupId), [groupId]);
   const rows = useLiveQuery<MemberDetailRow>(query.sql, query.params, NO_MEMBERS);
   const members = useMemo(

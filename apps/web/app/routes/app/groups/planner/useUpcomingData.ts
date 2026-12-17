@@ -18,7 +18,7 @@ import type { PastRows, UpcomingRows } from "./loadUpcoming";
 import type { ContactRow, PastTextRow, RescheduledTargetRow } from "~/lib/appointments/upcomingQueries.sync";
 import type { GroupTagRow, TagRow } from "~/lib/tags/tags.sync";
 import type { TodoTreeNode } from "~/lib/todos/todoTreeView";
-import type { UpcomingFilters } from "./upcomingFilters";
+import type { UpcomingFilters, UpcomingShow } from "./upcomingFilters";
 
 import { readEntryPeople } from "@caretook/data/domain";
 import { activeTag } from "@caretook/data/schema";
@@ -36,6 +36,7 @@ import {
   dueTodosThrough,
   progressByParent,
   subtaskProgressQuery,
+  todosQuery,
   todoTreesQuery,
   toTodos,
 } from "~/lib/todos/todos.sync";
@@ -61,9 +62,11 @@ import { pastSections, upcomingSections } from "~/lib/appointments/upcomingDays"
 import {
   isPlannerDay,
   isPlannerTree,
+  pastDoneTrees,
   plannerDayTrees,
   showsTodos,
   withDueTodos,
+  withPastTodos,
 } from "~/lib/todos/plannerTodos";
 import {
   inUpcomingHorizon,
@@ -85,7 +88,7 @@ import {
 /** How often the clock ticks: an item leaves Upcoming within this long of its end. */
 export const UPCOMING_TICK_MS = 30_000;
 
-/** An entry, or (in Upcoming only) a day's todo tree. */
+/** An entry, or a day's todo tree (on Past, a done one). */
 export type UpcomingListItem = WithTrees<TimelineEntry, LocalTodo>;
 
 export type UpcomingListData = {
@@ -106,13 +109,13 @@ export type UpcomingListData = {
   roleNames?: RoleNames;
   /** The group's members' rows, for the people's names and avatars. */
   memberRows: MemberRow[];
-  /** The recipient's zone, which todos' due days and times are in (Upcoming only). */
+  /** The recipient's zone, which todos' due days and times are in. */
   todoZone?: string;
   /** The group's tags, A to Z (the Filter menu's Tag section). */
   tags: TagRow[];
   /** A listed event's or todo's tags, for its chips. */
   tagsOf: (target: "entry" | "todo", id: string) => GroupTagRow[] | undefined;
-  /** A parent todo's subtask progress (Upcoming only; the list's one progress query). */
+  /** A parent todo's subtask progress (the list's one progress query). */
   progressOf?: (todoId: string) => TodoTickProgress | undefined;
   /** With subtasks on their own (Upcoming only): a subtask's parent among the rows read, for "Part of". */
   parentOf?: (parentId: string) => LocalTodo | undefined;
@@ -415,7 +418,7 @@ export function useUpcomingData({
 export type PastData = UpcomingListData & {
   /** The carried tags (`?tag=`) the group has, in the order written. */
   pastTags: TagRow[];
-  /** How many past events match, every page (the result line's count). */
+  /** How many past events and done todos match, every page (the result line's count). */
   count: number;
   /**
    * Who logged a past event the tab would list, given the text and the carried tags (not the people
@@ -436,15 +439,21 @@ export type PastData = UpcomingListData & {
  * matching ids go into the paged local query, so an event older than the
  * loaded page is found too; `count` is every match the list shows. The text
  * is read for every author, and the authors narrow only the paged query and the count.
+ * The done todos (`pastDoneTrees`: done trees on the day they were completed) go among
+ * the events as far back as the events' pages reach (all of them once there is nothing
+ * older, or under Todos); the tags and the text pick them as on Upcoming, and an author
+ * hides them. `show` (Upcoming's Show) lists both, events only or todos only.
  */
 export function usePastEvents({
   groupId,
+  show = "all",
   authors,
   tags,
   q = "",
   initial,
 }: {
   groupId: string;
+  show?: UpcomingShow;
   authors: readonly string[];
   tags: readonly string[];
   q?: string;
@@ -491,9 +500,36 @@ export function usePastEvents({
   });
 
   const at = new Date(now);
-  const shown = support.withPreview(toTimelineEntries(entries.rows.slice(0, page.limit)));
+  const zone = localTimeZone();
+  const withEvents = show !== "todos";
+  const shown = withEvents ? support.withPreview(toTimelineEntries(entries.rows.slice(0, page.limit))) : [];
+  const events = pastSections(shown, at, zone);
+  const hasOlder = withEvents && page.hasOlder;
+
+  // The done trees: one live query of the done todos the tab lists, built and placed here.
+  const doneSql = todosQuery(groupId, { done: true, doneListed: true });
+  const doneRows = useLiveQuery<TodoRow>(doneSql.sql, doneSql.params, initial.doneRows);
+  const doneTodos = useMemo(() => toTodos(doneRows), [doneRows]);
+  const recipientSql = recipientQuery(groupId);
+  const recipient = useLiveQuery<RecipientRow>(recipientSql.sql, recipientSql.params, initial.recipientRows);
+  const todoZone = recipient[0]?.time_zone || "UTC";
+  const tree = useSubtaskProgress(groupId, initial.progressRows);
+  const tokens = textTokens(q);
+  const chosenIds = new Set(pastTags.map((t) => t.id));
+  const todoMatch =
+    pastTags.length || tokens.length
+      ? (t: LocalTodo) =>
+          (!pastTags.length || !!tagging.todoTags.get(t.id)?.some((l) => chosenIds.has(l.id))) &&
+          matchesText(tokens, t.title, t.assigneeName, t.assigneeId ? support.nameOf(t.assigneeId) : null)
+      : undefined;
+  const withTodos = show !== "event" && showsTodos({ author: authors[0] ?? null });
+  const doneTrees = withTodos ? pastDoneTrees(doneTodos, at, todoZone, zone, todoMatch) : [];
+  // As far back as the events reach: an older tree comes with the page that reaches its day.
+  const since = hasOlder ? events.at(-1)?.key : undefined;
+  const listed = withPastTodos(events, doneTrees, at, zone, since);
+  const todoCount = countListed([{ key: "", label: "", items: doneTrees }]);
   return {
-    sections: pastSections(shown, at, localTimeZone()),
+    sections: listed,
     rescheduledOf: support.rescheduledOf,
     now: at,
     nameOf: support.nameOf,
@@ -501,12 +537,14 @@ export function usePastEvents({
     members: support.members,
     contactsOf: support.contactsOf,
     memberRows: support.memberRows,
+    todoZone,
     tags: tagging.tags,
     pastTags,
-    count,
+    count: (withEvents ? count : 0) + todoCount,
     availableAuthors: () => pastAuthors(textRows, previews, q, at),
     tagsOf: tagging.tagsOf,
-    hasOlder: page.hasOlder,
+    progressOf: tree.progressOf,
+    hasOlder,
     loadingOlder: page.loading,
     loadOlder: () => {
       if (page.loading || !page.hasOlder) return;

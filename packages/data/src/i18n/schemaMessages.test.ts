@@ -287,6 +287,15 @@ describe("the messages put together from words", () => {
     );
   });
 
+  it("gives Jot's food and drink limits their catalog words", () => {
+    const drink = said("drank 6000 ml water").find((m) => m.startsWith("A drink"));
+    const calories = said("ate lunch 6000 kcal").find((m) => m.startsWith("Calories"));
+    expect(messageKey(errors.text, drink ?? "")?.key).toBe("validation.drinkAtMost");
+    expect(messageKey(errors.text, calories ?? "")?.key).toBe("validation.caloriesAtMost");
+    expect(inSpanish(drink ?? "")).toBe("Una bebida puede ser de 5,000 mL como máximo.");
+    expect(inSpanish(calories ?? "")).toBe("Las calorías pueden ser 5,000 kcal como máximo.");
+  });
+
   const kindOf = (label: string) =>
     Object.entries(schema.KIND_LABELS).find(([, l]) => l === label)?.[0] as schema.QuickEntryKind;
 
