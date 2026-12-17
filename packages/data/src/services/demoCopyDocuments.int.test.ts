@@ -15,8 +15,8 @@ import { seed as seedSampleDocuments } from "../db/seeds/sampleDocuments";
 import type { SampleFile } from "../db/seeds/sampleFiles";
 import { FILE_AAD, open, PREVIEW_AAD, sealedIdOf, unwrapFileKey } from "../domain/documents";
 import { isError } from "../errors";
-import { asLocalFileStore, fileStore, readLocal } from "../files";
-import { copyFor, TEMPLATE_GROUP_IDS } from "./demoCopyService";
+import { asLocalFileStore, fileStore, type KeyService, keyService, readLocal } from "../files";
+import { copyFor, copyKeys, TEMPLATE_GROUP_IDS } from "./demoCopyService";
 import { groupKey } from "./documentService";
 import { purge } from "./documentPurgeService";
 
@@ -82,7 +82,40 @@ const entryOf = async (id: string) =>
     )
   ).rows[0]?.row;
 
-const copy = async (userId: string) => ok(await withTransaction((tx) => copyFor(tx, { userId })));
+// Each key-service call, and whether a copy's transaction was open at it.
+const keyCalls: { open: boolean }[] = [];
+let inCopy = false;
+
+/** The stand-in key service, each call recorded. */
+const recording = (): KeyService => {
+  const real = keyService()!;
+  return {
+    wrap: (key, groupId) => (keyCalls.push({ open: inCopy }), real.wrap(key, groupId)),
+    unwrap: (wrapped, groupId) => (keyCalls.push({ open: inCopy }), real.unwrap(wrapped, groupId)),
+  };
+};
+
+/**
+ * A copy for `userId`, its keys made first with the recording key service.
+ * While its transaction is open the stand-in's own key is another, so a
+ * key-service call made inside it fails the copy.
+ */
+const copy = async (userId: string) => {
+  const keys = ok(await copyKeys(recording()));
+  return ok(
+    await withTransaction(async (tx) => {
+      inCopy = true;
+      vi.stubEnv("FILES_MASTER_KEY", "not the key the templates were wrapped under");
+      try {
+        return await copyFor(tx, { userId, keys });
+      } finally {
+        vi.unstubAllEnvs();
+        vi.stubEnv("FILES_DIR", dir);
+        inCopy = false;
+      }
+    }),
+  );
+};
 
 let dir: string;
 let visitorA: string;
@@ -137,6 +170,12 @@ describe("demoCopyService.copyFor, documents", () => {
     // The copy's group key is its own, not the template's.
     const [template] = templates;
     await expect(unwrapFileKey(key, template!.wrappedKey, template!.id)).rejects.toThrow();
+  });
+
+  it("calls the key service only before a copy's transaction opens", () => {
+    // Two copies, each one unwrap and one wrap for the bells template's key.
+    expect(keyCalls.length).toBeGreaterThanOrEqual(4);
+    expect(keyCalls.filter((c) => c.open)).toEqual([]);
   });
 
   it("gives two copies the template's store keys and stores no new object", async () => {

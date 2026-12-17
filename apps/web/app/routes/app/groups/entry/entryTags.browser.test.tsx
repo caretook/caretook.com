@@ -148,6 +148,31 @@ describe("tags on the entry page", () => {
     await expect.poll(() => document.activeElement === sectionToggle("tags")).toBe(true);
   });
 
+  test("the last tag off, by the picker or its chip's ×, leaves focus on the empty section's Add tag", async () => {
+    const device = await openEntry("caretaker", [KNEE, recordTag(KNEE.id, SAMS.id), SAMS], SAMS.id);
+    const onAddTag = () =>
+      !sectionToggle("tags") &&
+      !!document.activeElement?.closest('[data-region="tags"]') &&
+      (document.activeElement.getAttribute("aria-label") ?? document.activeElement.textContent?.trim()) ===
+        "Add tag";
+
+    await openSection("tags");
+    await userEvent.click(page.getByRole("button", { name: "Add tag" }));
+    await found(() => document.querySelector("[data-tag-picker]"));
+    await userEvent.click(page.getByRole("checkbox", { name: "Knee" }));
+    await device.settle();
+    await userEvent.click(page.getByRole("button", { name: "Done", exact: true }));
+    await expect.poll(onAddTag).toBe(true);
+
+    await userEvent.click(page.getByRole("button", { name: "Add tag" }));
+    await userEvent.click(page.getByRole("checkbox", { name: "Knee" }));
+    await device.settle();
+    await userEvent.click(page.getByRole("button", { name: "Done", exact: true }));
+    await openSection("tags");
+    await userEvent.click(page.getByRole("button", { name: "Remove tag Knee" }));
+    await expect.poll(onAddTag).toBe(true);
+  });
+
   test("a viewer sees no Tags section on an entry with none", async () => {
     const BARE = fx.note({ text: "Nothing on it" });
     const device = await openEntry("viewer", [BARE, URGENT], BARE.id);
