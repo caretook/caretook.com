@@ -305,6 +305,20 @@ describe("the demo's mail kinds", () => {
     }
   });
 
+  it.each(["demoFirstLink", "demoBackLink"] as const)(
+    "%s warns in a pale yellow block, its sign left out of the plain text",
+    async (name) => {
+      const out = await renderNotification(name, SAMPLES[name], ctx);
+      if ("code" in out) throw new Error(String(out.code));
+      const block = /<table[^>]*background-color:#fffaef.*?<\/table>/s.exec(out.html)?.[0];
+      expect(block).toContain("Please don&#x27;t enter real health information");
+      expect(block).toContain("\u26a0");
+      expect(block).not.toContain("<img");
+      expect(out.text).toContain("Please don't enter real health information");
+      expect(out.text).not.toContain("\u26a0");
+    },
+  );
+
   it.each([
     ["demoFirstLink", "/verify-email", "next"],
     ["demoBackLink", "/api/auth/magic-link/verify", "callbackURL"],

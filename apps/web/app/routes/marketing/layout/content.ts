@@ -22,7 +22,7 @@ export const layoutContent = {
     siteHeading: "Caretook",
     siteNavLabel: "Site",
     signIn: "Sign in",
-    /** The demo's link to the main site. */
+    /** The demo's link to the main site, in its header too. */
     mainSite: "caretook.com",
     legalHeading: "Legal",
     legalNavLabel: "Legal",
