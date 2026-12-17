@@ -237,10 +237,16 @@ describe("appInviteService", () => {
     await switchOff();
     const refused = [
       await appInviteService.sendAsAdmin(admin.ctx, { slug: app.slug, email: address("off") }),
+      await appInviteService.sendAsAdmin(admin.ctx, { slug: app.slug, email: made.invite.email }),
       await appInviteService.resendAsAdmin(admin.ctx, { slug: app.slug, inviteId: made.invite.id }),
       await appInviteService.ticketFor(made.token),
     ].map(codeOf);
-    expect(refused).toEqual(["settings:signupClosed", "settings:signupClosed", "ticket:invalid"]);
+    expect(refused).toEqual([
+      "settings:signupClosed",
+      "settings:signupClosed",
+      "settings:signupClosed",
+      "ticket:invalid",
+    ]);
     expect(ok(await appInviteService.preview(made.token))).toMatchObject({
       state: "unavailable",
       email: null,
