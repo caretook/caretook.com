@@ -1,4 +1,5 @@
 import type { IntervalAnchor, PassTiming } from "@caretook/data/schema";
+import type { PassMedicationsChange } from "../../../../../lib/medications/medicationPasses.sync";
 
 import { formString } from "../../../../../lib/core/form";
 import { FIELD, instantFromInput } from "../../../../../lib/medications/medicationFormData";
@@ -13,6 +14,10 @@ export const PASS_FIELD = {
   time: "time",
   /** When it's given: one of `PASS_TIMINGS`. */
   timing: "timing",
+  /** A medication to put in the pass (one per medication). */
+  addMedication: "addMedication",
+  /** A medication to take out of it (one per medication). */
+  removeMedication: "removeMedication",
 } as const;
 
 /** The "When" choices: at a clock time, every few hours, or as needed. */
@@ -24,7 +29,7 @@ type PassWhen = { time?: string; timing?: PassTiming };
 
 export type PassAction =
   | ({ intent: "create"; name: string } & PassWhen)
-  | ({ intent: "update"; passId: string; name?: string } & PassWhen)
+  | ({ intent: "update"; passId: string; name?: string; medications?: PassMedicationsChange } & PassWhen)
   | { intent: "remove"; passId: string };
 
 /** A number field as typed: null when empty, NaN when not a number (the schema refuses it). */
@@ -82,8 +87,17 @@ export const passActionFromForm = (form: FormData): PassAction | null => {
   const name = formString(form, PASS_FIELD.name);
   if (intent === "create") return { intent, name, ...whenFromForm(form) };
   if (!passId) return null;
-  if (intent === "update")
-    return { intent, passId, ...(form.has(PASS_FIELD.name) && { name }), ...whenFromForm(form) };
+  if (intent === "update") {
+    const add = form.getAll(PASS_FIELD.addMedication).map(String);
+    const remove = form.getAll(PASS_FIELD.removeMedication).map(String);
+    return {
+      intent,
+      passId,
+      ...(form.has(PASS_FIELD.name) && { name }),
+      ...whenFromForm(form),
+      ...((add.length > 0 || remove.length > 0) && { medications: { add, remove } }),
+    };
+  }
   if (intent === "remove") return { intent, passId };
   return null;
 };
