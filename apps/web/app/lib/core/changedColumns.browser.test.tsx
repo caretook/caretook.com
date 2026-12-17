@@ -1,7 +1,7 @@
 import type { MedicationSchedule } from "@caretook/data/schema";
 
 import { describe, expect, test } from "vitest";
-import { renderWithDevice } from "../../../test/device";
+import { openDevice } from "../../../test/device";
 import { TEST_NOW } from "../../../test/found";
 import { fx, pgJson, series } from "../../../test/fixtures";
 import { applySeriesEdit } from "../appointments/series.sync";
@@ -20,8 +20,8 @@ const PHONES = [
   { label: "Fax", number: "(555) 010-3301" },
 ];
 
-const device = (fixtures: Parameters<typeof renderWithDevice>[0]["fixtures"]) =>
-  renderWithDevice({ element: <p>Device</p>, fixtures });
+const device = (fixtures: NonNullable<Parameters<typeof openDevice>[0]>["fixtures"]) =>
+  openDevice({ fixtures });
 
 /** What the device queues from now on: each call returns the writes queued since the last one. */
 const queuedSince = (d: Awaited<ReturnType<typeof device>>) => {

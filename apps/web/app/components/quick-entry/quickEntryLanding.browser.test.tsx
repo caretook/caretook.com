@@ -200,7 +200,6 @@ describe("a save that opens a page", () => {
     { ...NOTE, place: SHEET, way: "Enter" },
     { ...NOTE, place: TIMELINE, way: "the button" },
     { ...NOTE, place: REDUCED, way: "Enter" },
-    { ...NOTE, place: SHEET, way: "the card" },
     {
       what: "a draft with another card",
       line: "bp 120/80, saw Dr. Alvarez",

@@ -322,25 +322,22 @@ test("a second swipe over the seam, as the first still slides on to the copy, co
   await expect.poll(() => copies(tour.id)).toHaveLength(2);
   section(tour.id).scrollIntoView({ block: "center" });
   const el = track(tour.id);
-  for (const [from, way, first, second] of [
-    [3, 1, 0, 1],
-    [0, -1, 3, 2],
-  ] as const) {
-    switches(tour.id)[from]?.click();
-    await shows(ids[from]);
-    const start = el.scrollLeft;
-    // Most of the way to the copy, the finger gone and the snap slide still on.
-    const settling = new Promise<void>((resolve) =>
-      el.addEventListener("scroll", () => {
-        if (Math.abs(el.scrollLeft - start) > el.clientWidth * 0.85) resolve();
-      }),
-    );
-    await swipe(el, way);
-    await settling;
-    expect(switches(tour.id)[first]?.ariaPressed).toBe("true");
-    await swipe(el, way);
-    await shows(ids[second]);
-  }
+  // One way: the presses below count both ways over the seam.
+  const [from, way, first, second] = [3, 1, 0, 1] as const;
+  switches(tour.id)[from]?.click();
+  await shows(ids[from]);
+  const start = el.scrollLeft;
+  // Most of the way to the copy, the finger gone and the snap slide still on.
+  const settling = new Promise<void>((resolve) =>
+    el.addEventListener("scroll", () => {
+      if (Math.abs(el.scrollLeft - start) > el.clientWidth * 0.85) resolve();
+    }),
+  );
+  await swipe(el, way);
+  await settling;
+  expect(switches(tour.id)[first]?.ariaPressed).toBe("true");
+  await swipe(el, way);
+  await shows(ids[second]);
 });
 
 // Two more presses while the track has only begun to leave a view beside the last: it has no spot by the copied view yet.

@@ -1,6 +1,6 @@
 import { ENTRY_MEMBER_UNDO_FILL_METADATA } from "@caretook/data/domain";
 import { describe, expect, test } from "vitest";
-import { renderWithDevice } from "../../../../test/device";
+import { openDevice } from "../../../../test/device";
 import { entryMember, fx, hoursAgo } from "../../../../test/fixtures";
 import { linkMember, unlinkOwnMember } from "~/lib/timeline/entryMembers.sync";
 
@@ -13,8 +13,7 @@ const VISIT = fx.event({ title: "Heart check", occurredAt: hoursAgo(-24) });
 
 describe("unlinkOwnMember", () => {
   test("takes out this user's fill, flagged, even once another user's fill synced in over it", async () => {
-    const device = await renderWithDevice({
-      element: <p>Device</p>,
+    const device = await openDevice({
       fixtures: [ROSA, fx.member({ userId: ROSA.id }), OTTO, fx.member({ userId: OTTO.id }), VISIT],
     });
     const { db } = device;

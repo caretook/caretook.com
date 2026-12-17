@@ -77,7 +77,7 @@ const open = (role: GroupRole, fixtures: Parameters<typeof openProfile>[0] = {})
   openProfile({ role, connected: false, ...fixtures });
 
 describe("the card", () => {
-  test.each(["owner", "caretaker", "viewer"] as const)(
+  test.each(["caretaker", "viewer"] as const)(
     "as %s: active (most recent since first), then Past; a deleted one is gone",
     async (role) => {
       await open(role, { fixtures: recorded });

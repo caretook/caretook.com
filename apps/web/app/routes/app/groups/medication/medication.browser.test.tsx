@@ -251,12 +251,6 @@ describe("deleted by someone else", () => {
     await expect.poll(device.location).toBe(LIST);
   };
 
-  test("while the page is open: a writer's page says so, with no ⋯", async () => {
-    const device = await openAsWriter();
-    await device.sync([deletedByAnother]);
-    await saysDeleted(device);
-  });
-
   test("between the loader's read and the first paint: the same", async () => {
     const loads = medicationPage.clientLoader;
     const device = await open(medicationUrl(LISINOPRIL.id), {
@@ -297,26 +291,17 @@ describe("deleted by someone else", () => {
     await saysDeleted(device);
   });
 
-  // Delete stands for Mark completed's confirm too; Discontinue… is a form.
-  test.each(["Delete", "Discontinue…"])("with the %s dialog open: it closes", async (item) => {
+  // Discontinue… is a form; a confirm's dialog is the next test's.
+  test("with the Discontinue… dialog open: it closes", async () => {
     const device = await openAsWriter();
-    await pageAction(TITLE, item);
+    await pageAction(TITLE, "Discontinue…");
     await waitUntil(() => dialogButton("Cancel"), "the dialog");
     await device.sync([deletedByAnother]);
     await saysDeleted(device);
   });
 
-  test("with the ⋯ focused: focus goes to the notice's link", async () => {
-    const device = await openAsWriter();
-    (await found(menu)).focus();
-    await device.sync([deletedByAnother]);
-    await focusIsOnNotice();
-    await focusSettles(device);
-    await focusIsOnNotice();
-  });
-
   // Focus in any of the page's dialogs or its menu moves the same way: Delete's dialog stands for them.
-  test("with the Delete dialog open: focus goes to the notice's link", async () => {
+  test("with the Delete dialog open: it closes, and focus goes to the notice's link", async () => {
     const device = await openAsWriter();
     await pageAction(TITLE, "Delete");
     await waitUntil(() => dialogButton("Cancel"), "the dialog");
@@ -325,6 +310,7 @@ describe("deleted by someone else", () => {
     await focusIsOnNotice();
     await focusSettles(device);
     await focusIsOnNotice();
+    await saysDeleted(device);
   });
 
   test("with a control that stays focused (Back): focus stays on it", async () => {

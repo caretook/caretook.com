@@ -4,8 +4,8 @@ import type { GroupRole } from "../../../test/fixtures";
 import { addDays, localDate, TICK_NEXT_METADATA, undoNextMetadata } from "@caretook/data/domain";
 import { nextTodoId } from "@caretook/data/series";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { renderWithDevice } from "../../../test/device";
-import { at, fx, hoursAgo, todo, TEST_GROUP, TEST_TIME_ZONE, TEST_USER } from "../../../test/fixtures";
+import { openDevice } from "../../../test/device";
+import { at, fx, hoursAgo, todo, TEST_TIME_ZONE, TEST_USER } from "../../../test/fixtures";
 import { forbidden, readRows } from "../timeline/timeline.sync";
 import {
   completeTodo,
@@ -46,9 +46,7 @@ const member = (role: GroupRole) => fx.member({ id: MEMBER_ID, userId: TEST_USER
 
 type Fixture = ReturnType<typeof todo>;
 const device = (fixtures: Fixture[], role: GroupRole = "caretaker") =>
-  renderWithDevice({
-    element: <p>Device</p>,
-    url: `/app/groups/${TEST_GROUP.id}/todos`,
+  openDevice({
     fixtures: [JUDY, member(role), fixtures],
     role: null,
   });

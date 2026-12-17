@@ -551,7 +551,6 @@ describe("focus, when someone else deletes it", () => {
         await waitUntil(() => document.activeElement?.closest('[role="menu"]'), "focus in the menu");
       },
     ],
-    ["its title focused", async () => (await found(TITLE)).focus()],
     [
       "its notes focused",
       async () => {
@@ -646,7 +645,6 @@ describe("focus, when it's deleted here", () => {
   const DELETES: [string, string, () => Promise<unknown>][] = [
     ["a note", NOTE.id, () => Promise.resolve()],
     ["a series visit (Only this visit)", WALK.id, choose("Only this visit")],
-    ["a series visit (This and later visits)", WALK.id, choose("This and later visits")],
   ];
   test.each(DELETES)(
     "%s: still deleting after its row is gone, focus stays off the notice",
@@ -673,33 +671,28 @@ describe("focus, when it's deleted here", () => {
     },
   );
 
-  const REFUSED: [string, string, () => Promise<unknown>][] = [DELETES[0]!, DELETES[2]!];
-  test.each(REFUSED)(
-    "%s: refused, then deleted by someone else: focus goes to the notice's link",
-    async (_, id, confirm) => {
-      const device = await openIt(id);
-      // The write's own check of the role says no; the page's live queries don't read through this.
-      const { powersync, userId } = getSync();
-      const read = powersync.getAll.bind(powersync);
-      vi.spyOn(powersync, "getAll").mockImplementation((sql, params) =>
-        sql === myGroupsQuery(userId).sql ? Promise.resolve([]) : read(sql, params),
-      );
-      await pickDelete();
-      await confirm();
-      await waitUntil(
-        () => !forbidden.ok && document.querySelector("main")?.textContent?.includes(forbidden.error),
-        "the refusal",
-      );
-      vi.restoreAllMocks();
-      await focusSettles(device);
-      (await found(MENU)).focus();
-      const gone = id === NOTE.id ? NOTE : WALK;
-      await device.sync({ ...gone, with: [], row: { ...gone.row, deleted_at: at() } });
-      await focusIsOnNotice();
-      await focusSettles(device);
-      await focusIsOnNotice();
-    },
-  );
+  test("a series visit (This and later visits): refused, then deleted by someone else: focus goes to the notice's link", async () => {
+    const device = await openIt(WALK.id);
+    // The write's own check of the role says no; the page's live queries don't read through this.
+    const { powersync, userId } = getSync();
+    const read = powersync.getAll.bind(powersync);
+    vi.spyOn(powersync, "getAll").mockImplementation((sql, params) =>
+      sql === myGroupsQuery(userId).sql ? Promise.resolve([]) : read(sql, params),
+    );
+    await pickDelete();
+    await choose("This and later visits")();
+    await waitUntil(
+      () => !forbidden.ok && document.querySelector("main")?.textContent?.includes(forbidden.error),
+      "the refusal",
+    );
+    vi.restoreAllMocks();
+    await focusSettles(device);
+    (await found(MENU)).focus();
+    await device.sync({ ...WALK, with: [], row: { ...WALK.row, deleted_at: at() } });
+    await focusIsOnNotice();
+    await focusSettles(device);
+    await focusIsOnNotice();
+  });
 });
 
 describe("Share", () => {

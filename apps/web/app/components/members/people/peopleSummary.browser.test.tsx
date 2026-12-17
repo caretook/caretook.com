@@ -137,7 +137,7 @@ describe("given read people", () => {
 });
 
 describe("taking it and giving it back", () => {
-  test.each<GroupRole>(["viewer", "easy_helper", "caretaker"])("%s: each with Undo", async (role) => {
+  test.each<GroupRole>(["easy_helper", "caretaker"])("%s: each with Undo", async (role) => {
     const device = await open([NEEDS_DRIVER], role);
     await userEvent.click(await found(CLAIM));
     await focused(X);

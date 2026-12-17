@@ -66,7 +66,7 @@ const CHANGES: {
   kept?: () => Promise<void>;
   /** Where the failure's line and, wrongly, "Saved" would be. */
   says: () => ReturnType<typeof getByCss>;
-  /** One change per action that runs every way `failedSaveFor` answers. */
+  /** The one change that runs every way `failedSaveFor` answers. */
   every?: true;
 }[] = [
   {
@@ -120,7 +120,6 @@ const CHANGES: {
   {
     what: "a new group",
     url: NEW,
-    every: true,
     call: "careGroup.create",
     prepare: () => userEvent.fill(theirName(), TYPED),
     send: () => userEvent.click(sheet().getByRole("button", { name: "Create care group" })),

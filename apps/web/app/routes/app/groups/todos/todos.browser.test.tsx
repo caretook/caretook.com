@@ -8,7 +8,7 @@ import * as newSheet from "./new/route";
 import * as todosRoute from "./route";
 import * as todoPage from "../todo/route";
 import { renderWithDevice } from "../../../../../test/device";
-import { holdTimers } from "../../../../../test/holdTimers";
+import { holdTimers, shortHold } from "../../../../../test/holdTimers";
 import { TICK_HOLD_MS } from "~/lib/core/useHold";
 import { pageHeader } from "../../../../../test/pageHeader";
 import { found, TEST_NOW } from "../../../../../test/found";
@@ -385,6 +385,7 @@ describe("the todo list", () => {
   });
 
   test("a tick completes the todo and shows a toast with its name and Undo, the upload is done-only; both work from the keyboard", async () => {
+    shortHold(TICK_HOLD_MS);
     const device = await open();
     await expect
       .element(page.getByRole("checkbox", { name: "Mark “Pick up the walker” done" }))
@@ -421,6 +422,7 @@ describe("the todo list", () => {
   });
 
   test("three quick ticks share one toast, “Done: 3 to-dos”, whose Undo reopens all three", async () => {
+    shortHold(TICK_HOLD_MS);
     const device = await open();
     const names = ["Call the pharmacy", "Pick up the walker", "Sort the batteries"];
     await expect.element(page.getByRole("checkbox", { name: `Mark “${names[0]}” done` })).toBeInTheDocument();

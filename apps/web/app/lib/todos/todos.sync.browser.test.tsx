@@ -2,7 +2,7 @@ import type { TodoRow } from "./todos.sync";
 
 import { nextTodoId } from "@caretook/data/series";
 import { describe, expect, test } from "vitest";
-import { renderWithDevice } from "../../../test/device";
+import { openDevice } from "../../../test/device";
 import {
   at,
   entryTodo,
@@ -68,12 +68,10 @@ const bins = (v: Parameters<typeof todo>[0] = {}) =>
 const NEXT_ID = nextTodoId(BINS_ID, tomorrow);
 
 const device = (
-  fixtures: Parameters<typeof renderWithDevice>[0]["fixtures"] = [bins()],
+  fixtures: NonNullable<Parameters<typeof openDevice>[0]>["fixtures"] = [bins()],
   role: "caretaker" | "viewer" = "caretaker",
 ) =>
-  renderWithDevice({
-    element: <p>Device</p>,
-    url: `/app/groups/${TEST_GROUP.id}/todos`,
+  openDevice({
     fixtures: [SAM, LARK, METFORMIN, VISIT, fixtures],
     role,
   });
@@ -284,13 +282,12 @@ describe("Undo: the successor by when it was made (B-383)", () => {
 
   test("a next moved by a member to the reopened todo's day, or earlier, is found: it stays, and the reopened one stops repeating", async () => {
     for (const day of [today, yesterday]) {
-      const { db, screen } = await device();
+      const { db } = await device();
       ok(await completeTodo(db, BINS_ID));
       ok(await updateTodo(db, NEXT_ID, { dueOn: day }));
       ok(await reopenTodo(db, BINS_ID));
       expect(await read(db, BINS_ID)).toMatchObject({ doneAt: null, repeatRule: null, repeatId: null });
       expect(await read(db, NEXT_ID)).toMatchObject({ deletedAt: null, dueOn: day, repeatRule: DAILY });
-      await screen.unmount();
     }
   });
 
@@ -300,11 +297,10 @@ describe("Undo: the successor by when it was made (B-383)", () => {
       const doneAt = hoursAgo(2);
       const ticked = bins({ dueOn: due, doneAt, doneBy: TEST_USER.id });
       const next = bins({ id: NEXT_ID, dueOn: tomorrow, createdAt: doneAt });
-      const { db, screen } = await device([ticked, next]);
+      const { db } = await device([ticked, next]);
       ok(await reopenTodo(db, BINS_ID));
       expect(await read(db, BINS_ID)).toMatchObject({ doneAt: null, repeatRule: DAILY, repeatId: BINS_ID });
       expect((await read(db, NEXT_ID))?.deletedAt).not.toBeNull();
-      await screen.unmount();
     }
   });
 
@@ -484,7 +480,6 @@ describe("skip", () => {
     const viewer = await device([bins({ assigneeId: TEST_USER.id })], "viewer");
     expect((await skipTodo(viewer.db, BINS_ID)).ok).toBe(false);
     expect((await read(viewer.db, BINS_ID))?.deletedAt).toBeNull();
-    await viewer.screen.unmount();
 
     const { db } = await device();
     expect(await skipTodo(db, BINS_ID)).toEqual({ ok: true, id: BINS_ID });

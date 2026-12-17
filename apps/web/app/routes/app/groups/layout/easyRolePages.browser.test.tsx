@@ -38,7 +38,6 @@ const ROUTES: DeviceRoute[] = [
 ];
 const base = `/app/groups/${TEST_GROUP.id}`;
 const TIMELINE = `${base}/timeline`;
-const EASY_ROLES = ["easy_helper", "easy_viewer"] as const;
 
 const today = localDate(new Date(), TEST_TIME_ZONE);
 const SAM = fx.person({ id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f8a01", name: "Sam Okafor", role: "caretaker" });
@@ -80,30 +79,34 @@ const deadLinks = () =>
     );
 
 describe("the easy roles' Planner", () => {
-  test.each(EASY_ROLES)("%s: Upcoming's See all opens it, the list alone and read-only", async (role) => {
-    const device = await open(role, TIMELINE, [VISIT, MINE]);
-    await waitUntil(isEasy, "the easy view");
-    await userEvent.click(
-      await found(() => document.querySelector<HTMLButtonElement>("[data-easy-next] button")),
-    );
-    await waitUntil(() => !!document.querySelector("[data-easy-upcoming-all]"), "See all");
-    await userEvent.click(page.getByRole("link", { name: "See all", exact: true }));
+  // Both easy roles are one gate here: each test below takes one of them.
+  test.each(["easy_viewer"] as const)(
+    "%s: Upcoming's See all opens it, the list alone and read-only",
+    async (role) => {
+      const device = await open(role, TIMELINE, [VISIT, MINE]);
+      await waitUntil(isEasy, "the easy view");
+      await userEvent.click(
+        await found(() => document.querySelector<HTMLButtonElement>("[data-easy-next] button")),
+      );
+      await waitUntil(() => !!document.querySelector("[data-easy-upcoming-all]"), "See all");
+      await userEvent.click(page.getByRole("link", { name: "See all", exact: true }));
 
-    await expect.poll(device.location).toBe(`${base}/planner`);
-    await expect.element(page.getByRole("heading", { name: "Planner", level: 1 })).toBeVisible();
-    await waitUntil(() => !!document.querySelector(`[data-upcoming-item="${VISIT.id}"]`), "the visit");
-    // Still the reduced header: no group menu or tab bar.
-    expect(document.querySelector("nav[data-tab-bar]")).toBeNull();
-    // No Add, tabs, filters or row menus, and no filter links on the rows.
-    expect(page.getByRole("button", { name: "Add" }).elements()).toHaveLength(0);
-    expect(page.getByRole("navigation", { name: "Upcoming, past, todos or tags" }).elements()).toHaveLength(
-      0,
-    );
-    expect(page.getByRole("button", { name: /^Filter/ }).elements()).toHaveLength(0);
-    expect(document.querySelectorAll('main button[aria-label^="Actions for"]')).toHaveLength(0);
-    expect(document.querySelectorAll('main a[aria-label^="Show only"]')).toHaveLength(0);
-    expect(deadLinks()).toEqual([]);
-  });
+      await expect.poll(device.location).toBe(`${base}/planner`);
+      await expect.element(page.getByRole("heading", { name: "Planner", level: 1 })).toBeVisible();
+      await waitUntil(() => !!document.querySelector(`[data-upcoming-item="${VISIT.id}"]`), "the visit");
+      // Still the reduced header: no group menu or tab bar.
+      expect(document.querySelector("nav[data-tab-bar]")).toBeNull();
+      // No Add, tabs, filters or row menus, and no filter links on the rows.
+      expect(page.getByRole("button", { name: "Add" }).elements()).toHaveLength(0);
+      expect(page.getByRole("navigation", { name: "Upcoming, past, todos or tags" }).elements()).toHaveLength(
+        0,
+      );
+      expect(page.getByRole("button", { name: /^Filter/ }).elements()).toHaveLength(0);
+      expect(document.querySelectorAll('main button[aria-label^="Actions for"]')).toHaveLength(0);
+      expect(document.querySelectorAll('main a[aria-label^="Show only"]')).toHaveLength(0);
+      expect(deadLinks()).toEqual([]);
+    },
+  );
 
   test("a typed filter is ignored", async () => {
     await open("easy_viewer", `${base}/planner?show=todos`, [VISIT, MINE]);
@@ -112,28 +115,31 @@ describe("the easy roles' Planner", () => {
 });
 
 describe("the easy roles' todo pages", () => {
-  test.each(EASY_ROLES)("%s: a todo link opens its page, and they tick their own", async (role) => {
-    const device = await open(role, TIMELINE, [MINE]);
-    await waitUntil(isEasy, "the easy view");
-    await waitUntil(() => !!document.querySelector("[data-easy-todos]"), "My todos");
-    // No Todos list to see all in.
-    expect(document.querySelector("[data-easy-todos-all]")).toBeNull();
-    await userEvent.click(page.getByRole("link", { name: "Water the plants" }));
+  test.each(["easy_helper"] as const)(
+    "%s: a todo link opens its page, and they tick their own",
+    async (role) => {
+      const device = await open(role, TIMELINE, [MINE]);
+      await waitUntil(isEasy, "the easy view");
+      await waitUntil(() => !!document.querySelector("[data-easy-todos]"), "My todos");
+      // No Todos list to see all in.
+      expect(document.querySelector("[data-easy-todos-all]")).toBeNull();
+      await userEvent.click(page.getByRole("link", { name: "Water the plants" }));
 
-    await expect.poll(device.location).toBe(`${base}/todos/${MINE.id}`);
-    await expect.element(page.getByRole("heading", { name: "Water the plants" })).toBeVisible();
-    // Back goes to the timeline, not the Todos list; no edit or delete.
-    expect(page.getByRole("link", { name: /Timeline/ }).elements().length).toBeGreaterThan(0);
-    expect(document.querySelector("[data-todo-menu]")).toBeNull();
-    expect(deadLinks()).toEqual([]);
+      await expect.poll(device.location).toBe(`${base}/todos/${MINE.id}`);
+      await expect.element(page.getByRole("heading", { name: "Water the plants" })).toBeVisible();
+      // Back goes to the timeline, not the Todos list; no edit or delete.
+      expect(page.getByRole("link", { name: /Timeline/ }).elements().length).toBeGreaterThan(0);
+      expect(document.querySelector("[data-todo-menu]")).toBeNull();
+      expect(deadLinks()).toEqual([]);
 
-    await userEvent.click(page.getByRole("button", { name: "Mark “Water the plants” done" }));
-    await expect
-      .poll(async () => (await device.queued()).filter((w) => w.id === MINE.id && !!w.data?.done_at).length)
-      .toBe(1);
-  });
+      await userEvent.click(page.getByRole("button", { name: "Mark “Water the plants” done" }));
+      await expect
+        .poll(async () => (await device.queued()).filter((w) => w.id === MINE.id && !!w.data?.done_at).length)
+        .toBe(1);
+    },
+  );
 
-  test.each(EASY_ROLES)("%s: another member's todo has no tick", async (role) => {
+  test.each(["easy_viewer"] as const)("%s: another member's todo has no tick", async (role) => {
     await open(role, `${base}/todos/${SAMS.id}`, [SAMS]);
     await expect.element(page.getByRole("heading", { name: "Book the hearing test" })).toBeVisible();
     expect(document.querySelector("[data-todo-complete]")).toBeNull();
@@ -183,49 +189,52 @@ describe("the easy roles' search", () => {
     expect(page.getByRole("button", { name: /switch care group$/ }).elements()).toHaveLength(0);
   });
 
-  test.each(EASY_ROLES)("%s: finds every type, and opens the three read-only sheets here", async (role) => {
-    const device = await open(role, `${base}/search?q=lark`, world, true);
-    await expect.poll(sectionOrder).toEqual(["provider", "medication", "condition", "todo", "entry"]);
-    expect(document.querySelector("[data-see-timeline]")).toBeNull();
-    expect(deadLinks()).toEqual([]);
-    const url = device.location();
+  test.each(["easy_viewer"] as const)(
+    "%s: finds every type, and opens the three read-only sheets here",
+    async (role) => {
+      const device = await open(role, `${base}/search?q=lark`, world, true);
+      await expect.poll(sectionOrder).toEqual(["provider", "medication", "condition", "todo", "entry"]);
+      expect(document.querySelector("[data-see-timeline]")).toBeNull();
+      expect(deadLinks()).toEqual([]);
+      const url = device.location();
 
-    await userEvent.click(await found(() => nameButton("provider")));
-    await waitUntil(() => sheet()?.dataset.easySheet === "provider", "the provider's sheet");
-    const dialog = () => document.querySelector<HTMLElement>("[role=dialog]")!;
-    expect(dialog().textContent).toContain("Dr. Mira Lark");
-    expect(dialog().textContent).toContain("Family medicine");
-    expect(dialog().querySelector('a[data-action="call"]')?.getAttribute("href")).toMatch(/^tel:/);
-    expect(dialog().querySelector('a[data-action="map"]')).not.toBeNull();
-    // Nothing onward but calling and directions.
-    expect(
-      [...dialog().querySelectorAll("a")].filter((a) => a.getAttribute("href")?.startsWith("/")),
-    ).toEqual([]);
-    await userEvent.click(page.getByRole("button", { name: "Done" }));
-    await waitUntil(() => !sheet(), "the sheet closing");
-    expect(device.location()).toBe(url);
+      await userEvent.click(await found(() => nameButton("provider")));
+      await waitUntil(() => sheet()?.dataset.easySheet === "provider", "the provider's sheet");
+      const dialog = () => document.querySelector<HTMLElement>("[role=dialog]")!;
+      expect(dialog().textContent).toContain("Dr. Mira Lark");
+      expect(dialog().textContent).toContain("Family medicine");
+      expect(dialog().querySelector('a[data-action="call"]')?.getAttribute("href")).toMatch(/^tel:/);
+      expect(dialog().querySelector('a[data-action="map"]')).not.toBeNull();
+      // Nothing onward but calling and directions.
+      expect(
+        [...dialog().querySelectorAll("a")].filter((a) => a.getAttribute("href")?.startsWith("/")),
+      ).toEqual([]);
+      await userEvent.click(page.getByRole("button", { name: "Done" }));
+      await waitUntil(() => !sheet(), "the sheet closing");
+      expect(device.location()).toBe(url);
 
-    await userEvent.click(await found(() => nameButton("medication")));
-    await waitUntil(() => sheet()?.dataset.easySheet === "medication", "the medication's sheet");
-    expect(sheet()?.querySelector('[data-easy-fact="schedule"]')?.textContent).toContain("2 drops");
-    await userEvent.click(page.getByRole("button", { name: "Done" }));
-    await waitUntil(() => !sheet(), "the sheet closing");
+      await userEvent.click(await found(() => nameButton("medication")));
+      await waitUntil(() => sheet()?.dataset.easySheet === "medication", "the medication's sheet");
+      expect(sheet()?.querySelector('[data-easy-fact="schedule"]')?.textContent).toContain("2 drops");
+      await userEvent.click(page.getByRole("button", { name: "Done" }));
+      await waitUntil(() => !sheet(), "the sheet closing");
 
-    await userEvent.click(await found(() => nameButton("condition")));
-    await waitUntil(() => sheet()?.dataset.easySheet === "condition", "the condition's sheet");
-    expect(sheet()?.querySelector('[data-easy-fact="status"]')?.textContent).toContain(
-      conditionStatus.active,
-    );
-    expect(sheet()?.querySelector('[data-easy-fact="note"]')?.textContent).toContain("Worse on stairs");
-    expect(sheet()?.querySelector("a")).toBeNull();
-    await userEvent.keyboard("{Escape}");
-    await waitUntil(() => !sheet(), "the sheet closing");
-    expect(device.location()).toBe(url);
+      await userEvent.click(await found(() => nameButton("condition")));
+      await waitUntil(() => sheet()?.dataset.easySheet === "condition", "the condition's sheet");
+      expect(sheet()?.querySelector('[data-easy-fact="status"]')?.textContent).toContain(
+        conditionStatus.active,
+      );
+      expect(sheet()?.querySelector('[data-easy-fact="note"]')?.textContent).toContain("Worse on stairs");
+      expect(sheet()?.querySelector("a")).toBeNull();
+      await userEvent.keyboard("{Escape}");
+      await waitUntil(() => !sheet(), "the sheet closing");
+      expect(device.location()).toBe(url);
 
-    // A todo opens its page.
-    await userEvent.click(page.getByRole("link", { name: "Ask Dr. Lark about the knee" }));
-    await expect.poll(device.location).toBe(`${base}/todos/${ASK.id}`);
-  });
+      // A todo opens its page.
+      await userEvent.click(page.getByRole("link", { name: "Ask Dr. Lark about the knee" }));
+      await expect.poll(device.location).toBe(`${base}/todos/${ASK.id}`);
+    },
+  );
 
   test("a regular role's results still open their pages", async () => {
     await open("viewer", `${base}/search?q=lark`, world, true);

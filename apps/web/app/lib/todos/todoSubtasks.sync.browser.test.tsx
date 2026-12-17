@@ -1,7 +1,7 @@
 import type { SubtaskProgressRow, TodoRow } from "./todos.sync";
 
 import { describe, expect, test } from "vitest";
-import { renderWithDevice } from "../../../test/device";
+import { openDevice } from "../../../test/device";
 import { fx, hoursAgo, todo, TEST_GROUP, TEST_TIME_ZONE, TEST_USER } from "../../../test/fixtures";
 import { readRows } from "../timeline/timeline.sync";
 import {
@@ -40,12 +40,10 @@ const tree = [
 ];
 
 const device = (
-  fixtures: Parameters<typeof renderWithDevice>[0]["fixtures"] = tree,
-  role: Parameters<typeof renderWithDevice>[0]["role"] = "caretaker",
+  fixtures: NonNullable<Parameters<typeof openDevice>[0]>["fixtures"] = tree,
+  role: NonNullable<Parameters<typeof openDevice>[0]>["role"] = "caretaker",
 ) =>
-  renderWithDevice({
-    element: <p>Device</p>,
-    url: `/app/groups/${TEST_GROUP.id}/todos`,
+  openDevice({
     fixtures,
     role,
   });

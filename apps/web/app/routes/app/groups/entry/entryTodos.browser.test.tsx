@@ -5,6 +5,8 @@ import { entryTodoId } from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../../test/device";
+import { shortHold } from "../../../../../test/holdTimers";
+import { TICK_HOLD_MS } from "~/lib/core/useHold";
 import { found, TEST_NOW, waitUntil } from "../../../../../test/found";
 import {
   at,
@@ -107,6 +109,7 @@ const linkedTo = async (device: Awaited<ReturnType<typeof open>>, entryId: strin
 
 describe("an entry's Todos", () => {
   test("an event lists open todos (overdue first) then done ones with who did them; tick and Undo", async () => {
+    shortHold(TICK_HOLD_MS);
     const device = await open(`entries/${VISIT.id}`);
     await expect.element(region()).toBeInTheDocument();
     await waitUntil(() => openTitles().length === 2, "the open todos");
@@ -317,6 +320,7 @@ describe("an entry's Todos", () => {
   });
 
   test("a viewer ticks only their own todo and gets no quick add, Link or Remove", async () => {
+    shortHold(TICK_HOLD_MS);
     const device = await open(`entries/${VISIT.id}`, "viewer");
     await waitUntil(() => openTitles().length === 2, "the open todos");
     expect(ticks()).toEqual(["Mark “Call the pharmacy back” done"]);

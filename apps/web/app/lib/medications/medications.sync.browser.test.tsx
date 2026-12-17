@@ -2,7 +2,7 @@ import type { MedicationRow, RecipientRow } from "./medications.sync";
 
 import { doseSlotId, medicationChangeId, PASS_REWRITE_METADATA, toChangeTime } from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
-import { renderWithDevice } from "../../../test/device";
+import { openDevice } from "../../../test/device";
 import { newId } from "../../../test/fixtures";
 import {
   ACETAMINOPHEN,
@@ -50,9 +50,7 @@ import { dayBounds, zonedInstant } from "@caretook/data/domain";
 
 const ZONE = "America/Los_Angeles";
 const device = (role: "caretaker" | "viewer" = "caretaker") =>
-  renderWithDevice({
-    element: <p>Device</p>,
-    url: `/app/groups/${GROUP}/medications`,
+  openDevice({
     fixtures: world(),
     role,
   });
