@@ -109,7 +109,7 @@ export default function PastEvents({ loaderData, params }: Route.ComponentProps)
             loading={data.loadingOlder}
             empty={data.sections.length === 0}
             onLoadOlder={data.loadOlder}
-            endText={pastEndText(words)}
+            endText={pastEndText(show, words)}
           />
         </UpcomingList>
       </ShowOnlyContext.Provider>
