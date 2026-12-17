@@ -301,6 +301,15 @@ export async function startProxy() {
 }
 
 /**
+ * Page expressions for the header's sync warning at a device's default width:
+ * an icon badge (SyncWarning.tsx), so its words are its button's accessible
+ * name, never page text. `SYNC_WARNING` is the button (it opens the details),
+ * `SHOWS_OFFLINE` whether it's there and says Offline.
+ */
+export const SYNC_WARNING = `document.querySelector("header [data-sync-warning]")?.closest("button")`;
+export const SHOWS_OFFLINE = `!!${SYNC_WARNING}?.getAttribute("aria-label")?.startsWith("Offline")`;
+
+/**
  * Whether the device's IndexedDB copy of the local database (caretook.sqlite)
  * still holds `text` in its bytes: "holds it", "clean", "no file" or
  * "open hung". Sign-out deletes or vacuums the file, so "clean" is what a

@@ -26,6 +26,8 @@ import {
   BASE,
   DEV_FAMILY,
   PASSWORD,
+  SHOWS_OFFLINE,
+  SYNC_WARNING,
   addButton,
   addToTimeline,
   expect,
@@ -483,10 +485,7 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
     // 5. Offline on A.
     const offName = `${tag} offline dizziness`;
     dA.offline(true);
-    await check(
-      "offline: the header says Offline",
-      await waits(A, `document.body.innerText.includes("Offline")`, 20_000),
-    );
+    await check("offline: the header's badge says Offline", await waits(A, SHOWS_OFFLINE, 20_000));
     await addSymptom(A, offName);
     await wf(A, rowWith(offName));
     await check("offline: the entry shows on this device", true);
@@ -542,7 +541,7 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
     );
     await check(
       "reconnect: the Offline badge clears",
-      await waits(A, `!document.body.innerText.includes("Offline")`, 20_000),
+      await waits(A, `!!document.querySelector("header") && !(${SHOWS_OFFLINE})`, 20_000),
     );
 
     // 6. The viewer: sees it, read-only.
@@ -1068,18 +1067,27 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
       refusals.length > 0,
       `${refusals.length} logged`,
     );
-    // The refusal is kept and shown (B-285): the header's "N not
-    // saved" opens Settings → Changes not saved, which names the change and why.
-    const notSavedLink = `document.querySelector("header [data-not-saved-link]")`;
+    // The refusal is kept and shown (B-285): the header's badge opens the
+    // details, whose "N not saved" opens Settings → Changes not saved, which
+    // names the change and why.
+    const notSavedLink = `document.querySelector("[role=dialog] [data-not-saved-link]")`;
     const refusedLine = `[...document.querySelectorAll("main [data-not-saved] [data-not-saved-text]")].find((p) => p.textContent.includes(${JSON.stringify(refusedTitle)}))`;
-    const linked = await waits(B, notSavedLink, 20_000);
+    const badged = await waits(
+      B,
+      `/\\d+ not saved/.test(${SYNC_WARNING}?.getAttribute("aria-label") ?? "")`,
+      20_000,
+    );
+    if (badged) await press(B, SYNC_WARNING);
+    const linked = badged && (await waits(B, notSavedLink, 10_000));
     if (linked) await press(B, notSavedLink);
     const listed = linked && (await waits(B, refusedLine, 20_000));
     const listedText = listed ? await B.evaluate(`${refusedLine}.textContent.trim()`) : "";
     await check(
-      "refused: the header's “not saved” opens the list, which names the refused change and why",
+      "refused: the header badge's “not saved” opens the list, which names the refused change and why",
       listed && /wasn't saved: \S/.test(listedText),
-      linked ? listedText || "not listed" : "no “not saved” link in the header",
+      linked
+        ? listedText || "not listed"
+        : `no “not saved” ${badged ? "link in the badge's details" : "badge in the header"}`,
     );
     const restored = await rpc(A, "careGroup/changeRole", {
       groupId: DEV_FAMILY,
