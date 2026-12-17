@@ -40,7 +40,8 @@ import { seedRefusal } from "./seeds/guard";
 
 /**
  * Tables the wipe leaves alone: sign-ins and their second factors (seeded
- * users are deleted from them afterwards), the signing keys, and
+ * users are deleted from them afterwards), each account's public profile
+ * (it goes with its account, by the cascade), the signing keys, and
  * configuration that isn't care data (staff settings such as the email
  * allowlist, bounced addresses, the OAuth resource), and the database's
  * environment marker. The append-only tables (`APP_APPEND_ONLY_TABLES`, the audit
@@ -50,6 +51,7 @@ import { seedRefusal } from "./seeds/guard";
  */
 export const KEPT_TABLES: readonly string[] = [
   "user",
+  "public_profile",
   "account",
   "session",
   "jwks",
