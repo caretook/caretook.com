@@ -1,7 +1,7 @@
 import type { Language } from "@caretook/data/language";
 import type { ReactNode } from "react";
 
-import { Body, Button, Column, Container, Head, Html, Preview, Row, Section, Text } from "react-email";
+import { Body, Button, Column, Container, Head, Html, Img, Preview, Row, Section, Text } from "react-email";
 
 // The building blocks every email template uses, on React Email's components
 // (table-based markup and inline styles that mail clients understand),
@@ -17,10 +17,13 @@ const FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, 
 export const EmailLayout = ({
   language,
   preview,
+  app,
   children,
 }: {
   language: Language;
   preview: string;
+  /** A registered app's name (and logo address): they stand where Caretook's name does. */
+  app?: { name: string; logoUrl?: string };
   children: ReactNode;
 }) => (
   <Html lang={language}>
@@ -39,8 +42,11 @@ export const EmailLayout = ({
       }}
     >
       <Container style={{ maxWidth: 520, backgroundColor: "#ffffff", borderRadius: 8, padding: 28 }}>
+        {app?.logoUrl ? (
+          <Img src={app.logoUrl} alt={app.name} height={40} style={{ height: 40, margin: "0 0 12px" }} />
+        ) : null}
         <Text style={{ margin: "0 0 20px", fontSize: 18, lineHeight: "24px", fontWeight: 600 }}>
-          {PRODUCT_NAME}
+          {app?.name ?? PRODUCT_NAME}
         </Text>
         {children}
       </Container>
