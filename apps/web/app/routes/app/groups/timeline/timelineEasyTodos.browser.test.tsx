@@ -4,6 +4,8 @@ import type { Fixture, GroupRole } from "../../../../../test/fixtures";
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../../test/device";
+import { shortHold } from "../../../../../test/holdTimers";
+import { TICK_HOLD_MS } from "~/lib/core/useHold";
 import { at, fx, hoursAgo, todo, TEST_GROUP, TEST_TIME_ZONE, TEST_USER } from "../../../../../test/fixtures";
 import { clearTodoUndo } from "~/lib/todos/todoUndo";
 import * as timeline from "./route";
@@ -115,6 +117,7 @@ describe("My todos in easy mode", () => {
   });
 
   test("a writer: a tick completes it with Undo in the toast, even for the last one; Undo brings it back", async () => {
+    shortHold(TICK_HOLD_MS);
     const device = await open("owner", [mine("Pick up the walker", { dueOn: today })], "dark");
     const tick = page.getByRole("checkbox", { name: "Mark “Pick up the walker” done" });
     await expect.element(tick).toBeInTheDocument();
@@ -137,6 +140,7 @@ describe("My todos in easy mode", () => {
 
   // The viewer's ticks are todos.browser's, the Easy helper's the next test's.
   test("an easy viewer: the card too, and ticking their own todo is a done-only change", async () => {
+    shortHold(TICK_HOLD_MS);
     const device = await open("easy_viewer", [
       SAM,
       mine("Pick up groceries", { dueOn: today }),
@@ -177,6 +181,7 @@ describe("My todos in easy mode", () => {
   });
 
   test("an Easy helper: their assigned step under its dimmed parent with the big tick, and they tick it with Undo; their parent waits on its subtasks (todo-subtasks-3)", async () => {
+    shortHold(TICK_HOLD_MS);
     const BIRTHDAY = "5b2e8c10-4d7a-4f1e-9c3b-1a6f0e2e0001";
     const READY = "5b2e8c10-4d7a-4f1e-9c3b-1a6f0e2e0002";
     const device = await open("easy_helper", [

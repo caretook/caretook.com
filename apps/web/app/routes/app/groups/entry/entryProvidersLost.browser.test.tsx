@@ -129,6 +129,8 @@ afterEach(() => vi.useRealTimers());
 describe("made an Easy helper with a provider on the draft", () => {
   test("the page says it won't have any, and the title being typed saves the event", async () => {
     const device = await openDraft();
+    // The draft's editor loads late and takes focus as it does: from the title, that would save the event.
+    await waitUntil(() => document.activeElement === EDITOR(), "the editor focused");
     await typeIn(TITLE, "Check");
     await become(device, "easy_helper");
     await found(LOST);
