@@ -58,7 +58,8 @@ export const lazyAuthUser = (lookup: AuthUserLookup): LazyAuthUser => {
  *     where a 429's `retry-after` goes.
  *   - `requestHeaders`: the caller's request headers (their session's
  *     cookie), only for the procedures that act through the sign-in server
- *     as the caller (`admin.app.*`'s client changes); never read otherwise.
+ *     as the caller (`admin.app.*`'s client changes). A mount point passing
+ *     them adds `requestHeadersOnlyWhereRead`, so no other procedure gets them.
  */
 export type ApiContext = {
   authUser?: AuthUser | null;
@@ -68,6 +69,26 @@ export type ApiContext = {
   ipLimits?: IpLimits;
   resHeaders?: Headers;
   requestHeaders?: Headers;
+};
+
+/** The procedures that read `requestHeaders`: everything under this path. */
+const READS_REQUEST_HEADERS = ["admin", "app"];
+
+/**
+ * A client interceptor (`RPCHandler`'s `clientInterceptors`,
+ * `createRouterClient`'s `interceptors`) that drops `requestHeaders` from
+ * every procedure's context but those under `READS_REQUEST_HEADERS`: the
+ * context is per request, so the path is the one place to narrow it.
+ */
+export const requestHeadersOnlyWhereRead = <
+  O extends { context: ApiContext; path: readonly string[]; next: (options?: O) => unknown },
+>(
+  options: O,
+): ReturnType<O["next"]> => {
+  const reads = READS_REQUEST_HEADERS.every((key, i) => options.path[i] === key);
+  if (reads || !options.context.requestHeaders) return options.next() as ReturnType<O["next"]>;
+  const { requestHeaders: _dropped, ...context } = options.context;
+  return options.next({ ...options, context }) as ReturnType<O["next"]>;
 };
 
 /** The caller, as `authedProcedure` and `staffProcedure` resolve it (a lookup error is a 500). */

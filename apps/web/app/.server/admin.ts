@@ -4,7 +4,7 @@
 // else away first, and tells pages what the viewer may do.
 import type { AuthUser, StaffCapability } from "@caretook/data";
 
-import { needsTwoFactor, router } from "@caretook/api";
+import { needsTwoFactor, requestHeadersOnlyWhereRead, router } from "@caretook/api";
 import { getAuthUser } from "@caretook/auth";
 import { isError, isStaff, logError, staffCan, staffCapabilities } from "@caretook/data";
 import { getMailConfig, linkBuilder } from "@caretook/notifications";
@@ -13,9 +13,13 @@ import { redirect } from "react-router";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { signInUrl } from "~/lib/core/redirect";
 
-// The request's headers let the app procedures act through the sign-in server as the staff member.
+// The request's headers let the app procedures act through the sign-in server
+// as the staff member; no other procedure gets them.
 const apiFor = (authUser: AuthUser, requestHeaders?: Headers) =>
-  createRouterClient(router, { context: { authUser, requestHeaders } });
+  createRouterClient(router, {
+    context: { authUser, requestHeaders },
+    interceptors: [requestHeadersOnlyWhereRead],
+  });
 export type AdminApi = ReturnType<typeof apiFor>;
 
 /**

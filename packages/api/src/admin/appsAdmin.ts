@@ -44,10 +44,14 @@ const toApp = (row: RegisteredAppSummary) => ({
 /**
  * The client issuer acting as the caller: the sign-in server checks their
  * session itself, so a call without the request's headers can't change a
- * client (a 500: the mount point must pass them).
+ * client (a 500 saying so: the mount point must pass them, and
+ * `requestHeadersOnlyWhereRead` keeps them for `admin.app.*`).
  */
 const issuerFor = (context: ApiContext) => {
-  if (!context.requestHeaders) throw new ORPCError("INTERNAL_SERVER_ERROR");
+  if (!context.requestHeaders)
+    throw new ORPCError("INTERNAL_SERVER_ERROR", {
+      message: "admin.app needs the request's headers: the mount point must pass them as requestHeaders",
+    });
   return appClientIssuer(getAuth(), context.requestHeaders);
 };
 
