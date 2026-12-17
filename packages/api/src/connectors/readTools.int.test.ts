@@ -1189,7 +1189,7 @@ describe("read tools", { timeout: 60_000 }, () => {
         for (const secret of ["Elm Street", "97477", "Old Road"]) expect(sent).not.toContain(secret);
       }
       const placeOf = (items: { title: string | null; place: string | null }[]) =>
-        Object.fromEntries(items.map((i) => [i.title, i.place]));
+        Object.fromEntries(items.map((i) => [i.title ?? "", i.place] as const));
       expect(placeOf(timeline.structuredContent.entries as never)).toEqual(expected);
       expect(placeOf(upcoming.structuredContent.items as never)).toEqual(expected);
       expect((search.structuredContent.entries as { title: string }[]).map((h) => h.title)).toEqual([
