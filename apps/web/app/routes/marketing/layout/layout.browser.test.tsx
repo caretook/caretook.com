@@ -10,6 +10,7 @@ import { openMarketing, scrollsSideways, SITE_URL } from "../marketingWorld";
 import * as home from "../home/route";
 import { MARKETING_LINKS } from "../site/pages";
 import { BAND_ACCENT } from "../sections/look";
+import { layoutContent } from "./content";
 import { layoutContentEs } from "./content.es";
 import { MarketingHeader } from "./MarketingHeader";
 import * as layoutRoute from "./route";
@@ -130,7 +131,7 @@ describe("the marketing frame", () => {
       .element(banner.getByRole("link", { name: "Join the waitlist" }))
       .toHaveAttribute("href", MARKETING_LINKS.waitlist);
     await expect
-      .element(banner.getByRole("link", { name: "View a demo" }))
+      .element(banner.getByRole("link", { name: layoutContent.header.demo }))
       .toHaveAttribute("href", "https://demo.caretook.com");
     await userEvent.click(banner.getByRole("link", { name: "Sign in" }).first());
     await expect.poll(() => device.location()).toBe(MARKETING_LINKS.signIn);
@@ -141,7 +142,9 @@ describe("the marketing frame", () => {
     const banner = screen.getByRole("banner");
     await expect.element(banner.getByRole("link", { name: "Sign in" }).first()).toBeVisible();
     await expect.element(banner.getByRole("link", { name: "Join the waitlist" })).not.toBeInTheDocument();
-    await expect.element(banner.getByRole("link", { name: "View a demo" })).not.toBeInTheDocument();
+    await expect
+      .element(banner.getByRole("link", { name: layoutContent.header.demo }))
+      .not.toBeInTheDocument();
   });
 });
 

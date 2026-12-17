@@ -1,5 +1,6 @@
 import { BRAND } from "../../../components/brand/name";
 
+import { layoutContentEs } from "../layout/content.es";
 import type { Translated } from "../sections/types";
 import type { HomeContent } from "./content";
 import { MARKETING_LINKS, waitlistPath } from "../site/pages";
@@ -25,7 +26,8 @@ export const homeContentEs = {
     },
     lead: "Cómo durmió, qué dijo el médico, qué medicamento cambió: anótalo una vez y todas las personas que ayudan pueden verlo. Nadie tiene que contar la historia tres veces.",
     primary: { label: "Únete a la lista de espera", href: waitlistPath("es") },
-    secondary: { label: "¿Tienes un código de acceso?", href: MARKETING_LINKS.join },
+    secondary: { label: layoutContentEs.header.demo, href: MARKETING_LINKS.demo },
+    tertiary: { label: "¿Tienes un código de acceso?", href: MARKETING_LINKS.join },
   },
 
   tour: {

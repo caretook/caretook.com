@@ -348,7 +348,7 @@ describe("the demo target", () => {
     expect([...DEPLOY_TARGETS]).toEqual([...DEPLOYED_ENVS]);
   });
 
-  it("is where caretook.com's View a demo link goes", () => {
+  it("is where caretook.com's demo link goes", () => {
     expect(MARKETING_LINKS.demo).toBe(`https://${TARGET_HOSTS.demo}`);
   });
 
