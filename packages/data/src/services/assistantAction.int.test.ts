@@ -1067,6 +1067,9 @@ describe("assistantActionService.run: edits (connectors-2)", () => {
       expect(res, JSON.stringify(bad).slice(0, 200)).toMatchObject({ code, index: 1 });
       if (issues) expect(res.issues).toEqual(issues);
     }
+    // The symptom's refusal names lab results among what can be changed, as the service allows.
+    const symptomRefused = await runAt("caretaker", [append(symptomId)]);
+    expect(isError(symptomRefused) && symptomRefused.message).toContain("lab results");
     expect(refusal(await runAt("viewer", [append(noteId)]))).toMatchObject({
       code: "permissions:unauthorized",
       index: null,
