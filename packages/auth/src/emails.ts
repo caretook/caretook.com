@@ -3,6 +3,7 @@ import type { Language } from "@caretook/data/language";
 import type { Queued } from "@caretook/notifications";
 
 import { getDb, isError, logError, userSchema } from "@caretook/data";
+import { isDemoEnv } from "@caretook/data/deployedEnvs";
 import { languageFromCookies, parseAcceptLanguage, requestedLanguage } from "@caretook/data/language";
 import { inBackground, notify, recipientLanguage } from "@caretook/notifications";
 import { createHash, randomUUID } from "node:crypto";
@@ -30,6 +31,9 @@ import { addressKey } from "./limits";
 // language the request names, as its page is: the cookie, then the
 // browser's languages. One that names none, and every other email, is in the
 // account's saved language, else English (notify's default).
+//
+// On the demo (`APP_ENV=demo`) the verification and sign-in emails are its own
+// (`demoFirstLink`, `demoBackLink`): the same links, in the demo's words.
 //
 // Reset, verification and address-change emails count toward a per-address limit (limits.ts,
 // B-1011), also in the background: past it nothing is queued, and the answer
@@ -113,6 +117,18 @@ export const sendVerificationEmail = (
       return;
     }
     if (await isDisabledEmail(user.email)) return;
+    if (isDemoEnv(process.env.APP_ENV)) {
+      logFailure("demoFirstLink")(
+        await notify("demoFirstLink", {
+          to: user.email,
+          language,
+          data: { token, ...(next ? { next } : {}) },
+          // Keyed on its own, as verifyEmail is (below).
+          idempotencyKey: keyFor("demoFirstLink", `${token}:${randomUUID()}`),
+        }),
+      );
+      return;
+    }
     logFailure("verifyEmail")(
       await notify("verifyEmail", {
         to: user.email,
@@ -204,12 +220,24 @@ export const sendSignInEmail = (
   const language = requestLanguage(headers);
   inBackground(async () => {
     if (!(await canSignIn(email))) return;
+    const next = callbackPathOf(url);
+    if (isDemoEnv(process.env.APP_ENV)) {
+      // No code: the demo's sign-in page has nowhere to type one.
+      logFailure("demoBackLink")(
+        await notify("demoBackLink", {
+          to: email,
+          language,
+          data: { token, ...(next ? { next } : {}) },
+          idempotencyKey: keyFor("demoBackLink", token),
+        }),
+      );
+      return;
+    }
     const code = await createSignInCode(email).catch((error: unknown) => {
       logError("auth: couldn't create a sign-in code", error, { notification: "signInEmail" });
       return undefined;
     });
     if (!code) return;
-    const next = callbackPathOf(url);
     logFailure("signInEmail")(
       await notify("signInEmail", {
         to: email,

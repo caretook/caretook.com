@@ -10,11 +10,10 @@ import { useHold } from "~/lib/core/useHold";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { medicationStripText } from "~/lib/medications/medicationStrip";
+import { useZoneNote } from "~/lib/profiles/useZoneNote";
 import { SHEET_LINK_STATE } from "./sheet";
 import { TodayRow, TodayRowSkeleton } from "./TodayRow";
-import { givenAllLabel, scheduleZoneNote } from "@caretook/data/schema";
-
-const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+import { givenAllLabel } from "@caretook/data/schema";
 
 /**
  * The Today card's medications row (B-86's strip, moved): there while the
@@ -42,6 +41,7 @@ export function TodayMedicationsRow({
   const t = useText(timelineToday);
   const words = useWords();
   const { ready, fresh, timeZone } = medications;
+  const zoneNote = useZoneNote(timeZone);
   const { search } = useLocation();
   const { givenAll, busy, error } = usePassLog(groupId);
   const live = { strip: medications.strip, status: liveStatus };
@@ -54,7 +54,6 @@ export function TodayMedicationsRow({
 
   const { state, pass, tomorrow } = strip;
   const { lead, title, rest, text } = medicationStripText(strip, words);
-  const zoneNote = scheduleZoneNote(timeZone, deviceZone(), words);
   const dueNow = state !== "next";
 
   return (

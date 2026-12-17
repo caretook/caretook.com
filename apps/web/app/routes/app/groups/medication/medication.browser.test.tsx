@@ -3,7 +3,7 @@ import { page, userEvent } from "vitest/browser";
 import { found, waitUntil } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import { renderWithDevice } from "../../../../../test/device";
-import { at, fx, newId, TEST_USER } from "../../../../../test/fixtures";
+import { at, fx, newId, recipientHome, TEST_USER } from "../../../../../test/fixtures";
 import { medicationEntriesQuery } from "~/lib/medications/medications.sync";
 import { MEDICATION_TYPE_LABELS } from "@caretook/data/domain";
 import { medicationPrint } from "@caretook/data/i18n";
@@ -12,7 +12,7 @@ import {
   medicationStatus as STATUS_LABELS,
   stopReason as STOP_REASON_LABELS,
 } from "@caretook/data/labels/medications";
-import { changeText, scheduleZoneNote } from "@caretook/data/schema";
+import { changeText } from "@caretook/data/schema";
 import { getSync } from "~/lib/sync";
 import * as medicationPage from "./route";
 import * as provider from "../provider/route";
@@ -66,6 +66,8 @@ const recipientIn = (timeZone: string) => [
   world(),
   { ...RECIPIENT, row: { ...RECIPIENT.row, time_zone: timeZone } },
 ];
+const SPRINGFIELD = () =>
+  recipientHome({ groupId: GROUP, recipientId: RECIPIENT.id, city: "Springfield", state: "IL" });
 const DEVICE_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 /** What the history says for a change of `medicationId`'s (`changeText`). */
 const said = (medicationId: string, details: Omit<Parameters<typeof changeText>[0], "medicationId">) =>
@@ -112,9 +114,11 @@ describe("the page", () => {
 
   test("with the recipient in another zone, the schedule says whose times they are", async () => {
     // Chicago is neither zone the tests run in, so it is always another zone.
-    await open(medicationUrl(LISINOPRIL.id), { fixtures: recipientIn("America/Chicago") });
+    await open(medicationUrl(LISINOPRIL.id), {
+      fixtures: [recipientIn("America/Chicago"), SPRINGFIELD()],
+    });
     await waitUntil(onPage, "the page");
-    expect(medPage().rows.schedule).toBe(`Morning${scheduleZoneNote("America/Chicago", DEVICE_ZONE)}`);
+    expect(medPage().rows.schedule).toContain("Times are in Springfield, IL time");
   });
 
   test("a discontinued medication says so, with the reason and the note, its stop first in the history", async () => {

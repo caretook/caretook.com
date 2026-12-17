@@ -83,6 +83,24 @@ export const emails = defineNamespace("emails", {
     footer:
       "The link works once, and the link and code work for five minutes. If you didn't ask for them, you can ignore this email: nobody can sign in without them.",
   },
+  // The demo's own sign-in emails: `first` for a new visitor, `back` for one who has signed in before.
+  demoLink: {
+    first: {
+      subject: "Your Caretook demo is ready",
+      preview: "Open the demo and look around. No password needed.",
+      body: "Here's your link to the Caretook demo. It signs you in, with no password, to made-up families you can look around in and change.",
+      footer: "This link works for one hour. If you didn't ask for it, you can ignore this email.",
+    },
+    back: {
+      subject: "Your link back to the Caretook demo",
+      preview: "Open the demo again. No password needed.",
+      body: "Here's a new link to your Caretook demo. It signs you in with no password.",
+      footer: "This link works once, for five minutes. If you didn't ask for it, you can ignore this email.",
+    },
+    button: "Open the demo",
+    deleted:
+      "Please don't enter real health information: expect everything in the demo to be deleted every few days.",
+  },
   reminder: {
     subject: "{{summary}} · {{when}}",
     place: "At {{place}}",

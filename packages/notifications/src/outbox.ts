@@ -58,6 +58,8 @@ export const SUPPRESSION_EXEMPT: readonly NotificationName[] = [
   "approveEmailChange",
   "confirmNewEmail",
   "twoFactorChanged",
+  "demoFirstLink",
+  "demoBackLink",
 ];
 
 const BACKOFF_BASE_MS = 60_000;

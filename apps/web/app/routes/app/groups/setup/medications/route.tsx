@@ -9,14 +9,13 @@ import { Card, List, TITLE_SUB } from "~/components/ui";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
 import { useText } from "~/lib/i18n/useText";
-import { useWords } from "~/lib/i18n/useWords";
 import { issuesForSlotRows, medicationFromForm } from "~/lib/medications/medicationFormData";
 import { loadFormSources, useMedicationFormSources } from "~/lib/medications/medicationFormSources";
 import { createMedication, medicationsQuery, toMedications } from "~/lib/medications/medications.sync";
 import { checkMedicationConditions, setMedicationConditions } from "~/lib/profiles/medicationConditions.sync";
+import { useZoneNote } from "~/lib/profiles/useZoneNote";
 import { useLiveQuery } from "~/lib/sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
-import { scheduleZoneNote } from "@caretook/data/schema";
 
 // Shared by web + native. The setup flow's medications step: the medication
 // form on the page (only the essentials),
@@ -51,17 +50,12 @@ export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function SetupMedications({ loaderData }: Route.ComponentProps) {
   const t = useText(setup);
-  const words = useWords();
   const { id: groupId, recipient } = useGroup();
   const { providers, names, passes, conditions } = useMedicationFormSources(groupId, loaderData);
   const query = medicationsQuery(groupId);
   const rows = useLiveQuery<MedicationRow>(query.sql, query.params, loaderData.rows);
   const medications = useMemo(() => toMedications(rows), [rows]);
-  const zoneNote = scheduleZoneNote(
-    recipient?.timeZone ?? null,
-    Intl.DateTimeFormat().resolvedOptions().timeZone,
-    words,
-  );
+  const zoneNote = useZoneNote(recipient?.timeZone ?? null);
   // Each save starts a new, empty form.
   const [formKey, setFormKey] = useState(0);
   const added = useCallback(() => setFormKey((k) => k + 1), []);
