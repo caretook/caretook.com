@@ -104,14 +104,13 @@ const copy = async (userId: string) => {
   const keys = ok(await copyKeys(recording()));
   return ok(
     await withTransaction(async (tx) => {
-      const masterKey = process.env.FILES_MASTER_KEY;
       inCopy = true;
-      process.env.FILES_MASTER_KEY = "not the key the templates were wrapped under";
+      vi.stubEnv("FILES_MASTER_KEY", "not the key the templates were wrapped under");
       try {
         return await copyFor(tx, { userId, keys });
       } finally {
-        if (masterKey === undefined) delete process.env.FILES_MASTER_KEY;
-        else process.env.FILES_MASTER_KEY = masterKey;
+        vi.unstubAllEnvs();
+        vi.stubEnv("FILES_DIR", dir);
         inCopy = false;
       }
     }),
