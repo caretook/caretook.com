@@ -1198,6 +1198,25 @@ describe("read tools", { timeout: 60_000 }, () => {
     }
   });
 
+  it("withoutHomeAddress: a group with no recipient row gives places unchanged to a member, not-found to a non-member (B-2595)", async () => {
+    const w = await world();
+    const outsider = await createUser("outsider");
+    // The recipient's dependents (the default med-time rounds) go first.
+    const client = getDb().$client;
+    const deps = await client.query(
+      `SELECT conrelid::regclass::text AS tbl FROM pg_constraint WHERE confrelid = 'care_recipient'::regclass AND contype = 'f'`,
+    );
+    for (const { tbl } of deps.rows)
+      await client.query(`DELETE FROM ${tbl} WHERE group_id = $1`, [w.group.id]).catch(() => undefined);
+    await client.query("DELETE FROM care_recipient WHERE group_id = $1", [w.group.id]);
+    const places = ["Oak Clinic, 12 Birch Lane", null];
+    expect(ok(await careRecipientHomeService.withoutHomeAddress(w.viewer.ctx, w.group.id, places))).toEqual(
+      places,
+    );
+    const refused = await careRecipientHomeService.withoutHomeAddress(outsider.ctx, w.group.id, places);
+    expect(refused).toMatchObject({ code: "careRecipientService:notFound" });
+  });
+
   it("upcoming: lists open todos with a due day, overdue first, and no stored future note", async () => {
     const handler = handlerAt();
     const w = await world();
