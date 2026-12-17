@@ -149,6 +149,7 @@ export default {
         notFound: "No encontramos la conexión",
         notAllowed: "No puedes desconectar ese asistente",
       },
+      connectorTool: { onlyEvents: "Solo se pueden cancelar los eventos" },
       assistantRequestService: {
         notMember: "No encontramos el grupo de cuidado",
         owner: "Como propietario, puedes activar Asistentes en la configuración del grupo",
