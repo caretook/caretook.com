@@ -680,6 +680,13 @@
       "when": 1797472780417,
       "tag": "0096_retire_recipient_details_address",
       "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1797489921454,
+      "tag": "0097_public_profile",
+      "breakpoints": true
     }
   ]
 }
