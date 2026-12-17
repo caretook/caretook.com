@@ -21,7 +21,7 @@ import { pastFilterBar } from "../plannerFilters";
 import {
   emptyPastText,
   onlyQueryChanged,
-  parsePastFilters,
+  parseUpcomingFilters,
   pastEndText,
   pastShowOnly,
   plannerQueryOf,
@@ -30,8 +30,10 @@ import { UpcomingList } from "../UpcomingList";
 import { usePastEvents } from "../useUpcomingData";
 
 // Shared by web + native. The Planner's Past tab: past events, newest first,
-// cancelled ones included, paged like the timeline. `?author=` (the filter
-// sheet's By, or a card's initials) and `?tag=` (a chip carried from
+// cancelled ones included, paged like the timeline, and done todo trees on the
+// day they were completed among them. Upcoming's Show (`?kind=event`, events
+// only; `?show=todos`, todos only), `?author=` (the filter sheet's By, or a
+// card's initials; it hides the todos) and `?tag=` (a chip carried from
 // Upcoming), each any of several, and the search box's `?q=` filter it.
 
 export const meta = () => [{ title: pageTitle(textOf(planner)("tabs.past")) }];
@@ -40,7 +42,8 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
   getGroup(context);
   const { db } = context.get(sessionContext);
   const { search } = new URL(request.url);
-  const filters = parsePastFilters(search);
+  const { show, authors, tags } = parseUpcomingFilters(search);
+  const filters = { show, authors, tags };
   return { ...filters, ...(await loadPast(db, params.groupId, filters, plannerQueryOf(search))) };
 }
 
@@ -57,14 +60,14 @@ export function shouldRevalidate({
 }
 
 export default function PastEvents({ loaderData, params }: Route.ComponentProps) {
-  const { authors, tags } = loaderData;
+  const { show, authors, tags } = loaderData;
   const { groupId } = params;
   const t = useText(planner);
   const words = useWords();
   // The box filters as you type; the URL follows (see `SearchFilterBar`).
   const urlQuery = plannerQueryOf(useLocation().search);
   const [text, setText] = useState(urlQuery);
-  const data = usePastEvents({ groupId, authors, tags, q: text, initial: loaderData });
+  const data = usePastEvents({ groupId, show, authors, tags, q: text, initial: loaderData });
   const lookOf = useMemberLookOf();
   const person = (userId: string) => ({
     userId,
@@ -82,6 +85,7 @@ export default function PastEvents({ loaderData, params }: Route.ComponentProps)
       : null;
   const bar = pastFilterBar(
     { value: text, urlQuery, onChange: setText },
+    show,
     data.members.map((m) => person(m.userId)),
     chosen,
     data.pastTags,
@@ -98,7 +102,7 @@ export default function PastEvents({ loaderData, params }: Route.ComponentProps)
           data={data}
           groupId={groupId}
           label={t("list.past")}
-          empty={emptyPastText(names(chosen), text, names(data.pastTags), words)}
+          empty={emptyPastText(names(chosen), text, names(data.pastTags), show, words)}
         >
           <OlderEntries
             hasOlder={data.hasOlder}
