@@ -30,9 +30,9 @@ const PRINT_SHEETS = {
  * for writers the header's `+`, a menu named "Add" (Appointment, a draft that
  * picks the time first, `?when=pick`; Todo, the add sheet, which closes back
  * to the tab it was opened from); then the tabs, Upcoming, Past, Todos and
- * Tags (`TabNav`), links that carry the filters each reads (Upcoming: what it
- * shows, the author, who (`?who=`), the tag and the todo view, `?subtasks=`;
- * Past: the author, who, the tag and the view, kept for the way back; Todos:
+ * Tags (`TabNav`), links that carry the filters each reads (Upcoming and Past
+ * alike: what it shows, the author, who (`?who=`), the tag and the todo view,
+ * `?subtasks=`, Past keeping the last two for the way back; Todos:
  * its `?who=`, the tag and the view). Tags carries none of theirs, and from Tags
  * the others start bare: its own filters mean nothing to them.
  *
@@ -61,11 +61,11 @@ export function PlannerHeader({
   const tabs = [
     {
       label: t("tabs.upcoming"),
-      to: appUrls.planner(groupId, tabSearch(search, view === "past" ? "past" : "planner")),
+      to: appUrls.planner(groupId, tabSearch(search)),
       // Past's path is under this one, so only the exact path counts.
       match: (pathname: string) => pathname.replace(/\/+$/, "") === upcoming,
     },
-    { label: t("tabs.past"), to: appUrls.plannerPast(groupId, tabSearch(search, "past")) },
+    { label: t("tabs.past"), to: appUrls.plannerPast(groupId, tabSearch(search)) },
     { label: t("tabs.todos"), to: appUrls.todos(groupId, listSearch(search)) },
     { label: t("tabs.tags"), to: appUrls.plannerTags(groupId) },
   ];

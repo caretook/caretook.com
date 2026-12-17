@@ -44,7 +44,7 @@ const type = async (text: string) => {
   await userEvent.type(page.getByRole("searchbox"), text);
 };
 /** Past's filter sheet. */
-const pastSheet = () => page.getByRole("dialog", { name: "Filter past events" });
+const pastSheet = () => page.getByRole("dialog", { name: "Filter past events and todos" });
 const openPastSheet = async () => {
   await userEvent.click(filterButton());
   await expect.element(pastSheet()).toBeVisible();

@@ -111,15 +111,13 @@ describe("setShow", () => {
 });
 
 describe("tabSearch", () => {
-  const to = (search: string, tab: "planner" | "past") => tabSearch(search, tab).toString();
-  it("carries what Upcoming shows and the author to the Planner tab, and only the author to Past", () => {
-    expect(to(`?kind=event&author=${A}&q=x`, "planner")).toBe(`kind=event&author=${A}`);
-    expect(to(`?show=todos&author=${A}`, "planner")).toBe(`show=todos&author=${A}`);
-    expect(to(`?kind=event&show=todos&author=${A}`, "past")).toBe(`author=${A}`);
-    expect(to("?kind=vital", "planner")).toBe("");
-    // The tag goes to both tabs.
-    expect(to(`?tag=${T}`, "planner")).toBe(`tag=${T}`);
-    expect(to(`?show=todos&tag=${T}`, "past")).toBe(`tag=${T}`);
+  const to = (search: string, _tab?: "planner" | "past") => tabSearch(search).toString();
+  it("carries what it shows and the author, never the text; Todos wins over Events", () => {
+    expect(to(`?kind=event&author=${A}&q=x`)).toBe(`kind=event&author=${A}`);
+    expect(to(`?show=todos&author=${A}`)).toBe(`show=todos&author=${A}`);
+    expect(to(`?kind=event&show=todos&author=${A}`)).toBe(`show=todos&author=${A}`);
+    expect(to("?kind=vital")).toBe("");
+    expect(to(`?show=todos&tag=${T}`)).toBe(`show=todos&tag=${T}`);
   });
 
   it("carries every author and tag to both tabs, a bad one dropped", () => {
@@ -131,7 +129,7 @@ describe("tabSearch", () => {
 
   it("carries the todo view, ?subtasks=own, to both tabs (Past shows none, but the way back keeps it)", () => {
     expect(to("?show=todos&subtasks=own&q=x", "planner")).toBe("show=todos&subtasks=own");
-    expect(to("?show=todos&subtasks=own", "past")).toBe("subtasks=own");
+    expect(to("?show=todos&subtasks=own", "past")).toBe("show=todos&subtasks=own");
     expect(to("?subtasks=flat", "planner")).toBe("");
   });
 

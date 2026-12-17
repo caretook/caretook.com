@@ -157,10 +157,10 @@ describe("the header", () => {
     ]);
   });
 
-  test("the tabs carry what each reads: Upcoming what it shows, the author and who, Past the author, Todos its who", async () => {
+  test("the tabs carry what each reads: Upcoming and Past what it shows, the author and who, Todos its who", async () => {
     const device = await openPlanner({ url: `${PLANNER_URL}?kind=event&author=${SAM.id}` });
     expect(tab("Upcoming").getAttribute("href")).toBe(`${PLANNER_URL}?kind=event&author=${SAM.id}`);
-    expect(tab("Past").getAttribute("href")).toBe(`${PAST_URL}?author=${SAM.id}`);
+    expect(tab("Past").getAttribute("href")).toBe(`${PAST_URL}?kind=event&author=${SAM.id}`);
     expect(tab("Todos").getAttribute("href")).toBe(TODOS_URL);
     await userEvent.click(tab("Todos"));
     // Upcoming stays on screen, its own "Filter, 1 on" button with it, until the Todos
@@ -462,13 +462,15 @@ describe("filters", () => {
     await expect.element(filterButton()).toHaveAccessibleName("Filter, 2 on");
     expect(filterChips()).toEqual(["Events", "By: Sam Okafor"]);
 
-    // Past keeps the author, drops the rest: its own filter sheet, By, with the author on.
+    // Past keeps the show choice and the author: its own filter sheet, Show and By, both on.
     await userEvent.click(tab("Past"));
-    await expect.poll(() => device.location()).toBe(`${PAST_URL}?author=${SAM.id}`);
-    await expect.poll(filterChips).toEqual(["By: Sam Okafor"]);
-    await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
-    // Back to Upcoming: the author stays, the show choice is reset.
+    await expect.poll(() => device.location()).toBe(`${PAST_URL}?kind=event&author=${SAM.id}`);
+    await expect.poll(filterChips).toEqual(["Events", "By: Sam Okafor"]);
+    await expect.element(filterButton()).toHaveAccessibleName("Filter, 2 on");
+    // Back to Upcoming: both stay.
     await userEvent.click(tab("Upcoming"));
+    await expect.poll(() => device.location()).toBe(`${PLANNER_URL}?kind=event&author=${SAM.id}`);
+    await userEvent.click(page.getByRole("button", { name: `Events${CLEAR}` }));
     await expect.poll(() => device.location()).toBe(`${PLANNER_URL}?author=${SAM.id}`);
 
     await userEvent.click(page.getByRole("button", { name: `By: Sam Okafor${CLEAR}` }));
