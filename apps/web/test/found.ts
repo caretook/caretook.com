@@ -29,8 +29,11 @@ export const fixClock = (now: Date | number = TEST_NOW) => {
   });
 };
 
+/** Between two reads of a thing waited for, ms: `waitUntil`'s and `found`'s, and the same in `vitest.config.ts`. */
+const POLL_INTERVAL = 10;
+
 // eslint-disable-next-line caretook/no-fixed-sleep -- the harness's poll interval, between reads of the thing
-const tick = () => new Promise((resolve) => setTimeout(resolve, 20));
+const tick = (ms = POLL_INTERVAL) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
  * Wait until `read` returns something truthy (a throw counts as not yet), and return it. Times out after
@@ -116,6 +119,6 @@ export async function stopsMoving(
     if (still >= 20) return;
     if (performance.now() >= deadline)
       throw new Error(`stopsMoving: still moving after ${timeout} ms (${read.toString()}).`);
-    await tick();
+    await tick(20);
   }
 }
