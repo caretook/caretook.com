@@ -1,7 +1,8 @@
 import type { FileStore } from "../files/fileStore";
 import type { SeedEnv, SeedRefusal } from "./seeds/guard";
 
-import { getTableName, like, notInArray, sql } from "drizzle-orm";
+import { and, getTableName, inArray, like, ne, notInArray, sql } from "drizzle-orm";
+import { SYSTEM_USER } from "../constants";
 import { STAFF_ROLE_NAMES } from "../constants/roles";
 import { getDbConfig } from "../config";
 import { isError, newError } from "../errors";
@@ -13,7 +14,7 @@ import { dbMayFail, getDb } from "./client";
 import { deleteOrder, references } from "./deleteOrder";
 import { readMarker } from "./environmentMarker";
 import { APP_APPEND_ONLY_TABLES } from "./roles/rolesSql";
-import { recipientDocumentSchema, storedFileRemovalSchema, userSchema } from "./schema";
+import { problemReportSchema, recipientDocumentSchema, storedFileRemovalSchema, userSchema } from "./schema";
 import { seed } from "./seeds";
 import { SEEDED_DOMAIN } from "./seeds/accounts";
 import { seedRefusal } from "./seeds/guard";
@@ -33,6 +34,9 @@ import { seedRefusal } from "./seeds/guard";
 // On the demo (`APP_ENV=demo`) visitors sign in with real addresses, so only
 // staff accounts (a user with a staff role) stay; every other user goes, with
 // its accounts and sessions. The demo's seed makes no kept account an owner.
+// The problem reports visitors sent stay (B-2599): they move to one account
+// that stands for every removed sender, so none keeps an address or a link to
+// who sent it.
 
 /**
  * Tables the wipe leaves alone: sign-ins and their second factors (seeded
@@ -56,6 +60,19 @@ export const KEPT_TABLES: readonly string[] = [
   "database_environment",
 ];
 
+/** Also left alone on the demo: the problem reports visitors sent us. Staging's are wiped. */
+export const DEMO_KEPT_TABLES: readonly string[] = ["problem_report"];
+
+/**
+ * The account the demo's kept problem reports belong to once their senders
+ * are gone. It has no sign-in, and no mail can reach its address.
+ */
+export const REMOVED_SENDER = {
+  id: "00000000-0000-4000-8000-000000002599",
+  email: "removed-visitor@demo.invalid",
+  name: "Removed demo visitor",
+} as const;
+
 export type ResetRefusal = SeedRefusal | "db:reset:notStaging";
 
 /** The environments a reset may wipe. */
@@ -75,10 +92,12 @@ export const resetRefusal = (env: SeedEnv): ResetRefusal | null =>
 
 /**
  * The tables the wipe empties, of the public schema's `tables`: all but
- * `KEPT_TABLES` and `APP_APPEND_ONLY_TABLES`.
+ * `KEPT_TABLES` and `APP_APPEND_ONLY_TABLES`, and on the demo `DEMO_KEPT_TABLES`.
  */
-export const wipedTables = (tables: readonly string[]): string[] =>
-  tables.filter((name) => !KEPT_TABLES.includes(name) && !APP_APPEND_ONLY_TABLES.includes(name));
+export const wipedTables = (tables: readonly string[], { demo }: { demo: boolean }): string[] => {
+  const kept = [...KEPT_TABLES, ...APP_APPEND_ONLY_TABLES, ...(demo ? DEMO_KEPT_TABLES : [])];
+  return tables.filter((name) => !kept.includes(name));
+};
 
 const refuse = async () => {
   const marker = await readMarker();
@@ -111,9 +130,43 @@ const deleteRows = async (tx: Tx, table: string): Promise<(string | null)[]> => 
   return [];
 };
 
+/** The demo's accounts a reset removes: everyone but staff and `REMOVED_SENDER`. */
+const demoVisitors = () =>
+  and(notInArray(userSchema.role, [...STAFF_ROLE_NAMES]), ne(userSchema.id, REMOVED_SENDER.id));
+
+/**
+ * Move the problem reports of the demo's visitors to `REMOVED_SENDER`, so
+ * deleting the visitors (a report goes with its sender) leaves them. Locks
+ * the visitors first: a report being sent meanwhile is either moved too or
+ * refused, never stored and then deleted.
+ */
+const keepVisitorReports = async (tx: Tx) => {
+  const visitors = await tx
+    .select({ id: userSchema.id })
+    .from(userSchema)
+    .where(demoVisitors())
+    .for("update");
+  if (!visitors.length) return;
+  const audits = { createdBy: SYSTEM_USER.id, updatedBy: SYSTEM_USER.id };
+  await tx
+    .insert(userSchema)
+    .values({ ...REMOVED_SENDER, ...audits })
+    .onConflictDoNothing({ target: userSchema.id });
+  await tx
+    .update(problemReportSchema)
+    // Its dates stay: they say when it was sent and last changed.
+    .set({ userId: REMOVED_SENDER.id, ...audits, updatedAt: sql`${problemReportSchema.updatedAt}` })
+    .where(
+      inArray(
+        problemReportSchema.userId,
+        tx.select({ id: userSchema.id }).from(userSchema).where(demoVisitors()),
+      ),
+    );
+};
+
 /**
  * Empty staging or the demo in one transaction, keeping staging's real
- * sign-ins or the demo's staff (above). The stored objects its deleted rows
+ * sign-ins, or the demo's staff and its problem reports (above). The stored objects its deleted rows
  * named go from `store` after it commits (`removeStoredFiles`); with such
  * objects and no store it refuses and rolls back, so the wipe never orphans
  * them. Returns the tables it emptied, how many users it removed and how
@@ -134,21 +187,24 @@ export const wipeStaging = async (store: FileStore | null) => {
         const { rows: tableRows } = await tx.execute<{ name: string }>(
           sql`SELECT tablename AS name FROM pg_tables WHERE schemaname = 'public'`,
         );
-        const tables = deleteOrder(wipedTables(tableRows.map((t) => t.name)), await references(tx));
+        const tables = deleteOrder(
+          wipedTables(
+            tableRows.map((t) => t.name),
+            { demo },
+          ),
+          await references(tx),
+        );
         if (!tables) throw newError({ code: "db:reset:cycle" });
         const keys = new Set<string>();
         for (const table of tables)
           for (const key of await deleteRows(tx, table)) if (key !== null) keys.add(key);
         if (keys.size && !store) throw newError({ code: "db:reset:noFileStore" });
 
+        if (demo) await keepVisitorReports(tx);
         // Their accounts and sessions go with them (ON DELETE CASCADE).
         const users = await tx
           .delete(userSchema)
-          .where(
-            demo
-              ? notInArray(userSchema.role, [...STAFF_ROLE_NAMES])
-              : like(userSchema.email, `%${SEEDED_DOMAIN}`),
-          )
+          .where(demo ? demoVisitors() : like(userSchema.email, `%${SEEDED_DOMAIN}`))
           .returning({ id: userSchema.id });
         return { tables, removedUsers: users.length, keys: [...keys] };
       }),

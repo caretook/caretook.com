@@ -1,6 +1,6 @@
 import { logError } from "@caretook/data";
 
-// The demo's sender: a visitor who ticked "Also join the waitlist" has their address posted to
+// The demo's sender: a visitor who ticked "Join the waitlist" has their address posted to
 // production's waitlist endpoint with a shared secret. Best effort: it never throws, and the
 // address is never logged (a status or an error class only).
 

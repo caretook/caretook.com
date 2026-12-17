@@ -9,11 +9,13 @@ import { ok } from "../../test/fixtures";
 import { isError } from "../errors";
 import { SYSTEM_USER } from "../constants";
 import { getDb, withTransaction } from "./client";
-import { resetStaging, wipeStaging } from "./resetStaging";
+import { REMOVED_SENDER, resetStaging, wipeStaging } from "./resetStaging";
 import type { LocalFileStore } from "../files/fileStore";
 import { localFileStore, readLocal, writeLocal } from "../files/fileStore";
 import { copyFor, TEMPLATE_GROUP_IDS } from "../services/demoCopyService";
 import { purge } from "../services/documentPurgeService";
+import { send } from "../services/problemReportService";
+import { open, picture } from "../services/problemReportStaffService";
 import { openLinkToken } from "../utils/linkToken";
 import {
   accountSchema,
@@ -24,6 +26,7 @@ import {
   DEFAULT_SYMPTOMS,
   symptomKey,
   symptomTypeId,
+  problemReportSchema,
   recipientDocumentSchema,
   sessionSchema,
   storedFileRemovalSchema,
@@ -101,7 +104,7 @@ describe("resetStaging", () => {
     await wipeStaging(store);
     await getDb()
       .delete(userSchema)
-      .where(inArray(userSchema.email, [REAL_EMAIL, STAFF_EMAIL]));
+      .where(inArray(userSchema.email, [REAL_EMAIL, STAFF_EMAIL, REMOVED_SENDER.email]));
     vi.unstubAllEnvs();
     await rm(dir, { recursive: true, force: true });
   }, 60_000);
@@ -394,5 +397,96 @@ describe("resetStaging", () => {
       .from(careGroupMemberSchema)
       .where(inArray(careGroupMemberSchema.userId, kept));
     expect(memberships).toEqual([]);
+  }, 60_000);
+
+  const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 7, 7, 7, 7]).toString("base64");
+  /** A new account called `email`, its context, and a report with a picture that it sent. */
+  const reporter = async (email: string, role: "admin" | "member") => {
+    const [user] = await getDb()
+      .insert(userSchema)
+      .values({ email, name: email.split("@")[0]!, role, emailVerified: true, ...audits })
+      .returning();
+    const ctx = { authUser: { id: user!.id, roleNames: [role] } };
+    const { id } = ok(
+      await send(
+        ctx,
+        {
+          id: randomUUID(),
+          attempt: 1,
+          message: "The save button did nothing",
+          details: {
+            appVersion: "abc1234",
+            screen: "groups/timeline",
+            browser: "Firefox",
+            os: "Android",
+            online: true,
+            sync: { state: "ok", waiting: 0 },
+            errorCodes: [],
+          },
+          picture: JPEG,
+        },
+        { mail: () => Promise.resolve({ id: randomUUID() }) },
+      ),
+    );
+    return { user: user!, ctx, reportId: id };
+  };
+  const reportRow = async (id: string) =>
+    (await getDb().select().from(problemReportSchema).where(eq(problemReportSchema.id, id)))[0];
+
+  it("on the demo, keeps visitors' problem reports through every reset, without who sent them (B-2599)", async () => {
+    staging();
+    vi.stubEnv("APP_ENV", "demo");
+    const db = getDb();
+    await db.delete(userSchema).where(eq(userSchema.email, STAFF_EMAIL));
+    const staffer = await reporter(STAFF_EMAIL, "admin");
+    const visitors = [
+      await reporter("kit.visitor@caretook.test", "member"),
+      await reporter("lou.visitor@caretook.test", "member"),
+    ];
+    const [first, second] = visitors;
+    await db
+      .update(problemReportSchema)
+      .set({ status: "done", closedAt: "2026-12-01T00:00:00Z" })
+      .where(eq(problemReportSchema.id, second!.reportId));
+    const before = await Promise.all(visitors.map((v) => reportRow(v.reportId)));
+
+    // A second reset keeps what the first did.
+    for (let reset = 0; reset < 2; reset++) {
+      expect(await resetStaging(store)).toEqual({ env: "demo" });
+      const after = await emails();
+      for (const [i, visitor] of visitors.entries()) {
+        expect(after).not.toContain(visitor.user.email);
+        const kept = await reportRow(visitor.reportId);
+        // Nothing about the report changes but whose it is, and that names nobody.
+        expect(kept).toEqual({
+          ...before[i],
+          userId: REMOVED_SENDER.id,
+          createdBy: SYSTEM_USER.id,
+          updatedBy: SYSTEM_USER.id,
+        });
+        expect(JSON.stringify(kept)).not.toContain(visitor.user.id);
+      }
+      expect((await reportRow(staffer.reportId))?.userId).toBe(staffer.user.id);
+    }
+
+    // Staff still open it, and its picture.
+    expect(ok(await open(staffer.ctx, first!.reportId))).toMatchObject({
+      message: "The save button did nothing",
+      sender: REMOVED_SENDER,
+    });
+    expect(await picture(staffer.ctx, first!.reportId)).toEqual({ picture: JPEG });
+    // The account they moved to can't sign in.
+    expect(await db.select().from(accountSchema).where(eq(accountSchema.userId, REMOVED_SENDER.id))).toEqual(
+      [],
+    );
+  }, 60_000);
+
+  it("on staging, still wipes problem reports, a kept account's too", async () => {
+    staging();
+    await getDb().delete(userSchema).where(eq(userSchema.email, REAL_EMAIL));
+    const real = await reporter(REAL_EMAIL, "member");
+    expect(isError(await wipeStaging(store))).toBe(false);
+    expect(await emails()).toContain(REAL_EMAIL);
+    expect(await reportRow(real.reportId)).toBeUndefined();
   }, 60_000);
 });
