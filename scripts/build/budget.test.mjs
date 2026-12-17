@@ -323,6 +323,18 @@ describe("the app's own budget (budget.json)", () => {
     }
   });
 
+  // Every /app page loads lib/providers/urls.ts (appUrls): an import of the schema's provider table there
+  // (its PROVIDER_TYPES) brings drizzle-orm, drizzle-zod and the care group table (~10 KB gz) into the shell.
+  it("keeps drizzle out of the entry and the /app shell", () => {
+    for (const module of [
+      "/r/node_modules/.pnpm/d/node_modules/drizzle-orm/pg-core/table.js",
+      "/r/node_modules/.pnpm/d/node_modules/drizzle-zod/index.mjs",
+    ]) {
+      const found = checkBudget(listing({ "app.js": { gzip: 50, modules: [module] } }), real);
+      expect(found, module).toContainEqual(expect.objectContaining({ kind: "forbidden", group: "app", module }));
+    }
+  });
+
   // The group menu's care period loads in its own chunk (GroupMenuPeriod.tsx): a static import of these
   // from the header brings the period and provider queries (~13 KB gz) back into every /app page. One
   // of them is checked as the sample.
