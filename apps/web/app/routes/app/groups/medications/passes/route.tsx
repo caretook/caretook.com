@@ -1,7 +1,13 @@
 import type { Route } from "./+types/route";
 import type { ShouldRevalidateFunctionArgs } from "react-router";
 import type { ActionResult } from "~/lib/core/api";
-import type { LocalPass, PassRow } from "~/lib/medications/medicationPasses.sync";
+import type { MedicationSchedule } from "@caretook/data/schema";
+import type {
+  LocalPass,
+  PassEdit,
+  PassRow,
+  PassScheduleRewrite,
+} from "~/lib/medications/medicationPasses.sync";
 import type { SyncDb } from "~/lib/sync";
 import type { IntervalAnchors } from "~/lib/medications/medicationFormData";
 
@@ -19,13 +25,7 @@ import { useText } from "~/lib/i18n/useText";
 import { loadDueDoses } from "~/lib/medications/dueDoses.sync";
 import { onlyMedicationSheetChanged } from "~/lib/medications/medicationSheets";
 import { deletePass } from "~/lib/medications/deletePass";
-import {
-  createPass,
-  passQuery,
-  setPassMedications,
-  toPass,
-  updatePass,
-} from "~/lib/medications/medicationPasses.sync";
+import { createPass, editPass, passQuery, toPass } from "~/lib/medications/medicationPasses.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import { passActionFromForm } from "./passActions";
 import { PassForm } from "./PassForm";
@@ -64,54 +64,63 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
   switch (action.intent) {
     case "create":
       return createPass(db, group.id, { name: action.name, time: action.time, timing: action.timing });
-    case "update": {
-      // Out first, in last: a timing change can then pass with a medication
-      // taken out, and one put in is checked against the new timing.
-      const { add = [], remove = [] } = action.medications ?? {};
-      const removed = await setPassMedications(db, action.passId, { add: [], remove });
-      if (!removed.ok) return removed;
-      const saved = await updateWithUndo(db, group.id, action.passId, {
-        name: action.name,
-        time: action.time,
-        timing: action.timing,
+    case "update":
+      return editWithUndo(db, group.id, action.passId, {
+        pass: { name: action.name, time: action.time, timing: action.timing },
+        ...(action.medications && { medications: action.medications }),
       });
-      if (!saved.ok) return saved;
-      return setPassMedications(db, action.passId, { add, remove: [] });
-    }
     case "remove":
       return deletePass(db, action.passId);
   }
 }
 
+/** The Undo's key for a medication's schedule, beside the pass's own fields. */
+const SCHEDULE_KEY = "schedule:";
+
 /**
- * A Med time's edit, then "Saved: <name>" with Undo for the fields it
- * changed (the form posts only those), at their values as stored.
+ * A Med time's edit (`editPass`: all or nothing), then "Saved: <name>" with
+ * Undo for the fields it changed (the form posts only those), at their values
+ * as stored, and for every medication schedule it rewrote: one edit putting
+ * them all back.
  */
-const updateWithUndo = async (
+const editWithUndo = async (
   db: SyncDb,
   groupId: string,
   passId: string,
-  patch: Parameters<typeof updatePass>[2],
+  edit: PassEdit,
 ): Promise<ActionResult> => {
-  const [row] = await readRows<PassRow>(db, passQuery(passId));
-  const result = await updatePass(db, passId, patch);
-  const before = result.ok && row ? toPass(row) : null;
+  const result = await editPass(db, passId, edit);
+  if (!result.ok) return result;
   const [savedRow] = await readRows<PassRow>(db, passQuery(passId));
   const saved = savedRow && toPass(savedRow);
-  if (!before || !saved) return result;
+  if (!saved) return result;
+  const patch = edit.pass ?? {};
   // A timing moves the time with it (an interval's is its first dose's), so Undo puts both back.
   const posted = (["name", "time", "timing"] as const).filter(
     (key) => patch[key] !== undefined || (key === "time" && patch.timing !== undefined),
   );
+  const schedules = (pick: (r: PassScheduleRewrite) => MedicationSchedule) =>
+    Object.fromEntries(result.rewrites.map((r) => [`${SCHEDULE_KEY}${r.medicationId}`, pick(r)]));
   recordEdit({
     groupId,
     name: saved.name,
     key: `medication_pass:${passId}`,
-    before,
-    after: Object.fromEntries(posted.map((key) => [key, saved[key]])),
-    write: (prior) => updatePass(db, passId, prior),
+    before: { ...result.prior, ...schedules((r) => r.prior) },
+    after: {
+      ...Object.fromEntries(posted.map((key) => [key, saved[key]])),
+      ...schedules((r) => r.schedule),
+    },
+    write: (prior) =>
+      editPass(db, passId, {
+        pass: Object.fromEntries(Object.entries(prior).filter(([key]) => !key.startsWith(SCHEDULE_KEY))),
+        schedules: Object.entries(prior).flatMap(([key, schedule]) =>
+          key.startsWith(SCHEDULE_KEY)
+            ? [{ medicationId: key.slice(SCHEDULE_KEY.length), schedule: schedule as MedicationSchedule }]
+            : [],
+        ),
+      }),
   });
-  return result;
+  return { ok: true };
 };
 
 /** Live queries keep the screen current, the add-pass sheet's opening and closing too: only another group reruns the loader. */
