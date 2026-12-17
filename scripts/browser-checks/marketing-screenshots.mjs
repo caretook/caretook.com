@@ -89,7 +89,6 @@ const PAGES = {
   calendars: ["settings/calendar", 'main [data-section="reminders"]'],
   providers: ["providers", "main li"],
   "care-periods": ["periods", "main li"],
-  profile: ["profile", "main[data-profile] h2"],
   search: [`search?q=${SEARCH}`, "main [data-result]"],
   // Scrolled to the search and filter chips (the optional third item), so at
   // least three ratings show above the bottom bar.
@@ -103,6 +102,7 @@ const ALL = [
   "live-note",
   "note-full",
   ...Object.keys(PAGES),
+  "profile",
   "vitals",
   "planner",
   "med-schedules",
@@ -187,6 +187,22 @@ if (SHOT_NOW && Number.isNaN(SHOT_NOW.getTime())) {
   process.exit(1);
 }
 const SHOT_OFFSET = SHOT_NOW ? SHOT_NOW.getTime() - Date.now() : 0;
+// The pictures are of a late morning where the seed lives: the morning round
+// given, the day's events (the first at 2 PM) still ahead. Any other hour is
+// refused here, rather than timing out on a row that's already past.
+const shotHour = Number(
+  new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Los_Angeles",
+    hour: "numeric",
+    hourCycle: "h23",
+  }).format(Date.now() + SHOT_OFFSET),
+);
+if (shotHour < 9 || shotHour >= 13) {
+  console.log(
+    `FAIL it's ${shotHour}:00 or later in Los Angeles: set SHOT_NOW (and the reset's SEED_NOW) to a time from 9 AM to 1 PM there`,
+  );
+  process.exit(1);
+}
 // A screen: the site's frame (its viewport) with a pixel ratio, a phone's 2x
 // so one render gives both widths.
 const FRAMES = {
@@ -487,6 +503,7 @@ const STAGED = {
   dropsPass: "0b6f3c1e-5d1a-4c2e-9a77-3f1d2bff1001",
   painPass: "0b6f3c1e-5d1a-4c2e-9a77-3f1d2bff1002",
   drops: "0b6f3c1e-5d1a-4c2e-9a77-3f1d2bff1003",
+  allergy: "0b6f3c1e-5d1a-4c2e-9a77-3f1d2bff1004",
 };
 const insert = (table, row) => {
   const full = { group_id: GROUP, recipient_id: recipientId, created_by: memberId, updated_by: memberId };
@@ -500,11 +517,26 @@ const insert = (table, row) => {
   );
   return `DELETE FROM ${table} WHERE id = '${row.id}'`;
 };
+// The seeded person has no allergy on record; the pictures that show the list get one.
+const allergy = () =>
+  insert("recipient_allergy", {
+    id: STAGED.allergy,
+    substance: "Penicillin",
+    reaction: "Hives",
+    severity: "moderate",
+  });
 const inPass = (passId) => quote(JSON.stringify({ type: "scheduled", slots: [{ passId }] }));
 
 // Each staged picture: the rows it changes (`apply` returns the undo), its
 // page, when it's ready, and where it's scrolled to.
 const STAGES = {
+  profile: {
+    path: "profile",
+    apply: () => [allergy()],
+    ready: async (page) => {
+      await page.locator("main[data-profile]", { hasText: "Penicillin" }).waitFor({ timeout: 45_000 });
+    },
+  },
   // The Today card open with every latest vital, one coming event and the next
   // Med time, and no todos; the timeline below filtered to vitals.
   vitals: {
@@ -535,6 +567,8 @@ const STAGES = {
       ...dayEarlier("Cardiology follow-up: Dr. Patel"),
       ...dayEarlier("Physical therapy"),
       ...change("timeline_entry", `${COMING} AND place IS NOT NULL`, { place: "NULL" }),
+      // No Call row under the appointment: in Spanish it takes a line of its own.
+      ...change("provider", `group_id = '${GROUP}' AND name = 'Maria Reyes'`, { phones: "'[]'" }),
       ...change(
         "note_document",
         `text <> '' AND entry_id IN (SELECT id FROM timeline_entry WHERE ${COMING})`,
@@ -602,9 +636,11 @@ const STAGES = {
         refills_left: "2",
       }),
       ...untag("provider_id IS NOT NULL"),
+      allergy(),
     ],
     ready: async (page) => {
       await page.locator("main h1", { hasText: /^Metformin 500 mg$/ }).waitFor({ timeout: 45_000 });
+      await page.locator("main", { hasText: "Penicillin" }).waitFor({ timeout: 30_000 });
     },
   },
   // The timeline filtered to medication changes: the last few days hold a start
@@ -880,7 +916,7 @@ try {
     if (wanted("live-now")) {
       await c.goto(`/app/groups/${GROUP}/entries/new?kind=note`);
       await c.locator(EDITOR).waitFor({ timeout: 30_000 });
-      await typeLines(c, ["Dr. Alvarez's visit: blood pressure looked good today."]);
+      await typeLines(c, ["Dr. Alvarez says her blood pressure looked good today."]);
       await c.waitForURL(/\/entries\/[0-9a-f-]{36}$/, { timeout: 10_000 });
       noteId = new URL(c.url()).pathname.split("/").at(-1);
       const title = c.locator("main header").getByRole("textbox", { name: LANGUAGES[lang].title });

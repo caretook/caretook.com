@@ -44,7 +44,7 @@ export const content = {
           ],
           image: {
             name: "timeline-rows",
-            alt: "Grandma Edie's timeline on a phone: the Today card with her latest blood pressure, the next event, the evening medicines and one overdue todo, then today's entries: a lunch note, knee pain, physical therapy and a blood pressure reading.",
+            alt: "Grandma Edie's timeline on a phone: a line for today with one overdue todo, her latest blood pressure and the next event, then today's entries: her walking group, a plan for the day, acetaminophen given, a stiff knee and the morning medicines.",
           },
         },
         {
@@ -68,7 +68,7 @@ export const content = {
           ],
           image: {
             name: "symptoms",
-            alt: "Grandma Edie's timeline on a phone, filtered to symptoms: knee pain rated 4 out of 10 today, dizziness rated 2, fatigue, and an earlier knee pain rated 6, each under its day.",
+            alt: "Grandma Edie's timeline on a phone, filtered to symptoms: a stiff knee rated 2 out of 10 today, confusion rated 3 and knee pain rated 4 yesterday, then fatigue and dizziness, each under its day.",
           },
         },
         {
@@ -132,7 +132,7 @@ export const content = {
           ],
           image: {
             name: "med-details",
-            alt: "One medication's page: metformin, a prescription taken morning and evening for type 2 diabetes, with its prescriber and pharmacy, each with a call button, and 2 refills left.",
+            alt: "One medication's page: metformin, a prescription taken morning and evening for type 2 diabetes, with her penicillin allergy, the prescriber and pharmacy, each with a call button, and 2 refills left.",
           },
         },
         {
@@ -165,7 +165,7 @@ export const content = {
           ],
           image: {
             name: "live-note",
-            alt: "An event titled Family lunch at the lake, open on a phone: today at 4:30 PM at the lake house, with the plans for the day, and the initials of the other person writing it at the top.",
+            alt: "An event titled Family lunch at the lake house, open on a phone: the time, the place and the plans for the day, with the initials of the other person writing it at the top.",
           },
         },
         {
@@ -191,7 +191,7 @@ export const content = {
           ],
           image: {
             name: "todos",
-            alt: "The shared todo list by day: pick up groceries and the walker today, call the pharmacy tomorrow, each with who it's assigned to.",
+            alt: "The shared todo list by day: a flu shot to book, one day overdue, then today's groceries, nightlight bulbs, a call to June and the walker to pick up, each with who it's assigned to or a button to take it.",
           },
         },
         {
@@ -259,7 +259,7 @@ export const content = {
           ],
           image: {
             name: "profile",
-            alt: "Grandma Edie's profile: her name, birthday and age, blood type, language, allergies and her conditions with when each began.",
+            alt: "Grandma Edie's profile: her name, birthday and age, blood type, language, address, a penicillin allergy and the start of her list of conditions.",
           },
         },
       ],
@@ -290,7 +290,7 @@ export const content = {
           ],
           image: {
             name: "search",
-            alt: "Search results for pressure in Grandma Edie's care group: tag filters, then her primary care doctor and her blood pressure medicine, each with its Blood pressure tag.",
+            alt: "Search results for pressure in Grandma Edie's care group: her primary care doctor and her blood pressure medicine, each with its Blood pressure tag, then high blood pressure among her conditions.",
           },
         },
         {

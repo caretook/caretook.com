@@ -36,7 +36,7 @@ export const contentEs = {
           ],
           image: {
             name: "timeline-rows",
-            alt: "La cronología de Grandma Edie en un teléfono: la tarjeta de Hoy con su última presión arterial, el próximo evento, los medicamentos de la noche y una tarea vencida, y después los registros de hoy: una nota del almuerzo, dolor de rodilla, fisioterapia y una medición de presión arterial.",
+            alt: "La cronología de Grandma Edie en un teléfono: una línea de hoy con una tarea vencida, su última presión arterial y el próximo evento, y después los registros de hoy: su grupo de caminata, un plan para el día, acetaminofén administrado, rigidez en la rodilla y los medicamentos de la mañana.",
           },
         },
         {
@@ -49,7 +49,7 @@ export const contentEs = {
           ],
           image: {
             name: "quick-entry",
-            alt: "Jot abierto en un teléfono con una línea escrita, leída como dos registros para guardar: una nota sobre caminar hasta el buzón con el andador y una medición de presión arterial de 128/76.",
+            alt: "Jot abierto en un teléfono con una línea escrita sobre caminar hasta el buzón con el andador y una presión arterial de 128/76, lista para guardarse como una nota.",
           },
         },
         {
@@ -61,7 +61,7 @@ export const contentEs = {
           ],
           image: {
             name: "symptoms",
-            alt: "La cronología de Grandma Edie en un teléfono, filtrada por síntomas: dolor de rodilla con intensidad 4 de 10 hoy, mareo con 2, fatiga y un dolor de rodilla anterior con 6, cada uno en su día.",
+            alt: "La cronología de Grandma Edie en un teléfono, filtrada por síntomas: rigidez en la rodilla con intensidad 2 de 10 hoy, confusión con 3 y dolor de rodilla con 4 ayer, y después fatiga y mareo, cada uno en su día.",
           },
         },
         {
@@ -127,7 +127,7 @@ export const contentEs = {
           ],
           image: {
             name: "med-details",
-            alt: "La página de un medicamento: metformina, con receta, mañana y noche para la diabetes tipo 2, con quién lo recetó y la farmacia, cada uno con un botón para llamar, y 2 resurtidos restantes.",
+            alt: "La página de un medicamento: metformina, con receta, mañana y noche para la diabetes tipo 2, con su alergia a la penicilina, quién lo recetó y la farmacia, cada uno con un botón para llamar, y 2 resurtidos restantes.",
           },
         },
         {
@@ -159,7 +159,7 @@ export const contentEs = {
           ],
           image: {
             name: "live-note",
-            alt: "Un evento titulado Family lunch at the lake, abierto en un teléfono: hoy a las 4:30 p. m. en la casa del lago, con los planes del día y, arriba, las iniciales de la otra persona que lo está escribiendo.",
+            alt: "Un evento titulado Family lunch at the lake house, abierto en un teléfono: la hora, el lugar y los planes del día y, arriba, las iniciales de la otra persona que lo está escribiendo.",
           },
         },
         {
@@ -184,7 +184,7 @@ export const contentEs = {
           ],
           image: {
             name: "todos",
-            alt: "La lista de tareas compartida por día: comprar víveres y recoger el andador hoy, llamar a la farmacia mañana, cada una con la persona a quien está asignada.",
+            alt: "La lista de tareas compartida por día: pedir la vacuna contra la gripe, vencida desde ayer, y después lo de hoy: víveres, focos para la luz de noche, una llamada a June y recoger el andador, cada una con la persona asignada o un botón para encargarse.",
           },
         },
         {
@@ -251,7 +251,7 @@ export const contentEs = {
           ],
           image: {
             name: "profile",
-            alt: "El perfil de Grandma Edie: su nombre, cumpleaños y edad, grupo sanguíneo, idioma, alergias y sus afecciones con la fecha en que empezó cada una.",
+            alt: "El perfil de Grandma Edie: su nombre, cumpleaños y edad, tipo de sangre, idioma, dirección, una alergia a la penicilina y el comienzo de la lista de sus afecciones.",
           },
         },
       ],
@@ -282,7 +282,7 @@ export const contentEs = {
           ],
           image: {
             name: "search",
-            alt: "Resultados de la búsqueda de pressure en el grupo de cuidado de Grandma Edie: filtros por etiqueta, y después su médico de cabecera y su medicamento para la presión arterial, cada uno con su etiqueta Blood pressure.",
+            alt: "Resultados de la búsqueda de pressure en el grupo de cuidado de Grandma Edie: su médico de cabecera y su medicamento para la presión arterial, cada uno con su etiqueta Blood pressure, y después la presión alta entre sus afecciones.",
           },
         },
         {

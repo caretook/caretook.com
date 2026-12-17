@@ -41,7 +41,7 @@ export const homeContentEs = {
         body: ["Mira cómo fue el día, desde la presión de la mañana hasta la última cita."],
         image: {
           name: "timeline-rows",
-          alt: "La cronología de Grandma Edie: la tarjeta de Hoy con su última presión arterial, el próximo evento, los medicamentos de la noche y una tarea vencida, y después los registros de hoy.",
+          alt: "La cronología de Grandma Edie: una línea de hoy con una tarea vencida, su última presión arterial y el próximo evento, y después los registros de hoy.",
         },
       },
       {
@@ -68,7 +68,7 @@ export const homeContentEs = {
         body: ["Escribe o di una frase y Jot la guarda como una nota."],
         image: {
           name: "quick-entry",
-          alt: "Jot con una línea escrita, leída como dos registros para guardar: una nota sobre caminar hasta el buzón con el andador y una medición de presión arterial de 128/76.",
+          alt: "Jot con una línea escrita sobre caminar hasta el buzón con el andador y una presión arterial de 128/76, lista para guardarse como una nota.",
         },
       },
     ],
