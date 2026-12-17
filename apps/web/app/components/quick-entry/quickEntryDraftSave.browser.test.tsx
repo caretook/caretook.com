@@ -11,6 +11,7 @@ import * as entryRoute from "~/routes/app/groups/entry/route";
 import { renderWithDevice } from "../../../test/device";
 import { found, waitUntil } from "../../../test/found";
 import { fx, TEST_GROUP, TEST_USER } from "../../../test/fixtures";
+import { realMotion } from "../../../test/motion";
 import { PROBE } from "../../../test/probe";
 import { JOT } from "./quickEntryCopy";
 
@@ -201,6 +202,8 @@ describe("leaving the entry after its first save under Jot", () => {
 });
 
 test("a link with Jot open while the entry's URL loads still goes there", async () => {
+  // Jot's exit is waited for below: at a tenth it could end between two reads.
+  realMotion();
   let release = () => {};
   entryLoad = new Promise((resolve) => (release = resolve));
   const device = await onNew(NEW_EVENT);
