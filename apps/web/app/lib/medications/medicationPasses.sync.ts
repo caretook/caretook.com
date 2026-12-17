@@ -7,7 +7,7 @@ import type {
 import type { ActionResult, Refusal } from "../core/api";
 import type { SyncDb } from "../sync/index";
 import type { DeviceRow } from "../sync/schema";
-import type { LocalMedication, MedicationRow, RecipientRow } from "./medications.sync";
+import type { LocalMedication, MedicationRow, PendingPass, RecipientRow, SyncTx } from "./medications.sync";
 import type { LocalQuery } from "../timeline/timeline.sync";
 
 import {
@@ -37,7 +37,7 @@ import { keptSchedulesMetadata, timeInZone } from "@caretook/data/domain";
 import { eq, sql } from "drizzle-orm";
 import { useMemo } from "react";
 import { useLiveQuery } from "../sync/index";
-import { recipientQuery, toMedications, updateMedication } from "./medications.sync";
+import { planMedicationUpdate, recipientQuery, toMedications } from "./medications.sync";
 import { toPassTiming } from "./passTiming";
 import { medicationPasses, medications, timelineEntries } from "../sync/schema";
 import { refuse, invalid } from "../core/api";
@@ -50,6 +50,8 @@ import { canWrite, forbidden, fromLocalTimestamp, nowTimestamp, readRows } from 
 // write is one local transaction, uploaded in order, where
 // medicationPassService repeats it idempotently:
 // - a retime or a timing change writes its `passMoved` timeline entry (same id as the server's);
+// - an edit with medications taken out and put in (`editPass`) checks them
+//   all first and writes them with the pass in one transaction;
 // - a delete turns the pass into a time of its own in every schedule naming
 //   it (no change entries), each rewrite flagged (`PASS_REWRITE_METADATA`) so
 //   the server keeps its own rewrite over this device's possibly stale copy;
@@ -147,7 +149,9 @@ const passMissing = refuse("That med time is gone. It may have been deleted.");
 const groupPasses = async (db: SyncDb, groupId: string) =>
   toPasses(await readRows<PassRow>(db, passesQuery(groupId)));
 
-const livePass = async (db: SyncDb, id: string) => {
+type LivePass = { row: PassRow; pass: LocalPass };
+
+const livePass = async (db: SyncDb, id: string): Promise<LivePass | null> => {
   const [row] = await readRows<PassRow>(db, passQuery(id));
   const pass = row ? toPass(row) : null;
   return row && pass && !pass.deletedAt ? { row, pass } : null;
@@ -224,23 +228,42 @@ export const createPass = async (
  * another slot, worded for the timing's kind as the service words it.
  * Only what changed is written; a save that changes nothing writes nothing.
  */
-export const updatePass = async (
-  db: SyncDb,
-  id: string,
-  patch: Partial<Pick<MedicationPassContentInput, "name" | "time" | "timing">>,
-): Promise<PassWriteResult> => {
+export const updatePass = async (db: SyncDb, id: string, patch: PassPatch): Promise<PassWriteResult> => {
   const live = await livePass(db, id);
   if (!live) return passMissing;
-  const { row, pass: existing } = live;
-  if (!(await canWrite(db, existing.groupId))) return forbidden as Refusal;
+  if (!(await canWrite(db, live.pass.groupId))) return forbidden as Refusal;
+  const meds = toMedications(await readRows<MedicationRow>(db, groupMedicationsQuery(live.pass.groupId)));
+  const planned = await planPassUpdate(db, live, patch, meds);
+  if (!planned.ok) return planned;
+  const { write } = planned;
+  if (write) await db.drizzle.transaction(async (tx) => write(tx));
+  return { ok: true, id };
+};
+
+/** What a Med time's edit may change. */
+export type PassPatch = Partial<Pick<MedicationPassContentInput, "name" | "time" | "timing">>;
+
+/**
+ * `updatePass`'s checks on a live pass, without writing: its write (null when
+ * nothing changes), and the pass as it leaves it. `meds` are the group's
+ * medications as the write finds them (in the same transaction, after
+ * medications taken out before it).
+ */
+const planPassUpdate = async (
+  db: SyncDb,
+  { row, pass: existing }: LivePass,
+  patch: PassPatch,
+  meds: readonly LocalMedication[],
+): Promise<{ ok: true; write: ((tx: SyncTx) => Promise<void>) | null; pass: PendingPass } | Refusal> => {
+  const id = existing.id;
   const defined = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined));
   const merged = medicationPassContentZSchema.safeParse({ ...existing, ...defined });
   if (!merged.success) return invalid("The med time is invalid", merged.error);
   const passes = await groupPasses(db, existing.groupId);
   if (passNameTaken(passes, merged.data.name, id)) return nameTaken;
 
-  const meds = toMedications(await readRows<MedicationRow>(db, groupMedicationsQuery(existing.groupId)));
   const timing = merged.data.timing ?? null;
+  const pass = { id, name: merged.data.name, time: merged.data.time, timing };
   const retimed = !sameTiming(existing.timing, timing);
   const mixed = retimed && timing ? passOtherSlotsIssue(meds, id, timing) : null;
   if (mixed) return refuse(mixed.message, [mixed]);
@@ -251,7 +274,7 @@ export const updatePass = async (
     { name: merged.data.name, time: merged.data.time, timing: retimed ? timingText(timing) : row.timing },
     ["timing"],
   );
-  if (!Object.keys(changed).length) return { ok: true, id };
+  if (!Object.keys(changed).length) return { ok: true, write: null, pass };
 
   const now = nowTimestamp();
   const moved = passMoved(
@@ -260,7 +283,7 @@ export const updatePass = async (
     medicationsInPass(meds, id).map((m) => m.id),
   );
   const [recipient] = moved ? await readRows<RecipientRow>(db, recipientQuery(existing.groupId)) : [];
-  await db.drizzle.transaction(async (tx) => {
+  const write = async (tx: SyncTx) => {
     await tx
       .update(medicationPasses)
       .set({ ...changed, updatedAt: now, updatedBy: db.userId })
@@ -282,8 +305,8 @@ export const updatePass = async (
         createdBy: db.userId,
         updatedBy: db.userId,
       });
-  });
-  return { ok: true, id };
+  };
+  return { ok: true, write, pass };
 };
 
 /**
@@ -309,48 +332,106 @@ export const withoutPassSlot = (schedule: MedicationSchedule, passId: string): M
 /** Medications to take out of a pass and to put in it, by id. */
 export type PassMedicationsChange = { add: readonly string[]; remove: readonly string[] };
 
+/** A medication's schedule as a Med time's edit sets it (its Undo's). */
+export type PassScheduleChange = { medicationId: string; schedule: MedicationSchedule };
+
 /**
- * Take medications out of a pass and put others in it: each changed
- * medication's schedule is saved through `updateMedication`, so each writes
- * its own change entry and uploads as its own schedule edit. Every rewrite is
- * checked before any is written (the schedule's own rules, and a timed pass
- * beside another slot: `intervalPassMixIssue`), so a refusal writes none. A
- * medication gone, or already as asked, is skipped. Writers only.
+ * A Med time's edit: its own fields (`pass`), medications to take out of it
+ * and put in it (`medications`), and schedules to set (`schedules`: an Undo
+ * putting back what an edit rewrote).
  */
-export const setPassMedications = async (
+export type PassEdit = {
+  pass?: PassPatch;
+  medications?: PassMedicationsChange;
+  schedules?: readonly PassScheduleChange[];
+};
+
+/** A schedule an edit rewrote: before (`prior`) and after. */
+export type PassScheduleRewrite = PassScheduleChange & { prior: MedicationSchedule };
+
+/** What an edit changed, for its Undo: the pass as it was, and each schedule it rewrote. */
+export type PassEditResult =
+  { ok: true; id: string; prior: LocalPass; rewrites: PassScheduleRewrite[] } | Refusal;
+
+/**
+ * Edit a Med time and the medications in it, all or nothing: the pass's
+ * change (`updatePass`'s) and each medication's new schedule (saved as
+ * `updateMedication` saves it, its own change entry and upload each) are
+ * all checked before any is written, then written in one local transaction,
+ * uploaded as one write. Those leaving the pass (or changed otherwise) go
+ * first, so a timing change passes with a medication taken out; then the
+ * pass; those joining it last, checked against its new timing. A medication
+ * gone, or already as asked, is skipped. Writers only.
+ */
+export const editPass = async (
   db: SyncDb,
   passId: string,
-  { add, remove }: PassMedicationsChange,
-): Promise<ActionResult> => {
-  if (!add.length && !remove.length) return { ok: true };
+  { pass: patch = {}, medications = { add: [], remove: [] }, schedules = [] }: PassEdit,
+): Promise<PassEditResult> => {
   const live = await livePass(db, passId);
   if (!live) return passMissing;
-  const { groupId } = live.pass;
-  if (!(await canWrite(db, groupId))) return forbidden;
-  const meds = new Map(
-    toMedications(await readRows<MedicationRow>(db, groupMedicationsQuery(groupId))).map((m) => [m.id, m]),
-  );
+  if (!(await canWrite(db, live.pass.groupId))) return forbidden as Refusal;
+  const meds = toMedications(await readRows<MedicationRow>(db, groupMedicationsQuery(live.pass.groupId)));
+  const byId = new Map(meds.map((m) => [m.id, m]));
   const asked = [
-    ...remove.map((id) => ({ id, rewrite: withoutPassSlot })),
-    ...add.map((id) => ({ id, rewrite: withPassSlot })),
+    ...medications.remove.map((medicationId) => ({
+      medicationId,
+      rewrite: (s: MedicationSchedule) => withoutPassSlot(s, passId),
+    })),
+    ...medications.add.map((medicationId) => ({
+      medicationId,
+      rewrite: (s: MedicationSchedule) => withPassSlot(s, passId),
+    })),
+    ...schedules.map(({ medicationId, schedule }) => ({ medicationId, rewrite: () => schedule })),
   ];
-  const rewrites = asked.flatMap(({ id, rewrite }) => {
-    const medication = meds.get(id);
-    const schedule = medication && rewrite(medication.schedule, passId);
-    return medication && schedule && schedule !== medication.schedule ? [{ medication, schedule }] : [];
+  const rewrites = asked.flatMap(({ medicationId, rewrite }) => {
+    const medication = byId.get(medicationId);
+    if (!medication) return [];
+    const schedule = rewrite(medication.schedule);
+    return sameSchedule(schedule, medication.schedule) ? [] : [{ medication, schedule }];
   });
-  const passes = await groupPasses(db, groupId);
-  for (const { medication, schedule } of rewrites) {
-    const shape = medicationUpdateZSchema.safeParse({ schedule });
-    if (!shape.success) return invalid("The medication is invalid", shape.error);
-    const mix = intervalPassMixIssue(schedule, passes, medication.schedule);
-    if (mix) return refuse(mix.message, [mix]);
-  }
-  for (const { medication, schedule } of rewrites) {
-    const result = await updateMedication(db, medication.id, { schedule });
-    if (!result.ok) return result;
-  }
-  return { ok: true };
+  const joins = ({ medication, schedule }: (typeof rewrites)[number]) =>
+    scheduleHasPass(schedule, passId) && !scheduleHasPass(medication.schedule, passId);
+  const first = rewrites.filter((r) => !joins(r));
+  const last = rewrites.filter(joins);
+
+  const leftBefore = new Map(first.map((r) => [r.medication.id, r.schedule]));
+  const passPlan = await planPassUpdate(
+    db,
+    live,
+    patch,
+    meds.map((m) => ({ ...m, schedule: leftBefore.get(m.id) ?? m.schedule })),
+  );
+  if (!passPlan.ok) return passPlan;
+  const planned: { rewrite: PassScheduleRewrite; write: (tx: SyncTx) => Promise<void> }[] = [];
+  const plan = async (rewrites: typeof first, pass?: PendingPass) => {
+    for (const { medication, schedule } of rewrites) {
+      const result = await planMedicationUpdate(db, medication.id, { schedule }, {}, {}, pass);
+      if (!result.ok) return result;
+      if (result.write)
+        planned.push({
+          rewrite: { medicationId: medication.id, prior: medication.schedule, schedule },
+          write: result.write,
+        });
+    }
+    return null;
+  };
+  const refusedFirst = await plan(first);
+  if (refusedFirst) return refusedFirst;
+  const before = planned.length;
+  const refusedLast = await plan(last, passPlan.pass);
+  if (refusedLast) return refusedLast;
+
+  const writes = [
+    ...planned.slice(0, before).map((p) => p.write),
+    ...(passPlan.write ? [passPlan.write] : []),
+    ...planned.slice(before).map((p) => p.write),
+  ];
+  if (writes.length)
+    await db.drizzle.transaction(async (tx) => {
+      for (const write of writes) await write(tx);
+    });
+  return { ok: true, id: passId, prior: live.pass, rewrites: planned.map((p) => p.rewrite) };
 };
 
 /** A medication's schedule as a pass's delete rewrote it (`rewrite`), and as it was before (`prior`). */
