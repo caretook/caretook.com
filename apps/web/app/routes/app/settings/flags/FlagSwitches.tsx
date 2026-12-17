@@ -14,8 +14,20 @@ import {
 } from "~/lib/app-shell/flags";
 import { useText } from "~/lib/i18n/useText";
 
-/** Outside production a flag is on unless this device overrides it. */
+/** Outside production (the only place these switches show) a flag is on unless this device overrides it. */
 const DEFAULT_ON = true;
+
+/** Override changes on this page and in other tabs, as `useFlag` follows them. */
+function subscribeOverrides(listener: () => void) {
+  const unsubscribe = subscribeFlags(listener);
+  window.addEventListener("storage", listener);
+  return () => {
+    unsubscribe();
+    window.removeEventListener("storage", listener);
+  };
+}
+
+const anyStored = () => Object.keys(readOverrides()).length > 0;
 
 function FlagSwitch<R extends Record<string, FlagSpec>>({
   name,
@@ -26,21 +38,27 @@ function FlagSwitch<R extends Record<string, FlagSpec>>({
 }) {
   const t = useText(settings);
   const on = useFlag<R>(name, registry);
+  const changed = on !== DEFAULT_ON;
   return (
-    <div className="space-y-1">
-      <CheckField
-        label={name}
-        help={registry[name]?.description}
-        checked={on}
-        onChange={(event) =>
-          setFlagOverride<R>(
-            name,
-            event.currentTarget.checked === DEFAULT_ON ? undefined : event.currentTarget.checked,
-          )
-        }
-      />
-      {on !== DEFAULT_ON && <Badge data-flag-changed={name}>{t("flags.changed")}</Badge>}
-    </div>
+    <CheckField
+      label={name}
+      // The changed mark sits in the help, so it describes the checkbox too.
+      help={
+        <>
+          {registry[name]?.description}
+          {changed && (
+            <Badge className="ml-2" data-flag-changed={name}>
+              {t("flags.changed")}
+            </Badge>
+          )}
+        </>
+      }
+      checked={on}
+      onChange={(event) => {
+        const checked = event.currentTarget.checked;
+        setFlagOverride<R>(name, checked === DEFAULT_ON ? undefined : checked);
+      }}
+    />
   );
 }
 
@@ -51,19 +69,14 @@ export function FlagSwitches<R extends Record<string, FlagSpec> = typeof FLAGS>(
   registry?: R;
 }) {
   const t = useText(settings);
-  const names = Object.keys(registry).sort() as (keyof R & string)[];
-  // Reset shows while this device stores any override.
-  const anyOverride = useSyncExternalStore(
-    subscribeFlags,
-    () => Object.keys(readOverrides()).length > 0,
-    () => false,
-  );
+  const names = (Object.keys(registry) as (keyof R & string)[]).sort();
+  const anyOverride = useSyncExternalStore(subscribeOverrides, anyStored, () => false);
   return (
     <SettingsCard>
       {names.length === 0 ? (
         <EmptyState>{t("flags.none")}</EmptyState>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-4">
           <p className="text-muted text-sm">{t("flags.help")}</p>
           {names.map((name) => (
             <FlagSwitch key={name} name={name} registry={registry} />

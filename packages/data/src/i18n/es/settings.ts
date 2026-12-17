@@ -27,7 +27,7 @@ export default {
         description: "Cambios de este dispositivo que el servidor no guardó",
       },
       flags: {
-        label: "Opciones",
+        label: "Funciones en prueba",
         description: "Activa o desactiva funciones sin terminar en este dispositivo, para probar",
       },
     },
@@ -35,7 +35,7 @@ export default {
       help: "Aquí las funciones sin terminar vienen activadas. Desactiva una para ver la app sin ella. Solo se guarda en este dispositivo.",
       changed: "Cambiado en este dispositivo",
       reset: "Restablecer todo",
-      none: "Ahora no hay opciones.",
+      none: "Ahora no hay funciones en prueba.",
     },
     saved: {
       done: "Se guardó.",
