@@ -62,7 +62,7 @@ function RightTail({ length, className }: { length: keyof typeof RIGHT_TAILS; cl
  * The demo build's stamp (B-2603): a tattoo-style "DEMO" ribbon tied round the
  * logo's mark, the band over it and the tails out from behind. An overlay: it
  * moves nothing and takes no taps. Only under `import.meta.env.DEMO_BUILD`, so
- * no other build holds it (`scripts/build/budget.json` forbids it).
+ * no other build holds it.
  *
  * `words` says whether the logo's words stand beside the mark: the right tail
  * then runs on behind them (the caller isolates the whole logo, as `FullLogo`
