@@ -1166,6 +1166,7 @@ describe("read tools", { timeout: 60_000 }, () => {
       "Therapy visit": "Home, 1428 Elm Street, Springfield, OR 97477",
       "Nurse visit": "Casa, 9 Old Road, Eugene, OR 97401",
       Checkup: "Oak Clinic, 12 Birch Lane",
+      "Street only": "Visit at 1428 ELM street.",
     };
     let hours = 10;
     for (const [title, place] of Object.entries(places))
@@ -1177,7 +1178,12 @@ describe("read tools", { timeout: 60_000 }, () => {
           place,
         }),
       );
-    const expected = { "Therapy visit": "Home", "Nurse visit": "Casa", Checkup: "Oak Clinic, 12 Birch Lane" };
+    const expected = {
+      "Therapy visit": "Home",
+      "Nurse visit": "Casa",
+      Checkup: "Oak Clinic, 12 Birch Lane",
+      "Street only": "Home",
+    };
 
     for (const who of [w.caretaker, w.viewer]) {
       const token = await w.connect(who);
@@ -1193,6 +1199,7 @@ describe("read tools", { timeout: 60_000 }, () => {
       expect(placeOf(timeline.structuredContent.entries as never)).toEqual(expected);
       expect(placeOf(upcoming.structuredContent.items as never)).toEqual(expected);
       expect((search.structuredContent.entries as { title: string }[]).map((h) => h.title)).toEqual([
+        "Street only",
         "Therapy visit",
       ]);
     }
