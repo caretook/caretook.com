@@ -61,7 +61,7 @@ describe("about content", () => {
     }
   });
 
-  it("uses no pronoun in a sentence that names Tedder", () => {
+  it("uses no pronoun in a sentence that names Kal", () => {
     const sentences = content.sections
       .flatMap((s) => [
         s.heading,
@@ -70,6 +70,6 @@ describe("about content", () => {
       ])
       .flatMap((p) => p.split(/(?<=\.)\s+/));
     const third = /\b(he|him|his|she|her|hers|they|them|their|theirs)\b/i;
-    for (const s of sentences.filter((s) => s.includes("Tedder"))) expect(third.test(s), s).toBe(false);
+    for (const s of sentences.filter((s) => s.includes("Kal"))) expect(third.test(s), s).toBe(false);
   });
 });

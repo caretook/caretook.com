@@ -24,7 +24,7 @@ export const homeContent = {
       descriptor: "A family care journal, made by caregivers who've been there.",
       link: ["made by", "caregivers who've been there"],
     },
-    lead: "How they slept, what the doctor said, which medication changed: write it down once and everyone helping can see it. Nobody has to retell the story three times.",
+    lead: "How they slept, what the doctor said, which medication changed: write it down once and everyone helping can see it. Nobody has to retell the story. Nothing gets lost in the group chat.",
     primary: { label: "Join the waitlist", href: MARKETING_LINKS.waitlist },
     secondary: { label: layoutContent.header.demo, href: MARKETING_LINKS.demo },
     tertiary: { label: "Have an access code?", href: MARKETING_LINKS.join },
@@ -39,7 +39,7 @@ export const homeContent = {
       {
         id: "timeline",
         label: "Timeline",
-        body: ["See how the day went, from the morning’s blood pressure reading to the last appointment."],
+        body: ["See how every day went, from the morning’s blood pressure reading to the last appointment."],
         image: {
           name: "timeline-rows",
           alt: "Grandma Edie's timeline: a line for today with one overdue todo, her latest blood pressure and the next event, then today's entries.",
@@ -48,7 +48,7 @@ export const homeContent = {
       {
         id: "planner",
         label: "Planner",
-        body: ["Keep appointments and tasks in one place, with a name next to each one."],
+        body: ["Keep appointments and tasks in one place, so everyone knows who's doing what."],
         image: {
           name: "planner",
           alt: "The Planner's upcoming list, todos and events together: groceries to pick up, physical therapy and dinner at Aunt June's today, then a call to the pharmacy and a cardiology follow-up tomorrow, each with who's on it.",
@@ -57,9 +57,7 @@ export const homeContent = {
       {
         id: "jot",
         label: "Jot",
-        body: [
-          "Write or say one line about a walk and a blood pressure reading. Jot turns it into two entries for you to review.",
-        ],
+        body: ["Say it like you'd text it. Jot files each part where it belongs, once you've checked it."],
         image: {
           name: "quick-entry",
           alt: "Jot with one typed line, read as two entries to save: a note about walking to the mailbox with the walker and a blood pressure reading of 128/76.",
@@ -68,7 +66,7 @@ export const homeContent = {
       {
         id: "medications",
         label: "Medications",
-        body: ["See what’s due and mark each dose as given, skipped or refused."],
+        body: ["Know what they take and why, what's due next, and who gave the last dose."],
         image: {
           name: "medications",
           alt: "Grandma Edie's medication schedule for today: the Morning round done, with who gave it, the Evening round next with a Given all button, an eye drop at bedtime, and acetaminophen as needed.",
@@ -78,7 +76,7 @@ export const homeContent = {
         id: "providers",
         label: "Providers",
         body: [
-          "Anyone helping can find the number for the doctor or pharmacy, without asking the family chat.",
+          "Every doctor, pharmacy, and helper in one list, with a button to call, directions, and your notes.",
         ],
         image: {
           name: "providers",
@@ -88,7 +86,7 @@ export const homeContent = {
     ],
   } satisfies TourContent,
 
-  // Beside the promise: the founders' opening sentence (`about/story.ts`) and the link to the rest of it.
+  // Beside the promise: the founders' opening lines (`about/story.ts`) and the link to the rest of it.
   story: { link: "Our story" },
 
   promise: {
