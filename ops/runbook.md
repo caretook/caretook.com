@@ -277,7 +277,7 @@ The demo (`demo.caretook.com`, `APP_ENV=demo`) runs `main`'s code with its own d
 
 ### The demo's branch rule
 
-The demo deployed from `staging` until the launch (B-2549). The user switches its rule once, **after** the launch's staging to main PR has merged (`main` then has the guard that lets the demo through, and no migration behind the demo's database) and before the demo's first deploy from `main`:
+The demo moves from `staging` to `main` with B-2549, which missed the launch. The user switches its rule once, **after** the first staging to main PR that carries B-2549 has merged (`main` then has the guard that lets the demo through, and no migration behind the demo's database) and before the demo's first deploy from `main`. Until then the rule stays on `staging`, and the demo deploys from `staging` only while `staging` doesn't have B-2549 either: between B-2549 reaching `staging` and reaching `main`, the demo can't be deployed (`staging`'s guard refuses `staging`, and `main`'s still refuses `main`). The switch:
 
 1. GitHub → the repository → **Settings** → **Environments** → **demo**.
 2. Under **Deployment branches and tags**, leave the menu on **Selected branches and tags** and click **Add deployment branch or tag rule**.
