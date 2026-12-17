@@ -51,7 +51,6 @@ export type EmergencyRecipientInput = {
 
 export type EmergencyDetailsInput = {
   phones: readonly ContactPhone[];
-  address: string | null;
   insurance: readonly InsurancePlan[];
   outsideContacts: readonly OutsideContact[];
 };
@@ -258,6 +257,7 @@ const careTeam = (
 export const emergencySheet = ({
   recipient,
   details,
+  address: givenAddress,
   members,
   medications,
   providers,
@@ -270,6 +270,8 @@ export const emergencySheet = ({
 }: {
   recipient: EmergencyRecipientInput | null;
   details: EmergencyDetailsInput;
+  /** The home's whole address, on lines (City, State alone when no street is saved); null when there is none. */
+  address: string | null;
   members: readonly EmergencyMemberRow[];
   medications: readonly EmergencyMedicationInput[];
   providers: readonly EmergencyProviderInput[];
@@ -295,7 +297,7 @@ export const emergencySheet = ({
   const note = blank(recipient?.notes);
   if (note) sections.push({ id: "note", title: t("sections.note"), text: note });
 
-  const address = blank(details.address);
+  const address = blank(givenAddress);
   const phones = sheetPhones(details.phones);
   if (address || phones.length)
     sections.push({ id: "contact", title: t("sections.contact"), address, phones });

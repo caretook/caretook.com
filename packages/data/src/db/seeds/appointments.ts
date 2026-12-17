@@ -90,6 +90,7 @@ export const DEV_FAMILY_APPOINTMENTS: SeedAppointment[] = [
     kind: "event",
     title: "Physical therapy",
     with: ["maria"],
+    text: "Porch steps this time. Wear the walking shoes and bring the exercise sheet.",
   },
   {
     key: "recliner",
@@ -154,6 +155,29 @@ export const DEV_FAMILY_APPOINTMENTS: SeedAppointment[] = [
     kind: "event",
     title: "Podiatry visit",
     cancelled: {},
+  },
+  // Tonight's; who's going and who's still needed: `entryMembers.ts`.
+  {
+    key: "dinner",
+    daysAhead: 0,
+    time: "17:30",
+    minutes: 120,
+    author: "member@example.com",
+    kind: "event",
+    title: "Dinner at Aunt June's",
+    place: "62 Larkspur Lane\nSpringfield, CA 90000",
+    text: "June is making the lemon chicken. Home by 7:30, so the evening pills are on time.",
+  },
+  {
+    key: "library",
+    daysAhead: 1,
+    time: "11:30",
+    minutes: 60,
+    author: "caretaker@example.com",
+    kind: "event",
+    title: "Library trip",
+    place: "Springfield Public Library",
+    text: "She has two large-print mysteries to return. The side door has no steps.",
   },
 ];
 
