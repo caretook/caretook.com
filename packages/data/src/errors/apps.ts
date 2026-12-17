@@ -42,4 +42,35 @@ export const APPS_ERRORS = {
   "registeredAppService:query": {
     message: "Failed to read or change the app",
   },
+  // App invites: appInviteService.
+  "appInviteService:invalid": {
+    message: "Check the email address and try again",
+    statusCode: 400,
+  },
+  "appInviteService:notFound": {
+    message: "No such invite",
+    statusCode: 404,
+  },
+  "appInviteService:alreadyInvited": {
+    message: "That address already has an invite waiting",
+    statusCode: 409,
+  },
+  "appInviteService:dailyLimit": {
+    message: "This app has sent as many invites as it can today. Try again tomorrow.",
+    statusCode: 429,
+  },
+  "appInviteService:wrongEmail": {
+    message: "This invite is for a different email address",
+    statusCode: 403,
+  },
+  "appInviteService:unusable": {
+    message: "This invite can no longer be used",
+    statusCode: 410,
+  },
+  "appInviteModel:getByToken": {
+    message: "Failed to look up the invite",
+  },
+  "appInviteService:query": {
+    message: "Failed to read or change the invite",
+  },
 } as const;
