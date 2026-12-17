@@ -32,6 +32,14 @@ Our other first-party apps sign people in with their Caretook account over **Ope
 - ✅ `/accounts/:slug/logo` serves the image from our origin with its type, `nosniff`, cached a day. It answers 404 when there is no logo or the app is off or unknown.
 - ✅ Continue (`packages/api/src/apps/appContinue.ts`, `.server/accounts.ts`): the session is read live. If the app's current terms are already accepted (`hasCurrentTerms`), it consents to the identity scopes and goes on to the app with a code. Otherwise `AppContinueTerms` shows the terms and privacy links and one checkbox. **Continue** records the acceptance (`acceptTerms`; refused once the app is off) and the consent. **Cancel** returns `access_denied` and records nothing. A form whose `forUser` isn't the session's records nothing.
 
+## Invites (`db/schema/apps/appInvite.ts`, `appInviteService`)
+
+- ✅ `app_invite`: an app's email invite (address, `token_hash` only, `pending|accepted|revoked`, 7 days, sender blanked with their account; one pending per app and address). `app_invite_day` counts sends per app per UTC day: `APP_INVITES_PER_DAY` (100), one guarded upsert inside send's savepoint, so a refused send counts nothing. Both system-only; `token_hash` is outside staff's break-glass role.
+- ✅ Only an app's named admins send, resend, cancel and list (`*AsAdmin` by slug); anyone else gets the unknown app's answer. The switch `signup.appInvites` (on) is checked first; off refuses send, resend and `ticketFor`. A turned-off app's invites aren't usable.
+- ✅ `accept` locks the row and matches the address; it doesn't verify the email (the sign-up ticket does). Account deletion deletes invites to the inbox (`EMAIL_KEY_SQL`).
+- ✅ Email `appInvite`: `EmailLayout`'s optional `app` puts the app's name and logo (`/accounts/<slug>/logo`) where Caretook's stands; the link is `/accounts/<slug>/invite/<token>`.
+- 🟡 The sign-up ticket, the `app.invite.*` calls and their pages (app-accounts-2's later waves).
+
 ## Elsewhere
 
 - ✅ Retention never deletes a client an app names, however long it goes unused (`retentionService.purge`).
@@ -41,4 +49,4 @@ Our other first-party apps sign people in with their Caretook account over **Ope
 ## Open
 
 - ❓ B-2643: an extra `registered_app` lookup on every `/mcp` call.
-- 🟡 B-2442: app invites and sign-up (app-accounts-2). B-2437: a versioned API (app-accounts-3).
+- 🟡 B-2442: sign-up through invites (app-accounts-2). B-2437: a versioned API (app-accounts-3).
