@@ -352,6 +352,10 @@ describe("the demo target", () => {
     expect(MARKETING_LINKS.demo).toBe(`https://${TARGET_HOSTS.demo}`);
   });
 
+  it("links back to the main site", () => {
+    expect(MARKETING_LINKS.mainSite).toBe(`https://${TARGET_HOSTS.production}`);
+  });
+
   it("passes with APP_ENV=demo on demo.caretook.com and an empty allowlist", () => {
     expect(checkDeployEnv("demo", demo)).toEqual([]);
     expect(demoVariables({ MAIL_ALLOWLIST: "" })).toEqual([]);
