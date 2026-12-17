@@ -82,8 +82,9 @@ describe("lab results in the box", () => {
     const { db } = await open();
     const candidates = await suggestLinkables(db, GROUP, {
       recent: [results, blank].map(({ id }) => ({ type: "note", id })),
+      now: NOW,
     });
-    expect(linkOptions(candidates, new Date())).toMatchObject([
+    expect(linkOptions(candidates, NOW)).toMatchObject([
       { id: results.id, type: "note", label: "Fasting panel from Quillfeather Lab", entryKind: "labResults" },
       { id: blank.id, type: "note", label: "Lab results", entryKind: "labResults" },
     ]);
