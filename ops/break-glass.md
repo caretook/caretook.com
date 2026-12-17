@@ -49,7 +49,7 @@ Never for curiosity, testing, product research or anything the app's own `/admin
 ## Never
 
 - Export, dump or copy care data off the database: no `pg_dump`, `\copy`, CSV, or query results saved to files.
-- Screenshot or paste care data into chat, tickets, email, notes or an AI tool. One exception, which the privacy policy describes: a support message, a problem report (with its picture) or account details may go into an AI tool, only one on the company's commercial plan ([`data-copies.md`](data-copies.md), _Anthropic_). Never anything read through database access.
+- Screenshot or paste care data into chat, tickets, email, notes or an AI tool. One exception, which the privacy policy describes: a support message, a problem report (with its picture) or account details may go into an AI tool, only one on the company's commercial plan ([`data-copies.md`](data-copies.md), _Anthropic_). Never anything read through database access. **Until the user confirms a commercial Anthropic account, no real message, report or account data goes into any AI tool, agents included.**
 - Use the Neon SQL editor, the PowerSync dashboard or the Resend dashboard to read care data: they aren't recorded by us. Use them for setup and operations only.
 - Share the connection string or the role; it's yours alone.
 - Write to the database through this. Personal roles are read-only; a fix goes through the app, a migration or a reviewed script.
