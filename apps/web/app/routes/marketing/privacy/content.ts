@@ -274,11 +274,9 @@ export const content = {
       id: "demo",
       heading: "The demo",
       summary:
-        "On demo.caretook.com, the email address you enter is used only to send you sign-in links. It is deleted at each reset, with everything else in the demo except problem reports you sent us, which we keep without your address. It's added to our waitlist only if you tick \"Join the waitlist\", and it isn't shared.",
+        "The demo at demo.caretook.com has its own short page: [Privacy on the demo](https://demo.caretook.com/privacy).",
       formal: [
-        "The demo at demo.caretook.com lets you try Caretook with made-up information. Please don't enter real health information there.",
-        "An email address you enter in the demo is used only to send you its sign-in links. If you tick \"Join the waitlist\", we also add it to our waitlist, which the rest of this policy covers and which a reset doesn't empty. Otherwise we don't use it for any other purpose, and we never share it. We delete it, with your demo account and everything you typed into your copy of the demo, whenever we reset the demo.",
-        "We keep problem reports you send us from the demo after a reset, so we can fix what went wrong: what you wrote, any picture you attached, and technical details such as your browser and the kind of screen. A reset removes the link to your demo account and email address, so we can no longer tell who sent one, unless the words or the picture show it. We delete a report 90 days after we close it.",
+        "What you enter in the demo is covered by that page and our [Consumer health data notice](/health-data-privacy). If you join our waitlist from the demo, this policy covers your place on it.",
       ],
     },
     {

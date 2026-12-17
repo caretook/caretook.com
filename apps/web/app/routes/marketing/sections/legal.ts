@@ -8,7 +8,7 @@ import type { PageMeta } from "./types";
  * in its own `content.ts`; the layout is `LegalPage.tsx`.
  *
  * Text is plain strings. An internal link is written `[text](/path)` or
- * `[text](#section-id)`; anything else in square brackets, such as
+ * `[text](#section-id)`, and one to the demo `[text](https://demo.caretook.com/path)`; anything else in square brackets, such as
  * `[privacy email]`, is a placeholder and shows as written.
  */
 
@@ -49,9 +49,9 @@ export const fillWords = (words: string, values: Record<string, string>): string
 
 export type InlinePart = string | { text: string; href: string };
 
-const LINK = /\[([^\]]+)\]\(((?:\/|#)[^)\s]*)\)/g;
+const LINK = /\[([^\]]+)\]\(((?:\/|#|https:\/\/demo\.caretook\.com\/)[^)\s]*)\)/g;
 
-/** Splits text into plain runs and internal links (`[text](/path)` or `[text](#id)`). */
+/** Splits text into plain runs and links: `[text](/path)`, `[text](#id)` or the demo's own address. */
 export function inlineParts(text: string): InlinePart[] {
   const parts: InlinePart[] = [];
   let last = 0;
