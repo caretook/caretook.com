@@ -14,6 +14,7 @@ import { USER_ROLE_NAMES } from "../constants/roles";
 import { isError, newError } from "../errors";
 import { ADMIN_PERMISSIONS } from "./admin";
 import { APPOINTMENTS_PERMISSIONS } from "./appointments";
+import { APPS_PERMISSIONS } from "./apps";
 import { AUTH_PERMISSIONS } from "./auth";
 import { CALENDARS_PERMISSIONS } from "./calendars";
 import { CARE_GROUPS_PERMISSIONS } from "./care-groups";
@@ -71,6 +72,7 @@ export type { GroupRoleGroup, GroupRoleName } from "../constants/roles";
 export const PERMISSIONS: Permissions = {
   ...ADMIN_PERMISSIONS,
   ...APPOINTMENTS_PERMISSIONS,
+  ...APPS_PERMISSIONS,
   ...AUTH_PERMISSIONS,
   ...CALENDARS_PERMISSIONS,
   ...CARE_GROUPS_PERMISSIONS,
