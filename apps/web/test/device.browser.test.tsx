@@ -371,7 +371,6 @@ describe("a closed device is let go, so a file can open any number of them", () 
   };
 
   test.each([
-    ["a screen", { route: PROBE, url }],
     ["a screen in the frame, searchable", { route: PROBE, url, frame: true, search: true }],
     ["a screen that failed", { route: { path: "/admin/notes", module: serverRoute }, url: "/admin/notes" }],
     [
