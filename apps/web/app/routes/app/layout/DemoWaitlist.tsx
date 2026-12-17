@@ -16,7 +16,7 @@ type State = "ask" | "sending" | "failed" | "joined";
  * The demo app's header button, Join the waitlist (the frame renders it only
  * on the demo build). It opens a small dialog naming the visitor's own address
  * with one button to join (`demo.joinWaitlist`, which sends the session's
- * address, never one from here). The dialog waits for the answer: it says so
+ * address, never one from here, and refuses a session that isn't this account's). The dialog waits for the answer: it says so
  * plainly when it didn't work, and when it did; from then on the button says
  * "On the waitlist", and opens the dialog's "you're on it" again.
  *
@@ -36,7 +36,10 @@ export function DemoWaitlist({ userId, email }: { userId: string; email: string 
 
   const join = async () => {
     setState("sending");
-    const answer = await rpc.demo.joinWaitlist().catch(() => ({ joined: false }));
+    // Names the account shown: a session changed in another tab is refused, not joined.
+    const answer = await rpc.demo
+      .joinWaitlist(undefined, { context: { forUser: userId } })
+      .catch(() => ({ joined: false }));
     if (answer.joined) writeItem(joinedKey(userId), "1");
     setState(answer.joined ? "joined" : "failed");
   };
