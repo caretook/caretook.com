@@ -13,7 +13,7 @@ export const homeContent = {
   meta: {
     title: `${BRAND.name}: ${BRAND.tagline}`,
     description:
-      "Caretook, the free shared care journal: a place to keep track of a loved one's care, with daily notes, symptoms and vitals, medications and visits. On any phone, even offline.",
+      "Caretook, the free shared care journal: a place to keep track of a loved one's care, with daily notes, symptoms and vitals, medications and appointments. On any phone, even offline.",
   } satisfies PageMeta,
 
   hero: {
@@ -38,7 +38,7 @@ export const homeContent = {
       {
         id: "timeline",
         label: "Timeline",
-        body: ["See how the day went, from the morning’s blood pressure reading to the last visit."],
+        body: ["See how the day went, from the morning’s blood pressure reading to the last appointment."],
         image: {
           name: "timeline-rows",
           alt: "Grandma Edie's timeline: the Today card with her latest blood pressure, the next event, the evening medicines and one overdue todo, then today's entries.",
@@ -50,16 +50,16 @@ export const homeContent = {
         body: ["See what’s due and mark each dose as given, skipped or refused."],
         image: {
           name: "medications",
-          alt: "Grandma Edie's medication schedule for today: the Morning and Evening med times, each with a Given all button, an eye drop at bedtime, and acetaminophen as needed.",
+          alt: "Grandma Edie's medication schedule for today: the Morning round done, with who gave it, the Evening round next with a Given all button, an eye drop at bedtime, and acetaminophen as needed.",
         },
       },
       {
         id: "planner",
         label: "Planner",
-        body: ["Keep visits and tasks in one place, with a name next to each one."],
+        body: ["Keep appointments and tasks in one place, with a name next to each one."],
         image: {
           name: "planner",
-          alt: "The Planner's upcoming list: today's and tomorrow's todos together with a weekly walking group event at the senior center.",
+          alt: "The Planner's upcoming list, todos and events together: groceries to pick up, physical therapy and dinner at Aunt June's today, then a call to the pharmacy and a cardiology follow-up tomorrow, each with who's on it.",
         },
       },
       {

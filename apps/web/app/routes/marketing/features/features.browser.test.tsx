@@ -88,6 +88,8 @@ test.each([420, 1280])("at %i an old link opens its view, below what sticks to t
   await lands("calendars", "planner");
   await goTo("/features#live-now");
   await lands("live-now", "notes-together");
+  await goTo("/features#medications");
+  await lands("medications", "medications");
   expect(document.querySelector("main nav")?.checkVisibility(), "group links").toBe(width > 900);
   expect(scrollsSideways(), "no horizontal scroll").toBe(false);
 });
