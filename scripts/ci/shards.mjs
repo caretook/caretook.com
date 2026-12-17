@@ -20,6 +20,17 @@
 // runners then raise the table, and fast ones lower it (and the ceiling below, which
 // never rises again), with only the median to even them out.
 //
+// `refresh --pace <n> --change <commit>` books such a change without the runners' noise
+// (B-2640): the refresh as always, then the component shards' seconds times <n>, the
+// suite's pace since the change (0.95: 5% faster). The pace is measured, never chosen.
+// It takes no run ids: it reads every green whole-tier CI run whose commit has the table
+// being replaced, those without the change against those with it (suiteEvidence), prints
+// them, their count and their spread, and refuses an <n> under what they back
+// (suite-pace.mjs: the 95% bound, rounded up), or any when they show no gain. An <n> over
+// it only books more seconds. A file that got slower than the rest still books slower.
+// Only runs on the same table count, so a change can't be booked twice: once any refresh
+// lands, no run without the change is left. It reads hundreds of logs: some minutes.
+//
 // A run older than a file's deletion still names it, so the refresh leaves out each file
 // no longer in the tree (fileInTree) and logs which; it still counts towards its shard's pace.
 //
@@ -53,6 +64,7 @@ import { join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { MAX_PACE, paceSeconds, shardPace } from "./pace.mjs";
+import { startupSeconds, suitePace } from "./suite-pace.mjs";
 import { TIER_JOBS } from "./tiers.mjs";
 
 export const DURATIONS_FILE = new URL("./component-durations.json", import.meta.url);
@@ -69,6 +81,7 @@ const PRUNE_BLOCKER = "test-budget";
 const OPEN = new Set(["inbox", "triaged", "in-progress"]);
 /** The jobs whose logs refresh the table: the unit and components tiers' shards. */
 export const SHARD_JOB = /^(?:unit|components)-\d+$/;
+const COMPONENT_JOB = /^components-\d+$/;
 
 /** Each test project's root from the repo's, as vitest.config.ts sets it (shards.test.mjs keeps them the same). */
 export const PROJECT_ROOTS = /** @type {Record<string, string>} */ ({
@@ -301,6 +314,19 @@ const MIN_PACE_FILES = 3;
 const MIN_PACE_SECONDS = 1;
 
 /**
+ * A shard's files' median pace: measured over table seconds, null when too few of them
+ * are in the table to tell.
+ * @param {{ project: string, file: string, seconds: number }[]} rows @param {Durations} table
+ */
+function medianPace(rows, table) {
+  const ratios = rows.flatMap((r) => {
+    const booked = Number(durationOf(table, r.project, r.file));
+    return booked >= MIN_PACE_SECONDS ? [r.seconds / booked] : [];
+  });
+  return ratios.length < MIN_PACE_FILES ? null : medianOf(ratios);
+}
+
+/**
  * A shard's runner pace for the refresh: the median of its files' measured over table
  * seconds. Not the time gate's summed ratio (shardPace): there one long file's growth
  * raises the pace and so shrinks its own new entry, while a median barely moves. Nor
@@ -310,12 +336,7 @@ const MIN_PACE_SECONDS = 1;
  * @param {{ project: string, file: string, seconds: number }[]} rows @param {Durations} table
  */
 export function refreshPace(rows, table) {
-  const ratios = rows.flatMap((r) => {
-    const booked = Number(durationOf(table, r.project, r.file));
-    return booked >= MIN_PACE_SECONDS ? [r.seconds / booked] : [];
-  });
-  if (ratios.length < MIN_PACE_FILES) return 1;
-  return Math.min(MAX_PACE, Math.max(1 / MAX_PACE, Number(medianOf(ratios))));
+  return Math.min(MAX_PACE, Math.max(1 / MAX_PACE, medianPace(rows, table) ?? 1));
 }
 
 /** The tier's total in a table: the sum of its files' seconds, to a tenth. */
@@ -384,6 +405,13 @@ function checkRunIds(/** @type {string} */ cmd, /** @type {string | string[]} */
   return ids;
 }
 
+/** gh's arguments for a job's log. */
+const jobLog = (/** @type {string | number} */ id) => [
+  "api",
+  "--allow-escape-sequences",
+  `repos/{owner}/{repo}/actions/jobs/${id}/logs`,
+];
+
 /**
  * A run's shard jobs' logs, through gh, and what it lacks of the component tier.
  * @param {string} cmd @param {string} runId @param {GhIo} io
@@ -395,7 +423,7 @@ function shardLogs(cmd, runId, io) {
   if (!jobs.length) throw new Error(`shards ${cmd}: run ${runId} has no unit-N or components-N jobs`);
   const logs = jobs.map((j) => ({
     name: j.name,
-    text: io.gh(["api", "--allow-escape-sequences", `repos/{owner}/{repo}/actions/jobs/${j.id}/logs`]),
+    text: io.gh(jobLog(j.id)),
   }));
   return { logs, shortfall: tierShortfall(json) };
 }
@@ -412,13 +440,35 @@ function shardLogs(cmd, runId, io) {
  */
 
 /**
- * The refresh's arguments: its run ids and `--no-pace`. Any other flag is refused.
- * @param {string[]} args @returns {{ runIds: string[], noPace: boolean }}
+ * The refresh's arguments: its run ids and `--no-pace`, or `--pace <n> --change <commit>`
+ * alone (`change`: it finds its runs itself). Any other flag is refused.
+ * @param {string[]} args
+ * @returns {{ runIds: string[], noPace: boolean, change: { pace: number, commit: string } | null }}
  */
 export function refreshArgs(args) {
-  const unknown = args.find((a) => a.startsWith("-") && a !== "--no-pace");
-  if (unknown) throw new Error(`shards refresh: unknown flag ${unknown} (it takes --no-pace)`);
-  return { runIds: args.filter((a) => a !== "--no-pace"), noPace: args.includes("--no-pace") };
+  /** @type {string[]} */ const runIds = [];
+  /** @type {Record<string, string>} */ const given = {};
+  let noPace = false;
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === "--no-pace") noPace = true;
+    else if (args[i] === "--pace" || args[i] === "--change") given[args[i]] = args[++i] ?? "";
+    else if (args[i].startsWith("-"))
+      throw new Error(
+        `shards refresh: unknown flag ${args[i]} (it takes --no-pace, or --pace <n> --change <commit>)`,
+      );
+    else runIds.push(args[i]);
+  }
+  if (!Object.keys(given).length) return { runIds, noPace, change: null };
+  const { "--pace": pace, "--change": commit } = given;
+  if (pace === undefined || commit === undefined)
+    throw new Error("shards refresh: --pace <n> and --change <commit> go together");
+  if (runIds.length || noPace)
+    throw new Error("shards refresh: --pace finds its own runs: no run ids and no --no-pace with it");
+  if (!/^0?\.\d+$/.test(pace) || !(Number(pace) > 0))
+    throw new Error(`shards refresh: --pace takes a number between 0 and 1, not ${JSON.stringify(pace)}`);
+  if (!/^[0-9a-f]{7,40}$/.test(commit))
+    throw new Error(`shards refresh: --change takes a commit, not ${JSON.stringify(commit)}`);
+  return { runIds, noPace, change: { pace: Number(pace), commit } };
 }
 
 /**
@@ -429,15 +479,17 @@ export function refreshArgs(args) {
  * `io.ceiling`, it then ratchets the tier's ceiling (ratchetCeiling) and files the
  * prune item it asks for, but only when every run ran the whole component tier
  * (tierShortfall): a partial run's low total would lower the ceiling for good.
+ * `suite` multiplies the component shards' seconds after that: a suite-wide change's
+ * pace, which only `refreshChange` gives, once the runs back it.
  * @param {string | string[]} runIds
  * @param {GhIo & {
  *   write: (text: string) => void,
  *   inTree?: (project: string, file: string) => boolean,
  *   ceiling?: CeilingIo,
  * }} io
- * @param {{ noPace?: boolean }} [options]
+ * @param {{ noPace?: boolean, suite?: number }} [options]
  */
-export function refresh(runIds, io, { noPace = false } = {}) {
+export function refresh(runIds, io, { noPace = false, suite = 1 } = {}) {
   const ids = checkRunIds("refresh", runIds);
   const previous = io.ceiling?.previous() ?? {};
   if (noPace) io.log("--no-pace: every shard's pace is taken as 1, so a slow or fast runner is booked too");
@@ -451,7 +503,8 @@ export function refresh(runIds, io, { noPace = false } = {}) {
       io.log(
         `${runId} ${j.name}: ${found.length} files, ${Math.round(found.reduce((s, r) => s + r.seconds, 0))} s in all, pace ${thousandths(pace)}`,
       );
-      return found.map((r) => ({ ...r, seconds: r.seconds / pace }));
+      const change = COMPONENT_JOB.test(j.name) ? suite : 1;
+      return found.map((r) => ({ ...r, seconds: (r.seconds / pace) * change }));
     });
     if (!rows.length) throw new Error(`shards refresh: no file lines in run ${runId}'s shard logs`);
     return rows;
@@ -466,13 +519,105 @@ export function refresh(runIds, io, { noPace = false } = {}) {
   const table = durationsTable(rows);
   io.write(`${JSON.stringify(table, null, 2)}\n`);
   io.log(
-    `wrote ${rows.length} files' median seconds, ${noPace ? "as measured" : "over their shards' pace"}, from ${ids.length} run(s) to scripts/ci/component-durations.json`,
+    `wrote ${rows.length} files' median seconds, ${noPace ? "as measured" : "over their shards' pace"}${suite === 1 ? "" : ` (component files times ${suite}, the change's pace)`}, from ${ids.length} run(s) to scripts/ci/component-durations.json`,
   );
   if (io.ceiling && partial.length)
     io.log(
       `the ${CEILING_TIER} ceiling is left alone: not every run ran the whole component tier: ${partial.join("; ")}`,
     );
   else if (io.ceiling) ratchet(table, previous, io.ceiling, io.log);
+}
+
+/**
+ * @typedef {{
+ *   tableAt: (commit: string) => Durations | null,
+ *   tableSince: () => string,
+ *   hasChange: (commit: string, change: string) => boolean,
+ * }} ChangeIo the table at a commit (null when git hasn't it), when the committed table
+ *   was last changed (ISO), and whether a commit has the change in its history
+ */
+
+/** The most runs `gh run list` is asked for. */
+const MAX_RUNS = 1000;
+
+/**
+ * Every green whole-tier CI run on the table being replaced, without the change and with
+ * it, each shard's median pace and startup (suite-pace.mjs). Nobody picks the runs.
+ * @param {string} change @param {Durations} table @param {GhIo & ChangeIo} io
+ */
+export function suiteEvidence(change, table, io) {
+  const listed = /** @type {{ databaseId: number, headSha: string }[]} */ (
+    JSON.parse(
+      io.gh([
+        ...["run", "list", "--workflow", "ci.yml", "--status", "success"],
+        ...["--created", `>=${io.tableSince()}`, "--limit", String(MAX_RUNS), "--json", "databaseId,headSha"],
+      ]),
+    )
+  );
+  if (listed.length >= MAX_RUNS)
+    throw new Error(`shards refresh: over ${MAX_RUNS} runs since the table changed; some would be left out`);
+  const same = JSON.stringify(table);
+  /** @type {import("./suite-pace.mjs").RunSample[]} */ const before = [];
+  /** @type {import("./suite-pace.mjs").RunSample[]} */ const after = [];
+  for (const { databaseId, headSha } of listed) {
+    const run = String(databaseId);
+    const its = io.tableAt(headSha);
+    if (!its) io.log(`${run}: left out, git hasn't its commit ${headSha.slice(0, 9)}`);
+    if (!its || JSON.stringify(its) !== same) continue;
+    const json = io.gh(["run", "view", run, "--json", "jobs"]);
+    if (tierShortfall(json).length) continue;
+    const shards = shardJobs(json)
+      .filter((j) => COMPONENT_JOB.test(j.name))
+      .map((j) => {
+        const text = io.gh(jobLog(j.id));
+        return { pace: medianPace(parseShardLog(text), table), startup: startupSeconds(text) };
+      });
+    const told = shards.flatMap(({ pace, startup }) => (pace && startup ? [{ pace, startup }] : []));
+    if (told.length < shards.length) io.log(`${run}: left out, a shard's log has no pace or no startup`);
+    else (io.hasChange(headSha, change) ? after : before).push({ run, shards: told });
+  }
+  return { before, after };
+}
+
+/**
+ * The refresh of a suite-wide change (`--pace <n> --change <commit>`): it measures the
+ * change's pace (suiteEvidence), prints the evidence, refuses an <n> the runs don't
+ * back, and refreshes from the runs that have the change.
+ * @param {{ pace: number, commit: string }} change
+ * @param {Parameters<typeof refresh>[1] & ChangeIo & { ceiling: CeilingIo }} io
+ */
+export function refreshChange({ pace, commit }, io) {
+  // The refresh reads the runs with the change again.
+  /** @type {Map<string, string>} */ const read = new Map();
+  const gh = (/** @type {string[]} */ args) => {
+    const key = args.join(" ");
+    const text = read.get(key) ?? io.gh(args);
+    read.set(key, text);
+    return text;
+  };
+  const { before, after } = suiteEvidence(commit, io.ceiling.previous(), { ...io, gh });
+  const found = suitePace(before, after);
+  for (const [side, runs, paces] of /** @type {const} */ ([
+    ["without", before, found.before],
+    ["with", after, found.after],
+  ])) {
+    const [low, high] = [Math.min(...paces), Math.max(...paces)].map(thousandths);
+    io.log(`${runs.length} runs ${side} ${commit}, pace ${low} to ${high} at the same runner speed:`);
+    io.log(`  ${runs.map((r, i) => `${r.run} ${thousandths(paces[i])}`).join(", ")}`);
+  }
+  io.log(
+    `the change's pace: ${thousandths(found.ratio)}, standard error ${thousandths(found.error)}, ` +
+      `at most ${thousandths(found.upper)} (one-sided 95%), so the runs back ${found.bound}`,
+  );
+  if (found.bound >= 1)
+    throw new Error("shards refresh: the runs show no gain past their noise: nothing to book, prune instead");
+  if (pace < found.bound)
+    throw new Error(`shards refresh: the runs back a pace of ${found.bound}, not ${pace}: nothing written`);
+  refresh(
+    after.map((r) => r.run),
+    { ...io, gh },
+    { suite: pace },
+  );
 }
 
 /** The refresh's ceiling step: lower the ceiling, file the prune item it asks for. */
@@ -738,11 +883,7 @@ export function runPace(runId, io) {
     .filter((j) => SHARD_JOB.test(j.name) && (j.conclusion === "success" || j.conclusion === "failure"))
     .sort((a, b) => byShard(a.name, b.name))
     .flatMap((j) => {
-      const text = io.gh([
-        "api",
-        "--allow-escape-sequences",
-        `repos/{owner}/{repo}/actions/jobs/${j.databaseId}/logs`,
-      ]);
+      const text = io.gh(jobLog(j.databaseId));
       const lines = parseFileLines(text);
       return lines.length ? [logPace(j.name, lines, /** @type {Durations} */ (durations))] : [];
     });
@@ -825,52 +966,63 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const [cmd, ...args] = process.argv.slice(2);
   if ((cmd !== "refresh" && cmd !== "census" && cmd !== "pace") || !args.length) {
     console.error(
-      "usage: node scripts/ci/shards.mjs refresh [--no-pace] <run-id>… | census <run-id>… | pace <run-id>… | pace --days <n> [--branch <b>]",
+      "usage: node scripts/ci/shards.mjs refresh [--no-pace] <run-id>… | refresh --pace <n> --change <commit> | census <run-id>… | pace <run-id>… | pace --days <n> [--branch <b>]",
     );
     process.exit(2);
   }
   const gh = (/** @type {string[]} */ args) =>
     execFileSync("gh", args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+  const tableAt = (/** @type {string} */ commit) => {
+    try {
+      const text = execFileSync("git", ["show", `${commit}:scripts/ci/component-durations.json`], {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+        maxBuffer: 64 * 1024 * 1024,
+      });
+      return /** @type {Durations} */ (JSON.parse(text));
+    } catch {
+      return null;
+    }
+  };
   if (cmd === "pace")
     console.log(
       pace(args, {
         gh,
         log: (line) => console.error(line),
         table: () => readDurations(DURATIONS_FILE),
-        tableAt: (commit) => {
-          try {
-            const text = execFileSync("git", ["show", `${commit}:scripts/ci/component-durations.json`], {
-              encoding: "utf8",
-              stdio: ["ignore", "pipe", "ignore"],
-              maxBuffer: 64 * 1024 * 1024,
-            });
-            return /** @type {Durations} */ (JSON.parse(text));
-          } catch {
-            return null;
-          }
-        },
+        tableAt,
       }).text,
     );
   else if (cmd === "census")
     console.log(JSON.stringify(census(args, { gh, log: (line) => console.error(line) }), null, 2));
   else {
-    const { runIds, noPace } = refreshArgs(args);
-    refresh(
-      runIds,
-      {
-        gh,
-        write: (text) => writeFileSync(DURATIONS_FILE, text),
-        log: (line) => console.log(line),
-        inTree: fileInTree,
-        ceiling: {
-          previous: () => readDurations(DURATIONS_FILE),
-          read: () => JSON.parse(readFileSync(CEILINGS_FILE, "utf8")),
-          write: (text) => writeFileSync(CEILINGS_FILE, text),
-          filePrune: pruneFiler((args) => execFileSync("risa", args, { encoding: "utf8" })),
-          warn: (line) => console.error(line),
-        },
+    const { runIds, noPace, change } = refreshArgs(args);
+    const io = {
+      gh,
+      write: (/** @type {string} */ text) => writeFileSync(DURATIONS_FILE, text),
+      log: (/** @type {string} */ line) => console.log(line),
+      inTree: fileInTree,
+      ceiling: {
+        previous: () => readDurations(DURATIONS_FILE),
+        read: () => JSON.parse(readFileSync(CEILINGS_FILE, "utf8")),
+        write: (/** @type {string} */ text) => writeFileSync(CEILINGS_FILE, text),
+        filePrune: pruneFiler((args) => execFileSync("risa", args, { encoding: "utf8" })),
+        warn: (/** @type {string} */ line) => console.error(line),
       },
-      { noPace },
-    );
+    };
+    const git = (/** @type {string[]} */ ...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
+    if (!change) refresh(runIds, io, { noPace });
+    else {
+      git("rev-parse", "--verify", "--quiet", `${change.commit}^{commit}`); // an unknown commit stops it here
+      refreshChange(change, {
+        ...io,
+        tableAt,
+        tableSince: () =>
+          new Date(Number(git("log", "-1", "--format=%ct", "--", fileURLToPath(DURATIONS_FILE))) * 1000)
+            .toISOString()
+            .replace(".000Z", "Z"),
+        hasChange: (commit, changed) => git("merge-base", commit, changed) === git("rev-parse", changed),
+      });
+    }
   }
 }

@@ -24,12 +24,14 @@ import {
   readDurations,
   refresh,
   refreshArgs,
+  refreshChange,
   shardJobs,
   shardKey,
   shardSpecs,
   tierShortfall,
   tierTotal,
 } from "./shards.mjs";
+import { MIN_RUNS, startupSeconds, suitePace, t95 } from "./suite-pace.mjs";
 
 /** The unit and components tiers' shard jobs, as CI plans them. */
 const { unit: UNIT_JOBS, components: COMPONENT_JOBS } =
@@ -888,5 +890,239 @@ describe("the runner pace", () => {
     expect(text).toMatch(/all shards +slowest 2 \(over 1\.35\) \(run 42\)/);
     expect(() => pace(["41", "--days", "7"], io)).toThrow(/not both/);
     expect(() => pace(["abc"], io)).toThrow(/a run id/);
+  });
+});
+
+// A suite-wide change's pace, measured over runs (suite-pace.mjs), and the refresh that books it (B-2640).
+// Runners' speeds, by run and shard: the slow ones take 1.5 times the fast ones' time.
+const SPEEDS = [0.9, 1.3, 1, 0.95, 1.35, 1.1, 1.2];
+const speed = (/** @type {number} */ run, /** @type {number} */ shard) =>
+  SPEEDS[(run * 3 + shard) % SPEEDS.length];
+/** What the startup doesn't tell of a run's pace: up to 1% either way. */
+const noise = (/** @type {number} */ run) => [1, 1.01, 0.99, 1.005, 0.995][run % 5];
+
+/** Runs whose files take `gain` of their time, on runners `slow` times as slow. */
+const samples = (/** @type {number} */ count, gain = 1, slow = 1) =>
+  Array.from({ length: count }, (_, run) => ({
+    run: String(run),
+    shards: Array.from({ length: 9 }, (_, shard) => ({
+      pace: speed(run, shard) * slow * gain * noise(run),
+      startup: 3 * speed(run, shard) * slow,
+    })),
+  }));
+
+describe("suitePace", () => {
+  it("finds a gain, and backs no more than its 95% bound rounded up", () => {
+    const found = suitePace(samples(10), samples(10, 0.9));
+    expect(found.ratio).toBeCloseTo(0.9, 5);
+    expect(found.upper).toBeGreaterThan(found.ratio);
+    expect(found.bound).toBe(0.91);
+  });
+
+  it("takes faster runners for runners, not for a gain", () => {
+    const found = suitePace(samples(10), samples(10, 1, 0.8));
+    expect(found.ratio).toBeCloseTo(1, 2);
+    expect(found.bound).toBeGreaterThanOrEqual(1);
+  });
+
+  it("shows a slower suite as slower, on faster runners too", () => {
+    expect(suitePace(samples(10), samples(10, 1.1, 0.8)).bound).toBeGreaterThan(1.1);
+  });
+
+  it("backs less of the same gain with fewer runs", () => {
+    const few = suitePace(samples(MIN_RUNS), samples(MIN_RUNS, 0.9)).upper;
+    expect(few).toBeGreaterThan(suitePace(samples(20), samples(20, 0.9)).upper);
+  });
+
+  it("refuses too few runs on either side", () => {
+    expect(() => suitePace(samples(MIN_RUNS - 1), samples(10))).toThrow(
+      /runs before the change; there are 4/,
+    );
+    expect(() => suitePace(samples(10), [])).toThrow(/runs after the change; there are 0/);
+  });
+
+  it.each([
+    [4, 2.132],
+    [9, 1.833],
+    [30, 1.697],
+  ])("knows Student's t at %i degrees of freedom", (df, t) => {
+    expect(Math.abs(t95(df) - t)).toBeLessThan(0.005);
+  });
+});
+
+const at = (/** @type {number} */ seconds) =>
+  new Date(Date.UTC(2027, 5, 9, 12) + seconds * 1000).toISOString();
+const RED = String.fromCharCode(27);
+
+/** A shard's log: Vitest starts after `startup` seconds, then each file's line. */
+const shardLog = (/** @type {number} */ startup, /** @type {[string, string, number][]} */ files) =>
+  [
+    `${at(-5)} ##[group]Run node scripts/ci/env.mjs`,
+    `${at(0)} ##[group]Run node scripts/ci/test-job.mjs --project web:components --shard=1/9`,
+    `${at(startup)} ${RED}[1m${RED}[46m RUN ${RED}[49m${RED}[22m ${RED}[36mv5.1.0 ${RED}[39m`,
+    ...files.map(([project, f, s]) => `${at(90)}  ✓  ${project}  ${f} (1 test) ${Math.round(s * 1000)}ms`),
+    `${at(100)} ##[group]Run node scripts/ci/test-job.mjs --quarantine --project web:components`,
+    `${at(160)}  RUN  v5.1.0`,
+  ].join("\n");
+
+describe("startupSeconds", () => {
+  it("is the sharded test step's start to Vitest's first RUN line", () => {
+    expect(startupSeconds(shardLog(3.2, []))).toBeCloseTo(3.2);
+    expect(startupSeconds(`${at(0)} ##[group]Run node scripts/ci/test-job.mjs --shard=1/9`)).toBeNull();
+    expect(startupSeconds(`${at(0)}  RUN  v5.1.0`)).toBeNull();
+  });
+});
+
+describe("the refresh of a suite-wide change", () => {
+  const CHANGE = "c0ffee1";
+  const file = (/** @type {number} */ shard, /** @type {string} */ f) => `app/s${shard}${f}.browser.test.tsx`;
+  const SHARDS = COMPONENT_JOBS.map((/** @type {string} */ _, /** @type {number} */ i) => i);
+  const TABLE = {
+    "data:unit": { "src/a.test.ts": 2, "src/b.test.ts": 4, "src/c.test.ts": 6 },
+    "web:components": Object.fromEntries(
+      SHARDS.flatMap((/** @type {number} */ s) => [
+        [file(s, "a"), 10],
+        [file(s, "b"), 20],
+        [file(s, "c"), 30],
+        [file(s, "d"), 40],
+      ]),
+    ),
+  };
+  const OLDER = { ...TABLE, "data:unit": {} };
+  const JOBS = ["unit-1", ...COMPONENT_JOBS];
+
+  /**
+   * CI as gh and git show it: ten runs without the change, ten with it (their files at
+   * `gain` of their time, `grown` the first file's own growth).
+   */
+  const world = ({ gain = 0.9, grown = 1, table = TABLE, ceiling = 2000, older = 0 } = {}) => {
+    const runs = Array.from({ length: 20 }, (_, i) => ({ id: 100 + i, sha: `sha${i}`, with: i >= 10 }));
+    /** @type {string[]} */ const written = [];
+    /** @type {string[]} */ const ceilings = [];
+    /** @type {string[]} */ const lines = [];
+    const io = {
+      gh: (/** @type {string[]} */ args) => {
+        if (args[1] === "list")
+          return JSON.stringify([
+            ...runs.map((r) => ({ databaseId: r.id, headSha: r.sha })),
+            { databaseId: 1, headSha: "gone" },
+            { databaseId: 2, headSha: "unit-only" },
+          ]);
+        if (args[1] === "view")
+          return JSON.stringify({
+            jobs: (args[2] === "2" ? ["unit-1"] : JOBS).map((name, j) => ({
+              name,
+              databaseId: Number(args[2]) * 100 + j,
+              conclusion: "success",
+            })),
+          });
+        const id = Number(/jobs\/(\d+)\//.exec(args[2])?.[1]);
+        const [run, job] = [Math.floor(id / 100) - 100, id % 100];
+        const pace = speed(run, job) * noise(run % 10);
+        if (job === 0)
+          return shardLog(
+            3,
+            Object.entries(TABLE["data:unit"]).map(([f, s]) => ["data:unit", f, s * pace]),
+          );
+        const own = (/** @type {string} */ f) =>
+          runs[run].with ? gain * (f === "a" && job === 1 ? grown : 1) : 1;
+        return shardLog(
+          3 * speed(run, job),
+          ["a", "b", "c", "d"].map((f, i) => [
+            "web:components (chromium)",
+            file(job - 1, f),
+            (i + 1) * 10 * pace * own(f),
+          ]),
+        );
+      },
+      log: (/** @type {string} */ line) => lines.push(line),
+      write: (/** @type {string} */ text) => written.push(text),
+      tableAt: (/** @type {string} */ sha) =>
+        sha === "gone" ? null : Number(sha.slice(3)) < older ? OLDER : TABLE,
+      tableSince: () => "2027-06-09T12:00:00Z",
+      hasChange: (/** @type {string} */ sha, /** @type {string} */ change) =>
+        change === CHANGE && runs.some((r) => r.sha === sha && r.with),
+      ceiling: {
+        previous: () => table,
+        read: () => ({ "web:components": ceiling }),
+        write: (/** @type {string} */ text) => ceilings.push(text),
+        filePrune: () => false,
+        warn: () => {},
+      },
+    };
+    return {
+      lines,
+      ceilings,
+      written,
+      book: (/** @type {number} */ pace) => {
+        refreshChange({ pace, commit: CHANGE }, io);
+        return /** @type {typeof TABLE} */ (JSON.parse(written[0]));
+      },
+    };
+  };
+
+  it("books the component files at the stated pace and leaves the unit files alone", () => {
+    const at91 = world();
+    const booked = at91.book(0.91);
+    expect(booked["web:components"][file(0, "b")]).toBe(18.2);
+    expect(booked["web:components"][file(8, "d")]).toBe(36.4);
+    expect(booked["data:unit"]).toEqual(TABLE["data:unit"]);
+    // 900 s × 0.91 = 819 s, plus 3%, rounded up.
+    expect(at91.ceilings.map((t) => JSON.parse(t))).toEqual([{ "web:components": 850 }]);
+  });
+
+  it("books a file that got slower than the rest slower", () => {
+    const booked = world({ grown: 2 }).book(0.91);
+    expect(booked["web:components"][file(0, "a")]).toBeGreaterThan(18);
+    expect(booked["web:components"][file(0, "b")]).toBe(18.2);
+  });
+
+  it("prints the runs on each side, their spread and what they back", () => {
+    const { lines, book } = world();
+    book(0.95);
+    const text = lines.join("\n");
+    expect(text).toMatch(/10 runs without c0ffee1, pace [\d.]+ to [\d.]+ .*\n {2}100 [\d.]+, 101 /);
+    expect(text).toMatch(/10 runs with c0ffee1, pace [\d.]+ to [\d.]+ .*\n {2}110 [\d.]+, 111 /);
+    expect(text).toContain("standard error");
+    expect(text).toContain("so the runs back 0.91");
+    expect(text).toContain("1: left out, git hasn't its commit");
+  });
+
+  it.each([
+    ["a pace under what the runs back", {}, 0.9, /back a pace of 0.91, not 0.9/],
+    ["any pace when nothing got faster", { gain: 1 }, 0.99, /no gain past their noise/],
+    ["any pace when the suite got slower", { gain: 1.1 }, 0.99, /no gain past their noise/],
+    ["a table the runs without the change don't have", { older: 10 }, 0.95, /before the change; there are 0/],
+    ["a table changed since every run (a second booking)", { table: OLDER }, 0.95, /there are 0/],
+  ])("refuses %s, and writes nothing", (_, options, pace, why) => {
+    const refused = world(options);
+    expect(() => refused.book(pace)).toThrow(why);
+    expect(refused.written).toEqual([]);
+    expect(refused.ceilings).toEqual([]);
+  });
+
+  it("never raises the ceiling", () => {
+    const low = world({ ceiling: 800 });
+    low.book(0.95);
+    expect(low.ceilings).toEqual([]);
+  });
+
+  it("takes --pace and --change together, and nothing else with them", () => {
+    expect(refreshArgs(["--pace", "0.95", "--change", CHANGE])).toEqual({
+      runIds: [],
+      noPace: false,
+      change: { pace: 0.95, commit: CHANGE },
+    });
+    for (const [args, why] of /** @type {[string[], RegExp][]} */ ([
+      [["--pace", "0.95"], /go together/],
+      [["--change", CHANGE], /go together/],
+      [["--pace", "0.95", "--change", CHANGE, "123"], /no run ids/],
+      [["--pace", "0.95", "--change", CHANGE, "--no-pace"], /no --no-pace/],
+      [["--pace", "1.2", "--change", CHANGE], /between 0 and 1/],
+      [["--pace", "0", "--change", CHANGE], /between 0 and 1/],
+      [["--pace", "0.0", "--change", CHANGE], /between 0 and 1/],
+      [["--pace", "0.95", "--change", "--output=x"], /takes a commit/],
+    ]))
+      expect(() => refreshArgs(args)).toThrow(why);
   });
 });
