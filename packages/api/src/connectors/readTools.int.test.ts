@@ -1151,6 +1151,53 @@ describe("read tools", { timeout: 60_000 }, () => {
     expect(JSON.stringify(quarter)).not.toContain("Elsewhere");
   });
 
+  it("event places: the home's address never leaves, in the timeline, upcoming or search, to a caretaker or a viewer", async () => {
+    const handler = handlerAt();
+    const w = await world();
+    ok(
+      await careRecipientHomeService.saveHome(w.owner.ctx, w.group.id, {
+        street: "1428 Elm Street",
+        city: "Springfield",
+        state: "OR",
+        zip: "97477",
+      }),
+    );
+    const places = {
+      "Therapy visit": "Home, 1428 Elm Street, Springfield, OR 97477",
+      "Nurse visit": "Casa, 9 Old Road, Eugene, OR 97401",
+      Checkup: "Oak Clinic, 12 Birch Lane",
+    };
+    let hours = 10;
+    for (const [title, place] of Object.entries(places))
+      ok(
+        await addEntry(w.caretaker.ctx, w.group.id, {
+          kind: "event",
+          title,
+          occurredAt: hoursAhead((hours += 10)),
+          place,
+        }),
+      );
+    const expected = { "Therapy visit": "Home", "Nurse visit": "Casa", Checkup: "Oak Clinic, 12 Birch Lane" };
+
+    for (const who of [w.caretaker, w.viewer]) {
+      const token = await w.connect(who);
+      const timeline = await callTool(handler, token, "list_timeline");
+      const upcoming = await callTool(handler, token, "upcoming");
+      const search = await callTool(handler, token, "search", { q: "Elm" });
+      for (const result of [timeline, upcoming, search]) {
+        const sent = JSON.stringify(result);
+        for (const secret of ["Elm Street", "97477", "Old Road"]) expect(sent).not.toContain(secret);
+      }
+      const placeOf = (items: { title: string | null; place: string | null }[]) =>
+        Object.fromEntries(items.map((i) => [i.title ?? "", i.place] as const));
+      expect(placeOf(timeline.structuredContent.entries as never)).toEqual(expected);
+      expect(placeOf(upcoming.structuredContent.items as never)).toEqual(expected);
+      expect((search.structuredContent.entries as { title: string }[]).map((h) => h.title)).toEqual([
+        "Therapy visit",
+      ]);
+    }
+  });
+
   it("upcoming: lists open todos with a due day, overdue first, and no stored future note", async () => {
     const handler = handlerAt();
     const w = await world();

@@ -46,8 +46,7 @@ export default {
         none: "Este grupo de cuidado aún no tiene una persona a su cuidado.",
         timeZone: "Zona horaria",
         timeZoneHelp: "Los horarios de los medicamentos siguen esta zona.",
-        notSet: "Sin definir",
-        useDevice: "Usar la de este dispositivo ({{zone}})",
+        locationNote: "Cámbiala en <location>la ubicación de {{name}}</location>.",
         profileNote:
           "El nombre, la fecha de nacimiento y los detalles de {{name}} están en <profile>el perfil de {{name}}</profile>.",
       },
