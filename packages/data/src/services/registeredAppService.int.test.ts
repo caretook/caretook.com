@@ -2,13 +2,20 @@ import type { AppClientIssuer } from "./registeredAppService";
 
 import { randomUUID } from "node:crypto";
 import { eq, inArray, sql } from "drizzle-orm";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { createUser, ok } from "../../test/fixtures";
 import { getDb } from "../db";
 import { adminAuditLogSchema, oauthClientSchema, oauthConsentSchema } from "../db/schema";
-import { isError } from "../errors";
+import { isError, newError } from "../errors";
+import * as adminAuditService from "./adminAuditService";
 import * as registeredAppService from "./registeredAppService";
 import * as retentionService from "./retentionService";
+
+// The real audit log, whose write a test can make fail once.
+vi.mock(import("./adminAuditService"), async (importOriginal) => {
+  const real = await importOriginal();
+  return { ...real, record: vi.fn(real.record) };
+});
 
 // Apps that sign people in with their Caretook account: the record staff
 // keep, its admins, and the terms people accept. The OAuth client is the
@@ -56,6 +63,40 @@ const fakeIssuer = () => {
   };
   return { issuer, calls };
 };
+
+/** As `fakeIssuer`, but every change writes the client row on its own connection, as the sign-in server does. */
+const clientIssuer = () => {
+  const { issuer, calls } = fakeIssuer();
+  const write = (clientId: string, set: Partial<typeof oauthClientSchema.$inferInsert>) =>
+    getDb().update(oauthClientSchema).set(set).where(eq(oauthClientSchema.clientId, clientId));
+  return {
+    calls,
+    issuer: {
+      ...issuer,
+      rotate: async (clientId) => {
+        const clientSecret = `secret-${randomUUID()}`;
+        await write(clientId, { clientSecret });
+        return { clientSecret };
+      },
+      setDisabled: async (clientId, disabled) => {
+        await write(clientId, { disabled });
+        return null;
+      },
+    } satisfies AppClientIssuer,
+  };
+};
+
+const clientRow = async (clientId: string) =>
+  (
+    await getDb()
+      .select({
+        clientSecret: oauthClientSchema.clientSecret,
+        disabled: oauthClientSchema.disabled,
+        redirectUris: oauthClientSchema.redirectUris,
+      })
+      .from(oauthClientSchema)
+      .where(eq(oauthClientSchema.clientId, clientId))
+  )[0];
 
 const appInput = (slug = `harbor-notes-${randomUUID().slice(0, 8)}`) => ({
   slug,
@@ -208,6 +249,36 @@ describe("registeredAppService", () => {
     ]);
     const missing = await registeredAppService.disable(admin.ctx, app.id, { reason: "" }, issuer);
     expect(isError(missing) && missing.code).toBe("registeredAppService:invalid");
+  });
+
+  it("leaves the client as it was when the audit write fails after a rotate, a redirect change or turning off", async () => {
+    const { issuer } = clientIssuer();
+    const { app } = await register(issuer);
+    await getDb()
+      .update(oauthClientSchema)
+      .set({ clientSecret: "hashed-old-secret" })
+      .where(eq(oauthClientSchema.clientId, app.clientId));
+    const before = await clientRow(app.clientId);
+    const changes = [
+      () => registeredAppService.rotateSecret(admin.ctx, app.id, { reason: "Leaked" }, issuer),
+      () =>
+        registeredAppService.update(
+          admin.ctx,
+          app.id,
+          { redirectUris: ["https://harbor.example.com/cb"], reason: "New callback" },
+          issuer,
+        ),
+      () => registeredAppService.disable(admin.ctx, app.id, { reason: "Paused" }, issuer),
+    ];
+    for (const change of changes) {
+      vi.mocked(adminAuditService.record).mockResolvedValueOnce(
+        newError({ code: "adminAuditService:invalid" }),
+      );
+      expect(isError(await change())).toBe(true);
+      expect(await clientRow(app.clientId)).toEqual(before);
+    }
+    expect(ok(await registeredAppService.get(admin.ctx, app.id)).app.disabledAt).toBeNull();
+    expect(await auditOf(app.id)).toHaveLength(1);
   });
 
   it("refuses the whole admin list when one email has no account", async () => {
