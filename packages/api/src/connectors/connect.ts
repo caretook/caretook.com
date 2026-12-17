@@ -181,7 +181,7 @@ const offGroups = async (authUser: AuthUser, groups: MemberGroup[]) => {
 const CONNECT_ROUTE = "/connect";
 
 /**
- * The signed-in member for a /connect request: counted on the per-IP
+ * The signed-in member for a /connect request (or another signed-in web route's, by `route`): counted on the per-IP
  * signed-in ceiling before the session is read, and on the member's
  * per-user default once it is. Resolves to the member, null when signed
  * out, the session reader's error, or the Response to answer with (a 429
@@ -195,18 +195,21 @@ export const connectMember = async (
     getAuthUser,
     ipLimits,
     userLimits,
+    route = CONNECT_ROUTE,
   }: {
     getAuthUser: (headers: Headers) => Promise<AuthUser | null | AppError>;
     ipLimits?: IpLimits;
     userLimits?: UserLimits;
+    /** The route the requests are counted on (its `CALL_LIMITS` key); /connect unless given. */
+    route?: string;
   },
 ): Promise<AuthUser | null | AppError | Response> => {
   const limits = { ipLimits, userLimits };
-  const ipRefused = await limitSignedInRoute(request, CONNECT_ROUTE, limits);
+  const ipRefused = await limitSignedInRoute(request, route, limits);
   if (ipRefused) return ipRefused;
   const authUser = await getAuthUser(request.headers);
   if (!authUser || isError(authUser)) return authUser;
-  const userRefused = await limitSignedInRoute(request, CONNECT_ROUTE, { ...limits, authUser });
+  const userRefused = await limitSignedInRoute(request, route, { ...limits, authUser });
   return userRefused ?? authUser;
 };
 

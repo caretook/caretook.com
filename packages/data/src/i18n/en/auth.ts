@@ -19,6 +19,22 @@ export const auth = defineNamespace("auth", {
   appBrand: {
     account: "This is a Caretook account. It works in Caretook too.",
   },
+  // An app's terms, asked once per version before signing in to it with a Caretook account.
+  appContinue: {
+    title: "Continue",
+    heading: "Continue to {{app}}",
+    intro: "Before you sign in, read and accept {{app}}’s terms.",
+    terms: "Terms of use",
+    privacy: "Privacy policy",
+    accept: "I accept {{app}}’s terms of use and privacy policy.",
+    continue: "Continue",
+    continuing: "Continuing…",
+    notTicked: "Tick the box to accept first.",
+    otherUser:
+      "You’re signed in with another account now, so nothing was accepted. Check the terms and try again.",
+    invalidTitle: "This sign-in can’t continue",
+    invalid: "The link has expired, or the app isn’t available. Start signing in again from the app.",
+  },
   twoFactor: {
     ask: "Your account asks for a second step. Type the 6-digit code from your authenticator app.",
     askBackup: "Type one of the backup codes you saved when you turned on two-factor sign-in.",
