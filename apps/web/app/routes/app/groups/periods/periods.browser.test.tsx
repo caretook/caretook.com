@@ -10,7 +10,7 @@ import { getByCss } from "../../../../../test/locators";
 import { placeChipLabel } from "~/lib/care-periods/periodPlaces";
 import { createCarePeriod, removeCarePeriod, updateCarePeriod } from "~/lib/care-periods/carePeriods.sync";
 import { renderWithDevice } from "../../../../../test/device";
-import { at, fx, TEST_TIME_ZONE } from "../../../../../test/fixtures";
+import { at, fx, recipientHome, TEST_TIME_ZONE } from "../../../../../test/fixtures";
 import { requiredLabels, saysOptional } from "../../../../../test/required";
 import * as periods from "./route";
 import {
@@ -196,6 +196,18 @@ describe("adding a period", () => {
       place_detail: "Room 7",
       place_provider_id: ops[0]!.id,
     });
+  });
+
+  test("the Add sheet names the recipient's City, State in its zone note", async () => {
+    await open({
+      extra: [
+        fx.recipient({ timeZone: "America/Chicago" }),
+        recipientHome({ city: "Springfield", state: "IL" }),
+      ],
+    });
+    await userEvent.click(await found(ADD));
+    await waitUntil(() => !!FORM(), "the add sheet");
+    await expect.poll(() => FORM()?.textContent).toContain("Times are in Springfield, IL time");
   });
 
   test("Cancel and Back each close it onto the list, writing nothing", async () => {
