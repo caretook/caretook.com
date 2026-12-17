@@ -5,8 +5,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 
 import { getOAuthProviderApi, oauthProvider, verifyOAuthQueryParams } from "@better-auth/oauth-provider";
 import { createAuthEndpoint } from "better-auth/api";
-import { getDb, staffCan, userSchema } from "@caretook/data";
-import { eq } from "drizzle-orm";
+import { isError, staffCan, userModel } from "@caretook/data";
 import {
   OAUTH_SCOPES,
   oauthAccessTokenSchema,
@@ -145,14 +144,10 @@ const staffClientCall = new AsyncLocalStorage<true>();
 /** Run `call` as a server-side staff client action (create, update, rotate). */
 export const asStaffClientCall = <T>(call: () => Promise<T>) => staffClientCall.run(true, call);
 
-/** Whether `userId`'s account, read live, may manage registered apps. */
-const mayManageApps = async (userId: string) => {
-  const [row] = await getDb()
-    .select({ role: userSchema.role, disabledAt: userSchema.disabledAt })
-    .from(userSchema)
-    .where(eq(userSchema.id, userId))
-    .limit(1);
-  return Boolean(row && !row.disabledAt && staffCan([row.role], "apps.manage"));
+/** Whether the account behind live session `sessionId`, read through the user model, may manage registered apps. */
+const mayManageApps = async (userId: string, sessionId: string) => {
+  const facts = await userModel.getAuthFacts(userId, sessionId);
+  return Boolean(facts && !isError(facts) && !facts.disabledAt && staffCan(facts.roleNames, "apps.manage"));
 };
 
 /** The OAuth provider plugin, configured for connectors. `origin` is BETTER_AUTH_URL. */
@@ -186,11 +181,12 @@ export const connectorOAuthProvider = (origin: string) => {
     disableJwtPlugin: true,
     resources: [{ identifier: resource, name: "Caretook" }],
     clientRegistrationDefaultResources: [resource],
-    clientPrivileges: async ({ action, user }) =>
+    clientPrivileges: async ({ action, user, session }) =>
       staffClientCall.getStore() === true &&
       !!user &&
+      !!session &&
       STAFF_CLIENT_ACTIONS.includes(action) &&
-      (await mayManageApps(user.id)),
+      (await mayManageApps(user.id, session.id)),
     clientReference: () => APP_CLIENT_REFERENCE,
     resourcePrivileges: () => false,
   });
