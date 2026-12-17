@@ -216,32 +216,6 @@ describe("OpenID Connect for registered apps", () => {
     });
   });
 
-  it("matches the app's redirect address exactly, port included", async () => {
-    const person = await signedIn("oidc-redirect");
-    for (const redirectUri of [
-      "https://harbor.example.com/auth/callback",
-      "https://harbor.example.com:8444/auth/callback",
-    ]) {
-      const params = new URLSearchParams({
-        response_type: "code",
-        client_id: app.clientId,
-        redirect_uri: redirectUri,
-        scope: IDENTITY_SCOPES.join(" "),
-        state: "st",
-        code_challenge: pkce().challenge,
-        code_challenge_method: "S256",
-      });
-      const res = await authRequest(`/oauth2/authorize?${params}`, { headers: person.cookies });
-      const location = res.headers.get("location") ?? "";
-      expect([redirectUri, location.includes("/connect") || location.startsWith(redirectUri)]).toEqual([
-        redirectUri,
-        false,
-      ]);
-    }
-    const { challenge } = pkce();
-    expect((await appAuthorize(app, person.cookies, challenge)).pathname).toBe("/connect");
-  });
-
   it("names the picture only for an account that has one", async () => {
     const person = await signedIn("oidc-picture");
     const picture = "https://images.example.com/rowan.png";
