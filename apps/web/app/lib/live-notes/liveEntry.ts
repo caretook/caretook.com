@@ -3,11 +3,12 @@ import type { TimelineEntryKind } from "@caretook/data/schema";
 
 import { entryShell } from "@caretook/data/i18n";
 
-// The pure decisions behind a live entry (a note or event whose text is its
-// live document). No database or React here: lib/live-notes/liveEntry.sync.ts writes, and
-// the entry route wires it to the editor. Unit-tested in web:unit.
+// The pure decisions behind a live entry (a note, an event or lab results, whose
+// text is its live document). No database or React here:
+// lib/live-notes/liveEntry.sync.ts writes, and the entry route wires it to the
+// editor. Unit-tested in web:unit.
 //
-// Lifecycle: `/entries/new?kind=note|event` opens a draft with an id made on the
+// Lifecycle: `/entries/new?kind=note|event|labResults` opens a draft with an id made on the
 // device. Nothing is written until the first real change (text in the
 // document, or a title); then the entry and its document are saved together
 // and the URL is replaced with `/entries/:id`.
@@ -15,8 +16,12 @@ import { entryShell } from "@caretook/data/i18n";
 /** The `:entryId` that means "a new entry": `/entries/new?kind=note`. */
 export const NEW_ENTRY = "new";
 
-/** Kinds started from the quick-add bar as a live document. */
-export const LIVE_ENTRY_KINDS = ["note", "event"] as const satisfies readonly TimelineEntryKind[];
+/** Kinds with a page of their own to write on, started there as a draft. */
+export const LIVE_ENTRY_KINDS = [
+  "note",
+  "event",
+  "labResults",
+] as const satisfies readonly TimelineEntryKind[];
 export type LiveEntryKind = (typeof LIVE_ENTRY_KINDS)[number];
 
 export const isLiveEntryKind = (kind: string | null | undefined): kind is LiveEntryKind =>
@@ -37,7 +42,7 @@ export const shouldMaterialize = ({ saved, text, title }: DraftState) =>
 export const DEFAULT_EVENT_TITLE = "Event";
 
 /**
- * The title a live entry is saved with. Notes may have none. An event needs
+ * The title a live entry is saved with. Notes and lab results may have none. An event needs
  * one, so an unnamed event (never named, or its name cleared) is "Event":
  * writing is never blocked on naming it.
  */
@@ -52,7 +57,7 @@ export const isUnnamedEvent = (kind: string, title: string | null | undefined) =
  * What the title field shows and asks for. An unnamed event shows an empty
  * field: "Enter a title to save" on a draft (B-692: a title is what saves
  * it), then the gentle "Add a title" once it's saved as "Event". The field's
- * accessible name stays "Title". A note's title is optional. English without
+ * accessible name stays "Title". Any other kind's title is optional. English without
  * `t` (the text in use isn't imported here: the app's frame would load it).
  */
 export const titleField = (
@@ -63,7 +68,6 @@ export const titleField = (
 ): { value: string; placeholder: string } => {
   const say = (key: keyof typeof entryShell.text.titleField) =>
     t ? t(`titleField.${key}`) : entryShell.text.titleField[key];
-  if (kind === "note") return { value: title ?? "", placeholder: say("title") };
   if (!isUnnamedEvent(kind, title)) return { value: title ?? "", placeholder: say("title") };
   return { value: "", placeholder: say(saved ? "add" : "enterToSave") };
 };

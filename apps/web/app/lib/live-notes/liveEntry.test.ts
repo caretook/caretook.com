@@ -32,6 +32,7 @@ describe("savedTitle", () => {
     expect(savedTitle("note", "")).toBeNull();
     expect(savedTitle("note", "   ")).toBeNull();
     expect(savedTitle("note", " Morning ")).toBe("Morning");
+    expect(savedTitle("labResults", " ")).toBeNull();
   });
 
   it('saves an unnamed event as "Event"', () => {
@@ -66,6 +67,7 @@ describe("unnamed events", () => {
       placeholder: "Title",
     });
     expect(titleField("note", "Event", true)).toMatchObject({ value: "Event" });
+    expect(titleField("labResults", null, false)).toEqual(titleField("note", null, false));
   });
 });
 
@@ -73,6 +75,7 @@ describe("kinds", () => {
   it("knows which kinds start as live documents", () => {
     expect(isLiveEntryKind("note")).toBe(true);
     expect(isLiveEntryKind("event")).toBe(true);
+    expect(isLiveEntryKind("labResults")).toBe(true);
     expect(isLiveEntryKind("symptom")).toBe(false);
     expect(isLiveEntryKind(null)).toBe(false);
   });

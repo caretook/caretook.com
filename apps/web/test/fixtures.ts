@@ -240,9 +240,9 @@ const document = ({
   });
 };
 
-/** A note; with `text`, its live document too. Notes never have a body. */
-const note = ({ text, ...v }: EntryValues & { text?: string } = {}) => {
-  const entry = entryBase("note", { title: null, body: null, ...v });
+/** A note's row, or lab results' (kept as a note is); with `text`, its live document too. Neither has a body. */
+const noteLike = (kind: "note" | "labResults", { text, ...v }: EntryValues & { text?: string }) => {
+  const entry = entryBase(kind, { title: null, body: null, ...v });
   const doc =
     text === undefined
       ? []
@@ -256,6 +256,11 @@ const note = ({ text, ...v }: EntryValues & { text?: string } = {}) => {
         ];
   return row("timelineEntries", entry, doc);
 };
+
+const note = (v: EntryValues & { text?: string } = {}) => noteLike("note", v);
+
+/** Lab results: untitled unless named. */
+const labResults = (v: EntryValues & { text?: string } = {}) => noteLike("labResults", v);
 
 /** An event (a future one is an appointment); with `text`, its document. */
 const event = ({ text, ...v }: EntryValues & { text?: string } = {}) => {
@@ -422,6 +427,7 @@ export const fx = {
   member,
   person,
   note,
+  labResults,
   event,
   symptom,
   vital,
