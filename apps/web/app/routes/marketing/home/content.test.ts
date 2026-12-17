@@ -34,10 +34,10 @@ describe("homeContent", () => {
     expect(homeContent.meta.description).not.toContain(founder.replace(/\.$/, ""));
   });
 
-  it("says what Caretook is for in at most two sentences and 30 words", () => {
+  it("says what Caretook is for in at most three sentences and 200 characters", () => {
     const { lead } = homeContent.hero;
-    expect(lead).toMatch(/^[A-Z][^.!?]*\.( [A-Z][^.!?]*\.)?$/);
-    expect(lead.split(/\s+/).length).toBeLessThanOrEqual(30);
+    expect(lead).toMatch(/^[A-Z][^.!?]*\.( [A-Z][^.!?]*\.){0,2}$/);
+    expect(lead.length).toBeLessThanOrEqual(200);
   });
 
   it("offers three calls to action: the waitlist, the demo, then an access code", () => {

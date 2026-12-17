@@ -35,6 +35,7 @@ beforeEach(async () => {
 afterEach(async () => {
   vi.restoreAllMocks();
   window.scrollTo(0, 0);
+  document.documentElement.style.removeProperty("scrollbar-gutter");
   await devtools().send("Emulation.setEmulatedMedia", { features: [] });
 });
 
@@ -131,6 +132,9 @@ describe("a link into the page", () => {
 
 describe("the waitlist's address", () => {
   test("leaves the page where it was, opened and closed", async () => {
+    // An open modal reserves the scrollbar's room. This browser hides its scrollbar, so the page would
+    // narrow and its text wrap again, which no real one does: classic bars already take it, overlay ones never do.
+    document.documentElement.style.scrollbarGutter = "auto";
     await openMarketing("/", { width, scrolls: true });
     window.scrollTo(0, 500);
     const moves: number[] = [];
