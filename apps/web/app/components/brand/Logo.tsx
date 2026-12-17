@@ -46,14 +46,38 @@ export function LogoMark({ className }: { className?: string }) {
 }
 
 const SIZES = {
-  header: { gap: "gap-2", mark: "size-9", name: "text-xl", tagline: "-mt-px text-xs leading-none" },
+  header: { gap: "gap-2", mark: "size-9", name: "text-xl", tagline: "text-xs leading-none", tuck: "-mt-px" },
   hero: {
     gap: "gap-4 sm:gap-5",
     mark: "size-16 sm:size-24",
     name: "text-5xl sm:text-7xl",
-    tagline: "-mt-0.5 text-xl leading-none sm:-mt-1.5 sm:text-3xl",
+    tagline: "text-xl leading-none sm:text-3xl",
+    tuck: "-mt-0.5 sm:-mt-1.5",
   },
 } as const;
+
+/** The logo's two lines, at any size: the name, and the tagline's look. */
+const NAME = "leading-none font-bold tracking-tight";
+const TAGLINE = "font-normal text-primary-ink";
+
+/**
+ * The header logo mirrored, for the demo's link back to the real site: `lead`
+ * in the tagline's look above the name, then the plain mark, never with the
+ * `DemoRibbon`. The text reads as one phrase ("Go back to Caretook").
+ */
+export function BackLogo({ lead }: { lead: string }) {
+  const s = SIZES.header;
+  return (
+    <span className={`flex items-center ${s.gap}`}>
+      {/* Measured: the letters of the two lines as far apart as the logo's, and centered on the mark. */}
+      <span className="flex flex-col items-end pt-px whitespace-nowrap">
+        <span className={`${s.tagline} -mb-[1.5px] ${TAGLINE}`}>{lead}</span>{" "}
+        <span className={`${s.name} ${NAME}`}>{BRAND.name}</span>
+      </span>
+      <LogoMark className={`${s.mark} shrink-0`} />
+    </span>
+  );
+}
 
 /**
  * The full logo: the mark, "Caretook" in bold, and the tagline tucked just
@@ -83,11 +107,11 @@ export function FullLogo({
         mark
       )}
       <span className={`flex flex-col ${hidden}`}>
-        <span className={`${s.name} leading-none font-bold tracking-tight`} data-logo-part="name">
+        <span className={`${s.name} ${NAME}`} data-logo-part="name">
           {BRAND.name}
         </span>{" "}
         <span
-          className={`${s.tagline} font-normal text-primary-ink`}
+          className={`${s.tagline} ${s.tuck} ${TAGLINE}`}
           aria-hidden={size === "header" ? true : undefined}
           data-logo-part="tagline"
         >

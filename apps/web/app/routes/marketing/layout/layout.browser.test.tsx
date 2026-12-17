@@ -350,33 +350,48 @@ describe("the demo build's frame", () => {
     [...landmark.element().querySelectorAll("a")].map((a) => a.getAttribute("href"));
 
   test.each([
-    ["/", 320, ["/privacy", "/terms"]],
-    ["/es", 1280, ["/es/privacy", "/es/terms"]],
+    ["/", 320, "Go back to Caretook", ["/privacy", "/terms"]],
+    ["/es", 320, "Volver a Caretook", ["/es/privacy", "/es/terms"]],
   ])(
-    "%s has only the logo, the start form, Privacy, Terms and caretook.com (in the header too), at %i",
-    async (path, width, legal) => {
+    "%s has only the start form, Privacy, Terms and, in the header and footer, the two logos, at %i",
+    async (path, width, back, legal) => {
       vi.stubEnv("DEMO_BUILD", "true");
       const { screen } = await openMarketing(path, { width });
       await expect.element(screen.getByRole("main").getByRole("textbox")).toBeVisible();
       expect(links(screen.getByRole("banner"))).toEqual([path, MARKETING_LINKS.mainSite]);
-      const realSite = screen.getByRole("banner").getByRole("link", { name: "caretook.com" }).element();
-      expect(realSite.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
-      await expect
-        .element(screen.getByRole("banner").getByRole("link", { name: `${BRAND.name} Demo` }))
-        .toBeVisible();
+      // The footer has them swapped.
+      expect(links(screen.getByRole("contentinfo"))).toEqual([MARKETING_LINKS.mainSite, path, ...legal]);
+      for (const landmark of ["banner", "contentinfo"] as const) {
+        const own = screen.getByRole(landmark).getByRole("link", { name: `${BRAND.name} Demo`, exact: true });
+        const real = screen.getByRole(landmark).getByRole("link", { name: back, exact: true });
+        await expect.element(own).toBeVisible();
+        await expect.element(real).toBeVisible();
+        // The mirrored logo: the same mark, to the right of the words, with no ribbon.
+        const mark = async (link: Element) =>
+          (await found(() => link.querySelector('svg[viewBox="0 0 64 64"] > rect'))).getBoundingClientRect();
+        const box = real.element().getBoundingClientRect();
+        const realMark = await mark(real.element());
+        expect(realMark.width).toBe((await mark(own.element())).width);
+        expect(realMark.right).toBeCloseTo(box.right, 0);
+        expect(real.element().querySelector("[data-demo-ribbon]")).toBeNull();
+        expect(box.height).toBeGreaterThanOrEqual(44);
+        // Beside the demo's logo, on the narrowest phone too: at its right in the header, its left in the footer.
+        const ownBox = own.element().getBoundingClientRect();
+        expect(box.top).toBe(ownBox.top);
+        expect(box.left > ownBox.left).toBe(landmark === "banner");
+      }
       expect(document.querySelector("header button")).toBeNull();
-      expect(links(screen.getByRole("contentinfo"))).toEqual([...legal, MARKETING_LINKS.mainSite]);
       expect(scrollsSideways()).toBe(false);
     },
   );
 
-  test("at 200% text on a phone, the header's link to caretook.com stays on screen", async () => {
+  test("at 200% text on a phone, the header's link back to Caretook stays on screen", async () => {
     vi.stubEnv("DEMO_BUILD", "true");
     const root = document.documentElement;
     root.style.fontSize = "200%";
     try {
       const { screen } = await openMarketing("/", { width: 320 });
-      const link = screen.getByRole("banner").getByRole("link", { name: "caretook.com" });
+      const link = screen.getByRole("banner").getByRole("link", { name: "Go back to Caretook" });
       await expect.element(link).toBeVisible();
       const { left, right } = link.element().getBoundingClientRect();
       expect(left).toBeGreaterThanOrEqual(0);

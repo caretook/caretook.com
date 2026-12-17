@@ -16,14 +16,14 @@ export const layoutContent = {
     demo: "Try a demo",
     menu: "Menu",
     navLabel: "Main",
+    /** The demo's link to the main site: this, above "Caretook". */
+    backTo: "Go back to",
   },
   footer: {
     blurb: "A shared place for a family to keep track of someone's care.",
     siteHeading: "Caretook",
     siteNavLabel: "Site",
     signIn: "Sign in",
-    /** The demo's link to the main site, in its header too. */
-    mainSite: "caretook.com",
     legalHeading: "Legal",
     legalNavLabel: "Legal",
     owner: "Caretook",
