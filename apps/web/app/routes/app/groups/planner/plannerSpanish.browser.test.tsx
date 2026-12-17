@@ -57,5 +57,5 @@ test("an empty Upcoming under a search names it in Spanish", async () => {
 
 test("an empty Past under a search names it in Spanish", async () => {
   await openPlanner({ url: `${PAST_URL}?q=zzz` });
-  await expect.poll(MAIN).toContain("No hay eventos pasados que coincidan con “zzz”.");
+  await expect.poll(MAIN).toContain("No hay eventos pasados ni tareas hechas que coincidan con “zzz”.");
 });

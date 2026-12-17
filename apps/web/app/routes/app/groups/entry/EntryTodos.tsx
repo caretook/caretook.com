@@ -37,7 +37,7 @@ const LIST = "rounded-box border-base-300 bg-base-100 divide-base-200 divide-y b
  * (`useLinkedTodos`; a linked step whose parent isn't linked stands on its
  * own with "Part of"), the open trees in list order, each row the Todos
  * page's (tick for whoever may complete it, a parent's running down its
- * steps; Undo for about 10 s; the claim; writers' ⋯ with Add step, a step
+ * steps; Undo for about 10 s; the claim, with writers' "Fill it"; writers' ⋯ with Add step, a step
  * added here linked here too), a ticked tree held, done, then folded away
  * and grown into Done (B-2427, B-2471); then the done trees, newest first (at most 20), with
  * who did them and when. Writers get the full quick add (a todo linked to
@@ -112,7 +112,16 @@ export function EntryTodos({ entryId, kind }: { entryId: string; kind: NoteDocum
         data-entry-todo-remove=""
       />
     ) : null;
-  const tree = { adding: true, link: { entryId }, className: LIST, now, timeZone, busy, onTick: tick };
+  const tree = {
+    adding: true,
+    fill: true,
+    link: { entryId },
+    className: LIST,
+    now,
+    timeZone,
+    busy,
+    onTick: tick,
+  };
   const rows = { nameOf, imageOf, progressOf, tagsOf, parentOf, action: remove };
 
   return (
