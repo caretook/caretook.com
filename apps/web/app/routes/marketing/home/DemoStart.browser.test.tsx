@@ -40,9 +40,10 @@ const email = () => page.getByLabelText(labelled("Email"));
 const submit = () => page.getByRole("button", { name: "Email me a link" });
 
 describe("the demo's start page", () => {
-  test("asks only for an address and an unticked waitlist box, and the button waits for one", async () => {
+  test("warns about real data and deletion, and asks only for an address (the button waits for it) and an unticked waitlist box", async () => {
     await open({});
     await expect.element(email()).toBeVisible();
+    await expect.element(page.getByText(homeContent.demoStart.warning)).toBeVisible();
     expect(page.getByRole("textbox").all()).toHaveLength(1);
     await expect
       .element(page.getByRole("checkbox", { name: homeContent.demoStart.joinWaitlist }))

@@ -5,7 +5,7 @@ import type { CallRefusal } from "../../account/callRefusal";
 import { parseLanguage } from "@caretook/data/language";
 import { useState } from "react";
 import { Form, useActionData, useNavigation } from "react-router";
-import { Button, CheckField, Field } from "~/components/ui/plain";
+import { Button, CheckField, Field, Notice } from "~/components/ui/plain";
 import { useSubmitOnce } from "~/lib/auth/useSubmitOnce";
 import { formString } from "~/lib/core/form";
 import { rpc } from "~/lib/core/rpc";
@@ -113,6 +113,10 @@ export function DemoStart({
           {words.submit}
         </Button>
       </Form>
+      {/* Plain text, not a live region: it's there from the start, and /sign-in's own message is the status. */}
+      <Notice tone="warning" role="none">
+        {words.warning}
+      </Notice>
     </AuthCard>
   );
 }
