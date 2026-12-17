@@ -232,4 +232,28 @@ describe("appClientIssuer", () => {
       expect([path, res.status]).toEqual([path, 404]);
     }
   });
+
+  it("refuses an admin's cookie on dynamic registration: no app client made over HTTP", async () => {
+    const name = `Registered by cookie ${randomUUID()}`;
+    const headers = new Headers(admin.headers);
+    headers.set("content-type", "application/json");
+    headers.set("origin", ORIGIN);
+    const res = await getAuth().handler(
+      new Request(authUrl("/oauth2/register"), {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          client_name: name,
+          redirect_uris: [REDIRECT],
+          token_endpoint_auth_method: "none",
+          grant_types: ["authorization_code", "refresh_token"],
+          response_types: ["code"],
+        }),
+      }),
+    );
+    expect(res.status).toBe(401);
+    expect(await getDb().select().from(oauthClientSchema).where(eq(oauthClientSchema.name, name))).toEqual(
+      [],
+    );
+  });
 });
