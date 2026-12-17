@@ -26,7 +26,7 @@ describe("homeContent", () => {
   });
 
   it("carries the tagline in its title, and keeps the founder clause out of the description", () => {
-    expect(homeContent.meta.title).toBe(`${BRAND.name}: ${BRAND.tagline}`);
+    expect(homeContent.meta.title).toContain(`${BRAND.name}: ${BRAND.tagline}`);
     // With the founder clause, the description would pass the search length
     // the first test holds it to.
     const [, founder = ""] = homeContent.hero.lockup.descriptor.split(", ");
@@ -34,10 +34,10 @@ describe("homeContent", () => {
     expect(homeContent.meta.description).not.toContain(founder.replace(/\.$/, ""));
   });
 
-  it("says what Caretook is for in at most two sentences and 30 words", () => {
+  it("says what Caretook is for in at most three sentences and 200 characters", () => {
     const { lead } = homeContent.hero;
-    expect(lead).toMatch(/^[A-Z][^.!?]*\.( [A-Z][^.!?]*\.)?$/);
-    expect(lead.split(/\s+/).length).toBeLessThanOrEqual(30);
+    expect(lead).toMatch(/^[A-Z][^.!?]*\.( [A-Z][^.!?]*\.){0,2}$/);
+    expect(lead.length).toBeLessThanOrEqual(200);
   });
 
   it("offers three calls to action: the waitlist, the demo, then an access code", () => {

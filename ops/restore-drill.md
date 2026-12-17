@@ -151,6 +151,7 @@ Every **to confirm** in [`data-copies.md`](data-copies.md), and where to look. C
 - [ ] Support and privacy mailboxes, _Retention_: how long the host keeps deleted mail and backups.
 - [ ] Support and privacy mailboxes, _Who can access_: only the named people, with two-factor sign-in.
 - [ ] Support and privacy mailboxes, _Breach terms_.
+- [ ] Anthropic (staff AI tools), every _to confirm_, **before first use**: the commercial plan, region, encryption, retention, no training, who can access, breach terms.
 
 **Outside services a member chooses** (their published terms; nothing to see in our dashboards)
 

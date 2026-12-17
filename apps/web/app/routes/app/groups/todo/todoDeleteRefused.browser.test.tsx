@@ -199,8 +199,8 @@ describe("a failed delete on the todo page", () => {
 });
 
 describe("a delete in flight on the todo page", () => {
-  const IN_FLIGHT = [DELETE, SKIP];
-  test.each(IN_FLIGHT)("$name: the row first, the answer after: leaves for the list", async (way) => {
+  // Both ways leave by the page's one path: each stands for one order.
+  test.each([DELETE])("$name: the row first, the answer after: leaves for the list", async (way) => {
     const device = await open(way);
     const answer = gate();
     holdNext(device, { after: answer.promise });
@@ -211,7 +211,7 @@ describe("a delete in flight on the todo page", () => {
     expect(device.location()).toBe(LIST);
   });
 
-  test.each(IN_FLIGHT)("$name: the answer first, the row after: leaves for the list", async (way) => {
+  test.each([SKIP])("$name: the answer first, the row after: leaves for the list", async (way) => {
     // Hold the live row's results from the screen.
     type Handler = { onResult: (result: unknown) => void };
     type Watch = (

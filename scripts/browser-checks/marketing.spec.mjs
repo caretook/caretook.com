@@ -131,9 +131,9 @@ test("the head carries the lockup's title and share image, the canonical URL, th
   expect(new URL(head.canonical ?? "about:blank").pathname).toBe("/");
   expect(head.ogUrl).toBe(head.canonical);
   expect([head.icon, head.manifest], "favicon and manifest links").toEqual([true, true]);
-  expect(head.ld).toContain("Organization");
+  expect(head.ld).toEqual(["Organization", "WebSite"]);
   // The lockup: the tagline in the title and the share tags, and as the built page's h1.
-  expect(head.title).toBe("Caretook: Care, taken.");
+  expect(head.title).toMatch(/^Caretook: Care, taken\. \S/);
   expect(head.ogTitle).toBe(head.title);
   expect(head.h1).toBe("Caretook Care, taken.");
   expect(head.ogImageAlt).toContain("Care, taken.");

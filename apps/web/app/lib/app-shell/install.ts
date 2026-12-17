@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { canDictate, hasCoarsePointer, type DictationNav } from "../assistant/canDictate";
+import { onDemo } from "../marketing/noindex";
 import { installListeners, installState, markInstalled, setInstall, STANDALONE_QUERY } from "./installWatch";
 
 export { STANDALONE_QUERY, watchInstall, type InstallPromptEvent } from "./installWatch";
@@ -87,9 +88,9 @@ export function promptInstall(onRefused?: () => void): void {
   }
 }
 
-/** The way right now, on this device. */
+/** The way right now, on this device; none on the demo, so nothing there offers it: a visitor's copy is temporary. */
 export function currentInstallWay(): InstallWay {
-  if (installState.installed) return null;
+  if (installState.installed || onDemo()) return null;
   return installWay({
     nav: navigator,
     coarsePointer: hasCoarsePointer(),

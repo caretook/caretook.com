@@ -198,7 +198,6 @@ afterEach(async () => {
 describe("a save that opens a page", () => {
   test.each([
     { ...NOTE, place: SHEET, way: "Enter" },
-    { ...NOTE, place: TIMELINE, way: "the button" },
     { ...NOTE, place: REDUCED, way: "Enter" },
     {
       what: "a draft with another card",

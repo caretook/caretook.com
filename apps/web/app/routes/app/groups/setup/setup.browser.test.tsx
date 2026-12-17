@@ -322,6 +322,7 @@ describe("the install page", () => {
     stopWatching();
     resetInstall();
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
     Reflect.deleteProperty(navigator, "userAgent");
   });
 
@@ -341,8 +342,12 @@ describe("the install page", () => {
     await expect.poll(device.location).toBe(TIMELINE);
   });
 
-  test("in iOS Chrome, the period step's Next goes straight to the Timeline", async () => {
-    phone(IOS_CHROME);
+  test.each([
+    ["in iOS Chrome", IOS_CHROME, ""],
+    ["on the demo", IPHONE, "demo"],
+  ])("%s, the period step's Next goes straight to the Timeline", async (_, userAgent, appEnv) => {
+    vi.stubEnv("APP_ENV", appEnv);
+    phone(userAgent);
     const device = await open(`${BASE}/setup/period`, "owner");
     await next();
     await expect.poll(device.location).toBe(TIMELINE);

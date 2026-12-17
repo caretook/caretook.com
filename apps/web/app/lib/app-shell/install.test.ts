@@ -174,6 +174,16 @@ describe("the kept prompt", () => {
     for (const stop of stops) stop();
     resetInstall();
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it("is never offered on the demo, nor any other way; elsewhere it is", () => {
+    vi.stubEnv("APP_ENV", "demo");
+    expect(currentInstallWay()).toBeNull();
+    page.dispatchEvent(promptEvent().event);
+    expect(currentInstallWay()).toBeNull();
+    vi.stubEnv("APP_ENV", "production");
+    expect(currentInstallWay()).toBe("prompt");
   });
 
   it("is taken from the browser, and subscribers are told", () => {

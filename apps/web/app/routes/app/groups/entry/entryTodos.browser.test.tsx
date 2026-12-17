@@ -6,7 +6,7 @@ import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../../test/device";
 import { shortHold } from "../../../../../test/holdTimers";
-import { TICK_HOLD_MS } from "~/lib/core/useHold";
+import { LEAVE_MS, TICK_HOLD_MS } from "~/lib/core/useHold";
 import { found, TEST_NOW, waitUntil } from "../../../../../test/found";
 import {
   at,
@@ -320,7 +320,7 @@ describe("an entry's Todos", () => {
   });
 
   test("a viewer ticks only their own todo and gets no quick add, Link or Remove", async () => {
-    shortHold(TICK_HOLD_MS);
+    shortHold(TICK_HOLD_MS, LEAVE_MS);
     const device = await open(`entries/${VISIT.id}`, "viewer");
     await waitUntil(() => openTitles().length === 2, "the open todos");
     expect(ticks()).toEqual(["Mark “Call the pharmacy back” done"]);
