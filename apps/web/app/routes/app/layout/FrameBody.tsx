@@ -12,6 +12,7 @@ import { IconButton, ToastRegion } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useText } from "~/lib/i18n/useText";
 import { Announcement } from "./Announcement";
+import { DemoWaitlist } from "./DemoWaitlist";
 import { GroupMenu } from "./GroupMenu";
 import { LayoutChunk, layoutChunk } from "./layoutChunk";
 import { PullToRefresh } from "./PullToRefresh";
@@ -85,6 +86,12 @@ export const FrameHeader = memo(function FrameHeader({
         {groupId && (
           <div data-region="search" className="flex items-center gap-1">
             <IconButton to={appUrls.search(groupId)} icon={Search} label={t("group.search")} hitArea />
+          </div>
+        )}
+        {/* The demo's Join the waitlist (`DEMO_BUILD` is a literal at build: no other build holds it). */}
+        {import.meta.env.DEMO_BUILD && (
+          <div data-region="waitlist" className="flex shrink-0 items-center">
+            <DemoWaitlist userId={user.id} email={user.email} />
           </div>
         )}
         {/* 4px more than the header's gap: search's and the account menu's 44px hit areas meet, never overlap. */}

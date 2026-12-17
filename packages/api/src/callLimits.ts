@@ -227,6 +227,7 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
   "accessCode.preview": publicRpc(),
   "accessCode.signUp": publicRpc("auth.signUpIp", "auth.signUpDomain"),
   "demo.start": publicRpc("auth.signUpIp", "auth.signUpDomain"),
+  "demo.joinWaitlist": { kind: "signed-in", limits: ["ip.signedInCeiling", "user.demoWaitlist"] },
   "admin.accessCode.list": staff,
   "admin.accessCode.get": staff,
   "admin.accessCode.create": staff,

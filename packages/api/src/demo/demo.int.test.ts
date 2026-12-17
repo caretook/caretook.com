@@ -2,9 +2,12 @@ import { emailKey, getDb } from "@caretook/data";
 import { setBackgroundRunner, sharedMemorySender } from "@caretook/notifications";
 import { DEMO_WAITLIST_URL } from "./demoWaitlist";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { createUser } from "../../../data/test/fixtures";
+import { createUserLimits, memoryStore } from "../rateLimit";
 import { clientFor, rejection } from "../testing";
 
-// The demo's start procedure through the router, as an anonymous visitor.
+// The demo's procedures through the router: the start page's, as an anonymous
+// visitor, and the app header's waitlist button, as a signed-in one.
 
 const pending: Promise<unknown>[] = [];
 beforeAll(() => setBackgroundRunner((work) => void pending.push(work)));
@@ -143,5 +146,67 @@ describe("demo.start", () => {
       await drain();
       expect(fetchMock).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe("demo.joinWaitlist", () => {
+  const setup = (answer: () => Promise<Response>, appEnv = "demo") => {
+    vi.stubEnv("APP_ENV", appEnv);
+    vi.stubEnv("DEMO_WAITLIST_SECRET", "test-secret");
+    const fetchMock = vi.fn(answer);
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  };
+  const ok = () => Promise.resolve(new Response(null, { status: 204 }));
+  const sentAddress = (fetchMock: ReturnType<typeof setup>, call = 0) => {
+    const [, init] = fetchMock.mock.calls[call]! as unknown as [string, RequestInit];
+    return (JSON.parse(init.body as string) as { email: string }).email;
+  };
+
+  it("sends the session's own address and answers that it joined", async () => {
+    const fetchMock = setup(ok);
+    const { user, ctx } = await createUser("demo-joiner");
+    // An address in the input is no part of the procedure: the session's is sent.
+    const call = clientFor(ctx.authUser).demo.joinWaitlist as (input?: unknown) => Promise<unknown>;
+    expect(await call({ email: "someone-else@example.com" })).toEqual({ joined: true });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(sentAddress(fetchMock)).toBe(user.email);
+  });
+
+  it("answers that it didn't join when the waitlist refuses", async () => {
+    setup(() => Promise.resolve(new Response(null, { status: 500 })));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { ctx } = await createUser("demo-refused");
+    expect(await clientFor(ctx.authUser).demo.joinWaitlist()).toEqual({ joined: false });
+  });
+
+  it("outside the demo is not found and sends nothing", async () => {
+    const fetchMock = setup(ok, "staging");
+    const { ctx } = await createUser("demo-outside");
+    expect((await rejection(clientFor(ctx.authUser).demo.joinWaitlist())).code).toBe("NOT_FOUND");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("signed out is refused and sends nothing", async () => {
+    const fetchMock = setup(ok);
+    expect((await rejection(clientFor(null).demo.joinWaitlist())).code).toBe("UNAUTHORIZED");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("is limited per person: past it TOO_MANY_REQUESTS, sending nothing more", async () => {
+    const fetchMock = setup(ok);
+    const userLimits = createUserLimits({
+      enabled: true,
+      limits: { demoWaitlist: { limit: 2 } },
+      store: () => memoryStore(),
+    });
+    const { ctx } = await createUser("demo-limited");
+    const api = clientFor(ctx.authUser, undefined, { userLimits });
+    await api.demo.joinWaitlist();
+    await api.demo.joinWaitlist();
+    expect((await rejection(api.demo.joinWaitlist())).code).toBe("TOO_MANY_REQUESTS");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    // Its own count: the default still lets other calls through.
+    expect((await api.me.get()).id).toBe(ctx.authUser.id);
   });
 });

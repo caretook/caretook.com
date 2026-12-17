@@ -273,11 +273,9 @@ export const contentEs = {
       id: "demo",
       heading: "La demostración",
       summary:
-        'En demo.caretook.com, la dirección de correo que escribes se usa solo para enviarte enlaces de inicio de sesión. Se borra en cada restablecimiento, con todo lo demás de la demostración excepto los informes de problemas que nos enviaste, que conservamos sin tu dirección salvo que hayas marcado que podemos escribirte sobre uno. Se agrega a nuestra lista de espera solo si marcas "Unirme a la lista de espera", y no se comparte.',
+        "La demostración en demo.caretook.com tiene su propia página breve: [Privacidad en la demostración](https://demo.caretook.com/es/privacy).",
       formal: [
-        "La demostración en demo.caretook.com te permite probar Caretook con información inventada. Por favor, no escribas allí información de salud real.",
-        'La dirección de correo que escribes en la demostración se usa solo para enviarte sus enlaces de inicio de sesión. Si marcas "Unirme a la lista de espera", también la agregamos a nuestra lista de espera, que el resto de esta política cubre y que un restablecimiento no vacía. De lo contrario, no la usamos para ningún otro fin y nunca la compartimos. La borramos de la demostración, junto con tu cuenta de la demostración y todo lo que escribiste en tu copia, cada vez que restablecemos la demostración.',
-        'Conservamos después de un restablecimiento los informes de problemas que nos envías desde la demostración, para poder corregir lo que falló: lo que escribiste, la imagen si adjuntaste una, y datos técnicos como tu navegador y el tipo de pantalla. Un restablecimiento elimina el vínculo con tu cuenta de la demostración. También elimina tu dirección de correo, salvo que hayas marcado "Pueden enviarme un correo electrónico para hablar de este problema" en el informe: entonces conservamos tu dirección con ese informe, para escribirte sobre él. Sin esa marca, ya no podemos saber quién envió un informe, salvo que el texto o la imagen lo muestren. Borramos un informe 90 días después de cerrarlo.',
+        "Lo que escribes en la demostración lo cubren esa página y nuestro [Aviso sobre datos de salud del consumidor](/es/health-data-privacy). Si te unes a nuestra lista de espera desde la demostración, esta política cubre tu lugar en ella.",
       ],
     },
     {
