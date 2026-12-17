@@ -60,4 +60,4 @@
 
 ## Seeds and checks
 
-- **Seeds** (`seeds/todos.ts`): all states, linked, weekly, steps; viewer@'s "Pick up groceries"; `roundtrip`: viewer@ ticks offline, a weekly one.
+- **Seeds** (`seeds/todos.ts`): all states, linked, weekly, steps, some free today and tomorrow, a full tree on Dr. Patel's visit; viewer@'s "Pick up groceries"; `roundtrip`: viewer@ ticks offline, a weekly one.
