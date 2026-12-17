@@ -423,6 +423,11 @@ export const SYNC_MATRIX = [
     "care_recipient_details",
     (ctx) => `SELECT id FROM care_recipient_details WHERE group_id = '${ctx.groupId}' ORDER BY id LIMIT 1`,
   ),
+  server(
+    "care_recipient_home_address",
+    (ctx) =>
+      `SELECT id FROM care_recipient_home_address WHERE group_id = '${ctx.groupId}' ORDER BY id LIMIT 1`,
+  ),
   // A stored document (written as the documents service confirms one; no
   // bytes): a directive, so every member's stream carries it. Writers also
   // get ID and insurance cards, through their own stream.

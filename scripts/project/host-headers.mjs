@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { ServerResponse } from "node:http";
 
 const config = JSON.parse(readFileSync(new URL("../../apps/web/vercel.json", import.meta.url), "utf8"));
-// The unconditional block (the staging host's X-Robots-Tag block has `has`).
+// The unconditional block (the staging and demo hosts' X-Robots-Tag blocks have `has`).
 const headers = config.headers.find((h) => h.source === "/(.*)" && !h.has)?.headers ?? [];
 
 const writeHead = ServerResponse.prototype.writeHead;

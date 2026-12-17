@@ -12,7 +12,8 @@ import { inSetupWindow } from "./setupWindow";
 // the group up, and by role for everyone else. They rotate: each showing is
 // the next one left after the last shown for the group. Entry waits for the
 // day after joining. While help to finish setting up is offered, the setter
-// gets only it and entry, in turn.
+// gets only it and entry, in turn. On the demo build entry is the only one,
+// from the first visit.
 // Pure: the group layout's `useSetupNudges` feeds it the device's facts, the
 // account's setup record and this device's own timing (the last time it
 // showed a nudge, in local storage; whether this browser session has shown
@@ -110,6 +111,8 @@ export type SetupNudgeInput = Readonly<{
   now: number;
   /** The device's zone: the day after joining starts in it. */
   timeZone: string;
+  /** The demo build (`onDemo`): entry only, and at once (a visitor is trying it out, with nothing to set up). */
+  demo?: boolean;
   /** When this device last showed a nudge (ms), or null. */
   lastShownAt: number | null;
   /** This browser session has shown a nudge. */
@@ -125,14 +128,31 @@ const NONE: SetupNudgePlan = { nudge: null, checkAt: null };
 
 type EligibilityInput = Pick<
   SetupNudgeInput,
-  "groupId" | "userId" | "role" | "facts" | "joinedAt" | "settingsKnown" | "settings" | "now" | "timeZone"
+  | "groupId"
+  | "userId"
+  | "role"
+  | "facts"
+  | "joinedAt"
+  | "settingsKnown"
+  | "settings"
+  | "now"
+  | "timeZone"
+  | "demo"
 >;
 
 const orderFor = (setter: boolean, role: string | null | undefined) =>
   (setter ? SETUP_NUDGE_ORDER : memberNudgeOrder(role)) as readonly (NudgeStep & { id: OfferedNudge })[];
 
-/** When entry can first come up: the start of the calendar day after joining (ms), or null while that's unknown. */
-const entryStartsAt = ({ joinedAt, timeZone }: Pick<EligibilityInput, "joinedAt" | "timeZone">) => {
+/**
+ * When entry can first come up: the start of the calendar day after joining (ms), or null while that's unknown.
+ * On the demo, always.
+ */
+const entryStartsAt = ({
+  joinedAt,
+  timeZone,
+  demo,
+}: Pick<EligibilityInput, "joinedAt" | "timeZone" | "demo">) => {
+  if (demo) return 0;
   const joined = joinedAt ? Date.parse(joinedAt) : Number.NaN;
   return Number.isFinite(joined) ? endOfDay(joined, timeZone) : null;
 };
@@ -142,7 +162,8 @@ const entryStartsAt = ({ joinedAt, timeZone }: Pick<EligibilityInput, "joinedAt"
  * settings, and for the person who sets the group up, once the setup pages
  * were opened (or the old setup card dismissed). Entry is left from the day
  * after joining. Help is offered within the setup window, until every step is
- * done or it's retired; while it is, only it and entry are left.
+ * done or it's retired; while it is, only it and entry are left. On the demo
+ * only entry ever is.
  */
 const nudgesLeft = (input: EligibilityInput): readonly OfferedNudge[] => {
   const { groupId, settings } = input;
@@ -161,6 +182,7 @@ const nudgesLeft = (input: EligibilityInput): readonly OfferedNudge[] => {
   const left = orderFor(setter, input.role)
     .filter((n) => !retired.includes(n.id) && !n.done(facts) && (n.id !== "entry" || entryStarted))
     .map((n) => n.id);
+  if (input.demo) return left.filter((id) => id === "entry");
   const helpOffered = left.includes("help") && inSetupWindow(input.joinedAt, input.now);
   return left.filter((id) => (helpOffered ? id === "help" || id === "entry" : id !== "help"));
 };
