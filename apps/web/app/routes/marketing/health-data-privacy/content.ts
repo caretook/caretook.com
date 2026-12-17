@@ -17,7 +17,7 @@ export const content = {
       "What consumer health data Caretook collects, why, who it's shared with, and how to use your rights under Washington's My Health My Data Act.",
   },
   heading: "Consumer health data privacy notice",
-  lastUpdated: "2026-12-19",
+  lastUpdated: "2026-12-17",
   draft: false,
   intro: [
     "Caretook is built to hold health information about someone you care for. Washington's My Health My Data Act, and similar laws in other states, give people specific rights over that kind of information. This notice explains how those rights work at Caretook.",
@@ -65,7 +65,7 @@ export const content = {
       id: "sources",
       heading: "Where it comes from",
       summary:
-        "From you and the other members of your care group, including through a Google Calendar or an AI assistant a member connects. We don't buy health data or get it from data brokers.",
+        "From you and the other members of your care group, including through a Google Calendar (coming soon) or an AI assistant a member connects. We don't buy health data or get it from data brokers.",
       formal: [
         "We collect consumer health data from these sources:",
         {
@@ -132,7 +132,7 @@ export const content = {
           ],
         },
         { subheading: "A calendar a member connects" },
-        "Any member can connect their own Google Calendar, or follow a care group in another calendar app through a private link (a feed). This is optional. Google, or the company behind the calendar app, then gets the name of the person being cared for and the times of events and of todos with a date. Titles, places and provider names are sent only if that member agrees and the group's owners allow it. The text of notes is not sent. These companies are not our service providers: their own terms apply to what they receive. Anyone who has a feed link can read that calendar without signing in, so keep it private. What happens to the calendar when you disconnect, leave or delete is in our [Privacy policy](/privacy#sharing).",
+        "Any member can connect their own Google Calendar (coming soon), or follow a care group in another calendar app through a private link (a feed). This is optional. Google, or the company behind the calendar app, then gets the name of the person being cared for and the times of events and of todos with a date. Titles, places and provider names are sent only if that member agrees and the group's owners allow it. The text of notes is not sent. These companies are not our service providers: their own terms apply to what they receive. Anyone who has a feed link can read that calendar without signing in, so keep it private. What happens to the calendar when you disconnect, leave or delete is in our [Privacy policy](/privacy#sharing).",
         { subheading: "What we never do" },
         "We do not have affiliates that receive consumer health data. We do not sell consumer health data, and we do not use geofencing around health care facilities.",
       ],

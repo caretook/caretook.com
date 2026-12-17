@@ -16,7 +16,7 @@ export const contentEs = {
       "Qué datos de salud del consumidor recopila Caretook, para qué, con quién se comparten y cómo ejercer tus derechos según la ley My Health My Data Act de Washington.",
   },
   heading: "Aviso de privacidad sobre datos de salud del consumidor",
-  lastUpdated: "2026-12-19",
+  lastUpdated: "2026-12-17",
   draft: false,
   intro: [
     "Caretook está hecho para guardar información de salud de alguien a quien cuidas. La ley My Health My Data Act de Washington, y leyes similares de otros estados, dan a las personas derechos específicos sobre ese tipo de información. Este aviso explica cómo funcionan esos derechos en Caretook.",
@@ -64,7 +64,7 @@ export const contentEs = {
       id: "sources",
       heading: "De dónde proviene",
       summary:
-        "De ti y de los demás miembros de tu grupo de cuidado, también mediante un Google Calendar o un asistente de IA que conecte un miembro. No compramos datos de salud ni los recibimos de corredores de datos.",
+        "De ti y de los demás miembros de tu grupo de cuidado, también mediante un Google Calendar (próximamente) o un asistente de IA que conecte un miembro. No compramos datos de salud ni los recibimos de corredores de datos.",
       formal: [
         "Recopilamos los datos de salud del consumidor de estas fuentes:",
         {
@@ -131,7 +131,7 @@ export const contentEs = {
           ],
         },
         { subheading: "Un calendario que conecte un miembro" },
-        "Cualquier miembro puede conectar su propio Google Calendar, o seguir un grupo de cuidado en otra app de calendario mediante un enlace privado. Es opcional. Google, o la empresa de la app de calendario, recibe entonces el nombre de la persona a la que se cuida y las horas de los eventos y de las tareas con fecha. Los títulos, los lugares y los nombres de los profesionales de salud se envían solo si ese miembro lo acepta y los propietarios del grupo lo permiten. El texto de las notas no se envía. Estas empresas no son nuestros proveedores de servicios: sus propios términos se aplican a lo que reciben. Cualquiera que tenga el enlace de un calendario puede leerlo sin iniciar sesión, así que mantenlo en privado. Lo que pasa con el calendario cuando lo desconectas, sales de un grupo o borras algo está en nuestra [Política de privacidad](/es/privacy#sharing).",
+        "Cualquier miembro puede conectar su propio Google Calendar (próximamente), o seguir un grupo de cuidado en otra app de calendario mediante un enlace privado. Es opcional. Google, o la empresa de la app de calendario, recibe entonces el nombre de la persona a la que se cuida y las horas de los eventos y de las tareas con fecha. Los títulos, los lugares y los nombres de los profesionales de salud se envían solo si ese miembro lo acepta y los propietarios del grupo lo permiten. El texto de las notas no se envía. Estas empresas no son nuestros proveedores de servicios: sus propios términos se aplican a lo que reciben. Cualquiera que tenga el enlace de un calendario puede leerlo sin iniciar sesión, así que mantenlo en privado. Lo que pasa con el calendario cuando lo desconectas, sales de un grupo o borras algo está en nuestra [Política de privacidad](/es/privacy#sharing).",
         { subheading: "Lo que nunca hacemos" },
         "No tenemos filiales que reciban datos de salud del consumidor. No vendemos datos de salud del consumidor y no usamos geovallas alrededor de centros de atención médica.",
       ],
