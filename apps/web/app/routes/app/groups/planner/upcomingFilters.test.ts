@@ -175,7 +175,7 @@ describe("Past's words follow Show", () => {
       const empty = (show: UpcomingShow) => emptyPastText("Alex Rivera", "eye", "Urgent", show, words);
       expect(new Set(UPCOMING_SHOWS.map(end)).size).toBe(3);
       expect(new Set(UPCOMING_SHOWS.map(empty)).size).toBe(3);
-      expect(end()).toBe(end("all"));
+      expect(pastEndText(undefined, words)).toBe(end("all"));
     }
     expect(pastEndText("all")).toBe("That's the first event or done todo");
     expect(pastEndText("event")).toBe("That's the first event");
