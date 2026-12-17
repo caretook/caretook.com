@@ -56,9 +56,9 @@ const headersFor = (language: Language | undefined) =>
 const nameOf = (address: string) => address.slice(0, address.lastIndexOf("@"));
 
 /**
- * Better Auth's own confirmation email for an unconfirmed account (its link
- * confirms the address and signs in), or its sign-in email (the link and a
- * code, as `/sign-in` asks for it) for a confirmed one. Both senders queue
+ * Better Auth's own confirmation link for an unconfirmed account (it
+ * confirms the address and signs in), or its sign-in link for a confirmed
+ * one; on the demo the senders word both as the demo's (emails.ts). Both senders queue
  * in the background and check a disabled account and the per-address
  * limits there. A failure is logged: the answer stays the same. The email
  * is in `language` when given (`headersFor`); the confirmation's sender reads
