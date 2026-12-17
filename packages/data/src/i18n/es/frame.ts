@@ -99,8 +99,7 @@ export default {
       dismiss: "Cerrar el aviso",
     },
     demo: {
-      notice:
-        "No escribas información de salud real. Cuenta con que todo lo que agregues se borre cada pocos días.",
+      notice: "Todo aquí se borra cada pocos días. No escribas información de salud real.",
     },
     error: {
       notFoundTitle: "No encontramos la página",

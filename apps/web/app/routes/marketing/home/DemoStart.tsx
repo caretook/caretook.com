@@ -5,7 +5,7 @@ import type { CallRefusal } from "../../account/callRefusal";
 import { parseLanguage } from "@caretook/data/language";
 import { useState } from "react";
 import { Form, useActionData, useNavigation } from "react-router";
-import { Button, CheckField, Field } from "~/components/ui/plain";
+import { Button, CheckField, Field, Notice } from "~/components/ui/plain";
 import { useSubmitOnce } from "~/lib/auth/useSubmitOnce";
 import { formString } from "~/lib/core/form";
 import { rpc } from "~/lib/core/rpc";
@@ -77,7 +77,7 @@ export function DemoStart({
     <AuthCard framed={framed} title={words.title}>
       {ended && <StatusMessage>{words.ended}</StatusMessage>}
       {children}
-      <p className="text-sm">{words.intro}</p>
+      <p className="text-sm">{words.deleted}</p>
       <Form method="post" onSubmit={submitOnce} className="space-y-1">
         <input type="hidden" name="intent" value={DEMO_START} />
         <input type="hidden" name="language" value={language} />
@@ -113,6 +113,10 @@ export function DemoStart({
           {words.submit}
         </Button>
       </Form>
+      {/* Plain text, not a live region: it's there from the start, and /sign-in's own message is the status. */}
+      <Notice tone="warning" role="none">
+        {words.notReal}
+      </Notice>
     </AuthCard>
   );
 }
