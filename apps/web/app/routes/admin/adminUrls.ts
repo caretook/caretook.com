@@ -9,6 +9,8 @@ export const adminUrls = {
   group: (id: string) => `/admin/groups/${encodeURIComponent(id)}`,
   accessCodes: () => "/admin/access-codes",
   printAccessCode: (id: string) => `/admin/access-codes/${encodeURIComponent(id)}/print`,
+  apps: () => "/admin/apps",
+  app: (id: string) => `/admin/apps/${encodeURIComponent(id)}`,
   newGroup: () => "/admin/new-group",
   /** `search` is a query string from `waitlistSearch` ("?…" or ""). */
   waitlist: (search = "") => `/admin/waitlist${search}`,

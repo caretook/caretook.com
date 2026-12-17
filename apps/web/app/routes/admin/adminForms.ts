@@ -21,3 +21,10 @@ export const adminFailure = (e: unknown): AdminActionResult => {
 
 export const issueFor = (result: AdminActionResult | undefined, path: string) =>
   result && !result.ok ? result.issues.find((i) => i.path === path)?.message : undefined;
+
+/** Lines of a textarea, trimmed, without the empty ones. */
+export const linesOf = (value: string) =>
+  value
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
