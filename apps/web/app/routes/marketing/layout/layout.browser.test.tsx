@@ -358,6 +358,9 @@ describe("the demo build's frame", () => {
       expect(links(screen.getByRole("banner"))).toEqual([path, MARKETING_LINKS.mainSite]);
       const realSite = screen.getByRole("banner").getByRole("link", { name: "caretook.com" }).element();
       expect(realSite.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+      await expect
+        .element(screen.getByRole("banner").getByRole("link", { name: `${BRAND.name} Demo` }))
+        .toBeVisible();
       expect(document.querySelector("header button")).toBeNull();
       expect(links(screen.getByRole("contentinfo"))).toEqual([...legal, MARKETING_LINKS.mainSite]);
       expect(scrollsSideways()).toBe(false);
