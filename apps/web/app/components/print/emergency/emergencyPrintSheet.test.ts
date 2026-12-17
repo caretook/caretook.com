@@ -32,9 +32,10 @@ const recipient: EmergencyRecipientInput = {
   notes: "Hard of hearing on the left.",
 };
 
+const ADDRESS = "1428 Elm Street\nSpringfield, OR 97477";
+
 const details: EmergencyDetailsInput = {
   phones: [{ label: "Home", number: "(555) 010-2231" }],
-  address: "1428 Elm Street\nSpringfield, OR 97477",
   insurance: [
     {
       id: "i2",
@@ -155,6 +156,7 @@ const full = () =>
   emergencySheet({
     recipient,
     details,
+    address: ADDRESS,
     members,
     medications,
     providers,
@@ -196,7 +198,6 @@ const section = <K extends EmergencySection["id"]>(sheet: ReturnType<typeof full
 
 const EMPTY_DETAILS: EmergencyDetailsInput = {
   phones: [],
-  address: null,
   insurance: [],
   outsideContacts: [],
 };
@@ -233,6 +234,7 @@ describe("emergencySheet", () => {
       emergencySheet({
         recipient: { ...recipient, timeZone },
         details: EMPTY_DETAILS,
+        address: null,
         members: [],
         medications: [],
         providers: [],
@@ -259,7 +261,7 @@ describe("emergencySheet", () => {
   it("lists the address and phones, and insurance by rank", () => {
     const sheet = full();
     expect(section(sheet, "contact")).toMatchObject({
-      address: "1428 Elm Street\nSpringfield, OR 97477",
+      address: ADDRESS,
       phones: [{ label: "Home", number: "(555) 010-2231" }],
     });
     expect(section(sheet, "insurance")?.plans).toEqual([
@@ -316,6 +318,7 @@ describe("emergencySheet", () => {
     const sheet = emergencySheet({
       recipient,
       details,
+      address: ADDRESS,
       members,
       medications: [metformin],
       providers,
@@ -341,7 +344,16 @@ describe("emergencySheet", () => {
 
   it("says No known conditions when recorded, and leaves the section out when not recorded, absent or all past", () => {
     const sheet = (conditions?: ReturnType<typeof conditionState> | null) =>
-      emergencySheet({ recipient, details, members, medications, providers, conditions, now: NOW });
+      emergencySheet({
+        recipient,
+        details,
+        address: ADDRESS,
+        members,
+        medications,
+        providers,
+        conditions,
+        now: NOW,
+      });
     expect(section(sheet(conditionState([], "2026-11-01 10:00:00")), "conditions")).toMatchObject({
       conditions: [],
       empty: "No known conditions",
@@ -365,7 +377,16 @@ describe("emergencySheet", () => {
       empty: null,
     });
     const sheet = (allergies?: ReturnType<typeof allergyState> | null) =>
-      emergencySheet({ recipient, details, members, medications, providers, allergies, now: NOW });
+      emergencySheet({
+        recipient,
+        details,
+        address: ADDRESS,
+        members,
+        medications,
+        providers,
+        allergies,
+        now: NOW,
+      });
     expect(section(sheet(allergyState([], "2026-11-01 10:00:00")), "allergies")).toMatchObject({
       allergies: [],
       empty: "No known allergies",
@@ -400,6 +421,7 @@ describe("emergencySheet", () => {
     const sheet = emergencySheet({
       recipient,
       details,
+      address: ADDRESS,
       members,
       medications,
       providers: [
@@ -415,6 +437,14 @@ describe("emergencySheet", () => {
     ]);
   });
 
+  it("prints the given address over the phones, and no contact section without an address or phones", () => {
+    const base = { recipient, members: [], medications: [], providers: [], now: NOW };
+    const only = emergencySheet({ ...base, details: EMPTY_DETAILS, address: "Springfield, OR" });
+    expect(section(only, "contact")).toMatchObject({ address: "Springfield, OR", phones: [] });
+    const none = emergencySheet({ ...base, details: EMPTY_DETAILS, address: null });
+    expect(section(none, "contact")).toBeUndefined();
+  });
+
   it("leaves out every empty section, so a half-filled profile prints clean", () => {
     const sheet = emergencySheet({
       recipient: {
@@ -428,6 +458,7 @@ describe("emergencySheet", () => {
         notes: "  ",
       },
       details: EMPTY_DETAILS,
+      address: null,
       members: [member({ user_id: "u3", name: "Dev Viewer" })],
       medications: [med({ name: "Amoxicillin", status: "completed" })],
       providers: [provider({ id: "p3", name: "Dr. Samuel Patel" })],
@@ -441,6 +472,7 @@ describe("emergencySheet", () => {
     const sheet = emergencySheet({
       recipient: { ...recipient, codeStatus: null, bloodType: null, primaryLanguage: null, pronouns: null },
       details: EMPTY_DETAILS,
+      address: null,
       members: [],
       medications: [med({ name: "Lisinopril", strength: "10 mg" })],
       providers: [],
@@ -456,6 +488,7 @@ describe("emergencySheet in Spanish", () => {
     emergencySheet({
       recipient,
       details,
+      address: ADDRESS,
       members,
       medications,
       providers,
