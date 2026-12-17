@@ -31,7 +31,7 @@ export const demoContent: DemoPrivacyContent = {
       id: "what-we-keep",
       heading: "What we keep",
       body: [
-        "The email address you enter, which we use to send your demo link. What you add or change in your copy of the demo. Any problem report you send us. The IP address and browser of each sign-in, and basic connection logs, which keep the demo running and safe.",
+        "The email address you enter, which we use to send your demo link. What you add or change in your copy of the demo. Any problem report you send us: your words, any picture you attach, and technical details such as your browser and kind of screen. The IP address and browser of each sign-in, and basic connection logs, which keep the demo running and safe.",
         "Your browser also keeps a copy of your demo, so it works offline. Signing out deletes that copy.",
       ],
     },
@@ -49,7 +49,7 @@ export const demoContent: DemoPrivacyContent = {
       heading: "When it's deleted",
       body: [
         "Expect everything in the demo to be deleted every few days: your demo account, your email address and what you added. You can also delete your account at any time, in Settings, Account.",
-        "A few things stay longer. Copies in our database's backups, the emails we sent you and connection logs go within about five weeks. If email to your address bounces or is reported as spam, we keep a record of the address. Our log of staff actions, which can include an email address, stays too. When we clear the demo, the problem reports you sent stay so we can fix them, without your email or account, until 90 days after we close them. If you delete your account, your reports go with it.",
+        "A few things stay longer. Copies in our database's backups, the emails we sent you and connection logs go within about five weeks. If email to your address bounces or is reported as spam, we keep a record of the address. Our log of staff actions, which can include an email address, stays too. When we clear the demo, the problem reports you sent stay so we can fix them, without your email or account: we can no longer tell who sent one, unless its words or picture show it. We delete a report 90 days after we close it. If you delete your account, your reports go with it.",
       ],
     },
   ],
