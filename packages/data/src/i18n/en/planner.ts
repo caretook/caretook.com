@@ -150,4 +150,15 @@ export const planner = defineNamespace("planner", {
     tagText: "No past events tagged “{{tag}}” matching “{{text}}”.",
     authorTagText: "No past events by {{author}} tagged “{{tag}}” matching “{{text}}”.",
   },
+  // Past under Show: Todos (its done todos).
+  emptyPastTodos: {
+    plain: "No done todos yet.",
+    author: "No done todos by {{author}}.",
+    tag: "No done todos tagged “{{tag}}”.",
+    text: "No done todos matching “{{text}}”.",
+    authorTag: "No done todos by {{author}} tagged “{{tag}}”.",
+    authorText: "No done todos by {{author}} matching “{{text}}”.",
+    tagText: "No done todos tagged “{{tag}}” matching “{{text}}”.",
+    authorTagText: "No done todos by {{author}} tagged “{{tag}}” matching “{{text}}”.",
+  },
 });

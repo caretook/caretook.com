@@ -238,8 +238,8 @@ describe("Past's row links", () => {
     );
   });
 
-  it("the kind icon stays where Past is: events only already, every tag kept", () => {
-    expect(pastShowOnly.kind(`?tag=${T}&tag=${U}`)).toBe(`?tag=${T}&tag=${U}`);
+  it("the kind icon shows events only (Past lists todos too), every tag kept", () => {
+    expect(pastShowOnly.kind(`?tag=${T}&tag=${U}`, "event")).toBe(`?kind=event&tag=${T}&tag=${U}`);
   });
 });
 
