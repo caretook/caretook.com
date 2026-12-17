@@ -14,6 +14,13 @@ export const homeContent = {
     title: `${BRAND.name}: ${BRAND.tagline} A family caregiver journal`,
     description:
       "Care, taken. A free, shared journal for a loved one's care: daily notes, symptoms, vitals, medications and appointments. On any phone, even offline.",
+    // A shared link's card: the share image already shows the name, tagline and
+    // descriptor, so these say something else.
+    share: {
+      title: "Write it down once. Everyone helping can see it.",
+      description:
+        "A free, shared place for a loved one's daily notes, symptoms, vitals, medications and appointments. On any phone, even offline.",
+    },
   } satisfies PageMeta,
 
   hero: {

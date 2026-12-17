@@ -715,6 +715,20 @@
       "when": 1797531601594,
       "tag": "0101_app_invites",
       "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1797536271737,
+      "tag": "0102_waitlist_invited",
+      "breakpoints": true
+    },
+    {
+      "idx": 103,
+      "version": "7",
+      "when": 1797539229728,
+      "tag": "0103_legal_first_opening",
+      "breakpoints": true
     }
   ]
 }

@@ -17,6 +17,11 @@ export const homeContentEs = {
     title: `${BRAND.name}: ${BRAND.tagline} Un diario para quienes cuidan`,
     description:
       "Caretook, el diario de cuidado compartido y gratuito: notas diarias, síntomas, signos vitales, medicamentos y citas de un ser querido, en un lugar. En cualquier teléfono, incluso sin conexión.",
+    share: {
+      title: "Anótalo una vez y todas las personas que ayudan pueden verlo.",
+      description:
+        "Un lugar compartido y gratuito para las notas diarias, síntomas, signos vitales, medicamentos y citas de un ser querido. En cualquier teléfono, incluso sin conexión.",
+    },
   },
 
   hero: {

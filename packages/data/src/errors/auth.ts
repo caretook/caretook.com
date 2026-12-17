@@ -41,4 +41,7 @@ export const AUTH_ERRORS = {
   "retentionService:purge": {
     message: "Failed to purge expired sessions, tokens or clients",
   },
+  "legalAcceptanceService:query": {
+    message: "Failed to read the legal acceptances",
+  },
 } as const;

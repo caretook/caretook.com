@@ -191,4 +191,13 @@ export const emails = defineNamespace("emails", {
     footer:
       "If this wasn't you, or you didn't expect it, change your password and write to {{support}} so we can look into it.",
   },
+  waitlistInvite: {
+    subject: "Your invitation to Caretook",
+    preview: "Your spot on Caretook is ready.",
+    body: "Thanks for joining the Caretook waitlist: your spot is ready. Caretook helps family and helpers share what's going on with someone's care.",
+    codeIntro: "Use this access code to make your account and start your care group:",
+    button: "Start your care group",
+    footer:
+      "The code works once, for {{days}} days. If you didn't join the waitlist, you can ignore this email.",
+  },
 });
