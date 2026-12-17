@@ -38,6 +38,17 @@ export const emails = defineNamespace("emails", {
     footer:
       "The invitation works for 7 days, with this email address only. If you weren't expecting it, you can ignore this email.",
   },
+  appInvite: {
+    subject: "{{inviter}} invited you to {{app}}",
+    subjectNoInviter: "You're invited to {{app}}",
+    preview: "Make your account for {{app}}.",
+    body: "{{inviter}} invited you to {{app}}. Caretook runs the accounts for {{app}}, so you'll make a Caretook account to use it.",
+    bodyNoInviter:
+      "You're invited to {{app}}. Caretook runs the accounts for {{app}}, so you'll make a Caretook account to use it.",
+    button: "Accept the invitation",
+    footer:
+      "Caretook runs the accounts for {{app}}. The invitation works for 7 days, with this email address only. If you weren't expecting it, you can ignore this email.",
+  },
   joinRequested: {
     subject: "{{who}} asked to join {{group}}'s care group",
     preview: "{{who}} is waiting for your answer.",

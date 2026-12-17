@@ -128,6 +128,14 @@ export default {
         lastOwner:
           "Primero nombra a otra persona como propietaria de cada grupo de cuidado que compartes, o elimina el grupo",
       },
+      appInviteService: {
+        invalid: "Revisa la dirección de correo y vuelve a intentarlo",
+        notFound: "No encontramos esa invitación",
+        alreadyInvited: "Esa dirección ya tiene una invitación pendiente",
+        dailyLimit: "Esta aplicación ya envió todas las invitaciones que puede hoy. Inténtalo mañana.",
+        wrongEmail: "Esta invitación es para otra dirección de correo",
+        unusable: "Esta invitación ya no se puede usar",
+      },
       groupLimitService: {
         atLimit:
           "Ya creaste todos los grupos de cuidado que permite el plan gratuito. Escríbenos si necesitas más.",

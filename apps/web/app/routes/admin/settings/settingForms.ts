@@ -22,6 +22,7 @@ export const SETTING_FORMS: Record<AppSettingKey, SettingForm> = {
   "publicForms.perMinute": "number",
   "limits.groupsStarted": "number",
   "security.twoFactorRequiredFrom": "time",
+  "signup.appInvites": "switch",
 };
 
 export type Parsed =

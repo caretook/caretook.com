@@ -7,6 +7,7 @@ import { alias, union } from "drizzle-orm/pg-core";
 import { OWNER_ROLES, SYSTEM_USER } from "../constants";
 import { dbMayFail, txOrDb, withTransaction } from "../db";
 import {
+  appInviteSchema as appInvite,
   appointmentSeriesSchema as series,
   careGroupInviteSchema,
   careGroupJoinRequestSchema,
@@ -112,6 +113,7 @@ const request = careGroupJoinRequestSchema;
 
 const toInbox = (emailKey: string) => eq(EMAIL_KEY_SQL(outbox.recipient), emailKey);
 const invitesTo = (emailKey: string) => eq(EMAIL_KEY_SQL(invite.email), emailKey);
+const appInvitesTo = (emailKey: string) => eq(EMAIL_KEY_SQL(appInvite.email), emailKey);
 const waitingMail = inArray(outbox.status, ["pending", "sending"]);
 
 const UUID_SQL = sql.raw("'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}'");
@@ -295,6 +297,12 @@ const addressLeft = ({ emailKey }: Account, tx: Tx) =>
   dbFails(async () => {
     const [invites] = await tx.select({ id: invite.id }).from(invite).where(invitesTo(emailKey)).limit(1);
     if (invites) return true;
+    const [appInvites] = await tx
+      .select({ id: appInvite.id })
+      .from(appInvite)
+      .where(appInvitesTo(emailKey))
+      .limit(1);
+    if (appInvites) return true;
     const [mail] = await tx.select({ id: outbox.id }).from(outbox).where(toInbox(emailKey)).limit(1);
     return !!mail;
   });
@@ -320,14 +328,17 @@ const clearExactAddress = async (email: string, tx: Tx) => {
 
 /**
  * What's kept by the account's address rather than its id, so nothing cascades
- * it: invites, mail, pending links and codes, and what `clearExactAddress`
- * names. Invites and waiting mail only of the groups `held`.
+ * it: invites (app invites too), mail, pending links and codes, and what
+ * `clearExactAddress` names. Group invites and waiting mail only of the groups `held`.
  */
 const clearAddress = async (account: Account, held: string[], tx: Tx) => {
   const invites = await dbFails(() =>
     tx.delete(invite).where(and(invitesTo(account.emailKey), inArray(invite.groupId, held))),
   );
   if (isError(invites)) return invites;
+  // App invites belong to no group: all of them go.
+  const appInvites = await dbFails(() => tx.delete(appInvite).where(appInvitesTo(account.emailKey)));
+  if (isError(appInvites)) return appInvites;
   const mail = await emptyMail(account.emailKey, held, tx);
   if (isError(mail)) return mail;
   const links = await voidPendingLinks(tx, account);
