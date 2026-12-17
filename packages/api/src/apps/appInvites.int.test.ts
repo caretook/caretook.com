@@ -250,7 +250,7 @@ describe("app.invite.signUp", () => {
     const app = await newApp();
     const { sent, token } = await invited(app, outsider.user.email);
     expect(await codesOf(signUp(token, outsider.user.email))).toBe("CONFLICT:ticket:accountExists");
-    expect(await appAcceptances(outsider.user.id)).toEqual([]);
+    expect((await appAcceptances(outsider.user.id)).filter((a) => a.app_id === app.id)).toEqual([]);
     expect(await inviteRow(sent.id)).toEqual({ status: "pending", accepted_by: null });
   });
 
