@@ -1,6 +1,8 @@
 import type { BetterAuthPlugin } from "better-auth";
 import type { ValidatedToken } from "@caretook/data";
 
+import { AsyncLocalStorage } from "node:async_hooks";
+
 import { getOAuthProviderApi, oauthProvider, verifyOAuthQueryParams } from "@better-auth/oauth-provider";
 import { createAuthEndpoint } from "better-auth/api";
 import { getDb, staffCan, userSchema } from "@caretook/data";
@@ -32,8 +34,9 @@ import {
 //     plugin: confidential clients with the identity scopes only, an ID
 //     token signed HS256 with the client's secret, and userinfo.
 //   - No session-backed client admin over HTTP: registration is the only way
-//     in for assistants. Server side, staff who may manage registered apps
-//     create, update and rotate those apps' clients (registeredApps.ts).
+//     in for assistants, and a session on it is refused. Server side, staff
+//     who may manage registered apps create, update and rotate those apps'
+//     clients (registeredApps.ts, inside `asStaffClientCall`).
 
 /** Our consent page, which is also where the plugin sends a signed-out member. */
 export const CONNECT_PAGE = "/connect";
@@ -115,6 +118,16 @@ export const APP_CLIENT_REFERENCE = "registered-apps";
 /** The client actions staff may take, server side only (the paths stay off over HTTP). */
 const STAFF_CLIENT_ACTIONS: readonly string[] = ["create", "update", "rotate"];
 
+/**
+ * Set only around registeredApps.ts's own calls into the plugin, so a staff
+ * action is never allowed over HTTP: a staff member's cookie on
+ * `/oauth2/register` (which asks for `create`) is refused, as any member's is.
+ */
+const staffClientCall = new AsyncLocalStorage<true>();
+
+/** Run `call` as a server-side staff client action (create, update, rotate). */
+export const asStaffClientCall = <T>(call: () => Promise<T>) => staffClientCall.run(true, call);
+
 /** Whether `userId`'s account, read live, may manage registered apps. */
 const mayManageApps = async (userId: string) => {
   const [row] = await getDb()
@@ -154,7 +167,10 @@ export const connectorOAuthProvider = (origin: string) => {
     resources: [{ identifier: resource, name: "Caretook" }],
     clientRegistrationDefaultResources: [resource],
     clientPrivileges: async ({ action, user }) =>
-      !!user && STAFF_CLIENT_ACTIONS.includes(action) && (await mayManageApps(user.id)),
+      staffClientCall.getStore() === true &&
+      !!user &&
+      STAFF_CLIENT_ACTIONS.includes(action) &&
+      (await mayManageApps(user.id)),
     clientReference: () => APP_CLIENT_REFERENCE,
     resourcePrivileges: () => false,
   });
