@@ -1,6 +1,6 @@
 import type { Filler } from "~/components/members/people/fillRole";
 import type { ActionResult } from "~/lib/core/api";
-import type { LocalTodo } from "~/lib/todos/todos.sync";
+import type { LocalTodo, TodoRow } from "~/lib/todos/todos.sync";
 import type { SyncDb } from "~/lib/sync";
 
 import { assigneeOf } from "@caretook/data/domain";
@@ -11,8 +11,9 @@ import { toast } from "~/components/ui";
 import { focusNearTodo } from "./focusNearTodo";
 import { useText } from "~/lib/i18n/useText";
 import { getSync } from "~/lib/sync";
+import { readRows } from "~/lib/timeline/timeline.sync";
 import { claimTodo, releaseTodo } from "~/lib/todos/todoClaims.sync";
-import { updateTodo } from "~/lib/todos/todos.sync";
+import { todoQuery, toTodo, updateTodo } from "~/lib/todos/todos.sync";
 
 /** A move's key: the todo's id for taking it and giving it back, `fill:` and the id for "Fill it" and its Undo. */
 const FILL = "fill:";
@@ -24,6 +25,9 @@ const FILL = "fill:";
  * write leaves no control to have it. `fill` (a writer's "Fill it") assigns
  * it to someone, as the edit sheet's Assigned to does, with a toast whose
  * Undo leaves it unassigned again; focus goes to "Fill it" once it's back.
+ * That Undo does nothing once the todo is someone else's (another device
+ * reassigned it meanwhile), as an event's Fill it Undo leaves a role whose
+ * row it made is gone.
  */
 export function useTodoClaim(
   todo: Pick<LocalTodo, "id" | "title" | "assigneeId" | "assigneeName" | "doneAt">,
@@ -83,13 +87,22 @@ export function useTodoClaim(
         assigneeName: person && "name" in person ? person.name : null,
       }),
     );
+  /** Whether the todo, as this device has it now, is still assigned to `person`. */
+  const holds = async (db: SyncDb, person: Filler) => {
+    const [row] = await readRows<TodoRow>(db, todoQuery(id));
+    const now = row && toTodo(row);
+    if (!now) return false;
+    return "userId" in person
+      ? now.assigneeId === person.userId
+      : !now.assigneeId && now.assigneeName === person.name;
+  };
   const fill = async (person: Filler, name: string) => {
     const db = getSync();
     setActed(true);
     if (!(await assign(db, person))) return;
     toast({
       message: t("sheet.needs.filled", { name, role: title }),
-      undo: () => void assign(db, null),
+      undo: () => void holds(db, person).then((still) => still && assign(db, null)),
       data: { "data-todo-filled": id },
     });
   };
