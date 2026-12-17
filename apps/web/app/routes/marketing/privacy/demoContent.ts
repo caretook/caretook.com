@@ -48,7 +48,7 @@ export const demoContent: DemoPrivacyContent = {
       id: "deletion",
       heading: "When it's deleted",
       body: [
-        "Expect everything in the demo to be deleted every few days: your demo account, your email address and what you added. You can also delete your account yourself, in Settings, Account.",
+        "Expect everything in the demo to be deleted every few days: your demo account, your email address and what you added. You can also delete your account at any time, in Settings, Account.",
         "A few things stay longer. Copies in our database's backups, the emails we sent you and connection logs go within about five weeks. If email to your address bounces or is reported as spam, we keep a record of the address. Our log of staff actions, which can include an email address, stays too. Problem reports stay so we can fix them, without your email or account, until 90 days after we close them.",
       ],
     },

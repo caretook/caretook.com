@@ -31,7 +31,7 @@ export const demoContentEs: DemoPrivacyContent = {
       id: "deletion",
       heading: "Cuándo se borra",
       body: [
-        "Cuenta con que todo en la demostración se borre cada pocos días: tu cuenta de la demostración, tu dirección de correo y lo que agregaste. También puedes borrar tu cuenta tú mismo, en Configuración, Cuenta.",
+        "Cuenta con que todo en la demostración se borre cada pocos días: tu cuenta de la demostración, tu dirección de correo y lo que agregaste. También puedes borrar tu cuenta cuando quieras, en Configuración, Cuenta.",
         "Algunas cosas se quedan más tiempo. Las copias de seguridad de nuestra base de datos, los correos que te enviamos y los registros de conexión desaparecen en unas cinco semanas. Si el correo a tu dirección rebota o se marca como spam, guardamos un registro de la dirección. También se queda nuestro registro de acciones del personal, que puede incluir una dirección de correo. Los informes de problemas se quedan para que podamos resolverlos, sin tu correo ni tu cuenta, hasta 90 días después de cerrarlos.",
       ],
     },
