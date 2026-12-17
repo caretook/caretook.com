@@ -14,7 +14,7 @@ export const contentEs = {
       "Los términos para usar Caretook: tu cuenta, los registros de tu grupo de cuidado, qué es y qué no es Caretook, y el acceso anticipado.",
   },
   heading: "Términos de uso",
-  lastUpdated: "2026-12-14",
+  lastUpdated: "2026-12-17",
   draft: false,
   intro: [
     "Estos términos son el acuerdo entre tú y Caretook cuando usas el sitio web o la app. Cada sección empieza con un resumen breve en palabras sencillas, seguido del texto formal. Si los dos parecen diferir, se aplica el texto formal.",
@@ -91,9 +91,9 @@ export const contentEs = {
       id: "early-access",
       heading: "Acceso anticipado",
       summary:
-        "Caretook es gratis para las familias y seguirá siendo gratis. Agreguemos lo que agreguemos más adelante, las familias que se unen ahora conservan todo lo que tienen. Todavía se está construyendo, así que las funciones pueden cambiar y a veces puede no estar disponible.",
+        "Caretook es gratis para las familias, y lo que hoy es gratis seguirá siéndolo. Solo cobraríamos por algo nuevo que cueste más mantener. Todavía se está construyendo, así que las funciones pueden cambiar y a veces puede no estar disponible.",
       formal: [
-        "El Servicio es gratuito para las familias y seguirá siendo gratuito. Agreguemos lo que agreguemos más adelante, las familias que se unen ahora conservan todo lo que tienen, sin costo. Esta es una promesa sobre el precio: el Servicio todavía se está construyendo, y las funciones pueden cambiar, agregarse o quitarse. Si algún día ofrecemos algo de pago, te avisaremos con anticipación y no se te cobrará sin que aceptes pagar.",
+        "El Servicio es gratuito para las familias, y lo que hoy es gratuito seguirá siéndolo. Solo cobraríamos por algo nuevo que cueste más mantener. Esta es una promesa sobre el precio: el Servicio todavía se está construyendo, y las funciones pueden cambiar, agregarse o quitarse. Si algún día ofrecemos algo de pago, te avisaremos con anticipación y no se te cobrará sin que aceptes pagar.",
         "Gran parte del Servicio funciona sin conexión, hasta 3 días seguidos, y se sincroniza cuando te vuelves a conectar. Algunas cosas, como invitar a personas, necesitan conexión. Cuando dos personas cambian el mismo registro mientras están desconectadas, el último cambio que nos llega puede reemplazar al otro. El texto de las notas y los eventos, en cambio, se combina. Por favor, no dependas de Caretook como la única copia de información importante.",
       ],
     },

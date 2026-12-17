@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import { content as about } from "../about/content";
+import { contentEs as aboutEs } from "../about/content.es";
 import { content as contact } from "../contact/content";
 import { content as faq, faqItems } from "../faq/content";
 import { faqItemsEs } from "../faq/content.es";
 import { content as features } from "../features/content";
+import { contentEs as featuresEs } from "../features/content.es";
 import { homeContent } from "../home/content";
 import { homeContentEs } from "../home/content.es";
 import { layoutContent } from "../layout/content";
@@ -155,9 +157,20 @@ describe("the price promise", () => {
     expect(faqItemsEs[0]?.answer).toEqual([price.PRICE_PROMISE_ES]);
   });
 
-  it("heads the price band, and the features page says it too", () => {
+  it("heads the price band, and the short line is in home's hero and the features page's closing band", () => {
     expect(price.PRICE_HEADLINE).toBe("Free for families");
     expect(homeContent.price.heading).toBe(price.PRICE_HEADLINE);
-    expect(features.cta.body).toMatch(/free for families/i);
+    expect([homeContent.hero.note, features.cta.note]).toEqual([price.PRICE_LINE, price.PRICE_LINE]);
+    expect([homeContentEs.hero.note, featuresEs.cta.note]).toEqual([
+      price.PRICE_LINE_ES,
+      price.PRICE_LINE_ES,
+    ]);
+  });
+
+  it("closes About's beliefs, in both languages", () => {
+    const last = (page: typeof about | typeof aboutEs) =>
+      page.sections.find((s) => s.id === "what-we-believe")?.paragraphs.at(-1);
+    expect(last(about)).toContain(price.ABOUT_PRICE_PROMISE);
+    expect(last(aboutEs)).toContain(price.ABOUT_PRICE_PROMISE_ES);
   });
 });
