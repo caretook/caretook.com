@@ -28,9 +28,14 @@ const CREATED = new Date("2026-01-15T12:00:00Z");
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
 
 const fakeIssuer = () => {
-  const calls = { issue: 0, rotate: 0, setDisabled: [] as boolean[], setRedirects: [] as string[][] };
+  const calls = {
+    issue: 0,
+    rotate: 0,
+    setDisabled: [] as boolean[],
+    update: [] as Parameters<AppClientIssuer["update"]>[1][],
+  };
   const issuer: AppClientIssuer = {
-    issue: async ({ name, redirectUris }) => {
+    issue: async ({ name, homeUrl, redirectUris }) => {
       calls.issue++;
       const clientId = `app-${randomUUID()}`;
       await getDb()
@@ -38,6 +43,7 @@ const fakeIssuer = () => {
         .values({
           clientId,
           name,
+          uri: homeUrl,
           redirectUris,
           scopes: ["openid", "profile", "email"],
           createdAt: CREATED,
@@ -52,11 +58,11 @@ const fakeIssuer = () => {
       calls.setDisabled.push(disabled);
       return Promise.resolve(null);
     },
-    setRedirects: async (clientId, redirectUris) => {
-      calls.setRedirects.push(redirectUris);
+    update: async (clientId, change) => {
+      calls.update.push(change);
       await getDb()
         .update(oauthClientSchema)
-        .set({ redirectUris })
+        .set({ name: change.name, uri: change.homeUrl, redirectUris: change.redirectUris })
         .where(eq(oauthClientSchema.clientId, clientId));
       return null;
     },
@@ -91,6 +97,8 @@ const clientRow = async (clientId: string) =>
     await getDb()
       .select({
         clientSecret: oauthClientSchema.clientSecret,
+        name: oauthClientSchema.name,
+        uri: oauthClientSchema.uri,
         disabled: oauthClientSchema.disabled,
         redirectUris: oauthClientSchema.redirectUris,
       })
@@ -236,7 +244,10 @@ describe("registeredAppService", () => {
 
     expect(rotated.clientSecret).toMatch(/^secret-/);
     expect(calls).toMatchObject({ rotate: 1, setDisabled: [true, false] });
-    expect(calls.setRedirects).toEqual([["https://harbor.example.com/cb"]]);
+    expect(calls.update).toEqual([
+      { name: "Harbor Notes 2" },
+      { redirectUris: ["https://harbor.example.com/cb"] },
+    ]);
     expect(await auditOf(app.id)).toEqual([
       { action: "app.create", reason: "Registering a test app" },
       { action: "app.update", reason: "Renamed" },
@@ -249,6 +260,27 @@ describe("registeredAppService", () => {
     ]);
     const missing = await registeredAppService.disable(admin.ctx, app.id, { reason: "" }, issuer);
     expect(isError(missing) && missing.code).toBe("registeredAppService:invalid");
+  });
+
+  it("gives the client the app's new name and home address in one call, and calls nothing for a terms change", async () => {
+    const { issuer, calls } = fakeIssuer();
+    const { app } = await register(issuer);
+    ok(
+      await registeredAppService.update(
+        admin.ctx,
+        app.id,
+        { name: "Harbor Log", homeUrl: "https://log.harbor.example.com", reason: "Renamed and moved" },
+        issuer,
+      ),
+    );
+    expect(await clientRow(app.clientId)).toMatchObject({
+      name: "Harbor Log",
+      uri: "https://log.harbor.example.com",
+    });
+    ok(
+      await registeredAppService.update(admin.ctx, app.id, { termsVersion: 2, reason: "New terms" }, issuer),
+    );
+    expect(calls.update).toEqual([{ name: "Harbor Log", homeUrl: "https://log.harbor.example.com" }]);
   });
 
   it("leaves the client as it was when the audit write fails after a rotate, a redirect change or turning off", async () => {
