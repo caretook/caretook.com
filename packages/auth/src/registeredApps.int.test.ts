@@ -175,16 +175,23 @@ describe("appClientIssuer", () => {
     expect(await isActive(client.clientId, client.clientSecret, token)).toBe(false);
   });
 
-  it("replaces the redirect addresses, and refuses an http one", async () => {
+  it("changes the name, home address and redirect addresses, and refuses an http redirect", async () => {
     const client = await issued(admin.headers);
     const issuer = appClientIssuer(getAuth(), admin.headers);
     const next = ["https://harbor.example.com/a", "https://app.harbor.example.com/b"];
-    expect(codeOf(await issuer.setRedirects(client.clientId, next))).toBe("ok");
+    expect(codeOf(await issuer.update(client.clientId, { redirectUris: next }))).toBe("ok");
     expect((await clientRow(client.clientId)).redirectUris).toEqual(next);
+    const moved = { name: "Harbor Log", homeUrl: "https://log.harbor.example.com" };
+    expect(codeOf(await issuer.update(client.clientId, moved))).toBe("ok");
+    expect(await clientRow(client.clientId)).toMatchObject({
+      name: moved.name,
+      uri: moved.homeUrl,
+      redirectUris: next,
+    });
 
-    expect(codeOf(await issuer.setRedirects(client.clientId, ["http://harbor.example.com/a"]))).toBe(
-      "registeredAppService:insecureRedirect",
-    );
+    expect(
+      codeOf(await issuer.update(client.clientId, { redirectUris: ["http://harbor.example.com/a"] })),
+    ).toBe("registeredAppService:insecureRedirect");
     expect((await clientRow(client.clientId)).redirectUris).toEqual(next);
     const refused = await issuer.issue({
       name: "Harbor Notes",

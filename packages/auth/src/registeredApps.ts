@@ -62,7 +62,10 @@ const revokeClientTokens = async (clientId: string) => {
 
 /** The `AppClientIssuer` for `registeredAppService`, acting as the staff member whose request `headers` are. */
 export const appClientIssuer = (auth: Auth, headers: Headers): AppClientIssuer => {
-  const update = (clientId: string, change: { disabled?: boolean; redirect_uris?: string[] }) =>
+  const patch = (
+    clientId: string,
+    change: { disabled?: boolean; client_name?: string; client_uri?: string; redirect_uris?: string[] },
+  ) =>
     viaPlugin(() =>
       auth.api.adminUpdateOAuthClient({ body: { client_id: clientId, update: change }, headers }),
     );
@@ -99,14 +102,18 @@ export const appClientIssuer = (auth: Auth, headers: Headers): AppClientIssuer =
       return client.client_secret ? { clientSecret: client.client_secret } : refused();
     },
     setDisabled: async (clientId, disabled) => {
-      const changed = await update(clientId, { disabled });
+      const changed = await patch(clientId, { disabled });
       if (isError(changed)) return changed;
       if (disabled) await revokeClientTokens(clientId);
       return null;
     },
-    setRedirects: async (clientId, redirectUris) => {
-      if (!allHttps(redirectUris)) return insecure();
-      const changed = await update(clientId, { redirect_uris: redirectUris });
+    update: async (clientId, { name, homeUrl, redirectUris }) => {
+      if (redirectUris && !allHttps(redirectUris)) return insecure();
+      const changed = await patch(clientId, {
+        ...(name === undefined ? {} : { client_name: name }),
+        ...(homeUrl === undefined ? {} : { client_uri: homeUrl }),
+        ...(redirectUris === undefined ? {} : { redirect_uris: redirectUris }),
+      });
       if (isError(changed)) return changed;
       return null;
     },

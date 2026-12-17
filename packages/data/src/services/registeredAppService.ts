@@ -41,7 +41,7 @@ import { auditActorId, staffRefusal } from "./staffAccess";
 // it, so this package never imports auth. `issue` runs before the app's own
 // transaction (the client must exist for the app's foreign key); a failure
 // after it leaves a client no app names, which the retention sweep deletes as
-// unused. The other issuer calls (`setRedirects`, `setDisabled`, `rotate`)
+// unused. The other issuer calls (`update`, `setDisabled`, `rotate`)
 // write on the sign-in server's own connection, so the app's transaction
 // can't undo them: each is the transaction's last step, after the audit entry
 // and every other write that can fail. A refused call rolls the app's change
@@ -61,8 +61,11 @@ export type AppClientIssuer = {
   rotate: (clientId: string) => Promise<{ clientSecret: string } | AppError>;
   /** Turn the client off (its sign-ins stop) or back on. */
   setDisabled: (clientId: string, disabled: boolean) => Promise<unknown>;
-  /** Replace where the client may send a person back. */
-  setRedirects: (clientId: string, redirectUris: string[]) => Promise<unknown>;
+  /** Change the client's copy of the app's name and home address, and replace where it may send a person back: only the fields given. */
+  update: (
+    clientId: string,
+    change: { name?: string; homeUrl?: string; redirectUris?: string[] },
+  ) => Promise<unknown>;
 };
 
 const notFound = () => newError({ code: "registeredAppService:notFound" });
@@ -231,6 +234,7 @@ export const create = async (ctx: ServiceContext, input: unknown, issuer: AppCli
  * version (the slug stays). Raising `termsVersion` deletes the app's OAuth
  * consents in the same transaction, so everyone is asked its terms again;
  * lowering it is refused. A change that changes nothing records nothing.
+ * A new name, home address or redirects reach the OAuth client too.
  */
 export const update = async (ctx: ServiceContext, appId: string, input: unknown, issuer: AppClientIssuer) => {
   const refused = staffRefusal(ctx, "apps.manage");
@@ -277,8 +281,15 @@ export const update = async (ctx: ServiceContext, appId: string, input: unknown,
       const after = await readOne(tx, eq(app.id, appId));
       if (isError(after)) return after;
       if (!after) return notFound();
-      if (changes.redirectUris && redirectUris) {
-        const set = await issuer.setRedirects(before.clientId, redirectUris);
+      // The client keeps its own copy of the name and home address: one call
+      // carries whichever of them and the redirects changed, none when none did.
+      const client = {
+        ...(changes.name ? { name: after.name } : {}),
+        ...(changes.homeUrl ? { homeUrl: after.homeUrl } : {}),
+        ...(changes.redirectUris && redirectUris ? { redirectUris } : {}),
+      };
+      if (Object.keys(client).length > 0) {
+        const set = await issuer.update(before.clientId, client);
         if (isError(set)) return set;
       }
       return { app: after, redirectUris: redirectUris ?? redirectsBefore };
