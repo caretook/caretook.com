@@ -32,11 +32,11 @@ export async function action({ request, params }: Route.ActionArgs): Promise<App
   const intent = field("intent");
   const appId = params.appId;
   const reason = field("reason");
-  const done = (message: string, extra: Partial<AppActionResult> = {}): AppActionResult => ({
+  const done = (message: string, secret?: AppSecret): AppActionResult => ({
     ok: true,
     message,
     intent,
-    ...extra,
+    secret,
   });
   try {
     if (intent === "update") {
@@ -65,7 +65,8 @@ export async function action({ request, params }: Route.ActionArgs): Promise<App
     if (intent === "rotate") {
       const rotated = await api.admin.app.rotateSecret({ appId, reason });
       return done("The secret is replaced. The old one no longer works.", {
-        secret: { clientId: field("clientId"), clientSecret: rotated.clientSecret },
+        clientId: field("clientId"),
+        clientSecret: rotated.clientSecret,
       });
     }
     if (intent === "disable") {
