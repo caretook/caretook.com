@@ -95,10 +95,14 @@ export const homeContent = {
   demoStart: {
     title: "Try the Caretook demo",
     intro:
-      "A private demo with made-up families, just for you. Enter your email address and we'll send a link to open it. Please don't enter real health information: expect everything here to be deleted every few days.",
+      "A private demo with made-up families, just for you. Enter your email address and we'll send a link to open it.",
+    /** Below the button, in the warning color. */
+    warning:
+      "Please don't enter real health information: expect everything here to be deleted every few days.",
     email: "Email",
+    /** The privacy page quotes its first words. */
     joinWaitlist:
-      "Join the waitlist for news when Caretook opens. You won't get ANY email from us except your demo link unless you check this box.",
+      "Join the waitlist for news when Caretook opens. Otherwise, you'll ONLY get your demo link.",
     submit: "Email me a link",
     sending: "Sending…",
     sentHeading: "Check your inbox",
