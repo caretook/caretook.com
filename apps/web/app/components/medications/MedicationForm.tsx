@@ -64,13 +64,7 @@ function TextField({
 }
 
 /** The issue paths shown on the Details and Refills tabs (the rest are on Essentials). */
-const DETAILS_PATHS: readonly string[] = [
-  FIELD.form,
-  FIELD.directions,
-  FIELD.reason,
-  FIELD.startedOn,
-  CONDITION_IDS_PATH,
-];
+const DETAILS_PATHS: readonly string[] = [FIELD.form, FIELD.directions, FIELD.reason, CONDITION_IDS_PATH];
 const REFILLS_PATHS: readonly string[] = [
   FIELD.refillsLeft,
   FIELD.rxNumber,
@@ -114,6 +108,7 @@ export function MedicationForm({
   zoneNote,
   intervalAnchors = null,
   draft,
+  today,
   essentials = false,
   onDone,
   onCancel,
@@ -122,6 +117,8 @@ export function MedicationForm({
   medication?: LocalMedication;
   /** Adding: what the fields start with (quick entry's "new med lisinopril 10 mg tablet"). */
   draft?: Pick<NewMedicationDraft, "name" | "strength" | "form" | "directions"> | null;
+  /** Adding: the recipient's today ("YYYY-MM-DD"), what Started on starts with. */
+  today?: string;
   providers: readonly LocalProvider[];
   /** The group's passes, deleted ones too (`useSchedulePasses`). */
   passes: readonly LocalPass[];
@@ -195,7 +192,6 @@ export function MedicationForm({
     !!(medication?.form ?? draft?.form) ||
     !!(medication?.directions ?? draft?.directions) ||
     !!medication?.reason ||
-    !!medication?.startedOn ||
     conditionIds.length > 0;
   const refillsSaved =
     !!medication &&
@@ -270,6 +266,13 @@ export function MedicationForm({
             initialId={medication?.pharmacyId ?? null}
             error={issueFor(issues, "pharmacyId")}
           />
+          {/* Dates its "started" entry on the timeline; editing it later moves the entry. */}
+          <DayField
+            label={t("form.startedOn")}
+            name={FIELD.startedOn}
+            defaultValue={medication ? medication.startedOn : today}
+            issues={issues}
+          />
         </>
       )}
     </div>
@@ -316,13 +319,6 @@ export function MedicationForm({
         max={MEDICATION_LIMITS.reason}
         issues={issues}
         placeholder={t("form.reasonHint")}
-      />
-
-      <DayField
-        label={t("form.startedOn")}
-        name={FIELD.startedOn}
-        defaultValue={medication?.startedOn}
-        issues={issues}
       />
     </div>
   );

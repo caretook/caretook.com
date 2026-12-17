@@ -44,6 +44,20 @@ describe("Just the basics seed", () => {
     for (const { row } of seedRows(NOW).doses) expect(Date.parse(row.occurredAt)).toBeLessThanOrEqual(NOW);
   });
 
+  it("logs each Med time's doses as one round, one with two medications, and some as needed", () => {
+    const rounds = new Map<string, string[]>();
+    let asNeeded = 0;
+    for (const { row, author } of seedRows(NOW).doses) {
+      const { passId, passLogId } = row.details;
+      expect(!!passLogId).toBe(!!passId);
+      if (passLogId) rounds.set(passLogId, [...(rounds.get(passLogId) ?? []), `${row.occurredAt} ${author}`]);
+      else asNeeded++;
+    }
+    expect(asNeeded).toBeGreaterThan(1);
+    expect([...rounds.values()].some((doses) => doses.length === 2)).toBe(true);
+    for (const doses of rounds.values()) expect(new Set(doses).size).toBe(1);
+  });
+
   it("uses its own users only", () => {
     const others = new Set([...USERS, ...MORE_USERS].map((u) => u.email));
     for (const u of BASICS_USERS) expect(others.has(u.email)).toBe(false);

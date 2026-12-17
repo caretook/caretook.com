@@ -45,12 +45,10 @@ export const todos = defineNamespace("todos", {
   },
   // The Link to box and its choices.
   link: {
-    chip: { all: "All", provider: "Providers", event: "Events", medication: "Meds", note: "Notes" },
     past: "Past",
     stopped: "Stopped",
     medication: "Medication",
     label: "Link to",
-    types: "Link type",
     placeholder: "Link to a provider, medication, note or event",
     start: "Type to find a provider, medication, note or event",
     preparing: "Preparing search…",

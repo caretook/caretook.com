@@ -178,5 +178,16 @@ export default {
       authorTagText:
         "No hay eventos pasados creados por {{author}} con la etiqueta “{{tag}}” que coincidan con “{{text}}”.",
     },
+    emptyPastTodos: {
+      plain: "Todavía no hay tareas hechas.",
+      author: "No hay tareas hechas creadas por {{author}}.",
+      tag: "No hay tareas hechas con la etiqueta “{{tag}}”.",
+      text: "No hay tareas hechas que coincidan con “{{text}}”.",
+      authorTag: "No hay tareas hechas creadas por {{author}} con la etiqueta “{{tag}}”.",
+      authorText: "No hay tareas hechas creadas por {{author}} que coincidan con “{{text}}”.",
+      tagText: "No hay tareas hechas con la etiqueta “{{tag}}” que coincidan con “{{text}}”.",
+      authorTagText:
+        "No hay tareas hechas creadas por {{author}} con la etiqueta “{{tag}}” que coincidan con “{{text}}”.",
+    },
   },
 } satisfies Translation<typeof planner>;
