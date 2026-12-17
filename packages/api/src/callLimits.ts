@@ -440,6 +440,11 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
     limits: [],
     unlimited: "a client-only page: no server loader or action; its calls are app.invite.*'s",
   },
+  "/accounts/:slug/invites": {
+    kind: "public",
+    limits: [],
+    unlimited: "a client-only page: no server loader or action; its calls are app.invite.*'s",
+  },
   "/api/cron/outbox": { kind: "cron", limits: ["secret.cron"] },
   "/api/cron/calendar": { kind: "cron", limits: ["secret.cron"] },
   "/api/cron/files": { kind: "cron", limits: ["secret.cron"] },

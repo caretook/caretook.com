@@ -36,6 +36,7 @@ const pageData = (a: AppDto, canManage = true) => ({
   app: a,
   redirectUris: ["https://harbor-notes.example.com/callback"],
   admins: [{ id: "5a7d0c00-0000-4000-8000-0000000b0001", name: "Sam Ortiz", email: "sam@example.com" }],
+  invitesUrl: `https://caretook.test/accounts/${a.slug}/invites`,
   canManage,
 });
 
