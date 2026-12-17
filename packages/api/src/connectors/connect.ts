@@ -13,6 +13,7 @@ import {
   isEasyRole,
   isOwnerRole,
   isError,
+  legalAcceptanceService,
   readOnlyByOwner,
   registeredAppService,
   scopesForRole,
@@ -58,6 +59,8 @@ export type OffGroup = {
 
 export type ConnectPage =
   | { state: "invalid" }
+  /** The member owes Caretook's terms: they agree first, then come back with the same request. */
+  | { state: "terms" }
   | {
       state: "consent";
       /** Whom the page was loaded for; its form and its calls name them. */
@@ -255,8 +258,9 @@ export const appSignInUrl = async (search: string, auth: () => Auth = getAuth) =
 
 /**
  * The consent page for a signed-in member; `invalid` for a query the plugin
- * didn't sign, an expired one, or a turned-off app's. A registered app's
- * request goes to the app's continue page instead.
+ * didn't sign, an expired one, or a turned-off app's; `terms` while the
+ * member owes Caretook's terms. A registered app's request goes to the app's
+ * continue page instead, owed or not (that page asks for the app's terms).
  */
 export const loadConnectPage = async (
   authUser: AuthUser,
@@ -268,6 +272,9 @@ export const loadConnectPage = async (
   const route = await appRequestRoute(signed);
   if (isError(route)) return route;
   if (route) return route;
+  const owes = await legalAcceptanceService.owesTerms(authUser.id);
+  if (isError(owes)) return owes;
+  if (owes) return { state: "terms" };
   const client = await connectorGrantService.client(signed.clientId);
   if (isError(client)) return client;
   const host = hostOf(signed.redirectUri);
@@ -313,7 +320,8 @@ const tickedGroups = (form: FormData) => {
  * Connect, or cancel. Connecting records a grant for each ticked group (its
  * scope, the consent version), then the plugin's consent for the union of
  * their OAuth scopes, which answers with the client's redirect and a code.
- * Cancelling answers with access denied and connects nothing. The form's
+ * Cancelling answers with access denied and connects nothing; while the
+ * member owes Caretook's terms, Connect is refused. The form's
  * `forUser` is whom the page was shown to: under anyone else's session
  * Connect is refused before any grant or code, and the page loads again for
  * them with the same request. It only refuses, never grants; a form without
@@ -334,6 +342,11 @@ export const submitConnectPage = async (
     auth().api.oauth2Consent({ body: { ...body, oauth_query: signed.search }, headers });
 
   if (field(form, "intent") === "cancel") return { redirect: (await consent({ accept: false })).url };
+
+  // Nothing is connected before Caretook's terms are agreed to.
+  const owes = await legalAcceptanceService.owesTerms(authUser.id);
+  if (isError(owes)) return owes;
+  if (owes) return { error: "Agree to Caretook's terms first, then connect again from your assistant." };
 
   // A page shown to someone else: they ticked and agreed, not whoever is signed in now.
   const forUser = form.get("forUser");
