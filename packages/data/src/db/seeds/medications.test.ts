@@ -6,7 +6,8 @@ import {
   medicationContentZSchema,
   timelineEntryContentZSchema,
 } from "../schema";
-import { DEV_FAMILY_DOSES, seedRows } from "./medications";
+import { passKey, passRoundId } from "../schema";
+import { DEV_FAMILY_DOSES, DEV_FAMILY_MEDICATIONS, seedRows } from "./medications";
 import { seedPassRows } from "./medicationPasses";
 import { seedRows as providerRows } from "./providers";
 
@@ -110,6 +111,43 @@ describe("medication seeds", () => {
       const passId = "passId" in dose.details ? dose.details.passId : undefined;
       if (passId) expect(passes.get(passId)).toBe(dose.details.scheduledFor);
     }
+  });
+
+  it("log each Med time's doses on a day as one round: one id, one time, one author", () => {
+    const [devFamily] = seedRows(NOON);
+    const rounds = new Map<string, NonNullable<typeof devFamily>["doses"]>();
+    for (const dose of devFamily?.doses ?? []) {
+      const { passId, passLogId } = dose.details as { passId?: string; passLogId?: string };
+      expect(!!passLogId).toBe(!!passId);
+      if (!passId || !passLogId) continue;
+      const day = new Date(dose.occurredAt).toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
+      expect(passLogId).toBe(passRoundId(passKey(passId), day));
+      rounds.set(passLogId, [...(rounds.get(passLogId) ?? []), dose]);
+    }
+    // Eight mornings and seven evenings, today's evening being still ahead.
+    expect(rounds.size).toBe(15);
+    for (const doses of rounds.values()) {
+      expect(doses.length).toBeGreaterThan(1);
+      expect(new Set(doses.map((d) => `${d.occurredAt} ${d.author}`)).size).toBe(1);
+    }
+  });
+
+  it("log as-needed doses on each of the last few days, at least 6 hours apart and under the maximum", () => {
+    const asNeeded = DEV_FAMILY_DOSES.filter((d) => !d.scheduledFor);
+    expect(asNeeded.every((d) => d.medication === "acetaminophen")).toBe(true);
+    const days = asNeeded.map((d) => d.daysAgo);
+    expect([0, 1, 2, 3].every((day) => days.includes(day))).toBe(true);
+    const hours = asNeeded
+      .map((d) => {
+        const [h = 0, m = 0] = d.time.split(":").map(Number);
+        return -24 * d.daysAgo + h + m / 60;
+      })
+      .sort((a, b) => a - b);
+    for (const [i, hour] of hours.entries()) if (i) expect(hour - hours[i - 1]!).toBeGreaterThanOrEqual(6);
+    const saves = DEV_FAMILY_MEDICATIONS.find((m) => m.key === "acetaminophen")?.saves;
+    const schedule = saves?.at(-1)?.patch.schedule as { maxPerDay: number };
+    for (const day of days)
+      expect(days.filter((d) => d === day).length).toBeLessThanOrEqual(schedule.maxPerDay);
   });
 
   it("give every row its own id", () => {

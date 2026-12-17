@@ -24,7 +24,8 @@ import {
 } from "@caretook/data/schema";
 
 // The Passes screen's data: the group's live passes in the day's order, each
-// with the current medications in it and every medication's id, read locally (so it works offline) and
+// with the current medications in it, every medication's id and the current
+// scheduled ones that could join it, read locally (so it works offline) and
 // live (another device's change shows without a reload).
 
 export type PassesRows = { passes: PassRow[]; medications: MedicationRow[] };
@@ -53,6 +54,14 @@ export function usePasses(groupId: string, initial: PassesRows) {
       ...row,
       // Any status: a stopped medication's doses answered the pass's rounds too.
       memberIds: medications.filter((m) => scheduleHasPass(m.schedule, row.pass.id)).map((m) => m.id),
+      // What its edit offers to add: current ones at set times, not in it yet.
+      others: medications.filter(
+        (m) =>
+          !m.deletedAt &&
+          m.status === "current" &&
+          m.schedule.type === "scheduled" &&
+          !scheduleHasPass(m.schedule, row.pass.id),
+      ),
     }));
   }, [passRows, medicationRows]);
 }

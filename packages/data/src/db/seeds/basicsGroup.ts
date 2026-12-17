@@ -32,6 +32,8 @@ import {
   medicationSchema,
   memberContactShareSchema,
   noteDocumentSchema,
+  passKey,
+  passRoundId,
   providerSchema,
   recipientAllergySchema,
   recipientConditionSchema,
@@ -352,12 +354,40 @@ export const BASICS_MEDICATIONS: SeedMedication[] = [
     },
     prescriber: "lindqvist",
   },
+  // So Breakfast and Dinner each hold two.
+  {
+    key: "fishOil",
+    daysAgo: 45,
+    author: OWNER,
+    content: {
+      name: "Fish oil (omega-3)",
+      type: "supplement",
+      strength: "1000 mg",
+      form: "capsule",
+      dose: "1 capsule",
+      directions: "With breakfast and dinner.",
+      schedule: { type: "scheduled", slots: [{ passId: PASS.breakfast }, { passId: PASS.dinner }] },
+    },
+  },
 ];
 
-/** Scheduled doses for the last few days: given, with one skip. */
+/**
+ * Scheduled doses for the last few days: given, with one skip. Each Med time's doses on a day are
+ * one round (`passLogId`): one time, one author. In id order, so a medication added later gets a
+ * run of its own after the others'.
+ */
 const DOSE_DAYS = 3;
-const SCHEDULED_KEYS = ["lisinopril", "calcium", "atorvastatin"];
+const SCHEDULED_RUNS = [["lisinopril", "calcium", "atorvastatin"], ["fishOil"]];
 const SKIPPED = "calcium 2 18:00";
+/** Today's from here on are left to log, so a demo copied this morning has none given ahead of it. */
+const TODAY_UNTIL = "12:00";
+
+/** As-needed doses over the same days, after the scheduled ones in id order. Append only. */
+const AS_NEEDED_DOSES: { daysAgo: number; time: LocalTime; author: Email; note?: string }[] = [
+  { daysAgo: 3, time: "19:15", author: HELPER, note: "Knee sore after the stairs." },
+  { daysAgo: 2, time: "10:40", author: OWNER },
+  { daysAgo: 1, time: "16:10", author: HELPER, note: "Before the walk round the block." },
+];
 
 // ---------------------------------------------------------------------------
 // Timeline: about six months, quieter than All the bells and whistles
@@ -448,7 +478,12 @@ const historyEntries = (): BasicsEntry[] => {
 
 /** A few hand-written moments, then the generated history. Append only. */
 export const BASICS_ENTRIES: BasicsEntry[] = [
-  { hoursAgo: 3, author: HELPER, kind: "note", body: "Fixed the porch light together. Chatty and cheerful." },
+  {
+    at: { daysAgo: 1, time: "17:20" },
+    author: HELPER,
+    kind: "note",
+    body: "Fixed the porch light together. Chatty and cheerful.",
+  },
   {
     at: { daysAgo: 1, time: "09:10" },
     author: OWNER,
@@ -671,53 +706,72 @@ export const seedRows = (now: number) => {
         medicationId: string;
         status: DoseStatus;
         amount?: string;
-        scheduledFor: string;
-        passId: string;
+        scheduledFor?: string;
+        passId?: string;
+        passLogId?: string;
+        note?: string;
       };
     };
     author: Email;
   }[] = [];
-  for (let daysAgo = DOSE_DAYS; daysAgo >= 0; daysAgo--) {
-    for (const key of SCHEDULED_KEYS) {
-      const medication = BASICS_MEDICATIONS[keyIndex(BASICS_MEDICATIONS, key, "medication")];
-      const schedule = medication?.content.schedule;
-      if (!medication || schedule?.type !== "scheduled") continue;
-      for (const slot of "slots" in schedule ? schedule.slots : []) {
-        const pass = "passId" in slot ? slot.passId : undefined;
-        const time = pass ? passTime.get(pass) : undefined;
-        if (!pass || !time) continue;
-        const status: DoseStatus = SKIPPED === `${key} ${daysAgo} ${time}` ? "skipped" : "given";
-        const [h, m] = time.split(":").map(Number);
-        const late = (doses.length * 5) % 20;
-        const occurredAt = whenAt(
-          daysAgo,
-          `${h ?? 0}:${String((m ?? 0) + late).padStart(2, "0")}` as LocalTime,
-          now,
-        );
-        doses.push({
-          row: {
-            id: doseId(doses.length),
-            groupId: BASICS_GROUP_ID,
-            recipientId: BASICS_RECIPIENT_ID,
-            kind: "dose",
-            occurredAt,
-            timeZone: TIME_ZONE,
-            title: null,
-            body: null,
-            details: {
-              medicationId: medicationIdOf(key),
-              status,
-              ...(status === "given" && medication.content.dose ? { amount: medication.content.dose } : {}),
+  const logDose = (
+    key: string,
+    at: { daysAgo: number; time: LocalTime },
+    author: Email,
+    { status, ...rest }: Omit<(typeof doses)[number]["row"]["details"], "medicationId" | "amount">,
+  ) => {
+    const dose = BASICS_MEDICATIONS[keyIndex(BASICS_MEDICATIONS, key, "medication")]?.content.dose;
+    doses.push({
+      row: {
+        id: doseId(doses.length),
+        groupId: BASICS_GROUP_ID,
+        recipientId: BASICS_RECIPIENT_ID,
+        kind: "dose",
+        occurredAt: whenAt(at.daysAgo, at.time, now),
+        timeZone: TIME_ZONE,
+        title: null,
+        body: null,
+        details: {
+          medicationId: medicationIdOf(key),
+          status,
+          ...(status === "given" && dose ? { amount: dose } : {}),
+          ...rest,
+        },
+      },
+      author,
+    });
+  };
+  for (const keys of SCHEDULED_RUNS) {
+    for (let daysAgo = DOSE_DAYS; daysAgo >= 0; daysAgo--) {
+      for (const key of keys) {
+        const schedule =
+          BASICS_MEDICATIONS[keyIndex(BASICS_MEDICATIONS, key, "medication")]?.content.schedule;
+        if (schedule?.type !== "scheduled") continue;
+        for (const slot of "slots" in schedule ? schedule.slots : []) {
+          const pass = "passId" in slot ? slot.passId : undefined;
+          const time = pass ? passTime.get(pass) : undefined;
+          if (!pass || !time || (daysAgo === 0 && time >= TODAY_UNTIL)) continue;
+          const [h = 0, m = 0] = time.split(":").map(Number);
+          // A few minutes after the Med time, the same for its whole round.
+          const late = (daysAgo * 7 + h) % 20;
+          logDose(
+            key,
+            { daysAgo, time: `${h}:${String(m + late).padStart(2, "0")}` as LocalTime },
+            (daysAgo + h) % 2 === 0 ? OWNER : HELPER,
+            {
+              status: SKIPPED === `${key} ${daysAgo} ${time}` ? "skipped" : "given",
               scheduledFor: time,
               passId: pass,
+              passLogId: passRoundId(passKey(pass), addDays(today, -daysAgo)),
             },
-          },
-          author: doses.length % 2 === 0 ? OWNER : HELPER,
-        });
+          );
+        }
       }
     }
   }
-  // Slots still ahead today stay open for someone to log.
+  for (const { daysAgo, time, author, note } of AS_NEEDED_DOSES)
+    logDose("acetaminophen", { daysAgo, time }, author, { status: "given", ...(note && { note }) });
+  // Seeded before breakfast, today's are still ahead.
   const loggedDoses = doses.filter((d) => Date.parse(d.row.occurredAt) <= now);
 
   const appointments = BASICS_APPOINTMENTS.map((a, i) => {

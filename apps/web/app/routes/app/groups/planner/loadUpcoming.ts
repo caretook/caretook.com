@@ -14,7 +14,7 @@ import { groupRecordTagsQuery, tagsQuery } from "~/lib/tags/tags.sync";
 import { recipientQuery } from "~/lib/medications/medications.sync";
 import type { RecipientRow } from "~/lib/medications/medications.sync";
 import { toPreviews } from "~/lib/live-notes/notes.sync";
-import { subtaskProgressQuery, todoTreesQuery } from "~/lib/todos/todos.sync";
+import { subtaskProgressQuery, todosQuery, todoTreesQuery } from "~/lib/todos/todos.sync";
 import { membersQuery, readRows } from "~/lib/timeline/timeline.sync";
 import { historyCutoff } from "~/lib/appointments/upcoming";
 import { plannerEntryFilters, upcomingEntryFilters } from "./upcomingFilters";
@@ -105,7 +105,10 @@ export type UpcomingRows = Awaited<ReturnType<typeof loadUpcoming>>;
  * that starts while you look shows on the next visit. `authors` and `tags`
  * filter as `usePastEvents` does (`plannerEntryFilters`); with the search
  * box's text `q`, only the matching events (`pastTextCondition`). The text
- * and documents are every author's, as the hook reads them.
+ * and documents are every author's, as the hook reads them. With them, the
+ * done todos the tab lists (`doneListed`; the hook builds and places the
+ * trees), their tags, the recipient (whose zone their dues are in) and
+ * parents' progress.
  */
 export const loadPast = async (
   db: SyncDb,
@@ -123,9 +126,20 @@ export const loadPast = async (
       tagRows.map((t) => t.id),
     );
   const anyAuthor = filtersBy([]);
-  const [textRows, [memberRows, documentRows, targetRows, entryTagRows]] = await Promise.all([
+  const [
+    textRows,
+    [memberRows, documentRows, targetRows, entryTagRows],
+    doneRows,
+    todoTagRows,
+    recipientRows,
+    progressRows,
+  ] = await Promise.all([
     readRows<PastTextRow>(db, pastTextQuery(groupId, anyAuthor, cutoff)),
     shared(db, groupId, pastDocumentsQuery(groupId, anyAuthor, cutoff)),
+    readRows<TodoRow>(db, todosQuery(groupId, { done: true, doneListed: true })),
+    readRows<GroupTagRow>(db, groupRecordTagsQuery(groupId, "todo")),
+    readRows<RecipientRow>(db, recipientQuery(groupId)),
+    readRows<SubtaskProgressRow>(db, subtaskProgressQuery(groupId)),
   ]);
   const match = pastTextCondition(textRows, toPreviews(documentRows), q);
   const queries = pastQueries(groupId, { ...filtersBy(authors), match }, PAGE_SIZE, cutoff);
@@ -143,7 +157,10 @@ export const loadPast = async (
     targetRows,
     tagRows,
     entryTagRows,
-    todoTagRows: [] as GroupTagRow[],
+    todoTagRows,
+    doneRows,
+    recipientRows,
+    progressRows,
   };
 };
 

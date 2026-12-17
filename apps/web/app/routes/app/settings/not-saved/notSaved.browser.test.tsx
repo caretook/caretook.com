@@ -447,10 +447,11 @@ describe("a write's records (B-294)", () => {
   });
 });
 
+// At a wide screen's width, where the indicator shows its words (a phone's: layout/syncWarning).
 describe("the header's sync indicator", () => {
   const timeline = `/app/groups/${TEST_GROUP.id}/timeline`;
   const openFrame = (connected: boolean) =>
-    renderWithDevice({ route: [PROBE, ...ROUTES], url: timeline, frame: true, connected });
+    renderWithDevice({ route: [PROBE, ...ROUTES], url: timeline, frame: true, connected, width: 1024 });
   const status = () => document.querySelector('header [data-region="status"]');
 
   test("shows nothing new when all is well", async () => {
@@ -504,7 +505,7 @@ describe("the header's sync indicator", () => {
       );
     await device.settle();
     await expect.poll(() => status()?.textContent?.trim()).toBe("Offline · 3 waiting");
-    // Both at once still fit the phone's header.
+    // Both at once still fit the header.
     await record(device.db, { at: "2027-06-09T09:00:00.000Z" });
     await device.settle();
     await expect.element(page.getByRole("link", { name: "1 not saved" })).toBeVisible();

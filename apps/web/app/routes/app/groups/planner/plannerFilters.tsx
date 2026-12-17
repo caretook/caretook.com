@@ -1,7 +1,7 @@
 import type { SearchFilterBarProps } from "~/components/ui";
 import type { AvailableChoices } from "~/components/ui/filterModel";
 import type { ListFilterSheet } from "~/components/ui/SheetFilterBar";
-import type { UpcomingFilters } from "./upcomingFilters";
+import type { UpcomingFilters, UpcomingShow } from "./upcomingFilters";
 import type { TagsTabKind } from "./tags/tagsTabFilters";
 import type { StackPerson } from "~/components/ui";
 import type { Words } from "@caretook/data/i18n";
@@ -11,11 +11,13 @@ import { filterName } from "@caretook/data/labels/filters";
 import { TAG_PARAM } from "@caretook/data/schema";
 import { tagOptionMark } from "~/components/tags";
 import { activeWords } from "~/lib/i18n/useWords";
-import { NO_FILTERS } from "~/components/ui/filterModel";
 import { AUTHOR_PARAM, setQuery } from "~/lib/timeline/timelineFilters";
 import {
   pastBySpec,
   pastTagChip,
+  SHOW_PARAM,
+  showSheetSection,
+  UPCOMING_SHOW_SPECS,
   upcomingSheetSections,
   upcomingSheetSpecs,
   upcomingSheetState,
@@ -26,7 +28,7 @@ import { setTagsTabQuery, TAGS_KIND_SPEC, tagsKindSheetSection, tagsKindState } 
 // tabs; it acts on the open tab only): the search box (`?q=`, which the tab
 // links never carry), and each tab's own filter sheet. Upcoming: Show,
 // Assigned to (`?who=`), Tag (when the group has tags) and Subtasks
-// (`?subtasks=own`) and By (any of the authors). Past: By, and the tags carried from
+// (`?subtasks=own`) and By (any of the authors). Past: Show and By, and the tags carried from
 // Upcoming as one chip. Tags: Show (the kind of record). Todos: its own (`todos/TodoFilters`).
 
 type Named = { id: string; name: string; color?: string | null };
@@ -120,14 +122,16 @@ export const upcomingFilterBar = (
 };
 
 /**
- * Past's bar: the filter sheet with one any-of section of people, By
+ * Past's bar: the filter sheet with Upcoming's Show (`show`: pick one, Events
+ * or Todos) and one any-of section of people, By
  * (`?author=`: the members, and an author who has left while chosen), its
- * result line `count` (every past event matching). `available` (called while
+ * result line `count` (every past event and done todo matching). `available` (called while
  * the sheet is open) names the people with an event to show. The tags carried from
- * Upcoming are one extra chip. Its box (`setQuery`) keeps every `?author=` and `?tag=`.
+ * Upcoming are one extra chip. Its box (`setQuery`) keeps every `?author=`, `?tag=` and the Show.
  */
 export const pastFilterBar = (
   text: BarText,
+  show: UpcomingShow,
   members: readonly PlannerAuthor[],
   authors: readonly PlannerAuthor[],
   tags: readonly Named[],
@@ -143,11 +147,12 @@ export const pastFilterBar = (
     {
       title: words.of(planner)("filters.past"),
       available,
-      sections: [by.section],
-      specs: [by.spec],
-      state: authors.length ? { chosen: by.chosen } : NO_FILTERS,
+      sections: [showSheetSection(words), by.section],
+      specs: [...UPCOMING_SHOW_SPECS, by.spec],
+      state: { chosen: { ...(show === "all" ? {} : { [SHOW_PARAM]: [show] }), ...by.chosen } },
       count,
-      noun: "events",
+      // An author hides the todos (as Events does): then it counts events.
+      noun: show === "event" || authors.length ? "events" : "items",
       extra: pastTagChip(tags, words),
     },
     words,

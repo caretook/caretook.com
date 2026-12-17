@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { todoContentZSchema } from "../schema";
 import { nextOccurrence } from "../../domain/appointments/todoRepeat";
+import { appointmentIdIn } from "./appointments";
+import { DEV_GROUP_ID } from "./careGroups";
 import { seedRows } from "./todos";
 import { canHaveSubtask, rollupOf } from "../../domain/todos/todoTree";
 import { todoState } from "../../domain/todos/todoRules";
@@ -29,6 +31,29 @@ describe("todo seeds", () => {
     const states = new Set(rows.map((r) => todoState(r, NOW, ZONE)));
     expect([...states].sort()).toEqual(["done", "overdue", "today", "undated", "upcoming"]);
     expect(new Set(rows.map((r) => r.id)).size).toBe(rows.length);
+  });
+
+  it("leave some due today and tomorrow for someone to take", () => {
+    const free = seedRows(NOW).filter((r) => !r.doneAt && !r.assignee && !r.assigneeName);
+    for (const day of ["2026-11-17", "2026-11-18"])
+      expect(free.filter((r) => r.dueOn === day && !r.parentId).length).toBeGreaterThan(1);
+  });
+
+  it("give Dr. Patel's visit a full tree: steps done, assigned and free", () => {
+    const rows = seedRows(NOW);
+    const visit = appointmentIdIn(DEV_GROUP_ID, "patel");
+    const childrenOf = (id: string) => rows.filter((r) => r.parentId === id);
+    const root = rows.find((r) => r.linkedEventId === visit && childrenOf(r.id).length > 0)!;
+    const steps = childrenOf(root.id);
+    const deepest = steps.flatMap((s) => childrenOf(s.id));
+    expect(deepest.length).toBeGreaterThan(0);
+    const all = [...steps, ...deepest];
+    expect(all.some((s) => s.doneAt)).toBe(true);
+    expect(all.some((s) => !s.doneAt && s.assignee)).toBe(true);
+    expect(all.some((s) => !s.doneAt && !s.assignee)).toBe(true);
+    // A step is never due after its parent.
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    for (const step of all) expect(step.dueOn! <= byId.get(step.parentId!)!.dueOn!).toBe(true);
   });
 
   it("chain repeating todos to a seeded first one, the next of a done one being seeded too", () => {

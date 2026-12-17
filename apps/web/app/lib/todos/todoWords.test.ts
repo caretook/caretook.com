@@ -4,7 +4,7 @@ import { ENGLISH, wordsOf } from "@caretook/data/i18n";
 import { serverText } from "@caretook/data/i18n/server";
 import { describe, expect, it } from "vitest";
 import { todoPickerOptions } from "./entryTodoPicker";
-import { linkOptions, linkTypeChips } from "./linkOptions";
+import { linkOptions } from "./linkOptions";
 import { emptyTodosText } from "./todoList";
 import { todoStripText } from "./todoStrip";
 
@@ -41,14 +41,7 @@ describe("the todo list's and the box's words, in English and Spanish", () => {
     expect(emptyTodosText("unassigned", "", null, SPANISH)).toBe("No hay tareas que necesiten a alguien.");
   });
 
-  it("labels the view, the types, the choices and when a todo is due", () => {
-    expect(linkTypeChips(SPANISH).map((c) => c.label)).toEqual([
-      "Todos",
-      "Profesionales",
-      "Eventos",
-      "Medicamentos",
-      "Notas",
-    ]);
+  it("labels the view, the choices and when a todo is due", () => {
     const candidates: LinkCandidate[] = [
       { type: "medication", id: "m", medication: { name: "Lisinopril", strength: null, status: "stopped" } },
       { type: "note", id: "n", note: { kind: "note", title: null, occurredAt: NOW.toISOString(), text: "" } },
