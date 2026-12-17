@@ -588,8 +588,17 @@ export const isAdmin = async (appId: string, userId: string, tx?: Tx) => {
   return isError(rows) ? rows : rows.length > 0;
 };
 
-/** Record that `userId` accepted the app's current terms (append-only). A turned-off app refuses. */
-export const acceptTerms = async (userId: string, appId: string, tx?: Tx) =>
+/**
+ * Record that `userId` accepted the app's current terms (append-only). A
+ * turned-off app refuses. `atSignUp`: the account is being made through the
+ * app's invite, so it owes Caretook's terms (only that sign-up sets it).
+ */
+export const acceptTerms = async (
+  userId: string,
+  appId: string,
+  tx?: Tx,
+  { atSignUp = false }: { atSignUp?: boolean } = {},
+) =>
   withTransaction(
     async (tx) => {
       const row = await readOne(tx, eq(app.id, appId));
@@ -597,7 +606,11 @@ export const acceptTerms = async (userId: string, appId: string, tx?: Tx) =>
       if (!row) return notFound();
       if (row.disabledAt !== null) return newError({ code: "registeredAppService:disabled" });
       const rows = await dbMayFail(
-        () => tx.insert(acceptance).values({ userId, appId, termsVersion: row.termsVersion }).returning(),
+        () =>
+          tx
+            .insert(acceptance)
+            .values({ userId, appId, termsVersion: row.termsVersion, atSignUp })
+            .returning(),
         QUERY,
       );
       if (isError(rows)) return rows;
