@@ -9,4 +9,7 @@ export const APPS_PERMISSIONS = {
   registeredAppSchema: SYSTEM_ONLY_SCHEMA,
   registeredAppAdminSchema: SYSTEM_ONLY_SCHEMA,
   registeredAppAcceptanceSchema: SYSTEM_ONLY_SCHEMA,
+  // App invites and each app's daily count of them: appInviteService only.
+  appInviteSchema: SYSTEM_ONLY_SCHEMA,
+  appInviteDaySchema: SYSTEM_ONLY_SCHEMA,
 } as const satisfies PartialPermissions;
