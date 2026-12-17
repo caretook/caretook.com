@@ -291,7 +291,7 @@ export const contentEs = {
           label: "Asistentes de IA",
           heading: "Conecta tu propio Claude o ChatGPT",
           paragraphs: [
-            "Si un propietario del grupo lo activa, Claude o ChatGPT pueden ayudarte a ponerte al día antes de una cita. El proveedor de IA recibe los datos que lee y aplica sus propias condiciones. Caretook no usa IA con tu información.",
+            "Si un propietario del grupo lo activa, Claude o ChatGPT pueden ayudarte a ponerte al día antes de una cita. El proveedor de IA recibe los datos que lee y aplica sus propias condiciones. Caretook en sí no usa IA con los registros de tu grupo de cuidado.",
           ],
           image: {
             name: "assistants",
