@@ -171,7 +171,7 @@ export const careRecipientDetailsUpdateZSchema = z.strictObject({
   // Remove with B-2553, which drops the column.
   address: z
     .string()
-    .optional()
+    .nullish()
     .transform(() => undefined),
 });
 export type CareRecipientDetailsUpdateInput = z.input<typeof careRecipientDetailsUpdateZSchema>;

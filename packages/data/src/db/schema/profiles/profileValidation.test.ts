@@ -75,7 +75,7 @@ describe("recipient details", () => {
   });
 
   it("still accepts the retired address from an older tab, and drops it (B-2587)", () => {
-    for (const address of ["1 Main St", ""]) {
+    for (const address of ["1 Main St", "", null]) {
       const parsed = careRecipientDetailsUpdateZSchema.parse({ email: "a@example.com", address });
       expect(parsed.email).toBe("a@example.com");
       expect(parsed.address).toBeUndefined();
