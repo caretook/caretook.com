@@ -7,6 +7,7 @@ import type { ActionResult } from "~/lib/core/api";
 import { Outlet } from "react-router";
 import type { RecipientDetailsRow } from "~/lib/profiles/recipientDetails";
 import type { MemberDetailRow } from "~/lib/care-groups/members.sync";
+import type { HomeAddressRow } from "~/lib/profiles/homeAddress.sync";
 
 import { useMemo } from "react";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -19,6 +20,7 @@ import { sessionContext } from "~/lib/auth/session";
 import { useLiveQuery } from "~/lib/sync";
 import { loadMemberDetailRows, memberDetailsQuery } from "~/lib/care-groups/members.sync";
 import { loadRecipientProfileRows, useRecipientProfile } from "~/lib/profiles/profile.sync";
+import { loadHomeAddressRows } from "~/lib/profiles/homeAddress.sync";
 import { loadRecipientDetailsRows, useRecipientDetails } from "~/lib/profiles/recipientDetails.sync";
 import { loadRecentReadingRows, useVitalAverages } from "~/lib/profiles/vitalAverages.sync";
 import { loadConditions, setNoKnownConditions, useConditions } from "~/lib/profiles/conditions.sync";
@@ -40,7 +42,7 @@ import { canEditRecipient, canManageEmergencyContacts, canReadRecipient } from "
 // `Section`). Read from the device's copy (live, so it works offline and
 // follows other members' edits). Writers edit it in sheets over the page
 // (`profile/basics`, `profile/location`, `profile/contact`, `profile/insurance`), online only.
-// Writers also see the recipient's Contact and Insurance and the
+// Writers also see the street and ZIP in Location, the recipient's Contact and Insurance and the
 // emergency list (owners and admins edit it in `profile/emergency`).
 // Allergies and conditions are written on the device, so they work offline.
 
@@ -64,6 +66,9 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
   const detailsRows = canReadRecipient(group.role, "details")
     ? await loadRecipientDetailsRows(db, params.groupId)
     : NO_DETAILS;
+  const addressRows = canReadRecipient(group.role, "details")
+    ? await loadHomeAddressRows(db, params.groupId)
+    : NO_ADDRESS;
   // Members' emergency places and shared phones, for the emergency list.
   const memberRows = canReadRecipient(group.role, "details")
     ? await loadMemberDetailRows(db, params.groupId)
@@ -73,6 +78,7 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
     readingRows,
     units,
     detailsRows,
+    addressRows,
     memberRows,
     allergies,
     conditionRows,
@@ -97,6 +103,7 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
 
 /** A viewer's details rows: none (a module constant, so the live query's `initial` keeps its identity). */
 const NO_DETAILS: RecipientDetailsRow[] = [];
+const NO_ADDRESS: HomeAddressRow[] = [];
 const NO_MEMBERS: MemberDetailRow[] = [];
 
 /**
@@ -150,7 +157,7 @@ export default function Profile({ loaderData, params }: Route.ComponentProps) {
             <ProfileHeader profile={profile} />
           </Section>
           <BasicsSection profile={profile} />
-          <LocationSection />
+          <LocationSection addressRows={loaderData.addressRows} />
           <AllergiesSection groupId={group.id} state={allergies} canWrite={group.canWrite} />
           <ConditionsSection groupId={group.id} state={conditions.state} canWrite={group.canWrite} />
           <DocumentsSection
