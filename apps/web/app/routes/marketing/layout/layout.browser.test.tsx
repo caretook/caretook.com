@@ -347,20 +347,41 @@ describe("the demo build's frame", () => {
     [...landmark.element().querySelectorAll("a")].map((a) => a.getAttribute("href"));
 
   test.each([
-    ["/", 360, ["/privacy", "/terms"]],
+    ["/", 320, ["/privacy", "/terms"]],
     ["/es", 1280, ["/es/privacy", "/es/terms"]],
   ])(
-    "%s has only the logo, the start form, Privacy, Terms and caretook.com, at %i",
+    "%s has only the logo, the start form, Privacy, Terms and caretook.com (in the header too), at %i",
     async (path, width, legal) => {
       vi.stubEnv("DEMO_BUILD", "true");
       const { screen } = await openMarketing(path, { width });
       await expect.element(screen.getByRole("main").getByRole("textbox")).toBeVisible();
-      expect(links(screen.getByRole("banner"))).toEqual([path]);
+      expect(links(screen.getByRole("banner"))).toEqual([path, MARKETING_LINKS.mainSite]);
+      const realSite = screen.getByRole("banner").getByRole("link", { name: "caretook.com" }).element();
+      expect(realSite.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+      await expect
+        .element(screen.getByRole("banner").getByRole("link", { name: `${BRAND.name} Demo` }))
+        .toBeVisible();
       expect(document.querySelector("header button")).toBeNull();
       expect(links(screen.getByRole("contentinfo"))).toEqual([...legal, MARKETING_LINKS.mainSite]);
       expect(scrollsSideways()).toBe(false);
     },
   );
+
+  test("at 200% text on a phone, the header's link to caretook.com stays on screen", async () => {
+    vi.stubEnv("DEMO_BUILD", "true");
+    const root = document.documentElement;
+    root.style.fontSize = "200%";
+    try {
+      const { screen } = await openMarketing("/", { width: 320 });
+      const link = screen.getByRole("banner").getByRole("link", { name: "caretook.com" });
+      await expect.element(link).toBeVisible();
+      const { left, right } = link.element().getBoundingClientRect();
+      expect(left).toBeGreaterThanOrEqual(0);
+      expect(right).toBeLessThanOrEqual(320);
+    } finally {
+      root.style.fontSize = "";
+    }
+  });
 
   test("the frame's field corner stays off tick boxes: one is a square, not a circle", async () => {
     vi.stubEnv("DEMO_BUILD", "true");

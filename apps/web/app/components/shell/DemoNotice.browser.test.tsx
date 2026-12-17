@@ -8,9 +8,10 @@ import { DemoNotice } from "./index";
 // none of it may be real; no other build shows it.
 
 describe("DemoNotice", () => {
-  test("on the demo build: its words, with no control to dismiss it", async () => {
+  test("on the demo build: its words in the warning look, announced politely, with no control to dismiss it", async () => {
     const { screen } = await renderInRouter(<DemoNotice appEnv="demo" />);
     await expect.element(screen.getByRole("status")).toHaveTextContent(frame.text.demo.notice);
+    expect(screen.getByRole("status").element().matches("[data-demo-notice].alert-warning")).toBe(true);
     expect(document.querySelector("[data-demo-notice] button, [data-demo-notice] a")).toBeNull();
   });
 

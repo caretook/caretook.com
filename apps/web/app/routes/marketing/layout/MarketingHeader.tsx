@@ -16,33 +16,41 @@ const HEADER_PAGES = MARKETING_PAGES.filter((p) => "header" in p && p.header);
 const FADE =
   "motion-safe:transition-opacity motion-safe:duration-(--motion) motion-safe:ease-(--motion-ease)";
 
+/** A header link that marks no current page. */
+const PLAIN_LINK = "rounded-2xl px-3 py-2 font-medium hover:bg-base-200 max-[900px]:px-2";
+
 const HEADER = `sticky top-0 z-30 ${HEADER_SURFACE}`;
 
-/** The wordmark, linking home. */
+/** The wordmark, linking home; on the demo build named by the logo's own text, which says it's the demo. */
 function HomeLink() {
   const language = useSiteLanguage();
   return (
     <Link
       to={pagePath("home", language)}
       className="mr-auto rounded-field"
-      aria-label={FRAME_WORDS[language].header.homeLabel}
+      aria-label={import.meta.env.DEMO_BUILD ? undefined : FRAME_WORDS[language].header.homeLabel}
     >
       <FullLogo />
     </Link>
   );
 }
 
-/** The site's header; on the demo build only the wordmark (no pages, Sign in or menu). */
+/** The site's header; on the demo build only the wordmark and a link to caretook.com (no pages, Sign in or menu). */
 export function MarketingHeader({ waitlist = true }: { waitlist?: boolean }) {
   // `DEMO_BUILD` is a literal at build: each build holds only its own header.
   return import.meta.env.DEMO_BUILD ? <DemoHeader /> : <SiteHeader waitlist={waitlist} />;
 }
 
 function DemoHeader() {
+  const { mainSite } = FRAME_WORDS[useSiteLanguage()].footer;
   return (
     <header className={HEADER}>
-      <div className={`${CONTAINER} flex h-16 items-center`}>
+      <div className={`${CONTAINER} flex min-h-16 flex-wrap items-center gap-x-2 py-1`}>
         <HomeLink />
+        {/* At large text on a phone it wraps below the wordmark, still at the right. */}
+        <a href={MARKETING_LINKS.mainSite} className={`ml-auto ${PLAIN_LINK}`}>
+          {mainSite}
+        </a>
       </div>
     </header>
   );
@@ -103,18 +111,12 @@ function SiteHeader({ waitlist }: { waitlist: boolean }) {
               {pages[page.id]}
             </NavLink>
           ))}
-          <Link
-            to={MARKETING_LINKS.signIn}
-            className="rounded-2xl px-3 py-2 font-medium hover:bg-base-200 max-[900px]:px-2"
-          >
+          <Link to={MARKETING_LINKS.signIn} className={PLAIN_LINK}>
             {words.signIn}
           </Link>
         </nav>
         {waitlist && (
-          <a
-            href={MARKETING_LINKS.demo}
-            className="hidden rounded-2xl px-3 py-2 font-medium hover:bg-base-200 max-[900px]:px-2 md:block"
-          >
+          <a href={MARKETING_LINKS.demo} className={`hidden ${PLAIN_LINK} md:block`}>
             {words.demo}
           </a>
         )}
