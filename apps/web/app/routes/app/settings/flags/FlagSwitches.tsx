@@ -7,27 +7,13 @@ import { Badge, Button, CheckField, EmptyState } from "~/components/ui";
 import {
   clearFlagOverrides,
   FLAGS,
+  flagOn,
   readOverrides,
   setFlagOverride,
-  subscribeFlags,
+  subscribeStore,
   useFlag,
 } from "~/lib/app-shell/flags";
 import { useText } from "~/lib/i18n/useText";
-
-/** Outside production (the only place these switches show) a flag is on unless this device overrides it. */
-const DEFAULT_ON = true;
-
-/** Override changes on this page and in other tabs, as `useFlag` follows them. */
-function subscribeOverrides(listener: () => void) {
-  const unsubscribe = subscribeFlags(listener);
-  window.addEventListener("storage", listener);
-  return () => {
-    unsubscribe();
-    window.removeEventListener("storage", listener);
-  };
-}
-
-const anyStored = () => Object.keys(readOverrides()).length > 0;
 
 function FlagSwitch<R extends Record<string, FlagSpec>>({
   name,
@@ -38,7 +24,9 @@ function FlagSwitch<R extends Record<string, FlagSpec>>({
 }) {
   const t = useText(settings);
   const on = useFlag<R>(name, registry);
-  const changed = on !== DEFAULT_ON;
+  // The default is the resolver's answer with no override on this device.
+  const defaultOn = flagOn(registry, name, import.meta.env.APP_ENV, {});
+  const changed = on !== defaultOn;
   return (
     <CheckField
       label={name}
@@ -56,7 +44,7 @@ function FlagSwitch<R extends Record<string, FlagSpec>>({
       checked={on}
       onChange={(event) => {
         const checked = event.currentTarget.checked;
-        setFlagOverride<R>(name, checked === DEFAULT_ON ? undefined : checked);
+        setFlagOverride<R>(name, checked === defaultOn ? undefined : checked);
       }}
     />
   );
@@ -70,7 +58,12 @@ export function FlagSwitches<R extends Record<string, FlagSpec> = typeof FLAGS>(
 }) {
   const t = useText(settings);
   const names = (Object.keys(registry) as (keyof R & string)[]).sort();
-  const anyOverride = useSyncExternalStore(subscribeOverrides, anyStored, () => false);
+  // Only overrides of this registry's flags count: a stale key marks no switch, so it shows no Reset.
+  const anyOverride = useSyncExternalStore(
+    subscribeStore,
+    () => Object.keys(readOverrides()).some((name) => Object.hasOwn(registry, name)),
+    () => false,
+  );
   return (
     <SettingsCard>
       {names.length === 0 ? (
