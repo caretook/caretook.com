@@ -113,6 +113,7 @@ describe("the install page", () => {
     stopWatching();
     resetInstall();
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
     Reflect.deleteProperty(navigator, "userAgent");
   });
 
@@ -138,10 +139,16 @@ describe("the install page", () => {
     },
   );
 
-  test("in iOS Chrome, no install steps and Next reaches the Timeline", async () => {
-    phone(IOS_CHROME);
+  test.each([
+    ["in iOS Chrome", IOS_CHROME, ""],
+    ["on the demo", IPHONE, "demo"],
+  ])("%s, the text but no install steps, and Next reaches the Timeline", async (_, userAgent, appEnv) => {
+    vi.stubEnv("APP_ENV", appEnv);
+    phone(userAgent);
     const device = await open(WELCOME, "caretaker");
-    await expect.poll(onWelcome).not.toBeNull();
+    await expect
+      .poll(() => document.querySelector("[data-welcome-text]")?.textContent)
+      .toBe(timelineWelcome({ role: "caretaker", setsUp: false }));
     expect(way()).toBeUndefined();
     await next();
     await expect.poll(device.location).toBe(TIMELINE);
