@@ -1,5 +1,5 @@
 import type { TagRow, TaggedRecordIdRow } from "~/lib/tags/tags.sync";
-import type { LinkCandidate, LinkPick, LinkType } from "~/lib/todos/linkOptions";
+import type { LinkCandidate, LinkPick } from "~/lib/todos/linkOptions";
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useGroup } from "~/lib/app-shell/group";
@@ -21,8 +21,8 @@ import { searchLinkables, suggestLinkables } from "~/lib/todos/linkSearch.sync";
 export const LINK_SEARCH_DEBOUNCE_MS = 200;
 
 const serverStatus = () => "preparing" as const;
-type Found = { query: string; candidates: LinkCandidate[]; wordType: LinkType | null };
-const NONE: Found = { query: "", candidates: [], wordType: null };
+type Found = { query: string; candidates: LinkCandidate[] };
+const NONE: Found = { query: "", candidates: [] };
 const NO_TAGS: TagRow[] = [];
 const NO_LINKS: TaggedRecordIdRow[] = [];
 
@@ -31,21 +31,16 @@ const NO_LINKS: TaggedRecordIdRow[] = [];
  * after the last keystroke, again whenever the index takes in a change or
  * becomes ready, or a tag the text names is renamed, or something is tagged
  * or untagged with one (B-989: tags aren't in the index; as `useSearchPage`),
- * only the `type` chosen (null: all), and with what's `linked` left out.
+ * every type (a type word typed narrows it), and with what's `linked` left out.
  * With nothing to search (no text, or a type word alone), the suggestions
  * instead (B-947: `cameFrom`, the next events, this user's recently viewed),
  * which need no index. The previous options stay up until the next arrive,
- * so typing never flickers the list. `wordType` is the type word the shown
- * options were narrowed by, and `forText` the text they're for.
+ * so typing never flickers the list.
  */
 export function useLinkSearch(
   groupId: string,
   text: string,
-  {
-    linked,
-    type = null,
-    cameFrom = null,
-  }: { linked: readonly string[]; type?: LinkType | null; cameFrom?: LinkPick | null },
+  { linked, cameFrom = null }: { linked: readonly string[]; cameFrom?: LinkPick | null },
 ) {
   const words = useWords();
   const { userId } = useGroup();
@@ -80,16 +75,16 @@ export function useLinkSearch(
     const exclude = JSON.parse(linkedKey) as string[];
     const word = linkTypeWord(query);
     const run = word.rest.trim()
-      ? searchLinkables(db, groupId, query, { exclude, type })
+      ? searchLinkables(db, groupId, query, { exclude })
       : suggestLinkables(db, groupId, {
           cameFrom: cameFromKey ? (JSON.parse(cameFromKey) as LinkPick) : null,
           recent: recentlyViewed(userId),
           linked: exclude,
-          type: word.type ?? type,
-        }).then((candidates) => ({ candidates, wordType: word.type }));
+          type: word.type,
+        }).then((candidates) => ({ candidates }));
     run
       .then((result) => {
-        if (current) setFound({ query, ...result });
+        if (current) setFound({ query, candidates: result.candidates });
       })
       .catch((e: unknown) => {
         // The index's tables are being created: nothing to show yet.
@@ -98,11 +93,11 @@ export function useLinkSearch(
     return () => {
       current = false;
     };
-  }, [groupId, userId, query, type, linkedKey, cameFromKey, tagKey, linkKey, changes, status]);
+  }, [groupId, userId, query, linkedKey, cameFromKey, tagKey, linkKey, changes, status]);
 
   const options = useMemo(
     () => linkOptions(found.candidates, new Date(), { linked: JSON.parse(linkedKey) as string[] }, words),
     [found, linkedKey, words],
   );
-  return { options, status, wordType: found.wordType, forText: found.query };
+  return { options, status };
 }

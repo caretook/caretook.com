@@ -48,18 +48,10 @@ export default {
       more_other: "+{{count}} más",
     },
     link: {
-      chip: {
-        all: "Todos",
-        provider: "Profesionales",
-        event: "Eventos",
-        medication: "Medicamentos",
-        note: "Notas",
-      },
       past: "Anterior",
       stopped: "Suspendido",
       medication: "Medicamento",
       label: "Vincular con",
-      types: "Tipo de vínculo",
       placeholder: "Vincula un profesional de salud, medicamento, nota o evento",
       start: "Escribe para buscar un profesional de salud, medicamento, nota o evento",
       preparing: "Preparando la búsqueda…",
