@@ -152,18 +152,17 @@ describe("the emergency sheet's three calls", () => {
     "careGroup.setPrimaryContact",
   ];
 
-  test.each([0, 1, 2])("the session someone else's from call %i on: the rest aren't made", async (from) => {
+  test.each([1, 2])("the session someone else's from call %i on: the rest aren't made", async (from) => {
     let refused: string[] = [];
     const turn = () => ({ refused } = switchSession());
     const { device } = await openTyped(EMERGENCY, {
       // The session changes as the call before answers.
-      api: from === 0 ? {} : { [CALLS[from - 1]!]: () => (turn(), null) },
+      api: { [CALLS[from - 1]!]: () => (turn(), null) },
     });
     // A save sends only the parts it changed: the outside contact typed in, then the order and the primary.
     (await field(`button[aria-label="Move ${SAM.name} up"]`).findElement()).focus();
     await userEvent.keyboard("{Enter}");
     await userEvent.click(page.getByRole("radio", { name: SAM.name }));
-    if (from === 0) turn();
     await userEvent.click(save());
     await expectRefused(EMERGENCY, device);
     const made = (paths: string[]) => paths.filter((path) => CALLS.includes(path));

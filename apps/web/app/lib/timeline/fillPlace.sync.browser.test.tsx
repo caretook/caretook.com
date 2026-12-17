@@ -1,6 +1,6 @@
 import { ENTRY_PLACE_FILL_METADATA } from "@caretook/data/domain";
 import { expect, test } from "vitest";
-import { renderWithDevice } from "../../../test/device";
+import { openDevice } from "../../../test/device";
 import { fx, hoursAgo } from "../../../test/fixtures";
 import { fillPlace, forbidden, readRows } from "./timeline.sync";
 
@@ -15,8 +15,7 @@ const theirs = fx.event({ occurredAt: hoursAgo(-48), createdBy: another.id });
 const typed = fx.event({ occurredAt: hoursAgo(-48), place: "Room 4B, Riverside Clinic" });
 
 const open = async (role?: "easy_helper") => {
-  const { db } = await renderWithDevice({
-    element: <p>Device</p>,
+  const { db } = await openDevice({
     role,
     fixtures: [another, empty, theirs, typed],
   });

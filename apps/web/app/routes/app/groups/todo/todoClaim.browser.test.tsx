@@ -65,7 +65,8 @@ const queued = async (device: Device) =>
     .map((op) => `${op.op} ${op.metadata ?? ""}`.trim());
 const TAKE = `PATCH ${TODO_CLAIM_METADATA}`;
 const GIVE = `PATCH ${TODO_RELEASE_METADATA}`;
-const ROLES: GroupRole[] = ["viewer", "easy_viewer", "easy_helper", "caretaker"];
+// Every role's own write is todoClaims.sync's: here one who may tick any todo, and one who may not.
+const ROLES: GroupRole[] = ["viewer", "caretaker"];
 
 describe("taking it and giving it back", () => {
   test.each(ROLES)(
@@ -118,14 +119,14 @@ describe("what has no control", () => {
     ["another member's claim", judys],
     ["one a writer gave me", { assigneeId: TEST_USER.id, claimed: 0 }],
   ];
-  describe.each<GroupRole>(["viewer", "caretaker"])("%s", (role) => {
-    test.each(CASES)("%s", async (_, v) => {
-      await open(v, role);
-      const region = await found(REGION);
-      expect(region.querySelector("button")).toBeNull();
-      expect(region.textContent?.length).toBeGreaterThan(0);
-    });
-  });
+  const hasNone = async (v: Values, role: GroupRole) => {
+    await open(v, role);
+    const region = await found(REGION);
+    expect(region.querySelector("button")).toBeNull();
+    expect(region.textContent?.length).toBeGreaterThan(0);
+  };
+  test.each(CASES)("%s", (_, v) => hasNone(v, "viewer"));
+  test("a writer, on another member's claim", () => hasNone(judys, "caretaker"));
 });
 
 describe("focus", () => {

@@ -2,7 +2,7 @@ import type { DoseChoiceRow } from "../medications/medicationTimeline.sync";
 import type { ReadingRow } from "./timeline.sync";
 
 import { describe, expect, test } from "vitest";
-import { renderWithDevice } from "../../../test/device";
+import { openDevice } from "../../../test/device";
 import { at, fx, TEST_GROUP } from "../../../test/fixtures";
 import { doseChoicesQuery } from "../medications/medicationTimeline.sync";
 import { readingsQuery, toLatestVitals } from "./timeline.sync";
@@ -30,8 +30,8 @@ const DOSES_PER_MEDICATION = `SELECT m.id, m.name, m.strength, m.dose,
   WHERE m.group_id = ? AND m.deleted_at IS NULL AND m.status = 'current' AND m.name IS NOT NULL
   ORDER BY last_given IS NULL, last_given DESC, m.name COLLATE NOCASE, m.id`;
 
-const open = (fixtures: Parameters<typeof renderWithDevice>[0]["fixtures"]) =>
-  renderWithDevice({ element: <p>Device</p>, fixtures });
+const open = (fixtures: NonNullable<Parameters<typeof openDevice>[0]>["fixtures"]) =>
+  openDevice({ fixtures });
 
 describe("bounded local reads", () => {
   test("latest vitals: one row per type, the same newest readings", async () => {

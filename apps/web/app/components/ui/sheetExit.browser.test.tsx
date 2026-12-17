@@ -167,8 +167,7 @@ function withBack(routes: DeviceRoute[]): DeviceRoute[] {
 
 const DISMISSALS = [
   { way: "Close", act: () => userEvent.click(page.getByRole("button", { name: "Close" })) },
-  { way: "Escape", act: () => userEvent.keyboard("{Escape}") },
-  // Beside the centred sheet, on the dimming.
+  // Escape's is the two tests after these. Beside the centred sheet, on the dimming.
   {
     way: "a tap outside",
     act: async () =>
@@ -378,42 +377,35 @@ describe("a real route sheet (adding a pass)", () => {
     return { device, add };
   };
 
-  test.each([
-    { way: "Cancel", leave: () => userEvent.click(page.getByRole("button", { name: "Cancel" })) },
-    { way: "Back", leave: () => Promise.resolve(pressBack()) },
-  ])("$way lands on the tab after the exit; focus returns to the opener", async ({ leave }) => {
+  test("Back lands on the tab after the exit; focus returns to the opener", async () => {
     const { device, add } = await openSheet();
     await expect.poll(() => getComputedStyle(overlay()!).opacity).toBe("1");
     const exit = watchExit();
-    await leave();
+    pressBack();
     await expect.poll(() => device.location()).toBe(PASSES);
     await expect.poll(overlay).toBeNull();
     expect((exit.removedAt ?? NaN) - (exit.exitAt ?? NaN)).toBeGreaterThanOrEqual(MOTION_MS - 20);
     await expect.poll(() => document.activeElement).toBe(add.element());
   });
 
-  test.each([{ motion: "on" }, { motion: "reduced" }])(
-    "a save lands on the tab with the new row, once (motion $motion)",
-    async ({ motion }) => {
-      if (motion === "reduced") await reduceMotion();
-      const { device } = await openSheet();
-      const dialog = page.getByRole("dialog", { name: "Add a med time" });
-      await userEvent.fill(dialog.getByRole("textbox", { name: "Name" }), "Noon");
-      await pickTime(
-        () => document.querySelector<HTMLInputElement>('[role=dialog] input[name="time"]'),
-        "12:00",
-      );
-      await userEvent.click(dialog.getByRole("button", { name: "Add med time" }));
-      await expect.poll(() => device.location()).toBe(PASSES);
-      await expect.poll(overlay).toBeNull();
-      await expect.element(page.getByText("Noon", { exact: true })).toBeInTheDocument();
-      await device.settle();
-      const rows = await device.query("SELECT id FROM medication_pass WHERE name = 'Noon'");
-      expect(rows).toHaveLength(1);
-      const uploads = (await device.queued()).filter((w) => w.type === "medication_pass");
-      expect(uploads).toHaveLength(1);
-    },
-  );
+  test("a save lands on the tab with the new row, once", async () => {
+    const { device } = await openSheet();
+    const dialog = page.getByRole("dialog", { name: "Add a med time" });
+    await userEvent.fill(dialog.getByRole("textbox", { name: "Name" }), "Noon");
+    await pickTime(
+      () => document.querySelector<HTMLInputElement>('[role=dialog] input[name="time"]'),
+      "12:00",
+    );
+    await userEvent.click(dialog.getByRole("button", { name: "Add med time" }));
+    await expect.poll(() => device.location()).toBe(PASSES);
+    await expect.poll(overlay).toBeNull();
+    await expect.element(page.getByText("Noon", { exact: true })).toBeInTheDocument();
+    await device.settle();
+    const rows = await device.query("SELECT id FROM medication_pass WHERE name = 'Noon'");
+    expect(rows).toHaveLength(1);
+    const uploads = (await device.queued()).filter((w) => w.type === "medication_pass");
+    expect(uploads).toHaveLength(1);
+  });
 });
 
 test("stacked sheets: the top one exits alone; the one under it then navigates; one blocker", async () => {

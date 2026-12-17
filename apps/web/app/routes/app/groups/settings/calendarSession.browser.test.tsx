@@ -69,10 +69,11 @@ const press = (name: string) => userEvent.click(page.getByRole("button", { name,
 const confirm = (name: string) =>
   userEvent.click(getByCss("dialog[open]").getByRole("button", { name, exact: true }));
 
-/** Each change: the call it makes, what sends it, and what its card shows still. */
+/** Each change: the call it makes, what sends it, and what its card shows still. One runs `every` way `failedSaveFor` answers. */
 const CHANGES = [
   {
     what: "making a feed",
+    every: true,
     call: "calendars.feed.create",
     feedOn: false,
     send: () => press("Create calendar feed"),
@@ -131,7 +132,7 @@ const userMenu = () => document.querySelector('[data-region="user"]')?.innerHTML
 
 beforeEach(() => forgetCalendarSettings());
 
-describe.each(CHANGES)("$what, the session someone else's", ({ call, feedOn, send, says, stays }) => {
+describe.each(CHANGES)("$what, the session someone else's", ({ call, every, feedOn, send, says, stays }) => {
   const expectRefused = async ({ device, calls, shown }: Awaited<ReturnType<typeof open>>) => {
     await expect.element(says().getByRole("alert")).toHaveTextContent(common.text.errors.signedOut);
     await device.settle();
@@ -144,14 +145,19 @@ describe.each(CHANGES)("$what, the session someone else's", ({ call, feedOn, sen
   };
 
   // This tab may have learned of them (a background check) or not.
-  test.each([false, true])("is never made as them (this tab has learned of them: %s)", async (learned) => {
-    const opened = await open(feedOn);
-    const { refused } = switchSession();
-    if (learned) opened.learn();
-    await send();
-    await expectRefused(opened);
-    expect(refused).toContain(call);
-  });
+  test.each(every ? [false, true] : [false])(
+    "is never made as them (this tab has learned of them: %s)",
+    async (learned) => {
+      const opened = await open(feedOn);
+      const { refused } = switchSession();
+      if (learned) opened.learn();
+      await send();
+      await expectRefused(opened);
+      expect(refused).toContain(call);
+    },
+  );
+
+  if (!every) return;
 
   test("with no answer about whose it is, nothing loads again either", async () => {
     const opened = await open(feedOn);

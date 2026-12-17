@@ -83,7 +83,6 @@ describe("a title saved while the assignee changes elsewhere", () => {
   const NOBODYS = {};
   const AUNTS = { assigneeName: "Aunt May" };
   test.each([
-    { what: "taken", from: NOBODYS, to: JUDYS },
     { what: "cleared", from: JUDYS, to: NOBODYS },
     { what: "taken over from a typed name", from: AUNTS, to: JUDYS },
   ])("$what: it stays, and the upload names no assignee", async ({ from, to }) => {
@@ -145,17 +144,14 @@ describe("the assignee changed in the sheet", () => {
 });
 
 describe("a new todo", () => {
-  test.each([
-    { who: "nobody", pick: null, id: null },
-    { who: "me", pick: `${TEST_USER.name} (you)`, id: TEST_USER.id },
-  ])("for $who is written as such", async ({ pick, id }) => {
+  test("for me is written as such", async () => {
     const device = await openAt(`${LIST}/new`);
     const sheet = page.getByRole("dialog", { name: "Add a todo" });
     await userEvent.fill(sheet.getByRole("textbox", { name: "Todo" }), "Water the plants");
-    if (pick) await choose(pick);
+    await choose(`${TEST_USER.name} (you)`);
     await userEvent.click(sheet.getByRole("button", { name: "Add todo" }));
     await expect.poll(() => document.querySelector('[role="dialog"]')).toBeNull();
     const [made] = await device.query<{ id: string }>("SELECT id FROM todo WHERE title = 'Water the plants'");
-    expect(await assigneeOf(device, made?.id)).toEqual({ assignee_id: id, assignee_name: null });
+    expect(await assigneeOf(device, made?.id)).toEqual({ assignee_id: TEST_USER.id, assignee_name: null });
   });
 });

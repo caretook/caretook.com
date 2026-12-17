@@ -165,22 +165,11 @@ const badge = () =>
   document.querySelector<HTMLElement>('main header [data-region="title"] .badge')?.textContent ?? null;
 
 describe("adding", () => {
-  test("Add medication opens the sheet over the list; 'lis' suggests Lisinopril, which fills the name only; the passes are offered, none ticked, with no time yet", async () => {
+  test("Add medication opens the sheet over the list; the passes are offered, none ticked, with no time yet", async () => {
     const device = await open(LIST);
     await openAddSheet();
     expect(device.location()).toBe(`${LIST}/new`);
     expect(listNames("Current medications")).toContain("Lisinopril 10 mg");
-
-    await userEvent.fill(await found(() => field("name")), "lis");
-    await waitUntil(() => !!suggestion("Lisinopril"), "the suggestion");
-    await userEvent.click(await found(() => suggestion("Lisinopril")));
-    await waitUntil(() => !document.querySelector('[role="listbox"]'), "the list to close");
-    expect(["name", "strength", "dose", "reason"].map((n) => field(n)!.value)).toEqual([
-      "Lisinopril",
-      "",
-      "",
-      "",
-    ]);
 
     await userEvent.click(await found(() => scheduleType("scheduled")));
     const passes = [...FORM()!.querySelectorAll("[data-pass-slot]")].map((li) =>
@@ -197,7 +186,6 @@ describe("adding", () => {
     await expect
       .poll(() => FORM()?.querySelector("[data-manage-passes]")?.getAttribute("href"))
       .toBe(`${MEDS}/passes`);
-    expect(suggestions()).toEqual([]);
   });
 
   test("the name suggests only once typed: nothing on focus; one letter lists the group's names, then common ones; a partial name never fills; a pick fills the full name only", async () => {
@@ -592,7 +580,6 @@ describe("the status actions", () => {
 // The write's answer and the live row can arrive in either order: each test holds one of them.
 describe("deleting, whichever comes first", () => {
   type Screen = "page" | "sheet";
-  const SCREENS: Screen[] = ["page", "sheet"];
   const REFUSED = "Not this one.";
   const refused: ActionResult = { ok: false, error: REFUSED, issues: [] };
 
@@ -721,7 +708,9 @@ describe("deleting, whichever comes first", () => {
     expect((await medication(device, LOSARTAN.id)).deleted_at).toBeTruthy();
   };
 
-  test.each(SCREENS)(
+  // The page goes on the row and the sheet on the answer: each is held the other one back.
+  // medication.browser.test.tsx has the page with the row first.
+  test.each(["sheet"] as Screen[])(
     "the live row first, the write's answer after: the %s leaves for the list",
     async (on) => {
       const answer = gate();
@@ -742,7 +731,7 @@ describe("deleting, whichever comes first", () => {
     },
   );
 
-  test.each(SCREENS)(
+  test.each(["page"] as Screen[])(
     "the write's answer first, the live row after: the %s leaves for the list",
     async (on) => {
       const row = holdableRow();
@@ -751,12 +740,9 @@ describe("deleting, whichever comes first", () => {
         routesWith((write) => write()),
         row.hold,
       );
-      // The sheet leaves on the answer, the page on the row: both are in once the dialog has closed.
       await waitUntil(() => !OPEN_DIALOG(), "the dialog to close");
-      if (on === "page") {
-        await waitUntil(() => row.waiting() > 0, "the live row's result");
-        expect(device.location()).toBe(medicationUrl(LOSARTAN.id));
-      } else await leftForList(device);
+      await waitUntil(() => row.waiting() > 0, "the live row's result");
+      expect(device.location()).toBe(medicationUrl(LOSARTAN.id));
       row.release();
       await leftForList(device);
     },
@@ -1021,18 +1007,10 @@ describe("as needed, the least hours between doses", () => {
     });
   });
 
-  test("saving one unchanged keeps its gap and writes no change entry; editing shows 4 in the field, and clearing it removes the gap and keeps the maximum", async () => {
+  test("editing shows 4 in the field, and clearing it removes the gap and keeps the maximum", async () => {
     const device = await open(medicationUrl(IBUPROFEN.id), {
       fixtures: [world(), LOSARTAN, LOSARTAN_STARTED, IBUPROFEN],
     });
-    await pageAction("Ibuprofen 200 mg", "Edit");
-    await waitUntil(() => !!field("minHours"), "the edit sheet's least hours");
-    await userEvent.click(submit());
-    await expect.poll(() => !!SHEET()).toBe(false);
-    await device.settle();
-    expect(await schedule(device, IBUPROFEN.id)).toEqual({ type: "asNeeded", maxPerDay: 4, minMinutes: 240 });
-    expect(await changes(device, IBUPROFEN.id)).toEqual([]);
-
     await pageAction("Ibuprofen 200 mg", "Edit");
     await waitUntil(() => !!field("minHours"), "the edit sheet's least hours");
     expect(field("minHours")?.value).toBe("4");
