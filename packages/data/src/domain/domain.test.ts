@@ -227,6 +227,7 @@ const DOMAIN_EXPORTS = [
   "periodRange",
   "periodSpans",
   "periodUnderway",
+  "placeWithoutHome",
   "planReminders",
   "prefixForms",
   "prependNoteSection",

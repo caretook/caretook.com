@@ -8,6 +8,7 @@ import type {
 import type { ToolContext } from "../registry";
 
 import {
+  careRecipientHomeService,
   changeText,
   conditionChangeText,
   doseText,
@@ -67,9 +68,10 @@ const input = z.object({
 
 type Author = { id: string; name: string | null };
 
-/** One entry as the assistant sees it: what happened, when, who wrote it, a note's, event's or lab results' text, and its tags. */
+/** One entry as the assistant sees it: what happened, when, where (`place`, without the home address), who wrote it, a note's, event's or lab results' text, and its tags. */
 const toEntry = (
   entry: TimelineEntryModel,
+  place: string | null,
   timeZone: string,
   authors: Map<string, Author>,
   tags: string[],
@@ -82,7 +84,7 @@ const toEntry = (
   title: entry.title,
   text: entry.body,
   details: entry.details,
-  place: entry.place,
+  place,
   cancelled: entry.cancelledAt
     ? { at: zonedIso(entry.cancelledAt, timeZone), reason: entry.cancelReason }
     : null,
@@ -207,8 +209,15 @@ export const listTimeline = defineTool({
     const byRecord = await tagsByRecord(ctx);
     if (isError(byRecord)) return byRecord;
 
-    const entries = page.data.map((entry) =>
-      toEntry(entry, loaded.timeZone, authors, tagsOf(byRecord, entry.id)),
+    // The places without the recipient's home address, which assistants never get.
+    const places = await careRecipientHomeService.withoutHomeAddress(
+      asMember(ctx),
+      ctx.groupId,
+      page.data.map((entry) => entry.place),
+    );
+    if (isError(places)) return places;
+    const entries = page.data.map((entry, i) =>
+      toEntry(entry, places[i] ?? null, loaded.timeZone, authors, tagsOf(byRecord, entry.id)),
     );
     // Only medication changes and doses need the medications and passes (deleted ones too, for their names).
     const medications = new Map<string, string>();

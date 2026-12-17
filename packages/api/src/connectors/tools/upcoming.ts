@@ -1,4 +1,4 @@
-import { isError, todoService } from "@caretook/data";
+import { careRecipientHomeService, isError, todoService } from "@caretook/data";
 import { z } from "zod";
 import { defineTool, READ_ANNOTATIONS } from "../registry";
 import { zonedIso, zonedIsoOrNull } from "../time";
@@ -101,7 +101,14 @@ export const upcoming = defineTool({
           tags: string[];
         };
 
-    const events: Item[] = live.map((e) => ({
+    // The places without the recipient's home address, which assistants never get.
+    const places = await careRecipientHomeService.withoutHomeAddress(
+      asMember(ctx),
+      ctx.groupId,
+      live.map((e) => e.place),
+    );
+    if (isError(places)) return places;
+    const events: Item[] = live.map((e, i) => ({
       id: e.id,
       kind: "event",
       title: e.title,
@@ -110,7 +117,7 @@ export const upcoming = defineTool({
       endsAt: zonedIsoOrNull(e.endsAt, timeZone),
       allDay: !!e.allDay,
       inProgress: !e.allDay && new Date(e.occurredAt).getTime() <= now,
-      place: e.place,
+      place: places[i] ?? null,
       cancelled: e.cancelledAt ? { at: zonedIso(e.cancelledAt, timeZone), reason: e.cancelReason } : null,
       author: e.createdBy ? (who.get(e.createdBy) ?? null) : null,
       tags: tagsOf(byRecord, e.id),

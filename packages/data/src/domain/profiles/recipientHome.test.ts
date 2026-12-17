@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isTimeZone } from "../../db/schema/core/timeZone";
-import { guessTimeZone, homeAddress, homePlace, US_STATES } from "./recipientHome";
+import { guessTimeZone, homeAddress, homePlace, placeWithoutHome, US_STATES } from "./recipientHome";
 
 describe("guessTimeZone", () => {
   it("takes a code or a name in any case and spacing", () => {
@@ -44,5 +44,20 @@ describe("homeAddress", () => {
     expect(homeAddress({ ...home, zip: " " })).toBe("Maple House\n1428 Elm Street\nSpringfield, OR");
     expect(homeAddress({ street: "", city: null, state: null, zip: "97477" })).toBe("97477");
     expect(homeAddress({ street: " \n ", city: "", state: null, zip: " " })).toBeNull();
+  });
+});
+
+describe("placeWithoutHome", () => {
+  it("takes the home's address out of a place, and leaves other places alone", () => {
+    const street = "Maple House\n1428 Elm Street";
+    const names = ["Home", "Casa"];
+    const without = (place: string | null) => placeWithoutHome(place, street, names);
+    expect(without("Home, 1428 Elm Street, Springfield, OR 97477")).toBe("Home");
+    expect(without("casa, 1428 Elm Street, Springfield, OR 97477")).toBe("Casa");
+    expect(without("Home, 9 Old Road, Eugene, OR 97401")).toBe("Home");
+    expect(without("Visit at 1428  ELM street.")).toBe("Home");
+    expect(without("Oak Clinic, 12 Birch Lane")).toBe("Oak Clinic, 12 Birch Lane");
+    expect(without("Homestead Cafe")).toBe("Homestead Cafe");
+    expect(without(null)).toBeNull();
   });
 });
