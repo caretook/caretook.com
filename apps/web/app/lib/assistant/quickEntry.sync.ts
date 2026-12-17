@@ -16,6 +16,7 @@ import {
   isSymptomDetails,
   nothingAtThatTime,
   nothingLeftToday,
+  nutritionDetailsOf,
   timelineEntryContentZSchema,
 } from "@caretook/data/schema";
 import { refuse } from "../core/api";
@@ -133,10 +134,7 @@ const contentOf = (action: Exclude<AssistantAction, { type: "givePass" | "addTod
         occurredAt: action.occurredAt,
         timeZone,
         body: action.note ?? null,
-        details:
-          action.item === "food"
-            ? { item: action.item, portion: action.portion, energy: action.energy ?? null }
-            : { item: action.item, volume: action.volume },
+        details: nutritionDetailsOf(action),
       };
     case "logDose":
       return {

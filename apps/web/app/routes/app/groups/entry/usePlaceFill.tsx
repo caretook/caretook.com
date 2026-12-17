@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import type { ProviderRow } from "~/lib/providers/providers.sync";
 
 import { TIMELINE_LIMITS } from "@caretook/data/schema";
-import { DrizzleQueryError } from "drizzle-orm";
 import { createContext, useCallback, useContext } from "react";
 import { placeToFill } from "~/lib/appointments/entryPlace";
 import { providersQuery, toProviders } from "~/lib/providers/providers.sync";
@@ -31,9 +30,6 @@ const fillFrom = async (groupId: string, entryId: string, providerId: string) =>
   if (!res.ok) console.error(`Couldn't fill the place of event ${entryId}: refused`, res.error);
 };
 
-/** What to log of a failed read or write: a query's error holds its values (the place), its cause doesn't. */
-const loggable = (e: unknown) => (e instanceof DrizzleQueryError ? (e.cause ?? "query failed") : e);
-
 type Filled = (providerId: string) => Promise<void>;
 
 const PlaceFill = createContext<Filled | null>(null);
@@ -52,7 +48,7 @@ export function PlaceFillProvider({
     // The provider is linked whatever comes of this: a fill that fails leaves the place empty, and is only logged.
     (providerId) =>
       fillFrom(groupId, entryId, providerId).catch((e: unknown) =>
-        console.error(`Couldn't fill the place of event ${entryId}`, loggable(e)),
+        console.error(`Couldn't fill the place of event ${entryId}`, e),
       ),
     [groupId, entryId],
   );
