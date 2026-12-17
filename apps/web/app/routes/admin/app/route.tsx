@@ -1,7 +1,6 @@
 import { AdminCard } from "../AdminCard";
 import type { Route } from "./+types/route";
 import type { AdminActionResult } from "../adminForms";
-import type { AppSecret } from "../apps/SecretPanel";
 
 import { Form, useNavigation } from "react-router";
 import { requireStaff } from "~/.server/admin";
@@ -23,7 +22,8 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   return { ...found, canManage: capabilities.includes("apps.manage") };
 }
 
-export type AppActionResult = AdminActionResult & { intent?: string; secret?: AppSecret };
+// A rotation returns the new secret only; the page pairs it with the loaded app's client id.
+export type AppActionResult = AdminActionResult & { intent?: string; clientSecret?: string };
 
 export async function action({ request, params }: Route.ActionArgs): Promise<AppActionResult> {
   const { api } = await requireStaff(request, "apps.manage");
@@ -32,11 +32,11 @@ export async function action({ request, params }: Route.ActionArgs): Promise<App
   const intent = field("intent");
   const appId = params.appId;
   const reason = field("reason");
-  const done = (message: string, secret?: AppSecret): AppActionResult => ({
+  const done = (message: string, clientSecret?: string): AppActionResult => ({
     ok: true,
     message,
     intent,
-    secret,
+    clientSecret,
   });
   try {
     if (intent === "update") {
@@ -64,10 +64,7 @@ export async function action({ request, params }: Route.ActionArgs): Promise<App
     }
     if (intent === "rotate") {
       const rotated = await api.admin.app.rotateSecret({ appId, reason });
-      return done("The secret is replaced. The old one no longer works.", {
-        clientId: field("clientId"),
-        clientSecret: rotated.clientSecret,
-      });
+      return done("The secret is replaced. The old one no longer works.", rotated.clientSecret);
     }
     if (intent === "disable") {
       await api.admin.app.disable({ appId, reason });
@@ -102,7 +99,7 @@ export default function AppPage({ loaderData, actionData }: Route.ComponentProps
       {(control) => <input {...control} name="reason" maxLength={500} required />}
     </Field>
   );
-  const secret = actionData?.ok ? actionData.secret : undefined;
+  const clientSecret = actionData?.ok ? actionData.clientSecret : undefined;
   return (
     <>
       <BackLink to={adminUrls.apps()} label="Apps" />
@@ -126,7 +123,7 @@ export default function AppPage({ loaderData, actionData }: Route.ComponentProps
         </dl>
       </AdminCard>
 
-      {secret && <SecretPanel secret={secret} />}
+      {clientSecret && <SecretPanel secret={{ clientId: app.clientId, clientSecret }} />}
 
       <AdminCard id="app-details" title="Details">
         {canManage ? (
@@ -293,7 +290,6 @@ export default function AppPage({ loaderData, actionData }: Route.ComponentProps
           <AdminCard id="app-secret" title="Secret">
             <Form method="post" className="flex flex-col gap-1" data-admin-form="appRotate">
               <input type="hidden" name="intent" value="rotate" />
-              <input type="hidden" name="clientId" value={app.clientId} />
               <p className="text-muted text-sm">A new secret replaces the old one at once.</p>
               {reasonField("rotate")}
               {feedback("rotate")}
